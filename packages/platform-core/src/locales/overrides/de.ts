@@ -1,14 +1,13 @@
 // 从原前端词条按已迁入页面的实际使用键生成；后续页面迁入时随之补充。
 export default {
   conversationResults: {
-    "dashboard": "Dashboard erstellen",
     "ppt": "PPT erstellen",
     "pdf": "PDF herunterladen",
-    "dashboardName": "Analyse-Dashboard",
     "pptRequest": "Lies den aktuellen Skill ontoplato-report erneut und erstelle aus diesem Bericht eine neue PowerPoint-Datei, auch wenn bereits eine PPT existiert. Behalte Belege und Umfang bei und gib den Link zur neuen .pptx-Datei zurück. Bericht: {source}",
-    "dashboardSaved": "Unter Ihren Dashboards gespeichert.",
-    "dashboardSavedWithoutSomeCharts": "Das Dashboard wurde gespeichert. Diagramme ohne Datenquelle wurden ausgelassen.",
-    "openDashboardFailed": "Gespeichert, aber nicht geöffnet. Rufen Sie die Dashboard-Seite auf.",
+    "pinToBoard": "An Board anheften",
+    "pinnedToBoard": "An Ihr persönliches Board angeheftet.",
+    "pinnedToBoardWithSkipped": "An Ihr persönliches Board angeheftet. Teile ohne überprüfbare Datenquelle wurden ausgelassen.",
+    "openBoardFailed": "Angeheftet, aber das persönliche Board konnte nicht geöffnet werden. Öffnen Sie es im persönlichen Arbeitsbereich.",
   },
   ops: {"diagnosis": "Diagnose-Chat", "title": "Selbstwartungs-Arbeitsbereich", "turns": "Turn-Nachweise", "logs": "Live-Protokolle", "tests": "Automatische Tests", "results": "Testergebnisse", "cases": "Testfälle", "dsl": "DSL-Ausführung", "knowledge": "Betriebswissen", "feedback": "Nutzerfeedback", "back": "Zurück zum Chat", "references": "Nachweisverweise", "referenceHint": "Der Download ist eine Verweisliste ohne Protokolltext; das Lesen bleibt durch Quellberechtigungen und Aufbewahrungsfristen begrenzt.", "legacy": "Der alte Arbeitsbereich hat noch keine Laufzeitverweise; zum Auflösen der aktuellen Nachweise aktualisieren.", "diagnose": "Diagnose", "refresh": "Verweise aktualisieren", "greeting": "Was soll diagnostiziert werden?", "placeholder": "Beschreiben Sie das Problem oder fügen Sie einen Turn-Schlüssel ein…", "context": "(Aktuelle Seite: {page})", "contextTurn": "Turn {key}", "contextRun": "Testlauf {run}", "contextCase": "Fall {case} im Testlauf {run}"},
   "common": {
@@ -153,6 +152,8 @@ export default {
     "uploadCancel": "Abbrechen",
     "uploadInvalidType": "Es werden nur {accept}-Dateien unterstützt",
     "uploadTooLarge": "Die Datei darf höchstens {size} groß sein",
+    "uploadTotalTooLarge": "Die Gesamtgröße der hochgeladenen Dateien darf höchstens {size} betragen",
+    "uploadTooMany": "Wählen Sie höchstens {count} Dateien aus",
     "uploadFile": "{name} ({size})",
     "uploadUploading": "Wird hochgeladen…",
     "conversationEntryOpen": "Gespräch öffnen",
@@ -465,9 +466,8 @@ export default {
       "objectType": "Objekttyp",
       "attribute": "Attribut",
       "relationship": "Beziehung",
+      "interface": "Schnittstelle",
       "metricView": "Kennzahlenansicht",
-      "dashboard": "Dashboard",
-      "dashboardCard": "Dashboard-Karte",
       "function": "Funktion",
       "action": "Aktion",
       "workflow": "Workflow",
@@ -488,6 +488,7 @@ export default {
       "productPanel": "Panel",
       "application": "Anwendung",
       "applicationPanelUse": "Anwendungspanel",
+      "market": "Marktplatz",
       "agentDefinition": "Agent",
       "ontologyType": "Ontologietyp",
       "ontologyRelationKind": "Beziehungsart",
@@ -503,7 +504,8 @@ export default {
       "modelUsage": "Modellverwendung",
       "favorite": "Favorit",
       "recentVisit": "Letzter Besuch",
-      "agentSession": "Sitzung"
+      "agentSession": "Sitzung",
+      "personalBoard": "Persönliches Board",
     },
     "relations": {
       "object-type": {
@@ -619,6 +621,7 @@ export default {
           "icon": "Die Symbolkennung zur Anzeige der Anwendung.",
           "source": "Ob die Anwendung von der Plattform deklariert oder in einer Domäne registriert ist.",
           "canMaintain": "Ob der aktuelle Aufrufer die Identität dieser Domänenanwendung bearbeiten oder sie löschen darf.",
+          "managed": "Ob der Java-Installationsdatensatz diese Anwendung als vom Marktplatz verwaltet kennzeichnet. Das Feld erscheint in der Liste verwaltbarer Anwendungen.",
           "canEditEntries": "Ob der aktuelle Aufrufer die Bearbeitungsberechtigung zum Ändern der Einstiegstabelle dieser Domänen-Panel-Anwendung besitzt.",
           "canGrant": "Ob der aktuelle Aufrufer Freigaben und Berechtigungen der Anwendung mit Bearbeitungsberechtigung verwalten darf.",
           "allowStandalone": "Ob diese Anwendung eigenständig ohne Plattform-Seitenleiste geöffnet werden darf und einen externen Link bereitstellt.",

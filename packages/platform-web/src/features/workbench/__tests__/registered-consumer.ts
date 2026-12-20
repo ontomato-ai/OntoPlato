@@ -6,6 +6,7 @@ import { afterEach, expect, vi } from "vitest";
 import { defineComponent, h, onMounted, onUnmounted, type Component } from "vue";
 import { createMemoryHistory, createRouter, RouterView, type LocationQueryRaw } from "vue-router";
 import type { AgentHostAgent, AgentHostSession } from "@ontomato/contracts/agent-host";
+import type { AgentAvailableSkill } from "@ontomato/contracts/agent-runtime-skills";
 import type { AgentSessionHistoryValue } from "@ontomato/contracts/agent-session-read-values";
 import { AGENT_DEFINITION } from "@ontomato/contracts/platform-object-identifiers";
 import type { PanelHumanOperationPreparation } from "@ontomato/contracts/panel-agent";
@@ -30,8 +31,8 @@ export const sales: AgentHostAgent = { id: "11111111-1111-4111-8111-111111111111
   name: "Sales", description: "", icon: null, enabled: true, applicationId: "agents", kind: "regular", attachments: { files: true, images: true } };
 export const retired: AgentHostAgent = { ...sales, id: "22222222-2222-4222-8222-222222222222", enabled: false, name: "Retired", kind: undefined };
 export const analyst: AgentHostAgent = { ...sales, id: "55555555-5555-4555-8555-555555555555", name: "Analyst", kind: "test-agent" };
-export const dashboard = "/dashboards?dashboardId=board-a";
-export const otherBoard = "/dashboards?dashboardId=board-b";
+export const boardPage = "/home?board=board-a";
+export const otherBoard = "/home?board=board-b";
 
 export function sessionRow(agentId = sales.id, title = "Held conversation", applicationId = "agents", id = randomUUID()): AgentHostSession {
   return { id, agentId, applicationId, title, origin: "user", createdAt: date, updatedAt: date, latestRun: null };
@@ -79,7 +80,11 @@ type Options = {
   directory?: () => ProductPanelReadResponse | Promise<ProductPanelReadResponse>;
   listWait?: Promise<void>;
   operationsWait?: Promise<void>;
-  fromDashboard?: boolean;
+  createWait?: Promise<void>;
+  /** When set, chat.send dispatches wait for it and answer with this failure outcome, once unless `times` says more. */
+  sendFailure?: { wait?: Promise<void>; outcome?: Record<string, unknown>; times?: number };
+  fromBoard?: boolean;
+  availableSkills?: AgentAvailableSkill[];
 };
 
 export async function mountRegisteredConsumer(options: Options = {}) {
@@ -89,17 +94,18 @@ export async function mountRegisteredConsumer(options: Options = {}) {
     menu: { names: use.names, singleEntry: true, groups: [], panelUses: [use] } };
   const entry = { render: () => null };
   const router = createRouter({ history: createMemoryHistory(), routes: [
-    ...workbenchPages(), { ...platformRoutes.dashboards, component: entry },
+    ...workbenchPages(), { ...platformRoutes.home, component: entry },
   ] });
   router.beforeEach(to => { if (to.path === path) to.meta.openedPanelEntry = opened; });
   const arrive = (query: LocationQueryRaw) => router.push({ path, query });
-  if (options.fromDashboard) await router.push(dashboard);
+  if (options.fromBoard) await router.push(boardPage);
   else await arrive(options.query ?? {});
   const chat = content.projections?.["builtin-product-agents-conversation-chat"];
   if (chat?.status !== "ready") throw new Error("The registered conversation projection is unavailable");
   const descriptors = Object.fromEntries(Object.entries(chat.projection.operations ?? {}).map(([name, binding]) => [name, {
-    kind: "action", effect: "write", batch: false, label: name, handlerRef: binding.operation.id,
-    target: { source: "input", input: binding.target && "input" in binding.target ? binding.target.input : "" },
+    kind: "action", effect: "write", batch: false, label: name, handlerRef: "operation" in binding ? binding.operation.id : binding.unmappedInput,
+    // A targetless binding (`pinToBoard`, `saveBoardPanel`) is an owner operation that takes its input only.
+    target: binding.target && "input" in binding.target ? { source: "input", input: binding.target.input } : { source: "none" },
     inputSchema: { type: "object" }, resultSchema: { type: "object" },
   }]));
   const sessions = new Map((options.sessions ?? []).map(session => [session.id, session]));
@@ -110,6 +116,7 @@ export async function mountRegisteredConsumer(options: Options = {}) {
     message: { role: "user", content: session.title, timestamp: 1 },
   }]);
   const intentMap = new Map<string, OperationCall>();
+  let sendDispatches = 0;
   const created: AgentHostSession[] = [];
   type MemberDatum = Extract<ReturnType<typeof productPanelReadRequestSchema.parse>, { dataName: string }>;
   const panelReads: MemberDatum[] = [];
@@ -123,6 +130,9 @@ export async function mountRegisteredConsumer(options: Options = {}) {
       const ids = result.status === "ready" && Array.isArray(result.value)
         ? new Set(result.value.map(item => (item as { primaryKey: string }).primaryKey)) : new Set();
       return Response.json({ agents: [sales, retired, analyst].filter(agent => ids.has(agent.id)) });
+    }
+    if (/^\/api\/assistant\/agents\/[^/]+\/available-skills$/.test(request.path)) {
+      return Response.json({ skills: options.availableSkills ?? [] });
     }
     if (request.path === "/api/assistant/sessions") {
       await options.listWait;
@@ -178,6 +188,7 @@ export async function mountRegisteredConsumer(options: Options = {}) {
       const intentId = request.path.split("/").at(-2)!;
       const { operationId, call } = intentMap.get(intentId)!;
       if (operationId === "chat.createSession") {
+        await options.createWait;
         const row = sessionRow(call.target.primaryKey, "");
         sessions.set(row.id, row);
         recent.push(row);
@@ -185,6 +196,14 @@ export async function mountRegisteredConsumer(options: Options = {}) {
         return Response.json({ kind: "dispatched", intentId, outcome: { kind: "success", data: { sessionId: row.id } } });
       }
       if (operationId === "chat.send") {
+        if (options.sendFailure && sendDispatches < (options.sendFailure.times ?? 1)) {
+          sendDispatches++;
+          await options.sendFailure.wait;
+          return Response.json({ kind: "dispatched", intentId, outcome: options.sendFailure.outcome ?? {
+            kind: "failure", code: "SEND_FAILED", message: "The message was not sent. Try sending it again.",
+            error: { code: "UPSTREAM_UNAVAILABLE", detail: "upstream connect error or disconnect/reset before headers" },
+          } });
+        }
         const sessionId = call.target.primaryKey;
         const row = sessions.get(sessionId)!;
         const messageId = randomUUID(), runId = randomUUID();
@@ -213,10 +232,10 @@ export async function mountRegisteredConsumer(options: Options = {}) {
     setup(props, { emit }) {
       onMounted(() => {
         pageMounts.push(props.address);
-        emit("context", { url: props.address, label: "Sales dashboard", selection: [] });
+        emit("context", { url: props.address, label: "Sales board", selection: [] });
       });
       onUnmounted(() => { pageUnmounts.push(props.address); });
-      return () => h("div", { "data-paired-dashboard": props.address }, "Mounted sales dashboard");
+      return () => h("div", { "data-paired-board": props.address }, "Mounted sales board");
     },
   });
   const app = mount(defineComponent({
@@ -227,19 +246,19 @@ export async function mountRegisteredConsumer(options: Options = {}) {
     plugins: [router, workbenchI18n(), ElementPlus],
     provide: {
       [platformPageAccessKey as symbol]: () => true,
-      [pilotPageKey as symbol]: () => (address: string) => address.split("?")[0] === platformRoutes.dashboards.path
-        ? { id: "panel-application", instance: platformRoutes.dashboards.path, component: board, props: { address } } : null,
+      [pilotPageKey as symbol]: () => (address: string) => address.split("?")[0] === platformRoutes.home.path
+        ? { id: "panel-application", instance: platformRoutes.home.path, component: board, props: { address } } : null,
     },
   } });
   disposals.add(() => app.unmount());
-  if (options.fromDashboard && options.query) await arrive(options.query);
+  if (options.fromBoard && options.query) await arrive(options.query);
   const center = () => app.get(".native-conversation-panel");
   const input = () => center().get<HTMLTextAreaElement>("textarea");
   const operations = (name: string) => [...intentMap.values()].filter(action => action.operationId === "chat." + name);
   const reads = (name: string) => panelReads.filter(read => read.dataName === name || name === "candidates" && read.dataName === "rows");
   const directoryReads = () => reads("candidates").length + sent.filter(req => req.path === "/api/assistant/agents").length;
   const publicState = () => app.getComponent(NativeConversationPanel)
-    .emitted<{ agentTarget?: { primaryKey: string }; status?: string; draft?: string; sessionId?: string }[]>("state")?.at(-1)?.[0];
+    .emitted<{ agentTarget?: { primaryKey: string }; status?: string; draft?: string; referencedSkills?: unknown; sessionId?: string; sendError?: unknown }[]>("state")?.at(-1)?.[0];
   const selectedAgent = () => publicState()?.agentTarget?.primaryKey;
   function trace() {
     return JSON.stringify({ state: publicState(), query: router.currentRoute.value.query,

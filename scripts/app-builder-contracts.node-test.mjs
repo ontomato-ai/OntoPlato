@@ -34,6 +34,10 @@ import { promisify } from "node:util";
 import { ontologyQueryCommand } from "../skills/en/ontoplato-analyst/scripts/client.mjs";
 import { panelRegistrationClient } from "../skills/en/ontoplato-panel-builder/scripts/panel-registration.mjs";
 
+function cliError({ stderr }) {
+  return JSON.parse(stderr.trimEnd().split("\n").at(-1));
+}
+
 test("deletes a panel by ID without loading its obsolete definition", async () => {
   const received = [];
   const server = createServer((request, response) => {
@@ -183,7 +187,7 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
     export {
       componentPackageRefSchema, componentReferenceIdSchema, implicitProjectionReadParameters,
       packageComponentId, panelComponentAcceptsResult, panelComponentResultsSchema, panelPortAccepts,
-      parseComponentPackageRef, parseComponentReference, sdkGenericPanelReadResultIds,
+      parseComponentPackageRef, parseComponentReference, sdkGenericPanelReadResultIds, validatePanelStagedReads,
     } from ${JSON.stringify(checksUrl.href)};
     export { APPLICATION_ASSET_ROOT, isApplicationAssetSourcePath, scanPanelContentAssetReferences, validateApplicationAssetBytes, validateApplicationSourceTotalSize } from ${JSON.stringify(assetChecksUrl.href)};
     const ok = data => ({ success: true, data });
@@ -211,8 +215,7 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
     export const componentPackageResponseSchema = { parse };
     export const panelAuthoringManifestSchema = { parse, safeParse: ok };
     export const draftReadOperationIds = [];
-    export const panelAuthoringMemberSchema = { safeParse: member => member.sourceCard && member.id
-      ? invalid([{ message: "MetricChart takes its projection definition from the source card" }]) : ok(member) };
+    export const panelAuthoringMemberSchema = { safeParse: ok };
     export const BUILTIN_PRODUCT_ID_PREFIX = "builtin-product-";
     export const domainProductIdSchema = { safeParse: id => id.startsWith(BUILTIN_PRODUCT_ID_PREFIX)
       ? invalid([{ message: "IDs beginning with builtin-product- are reserved for platform products" }]) : ok(id) };
@@ -242,18 +245,9 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
     export async function panelModuleImports(source) {
       if (source.includes("element-plus")) throw new Error("A panel's module imports element-plus, which the platform does not give it");
     }
-    export const CHART_PROJECTION_SOURCES_PATH = "/product-projections/chart-sources";
-    export const chartProjectionLookupResponseSchema = { parse };
-    export const registerChartProjectionResponseSchema = { parse };
     export const productProjectionResponseSchema = { parse };
     export const productProjectionUsedBySchema = { parse };
     export const PROJECTION_REUSE_PANEL_HEADER = "X-Ontomato-Projection-Reuse-Panel";
-    export function bindPanelAuthoringChart(key, member, { state, projection }) {
-      if (projection.componentId !== "@ontomato/sdk:MetricChart" || !state[member.state.range]) {
-        throw new Error("member " + key + ": cannot connect chart range");
-      }
-      return { target: { projectionId: projection.id }, inputs: { range: { state: member.state.range } } };
-    }
     export function expandPanelAuthoringMember(key, member, { state, components, typeTable }) {
       if (!components.some(component => component.componentId === member.component)) throw new Error("member " + key + ": component unavailable");
       if (member.component === "AgentChat") {
@@ -330,15 +324,11 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
   const identityPath = "/owner/platform/applications/app-acceptance/identity";
   let identity = { names: { en: "Original" }, descriptions: { en: "Keep the description" }, icon: "settings" };
   const inlinePanelPath = "/api/product-panels/inline-panel";
-  const chartPath = "/api/product-projections/chart-sources";
-  const chartProjection = { id: "source-owned-chart", componentId: "@ontomato/sdk:MetricChart", data: {} };
-  const storedChartPath = "/api/product-projections/" + chartProjection.id;
-  const chartSource = { dashboardId: "dashboard-a", cardId: "card-b" };
-  const chartQuery = chartPath + "?" + new URLSearchParams(chartSource);
-  let registeredChart = false;
   const inlineRecords = new Map();
   const projectionReuseGuards = [];
   let projectionUsage = { panels: [{ id: "inline-panel", name: "Inline" }], hiddenCount: 0 };
+  let projectionUsageError;
+  const revisionConflict = { code: "REVISION_CONFLICT", params: { revision: 1 }, correlationId: "panel-write-fixture" };
   let rejectInlinePanel = false;
   let panelInUse = true;
   const deletedPanel = {
@@ -358,15 +348,8 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
     else if (request.url === installedPackagePath) response.end(JSON.stringify(installedPackage));
     else if (request.url === `${sdkPath}/components.json`) response.end(JSON.stringify(catalogue));
     else if (request.url === `${sdkPath}/node/panel-check.mjs`) response.end(checkModule);
-    else if (request.url === chartQuery && request.method === "GET") {
-      response.end(JSON.stringify({ projectionId: registeredChart ? chartProjection.id : null }));
-    } else if (request.url === chartPath && request.method === "POST") {
-      registeredChart = true;
-      response.end(JSON.stringify({ projection: chartProjection }));
-    } else if (request.url === storedChartPath && request.method === "GET" && registeredChart) {
-      response.end(JSON.stringify({ projection: chartProjection }));
-    } else if ([projectionPath, "/api/product-projections/builtin-product-reusable"].includes(request.url)) {
-      response.end(JSON.stringify({ projection: { componentId: "@ontomato/sdk:ObjectList" } }));
+    else if ([projectionPath, "/api/product-projections/builtin-product-reusable"].includes(request.url)) {
+      response.end(JSON.stringify({ projection: { componentId: "@ontomato/sdk:ObjectList", data: {}, inputs: {}, outputs: {}, config: {} } }));
     }
     else if (request.url === "/api/product-projections/unwritten") {
       response.statusCode = 404;
@@ -387,6 +370,7 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
         results: body.reads.map(({ memberPath, dataName }) => {
           const member = memberPath[0]?.member;
           if (member === "summary" && dataName === "record") {
+            if (projectionUsageError) return { status: "error", error: projectionUsageError };
             return { status: "ready", value: { outputs: { hiddenUsedByCount: projectionUsage.hiddenCount } } };
           }
           if (member === "usedByList" && dataName === "rows") {
@@ -403,7 +387,7 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
               })),
             };
           }
-          return { status: "error", message: `Unexpected projection usage read ${member}.${dataName}` };
+          return { status: "error", error: { code: "UNEXPECTED_READ", detail: `${member}.${dataName}` } };
         }),
       }));
     } else if (request.url === inlinePanelPath || request.url.startsWith("/api/product-projections/")) {
@@ -416,7 +400,7 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
       } else if (request.method === "GET" && existing) response.end(JSON.stringify({ [kind]: existing }));
       else {
         response.statusCode = request.method === "GET" ? 404 : 409;
-        response.end(JSON.stringify({ error: { message: "Record missing or changed" } }));
+        response.end(JSON.stringify({ success: false, error: request.method === "GET" ? { code: "NOT_FOUND" } : revisionConflict }));
       }
     } else if (request.url === candidatePath) response.end(JSON.stringify(source));
     else if (request.url === panelPath && body?.revision === 6) {
@@ -513,7 +497,7 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
     const stale = { ...material.panels[0], input, revision: 6 };
     await assert.rejects(run("panel", "register", JSON.stringify({
       panels: [stale, { ...stale, id: "later-panel", revision: 7 }],
-    })), error => error.stderr.includes("409 Revision conflict"));
+    })), error => cliError(error).status === 409);
     assert.deepEqual(requests.splice(0).filter(([method]) => method === "PUT").map(([, url]) => url), [panelPath]);
 
     const manifest = { members: { tasks: { target: { projectionId: "tasks" } } }, state: {} };
@@ -558,13 +542,6 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
     const unchanged = JSON.parse((await run("panel", "check", builtin, "--builtin", "--sdk-dir", offlineSdk)).stdout);
     assert.deepEqual(unchanged.assigned, {});
     assert.equal(JSON.parse(await readFile(builtinFile, "utf8")).manifest.members.renamed.id, builtinId);
-    const chart = JSON.stringify({ manifest: { ...builtinManifest, members: {
-      chart: { component: "MetricChart", sourceCard: { dashboardId: "domain-dashboard", cardId: "card" } },
-    } } });
-    await writeFile(builtinFile, chart);
-    await assert.rejects(run("panel", "check", builtin, "--builtin", "--sdk-dir", offlineSdk), error =>
-      error.stderr.includes("manifest.members.chart.id") && error.stderr.includes("takes its projection definition from the source card"));
-    assert.equal(await readFile(builtinFile, "utf8"), chart);
     await writeFile(builtinFile, JSON.stringify(published));
     await assert.rejects(run("panel", "check", builtin, "--sdk-dir", offlineSdk), error =>
       error.stderr.includes("builtin-product-catalogue") && error.stderr.includes("reserved for platform products"));
@@ -803,7 +780,7 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
       && error.stderr.includes("inMenu: false"));
     await writeFile(join(chatDir, "registration.json"), JSON.stringify(chatRegistration));
     await assert.rejects(run("panel", "check", chatDir), error =>
-      error.stderr.includes('mounts AgentChat and must set "pageComposer": "none"'));
+      cliError(error).message.includes('mounts AgentChat and must set "pageComposer": "none"'));
     chatRegistration.applications[0].input.panelUses[0].pageComposer = "none";
     await writeFile(join(chatDir, "registration.json"), JSON.stringify(chatRegistration));
     assert.equal(JSON.parse((await run("panel", "check", chatDir)).stdout).status, "valid");
@@ -816,7 +793,10 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
     app.input.panelUses[0].inputs = { term: { frameState: "term" } };
     await writeFile(detailMaterialFile, JSON.stringify(detailMaterial));
     await writeFile(detailPanelFile, JSON.stringify(detailPanel));
-    const frameError = error => error.stderr.includes('references frameState "term"') && error.stderr.includes('"external": true');
+    const frameError = error => {
+      const { message } = cliError(error);
+      return message.includes('references frameState "term"') && message.includes('"external": true');
+    };
     await assert.rejects(run("panel", "check", detailDir), frameError);
     frameState.external = true;
     await writeFile(detailPanelFile, JSON.stringify(detailPanel));
@@ -850,7 +830,7 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
       error.stderr.includes("projection unwritten was not found in the material or on the platform"));
     await reference("hidden");
     await assert.rejects(run("panel", "check", directory), error =>
-      error.stderr.includes("projection hidden: 403") && error.stderr.includes("Product use Grant required"));
+      cliError(error).status === 403);
 
     delete localMaterial.projections[0].input.config;
     await writeFile(registration, JSON.stringify(localMaterial));
@@ -878,7 +858,10 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
     await writeFile(descriptor, JSON.stringify({ manifest }));
 
     rejectInlinePanel = true;
-    await assert.rejects(run("panel", "register", directory), error => error.stderr.includes("panel inline-panel: PUT"));
+    await assert.rejects(run("panel", "register", directory), error => {
+      assert.deepEqual(cliError(error), { status: 409, ...revisionConflict });
+      return true;
+    });
     const savedSource = JSON.parse(await readFile(descriptor, "utf8"));
     const savedMember = savedSource.manifest.members.tasks;
     assert.match(savedMember.id, /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u);
@@ -931,6 +914,15 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
 
     member.description = "Updated list";
     await forgetId();
+    projectionUsageError = {
+      code: "PROJECTION_USAGE_UNAVAILABLE", params: { projectionId: inlineProjectionId },
+      correlationId: "projection-read-fixture", detail: "Usage read could not complete",
+    };
+    await assert.rejects(run("panel", "register", directory), error => {
+      assert.deepEqual(cliError(error), projectionUsageError);
+      return true;
+    });
+    projectionUsageError = undefined;
     const edited = await run("panel", "register", directory);
     assert.ok(edited.stdout.includes(`Updated projection ${inlineProjectionId}`));
     assert.equal(JSON.parse(await readFile(descriptor, "utf8")).manifest.members.renamedTasks.id, inlineProjectionId);
@@ -945,7 +937,7 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
     await assert.rejects(run("panel", "register", directory), error =>
       error.stderr.includes("renamedTasks") && error.stderr.includes(`shared projection '${inlineProjectionId}'`) &&
       error.stderr.includes("Another page (another-panel)") && error.stderr.includes("1 panel(s) you cannot view") &&
-      error.stderr.includes(`id: "${inlineProjectionId}"`) && error.stderr.includes("rename"));
+      cliError(error).message.includes(`id: "${inlineProjectionId}"`) && error.stderr.includes("rename"));
     assert.equal(requests.splice(0).some(([method]) => method === "PUT"), false);
     assert.equal(JSON.parse(await readFile(descriptor, "utf8")).manifest.members.renamedTasks.id, undefined);
 
@@ -956,37 +948,6 @@ test("the app-builder CLI checks a workspace and registers with the current SDK"
       error.stderr.includes("Rename the member"));
     assert.equal(requests.splice(0).some(([method]) => method === "PUT"), false);
     inlineRecords.set(inlineProjectionPath, editable);
-
-
-    const chartPanel = JSON.stringify({ manifest: {
-      state: { window: { type: { kind: "scalar", type: "string" } } },
-      members: { chart: { component: "MetricChart", sourceCard: chartSource, state: { range: "window" } } },
-    } });
-    await writeFile(descriptor, chartPanel);
-    await writeFile(layout, '<div id="app"><projection slot="chart"></projection></div>');
-    await writeFile(registration, JSON.stringify({
-      panels: [{ ...item, mode: "update", revision: inlineRecords.get(inlinePanelPath).revision }],
-    }));
-    const unregistered = JSON.parse((await run("panel", "check", directory)).stdout);
-    assert.deepEqual(unregistered.unchecked, [{
-      kind: "chart-source", member: "chart", ...chartSource,
-      reason: "Chart input types can be checked after the owner registers this source card",
-    }]);
-    assert.deepEqual(requests.splice(0).filter(([method, url]) => method !== "GET" || url.includes("/product-"))
-      .map(([method, url]) => [method, url]), [["GET", chartQuery]]);
-
-    await run("panel", "register", directory);
-    assert.deepEqual(requests.splice(0).filter(([method]) => method !== "GET").map(([method, url, body]) =>
-      [method, url, method === "POST" ? body : body.manifest.members.chart]), [
-      ["POST", chartPath, chartSource],
-      ["PUT", inlinePanelPath, { target: { projectionId: chartProjection.id }, inputs: { range: { state: "window" } } }],
-    ]);
-    assert.equal(await readFile(descriptor, "utf8"), chartPanel);
-
-    const registered = JSON.parse((await run("panel", "check", directory)).stdout);
-    assert.deepEqual(registered.unchecked, []);
-    assert.deepEqual(requests.splice(0).filter(([method, url]) => method !== "GET" || url.includes("/product-"))
-      .map(([method, url]) => [method, url]), [["GET", chartQuery], ["GET", storedChartPath]]);
 
     await assert.rejects(run("panel", "delete", "panel", "inline-panel"),
       error => error.stderr.includes("PRODUCT_IN_USE") && error.stderr.includes("Panel is still in use"));
@@ -1108,7 +1069,7 @@ test("App Builder uses the single save -> trial -> publish Action lifecycle with
       assert.equal(JSON.parse(error.stdout).error, "boom");
       return true;
     });
-    await assert.rejects(run("trial", "invalid"), /ACTION_TRIAL_INVALID: bad sample/);
+    await assert.rejects(run("trial", "invalid"), error => cliError(error).code === "ACTION_TRIAL_INVALID");
 
     const published = await run("publish", "saved");
     assert.equal(JSON.parse(published.stdout).status, "PUBLISHED");

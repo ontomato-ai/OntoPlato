@@ -120,7 +120,7 @@ describe("PlatformShellLayout home shortcuts refresh", () => {
       if (url.pathname === "/api/platform/home") {
         homeRequests.push(url.pathname + url.search);
         if (homeFails) return Response.json({ error: { message: failureReason } }, { status: 500 });
-        return Response.json({ favorites, dashboardIds: [], railDefaults, recentApplications: [], recentConversations: [] });
+        return Response.json({ favorites, railDefaults, recentApplications: [], recentConversations: [] });
       }
       if (url.pathname === "/api/platform/home/favorites" && init?.method === "PUT") {
         const body = JSON.parse(String(init.body ?? "{}")) as { items: typeof favorites };
@@ -157,7 +157,9 @@ describe("PlatformShellLayout home shortcuts refresh", () => {
       expect(retryButton.find("svg").exists()).toBe(true);
       await retryButton.trigger("mouseenter");
       await vi.waitFor(() => {
-        expect(document.querySelector('[role="tooltip"]')?.textContent).toContain(failureReason);
+        const tip = document.querySelector('[role="tooltip"]')?.textContent ?? "";
+        expect(tip).toContain(publicEn.platform.errorGenericFallback);
+        expect(tip).not.toContain(failureReason);
       });
 
       await wrapper.get(`${topSection} button[title="Gallery"]`).trigger("click");

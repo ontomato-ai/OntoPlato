@@ -89,7 +89,7 @@ const DECLARED_DATA = {
     neighbors: ["platform:OntologyGraph/Neighbors", "platform:Relationship/Neighbors"],
   },
   ObjectRelations: { neighbors: ["platform:OntologyGraph/Neighbors", "platform:Relationship/Neighbors"] },
-  MetricChart: { template: ["platform:DashboardCard/ChartTemplate"], result: ["platform:MetricView/Output"] },
+  MetricChart: { result: ["platform:MetricView/Output"] },
   SegmentedControl: { counts: ["panelGroupCounts"] },
   // Readable as a member it reads nothing; an empty table says so, and Node registers it on that declaration.
   ConversationEntry: {},
@@ -106,7 +106,10 @@ const DECLARED_DATA = {
   ObjectTree: { files: ["panelRecordList", "panelRecordQuery"], rows: ["panelRecordList", "panelRecordQuery"] },
   ObjectTextReader: { sources: ["panelRecordList"], page: ["panelRecordQuery"], record: ["panelRecord"] },
   AnnotatedCode: { content: ["platform:Action/AnnotatedCode"] },
-  ObjectPermissions: { detail: ["platform:PermissionPolicy/ObjectPermissions"] },
+  ObjectPermissions: {
+    detail: ["platform:PermissionPolicy/ObjectPermissions"],
+    members: ["panelOptionList"],
+  },
 };
 
 test("the built SDK's components.json is the catalogue its contract declares", (t) => {
@@ -122,7 +125,7 @@ test("the built SDK's components.json is the catalogue its contract declares", (
   const written = JSON.parse(readFileSync(join(out, version, "components.json"), "utf8"));
   // The release's own Node modules are where the platform reads this shape from; the check module carries the schema.
   return import(pathToFileURL(join(out, version, "node/panel-check.mjs")).href).then(async ({
-    applicationIconKeys, appsSdkComponentCatalogSchema, appsSdkReleaseManifestSchema, panelModuleImports,
+    applicationIconKeys, directReadDeclaration, appsSdkComponentCatalogSchema, appsSdkReleaseManifestSchema, panelModuleImports,
     panelComponentAcceptsResult, panelComponentResultsSchema, checkAuthoringTemplate,
   }) => {
     await t.test("template checks resolve registered components before a scoped slot can render", () => {
@@ -351,6 +354,35 @@ test("the built SDK's components.json is the catalogue its contract declares", (
     await panelModuleImports('import { ref } from "vue"');
     await assert.rejects(panelModuleImports('import { ElButton } from "element-plus"'), /imports element-plus/);
     const catalogue = appsSdkComponentCatalogSchema.parse(written);
+    await t.test("every shipped panel material registers against this version's component catalogue", async () => {
+      const materials = {
+        "schedules-trial P/Q": join(HERE, "examples/panels/schedules-trial/definitions.mjs"),
+        "agent-settings": join(HERE, "examples/panels/agent-settings/projections.mjs"),
+      };
+      const components = new Map(catalogue.components.map((component) => {
+        const packageName = component.module.split("/", component.module.startsWith("@") ? 2 : 1).join("/");
+        return [`${packageName}:${component.componentId}`, component];
+      }));
+
+      for (const [name, file] of Object.entries(materials)) {
+        const module = await import(pathToFileURL(file).href);
+        for (const { id, input } of module.projections ?? module.default) {
+          const component = components.get(input.componentId);
+          assert.ok(component, `${name}: ${id} uses ${input.componentId}, which this SDK version declares`);
+          assert.notEqual(component.data, undefined, `${name}: ${id}'s component declares projection data`);
+          for (const [datum, { required }] of Object.entries(component.data))
+            assert.ok(!required || Object.hasOwn(input.data ?? {}, datum), `${name}: ${id} declares the required datum '${datum}'`);
+          for (const [datum, read] of Object.entries(input.data ?? {})) {
+            assert.ok(Object.hasOwn(component.data, datum), `${name}: ${id}'s component declares the datum '${datum}'`);
+            // The owner's own declaration says what the read returns; the component says which results its datum holds.
+            const { result } = directReadDeclaration(input, read) ?? {};
+            assert.ok(result, `${name}: ${id}.${datum} reads '${read.read}' from an owner that registers it`);
+            assert.ok(panelComponentAcceptsResult(component.data[datum].results, result),
+              `${name}: ${id}.${datum} returns '${result}'; ${component.componentId} accepts ${component.data[datum].results === "fromBinding" ? "the actual binding result" : component.data[datum].results.join(", ")}`);
+          }
+        }
+      }
+    });
     const declared = new Map(catalogue.components.map((component) => [component.componentId.replace("@ontomato/sdk:", ""), component]));
     for (const [name, data] of Object.entries(DECLARED_DATA)) {
       const component = declared.get(name);
@@ -422,6 +454,8 @@ test("the built SDK's components.json is the catalogue its contract declares", (
     const ontologyNode = { kind: "object-union", layers: ["fact", "capability", "governance", "product"], objectTypes: ["platform:OntologyType"] };
     assert.deepEqual(declared.get("ObjectRefCard").outputs, { navigate: ontologyNode });
     assert.ok(declared.get("ObjectForm").bindsElement.includes("ObjectType:*"), "ObjectForm applies to customer object types");
+    assert.ok(declared.get("ObjectList").bindsElement.includes("Interface:*"), "ObjectList can read Interface queries");
+    assert.ok(!declared.get("MetricTable").bindsElement.includes("InterfaceMethod:*"), "MetricTable binds MetricViews directly");
     // A placement hands a graph its running inputs from the panel's state, which an inline member binds by these names.
     const stringList = { kind: "list", items: { kind: "scalar", type: "string" } };
     const anyObject = { kind: "object", objectType: "@any" };
@@ -469,8 +503,8 @@ test("the built SDK's components.json is the catalogue its contract declares", (
       assert.match(prop?.type ?? "", /boolean/, `ObjectRelations.${propName} is boolean`);
       assert.equal(prop?.default, "false", `ObjectRelations.${propName} defaults to false`);
     }
-    // The upload control runs its operation through the platform's upload contract without baking in domain-specific overwrite flows.
-    assert.equal(declared.get("FileUploadControl").config.find(prop => prop.name === "operation")?.required, true);
+    // The upload control runs its bound operation, or stages files for a sibling upload placement when `operation` is omitted.
+    assert.equal(declared.get("FileUploadControl").config.find(prop => prop.name === "operation")?.required, false);
     assert.equal(declared.get("FileUploadControl").config.find(prop => prop.name === "overwriteOn"), undefined);
     // Configuration is the props a projection sets, kept apart from the running inputs a placement supplies.
     const listLayout = declared.get("ObjectList").config.find(prop => prop.name === "layout");
@@ -564,7 +598,8 @@ test("the built SDK's components.json is the catalogue its contract declares", (
     }
     assert.equal(declared.get("PanelData").config, undefined, "a component with no configuration declares none");
     const metricChartConfigNames = (declared.get("MetricChart").config ?? []).map((prop) => prop.name);
-    assert.ok(metricChartConfigNames.includes("fileOverride"), "MetricChart exposes fileOverride for live draft preview");
+    assert.ok(metricChartConfigNames.includes("chartFile"), "MetricChart takes its stored chart file, or a draft preview's, as chartFile");
+    assert.ok(!metricChartConfigNames.includes("fileOverride"), "MetricChart has one chart file prop");
     assert.ok(metricChartConfigNames.includes("minHeight"), "MetricChart exposes minHeight for grid cell sizing");
     const groupedGrid = declared.get("GroupedGrid");
     assert.ok(groupedGrid, "GroupedGrid is published in the SDK component catalogue");
@@ -689,6 +724,15 @@ test("the built SDK's components.json is the catalogue its contract declares", (
     for (const removed of ["DashboardMetricPreview", "ScheduledTaskAppFilterBar", "ScheduledTaskRunDetail", "DataAdapterTestReport"]) {
       assert.equal(catalogue.components.find((c) => c.componentId === removed), undefined, `${removed} must be removed from the SDK catalogue`);
     }
+    const readOnlyOmitted = catalogue.components
+      .filter((c) => c.omitInReadOnlyHost === true)
+      .map((c) => c.componentId)
+      .sort();
+    assert.deepEqual(
+      readOnlyOmitted,
+      ["AgentChat", "ConversationEntry", "FileUploadControl", "OperationButton"],
+      "exactly the four action/conversation controls declare omitInReadOnlyHost: true",
+    );
     const chat = declared.get("AgentChat");
     assert.equal(chat.data.reply.delivery, "append");
     assert.equal(chat.data.taskSnapshot.delivery, "value");

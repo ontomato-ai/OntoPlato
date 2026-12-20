@@ -6,6 +6,7 @@ import KnowledgeEvolution from "./KnowledgeEvolution.vue";
 import ClaimAdoption from "./ClaimAdoption.vue";
 import KnowledgeProposals from "./KnowledgeProposals.vue";
 import KnowledgeRecordsPanel from "./KnowledgeRecordsPanel.vue";
+import { useKnowledgeLabels } from "./knowledge-links";
 import { useEpistemeText } from "./text";
 const props = defineProps<{
   spaceId: string;
@@ -13,6 +14,10 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ open: [documentId: string, passageId?: string]; cite: [citation: KnowledgeCitation] }>();
 const t = useEpistemeText();
+const { text } = useKnowledgeLabels();
+const coverageFailure = (code?: string) => code === "CLASS_TABLE_NOT_FOUND"
+  ? text("对象源表不存在，请管理员检查数据源映射。", "The object source table is missing. Ask an administrator to check its data mapping.")
+  : text("无法读取此对象类型，请管理员检查权限与数据源。", "This object type could not be read. Ask an administrator to check permissions and its data source.");
 const report = ref<any>(null), feedback = ref<any[]>([]), busy = ref(false), error = ref("");
 const tab = ref("health");
 const editor = ref<{ beforeLeave: () => Promise<boolean>; refresh: () => Promise<void> }>();
@@ -27,7 +32,7 @@ watch(() => props.spaceId, async (id, _, onCleanup) => {
     if (active && flags) extensions.value = flags;
   } catch { /* Base knowledge governance remains available without either extension. */ }
 }, { immediate: true });
-const coverage = ref<{ className: string; label: string; covered: number; total: number }[]>([]);
+const coverage = ref<{ className: string; label: string; covered: number | null; total: number | null; status?: string; reasonCode?: string }[]>([]);
 const coverageLoading = ref(false);
 watch([tab, () => props.spaceId], async ([current, spaceId], _, onCleanup) => {
   if (current !== "coverage" || !spaceId) return;
@@ -104,7 +109,7 @@ async function review(row: any) {
       </el-table>
       <el-table v-else-if="tab === 'coverage'" v-loading="coverageLoading" :data="coverage" height="100%">
         <el-table-column :label="t('className')" prop="label" min-width="220" />
-        <el-table-column :label="t('objectCoverage')" min-width="150"><template #default="{row}">{{ percent(row.total ? row.covered / row.total : null) }} · {{ row.covered }} / {{ row.total }}</template></el-table-column>
+        <el-table-column :label="t('objectCoverage')" min-width="150"><template #default="{row}"><span v-if="row.status && row.status !== 'ok'" role="status">{{ coverageFailure(row.reasonCode) }}</span><span v-else>{{ percent(row.total ? row.covered / row.total : null) }} · {{ row.covered }} / {{ row.total }}</span></template></el-table-column>
       <template #empty><KnowledgeEmptyState :description="t('noRecords')" /></template></el-table>
       <el-table v-else :data="report?.gaps ?? []" height="100%"><el-table-column prop="question" :label="t('query')" min-width="240" /><el-table-column prop="count" :label="t('occurrences')" width="100" /><template #empty><KnowledgeEmptyState :description="t('noGaps')" /></template></el-table>
     </div>

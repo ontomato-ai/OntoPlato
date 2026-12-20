@@ -1,19 +1,21 @@
 import { z } from "zod";
 import {
-  agentHostCancelResponseSchema, agentHostErrorSchema, agentHostSendRequestSchema, agentHostSendResultSchema,
+  agentHostCancelResponseSchema, agentHostSendRequestSchema, agentHostSendResultSchema,
 } from "@ontomato/contracts/agent-host";
 import { runtimeIdSchema } from "@ontomato/contracts/agent-runtime-values";
+import { normalizeGatewayTimeoutErrorBody } from "@ontomato/contracts/error-body";
 import { PREVIEW_WRITE_FORBIDDEN, PREVIEW_WRITE_MESSAGE } from "@ontomato/contracts/execution-context";
 import { panelDownloadReceiptSchema } from "@ontomato/contracts/panel-download";
 import { panelFileInputSchema } from "@ontomato/contracts/panel-upload";
 import {
-  AGENT_SESSION, ANSWER_AGENT_SESSION, CANCEL_AGENT_SESSION, CREATE_REPORT_DASHBOARD, DASHBOARD, DELETE_AGENT_SESSION,
+  AGENT_SESSION, ANSWER_AGENT_SESSION, CANCEL_AGENT_SESSION, DELETE_AGENT_SESSION,
   DOWNLOAD_REPORT_PDF, FAVORITE, RENAME_AGENT_SESSION, SEND_AGENT_SESSION, STAGE_SESSION_FILE,
 } from "@ontomato/contracts/platform-object-types";
 import { SESSION_FILE_MAX_BYTES, stagedSessionFileSchema } from "@ontomato/contracts/session-file";
 import { tForLocale } from "../../i18n";
 import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
 import { HttpError } from "../../utils/errors";
+import { normalizeUpstreamErrorResponse } from "../../utils/error-normalizer";
 import {
   codeRefusal,
   describeSchemaFields,
@@ -26,9 +28,9 @@ import { panelOperationStore } from "../product-panels/operation-store";
 import type { PanelOwnerReceipt } from "../product-panels/owner-operation";
 import type {
   PanelImpactInspector, PanelOperationHost, PanelOperationTarget, PanelReadServerOperation, PanelRecordTarget, PanelServerOperation,
+  SinglePanelOperationOutcome,
 } from "../product-panels/server-operations";
-import type { PanelUploadedFile } from "../product-panels/upload-store";
-import { reportDashboardInputSchema } from "./report-input";
+import { readPanelUploadedBytes, type PanelUploadedFile } from "../product-panels/upload-store";
 import { cleanSessionDisplayTitle, sessionText } from "./session-display";
 import { assistantStore, type SessionRow } from "./store";
 
@@ -66,13 +68,31 @@ export const sessionAction = {
   targetLabel: ownedSessionLabel,
 } as const;
 
-async function refusedSessionOperation(response: Response): Promise<PanelOwnerReceipt> {
-  const { error } = agentHostErrorSchema.pick({ error: true }).strip().parse(await response.json());
-  return { kind: response.status >= 500 ? "failure" : "refusal", ...error };
+/** A dispatch the owner cannot authoritatively answer: success stays unprovable, so it is never released for redispatch. */
+export type SessionUnknownOutcome = Extract<SinglePanelOperationOutcome, { kind: "unknown" }>;
+
+async function refusedSessionOperation(host: PanelOperationHost, response: Response): Promise<PanelOwnerReceipt | SessionUnknownOutcome> {
+  // The upstream body is classified at this boundary: explicit owner copy stays the message, technical
+  // diagnostics move to the structured body's collapsed detail, and its correlation id survives end to end.
+  const error = await normalizeUpstreamErrorResponse(response);
+  // A gateway timeout answers nothing about delivery: the run may already be accepted behind the proxy, so the
+  // outcome stays unknown — never a "not sent, retry" that would double the message. The diagnostic the reader
+  // can unfold carries the detail; the correlation id rides inside it because the unknown shape is text-only.
+  if (response.status === 504) {
+    const normalized = normalizeGatewayTimeoutErrorBody(error);
+    const detail = normalized.detail ?? "504 Gateway Timeout";
+    return { kind: "unknown", message: normalized.correlationId ? `${detail}\ncorrelationId: ${normalized.correlationId}` : detail };
+  }
+  return {
+    kind: response.status >= 500 ? "failure" : "refusal",
+    code: error.code,
+    message: error.message ?? tForLocale(host.locale, "panels.agentSession.operationFailed"),
+    error,
+  };
 }
 
 export async function sendSessionMessage(host: PanelOperationHost, { primaryKey: sessionId }: PanelRecordTarget,
-  input: Record<string, unknown>, intentId: string): Promise<PanelOwnerReceipt> {
+  input: Record<string, unknown>, intentId: string): Promise<PanelOwnerReceipt | SessionUnknownOutcome> {
   // The browser dispatches automatic page intents with its own credentials; the frozen intent still identifies the agent.
   const record = await panelOperationStore.get(host.initiator.owner, intentId);
   if (record.kind === "current" && record.intent.source.kind === "agent-page" && record.intent.source.autoMode) {
@@ -82,7 +102,7 @@ export async function sendSessionMessage(host: PanelOperationHost, { primaryKey:
   const response = await host.requestWorkbench(`/assistant/sessions/${sessionId}/runs`, {
     method: "POST", headers: { "Idempotency-Key": intentId }, body: JSON.stringify(input),
   });
-  if (!response.ok) return refusedSessionOperation(response);
+  if (!response.ok) return refusedSessionOperation(host, response);
   const { delivery: { messageId, runId, delivery, status }, replayed } = agentHostSendResultSchema.parse(await response.json());
   // A started run has passed the owner's prepare callback; a queued run publishes run_started when it gets there.
   const refreshSession = !replayed && input.replyTo === undefined && delivery === "run" && status !== "starting";
@@ -90,7 +110,6 @@ export async function sendSessionMessage(host: PanelOperationHost, { primaryKey:
 }
 
 const reportInputSchema = z.object({ artifactId: runtimeIdSchema }).strict();
-const createReportDashboardInputSchema = reportDashboardInputSchema.extend({ ...reportInputSchema.shape, relatedArtifactIds: z.array(runtimeIdSchema).max(50).optional() });
 
 const downloadReportPdf: PanelReadServerOperation["execute"] = async ({ executor: { owner }, locale }, { target, input }) => {
   const { primaryKey: sessionId } = target as PanelRecordTarget;
@@ -106,33 +125,19 @@ async function stageSessionFile({ executor: { owner, credentials } }: PanelOpera
     throw new HttpError(422, PREVIEW_WRITE_MESSAGE, PREVIEW_WRITE_FORBIDDEN);
   // The host has replaced the validated upload reference with its staged file.
   const { file } = input as { file: PanelUploadedFile };
+  const bytes = await readPanelUploadedBytes(file, credentials.locale);
   await assistantStore.session(sessionId, owner);
   return await new RuntimeClient(owner.domainId, undefined, owner.userId)
-    .request(`/v1/sessions/${sessionId}/files`, "POST", { bytes: file.bytes.toString("base64") }) as z.infer<typeof stagedSessionFileSchema>;
-}
-
-async function createReportDashboard({ executor: { owner, credentials } }: PanelOperationHost, { primaryKey: sessionId }: PanelRecordTarget,
-  input: Record<string, unknown>) {
-  const { artifactId, name, relatedArtifactIds = [] } = input as z.infer<typeof createReportDashboardInputSchema>;
-  const { createDashboardFromResults } = await import("./report-actions");
-  try {
-    return await createDashboardFromResults(sessionId, [artifactId, ...relatedArtifactIds], name, owner, credentials);
-  } catch (error) {
-    if (error instanceof z.ZodError || (error instanceof HttpError && error.code === "METRIC_REFERENCE_REQUIRED")) {
-      const code = error instanceof HttpError ? error.code : "DATASET_SOURCE_UNAVAILABLE";
-      throw new HttpError(422, tForLocale(credentials.locale, "dashboard.datasetSourceUnavailable"), code);
-    }
-    throw error;
-  }
+    .request(`/v1/sessions/${sessionId}/files`, "POST", { bytes: bytes.toString("base64") }) as z.infer<typeof stagedSessionFileSchema>;
 }
 
 async function cancelSessionRun(host: PanelOperationHost, { primaryKey: sessionId }: PanelRecordTarget,
-  input: Record<string, unknown>): Promise<PanelOwnerReceipt> {
+  input: Record<string, unknown>): Promise<PanelOwnerReceipt | SessionUnknownOutcome> {
   const { runId } = input as z.infer<typeof cancelRunInput>;
   const response = await host.requestWorkbench(`/assistant/sessions/${sessionId}/runs/${runId}/cancel`, {
     method: "POST", body: "{}",
   });
-  if (!response.ok) return refusedSessionOperation(response);
+  if (!response.ok) return refusedSessionOperation(host, response);
   agentHostCancelResponseSchema.parse(await response.json());
   return { kind: "success", data: { sessionId, runId, accepted: true } };
 }
@@ -159,13 +164,8 @@ const inspectDelete: PanelImpactInspector["inspect"] = async (host, [call]) => {
 };
 
 const emptyInputSchema = z.object({}).strict();
-const createReportDashboardResultSchema = z.object({
-  id: runtimeIdSchema,
-  name: z.string().min(1),
-  skippedCharts: z.number().int().positive().optional(),
-}).strict();
 const sendMessageInputSchema = messageInput.omit({ replyTo: true, selectedOption: true });
-const answerMessageInputSchema = messageInput.required({ replyTo: true });
+const answerMessageInputSchema = messageInput.omit({ referencedSkills: true, boardEditTarget: true }).required({ replyTo: true });
 const stageFileInputSchema = z.object({ file: panelFileInputSchema }).strict();
 const deleteSessionResultSchema = renameResultSchema.pick({ sessionId: true });
 
@@ -204,23 +204,6 @@ export const agentSessionOperations: readonly PanelServerOperation[] = [
         const data = stagedSessionFileSchema.parse(await stageSessionFile(host, target as PanelRecordTarget, input));
         return { kind: "success", data };
       }, codeRefusal("SESSION_FILE_REFUSED"));
-    },
-  },
-  {
-    ...sessionAction,
-    handlerRef: CREATE_REPORT_DASHBOARD,
-    binding: { kind: "PlatformOperation", id: CREATE_REPORT_DASHBOARD },
-    labelKey: "panels.agentSession.createReportDashboard",
-    inputSchema: createReportDashboardInputSchema,
-    resultSchema: createReportDashboardResultSchema,
-    execute(host: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>) {
-      return runWithHttpRefusal(async () => {
-        const data = createReportDashboardResultSchema.parse(
-          await createReportDashboard(host, target as PanelRecordTarget, createReportDashboardInputSchema.parse(input)),
-        );
-        const created = { objectType: DASHBOARD, primaryKey: data.id };
-        return { kind: "success", data, created, affected: { objects: [created], objectTypes: [DASHBOARD] } };
-      }, codeRefusal("REPORT_DASHBOARD_REFUSED"));
     },
   },
   {

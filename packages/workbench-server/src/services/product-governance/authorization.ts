@@ -1,3 +1,4 @@
+import { errorBodyParamsSchema } from "@ontomato/contracts/error-body";
 import { z } from "zod";
 import { firstPublicationOptionsSchema, type FirstPublicationAccess, type FirstPublicationOptions } from "@ontomato/contracts/object-publication";
 import {
@@ -11,11 +12,11 @@ import { backendPost } from "../../utils/backend-client";
 import { HttpError } from "../../utils/errors";
 import { productDefinitionOwnerHeaders } from "./service-authentication";
 
-export type ObjectKind = "AGENT" | "PANEL" | "PROJECTION" | "COMPONENT" | "METRIC" | "READ_FUNCTION" | "WRITE_FUNCTION" | "TRIGGER" | "SKILL";
+export type ObjectKind = "AGENT" | "PANEL" | "PROJECTION" | "COMPONENT" | "METRIC" | "READ_FUNCTION" | "WRITE_FUNCTION" | "TRIGGER" | "SKILL" | "APPLICATION";
 export type ObjectVerb = "USE" | "VIEW" | "EDIT";
 export interface ObjectDefinition {
   target: { domainId: string; kind: ObjectKind; id: string };
-  ownerFacts: { ownerId: string | null; state: "DRAFT" | "PUBLISHED" };
+  ownerFacts: { ownerId: string | null; state: "DRAFT" | "PUBLISHED"; coauthorIds?: string[] };
 }
 export type ObjectDecisionRequest = (ObjectDefinition & { verb: ObjectVerb }) | { save: ObjectKind };
 
@@ -29,7 +30,7 @@ export type ObjectVisibilityRange = z.infer<typeof objectVisibilityRangeSchema>;
 
 export const objectDecisionSchema = z.discriminatedUnion("allowed", [
   z.object({ allowed: z.literal(true) }),
-  z.object({ allowed: z.literal(false), code: z.string(), reason: z.string() }),
+  z.object({ allowed: z.literal(false), code: z.string(), reason: z.string(), params: errorBodyParamsSchema.optional() }),
 ]);
 export type Decision = z.infer<typeof objectDecisionSchema>;
 
@@ -83,8 +84,14 @@ export async function decideObject(request: ObjectDecisionRequest, credentials: 
   return decision;
 }
 
-export function requireAllowed(decision: Decision) {
-  if (!decision.allowed) throw new HttpError(403, decision.reason, decision.code);
+export function requireAllowed(decision: Decision, presentation?: { message: string; code?: string }) {
+  if (!decision.allowed) {
+    const { params } = decision;
+    throw new HttpError(403, presentation?.message ?? decision.reason, presentation?.code ?? decision.code, undefined, {
+      source: "java",
+      ...(params && Object.keys(params).length > 0 && { params }),
+    });
+  }
 }
 
 export async function requireObject(request: ObjectDecisionRequest, credentials: AssistantCredentials) {

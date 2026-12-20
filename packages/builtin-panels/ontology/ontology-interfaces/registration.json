@@ -1,0 +1,11 @@
+{
+  "panels": [
+    {
+      "id": "builtin-product-ontology-interfaces",
+      "input": {
+        "name": "接口",
+        "description": "维护接口契约、属性、关系及类实现映射"
+      }
+    }
+  ]
+}

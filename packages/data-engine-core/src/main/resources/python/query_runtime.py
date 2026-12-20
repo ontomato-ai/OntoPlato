@@ -1,4 +1,5 @@
 """Ontology-owned HTTP helper. The runtime only supplies its private binding."""
+import io
 import json
 import os
 from pathlib import Path
@@ -14,17 +15,22 @@ parameters = json.loads(Path("parameters.json").read_text(encoding="utf-8")) if 
 identity = json.loads(Path("identity.json").read_text(encoding="utf-8")) if Path("identity.json").exists() else {}
 
 
-def _call(path, body):
+def _request(path, body, **options):
     headers = {"Accept-Language": os.environ.get("ONTOMATO_LANGUAGE", "en")}
     if _token:
         headers["tk"] = _token
     for _name, _header in (("ONTOMATO_SESSION_ID", "X-Ontomato-Session-Id"), ("ONTOMATO_RUN_ID", "X-Ontomato-Run-Id"), ("ONTOMATO_CORRELATION_ID", "X-Correlation-Id")):
         if os.environ.get(_name):
             headers[_header] = os.environ[_name]
-    response = requests.post(_target + path, json=body, headers=headers, timeout=120, allow_redirects=False)
-    if not response.ok:
+    response = requests.post(_target + path, json=body, headers=headers, timeout=120,
+                             allow_redirects=False, **options)
+    if not 200 <= response.status_code < 300:
         raise RuntimeError("Ontology request failed (%s): %s" % (response.status_code, response.text))
-    result = response.json()
+    return response
+
+
+def _call(path, body):
+    result = _request(path, body).json()
     if result.get("error") or result.get("success") is False:
         raise RuntimeError(str(result.get("error") or result.get("message")))
     return result
@@ -32,14 +38,13 @@ def _call(path, body):
 
 def _praxis_call(method, path, body=None, query=None):
     base = os.environ.get("ONTOMATO_PRAXIS_URL", "").rstrip("/")
-    caller_token = os.environ.get("ONTOMATO_CALLER_TK", "")
+    caller_token = os.environ.get("ONTOMATO_CALLER_TK", "").strip()
     if not base:
         raise RuntimeError("Praxis is unavailable: ONTOMATO_PRAXIS_URL is not configured")
     if not caller_token:
-        raise RuntimeError("Praxis requires a signed-in caller token")
+        raise RuntimeError("Praxis requires a caller credential")
     headers = {
         "Accept-Language": os.environ.get("ONTOMATO_LANGUAGE", "en"),
-        "Authorization": "Bearer " + caller_token,
         "tk": caller_token,
     }
     domain_id = identity.get("domainId")
@@ -402,9 +407,59 @@ def _query_rows(result):
 
 def write_operation(operation, **arguments):
     """Low-level writeFunctionOperation dispatcher; prefer the named helpers."""
-    if operation not in ("insert", "update", "delete", "createEdge", "deleteEdge", "appendVector", "updateVector", "deleteVector"):
+    if operation not in ("insert", "update", "delete", "createEdge", "deleteEdge", "appendVector", "updateVector", "deleteVector", "callInterface"):
         raise ValueError("Unsupported write operation")
     return _call("/writeFunctionOperation/" + operation, arguments)
+
+
+def callInterface(interface_key, action_key, class_name, object_key=None, arguments=None):
+    """Invoke one concrete Action through an Interface action contract.
+
+    The platform resolves interface_key + action_key + class_name to the Action
+    mapped by the concrete class and runs it with the same caller, domain and
+    sandbox/trial target. The nested Action keeps its own permissions,
+    preconditions, publication state and frozen write scope.
+    The runtime callback bridge preserves the host-bound caller credential
+    without exposing it to the Action program.
+
+    Args:
+        interface_key: Interface name from the ontology model.
+        action_key: actionDef name declared by the Interface.
+        class_name: concrete implementation class name; required.
+        object_key: concrete object key, or None when creating a new object.
+            Acceptance of None is decided by the mapped Action's Python logic.
+        arguments: dict of the remaining named parameters declared by the
+            Interface action. It must match the mapped Action's parameter names
+            and types exactly; missing parameters may be supplied as None.
+
+    Returns:
+        dict: The mapped Action execution data. It contains "result" (the
+        original JSON string), "affects" and "spendTime"; when "result" carries
+        an "answer", that value is also exposed as "answer" for convenience.
+    """
+    if arguments is None:
+        arguments = {}
+    if not isinstance(arguments, dict):
+        raise ValueError("arguments must be a dict")
+    if "objectKey" in arguments:
+        raise ValueError("objectKey must be passed as object_key, not inside arguments")
+    response = write_operation(
+        "callInterface",
+        interfaceKey=interface_key,
+        actionKey=action_key,
+        className=class_name,
+        objectKey=object_key,
+        arguments=arguments,
+    )
+    data = response.get("data")
+    if isinstance(data, dict) and isinstance(data.get("result"), str):
+        try:
+            parsed = json.loads(data["result"])
+            if isinstance(parsed, dict) and "answer" in parsed:
+                data["answer"] = parsed["answer"]
+        except ValueError:
+            pass
+    return data
 
 
 def insert(className, objs):
@@ -478,6 +533,52 @@ def deleteEdge(relationName, sourceClassName, sourceObjId, targetClassName, targ
     """
     return write_operation("deleteEdge", relationName=relationName, sourceClassName=sourceClassName,
                            sourceObjId=sourceObjId, targetClassName=targetClassName, targetObjId=targetObjId)
+
+
+class VectorFileTooLarge(RuntimeError):
+    """The selected attachment cannot fit in the current execution."""
+
+
+def _remaining_address_space():
+    import sys
+
+    # The Linux worker sets RLIMIT_AS. Its page count includes previously returned attachments.
+    if sys.platform == "linux":
+        import resource
+        limit = resource.getrlimit(resource.RLIMIT_AS)[0]
+        if limit != resource.RLIM_INFINITY:
+            pages = int(Path("/proc/self/statm").read_text().split()[0])
+            return limit - pages * os.sysconf("SC_PAGE_SIZE")
+    return None
+
+
+def readVectorFile(className, attrName, objectId, fileId) -> bytes:
+    """Read one attached original as bytes under this execution's row and detail permissions.
+
+    Args:
+        className: Class owning the object.
+        attrName: Enabled vector attribute on the object.
+        objectId: Object primary key.
+        fileId: Last segment of the selected attachment path, including its stored suffix.
+            Do not pass a URL or directory. Select the attachment explicitly even for a single file.
+    """
+    body = dict(className=className, attrName=attrName, objectId=objectId, fileId=fileId)
+    with _request("/internal/ontology/query/vector-attachment", body, stream=True) as response:
+        size = int(response.headers["X-Ontomato-File-Bytes"])
+        remaining = _remaining_address_space()
+        if remaining is not None and size > remaining:
+            raise VectorFileTooLarge("This attachment exceeds the memory available for this execution.")
+        try:
+            # CPython shares the backing bytes with getvalue(). Allocate once before reading
+            # so a chunked response never needs a second file-sized buffer for a join.
+            with io.BytesIO(bytes(size)) as data:
+                for chunk in response.iter_content(io.DEFAULT_BUFFER_SIZE):
+                    data.write(chunk)
+                if data.tell() != size:
+                    raise RuntimeError("Incomplete attachment response")
+                return data.getvalue()
+        except MemoryError as error:
+            raise VectorFileTooLarge("This attachment exceeds the memory available for this execution.") from error
 
 
 def appendVector(className, attrName, objectId, text, fileBase64=None, fileName="document.txt"):

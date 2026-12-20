@@ -4,7 +4,7 @@ import { runtimeJsonObjectSchema } from "@ontomato/contracts/agent-runtime-value
 import { panelFormSaveInputSchema, type PanelFormSaveInput } from "@ontomato/contracts/panel-projection";
 import { APPLICATION, APPLICATION_PANEL_USE, OBJECT_TYPE, PRODUCT_PANEL, PRODUCT_PROJECTION } from "@ontomato/contracts/platform-object-types";
 import {
-  METRIC_CHART_COMPONENT, copyProductCurrentRequestSchema, deleteProductCurrentQuerySchema, deleteProductCurrentResponseSchema,
+  copyProductCurrentRequestSchema, deleteProductCurrentQuerySchema, deleteProductCurrentResponseSchema,
   deleteProductPanelQuerySchema, deleteProductPanelResponseSchema, productCurrentIdParamsSchema,
   registerProductPanelRequestSchema, registerProductProjectionRequestSchema,
 } from "@ontomato/contracts/product-panels";
@@ -25,7 +25,6 @@ import { applySubmittedFields } from "./submitted-form-values";
 
 const savedId = productCurrentIdParamsSchema;
 const { revision: updateRevision } = deleteProductCurrentQuerySchema.shape;
-const chartMetadata = registerProductProjectionRequestSchema.options[1].omit({ revision: true }).strip();
 const panelCopyInputSchema = copyProductCurrentRequestSchema.extend({ template: z.boolean().optional() }).strict();
 
 type ProductKind = "panel" | "projection";
@@ -40,8 +39,7 @@ async function saveProduct(kind: ProductKind, { executor: { owner, credentials }
   if (submittedFields !== undefined) {
     const { definition } = await requireCurrentProduct(owner, credentials, kind, primaryKey, "edit");
     if (!submittedFields.length) return { id: primaryKey };
-    const current = kind === "projection" && definition.componentId === METRIC_CHART_COMPONENT
-      ? chartMetadata.parse(definition) : runtimeJsonObjectSchema.parse(definition);
+    const current = runtimeJsonObjectSchema.parse(definition);
     values = applySubmittedFields(current, submitted, submittedFields);
   }
 

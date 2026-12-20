@@ -58,11 +58,11 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
 
 
         icons = new ApplicationIconCatalog(new ObjectMapper());
-        catalog = new ApplicationCatalog(jdbc,
-            new TransactionTemplate(new DataSourceTransactionManager(dataSource)), access, "{}", icons, identity, grants,
+        var tx = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+        catalog = new ApplicationCatalog(jdbc, tx, access, "{}", icons, identity, grants,
             authorization, EntryAuthorizationFixture.allPanelsPresent());
         http = MockMvcBuilders.standaloneSetup(new ApplicationController(catalog, identity,
-            new WorkbenchServiceAuthentication("test-service")))
+            new WorkbenchServiceAuthentication("test-service"), null, tx))
             .setControllerAdvice(new ApplicationErrors())
             .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
     }
@@ -140,6 +140,9 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
         var protectedRows = jdbc.queryForList("SELECT * FROM sys_application WHERE id IN ('ontology','app-domain','app-persisted') ORDER BY id");
         catalog.reconcileBuiltins("workbench", List.of(current));
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM sys_application WHERE id IN ('agent-builder','old-link')", Integer.class));
+        verify(access).retireBuiltin("agent-builder");
+        verify(access).retireBuiltin("old-link");
+        verify(access, never()).retireBuiltin("agents");
         assertEquals("agents", catalog.require("agents").getString("id"));
         assertEquals(protectedRows, jdbc.queryForList("SELECT * FROM sys_application WHERE id IN ('ontology','app-domain','app-persisted') ORDER BY id"));
     }
@@ -149,6 +152,7 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
         var error = assertThrows(org.springframework.web.server.ResponseStatusException.class,
             () -> catalog.reconcileBuiltins("workbench", List.of(builtin("bad-app", "hosted"))));
         assertEquals(400, error.getStatusCode().value());
+        verify(access, never()).retireBuiltin(anyString());
         assertEquals(before, records());
     }
     @Test void partialDataEngineDeclarationsKeepPreviouslyLoadedFiles() {
@@ -361,14 +365,14 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
     }
 
     @Test void aBuiltinEntryResolvesTheSamePanelForTwoDomainsWithoutGrantRows() throws Exception {
-        var actualCatalog = new ApplicationCatalog(jdbc,
-            new TransactionTemplate(new DataSourceTransactionManager(dataSource)), access, "{}", icons, identity, grants,
+        var tx = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+        var actualCatalog = new ApplicationCatalog(jdbc, tx, access, "{}", icons, identity, grants,
             authorization, EntryAuthorizationFixture.allPanelsPresent());
         actualCatalog.builtins("data-engine", List.of(builtInBrowser("builtin-product-browser")));
         var first = new QueryAccessService.GrantUser("one", "domain-one");
         var second = new QueryAccessService.GrantUser("two", "domain-two");
         var mvc = MockMvcBuilders.standaloneSetup(new ApplicationController(actualCatalog, identity,
-            new WorkbenchServiceAuthentication("test-service"))).setControllerAdvice(new ApplicationErrors()).build();
+            new WorkbenchServiceAuthentication("test-service"), null, tx)).setControllerAdvice(new ApplicationErrors()).build();
         var request = get("/platform/applications/resolve-entry").param("path", "/browser/data");
         for (var reader : List.of(first, second)) {
             when(identity.getCurrentUser()).thenReturn(reader);

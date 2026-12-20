@@ -5,11 +5,20 @@ import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import com.alibaba.fastjson2.JSONObject;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.ontomato.dataengine.bean.workflow.GrantScope;
 import io.ontomato.dataengine.core.bean.R;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
+import io.ontomato.dataengine.productstorage.GovernedEntryDependencies;
+import io.ontomato.dataengine.productstorage.GovernedProductStorageController;
+import io.ontomato.dataengine.productstorage.GovernedProductStorageController.BatchUpsertItem;
+import io.ontomato.dataengine.productstorage.GovernedProductStorageService;
+import io.ontomato.dataengine.productstorage.ProductStorageTypes.Target;
+import io.ontomato.dataengine.productstorage.ProductStorageTypes.UpsertInput;
 import io.ontomato.dataengine.service.agent.AgentHttpException;
+import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
+import io.ontomato.dataengine.service.authorization.AuthorizationTypes;
 import io.ontomato.dataengine.panelreads.OntologyNeighborScope;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
@@ -23,7 +32,9 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.i18n.LocaleContextHolder;
 
@@ -44,8 +55,25 @@ public class ApplicationController {
     private final ApplicationCatalog catalog;
     private final SaTokenIdentityService identity;
     private final WorkbenchServiceAuthentication authentication;
-    public ApplicationController(ApplicationCatalog catalog, SaTokenIdentityService identity, WorkbenchServiceAuthentication authentication) {
-        this.catalog = catalog; this.identity = identity; this.authentication = authentication;
+    private final GovernedProductStorageService products;
+    private final TransactionTemplate transactions;
+    private final GovernedEntryDependencies dependencies;
+
+    @Autowired
+    public ApplicationController(ApplicationCatalog catalog, SaTokenIdentityService identity,
+            WorkbenchServiceAuthentication authentication, GovernedProductStorageService products,
+            TransactionTemplate transactions, GovernedEntryDependencies dependencies) {
+        this.catalog = catalog;
+        this.identity = identity;
+        this.authentication = authentication;
+        this.products = products;
+        this.transactions = transactions;
+        this.dependencies = dependencies;
+    }
+
+    public ApplicationController(ApplicationCatalog catalog, SaTokenIdentityService identity,
+            WorkbenchServiceAuthentication authentication, GovernedProductStorageService products, TransactionTemplate transactions) {
+        this(catalog, identity, authentication, products, transactions, null);
     }
     private User current() {
         var user = identity.getCurrentUser();
@@ -58,15 +86,28 @@ public class ApplicationController {
     public record PanelRegistration(PanelEntry entry, List<ApplicationPanelUse> panelUses,
                                     ApplicationCatalog.Declaration declaration, List<String> initialOpenEntryIds,
                                     String framePanelId, JsonNode theme, ApplicationCatalog.Delivery delivery,
-                                    Boolean allowStandalone) {
+                                    Boolean allowStandalone, String category,
+                                    String draftOwnerUserId, List<String> draftCoauthorIds) {
         public PanelRegistration(PanelEntry entry, List<ApplicationPanelUse> panelUses,
                                  ApplicationCatalog.Declaration declaration, List<String> initialOpenEntryIds) {
-            this(entry, panelUses, declaration, initialOpenEntryIds, null, null, null, null);
+            this(entry, panelUses, declaration, initialOpenEntryIds, null, null, null, null, null, null, null);
         }
         public PanelRegistration(PanelEntry entry, List<ApplicationPanelUse> panelUses,
                                  ApplicationCatalog.Declaration declaration, List<String> initialOpenEntryIds,
                                  String framePanelId, JsonNode theme, ApplicationCatalog.Delivery delivery) {
-            this(entry, panelUses, declaration, initialOpenEntryIds, framePanelId, theme, delivery, null);
+            this(entry, panelUses, declaration, initialOpenEntryIds, framePanelId, theme, delivery, null, null, null, null);
+        }
+        public PanelRegistration(PanelEntry entry, List<ApplicationPanelUse> panelUses,
+                                 ApplicationCatalog.Declaration declaration, List<String> initialOpenEntryIds,
+                                 String framePanelId, JsonNode theme, ApplicationCatalog.Delivery delivery,
+                                 Boolean allowStandalone) {
+            this(entry, panelUses, declaration, initialOpenEntryIds, framePanelId, theme, delivery, allowStandalone, null, null, null);
+        }
+        public PanelRegistration(PanelEntry entry, List<ApplicationPanelUse> panelUses,
+                                 ApplicationCatalog.Declaration declaration, List<String> initialOpenEntryIds,
+                                 String framePanelId, JsonNode theme, ApplicationCatalog.Delivery delivery,
+                                 Boolean allowStandalone, String category) {
+            this(entry, panelUses, declaration, initialOpenEntryIds, framePanelId, theme, delivery, allowStandalone, category, null, null);
         }
     }
     public record CatalogueFormTarget(String kind, String id, String objectType, String primaryKey) {}
@@ -310,10 +351,18 @@ public class ApplicationController {
         return R.of(catalog.managePanelUses(id, current()));
     }
 
-    public record SourcePublication(PanelRegistration registration, ApplicationPanelReferences.ValidatedReferences validation) {}
+    public record SourcePublication(PanelRegistration registration, ApplicationPanelReferences.ValidatedReferences validation,
+            List<BatchUpsertItem> products, List<Target> declaredOwnedTargets) {}
     public record RelocateSourceRequest(PanelEntry entry, List<ApplicationPanelUse> panelUses,
                                         String framePanelId, ApplicationCatalog.Delivery delivery,
                                         List<String> ownedPanelIds, List<String> ownedProjectionIds) {}
+
+    @PostMapping("/internal/platform/applications/{id}/local-write")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void requireLocalWrite(@PathVariable String id, HttpServletRequest request) {
+        authentication.authenticate(request);
+        catalog.requireLocalWrite(id, current());
+    }
 
     @PostMapping("/internal/platform/applications/{id}/relocate")
     public R<ApplicationRelocation.Plan> relocateSource(@PathVariable String id, @RequestBody RelocateSourceRequest body,
@@ -342,7 +391,39 @@ public class ApplicationController {
     public R<JSONObject> publishValidatedSource(@PathVariable String id, @RequestBody SourcePublication body,
             @RequestParam(defaultValue = "false") boolean create, HttpServletRequest request) {
         authentication.authenticate(request);
-        return R.of(catalog.publishValidatedPanelSource(id, body.registration(), current(), create, body.validation()));
+        var user = current();
+        var domain = user.getDomainId();
+        var upserts = body.products() == null ? List.<UpsertInput>of() : body.products().stream().map(item -> {
+            if (item == null) throw ApplicationCatalog.bad("A product is required.");
+            return item.applicationProduct(domain, id);
+        }).toList();
+        var targets = body.declaredOwnedTargets() == null ? List.<Target>of() : body.declaredOwnedTargets();
+        GovernedProductStorageController.requireApplicationTargets(targets);
+        return transactions.execute(tx -> {
+            catalog.lockCatalog();
+            if (upserts.isEmpty() && targets.isEmpty()) {
+                return R.of(catalog.publishValidatedPanelSource(id, body.registration(), user, create, body.validation()));
+            }
+            Runnable writeProducts = () -> products.publishApplicationProducts(
+                    domain, id, upserts, targets, catalog.productPublicationSubject(user));
+            ApplicationCatalog.MarketEntryPublication initialOpening = upserts.isEmpty() || dependencies == null ? null
+                    : (author, openingIds, roots) -> {
+                        var candidates = dependencies.readCandidates(domain, roots).stream().map(entry ->
+                                new AuthorizationPolicies.EntryContentCandidates(entry.entryKey(), entry.dependencies().stream()
+                                        .filter(dep -> !dep.missingTarget())
+                                        .map(ApplicationController::openingFact).toList())).toList();
+                        return catalog.openInitialEntries(author, openingIds, candidates);
+                    };
+            return R.of(catalog.publishValidatedPanelSource(id, body.registration(), user, create, body.validation(),
+                    writeProducts, initialOpening));
+        });
+    }
+
+    private static AuthorizationPolicies.EntryContentFact openingFact(GovernedEntryDependencies.Dependency dep) {
+        var kind = AuthorizationTypes.Kind.valueOf(dep.objectType());
+        var verb = AuthorizationTypes.Verb.valueOf(dep.verb());
+        var scope = kind == AuthorizationTypes.Kind.ACTION && verb == AuthorizationTypes.Verb.EXECUTE ? GrantScope.ALL : null;
+        return new AuthorizationPolicies.EntryContentFact(kind, dep.objectKey(), verb, scope, null, dep.objectKey());
     }
 
     @DeleteMapping("/platform/applications/{id}")

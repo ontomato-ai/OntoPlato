@@ -2,6 +2,7 @@ package io.ontomato.dataengine.productstorage;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.ontomato.dataengine.applications.ApplicationShareLinks;
 import io.ontomato.dataengine.productstorage.DomainComponentPackageService.*;
 import io.ontomato.dataengine.service.PreviewExecution;
 import io.ontomato.dataengine.service.QueryGrantService;
@@ -47,18 +48,30 @@ public class DomainComponentPackageController {
     private final AuthorizationService authorization;
     private final DomainComponentPackageService service;
     private final ObjectMapper json;
+    private final ApplicationShareLinks shares;
 
     DomainComponentPackageController(
             WorkbenchServiceAuthentication workbench,
             SaTokenIdentityService identity,
             AuthorizationService authorization,
             DomainComponentPackageService service,
-            ObjectMapper json) {
+            ObjectMapper json, ApplicationShareLinks shares) {
         this.workbench = workbench;
         this.identity = identity;
         this.authorization = authorization;
         this.service = service;
         this.json = json;
+        this.shares = shares;
+    }
+
+    @PostMapping("/list")
+    public PackageListResult list(HttpServletRequest request, @RequestBody PackageListInput input) {
+        workbench.authenticate(request);
+        if (input == null || blank(input.domainId())) {
+            throw DomainComponentPackageService.invalidRequest("A domainId is required.");
+        }
+        actor(request, input.domainId());
+        return service.list(input.domainId());
     }
 
     @ManagementEndpoint(value = {ObjectSave.COMPONENT}, enforced = false)
@@ -130,7 +143,7 @@ public class DomainComponentPackageController {
         if (input == null || blank(input.domainId())) {
             throw DomainComponentPackageService.invalidRequest("A domainId is required.");
         }
-        return service.resolve(input, actor(request, input.domainId()));
+        return service.resolve(input, readActor(request, input.domainId()));
     }
 
     @PostMapping("/asset")
@@ -139,7 +152,7 @@ public class DomainComponentPackageController {
         if (input == null || blank(input.domainId())) {
             throw DomainComponentPackageService.invalidRequest("A domainId is required.");
         }
-        var asset = service.asset(input, actor(request, input.domainId()));
+        var asset = service.asset(input, readActor(request, input.domainId()));
         return ResponseEntity.ok()
                 .contentType(asset.contentType())
                 .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
@@ -161,6 +174,14 @@ public class DomainComponentPackageController {
         return ResponseEntity.badRequest().body(Map.of(
                 "code", "INVALID_REQUEST",
                 "message", error.getMessage() == null ? "Invalid request." : error.getMessage()));
+    }
+
+    private SubjectContext readActor(HttpServletRequest request, String domainId) {
+        if (request.getHeader(ApplicationShareLinks.HEADER) == null) return actor(request, domainId);
+        var share = shares.resolve(request);
+        if (!domainId.equals(share.domainId()))
+            throw new Failure(HttpStatus.FORBIDDEN, "FORBIDDEN", "The component package must be in the shared domain.", null);
+        return share.subject();
     }
 
     private SubjectContext actor(HttpServletRequest request, String domainId) {

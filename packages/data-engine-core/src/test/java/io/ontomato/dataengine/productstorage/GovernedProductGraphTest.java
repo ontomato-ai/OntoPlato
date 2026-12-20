@@ -16,6 +16,7 @@ import io.ontomato.dataengine.controller.AuthorizationPolicyGovernanceController
 import io.ontomato.dataengine.controller.OntologyModelPanelReads;
 import io.ontomato.dataengine.service.OntologyQueryService;
 import io.ontomato.dataengine.service.QueryAccessService;
+import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.*;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes;
@@ -39,11 +40,12 @@ class GovernedProductGraphTest {
         var actions = mock(ActionController.class);
         var metrics = mock(OntologyQueryService.class);
         var queryAccess = mock(QueryAccessService.class);
+        var admin = mock(AdminService.class);
         var subject = new SubjectContext(new VerifiedIdentity("domain", "viewer", CredentialLimit.UNRESTRICTED),
                 null, Map.of(), Set.of(), Set.of());
         var builtin = new BuiltinProductCatalog.Item(Kind.PANEL, "builtin-product-panel", "Builtin", true, List.of(), null);
         var catalog = new BuiltinProductCatalog(new BuiltinProductCatalog.Catalog(2, List.of(builtin)));
-        var graph = new GovernedProductGraph(store, catalog, apps, authorization, policies, model, actions, metrics, queryAccess);
+        var graph = new GovernedProductGraph(store, catalog, apps, authorization, policies, model, actions, metrics, queryAccess, admin);
         var use = AuthorizationTypes.Verb.USE;
         when(authorization.readObjectRanges(subject, AuthorizationTypes.Kind.PANEL, Set.of(use)))
                 .thenReturn(Map.of(use, new ObjectVisibilityRange("viewer", Set.of(builtin.id()), false)));
@@ -80,6 +82,7 @@ class GovernedProductGraphTest {
         assertEquals(builtin.id(), facts.applications().getFirst().getString("framePanelId"));
         assertSame(grantFacts, facts.authorization());
         assertEquals(Map.of("Example", "Example name"), facts.objectTypes());
+        assertTrue(facts.interfaces().isEmpty());
         assertEquals(Map.of("approve", "Approve"), facts.actions());
         assertTrue(facts.metrics().isEmpty());
         verifyNoInteractions(metrics);
@@ -95,10 +98,10 @@ class GovernedProductGraphTest {
                 Map.of("policy", "Policy"), Map.of("role", "Role"), Map.of("PANEL", Set.of("shared")),
                 "Domain", List.of(entry), List.of(grant));
         var facts = new GovernedProductGraph.Facts(List.of(), List.of(), List.of(), List.of(), authorization,
-                Map.of(), Map.of(), Map.of());
+                Map.of(), Map.of(), Map.of(), Map.of());
         JsonNode json = new ObjectMapper().valueToTree(facts);
         assertEquals(Set.of("panels", "projections", "objectDetailMappings", "applications",
-                "authorization", "objectTypes", "actions", "metrics"), fields(json));
+                "authorization", "objectTypes", "interfaces", "actions", "metrics"), fields(json));
         var auth = json.path("authorization");
         assertEquals(Set.of("rolePolicies", "domainPolicyId", "policyNames", "roleNames", "domainSharedByKind",
                 "domainWideLabel", "entries", "policyGrants"), fields(auth));

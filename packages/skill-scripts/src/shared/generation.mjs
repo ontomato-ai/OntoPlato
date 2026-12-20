@@ -1,3 +1,4 @@
+import { readJsonResponse } from "./http-error.mjs";
 import { collectFunctionFiles, fileArguments, readJsonFile } from "./function-files.mjs";
 import { resolveConnection } from "./connection.mjs";
 
@@ -18,9 +19,7 @@ export async function generationCommand(args, env = process.env, request = fetch
       redirect: "error",
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    const result = await response.json();
-    if (!response.ok || result.error) throw new Error(typeof result.error === "string" ? result.error : result.error?.message ?? `HTTP ${response.status}`);
-    return result;
+    return readJsonResponse(response);
   }
   let operation = command, body;
   switch (command) {

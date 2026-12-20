@@ -6,6 +6,7 @@ import {
   type DirectPanelPortType, panelMembersPayloadSchema,
 } from "./panel-member-values";
 import { z } from "zod";
+import { panelFilesInputSchema } from "./panel-upload";
 import { runtimeJsonObjectSchema, runtimeJsonValueSchema } from "./agent-runtime-values";
 import {
   panelMemberItemKeySchema, panelObjectRefSchema, type PanelMemberItemKey, type PanelObjectRef,
@@ -246,6 +247,8 @@ export function matchesDirectPanelValue(type: DirectPanelPortType, value: unknow
       return Array.isArray(value) && value.every(item => item !== null && matchesDirectPanelValue(type.items, item));
     case "json":
       return runtimeJsonValueSchema.safeParse(value).success;
+    case "upload-receipts":
+      return panelFilesInputSchema.safeParse(value).success;
     case "grid-layout": {
       const parsed = panelGridLayoutValueSchema.safeParse(value);
       if (!parsed.success) return false;
@@ -339,25 +342,7 @@ export function uniqueDeepLinkParentStateKey(
 
 /** Parent object type whose primary key scopes a field's URL shorthand, if any. */
 export function parentScopedObjectType(type: DirectPanelPortType): string | undefined {
-  if (type.kind === "child-object") return type.parentType;
-  if (type.kind === "object") return platformObjectTypes[type.objectType]?.parentKeyType;
-  return undefined;
-}
-
-function resolveScopedObjectCandidate(
-  raw: string,
-  objectType: string,
-  siblingParentKey?: string,
-): PanelObjectRef | null {
-  const decoded = decodeFlatObjectRef(raw, objectType);
-  if (!decoded) return null;
-  if (!platformObjectTypes[objectType]?.parentKeyType) return decoded;
-  if (decoded.primaryKey.includes("/")) return decoded;
-  if (!siblingParentKey) return null;
-  return {
-    className: objectType,
-    primaryKey: `${encodeURIComponent(siblingParentKey)}/${encodeURIComponent(decoded.primaryKey)}`,
-  };
+  return type.kind === "child-object" ? type.parentType : undefined;
 }
 
 /**
@@ -367,7 +352,6 @@ function resolveScopedObjectCandidate(
  *   `number` / `boolean` / `date` / `object` / `object-union` / `child-object` fields so cleared non-null defaults
  *   round-trip without bouncing back.
  * - Single fixed-type `kind: "object"` accepts either bare `primaryKey` or `objectType~primaryKey` (or an object ref);
- *   when the object type declares `parentKeyType`, a bare local key expands against `siblingParentKey`.
  * - Multi-type `kind: "object-union"` accepts `className~primaryKey` (or an object ref) verified against allowed types.
  * - `kind: "child-object"` accepts `parentKey~primaryKey`, `parentType~parentKey~primaryKey`, a bare local key paired
  *   with `siblingParentKey`, or a child identity object.
@@ -383,6 +367,7 @@ export function normalizeExternalPanelValue(
 ): { ok: true; value: PanelDeepLinkStateValue } | { ok: false } {
   if (value === null) return { ok: true, value: null };
   switch (type.kind) {
+    case "upload-receipts": return { ok: false };
     case "scalar": {
       if (Array.isArray(value)) return { ok: false };
       if (type.type === "string") return typeof value === "string" ? { ok: true, value } : { ok: false };
@@ -408,9 +393,7 @@ export function normalizeExternalPanelValue(
     case "object": {
       if (Array.isArray(value)) return { ok: false };
       if (value === "") return { ok: true, value: null };
-      const candidate = typeof value === "string"
-        ? resolveScopedObjectCandidate(value, type.objectType, siblingParentKey)
-        : value;
+      const candidate = typeof value === "string" ? decodeFlatObjectRef(value, type.objectType) : value;
       if (!candidate) return { ok: false };
       const parsed = panelDeepLinkStateValueSchema.safeParse(candidate);
       return parsed.success && matchesDirectPanelValue(type, parsed.data)
@@ -465,6 +448,7 @@ export function normalizeExternalPanelValue(
 /** The concise external form one declared state field accepts, for one-line rejection messages. */
 export function externalPanelValueExpectation(type: DirectPanelPortType): string {
   switch (type.kind) {
+    case "upload-receipts": return "a selection from an upload member";
     case "object":
       return type.objectType === "@any"
         ? "an object reference such as 'platform:ObjectType~celestial_body'"
@@ -600,6 +584,7 @@ export function normalizePanelDeepLinkState(
 
 /** A connection is valid when every value of its source type can go into the exposed target field. */
 export function panelPortAccepts(target: DirectPanelPortType, source: DirectPanelPortType): boolean {
+  if (target.kind === "upload-receipts" || source.kind === "upload-receipts") return target.kind === source.kind;
   if (target.kind === "json") return true;
   if (source.kind === "json") return false;
   if (target.kind === "object" || target.kind === "object-union") {

@@ -382,11 +382,19 @@
         "component": "ObjectPermissions",
         "target": "selected",
         "data": {
-          "detail": "objectPermissions"
+          "detail": "objectPermissions",
+          "members": {
+            "type": "platform:User",
+            "read": "memberOptions"
+          }
         },
         "operations": {
           "change": {
             "operation": "permissionPolicies.changeObjectPermission",
+            "type": "platform:PermissionPolicy"
+          },
+          "coauthors": {
+            "operation": "objectCoauthors.update",
             "type": "platform:PermissionPolicy"
           }
         },
@@ -511,7 +519,7 @@
         "detail.loading": "正在读取这条投影…",
         "detail.forbidden": "你没有这条投影的使用授权。",
         "detail.missing": "这条投影已不可用。",
-        "detail.chartHint": "图投影由看板源卡登记，沿用原图的规则：不能复制、不能改绑组件与指标；编辑只改名称、说明与初始范围，删除在这里做。",
+        "detail.chartHint": "图投影保存自己的图表文件并绑定指标视图：不能复制、不能改绑组件与指标；编辑只改名称、说明与初始范围，删除在这里做。",
         "form.editTitle": "编辑投影",
         "form.partialHint": "只改这次提交的字段",
         "tab.overview": "概览与预览",
@@ -590,7 +598,7 @@
         "detail.loading": "Loading projection…",
         "detail.forbidden": "You do not have permission to use this projection.",
         "detail.missing": "This projection is no longer available.",
-        "detail.chartHint": "Chart projections are registered from dashboard source cards: they cannot be copied or rebound to another component or metric; editing updates only name, description, and initial scope.",
+        "detail.chartHint": "Chart projections keep their own chart file over a metric view: they cannot be copied or rebound to another component or metric; editing updates only name, description, and initial scope.",
         "form.editTitle": "Edit projection",
         "form.partialHint": "Only changed fields are submitted",
         "tab.overview": "Overview & preview",
@@ -669,7 +677,7 @@
         "detail.loading": "正在讀取這條投影…",
         "detail.forbidden": "你沒有這條投影的使用授權。",
         "detail.missing": "這條投影已不可用。",
-        "detail.chartHint": "圖投影由看板源卡登記，沿用原圖規則：不能複製、不能改綁元件與指標；編輯僅改名稱、說明與初始範圍。",
+        "detail.chartHint": "圖投影保存自己的圖表檔並綁定指標檢視：不能複製、不能改綁元件與指標；編輯僅改名稱、說明與初始範圍。",
         "form.editTitle": "編輯投影",
         "form.partialHint": "僅提交本次修改的欄位",
         "tab.overview": "概覽與預覽",
@@ -748,7 +756,7 @@
         "detail.loading": "プロジェクションを読み込んでいます…",
         "detail.forbidden": "このプロジェクションの使用権限がありません。",
         "detail.missing": "このプロジェクションは利用できません。",
-        "detail.chartHint": "チャートプロジェクションはダッシュボードのソースカードから登録されます。複製やコンポーネント・指標の変更はできません。",
+        "detail.chartHint": "チャートプロジェクションは指標ビューに対する独自のチャートファイルを保持します。複製やコンポーネント・指標の変更はできません。",
         "form.editTitle": "プロジェクションを編集",
         "form.partialHint": "変更したフィールドのみ送信されます",
         "tab.overview": "概要とプレビュー",
@@ -827,7 +835,7 @@
         "detail.loading": "جارٍ تحميل الإسقاط…",
         "detail.forbidden": "ليست لديك صلاحية استخدام هذا الإسقاط.",
         "detail.missing": "لم يعد هذا الإسقاط متاحاً.",
-        "detail.chartHint": "يتم تسجيل إسقاطات المخططات من بطاقات لوحة المعلومات ولا يمكن نسخها أو تغيير مكوّنها.",
+        "detail.chartHint": "تحتفظ إسقاطات المخططات بملف مخطط خاص بها فوق عرض المقاييس، ولا يمكن نسخها أو تغيير مكوّنها أو مقياسها.",
         "form.editTitle": "تعديل الإسقاط",
         "form.partialHint": "تُرسل الحقول المعدّلة فقط",
         "tab.overview": "نظرة عامة ومعاينة",
@@ -906,7 +914,7 @@
         "detail.loading": "Chargement de la projection…",
         "detail.forbidden": "Vous n'avez pas l'autorisation d'utiliser cette projection.",
         "detail.missing": "Cette projection n'est plus disponible.",
-        "detail.chartHint": "Les projections de graphique proviennent d'une carte source : elles ne peuvent pas être copiées ni réassociées.",
+        "detail.chartHint": "Les projections de graphique conservent leur propre fichier de graphique sur une vue de métrique : elles ne peuvent pas être copiées ni réassociées.",
         "form.editTitle": "Modifier la projection",
         "form.partialHint": "Seuls les champs modifiés sont soumis",
         "tab.overview": "Aperçu",
@@ -985,7 +993,7 @@
         "detail.loading": "Projektion wird geladen…",
         "detail.forbidden": "Sie haben keine Berechtigung, diese Projektion zu verwenden.",
         "detail.missing": "Diese Projektion ist nicht mehr verfügbar.",
-        "detail.chartHint": "Diagramm-Projektionen stammen aus Dashboard-Karten und können weder kopiert noch neu gebunden werden.",
+        "detail.chartHint": "Diagramm-Projektionen behalten ihre eigene Diagrammdatei über einer Kennzahlenansicht und können weder kopiert noch neu gebunden werden.",
         "form.editTitle": "Projektion bearbeiten",
         "form.partialHint": "Nur geänderte Felder werden übermittelt",
         "tab.overview": "Übersicht & Vorschau",
@@ -1064,7 +1072,7 @@
         "detail.loading": "Caricamento proiezione…",
         "detail.forbidden": "Non hai il permesso di usare questa proiezione.",
         "detail.missing": "Questa proiezione non è più disponibile.",
-        "detail.chartHint": "Le proiezioni grafico derivano da una scheda dashboard e non possono essere copiate o riassegnate.",
+        "detail.chartHint": "Le proiezioni grafico conservano il proprio file grafico su una vista metrica e non possono essere copiate o riassegnate.",
         "form.editTitle": "Modifica proiezione",
         "form.partialHint": "Vengono inviati solo i campi modificati",
         "tab.overview": "Panoramica e anteprima",

@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service.authorization;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.QueryGrantService;
@@ -9,6 +10,8 @@ import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
+import java.util.List;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestAttributes;
@@ -49,6 +52,25 @@ public final class ManagementRequestAccess {
         } catch (IllegalArgumentException invalid) {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Invalid management operation", invalid);
         }
+        var user = currentUser();
+        if (allowSystemAdministrator && user.getDomainId() == null && SystemUtils.SUPER_ADMIN.equals(user.getId())) return user;
+        require(domainSubject(user), operationId);
+        return user;
+    }
+
+    public record Decisions(User user, Map<String, AuthorizationService.Decision> operations) {}
+
+    public Decisions systemOrDomainDecisions(List<String> operationIds) {
+        operationIds.forEach(operations::require);
+        var user = currentUser();
+        if (user.getDomainId() == null && SystemUtils.SUPER_ADMIN.equals(user.getId())) {
+            return new Decisions(user, operationIds.stream().collect(java.util.stream.Collectors.toUnmodifiableMap(
+                    id -> id, id -> AuthorizationService.Decision.ALLOWED)));
+        }
+        return new Decisions(user, authorization.decideManagement(domainSubject(user), operationIds));
+    }
+
+    private User currentUser() {
         var request = RequestContextHolder.getRequestAttributes();
         if (request == null)
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "A current user credential is required");
@@ -59,15 +81,16 @@ public final class ManagementRequestAccess {
         if (user == null || !user.isEnable() || user.getId() == null || user.getId().isBlank())
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "A current user credential is required");
         identity.getCurrentCredentialExpiresAt();
+        return user;
+    }
+
+    private SubjectContext domainSubject(User user) {
         String domain = user.getDomainId();
-        if (allowSystemAdministrator && domain == null && SystemUtils.SUPER_ADMIN.equals(user.getId())) return user;
         if (domain == null || domain.isBlank())
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "A current domain credential is required");
-
         var actor = new AuthorizationService.VerifiedIdentity(domain, identity.workbenchSubjectId(user),
                 AuthorizationService.CredentialLimit.UNRESTRICTED);
-        require(authorization.resolveSubject(actor), operationId);
-        return user;
+        return authorization.resolveSubject(actor);
     }
 
     public void require(SubjectContext subject, String operationId) {
@@ -75,16 +98,9 @@ public final class ManagementRequestAccess {
         if (!decision.allowed()) throw new Denied(decision);
     }
 
-    public static final class Denied extends ResponseStatusException {
-        private final String code;
-
+    public static final class Denied extends PlatformRefusalException {
         public Denied(AuthorizationService.Decision decision) {
-            super(HttpStatus.FORBIDDEN, decision.reason());
-            this.code = decision.code();
-        }
-
-        public String code() {
-            return code;
+            super(HttpStatus.FORBIDDEN, decision.code(), decision.reason(), decision.params());
         }
     }
 }

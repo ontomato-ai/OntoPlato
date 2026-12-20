@@ -4,7 +4,7 @@ import {
   authoredReadParameterSource,
   directObjectSourceType,
   directReadDeclaration,
-  readParameterUsesStateField,
+  panelReadParameterId, readParameterUsesStateField, stagedReadReceiptPort,
   type DirectProjectionData,
 } from "@ontomato/contracts/panel-projection";
 import type { DirectProjection } from "@ontomato/contracts/product-panels";
@@ -43,7 +43,7 @@ export function readParams(
   const runtime: Record<string, RuntimeJsonValue> = {};
   // What goes to the owner as the author's: the projection's own inputs, and the member's state bound to a parameter.
   const authored: Record<string, RuntimeJsonValue> = Object.fromEntries(Object.keys(projection.inputs)
-    .filter((name) => Object.hasOwn(inputs, name)).map((name) => [name, inputs[name]!]));
+    .filter((name) => projection.inputs[name].kind !== "upload-receipts" && Object.hasOwn(inputs, name)).map((name) => [name, inputs[name]!]));
   const declaration = directReadDeclaration(projection, data);
   const signature = declaration?.parameterMode === "fixed" ? Object.keys(declaration.params) : [];
   for (const param of new Set([...Object.keys(data.params), ...signature])) {
@@ -52,9 +52,17 @@ export function readParams(
       continue;
     }
     // The contract's one rule for where an authored value comes from: the mapping, else the member's state of the name.
+    const staged = declaration && panelReadParameterId(declaration, param) === "stagedFiles";
+    if (staged && !stagedReadReceiptPort(data, param, member)) {
+      values[param] = null;
+      continue;
+    }
     const source = authoredReadParameterSource(data.params, param, member);
     if (source && "literal" in source) values[param] = source.literal;
-    else if (source && "input" in source) values[param] = inputs[source.input] ?? null;
+    else if (source && "input" in source) {
+      values[param] = inputs[source.input] ?? null;
+      if (staged && Object.hasOwn(inputs, source.input)) authored[source.input] = inputs[source.input]!;
+    }
     else if (source) {
       values[param] = inputs[param] ?? null;
       if (Object.hasOwn(inputs, param)) authored[param] = inputs[param]!;

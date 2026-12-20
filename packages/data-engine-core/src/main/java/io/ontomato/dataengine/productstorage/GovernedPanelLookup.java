@@ -35,7 +35,7 @@ final class GovernedPanelLookup implements PanelLookup {
         }
         if (domainId != null && !domainIds.isEmpty()) {
             for (var row : store.byIds(domainId, ProductStorageTypes.Kind.PANEL, domainIds, false, false)) {
-                result.put(row.id(), new PanelFacts(row.id(), row.domainId(), row.ownerId()));
+                result.put(row.id(), new PanelFacts(row.id(), row.domainId(), row.ownerId(), row.effectiveCoauthorIds()));
             }
         }
         return result;

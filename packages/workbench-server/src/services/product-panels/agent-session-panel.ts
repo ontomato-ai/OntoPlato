@@ -1,6 +1,4 @@
 import { z } from "zod";
-import { agentSessionModelingDraftShape } from "@ontomato/contracts/agent-session-read-values";
-import { assertModelingSession, dispatchModeling } from "../gewu/dispatch";
 import type { AgentHostRunStatus } from "@ontomato/contracts/agent-host";
 import { runtimeIdSchema } from "@ontomato/contracts/agent-runtime-values";
 import type { PanelRecord, PanelRecordQuery } from "@ontomato/contracts/panel-projection";
@@ -26,7 +24,7 @@ import { admitAgentSessionTaskProcess, openAgentSessionTaskProcess } from "../as
 import { readOwnedSessionDirectoryPage, readOwnedSessionDirectoryRecord, type SessionListOptions } from "../assistant/session-directory";
 import { favoriteTargetKey, isFavoriteTarget, readFavoriteKeySet } from "../platform-home/service";
 import type { ProductOwner } from "../product-governance/service-authentication";
-import { localReadPlan, localReadRegistration, type RegisteredDataReadRegistration } from "./registered-data-read";
+import { localReadRegistration, type RegisteredDataReadRegistration } from "./registered-data-read";
 
 const cursorSchema = z.object({ updatedAt: z.string().datetime(), id: z.string().uuid() }).strict();
 type SessionTaskParams = Omit<SessionListOptions, "after" | "hasRun" | "workspaceId"> & {
@@ -156,22 +154,6 @@ export function createAgentSessionReadAdapter(owner: ProductOwner, viewer: Assis
 }
 
 export const agentSessionDataReadRegistrations: RegisteredDataReadRegistration[] = [
-  {
-    typeId: AGENT_SESSION, method: "modelingDraft",
-    plan: async context => localReadPlan(context, {
-      async read(owner, _ranges, _facts, credentials, primaryKey) {
-        const app = context.entryApplication?.applicationId;
-        if (!app || !credentials.interactiveLogin || credentials.executionKind === "preview")
-          throw new HttpError(403, "Interactive modeling session required");
-        const session_id = z.string().uuid().parse(primaryKey);
-        const entry = await assertModelingSession(session_id, owner);
-        if (entry.applicationId !== app) throw new HttpError(403, "Modeling application mismatch");
-        const result = await dispatchModeling({ operation: "read_session_draft" }, owner, credentials,
-          undefined, undefined, { session_id }, entry);
-        return agentSessionModelingDraftShape.schema.parse(result.data);
-      },
-    }),
-  },
   localReadRegistration(AGENT_SESSION, "runArtifacts", {
     read: (owner, _ranges, _facts, _credentials, sessionId, params) =>
       readAgentSessionRunArtifacts(owner, sessionId!, runtimeIdSchema.parse(params.runId)),

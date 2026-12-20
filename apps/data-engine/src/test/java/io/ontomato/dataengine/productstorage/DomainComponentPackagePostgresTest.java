@@ -89,6 +89,7 @@ class DomainComponentPackagePostgresTest {
         domainMemberPolicy = new DomainMemberPolicy(jdbc);
         var postSvc = new PostSvcImpl(postDao, null, rolePostDao, domainMemberPolicy);
         new AuthorizationSchemaUpgrade(jdbc, new SysRoleDaoJdbcImpl(jdbc), postSvc, rolePostDao).run();
+        new io.ontomato.dataengine.applications.ApplicationCatalogUpgrade(jdbc).afterPropertiesSet();
         GovernedProductStorageSchema.ensureTables(jdbc);
 
         var auditLogDao = new AuditLogDao();
@@ -108,7 +109,7 @@ class DomainComponentPackagePostgresTest {
                         new ManagementOperations.Operation(AuthorizationPolicies.READ, "Read policies", ManagementOperations.Access.READ),
                         new ManagementOperations.Operation(AuthorizationPolicies.CHANGE, "Change policies", ManagementOperations.Access.CHANGE))));
         authorization = new AuthorizationService(subjects, authStore, operations, null, null);
-        policies = new AuthorizationPolicies(authStore, operations, authorization, null, null, null, null, null);
+        policies = new AuthorizationPolicies(authStore, operations, authorization, null, null);
 
         productStore = new GovernedProductStore(jdbc, json);
         var builtins = new BuiltinProductCatalog(new BuiltinProductCatalog.Catalog(2, List.of(
@@ -116,12 +117,15 @@ class DomainComponentPackagePostgresTest {
         var apps = mock(ApplicationCatalog.class);
         when(apps.panelUsesByPanel(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
                 .thenReturn(new ApplicationCatalog.PanelUsers(List.of(), List.of()));
+        var marketInstallations = new MarketInstallationStore(jdbc, json);
         productStorage = new GovernedProductStorageService(
                 productStore, transactions, builtins, new PlatformComponentPackageStore(jdbc, json),
-                authorization, policies, apps, auditLogDao);
+                authorization, policies, apps, auditLogDao, marketInstallations);
+        AuthorizationStoreTestWiring.connect(authStore, apps, productStorage, marketInstallations);
         packageStore = new DomainComponentPackageStore(jdbc, json);
         packageService = new DomainComponentPackageService(
-                packageStore, productStore, productStorage, transactions, authorization, policies, auditLogDao, json);
+                packageStore, productStore, productStorage, transactions, authorization, policies,
+                authStore, marketInstallations, auditLogDao, json);
     }
 
     @AfterEach

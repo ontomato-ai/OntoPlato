@@ -1,3 +1,4 @@
+import { productProjectionSchema } from "@ontomato/contracts/product-panels";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { h } from "vue";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
@@ -15,6 +16,8 @@ import {
   ACTIVATE_WORKFLOW,
   DEACTIVATE_WORKFLOW,
   DELETE_WORKFLOW,
+  UPDATE_OBJECT_COAUTHORS,
+  USER,
   WORKFLOW,
   platformObjectTypes,
 } from "@ontomato/contracts/platform-object-types";
@@ -113,13 +116,22 @@ const members = Object.fromEntries(
                 inputSchema: { type: "object" },
                 target: { source: "none" },
               },
+              {
+                id: UPDATE_OBJECT_COAUTHORS,
+                kind: "action",
+                effect: "write",
+                batch: false,
+                inputSchema: { type: "object" },
+                target: { source: "none" },
+              },
             ],
           }),
+          [USER]: platformTypeTableEntrySchema.parse({ ...platformObjectTypes[USER], operations: [] }),
         },
       },
       components: catalogue,
     });
-    projections.set(definition.id!, {
+    projections.set(definition.id!, productProjectionSchema.parse({
       ...projection,
       id: definition.id!,
       name,
@@ -131,7 +143,7 @@ const members = Object.fromEntries(
       revision: 1,
       createdAt: "2026-11-26T00:00:00Z",
       updatedAt: "2026-11-26T00:00:00Z",
-    });
+    }));
     return [name, { ...placement, target: { projectionId: definition.id! } }];
   }),
 );

@@ -377,11 +377,13 @@ it("shipped ontology-frame uses ObjectCount badges via #item-trailing, reads onl
     }
   }
 
-  // All 19 count projections use ObjectCount with badge appearance:
-  // 10 use count-only reads (no params), 5 ontology paged queries keep size: 1,
+  // All 20 count projections use ObjectCount with badge appearance:
+  // 11 use count-only reads (no params), 5 ontology paged queries keep size: 1,
   // 3 governance paged queries pass page: { number: 1, size: 1 }, and organization units uses list.
   const countProjectionList = Object.values(frameProjections);
-  expect(countProjectionList).toHaveLength(19);
+  expect(countProjectionList).toHaveLength(20);
+  expect(countProjectionList.map((projection) => projection.id))
+      .toContain("builtin-product-om-frame-interfaces");
   const catalogueQueryMembers = [
     "builtin-product-om-frame-projections",
     "builtin-product-om-frame-panels",
@@ -415,7 +417,7 @@ it("shipped ontology-frame uses ObjectCount badges via #item-trailing, reads onl
   };
 
   // Expose only a subset of menu entries (omitting agents/applications/panels/workflows/roles/policies/etc.)
-  // to verify unmounted count members issue zero data reads even though usePanelOutput wires all 19.
+  // to verify unmounted count members issue zero data reads even though usePanelOutput wires all 20.
   const ontologyUses = [
     { ...panelUse("use-playground", "om-playground", content.id, "/ontology/playground"), names: { en: "Ontology graph" }, groupKey: "facts" },
     { ...panelUse("use-objects", "om-objects", content.id, "/ontology/objects"), names: { en: "Object types" }, groupKey: "facts" },

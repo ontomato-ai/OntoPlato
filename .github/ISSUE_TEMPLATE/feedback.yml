@@ -1,0 +1,51 @@
+name: Feedback / 产品反馈
+description: Report a problem, suggest a change, or ask for help. 报告问题、提出建议或寻求帮助。
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English or Chinese is welcome. [Search existing issues](https://github.com/ontomato-ai/OntoPlato/issues) before opening a new one.
+        This thread is public. Remove credentials, personal details and private data from text and screenshots.
+        Report vulnerabilities privately using our [security policy](https://github.com/ontomato-ai/OntoPlato/security/policy).
+
+        中英文均可。请先搜索相似反馈，标题写明在哪一步遇到了什么问题。内容公开，请先给文字和截图脱敏。
+        安全漏洞请按[安全说明](https://github.com/ontomato-ai/OntoPlato/security/policy)私下报告。
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Feedback type / 反馈类型
+      options:
+        - Bug / 缺陷
+        - Feature request / 功能建议
+        - Question / 使用求助
+    validations:
+      required: true
+  - type: textarea
+    id: situation
+    attributes:
+      label: What happened? / 遇到了什么情况？
+      description: Describe what you tried and where you got stuck. For a bug, include steps to reproduce. 请写明想做的事和卡住的步骤。报告缺陷时请附复现步骤。
+    validations:
+      required: true
+  - type: textarea
+    id: want
+    attributes:
+      label: What did you expect? / 希望达到什么效果？
+      description: Describe the outcome you need. 写出你希望看到的结果即可。
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Impact / 对工作的影响
+      description: What is harder or impossible today? 目前影响了哪些工作？
+  - type: input
+    id: version
+    attributes:
+      label: Version and environment / 版本与环境
+      description: Include the release tag or build number and deployment type if known. 如知道版本号、构建号或部署方式，请一并说明。
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots and details / 截图与补充材料
+      description: Paste or drag redacted screenshots here. 可粘贴或拖入已脱敏的截图。

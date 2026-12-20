@@ -1,3 +1,10 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { MARKET_OPERATIONS } from "@ontomato/contracts/market";
+import { overrideContentPaths } from "../../../content/layout";
+import { panelUploadStore, readPanelUploadedBytes, stagedUploadPath } from "../upload-store";
 import { AUTOTEST_RUN, BUILD_TURN_EVIDENCE, DOWNLOAD_TURN_EVIDENCE, KEEP_AUTOTEST_RUN, TURN_EVIDENCE } from "@ontomato/contracts/platform-object-types";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import AdmZip from "adm-zip";
@@ -10,7 +17,7 @@ import * as serverOperations from "../server-operations";
 import rawExamples from "../../../../../contracts/examples/platform-schedules.json";
 import {platformTaskSchema} from "@ontomato/contracts/platform-schedules";
 import triggerEnglish from "../../../../../contracts/resources/schedule-run-lang/en.json";
-import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { type CreatePanelHumanOperationIntentRequest, type PanelOperationIntent } from "@ontomato/contracts/panel-agent";
 import { CREATE_AGENT_SESSION, AGENT_SESSION } from "@ontomato/contracts/platform-object-types";
 import { assistantAgentDefinitionSchema } from "@ontomato/contracts/assistant-chat";
@@ -39,7 +46,11 @@ vi.mock("../../../i18n", async (importOriginal) => {
       synthetic[actual.resolveLocale(locale)]?.[key] ?? synthetic.en[key] ?? actual.tForLocale(locale, key, params),
   };
 });
-vi.mock("../../../infrastructure/postgres",()=>({getPostgresPool:()=>({query:mocks.query}),qualifiedTable:(name:string)=>name}));
+vi.mock("../../../infrastructure/postgres",()=>({getPostgresPool:()=>({
+  query:mocks.query,
+  connect:async()=>({query:(sql:string,args?:unknown[]) =>
+    ["BEGIN","COMMIT","ROLLBACK"].includes(sql) ? Promise.resolve({rows:[]}) : mocks.query(sql,args),release:()=>undefined}),
+}),qualifiedTable:(name:string)=>name}));
 vi.mock("../../../config/environment",()=>({environment:{
   agentRuntime:()=>({callbackUrl:"http://workbench.test",queryServiceToken:"fixture-service"}),
   workbenchInternalUrl:()=>"http://workbench.test",
@@ -101,6 +112,7 @@ import {
   prepareHumanPanelOperation, projectPanelOperationIntent, readPanelOperation, readPanelOperationDescriptor, stagePanelUpload,
 } from "../operations";
 
+import { resolveStagedUploads } from "../upload-store";
 import { panelOperationStore } from "../operation-store";
 import { readRegisteredProjectionOperations } from "./registered-operations-fixture";
 import { requireDirectPanelMember } from "../current";
@@ -112,6 +124,15 @@ const session={providerId:"workbench",sessionId:uuid(1)},root={providerId:"ontol
 const skill={namespace:{kind:"domain" as const,domainId:"d"},name:"derived-panel"};
 const use={id:"tasks", names: { en: "tasks" },pageKey:"tasks",path:"/applications/A/tasks",panelId:"P"};
 let intents:Map<string,PanelOperationIntent>, automatic:boolean, current:RuntimeRun;
+let tempRuntimeRoot: string;
+beforeAll(() => {
+  tempRuntimeRoot = mkdtempSync(path.join(tmpdir(), "ontoplato-panel-ops-"));
+  overrideContentPaths({ runtimeRoot: tempRuntimeRoot });
+});
+afterAll(() => {
+  overrideContentPaths(null);
+  if (tempRuntimeRoot) rmSync(tempRuntimeRoot, { recursive: true, force: true });
+});
 const action=()=>({intentId:uuid(5),applicationId:"A",useId:"tasks",operationId:"run.runNow",call:{target:{kind:"object" as const,objectType:"platform:Trigger",primaryKey:uuid(9)},input:{}}});
 function prepareLiveAction({ intentId, ...request }: CreatePanelHumanOperationIntentRequest & { intentId: string }, caller = credentials) {
   return prepareHumanPanelOperation(owner, caller, {
@@ -761,6 +782,28 @@ describe("external MCP operation entry points", () => {
     expect(intents.size).toBe(0);
   });
 
+  it("keeps the management problem when permission to save is revoked after preparation", async () => {
+    mocks.projection.mockResolvedValue({ id: "run", name: "Save", componentId: "run",
+      binding: { kind: "PlatformObjectType", id: EXTERNAL_MCP_SERVICE },
+      inputs: { service: { kind: "object", objectType: EXTERNAL_MCP_SERVICE } } });
+    const { intentId } = await prepareHumanPanelOperation(owner, credentials, {
+      ...request, operationId: "run.save", call: { target, input: { values: { name: service.name } } },
+    });
+    const problem = {
+      code: "MANAGEMENT_FORBIDDEN",
+      message: "请向域管理员申请权限",
+      params: { operation: workbenchManagement.mcpServicesChange.id, operationLabel: "保存 MCP 服务" },
+      correlationId: "mcp-save-fixture",
+      detail: "Missing management grant",
+    };
+    mocks.assertPermission.mockRejectedValueOnce(new HttpError(403, problem.message, problem.code, undefined, { problem }));
+
+    await expect(dispatchHumanPanelOperation(owner, credentials, intentId)).resolves.toMatchObject({
+      outcome: { kind: "refusal", code: problem.code, error: problem },
+    });
+    expect(mocks.saveMcpService).not.toHaveBeenCalled();
+  });
+
   it("offers the basic confirmation and deletes after consent when no visible agent references the service", async () => {
     const { intentId, confirmation } = await prepareHumanPanelOperation(owner, credentials, request);
     expect(confirmation).toMatchObject({ kind: "impact", impact: { summary: 'Delete external MCP service “Orders MCP”?' } });
@@ -1332,25 +1375,26 @@ it("validates skill ZIP handles before staging is resolved and gives the declare
     operations: { import: { operation: binding }, other: { operation: binding } },
   });
   const fixtureQuery = mocks.query.getMockImplementation()!;
-  let staged: { domainId: string; userId: string; id: string; operation: unknown; name: string; mime: string; size: number; bytes: Buffer } | undefined;
+  let staged: { domainId: string; userId: string; id: string; operation: unknown; name: string; mime: string; size: number } | undefined;
   let expired = false;
   mocks.query.mockImplementation(async (sql: string, args: unknown[]) => {
-    if (sql.startsWith("DELETE FROM panel_operation_uploads WHERE expires_at")) return { rows: [] };
+    if (sql.includes("DELETE FROM panel_operation_uploads") && sql.includes("expires_at <= now()")) return { rows: [] };
     if (sql.startsWith("INSERT INTO panel_operation_uploads")) {
-      const [domainId, id, userId, operation, name, mime, size, bytes, ttl] = args;
+      const [domainId, id, userId, operation, name, mime, size, ttl] = args;
       expect(ttl).toBe(15);
-      staged = { domainId, userId, id, operation, name, mime, size, bytes } as NonNullable<typeof staged>;
+      staged = { domainId, userId, id, operation, name, mime, size } as NonNullable<typeof staged>;
       return { rows: [] };
     }
-    if (sql.startsWith("SELECT operation,name,mime,size,bytes FROM panel_operation_uploads")) {
+    if (sql.startsWith("SELECT operation,name,mime,size FROM panel_operation_uploads")) {
       expect(sql).toContain("WHERE domain_id=$1 AND owner_id=$2 AND id=$3 AND expires_at > now()");
       const [domainId, userId, id] = args;
       return { rows: !expired && staged?.id === id && staged?.domainId === domainId && staged?.userId === userId ? [staged] : [] };
     }
     if (sql.startsWith("DELETE FROM panel_operation_uploads WHERE domain_id")) {
       expect(args).toEqual([owner.domainId, owner.userId, staged!.id]);
+      const deleted = staged ? [{ domain_id: staged.domainId, id: staged.id }] : [];
       staged = undefined;
-      return { rows: [] };
+      return { rows: deleted };
     }
     return fixtureQuery(sql, args);
   });
@@ -1370,6 +1414,7 @@ it("validates skill ZIP handles before staging is resolved and gives the declare
   await expect(stagePanelUpload(owner, credentials, operation, { name: "skill.zip", bytes }, { input: "/other" }))
     .rejects.toMatchObject({ code: "OPERATION_UPLOAD_UNSUPPORTED" });
   const receipt = await stagePanelUpload(owner, credentials, operation, { name: "skill.zip", bytes });
+  if ("files" in receipt) throw new Error("Expected one staged file");
   expect(staged?.operation).toEqual({ ...operation, input: "/file" });
   const request = (overwrite?: boolean) => ({
     ...operation, call: { target: null, input: { file: { kind: "upload", uploadId: receipt.uploadId }, overwrite } },
@@ -1788,6 +1833,9 @@ it("prepares a registered Action trial with only its upload reference and sends 
     } }] });
     return { text: JSON.stringify({ viewer: owner, results: [{ status: "ready", payload: form }] }) };
   });
+  const stagedPath = stagedUploadPath(owner.domainId, upload.uploadId);
+  await mkdir(path.dirname(stagedPath), { recursive: true });
+  await writeFile(stagedPath, bytes);
   mocks.query.mockImplementation(async (sql: string, args: unknown[]) => {
     if (!sql.includes("panel_operation_uploads")) return query(sql, args);
     if (!sql.startsWith("SELECT ")) return { rows: [] };
@@ -1795,7 +1843,7 @@ it("prepares a registered Action trial with only its upload reference and sends 
     expect(args).toEqual([owner.domainId, owner.userId, upload.uploadId]);
     reads.push(sql);
     const operation = { ...ref, input: "/files/doc" };
-    return { rows: [sql.includes(",bytes") ? { operation, ...file } : { operation }] };
+    return { rows: [{ operation, name: file.name, mime: file.mime, size: file.size }] };
   });
   const receipt = { trialId: "trial", actionId: target.primaryKey, digest: "digest", status: "PASSED",
     passed: true, result: "OK", error: null, spendTime: 1, testedAt: "2026-12-10T00:00:00Z",
@@ -1812,14 +1860,14 @@ it("prepares a registered Action trial with only its upload reference and sends 
   try {
     const { intentId, confirmation } = await prepareHumanPanelOperation(owner, credentials, request);
     expect(confirmation).toEqual({ kind: "none" });
-    expect(reads).toEqual([expect.stringContaining("SELECT operation FROM")]);
+    expect(reads).toEqual([expect.stringContaining("SELECT operation,name,mime,size FROM")]);
     expect(intents.get(intentId)).toMatchObject({ call: { input: { files: { doc: upload } } } });
     expect(fetch).not.toHaveBeenCalled();
 
     await expect(dispatchHumanPanelOperation(owner, credentials, intentId)).resolves.toMatchObject({
       kind: "dispatched", outcome: { kind: "success", data: receipt },
     });
-    expect(reads[1]).toContain("SELECT operation,name,mime,size,bytes FROM");
+    expect(reads[1]).toContain("SELECT operation,name,mime,size FROM");
     for (const privateValue of [credentials.token, file.name, bytes.toString(), bytes.toString("base64"), JSON.stringify([...bytes])]) {
       expect(JSON.stringify(logs)).not.toContain(privateValue);
       expect(JSON.stringify(intents.get(intentId))).not.toContain(privateValue);
@@ -2705,4 +2753,70 @@ it.each([
   } else {
     expect(result).toMatchObject({ kind: "dispatched", outcome: { kind: "unknown" } });
   }
+});
+
+it("reuses a multiselect for the declared operation group without accepting it in another placement", async () => {
+  const rows = new Map();
+  mocks.query.mockImplementation(async (sql: string, args: unknown[]) => {
+    if (sql.startsWith("DELETE")) return { rows: [] };
+    if (sql.startsWith("INSERT")) {
+      const [domainId, id, userId, operation, name, mime, size] = args;
+      rows.set(id, { domainId, userId, operation, name, mime, size });
+      return { rows: [] };
+    }
+    const [domainId, userId, id] = args;
+    const row = rows.get(id);
+    return { rows: row?.domainId === domainId && row?.userId === userId ? [row] : [] };
+  });
+  const upload = registeredFromCatalog(MARKET_OPERATIONS.apply)!.declaration.uploads![0]!;
+  expect(upload.maxBytes).toBe(256 * 1024 * 1024);
+  const ref = { applicationId: "gallery", useId: "main", operationId: "market.apply" };
+  const selected = ["app.zip", "dependency.zip"].map(name => ({
+    name, bytes: Buffer.from(name), size: Buffer.byteLength(name), mime: "application/zip",
+  }));
+  const receipts = await panelUploadStore.stageMany(owner, ref, selected, upload.input, upload.group);
+  const references = receipts.map(({ uploadId }) => ({ kind: "upload" as const, uploadId }));
+  for (const operationId of ["market.prepare", "market.prepare", "market.apply"]) {
+    const files = await resolveStagedUploads(owner, { ...ref, operationId }, upload, references, "en");
+    expect(files.map(file => file.file)).toEqual(selected.map(({ name, size, mime }) => ({ name, size, mime })));
+    expect(await Promise.all(files.map(file => readPanelUploadedBytes(file.staged)))).toEqual(selected.map(item => item.bytes));
+  }
+  expect(rows.size).toBe(selected.length);
+  for (const { who, operation, declaration } of [
+    { who: { ...owner, userId: "other" }, operation: ref, declaration: upload },
+    { who: { ...owner, domainId: "other" }, operation: ref, declaration: upload },
+    { who: owner, operation: { ...ref, operationId: "other.apply" }, declaration: upload },
+    { who: owner, operation: { ...ref, useId: "other" }, declaration: upload },
+    { who: owner, operation: ref, declaration: { ...upload, group: "other" } },
+  ]) {
+    for (const loadBytes of [true, false]) {
+      await expect(resolveStagedUploads(who, operation, declaration, references, "en", loadBytes))
+        .rejects.toMatchObject({ code: "UPLOAD_NOT_FOUND" });
+    }
+  }
+});
+
+
+it("resolves an unmapped input to a localized unavailable description and refuses execution", async () => {
+  const member = { target: { projectionId: "run" } };
+  const panel = { id: "P", manifest: { state: {}, members: { run: member } } };
+  const projection = {
+    id: "run", componentId: "run",
+    binding: { kind: "Action", id: "source-domain-action" },
+    inputs: {}, outputs: {}, data: {}, config: {},
+    operations: { execute: { unmappedInput: "customer" } },
+    marketInputNames: { customer: { title: "Customer", names: { fr: "Client" } } },
+  };
+  const french = { ...credentials, locale: "fr" };
+  mocks.panel.mockResolvedValue(panel);
+  mocks.projection.mockResolvedValue(projection);
+  const { execute } = await readRegisteredProjectionOperations(
+    { owner, credentials: french }, { panel, projection, member, slot: "run" } as never, {});
+  const reason = "Associez l’entrée « Client » pour activer cette opération.";
+  expect(execute?.unavailable).toEqual({ code: "MARKET_INPUT_UNMAPPED", reason });
+  const ref = { applicationId: "A", useId: use.id, operationId: "run.execute" };
+  await expect(readPanelOperationDescriptor(owner, french, ref)).resolves.toMatchObject({ unavailable: execute!.unavailable });
+  await expect(prepareHumanPanelOperation(owner, french, { ...ref, call: { target: null, input: {} } }))
+    .rejects.toMatchObject({ status: 422, code: "MARKET_INPUT_UNMAPPED", message: reason });
+  expect(intents.size).toBe(0);
 });

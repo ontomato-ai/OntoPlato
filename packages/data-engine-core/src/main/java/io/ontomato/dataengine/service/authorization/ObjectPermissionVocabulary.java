@@ -21,6 +21,12 @@ import java.util.Set;
 public final class ObjectPermissionVocabulary {
     private ObjectPermissionVocabulary() {}
 
+    public static Map<String, Object> permissionParams(Kind kind, Verb verb, Locale locale) {
+        var copy = GovernancePanelCopy.of(locale.toLanguageTag());
+        return Map.of("objectKind", kind.name(), "objectKindLabel", kindLabel(kind, copy),
+                "verb", verb.name(), "verbLabel", verbLabel(verb, copy));
+    }
+
     public record KindSpec(
             Kind kind,
             List<Verb> ladder,
@@ -271,9 +277,14 @@ public final class ObjectPermissionVocabulary {
                 "domainOpened", "domainClosed", "yes", "no", "none", "readOnlyNotice",
                 "scopeClassPlaceholder", "scopeFieldPlaceholder", "missingObject",
                 "myPermissionCol", "domainWideCol", "actionExecuteLabel", "actionEditLabel",
-                "actionScopeLabel", "noPermission")) {
+                "actionScopeLabel", "noPermission",
+                "creator", "coauthors", "noCoauthors", "manageCoauthors", "manageCoauthorsTitle",
+                "selectCoauthors", "creatorImmutableHint", "coauthorsSaved", "inheritedFromApp",
+                "readOnlyPoliciesNotice")) {
             labels.put(key, copy.get("objectPerm." + key));
         }
+
+        labels.put("wildcardSource", copy.get("policy.wildcard.source"));
 
         return new VocabularyView(List.copyOf(kinds), Map.copyOf(kindLabels), Map.copyOf(verbLabels),
                 List.copyOf(scopes), Map.copyOf(scopeLabels), Map.copyOf(categories),

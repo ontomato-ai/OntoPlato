@@ -97,7 +97,7 @@ test("images workflow keeps BuildKit cache in a dedicated package and read-only 
   assert.match(registry, /BUILD_CACHE_REF="\$\{BUILD_CACHE_REPO\}:\$\{target\}-\$\{arch\}"/);
 });
 
-test("images workflow builds amd64-only for develop without waiting on checks while gating tags on tag-guard and dual-arch builds", () => {
+test("images workflow builds amd64-only for develop without waiting on checks and promotes guarded releases without rebuilding", () => {
   const workflow = readFileSync(join(github, "workflows", "images.yml"), "utf8");
   const jobs = parseWorkflowJobs(workflow);
 
@@ -123,7 +123,9 @@ test("images workflow builds amd64-only for develop without waiting on checks wh
   const indexJob = jobs.get("index") ?? "";
   assert.match(indexJob, /^\s*needs:\s*\[tag-guard,\s*build\]/m);
   assert.doesNotMatch(indexJob, /\bchecks\b/, "index must not wait on checks");
-  assert.match(indexJob, /github\.ref_type == 'tag' && needs\.tag-guard\.result == 'success' && needs\.tag-guard\.outputs\.publish == 'true'/);
+  assert.match(buildJob, /needs\.tag-guard\.result == 'success' && needs\.tag-guard\.outputs\.kind == 'rc'/);
+  assert.match(indexJob, /needs\.tag-guard\.result == 'success' && needs\.tag-guard\.outputs\.kind == 'release'/);
+  assert.match(indexJob, /needs\.build\.result == 'success'/);
 });
 
 test("pr-checks workflow covers required branches and exposes the aggregate checks gate", () => {

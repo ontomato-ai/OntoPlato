@@ -1,14 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { ComponentDeclaration } from "@ontomato/contracts/component-declaration";
 import type { ProductPanelInput, ProductProjectionInput } from "@ontomato/contracts/product-panels";
-import type { WorkspaceFile } from "@ontomato/contracts/workspaces";
 import { HttpError } from "../../../utils/errors";
 import {
-  applyPackageRelocation,
   type PackageSource,
 } from "../application-package";
 import {
-  assertNoUnconfirmedImportReferences,
   verifyApplicationComponentDependencies,
   type OperatorComponentContext,
 } from "../component-dependencies";
@@ -99,43 +96,6 @@ async function catchHttp(fn: () => Promise<unknown>): Promise<HttpError> {
 }
 
 describe("component dependency verification (preview & publish)", () => {
-  it("cannot be bypassed by deleting IMPORT.md when unconfirmed domain references remain", () => {
-    const source: PackageSource = {
-      kind: "panel-app",
-      application: {
-        ...baseApplication,
-        delivery: { panels: [], projections: [], packages: ["domain-package:charts"], agents: [], skills: [] },
-      },
-      panels: [makePanel({ badge: "domain-component:11111111-1111-4111-8111-111111111111" })],
-      projections: [makeProjection("domain-package:charts:Pie")],
-      assets: [],
-    };
-    const relocated = applyPackageRelocation(source, "app-imported", {
-      entry: { path: "/applications/app-imported", renderer: "panels" },
-      panelUses: [{ id: "main", pageKey: "app-imported:main", path: "/applications/app-imported/main", names: { en: "Sales" }, panelId: "report-1" }],
-      initialOpenEntryIds: [],
-      panelIdMap: { report: "report-1" },
-      projectionIdMap: { regional: "regional-1" },
-      pathMap: { "/applications/app-sales": "/applications/app-imported", "/applications/app-sales/main": "/applications/app-imported/main" },
-      pageKeyMap: { "app-sales:main": "app-imported:main" },
-    });
-    // Simulate deleting IMPORT.md (only managed source files remain).
-    const withoutImportMd: WorkspaceFile[] = relocated.filter(file => file.path !== "IMPORT.md");
-
-    let caughtZh: HttpError | undefined;
-    try {
-      assertNoUnconfirmedImportReferences(withoutImportMd, "zh-CN");
-    } catch (error) {
-      caughtZh = error as HttpError;
-    }
-    expect(caughtZh).toBeInstanceOf(HttpError);
-    expect(caughtZh!.status).toBe(409);
-    expect(caughtZh!.code).toBe("COMPONENT_DEPENDENCY_UNCONFIRMED");
-    expect(caughtZh!.localized).toBe(true);
-    expect(caughtZh!.problem?.code).toBe("COMPONENT_DEPENDENCY_UNCONFIRMED");
-    expect(caughtZh!.message).toContain("待确认");
-    expect(caughtZh!.message).toContain("domain-package:charts");
-  });
 
   it("refuses missing domain package without falling back to same-named platform package", async () => {
     const ctx = makeContext({

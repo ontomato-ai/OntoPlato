@@ -217,6 +217,7 @@ class QueryRuntimeBoundaryTest {
     permission.addRowPermission("team", "/sales", io.ontomato.dataengine.core.db.mql.MQLQuery.LogicQuery.and(
         new io.ontomato.dataengine.core.db.mql.MQLQuery.PropertyQuery("count", "=", 2)));
     var adapter = mock(io.ontomato.dataengine.dataAdapter.DataAdapter.class);
+    when(adapter.executeDsl(anyString(), any(), any(), any(), any())).thenCallRealMethod();
     when(adapter.executeDsl(anyString(), any(), any(), any())).thenAnswer(call -> {
       var sent = com.alibaba.fastjson2.JSON.parseArray(call.getArgument(0, String.class)).getJSONObject(0);
       assertTrue(sent.getJSONObject("answer").getJSONArray("steps").getJSONObject(0).getJSONObject("graph")
@@ -370,18 +371,18 @@ class QueryRuntimeBoundaryTest {
     var jdbc =
         new JdbcTemplate(
             new DriverManagerDataSource(jdbcUrl + "?currentSchema=" + schema, username, password));
-    jdbc.execute("CREATE TABLE function(id text,domain_id text,operation text)");
+    jdbc.execute("CREATE TABLE function(id text,domain_id text,operation text,scope text DEFAULT 'domain')");
     jdbc.execute(
         "CREATE TABLE metric_view(id text,name text,origin text,type text,function_id"
             + " text,description text,status text,match_questions text,class_names text,domain_id"
             + " text,create_timestamp bigint,modify_timestamp bigint,origin_check_result"
-            + " text,origin_question text,created_by varchar(64),reviewed_by varchar(64),"
-            + "adopted boolean NOT NULL DEFAULT false,previously_published boolean NOT NULL DEFAULT false)");
+            + " text,origin_question text,created_by varchar(64),coauthor_ids text,reviewed_by varchar(64),"
+            + "adopted boolean NOT NULL DEFAULT false,previously_published boolean NOT NULL DEFAULT false,scope text DEFAULT 'domain')");
     var dao = new io.ontomato.dataengine.dao.MetricViewDao();
     org.springframework.test.util.ReflectionTestUtils.setField(dao, "jdbcTemplate", jdbc);
     for (int i = 0; i < 4; i++) {
       jdbc.update(
-          "INSERT INTO function VALUES(?,?,?)",
+          "INSERT INTO function(id,domain_id,operation) VALUES(?,?,?)",
           "f" + i,
           i == 3 ? "domain-b" : "domain-a",
           i == 2 ? "OPERATION_WRITE" : "OPERATION_READ");

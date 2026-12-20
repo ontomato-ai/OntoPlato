@@ -2,12 +2,13 @@ import express from 'express';
 import type {Server} from 'node:http';
 import type {AddressInfo} from 'node:net';
 import {afterAll,afterEach,beforeAll,beforeEach,expect,it,vi} from 'vitest';
+import { platformSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 const mocks=vi.hoisted(()=>({restore:vi.fn(),run:vi.fn(),ownedRun:vi.fn(),authoring:vi.fn(),adopt:vi.fn(),session:vi.fn(),agent:vi.fn(),runtimeRun:vi.fn(),knowledge:vi.fn()}));
 vi.mock('../../../services/episteme/agent-tools',()=>({agentKnowledgeTools:mocks.knowledge}));
 vi.mock('../../../services/assistant/store',()=>({
- assistantStore:{session:mocks.session,agent:mocks.agent,turn:vi.fn(async()=>({admitted:true,session_id:other,retrieval_scope_id:run,class_names:[]}))},
+ assistantStore:{session:mocks.session,agent:mocks.agent},
 }));
-vi.mock('../../../services/assistant/authoring',()=>({executeAuthoring:mocks.authoring,adoptAppBuilderDefinition:mocks.adopt}));
+vi.mock('../../../services/assistant/authoring',()=>({executeAuthoring:mocks.authoring,adoptAuthoringCallbackDefinition:mocks.adopt}));
 vi.mock('../../../services/skills/registry-manager',()=>({skillRegistryManager:{}}));
 vi.mock('../../../services/assistant/execution',()=>({credentialsForRun:mocks.restore,runForOwner:mocks.run,ownedRun:mocks.ownedRun}));
 vi.mock('../../../infrastructure/agent-runtime/client',()=>({RuntimeClient:class {run=mocks.runtimeRun;}}));
@@ -17,8 +18,6 @@ vi.mock('../../../utils/request-identity',async original=>({...await original<ty
 import {assistantExecutionMountPath, assistantExecutionRouter, assistantOwnerCallbackPath} from '../assistant-execution';
 import {callbackCredential,requireActiveRuntimeCallback,unwrapCallbackCredential,executionCallbackPurpose} from '../../../services/agent-runtime/callback-credential';
 import {checkBackendResponse} from '../../../utils/backend-client';
-import {platformSkillRef} from '@ontomato/contracts/agent-runtime-skills';
-import * as panels from '../../../services/product-panels/java-panel-reads';
 const run='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222';
 const nativeFetch=globalThis.fetch;
 let server:Server,base:string;
@@ -40,47 +39,6 @@ function credential(path: string) {return callbackCredential({scope:{purpose:"ex
 async function call(path:string,extra:Record<string,string>={},method='POST',token=credential(path)) {
  return nativeFetch(base+`/api/assistant/executions/${run}/`+path,{method,headers:{'content-type':'application/json','X-Ontomato-Callback-Credential':token,'X-Ontomato-Run-Id':run,...extra},...(method==='GET'||method==='HEAD'?{}:{body:'{}'})});
 }
-it("decodes the raw skill callback and admits only the active scoped Gewu root", async () => {
- const session={providerId:"workbench",sessionId:other},actor={id:"caller",domainId:"domain"};
- const agent={providerId:"workbench",agentId:"gewu-agent"};
- const channel={agent,actor,userRecipient:{actor,session},root:{session,runId:run},
-   authority:{executionKind:"live",classNames:[]},requestedBy:null};
- const active={id:run,status:"running",sessionId:other,channel,
-   resolvedSkills:[{skill:platformSkillRef("gewu-ontology-modeling"),digest:"test"}]};
- mocks.runtimeRun.mockResolvedValue({run:active});
- const caller={run:active,executionUserId:null,retrievalScopeId:run,
-   credentials:{headers:{"X-Ontomato-Retrieval-Caller-Id":run}}};
- mocks.restore.mockResolvedValue(caller);
- mocks.session.mockResolvedValue({agent_id:agent.agentId,application_id:"gewu"});
- mocks.agent.mockResolvedValue({id:agent.agentId,kind:"gewu-modeling",application_id:"gewu",enabled:true});
- const admit=vi.spyOn(panels,"admitEntryViaJava").mockResolvedValue({
-   status:"ready",viewer:{domainId:"domain",userId:"U"},
- } as Awaited<ReturnType<typeof panels.admitEntryViaJava>>);
- const exchange=vi.fn(async(_url:string,_options:RequestInit)=>Response.json({operation:"read_session_draft",data:{revision:1}}));
- vi.stubGlobal("fetch",exchange);
- vi.stubEnv("DATAGOV_API_URL","https://fixture.invalid");
- vi.stubEnv("DATAGOV_ASSERTION_SECRET","fixture-only-operation-signing-test");
- const send=(body:object)=>nativeFetch(base+"/api/assistant/executions/"+run+"/workbench/api/gewu/modeling",{
-   method:"POST",headers:{"Content-Type":"application/json","X-Ontomato-Run-Id":run,
-   "X-Ontomato-Callback-Credential":credential("workbench")},body:JSON.stringify(body)});
- try {
-   const input={operation:"read_session_draft"};
-   expect((await send({...input,session_id:other})).status).toBe(400);
-   for(const invalid of [{retrievalScopeId:null},{executionUserId:"other"},{run:{...active,resolvedSkills:[]}},
-     {run:{...active,channel:{...channel,requestedBy:channel.root}}}]){
-     mocks.restore.mockResolvedValueOnce({...caller,...invalid});
-     expect((await send(input)).status).toBe(403);
-   }
-   expect(exchange).not.toHaveBeenCalled();
-   const result=await send(input);
-   expect(await result.json()).toEqual({operation:"read_session_draft",data:{revision:1}});
-   expect(admit.mock.calls[0][1].headers?.["X-Ontomato-Retrieval-Caller-Id"]).toBe(run);
-   const {assertion}=JSON.parse(String(exchange.mock.calls[0][1].body));
-   expect(JSON.parse(Buffer.from(assertion.split(".")[0],"base64url").toString())).toMatchObject({
-     domain:"domain",user:"U",execution:{run_id:run,session_id:other},input});
- } finally {admit.mockRestore();vi.unstubAllEnvs();}
-});
-
 it("forwards a knowledge submission as the run's execution user with its conversation source", async () => {
  const upstream=vi.fn(async(_url:string,_init?:Parameters<typeof fetch>[1])=>Response.json({id:"knowledge_1",status:0,created:true}));
  vi.stubGlobal("fetch",upstream);
@@ -94,7 +52,10 @@ it("forwards a knowledge submission as the run's execution user with its convers
 
 it("resolves the workspace only for the active App Builder session", async () => {
  const path = "workbench/api/app-builder/workspace";
- mocks.run.mockResolvedValue({status:"running",sessionId:other});
+ mocks.run.mockResolvedValue({
+   status: "running", sessionId: other,
+   resolvedSkills: [{ skill: platformSkillRef("ontoplato-capability-builder"), digest: "a".repeat(64) }],
+ });
  mocks.session.mockResolvedValue({workspace_id:run,agent_id:"regular-agent"});
  mocks.agent.mockResolvedValue({kind:"regular"});
  expect((await call(path, {}, "GET")).status).toBe(403);
@@ -407,7 +368,7 @@ it.each([
   ["PUT", "workbench/api/product-projections/proj-1", "http://workbench.test/api/product-projections/proj-1"],
   ["PUT", "workbench/api/business-definitions/members", "http://workbench.test/api/business-definitions/members"],
   ["PUT", "workbench/api/business-definition-triggers/change", "http://workbench.test/api/business-definition-triggers/change"],
-  ["POST", "workbench/api/dashboards/create", "http://workbench.test/api/dashboards/create"],
+  ["POST", "workbench/api/product-panels/read", "http://workbench.test/api/product-panels/read"],
   ["GET", "ontology/admin/getDatasetDesc", "http://ontology.test/admin/getDatasetDesc"],
   ["GET", "ontology/admin/getAllClassNames", "http://ontology.test/admin/getAllClassNames"],
   ["POST", "ontology/admin/getSchemaByClassName", "http://ontology.test/admin/getSchemaByClassName"],

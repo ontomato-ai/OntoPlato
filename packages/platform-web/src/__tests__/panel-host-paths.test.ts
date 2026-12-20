@@ -7,7 +7,7 @@ import en from "element-plus/es/locale/lang/en";
 import type { DirectPanelMount } from "@ontomato/apps-sdk/direct";
 import { definePanel, panelObjectRefSchema } from "@ontomato/contracts/panel-manifest";
 import { PANEL_NESTED_READ_PATH, PANEL_PERSONAL_STATE_PATH, PANEL_PERSONAL_STATE_READ_PATH, productPanelReadRequestSchema, type ProductPanelReadRequest } from "@ontomato/contracts/panel-host";
-import { DASHBOARD_CARD, FAVORITE, PRODUCT_PANEL, PRODUCT_PROJECTION } from "@ontomato/contracts/platform-object-types";
+import { FAVORITE, METRIC_VIEW, PRODUCT_PANEL, PRODUCT_PROJECTION } from "@ontomato/contracts/platform-object-types";
 import { TRIGGER } from "@ontomato/contracts/panel-client-requests";
 import type { ApplicationPanelUse, ProductProjection } from "@ontomato/contracts/product-panels";
 import { usePanelInstance, type PanelHostLabels } from "@ontomato/panel-runtime";
@@ -804,7 +804,8 @@ describe("controlled personal state fields", () => {
       }))!;
       await view.ready;
 
-      expect(view.error.value).toContain("Personal state unavailable");
+      expect(view.error.value).toContain(publicEn.platform.errorGenericFallback);
+      expect(view.error.value).not.toContain("Personal state unavailable");
       expect(view.direct.value).toBeNull();
       expect(reads).toEqual([{ memberPath: [], fields: ["term", "density"] }]);
       expect(writes).toEqual([]);
@@ -1093,23 +1094,23 @@ describe("dynamic and nested member projection access verification", () => {
     };
   }
 
-  it("loads favorite card placements and the fast preview while a separate metric request is held", async () => {
-    const list = { ...makeProjection("favorite-card-placements", "Pinned cards"), componentId: "@ontomato/sdk:GroupedGrid",
+  it("loads favorite metric placements and the fast preview while a separate metric request is held", async () => {
+    const list = { ...makeProjection("favorite-metric-placements", "Pinned metrics"), componentId: "@ontomato/sdk:GroupedGrid",
       data: { rows: { source: { type: { kind: "PlatformObjectType" as const, id: FAVORITE } }, read: "list",
-        params: { targetGroup: { literal: "dashboardCards" } } } } } satisfies ProductProjection;
+        params: { targetGroup: { literal: "objects" } } } } } satisfies ProductProjection;
     const preview = { ...makeProjection("favorite-card-preview", "Preview"), componentId: "@ontomato/sdk:MetricCard",
-      inputs: { target: { kind: "object", objectType: DASHBOARD_CARD } },
+      inputs: { target: { kind: "object", objectType: METRIC_VIEW } },
       data: { result: { source: { object: { input: "target" } }, read: "result", params: {} } },
     } satisfies ProductProjection;
     const use = { id: "home", names: { en: "home" }, pageKey: "home", panelId: "panel-favorite-cards", path: "/home" };
-    const listSlot = "favoriteDashboardCards";
+    const listSlot = "favoriteMetrics";
     const cardSlot = "previewMetricCard";
     const panel = makeCodedPanel(use.panelId, definePanel({
       state: {},
       members: { [listSlot]: { target: { projectionId: list.id } }, [cardSlot]: { target: { projectionId: preview.id } } },
     }), listSlot);
     panel.content.html = '<div id="app"></div>';
-    const card = (id: string) => ({ className: DASHBOARD_CARD, primaryKey: "board/" + id });
+    const card = (id: string) => ({ className: METRIC_VIEW, primaryKey: "metric-" + id });
     const rows = ["slow", "fast"].map(id => ({ ...card(id), label: id, fields: { kind: "metric" } }));
     const metric = (total: number) => ({
       rows: [{ total }], columns: [{ key: "total", label: "Total", type: null }], truncation: null,

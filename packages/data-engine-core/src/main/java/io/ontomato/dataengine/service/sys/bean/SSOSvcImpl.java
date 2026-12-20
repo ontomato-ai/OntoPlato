@@ -1,6 +1,7 @@
 package io.ontomato.dataengine.service.sys.bean;
 
 import java.net.URI;
+import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 
@@ -22,8 +23,10 @@ import io.ontomato.dataengine.service.identityplugin.ExternalIdentityResolver;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.Capability;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginException;
+import io.ontomato.dataengine.identity.spi.IdentityPlugin.UpstreamCredential;
 import io.ontomato.dataengine.identity.spi.IdentityPlugin.VerifiedExternalIdentity;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginRegistry;
+import io.ontomato.dataengine.service.identityplugin.UpstreamCredentialStore;
 import io.ontomato.dataengine.service.sys.SSOSvc;
 import io.ontomato.dataengine.service.sys.UserPermissionSvc;
 import io.ontomato.dataengine.service.sys.UserSvc;
@@ -48,9 +51,20 @@ public class SSOSvcImpl implements SSOSvc {
     final IdentityPluginRegistry pluginRegistry;
     final ExternalIdentityResolver externalIdentityResolver;
     final DomainMembershipSvc domainMemberships;
+    final UpstreamCredentialStore upstreamCredentials;
 
     public SSOSvcImpl(UserSvc userSvc, UserPermissionSvc userPermissionSvc, SSOProps props) {
-        this(userSvc, userPermissionSvc, props, IdentityPluginRegistry.empty(), null, null);
+        this(userSvc, userPermissionSvc, props, IdentityPluginRegistry.empty(), null, null, null);
+    }
+
+    public SSOSvcImpl(
+            UserSvc userSvc,
+            UserPermissionSvc userPermissionSvc,
+            SSOProps props,
+            IdentityPluginRegistry pluginRegistry,
+            ExternalIdentityResolver externalIdentityResolver,
+            DomainMembershipSvc domainMemberships) {
+        this(userSvc, userPermissionSvc, props, pluginRegistry, externalIdentityResolver, domainMemberships, null);
     }
 
     @Autowired
@@ -60,13 +74,15 @@ public class SSOSvcImpl implements SSOSvc {
             SSOProps props,
             IdentityPluginRegistry pluginRegistry,
             ExternalIdentityResolver externalIdentityResolver,
-            DomainMembershipSvc domainMemberships) {
+            DomainMembershipSvc domainMemberships,
+            @Autowired(required = false) UpstreamCredentialStore upstreamCredentials) {
         this.userSvc = userSvc;
         this.userPermissionSvc = userPermissionSvc;
         this.props = props;
         this.pluginRegistry = pluginRegistry;
         this.externalIdentityResolver = externalIdentityResolver;
         this.domainMemberships = domainMemberships;
+        this.upstreamCredentials = upstreamCredentials;
     }
 
     /** 本地账密校验（空登录名或空口令一律拒绝，防止预建无密账号或全表误查）。 */
@@ -180,6 +196,15 @@ public class SSOSvcImpl implements SSOSvc {
 
     @Override
     public PluginTicketIssueResult issuePluginLoginTicket(VerifiedExternalIdentity identity, String pluginId, String domainHint) {
+        return issuePluginLoginTicket(identity, pluginId, domainHint, List.of());
+    }
+
+    @Override
+    public PluginTicketIssueResult issuePluginLoginTicket(
+            VerifiedExternalIdentity identity,
+            String pluginId,
+            String domainHint,
+            List<UpstreamCredential> credentials) {
         IdentityPluginConfig plugin = pluginRegistry.find(pluginId)
                 .orElseThrow(() -> new IdentityPluginException(404, "PLUGIN_NOT_FOUND",
                         "Identity plugin not found: " + pluginId));
@@ -189,6 +214,9 @@ public class SSOSvcImpl implements SSOSvc {
         }
         if (externalIdentityResolver == null || domainMemberships == null) {
             throw new IllegalStateException("Identity plugin runtime dependencies are not configured");
+        }
+        if (upstreamCredentials != null) {
+            upstreamCredentials.validate(pluginId, credentials);
         }
         UserDetail account = externalIdentityResolver.resolve(pluginId, identity, plugin.authPolicy());
         List<DomainOption> eligibleDomains = eligibleDomainsFor(account.getId(), plugin.authPolicy().allowedDomains());
@@ -205,14 +233,15 @@ public class SSOSvcImpl implements SSOSvc {
                         GovernanceRefusals.currentCopy().get("auth.error.domainNotAuthorized"),
                         "The account is not authorized to access domain [" + normalizedHint + "]");
             }
-            return issueSessionTicket(account.getId(), normalizedHint);
+            return issueSessionTicket(account.getId(), normalizedHint, pluginId, credentials);
         }
         if (eligibleDomains.size() == 1) {
-            return issueSessionTicket(account.getId(), eligibleDomains.getFirst().id());
+            return issueSessionTicket(account.getId(), eligibleDomains.getFirst().id(), pluginId, credentials);
         }
         List<String> allowedIds = eligibleDomains.stream().map(DomainOption::id).toList();
         String ticket = LoginTicketStore.createDomainSelectionTicket(
                 account.getId(), account.getLoginCode(), allowedIds, pluginId);
+        bindPendingUpstreamCredentials(ticket, pluginId, account.getId(), null, credentials);
         return new PluginTicketIssueResult(ticket, true, LoginTicketStore.LOGIN_TICKET_TIMEOUT_SECONDS);
     }
 
@@ -220,31 +249,38 @@ public class SSOSvcImpl implements SSOSvc {
     public TicketRedemptionResult redeemTicket(String clientId, String deviceId, String ticket, String domainId) {
         ConsumedTicket consumed = LoginTicketStore.consume(ticket);
         if (consumed == null) {
+            discardPendingUpstreamCredentials(ticket);
             return TicketRedemptionResult.invalid();
         }
         if (!consumed.isDomainSelection()) {
             String tk = consumed.token();
             User user = SaTokenSession.getUserByToken(tk);
             if (user == null) {
+                discardPendingUpstreamCredentials(ticket);
                 return TicketRedemptionResult.invalid();
             }
             if (userSvc.getUserDetailByUserId(user.getId(), user.getDomainId()) == null) {
+                discardPendingUpstreamCredentials(ticket);
                 return TicketRedemptionResult.invalid();
             }
+            activateUpstreamCredentials(ticket, tk, user.getId(), user.getDomainId());
             return TicketRedemptionResult.signedIn(user, tk);
         }
 
         DomainSelectionPayload selection = consumed.domainSelection();
         if (selection == null || selection.userId() == null) {
+            discardPendingUpstreamCredentials(ticket);
             return TicketRedemptionResult.invalid();
         }
         UserSvc.AccountSummary enabled = userSvc.findEnabledAccount(selection.loginCode());
         if (enabled == null || !selection.userId().equals(enabled.id())) {
+            discardPendingUpstreamCredentials(ticket);
             return TicketRedemptionResult.invalid();
         }
         Set<String> allowedSet = Set.copyOf(selection.allowedDomainIds());
         List<DomainOption> currentDomains = eligibleDomainsFor(selection.userId(), allowedSet);
         if (currentDomains.isEmpty()) {
+            discardPendingUpstreamCredentials(ticket);
             return TicketRedemptionResult.invalid();
         }
 
@@ -256,25 +292,35 @@ public class SSOSvcImpl implements SSOSvc {
                 List<String> nextAllowedIds = currentDomains.stream().map(DomainOption::id).toList();
                 String nextTicket = LoginTicketStore.createDomainSelectionTicket(
                         selection.userId(), selection.loginCode(), nextAllowedIds, selection.pluginId());
+                if (upstreamCredentials != null) {
+                    upstreamCredentials.transferPendingTicket(
+                            ticket,
+                            nextTicket,
+                            Duration.ofSeconds(LoginTicketStore.LOGIN_TICKET_TIMEOUT_SECONDS));
+                }
                 return TicketRedemptionResult.chooseDomain(currentDomains, nextTicket);
             }
         } else {
             String target = chosenDomain;
             boolean stillEligible = currentDomains.stream().anyMatch(d -> target.equals(d.id()));
             if (!stillEligible) {
+                discardPendingUpstreamCredentials(ticket);
                 return TicketRedemptionResult.invalid();
             }
         }
 
         UserDetail detail = userSvc.getUserDetailByUserId(selection.userId(), chosenDomain);
         if (detail == null) {
+            discardPendingUpstreamCredentials(ticket);
             return TicketRedemptionResult.invalid();
         }
         String tk = signInDomainUser(detail);
+        activateUpstreamCredentials(ticket, tk, detail.getId(), detail.getDomainId());
         return TicketRedemptionResult.signedIn(detail, tk);
     }
 
-    private PluginTicketIssueResult issueSessionTicket(String userId, String domainId) {
+    private PluginTicketIssueResult issueSessionTicket(
+            String userId, String domainId, String pluginId, List<UpstreamCredential> credentials) {
         UserDetail detail = userSvc.getUserDetailByUserId(userId, domainId);
         if (detail == null) {
             throw new IdentityPluginException(403, "DOMAIN_NOT_AUTHORIZED",
@@ -282,7 +328,33 @@ public class SSOSvcImpl implements SSOSvc {
                     "The user is not authorized to access domain [" + domainId + "]");
         }
         String ticket = LoginTicketStore.createTicket(signInDomainUser(detail));
+        bindPendingUpstreamCredentials(ticket, pluginId, detail.getId(), detail.getDomainId(), credentials);
         return new PluginTicketIssueResult(ticket, false, LoginTicketStore.LOGIN_TICKET_TIMEOUT_SECONDS);
+    }
+
+    private void bindPendingUpstreamCredentials(
+            String ticket, String pluginId, String userId, String domainId, List<UpstreamCredential> credentials) {
+        if (upstreamCredentials != null && credentials != null && !credentials.isEmpty()) {
+            upstreamCredentials.bindPendingTicket(
+                    ticket,
+                    pluginId,
+                    userId,
+                    domainId,
+                    credentials,
+                    Duration.ofSeconds(LoginTicketStore.LOGIN_TICKET_TIMEOUT_SECONDS));
+        }
+    }
+
+    private void discardPendingUpstreamCredentials(String ticket) {
+        if (upstreamCredentials != null) {
+            upstreamCredentials.discardPendingTicket(ticket);
+        }
+    }
+
+    private void activateUpstreamCredentials(String ticket, String sessionToken, String userId, String domainId) {
+        if (upstreamCredentials != null) {
+            upstreamCredentials.activateSessionFromTicket(ticket, sessionToken, userId, domainId);
+        }
     }
 
     private List<DomainOption> eligibleDomainsFor(String userId, Set<String> allowedDomains) {
@@ -296,12 +368,19 @@ public class SSOSvcImpl implements SSOSvc {
     }
 
     private String signInDomainUser(UserDetail detail) {
+        if (detail.getDomainId() != null && (detail.getMembershipId() == null || detail.getMembershipId().isBlank())) {
+            throw new IllegalStateException("Domain sign-in requires an active membershipId");
+        }
         userPermissionSvc.populateRoles(detail);
         SaTokenSession.removeExpiredTokens(detail.getId());
         StpUtil.login(detail.getId(), new SaLoginParameter().setIsShare(false).setIsConcurrent(true)
                 .setExtra("domainId", detail.getDomainId()).setExtra("loginCode", detail.getLoginCode()).setExtra("userName", detail.getUserName())
                 .setRightNowCreateTokenSession(true));
-        StpUtil.getTokenSession().set(Constants.USER_KEY, detail);
+        var tokenSession = StpUtil.getTokenSession();
+        if (detail.getDomainId() != null) {
+            tokenSession.set(SaTokenSession.MEMBERSHIP_ID, detail.getMembershipId());
+        }
+        tokenSession.set(Constants.USER_KEY, detail);
         return StpUtil.getTokenValue();
     }
 
@@ -312,13 +391,28 @@ public class SSOSvcImpl implements SSOSvc {
 
     @Override
     public String verifyTicket(String clientId, String deviceId, String ticket) {
-        return LoginTicketStore.consumeTicket(ticket);
+        String tk = LoginTicketStore.consumeTicket(ticket);
+        if (tk == null) {
+            discardPendingUpstreamCredentials(ticket);
+            return null;
+        }
+        User user = SaTokenSession.getUserByToken(tk);
+        if (user != null) {
+            activateUpstreamCredentials(ticket, tk, user.getId(), user.getDomainId());
+        } else {
+            discardPendingUpstreamCredentials(ticket);
+        }
+        return tk;
     }
 
     @Override
     public Object logout() {
         if (StpUtil.isLogin()) {
+            String token = StpUtil.getTokenValue();
             StpUtil.logout();
+            if (upstreamCredentials != null) {
+                upstreamCredentials.revokeSession(token);
+            }
         }
         return true;
     }

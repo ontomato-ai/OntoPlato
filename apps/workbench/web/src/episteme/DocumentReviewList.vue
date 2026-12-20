@@ -8,6 +8,7 @@ import { useKnowledgeLabels } from "./knowledge-links";
 
 type ReviewRow = Record<string, any>;
 const props = defineProps<{
+  readonly?: boolean;
   rows: ReviewRow[];
   passages: ReviewRow[];
   busy: boolean;
@@ -60,10 +61,10 @@ watch([() => props.request, reload], async (_, __, onCleanup) => {
             <div v-if="sourceText(row)" class="review-source"><p>{{ sourceText(row) }}</p><button class="review-source-link" @click="emit('source', row.passage_id)">{{ text('定位原文', 'Locate source') }}<ArrowUpRight :size="13" /></button></div>
             <template v-if="row.kind === 'mention'">
               <el-alert v-if="typesError" :title="typesError" type="error" :closable="false"><el-button link @click="reload++">{{ text('重试', 'Retry') }}</el-button></el-alert>
-              <el-form v-loading="typesLoading" label-position="top" :disabled="busy || typesLoading || !!typesError"><ObjectPicker v-model:class-name="row.target_class" v-model:object-id="row.target_id" v-model:property-name="row.property_name" :object-types="types" lazy show-property @error="emit('error', $event)" /></el-form>
+              <el-form v-loading="typesLoading" label-position="top" :disabled="readonly || busy || typesLoading || !!typesError"><ObjectPicker v-model:class-name="row.target_class" v-model:object-id="row.target_id" v-model:property-name="row.property_name" :object-types="types" lazy show-property @error="emit('error', $event)" /></el-form>
             </template>
             <p v-else class="review-claim">{{ summary(row) }}</p>
-            <div class="review-actions"><el-button type="primary" :disabled="busy || ['needs_recheck', 'evidence_lost'].includes(row.state) || row.kind === 'mention' && (!row.target_class || !row.target_id || typesLoading || !!typesError)" @click="emit('review', row, 'confirmed')">{{ t('confirmed') }}</el-button><el-button :disabled="busy" @click="emit('review', row, 'rejected')">{{ t('reject') }}</el-button></div>
+            <div v-if="!readonly" class="review-actions"><el-button type="primary" :disabled="busy || ['needs_recheck', 'evidence_lost'].includes(row.state) || row.kind === 'mention' && (!row.target_class || !row.target_id || typesLoading || !!typesError)" @click="emit('review', row, 'confirmed')">{{ t('confirmed') }}</el-button><el-button :disabled="busy" @click="emit('review', row, 'rejected')">{{ t('reject') }}</el-button></div>
           </div>
         </article>
       </div>

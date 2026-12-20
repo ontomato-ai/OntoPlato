@@ -117,7 +117,7 @@ public class QueryOutputService {
     if (classes == null || classes.isEmpty()) return access;
     var selected = access.classNames().isEmpty() ? classes : classes.stream().filter(access.classNames()::contains).toList();
     if (selected.isEmpty()) throw new IllegalArgumentException("No classes remain in the task scope");
-    return new QueryAccessService.Access(access.user(), access.permission(), access.grant(), access.credential(), access.expiresAt(), selected, access.target(),access.executionUserId(),access.initiatorUserId());
+    return access.withClassNames(selected);
   }
 
   public static String hash(String code) {

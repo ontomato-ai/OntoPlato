@@ -1,3 +1,4 @@
+import { readJsonBody, responseError } from "./http-error.mjs";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -36,17 +37,15 @@ export async function executeStandaloneAction(baseUrl, headers, id, parameters, 
   const response = await fetch(`${baseUrl}/action/execute`, {
     method: "POST", headers: { "X-Requested-With": "XMLHttpRequest", ...headers }, body, redirect: "error",
   });
-  const text = await response.text();
-  let receipt;
-  try {
-    receipt = JSON.parse(text);
-  } catch {
-    throw new Error(`Action execution returned non-JSON (HTTP ${response.status}): ${text.slice(0, 300)}`);
-  }
-  if (!response.ok || receipt.success !== true || receipt.data?.error) {
-    const error = receipt.data?.error || receipt.message || receipt.msg || receipt.error?.message ||
-      (typeof receipt.error === "string" ? receipt.error : `HTTP ${response.status}`);
-    return { ok: false, message: explainActionError(error), raw: String(error) };
+  const receipt = await readJsonBody(response);
+  if (!response.ok || receipt?.success !== true || receipt.data?.error) {
+    const error = receipt?.data?.error || receipt?.message || receipt?.msg || receipt?.error?.message ||
+      (typeof receipt?.error === "string" ? receipt.error : `HTTP ${response.status}`);
+    const payload = receipt?.data?.error && !receipt.error ? { ...receipt, error: receipt.data.error } : receipt;
+    const problem = responseError(response, payload);
+    const message = explainActionError(error);
+    problem.message = message;
+    return { ok: false, message, raw: String(error), error: problem };
   }
 
   const data = receipt.data;

@@ -74,6 +74,54 @@ public interface DataAdapter {
 	}
 
 	public String executeDsl(String queryJson, String sessionId, DslExecutionMode mode, List<String> generatedMqls) throws Exception;
+
+	/**
+	 * Whether this adapter can compile Interface nodes into source-local virtual types for read DSL.
+	 * Existing plugins remain source-compatible and unsupported by default.
+	 */
+	default boolean supportsInterfaceReads() {
+		return false;
+	}
+
+	/**
+	 * Execute a read DSL query with the platform-verified caller identity and, when authorized for
+	 * this leaf adapter, a single upstream user credential.
+	 *
+	 * <p>Default delegates to {@link #executeDsl(String, String, DslExecutionMode, List)} so
+	 * existing v1 adapters remain binary- and source-compatible.</p>
+	 */
+	default String executeDsl(
+			String queryJson,
+			String sessionId,
+			DslExecutionMode mode,
+			List<String> generatedMqls,
+			DataAdapterExecutionContext context) throws Exception {
+		return executeDsl(queryJson, sessionId, mode, generatedMqls);
+	}
+
+	/**
+	 * Declares the single upstream credential target and exact endpoint URI this leaf adapter uses
+	 * during read execution, or {@link Optional#empty()} when no upstream user credential is needed.
+	 *
+	 * <p>The platform evaluates this declaration against the operator-configured
+	 * {@code upstreamCredentialTargets} allowlist in {@code identity-plugins.yaml} after routing
+	 * and provides at most that one matched credential to the leaf adapter.</p>
+	 */
+	default Optional<UpstreamCredentialRequest> upstreamCredentialRequest() {
+		return Optional.empty();
+	}
+
+	/**
+	 * Whether read results returned by this adapter may vary by caller identity or upstream user
+	 * credential even when platform data permissions are identical.
+	 *
+	 * <p>Defaults to {@code true} whenever {@link #upstreamCredentialRequest()} is present. Adapters
+	 * that pass caller identity alongside a service credential must also override this to return
+	 * {@code true} so shared cross-request read caches and concurrent query coalescing are bypassed.</p>
+	 */
+	default boolean resultsDependOnCaller() {
+		return upstreamCredentialRequest().isPresent();
+	}
 	
 	public String getSampleDataFileName(String sampleDataDirName, String className);
 	

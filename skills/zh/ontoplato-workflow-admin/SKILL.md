@@ -1,6 +1,6 @@
 ---
 name: ontoplato-workflow-admin
-description: 在 OntoPlato 设计、修改或激活业务流程，配置审批人、分支、多人完成条件、临时流程和定时或事件触发。办理已有待办请用 ontoplato-workflow-operator。
+description: 设置审批流程和自动提醒：设计、修改或启用请假、报销、采购等多步审批与办理流程，配置谁审批、驳回回到哪、会签或任一人通过、一次性临时流程，以及按时间定时或按数据变化自动触发的任务。查看或办理已有待办用 ontoplato-workflow-operator，只需一个单步业务操作用 ontoplato-capability-builder。
 compatibility: Node.js 24+
 ---
 
@@ -31,7 +31,18 @@ compatibility: Node.js 24+
 | 维护与查询业务知识 | `ontoplato-knowledge-governance` |
 | 日常发起、待办审批、办理 WorkItem 与执行业务 Action | `ontoplato-workflow-operator` |
 
-平台内从工作区根目录使用 `tmp/` 存放临时定义。仅查询或保存草稿时，按业务名称和状态报告，省去内部字段与 ID。
+平台内从工作区根目录使用 `tmp/` 存放临时定义。
+
+## 对用户说明与卡点
+
+向用户讲流程有哪几步、每步由谁办、什么情况走哪条分支、驳回回到哪、什么时候自动触发，以及现在是草稿还是已启用、启用后谁会收到待办。不提 Praxis、Workflow、WorkItem、Case、`runContract`、`roleCode`、`scope` 取值、performer、`caseScoped` 或内部 ID，用户明确问技术细节时再给。
+
+办不成时先交代已完成的步骤（如草稿已保存），再按报错中的 HTTP 状态、`code`、`message`、`params` 或 `activationNotes` 分流，不猜，也不转贴 `detail`、HTML 或堆栈：
+
+- **缺数据、动作或人员配置**：运行单据缺字段或组织字段，转 `ontoplato-model-builder`；步骤要用的动作不存在或未发布，转 `ontoplato-capability-builder`；步骤角色没有成员或办理人不在对应组织中，转 `ontoplato-permission`。说明哪一步因此不能生效。
+- **权限不足（403）**：按结构化 403 报出缺失的权限名称，并按 `ontoplato-permission`「看懂被拒并指路」区分找对象作者还是本域管理员。
+- **流程服务连不上或未开通**：命令报流程服务不可达，或 `domain-praxis-check` 显示本域尚未开通时，说明定义已保存到哪一步、启用或运行暂时做不了，请管理员核对服务状态；这不是平台不支持。
+- **一次性故障或平台缺口**：5xx、超时、凭据过期或参数错误只说明本次没成功，修正后重试。核对本技能参考与 `ontoplato-product-guide` 后确认当前版本确实不支持所需的流转方式，才用 `ontoplato-feedback` 按本轮情况草拟反馈，经用户确认后提交。
 
 ## 设计业务流程
 

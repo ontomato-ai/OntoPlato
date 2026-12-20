@@ -1,14 +1,13 @@
 // 从原前端词条按已迁入页面的实际使用键生成；后续页面迁入时随之补充。
 export default {
   conversationResults: {
-    "dashboard": "إنشاء لوحة معلومات",
     "ppt": "إنشاء عرض PPT",
     "pdf": "تنزيل PDF",
-    "dashboardName": "لوحة التحليل",
     "pptRequest": "أعد قراءة المهارة الحالية ontoplato-report وأعد إنشاء PowerPoint لهذا التقرير، حتى لو كان عرض موجودا. حافظ على الأدلة ونطاق التحليل وأعد رابط ملف .pptx الجديد. التقرير: {source}",
-    "dashboardSaved": "تم الحفظ في لوحات المعلومات.",
-    "dashboardSavedWithoutSomeCharts": "تم حفظ لوحة المعلومات. لم تُضف المخططات التي ليس لها مصدر بيانات.",
-    "openDashboardFailed": "تم حفظ لوحة المعلومات، ولكن تعذر فتحها. افتحها من صفحة لوحات المعلومات.",
+    "pinToBoard": "تثبيت في اللوحة",
+    "pinnedToBoard": "تم التثبيت في لوحتك الشخصية.",
+    "pinnedToBoardWithSkipped": "تم التثبيت في لوحتك الشخصية. تم استبعاد الأجزاء التي لا يمكن التحقق من مصدر بياناتها.",
+    "openBoardFailed": "تم التثبيت، لكن تعذّر فتح اللوحة الشخصية. افتحها من مساحة العمل الشخصية.",
   },
   ops: {"diagnosis": "محادثة التشخيص", "title": "منصة التشغيل الذاتي", "turns": "أدلة الدورة", "logs": "السجلات المباشرة", "tests": "الاختبارات الآلية", "results": "نتائج الاختبارات", "cases": "حالات الاختبار", "dsl": "تنفيذ DSL", "knowledge": "معرفة التشغيل", "feedback": "ملاحظات المستخدمين", "back": "العودة إلى المحادثة", "references": "مراجع الأدلة", "referenceHint": "المحتوى المُنزَّل هو قائمة مراجع ولا يتضمن نص السجلات؛ القراءة لا تزال محدودة بصلاحيات المصدر ومدة الاحتفاظ.", "legacy": "مساحة العمل القديمة لا تحتوي على مراجع وقت التشغيل بعد؛ حدّثها لتحليل الأدلة الحالية.", "diagnose": "تشخيص", "refresh": "تحديث المراجع", "greeting": "ما الذي تريد تشخيصه؟", "placeholder": "صف المشكلة أو الصق مفتاح Turn…", "context": "(الصفحة الحالية: {page})", "contextTurn": "Turn {key}", "contextRun": "دفعة الاختبار {run}", "contextCase": "الحالة {case} من دفعة الاختبار {run}"},
   "common": {
@@ -153,6 +152,8 @@ export default {
     "uploadCancel": "إلغاء",
     "uploadInvalidType": "يُدعم فقط نوع الملفات {accept}",
     "uploadTooLarge": "يجب ألا يتجاوز حجم الملف {size}",
+    "uploadTotalTooLarge": "يجب ألا يتجاوز الحجم الإجمالي للملفات المرفوعة {size}",
+    "uploadTooMany": "اختر {count} ملفات كحد أقصى",
     "uploadFile": "{name} ({size})",
     "uploadUploading": "جارٍ الرفع…",
     "conversationEntryOpen": "فتح المحادثة",
@@ -465,9 +466,8 @@ export default {
       "objectType": "نوع كائن",
       "attribute": "خاصية",
       "relationship": "علاقة",
+      "interface": "واجهة",
       "metricView": "عرض مؤشر",
-      "dashboard": "لوحة المعلومات",
-      "dashboardCard": "بطاقة لوحة المعلومات",
       "function": "دالة",
       "action": "إجراء",
       "workflow": "سير عمل",
@@ -488,6 +488,7 @@ export default {
       "productPanel": "لوحة",
       "application": "تطبيق",
       "applicationPanelUse": "لوحة التطبيق",
+      "market": "السوق",
       "agentDefinition": "وكيل",
       "ontologyType": "نوع أنطولوجي",
       "ontologyRelationKind": "نوع علاقة",
@@ -503,7 +504,8 @@ export default {
       "modelUsage": "استخدام النماذج",
       "favorite": "مفضل",
       "recentVisit": "زيارة حديثة",
-      "agentSession": "جلسة"
+      "agentSession": "جلسة",
+      "personalBoard": "لوحة شخصية",
     },
     "relations": {
       "object-type": {
@@ -619,6 +621,7 @@ export default {
           "icon": "معرّف الأيقونة المستخدم لعرض التطبيق.",
           "source": "ما إذا كان التطبيق مصرّحاً به من المنصة أو مسجّلاً في نطاق.",
           "canMaintain": "ما إذا كان يحق للمستدعي الحالي تعديل هوية تطبيق النطاق هذا أو حذفه.",
+          "managed": "ما إذا كان سجل التثبيت في Java يشير إلى أن التطبيق مُدار من السوق. يظهر هذا الحقل في قائمة التطبيقات القابلة للصيانة.",
           "canEditEntries": "ما إذا كان للمستدعي الحالي إذن تعديل لتحرير جدول مداخل تطبيق اللوحات هذا.",
           "canGrant": "ما إذا كان يحق للمستدعي الحالي إدارة مشاركة التطبيق وصلاحياته بموجب إذن التعديل.",
           "allowStandalone": "ما إذا كان يمكن فتح هذا التطبيق بشكل مستقل دون الشريط الجانبي للمنصة وإتاحة رابطه الخارجي.",

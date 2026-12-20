@@ -251,8 +251,9 @@ class QueryPermissionPolicyTest {
     when(config.get("domain")).thenReturn(new io.ontomato.dataengine.config.BusinessConfig());
     var adapters = mock(io.ontomato.dataengine.dataAdapter.DataAdapterRegistry.class);
     var adapter = mock(io.ontomato.dataengine.dataAdapter.DataAdapter.class);
+    when(adapter.executeDsl(anyString(), any(), any(), any(), any())).thenCallRealMethod();
     when(adapter.executeDsl(anyString(), any(), any(), any())).thenReturn("[{\"answer\":[{\"e_id\":\"emp-1\"}]}]");
-    when(adapters.create(any(), eq(rule))).thenReturn(adapter);
+    when(adapters.create(any(), any())).thenReturn(adapter);
     var engine = new io.ontomato.dataengine.service.impl.DslServiceImpl();
     org.springframework.test.util.ReflectionTestUtils.setField(engine, "adminService", admin);
     org.springframework.test.util.ReflectionTestUtils.setField(engine, "businessConfigService", config);
@@ -373,7 +374,7 @@ class QueryPermissionPolicyTest {
     var metrics = mock(MetricViewService.class);
     when(metrics.queryForRetrieval(eq("domain"), eq(""), isNull(), isNull(), anyInt()))
         .thenReturn(List.of(broken, unknown, valid));
-    when(metrics.requireExecutable(eq("valid"), any())).thenReturn(valid);
+    when(metrics.requireExecutableForAccess(eq("valid"), any())).thenReturn(valid);
     var admin = mock(AdminService.class);
     when(admin.getJSONRule("domain")).thenReturn(Map.of("classDef", definitions()));
     var ontology = new OntologyQueryService(admin, null, metrics, null);

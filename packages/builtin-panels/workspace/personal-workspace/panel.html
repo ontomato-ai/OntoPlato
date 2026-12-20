@@ -24,13 +24,6 @@
     margin-inline: auto;
     min-width: 0;
   }
-  .pw-status-host {
-    position: absolute;
-    width: 0;
-    height: 0;
-    overflow: hidden;
-    pointer-events: none;
-  }
   .pw-hero {
     display: flex;
     flex-direction: column;
@@ -110,17 +103,6 @@
     font-weight: var(--font-semibold, 600);
     line-height: 1;
   }
-  .pw-composer-wrap {
-    width: 100%;
-    min-width: 0;
-    --shell-composer-shadow: var(--elevation-composer, 0 6px 20px rgba(0, 0, 0, 0.08));
-  }
-  .pw-app-icon {
-    display: inline-flex;
-    align-items: center;
-    color: var(--sdk-color-primary);
-    margin-top: 3px;
-  }
   .pw-quick-links {
     display: flex;
     flex-wrap: wrap;
@@ -157,6 +139,182 @@
     width: 100%;
     min-width: 0;
   }
+  .pw-overview {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md, 16px);
+    min-width: 0;
+  }
+  .pw-board-intro {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-md, 16px);
+    padding: var(--spacing-md, 16px) var(--spacing-lg, 20px);
+    border: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color));
+    border-radius: var(--radius-lg, 12px);
+    background: var(--sdk-bg-color);
+    min-width: 0;
+  }
+  .pw-board-intro-text {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex: 1 1 320px;
+    min-width: 0;
+  }
+  .pw-board-intro-text h2 {
+    margin: 0;
+    font-size: var(--text-base, 15px);
+    font-weight: var(--font-semibold, 600);
+    color: var(--sdk-text-color-primary);
+  }
+  .pw-board-intro-text p {
+    margin: 0;
+    font-size: var(--text-sm, 13px);
+    line-height: var(--leading-base, 1.5);
+    color: var(--sdk-text-color-secondary);
+  }
+  .pw-board-intro-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-sm, 8px);
+  }
+  .pw-boardbar {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-xs, 6px);
+    min-width: 0;
+    border-bottom: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color));
+  }
+  .pw-boardbar-overview {
+    flex: none;
+    position: relative;
+    min-height: var(--control-height, 32px);
+    padding: 0 var(--spacing-sm, 10px);
+    border: 0;
+    background: transparent;
+    color: var(--sdk-text-color-secondary);
+    font: inherit;
+    font-size: var(--text-sm, 14px);
+    font-weight: var(--font-medium, 500);
+    cursor: pointer;
+  }
+  .pw-boardbar-overview:hover {
+    color: var(--sdk-text-color-primary);
+  }
+  .pw-boardbar-overview.is-active {
+    color: var(--sdk-color-primary);
+  }
+  .pw-boardbar-overview.is-active::after {
+    content: "";
+    position: absolute;
+    inset-inline: var(--spacing-sm, 10px);
+    bottom: -1px;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--sdk-color-primary);
+  }
+  .pw-boardbar-overview:focus-visible,
+  .pw-boardbar-btn:focus-visible {
+    outline: 2px solid var(--sdk-color-primary);
+    outline-offset: -2px;
+  }
+  .pw-boardbar-tabs {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .pw-boardbar-actions {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+  }
+  .pw-boardbar-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: var(--control-height-sm, 28px);
+    padding: 0 var(--spacing-sm, 8px);
+    border: 0;
+    border-radius: var(--radius-sm, 6px);
+    background: transparent;
+    color: var(--sdk-text-color-secondary);
+    font: inherit;
+    font-size: var(--text-xs, 12px);
+    font-weight: var(--font-medium, 500);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .pw-boardbar-btn:hover {
+    background: var(--sdk-fill-color-light, var(--sdk-fill-color));
+    color: var(--sdk-color-primary);
+  }
+  .pw-board {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-sm, 12px);
+    min-width: 0;
+  }
+  .pw-board-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-sm, 12px);
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  .pw-board-hint {
+    margin: 0;
+    min-width: 0;
+    color: var(--sdk-text-color-secondary);
+    font-size: var(--text-xs, 12px);
+  }
+  .pw-board-panel {
+    display: block;
+    min-width: 0;
+    min-height: 480px;
+  }
+  .pw-dialog-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-sm, 8px);
+    min-width: 0;
+  }
+  .pw-dialog-label {
+    font-size: var(--text-sm, 13px);
+    font-weight: var(--font-medium, 500);
+    color: var(--sdk-text-color-primary);
+  }
+  .pw-dialog-hint {
+    margin: 0;
+    color: var(--sdk-text-color-secondary);
+    font-size: var(--text-xs, 12px);
+    line-height: 1.5;
+  }
+  .pw-blockers {
+    padding: var(--spacing-sm, 10px) var(--spacing-md, 12px);
+    border: 1px solid var(--sdk-color-warning-light-5, var(--sdk-border-color));
+    border-radius: var(--radius-md, 8px);
+    background: var(--sdk-color-warning-light-9, var(--sdk-fill-color-light));
+    font-size: var(--text-sm, 13px);
+  }
+  .pw-blockers p {
+    margin: 0 0 6px;
+    color: var(--sdk-text-color-primary);
+  }
+  .pw-blockers ul {
+    margin: 0;
+    padding-inline-start: 18px;
+  }
+  .pw-blocker-kind {
+    margin-inline-end: 6px;
+    color: var(--sdk-text-color-secondary);
+  }
+  .pw-blocker-name {
+    overflow-wrap: anywhere;
+  }
   .pw-grid-wrap .sdk-grouped-grid-item-header {
     position: relative;
   }
@@ -172,38 +330,9 @@
     min-width: 0;
     padding: 0 0 var(--spacing-sm, 8px);
   }
-  .pw-block-subsection {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    min-width: 0;
-  }
-  .pw-block-subsection.is-hidden {
-    display: none;
-  }
-  .pw-block-subsection-title {
-    margin: 0;
-    font-size: var(--text-xs, 12px);
-    font-weight: var(--font-semibold, 600);
-    color: var(--sdk-text-color-secondary);
-  }
   .pw-block-list {
     height: auto;
     min-width: 0;
-  }
-  .pw-apps-list .sdk-object-list-cards {
-    grid-template-columns: repeat(auto-fill, minmax(min(180px, 100%), 1fr));
-    gap: var(--spacing-sm, 12px);
-  }
-  .pw-apps-list .sdk-object-list-card {
-    min-height: 88px;
-  }
-  .pw-item-icon {
-    color: var(--sdk-text-color-secondary);
-    flex-shrink: 0;
-  }
-  .pw-item-icon-accent {
-    color: var(--sdk-color-primary);
   }
   .pw-empty {
     display: flex;
@@ -414,9 +543,6 @@
     gap: var(--spacing-md, 16px);
     min-width: 0;
   }
-  .pw-drawer-chart {
-    min-height: 320px;
-  }
   @container pw-page (max-width: 720px) {
     .pw-scroll {
       padding: var(--spacing-md, 16px) var(--spacing-md, 16px) var(--spacing-xl, 28px);
@@ -438,11 +564,6 @@
 </style>
 
 <div id="app" v-cloak class="pw-page">
-  <div class="pw-status-host" aria-hidden="true">
-    <projection slot="homeStatus" :ref="bindProjection('homeStatus')"></projection>
-    <projection slot="homeActions"></projection>
-  </div>
-
   <div class="pw-scroll">
     <div class="pw-shell">
       <section class="pw-hero">
@@ -482,26 +603,7 @@
               </svg>
               <span v-if="hiddenCount > 0" class="pw-prefs-badge" data-testid="hidden-blocks-badge">{{ hiddenCount }}</span>
             </button>
-            <sdk-button
-              v-if="isCustomHome"
-              size="small"
-              type="warning"
-              plain
-              :loading="resettingHome"
-              data-testid="restore-default-workspace-btn"
-              @click="runResetHome"
-            >
-              {{ t("hero.restoreDefault") }}
-            </sdk-button>
           </div>
-        </div>
-
-        <div class="pw-composer-wrap">
-          <projection slot="askInline">
-            <template #agent-picker="{ agents, agentId, label, select }">
-              <agent-picker variant="home" :agents="agents" :agent-id="agentId" :label="label" @select="select"></agent-picker>
-            </template>
-          </projection>
         </div>
 
         <sdk-dialog v-model="sampleGuideOpen" :title="t('sample.title')" width="min(640px, calc(100vw - 24px))" append-to-body destroy-on-close>
@@ -520,230 +622,107 @@
         </sdk-dialog>
         <nav class="pw-quick-links" :aria-label="t('hero.quickLinksLabel')">
           <button type="button" class="pw-quick-link" @click="sampleGuideOpen = true">{{ t('sample.title') }}</button>
-          <button
-            v-if="canOpenEntry('/agents/chat')"
-            type="button"
-            class="pw-quick-link"
-            @click="openPath('/agents/chat')"
-          >
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"></path>
-              <path d="M20 3v4"></path>
-              <path d="M22 5h-4"></path>
-              <path d="M4 17v2"></path>
-              <path d="M5 18H3"></path>
-            </svg>
-            <span>{{ t("hero.startAnalysis") }}</span>
-          </button>
-          <button
-            v-if="canOpenEntry('/applications')"
-            type="button"
-            class="pw-quick-link"
-            @click="openPath('/applications')"
-          >
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="2" y="4" width="20" height="16" rx="2"></rect>
-              <path d="M10 4v4"></path>
-              <path d="M2 8h20"></path>
-              <path d="M6 4v4"></path>
-            </svg>
-            <span>{{ t("hero.exploreApps") }}</span>
-          </button>
         </nav>
       </section>
 
-      <section class="pw-grid-wrap">
-        <projection slot="workspaceGrid">
-          <template #item-header-actions="{ itemId }">
-            <div v-if="blockHeaderLinks(itemId).length > 0" class="pw-header-links">
-              <button
-                v-for="link in blockHeaderLinks(itemId)"
-                :key="link.path"
-                type="button"
-                class="pw-header-link"
-                @click.stop="openPath(link.path)"
-              >
-                <span>{{ t(link.labelKey) }}</span>
-                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M7 7h10v10"></path>
-                  <path d="M7 17 17 7"></path>
-                </svg>
-              </button>
-            </div>
-          </template>
+      <nav class="pw-boardbar" :aria-label="t('tabs.label')" data-testid="personal-board-bar">
+        <button
+          type="button"
+          class="pw-boardbar-overview"
+          :class="{ 'is-active': !hasBoard }"
+          :aria-current="!hasBoard ? 'page' : undefined"
+          data-testid="personal-board-overview"
+          @click="showOverview"
+        >{{ t("tabs.overview") }}</button>
+        <projection
+          slot="boardTabs"
+          :ref="bindProjection('boardTabs')"
+          class="pw-boardbar-tabs"
+          @row-action="onBoardRowAction"
+        ></projection>
+        <div class="pw-boardbar-actions">
+          <button type="button" class="pw-boardbar-btn" data-testid="personal-board-new" @click="openCreate">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 5v14"></path>
+              <path d="M5 12h14"></path>
+            </svg>
+            <span>{{ t("board.new") }}</span>
+          </button>
+          <button type="button" class="pw-boardbar-btn" data-testid="personal-board-attach" @click="openAttach">{{ t("board.attach") }}</button>
+        </div>
+      </nav>
 
-          <template #item="{ itemId }">
-            <div v-if="itemId === 'apps'" class="pw-block-body">
-              <projection
-                slot="favoriteApps"
-                :ref="bindProjection('favoriteApps')"
-                class="pw-block-list pw-apps-list"
-              >
-                <template #item-leading="{ ref, icon }">
-                  <agent-avatar v-if="ref.className === 'platform:AgentDefinition'" :icon="icon" :size="22"></agent-avatar>
-                  <span v-else class="pw-app-icon">
-                    <component :is="appIcon(icon ?? 'app-window')" :size="16"></component>
-                  </span>
-                </template>
-                <template #empty>
-                  <div class="pw-empty">
-                    <p>{{ t("empty.apps") }}</p>
-                    <entry-link appearance="button" button-type="text" button-size="small" to="/applications" hide-when-unavailable>
-                      {{ t("empty.action.apps") }}
-                    </entry-link>
-                  </div>
-                </template>
-              </projection>
-            </div>
+      <section v-if="hasBoard" class="pw-board" data-testid="personal-board-body">
+        <div class="pw-board-toolbar">
+          <p class="pw-board-hint">{{ t("board.aiEditHint") }}</p>
+        </div>
+        <projection slot="activeBoard" class="pw-board-panel"></projection>
+      </section>
 
-            <div v-else-if="itemId === 'dashboards'" class="pw-block-body">
-              <div class="pw-block-subsection">
-                <h3 v-if="hasFavoriteDashboards" class="pw-block-subsection-title">{{ t("block.dashboardsList") }}</h3>
-                <projection
-                  slot="favoriteDashboards"
-                  :ref="bindProjection('favoriteDashboards')"
-                  class="pw-block-list"
+      <section v-else class="pw-overview" data-testid="personal-board-overview-body">
+        <div class="pw-board-intro" data-testid="personal-board-intro">
+          <div class="pw-board-intro-text">
+            <h2>{{ t("overview.title") }}</h2>
+            <p>{{ t("overview.hint") }}</p>
+            <p>{{ t("overview.pinHint") }}</p>
+          </div>
+          <div class="pw-board-intro-actions">
+            <sdk-button type="primary" data-testid="personal-board-intro-new" @click="openCreate">{{ t("board.new") }}</sdk-button>
+            <sdk-button data-testid="personal-board-intro-attach" @click="openAttach">{{ t("board.attach") }}</sdk-button>
+          </div>
+        </div>
+        <div class="pw-grid-wrap">
+          <projection slot="workspaceGrid">
+            <template #item-header-actions="{ itemId }">
+              <div v-if="blockHeaderLinks(itemId).length > 0" class="pw-header-links">
+                <button
+                  v-for="link in blockHeaderLinks(itemId)"
+                  :key="link.path"
+                  type="button"
+                  class="pw-header-link"
+                  @click.stop="openPath(link.path)"
                 >
-                  <template #empty>
-                    <div class="pw-empty">
-                      <p>{{ t("empty.dashboards") }}</p>
-                      <entry-link appearance="button" button-type="text" button-size="small" to="/dashboards" hide-when-unavailable>
-                        {{ t("empty.action.dashboards") }}
-                      </entry-link>
-                    </div>
-                  </template>
-                </projection>
-              </div>
-              <div class="pw-block-subsection" :class="{ 'is-hidden': !hasFavoriteDashboards }">
-                <h3 class="pw-block-subsection-title">{{ t("block.dashboardCardsList") }}</h3>
-                <projection
-                  slot="favoriteDashboardCards"
-                  :ref="bindProjection('favoriteDashboardCards')"
-                  class="pw-block-list pw-dashboard-preview-grid"
-                  @select="onSelectCard"
-                >
-                  <template #item="{ row, itemRef, title }">
-                    <div class="pw-preview-card-body" :data-card-kind="rememberPreviewCard(itemRef, row, title)">
-                      <projection
-                        v-if="row.fields && row.fields.kind === 'chart'"
-                        slot="previewChartCard"
-                        :inputs="{ target: itemRef }"
-                        :values="{ title: title || row.label }"
-                      ></projection>
-                      <projection
-                        v-else-if="row.fields && row.fields.kind === 'table'"
-                        slot="previewTableCard"
-                        :inputs="{ target: itemRef }"
-                        :values="{ title: title || row.label }"
-                      ></projection>
-                      <projection
-                        v-else
-                        slot="previewMetricCard"
-                        :inputs="{ target: itemRef }"
-                      ></projection>
-                    </div>
-                  </template>
-                </projection>
-                <div v-show="missingDashboardCardsCount > 0" class="pw-dashboard-missing">
-                  <projection
-                    slot="favoriteDashboardCardsNotice"
-                    :ref="bindProjection('favoriteDashboardCardsNotice')"
-                  ></projection>
-                </div>
-              </div>
-            </div>
-
-            <div v-else-if="itemId === 'tasks'" class="pw-block-body">
-              <projection
-                slot="scheduledTasks"
-                :ref="bindProjection('scheduledTasks')"
-                class="pw-block-list"
-                @select="onSelectTask"
-                @resolve="onResolveTask"
-              ></projection>
-            </div>
-
-            <div v-else-if="itemId === 'conversations'" class="pw-block-body">
-              <div class="pw-block-subsection" :class="{ 'is-hidden': !hasPinnedSessions }">
-                <h3 class="pw-block-subsection-title">{{ t("block.pinnedConversations") }}</h3>
-                <projection
-                  slot="pinnedSessions"
-                  :ref="bindProjection('pinnedSessions')"
-                  class="pw-block-list"
-                >
-                  <template #item-leading>
-                    <svg class="pw-item-icon pw-item-icon-accent" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"></path>
-                      <path d="M20 3v4"></path>
-                      <path d="M22 5h-4"></path>
-                      <path d="M4 17v2"></path>
-                      <path d="M5 18H3"></path>
-                    </svg>
-                  </template>
-                </projection>
-              </div>
-              <div class="pw-block-subsection">
-                <h3 v-if="hasPinnedSessions" class="pw-block-subsection-title">{{ t("block.recentConversations") }}</h3>
-                <projection
-                  slot="recentConversations"
-                  :ref="bindProjection('recentConversations')"
-                  class="pw-block-list"
-                >
-                  <template #item-leading>
-                    <svg class="pw-item-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"></path>
-                      <path d="M20 3v4"></path>
-                      <path d="M22 5h-4"></path>
-                      <path d="M4 17v2"></path>
-                      <path d="M5 18H3"></path>
-                    </svg>
-                  </template>
-                  <template #empty>
-                    <div class="pw-empty">
-                      <p>{{ t("empty.conversations") }}</p>
-                      <entry-link appearance="button" button-type="text" button-size="small" to="/agents/chat" hide-when-unavailable>
-                        {{ t("empty.action.conversations") }}
-                      </entry-link>
-                    </div>
-                  </template>
-                </projection>
-              </div>
-            </div>
-
-            <div v-else-if="itemId === 'objects'" class="pw-block-body">
-              <projection
-                slot="pinnedObjects"
-                :ref="bindProjection('pinnedObjects')"
-                class="pw-block-list"
-                @choose="onChooseObject"
-              >
-                <template #empty>
-                  <div class="pw-empty">
-                    <p>{{ t("empty.objects") }}</p>
-                    <entry-link appearance="button" button-type="text" button-size="small" to="/browser" hide-when-unavailable>
-                      {{ t("empty.action.objects") }}
-                    </entry-link>
-                  </div>
-                </template>
-              </projection>
-            </div>
-
-            <div v-else-if="itemId === 'recent'" class="pw-block-body">
-              <projection
-                slot="recentVisits"
-                :ref="bindProjection('recentVisits')"
-                class="pw-block-list"
-              >
-                <template #item-leading>
-                  <svg class="pw-item-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <circle cx="12" cy="12" r="10"></circle>
-                    <polyline points="12 6 12 12 16 14"></polyline>
+                  <span>{{ t(link.labelKey) }}</span>
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M7 7h10v10"></path>
+                    <path d="M7 17 17 7"></path>
                   </svg>
-                </template>
-              </projection>
-            </div>
-          </template>
-        </projection>
+                </button>
+              </div>
+            </template>
+
+            <template #item="{ itemId }">
+              <div v-if="itemId === 'tasks'" class="pw-block-body">
+                <projection
+                  slot="scheduledTasks"
+                  :ref="bindProjection('scheduledTasks')"
+                  class="pw-block-list"
+                  @select="onSelectTask"
+                  @resolve="onResolveTask"
+                ></projection>
+              </div>
+
+              <div v-else-if="itemId === 'objects'" class="pw-block-body">
+                <projection
+                  slot="pinnedObjects"
+                  :ref="bindProjection('pinnedObjects')"
+                  class="pw-block-list"
+                  @choose="onChooseObject"
+                >
+                  <template #empty>
+                    <div class="pw-empty">
+                      <p>{{ t("empty.objects") }}</p>
+                      <entry-link appearance="button" button-type="text" button-size="small" to="/browser" hide-when-unavailable>
+                        {{ t("empty.action.objects") }}
+                      </entry-link>
+                    </div>
+                  </template>
+                </projection>
+              </div>
+
+            </template>
+          </projection>
+        </div>
       </section>
     </div>
   </div>
@@ -806,26 +785,6 @@
                 :class="{ 'is-active': openModeObjects === 'page' }"
                 :aria-pressed="openModeObjects === 'page'"
                 @click="setOpenMode('openModeObjects', 'page')"
-              >{{ t("prefs.mode.page") }}</button>
-            </div>
-          </div>
-
-          <div class="pw-mode-row">
-            <span class="pw-mode-label">{{ t("prefs.openMetrics") }}</span>
-            <div class="pw-mode-segments" role="group" :aria-label="t('prefs.openMetrics')">
-              <button
-                type="button"
-                class="pw-mode-btn"
-                :class="{ 'is-active': openModeMetrics === 'drawer' }"
-                :aria-pressed="openModeMetrics === 'drawer'"
-                @click="setOpenMode('openModeMetrics', 'drawer')"
-              >{{ t("prefs.mode.drawer") }}</button>
-              <button
-                type="button"
-                class="pw-mode-btn"
-                :class="{ 'is-active': openModeMetrics === 'page' }"
-                :aria-pressed="openModeMetrics === 'page'"
-                @click="setOpenMode('openModeMetrics', 'page')"
               >{{ t("prefs.mode.page") }}</button>
             </div>
           </div>
@@ -894,43 +853,51 @@
     </div>
   </sdk-drawer>
 
-  <!-- Metric / Dashboard Card Detail Drawer -->
-  <sdk-drawer
-    v-model="cardDrawerOpen"
-    size="min(680px, 100vw)"
-    destroy-on-close
-  >
-    <template #header>
-      <div class="pw-drawer-header">
-        <object-title
-          tag="h2"
-          class="pw-drawer-title"
-          slot="cardMetricSource"
-          :target="selectedCardTarget"
-          fallback-key="drawer.cardTitle"
-        ></object-title>
-        <div class="pw-drawer-actions">
-          <projection slot="askCard"></projection>
-          <projection slot="explainCard"></projection>
-          <entry-link
-            v-if="selectedCardPath"
-            appearance="button"
-            button-size="small"
-            :to="selectedCardPath"
-            hide-when-unavailable
-          >
-            {{ t("drawer.openFullPage") }}
-          </entry-link>
-        </div>
-      </div>
+  <!-- New personal board -->
+  <sdk-dialog v-model="createOpen" :title="t('board.createTitle')" width="min(420px, calc(100vw - 24px))" append-to-body destroy-on-close>
+    <form class="pw-dialog-form" @submit.prevent="confirmCreate">
+      <label class="pw-dialog-label" for="pw-board-name">{{ t("board.name") }}</label>
+      <sdk-input id="pw-board-name" v-model="createName" maxlength="200" data-testid="personal-board-name"></sdk-input>
+    </form>
+    <template #footer>
+      <sdk-button @click="createOpen = false">{{ t("board.cancel") }}</sdk-button>
+      <sdk-button type="primary" :loading="creating" :disabled="!createName.trim()" data-testid="personal-board-create" @click="confirmCreate">{{ t("board.confirm") }}</sdk-button>
     </template>
-    <div v-if="hasSelectedCard" class="pw-drawer-content">
-      <projection v-if="selectedCardKind === 'chart'" slot="cardChartPreview" class="pw-drawer-chart"></projection>
-      <projection v-else-if="selectedCardKind === 'table'" slot="cardTablePreview" class="pw-drawer-chart"></projection>
-      <projection v-else slot="cardMetricPreview"></projection>
-      <projection slot="cardMetricSource"></projection>
+  </sdk-dialog>
+
+  <!-- Attach an existing panel as a tab -->
+  <sdk-dialog v-model="attachOpen" :title="t('board.attachTitle')" width="min(480px, calc(100vw - 24px))" append-to-body destroy-on-close>
+    <div class="pw-dialog-form">
+      <projection slot="attachPicker"></projection>
+      <p class="pw-dialog-hint">{{ t("board.attachHint") }}</p>
     </div>
-  </sdk-drawer>
+    <template #footer>
+      <sdk-button @click="attachOpen = false">{{ t("board.cancel") }}</sdk-button>
+      <sdk-button type="primary" :loading="attaching" :disabled="!attachTargetId" data-testid="personal-board-attach-confirm" @click="confirmAttach">{{ t("board.confirm") }}</sdk-button>
+    </template>
+  </sdk-dialog>
+
+  <!-- Promote a personal board to an application draft -->
+  <sdk-dialog v-model="promoteOpen" :title="t('board.promoteTitle')" width="min(480px, calc(100vw - 24px))" append-to-body destroy-on-close>
+    <form class="pw-dialog-form" @submit.prevent="confirmPromote">
+      <p class="pw-dialog-hint">{{ t("board.promoteHint") }}</p>
+      <label class="pw-dialog-label" for="pw-promote-name">{{ t("board.promoteName") }}</label>
+      <sdk-input id="pw-promote-name" v-model="promoteName" maxlength="200"></sdk-input>
+      <div v-if="promoteBlockers.length > 0" class="pw-blockers" role="alert" data-testid="personal-board-promote-blockers">
+        <p>{{ t("board.promoteBlocked") }}</p>
+        <ul>
+          <li v-for="item in promoteBlockers" :key="item.kind + ':' + item.id">
+            <span class="pw-blocker-kind">{{ dependencyKind(item.kind) }}</span>
+            <span class="pw-blocker-name">{{ item.name }}</span>
+          </li>
+        </ul>
+      </div>
+    </form>
+    <template #footer>
+      <sdk-button @click="promoteOpen = false">{{ t("board.cancel") }}</sdk-button>
+      <sdk-button type="primary" :loading="promoting" data-testid="personal-board-promote-confirm" @click="confirmPromote">{{ t("board.confirm") }}</sdk-button>
+    </template>
+  </sdk-dialog>
 
   <!-- Scheduled Task Detail Drawer -->
   <sdk-drawer

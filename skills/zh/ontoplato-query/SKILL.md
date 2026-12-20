@@ -1,6 +1,6 @@
 ---
 name: ontoplato-query
-description: 查询 OntoPlato 本体目录、对象类与属性结构、关系定义、字段枚举值、业务知识与已发布指标视图，并编写和执行本体查询 DSL。
+description: 查数前摸清有哪些业务对象、字段、关联和可选取值，查业务口径说明与现成指标，并编写和执行只读查询核对数据。用自然语言问数、找原因用 ontoplato-analyst，交付可追溯的正式结果表用 ontoplato-data-retrieval。
 compatibility: 需要 Node.js 24+ 及已授权的 OntoPlato 本体服务凭据。
 ---
 
@@ -11,6 +11,16 @@ compatibility: 需要 Node.js 24+ 及已授权的 OntoPlato 本体服务凭据�
 **区分可查询范围和模型定义。** `classes` 只列出当前身份与会话可查的类。`schema` 找不到某个类时，说明“当前查询范围内未找到”，不能据此断言域内没有这个类、没有业务记录或某个角色缺权限。若用户关心的是模型是否已建，在有管理读取权限时用 `ontoplato-model-builder` 核对定义。管理目录中可见也不代表能读取业务行。
 
 从工作区根目录执行 `node <this-skill>/scripts/ontomato.mjs <command>`。`<this-skill>` 指本 `SKILL.md` 所在目录，`@file` 相对于工作区根目录。
+
+## 对用户说明与卡点
+
+向用户说明时用业务名称（对象和字段的显示名、口径说明）讲清查了哪些业务数据、按什么条件和口径、结果是什么；不提 DSL、类与字段的技术名、`__ontomato_*` 身份字段、Interface 等内部名称和编号，用户明确问技术细节时再给。
+
+办不成时先交代已查到的内容，再按报错中的 HTTP 状态、`code`、`message`、`params` 分流，不猜原因，也不把 `detail`、HTML 或堆栈原样转给用户：
+
+- **数据为空或缺模型**：查询成功但没有行，说明在当前可查范围和条件下没有记录；找不到所需对象、字段或关联，说明当前可查的业务模型缺这一项。是否真没建按上文用 `ontoplato-model-builder` 核对；能建模的用户可接着补模型，否则请其联系本域数据建模负责人。
+- **权限不足（403）**：按结构化 403 报出缺失的权限名称，并按 `ontoplato-permission`「看懂被拒并指路」区分找对象作者还是本域管理员。
+- **一次性故障或用法错误**：5xx、超时、网关错误、凭据过期、参数错误时，如实说明本次没拿到结果，修正参数或稍后重试，不要说成平台不支持。确认当前版本确实不具备所需能力（核对本页与 `ontoplato-product-guide`）后，才用 `ontoplato-feedback` 按本轮情况草拟反馈，经用户确认后提交。
 
 ## 连接方式
 
@@ -50,7 +60,72 @@ compatibility: 需要 Node.js 24+ 及已授权的 OntoPlato 本体服务凭据�
 
 ## 本体 DSL 规范
 
-提交给 `execute-dsl` 的请求体为单个 JSON 对象，包含 `problem`（问题描述）和 `answer.steps`（有序查询步骤数组；单步查询也必须放在 `steps` 数组中）。类名、字段名、字段类型和关系名均以 `schema` 返回为准，按声明原样填写，不要添加前导斜杠。
+提交给 `execute-dsl` 的请求体为单个 JSON 对象，包含 `problem`（问题描述）和 `answer.steps`（有序查询步骤数组；单步查询也必须放在 `steps` 数组中）。具体类名、字段名、字段类型和具体关系名均以 `schema` 返回为准；Interface 关系契约名以 Interface 定义或模型结构为准。按声明原样填写，不要添加前导斜杠。
+
+### Interface 查询
+
+- 对象节点 `class` 既可写具体类名，也可写当前查询范围内可见的 Interface 名。Interface 不能实例化为物理对象；写 Interface 名表示查询其所有当前可见实现类的对象集合。
+- 平台按 Interface 定义和 `interfaceImplementations` 把 Interface 节点等价展开为各实现类在同源数据源上的 `UNION ALL`。过滤使用 Interface 声明属性（通过各实现类的属性映射落到具体字段）；分组、HAVING、排序、分页和图连接在同一数据源内对展开结果执行，不需要产品级统一物化层。数据源本身不启用 Interface 读时，保存或查询会明确拒绝。
+- Interface 关系边的 `type` 写 Interface 契约声明的 `relationships[].name`（如果边指向 Interface，则写该 Interface 上的契约名），由每个实现类的关系映射展开为具体类关系。契约的 `direction`（`outgoing` / `incoming`）只描述 Interface 在具体关系中的方向，不改变 DSL 写法：DSL 用 `from`/`to` 指定本次要连接的两端，平台按契约方向和具体关系的真实 `fromclass`/`toclass` 连接。Interface 与具体类可以出现在同一模式中：边连接 Interface 契约和具体类目标，或连接两个 Interface；具体关系名只用于具体类之间的边。
+- Interface 的实现类必须同源，Interface 关系及其映射的具体关系也不可跨源。当前内置适配器中支持 Interface 读的有 PostgreSQL、MySQL、SQL Server、ClickHouse、GaussDB、DuckDB、MongoDB、Neo4j、ArangoDB、TDengine；M3、Elasticsearch、OpenSearch 不支持。
+- 行级和列级权限按实现类分支分别应用，再把可见结果合并。某实现类不可见或被过滤时，不会因为它实现了同一个 Interface 而绕过权限。
+- Interface 查询结果中，`__ontomato_interface` 是 Interface 名，`__ontomato_class` 是实际实现类名，`__ontomato_key` 是该实现类的主键值。Interface 名不是对象主键；唯一对象身份始终是“具体类名 + 具体主键”。当结果需要区分具体对象或稳定排序、分页时，显式投影这三个身份字段，并优先把 `__ontomato_class`、`__ontomato_key` 加入排序键：
+
+```json
+{
+  "problem": "Facilities with alerts",
+  "answer": {
+    "steps": [
+      {
+        "graph": {
+          "patterns": [
+            {
+              "objects": [
+                {
+                  "idx": 0,
+                  "variable": "facility",
+                  "class": "Facility",
+                  "conditions": {
+                    "properties": {
+                      "operator": "logic",
+                      "and": [{"field": "code", "operator": "like", "value": "PVG"}]
+                    }
+                  }
+                },
+                {"idx": 1, "variable": "alert", "class": "Alert"}
+              ],
+              "relationship": [
+                {"from": 0, "to": 1, "type": ["facility_has_alert"], "min_hops": 1, "max_hops": 1}
+              ]
+            }
+          ],
+          "pattern_logic": "and"
+        },
+        "output": {
+          "to_user": true,
+          "fields": [
+            {"variable": "facility", "field": "__ontomato_interface", "as": "interface_name"},
+            {"variable": "facility", "field": "__ontomato_class", "as": "class_name"},
+            {"variable": "facility", "field": "__ontomato_key", "as": "class_key"},
+            {"variable": "facility", "field": "name", "as": "facility_name"},
+            {"variable": "alert", "field": "id", "as": "alert_id"}
+          ],
+          "sort": {
+            "fields": [
+              {"variable": "facility", "field": "__ontomato_class", "order": "asc"},
+              {"variable": "facility", "field": "__ontomato_key", "order": "asc"}
+            ]
+          },
+          "limit": {"count": 20, "offset": 0}
+        }
+      }
+    ]
+  }
+}
+```
+
+- `classes` 可能列出当前可见的 Interface；`schema <Interface>` 返回其可见字段（包括上述身份字段）。完整 Interface 关系契约和实现类映射属于模型定义，有管理读取权限时用 `ontoplato-model-builder` 查看。
+- DSL 只支持读取 Interface；不能把 Interface 当作 `insert`/`update`/`delete` 的物理写目标。经由 Interface 写 Action 使用 `ontoplato-capability-builder` 的 `callInterface`，不属于 DSL。
 
 ### 图模式与过滤条件
 

@@ -42,6 +42,7 @@ describe("platform administration locales", () => {
       "superAdmin.identityPlugins.statusIncompatible",
       "superAdmin.identityPlugins.statusFailed",
       "superAdmin.identityPlugins.statusMissing",
+      "superAdmin.identityPlugins.statusNotFound",
       "superAdmin.identityPlugins.pluginDir",
       "superAdmin.identityPlugins.jarName",
       "superAdmin.identityPlugins.declaredApiVersion",
@@ -50,6 +51,31 @@ describe("platform administration locales", () => {
     for (const [locale, { messages }] of Object.entries(platformLocales)) {
       const translated = leaves(messages);
       expect(keys.filter((key) => !translated.has(key)), `${locale}: missing identity plugin statuses`).toEqual([]);
+    }
+  });
+
+  it("keeps superAdmin.market keys and placeholders aligned across all 8 locales", () => {
+    const enMarket = new Map(
+      [...leaves(platformLocales.en.messages).entries()].filter(([key]) => key.startsWith("superAdmin.market.")),
+    );
+    const placeholders = (text: string) => [...text.matchAll(/\{([a-zA-Z0-9_]+)\}/gu)].map(m => m[1]).sort();
+    for (const [locale, { messages }] of Object.entries(platformLocales)) {
+      const localized = new Map(
+        [...leaves(messages).entries()].filter(([key]) => key.startsWith("superAdmin.market.")),
+      );
+      expect([...localized.keys()].sort(), `${locale}: superAdmin.market keys`).toEqual([...enMarket.keys()].sort());
+      for (const requiredKey of [
+        "superAdmin.market.inspectingPackages",
+        "superAdmin.market.preflightRunning",
+        "superAdmin.market.installationsUnreadableEmpty",
+      ]) {
+        expect(localized.has(requiredKey), `${locale}: missing ${requiredKey}`).toBe(true);
+      }
+      for (const [key, enValue] of enMarket) {
+        const value = localized.get(key) ?? "";
+        expect(value.trim().length, `${locale}.${key}`).toBeGreaterThan(0);
+        expect(placeholders(value), `${locale}.${key} placeholders`).toEqual(placeholders(enValue));
+      }
     }
   });
 

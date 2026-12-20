@@ -2,11 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { agentArtifactTargetSchema, agentRunCompleteSchema } from "./agent-host";
 import { appsSdkComponentCatalogEntrySchema } from "./apps-sdk";
-import { bindPanelAuthoringChart, expandPanelAuthoringMember, panelAuthoringMemberSchema, panelManifestSchema } from "./panel-check";
+import { expandPanelAuthoringMember, panelAuthoringMemberSchema, panelManifestSchema } from "./panel-check";
 import { panelOperationDeclarationSchema } from "./panel-operations";
 import { declaredCustomerFormSaveName, hasDeclaredPlatformFormSave } from "./panel-projection";
-import { dashboardCardPrimaryKey } from "./dashboard";
-import { ATTRIBUTE, OBJECT_TYPE, CREATE_TRIGGER, DASHBOARD_CARD, customerOntologyReads, platformObjectTypes } from "./platform-object-types";
+import { ATTRIBUTE, OBJECT_TYPE, CREATE_TRIGGER, METRIC_VIEW, customerOntologyReads, platformObjectTypes } from "./platform-object-types";
 import { platformTypeTableEntrySchema } from "./platform-type-table";
 import { productProjectionInputSchema } from "./product-panels";
 
@@ -384,33 +383,31 @@ test("a datum's object owner cannot replace the target state's type", () => {
   }), /Member 'form', field 'data.form.type'.*does not match target state type/);
 });
 
-test("a chart short member binds only the formal projection returned for its source card", () => {
-  const sourceCard = { dashboardId: "board", cardId: "card" };
-  const source = { object: { literal: { className: DASHBOARD_CARD, primaryKey: dashboardCardPrimaryKey(sourceCard) } } };
-  const projection = {
-    id: "chart-from-owner", domainId: "domain", ownerId: "viewer", name: "Report chart", description: "", visibility: "domain",
-    componentId: "@ontomato/sdk:MetricChart", revision: 1, editable: true, metricId: "metric",
-    createdAt: "2026-11-20T00:00:00.000Z", updatedAt: "2026-11-20T00:00:00.000Z",
-    inputs: { region: search }, outputs: {}, config: {},
-    data: {
-      template: { source, read: "chartTemplate", params: {} },
-      result: { source, read: "result", params: { region: { input: "region" } } },
-    },
-  };
-  const member = panelAuthoringMemberSchema.parse({ component: "MetricChart", sourceCard, state: { region: "search" } });
-  assert("component" in member);
-  assert.deepEqual(bindPanelAuthoringChart("chart", member, { state, projection }), {
-    target: { projectionId: "chart-from-owner" }, inputs: { region: { state: "search" } },
+test("a chart short member expands to an ordinary MetricView result projection drawn by config.chartFile", () => {
+  const chart = buildComponent("MetricChart", {
+    role: "presentation", data: { result: { results: ["platform:MetricView/Output"], required: true } },
   });
-  assert.throws(() => expandPanelAuthoringMember("chart", member, { state, components, typeTable }),
-    /Member 'chart', field 'sourceCard'.*chart owner/);
-  assert.throws(() => bindPanelAuthoringChart("chart", {
-    ...member, sourceCard: { ...sourceCard, cardId: "another-card" },
-  }, { state, projection }), /Member 'chart', field 'sourceCard'.*different source card/);
-  assert.throws(() => bindPanelAuthoringChart("chart", { ...member, state: { absent: "search" } }, { state, projection }),
-    /Member 'chart', field 'state.absent'.*does not expose this input/);
-  assert.throws(() => bindPanelAuthoringChart("chart", { ...member, state: { region: "selected" } }, { state, projection }),
-    /Member 'chart', field 'state.region'.*incompatible type/);
+  const table = { objectTypes: { [METRIC_VIEW]: platformTypeTableEntrySchema.parse({ reads: platformObjectTypes[METRIC_VIEW].reads }) } };
+  const chartState = panelManifestSchema.parse({
+    state: { metric: { type: { kind: "object", objectType: METRIC_VIEW } } }, members: {},
+  }).state;
+  const chartFile = {
+    dataset: [{ id: "metric", dimensions: ["name", "value"], source: [] }],
+    series: [{ id: "main", type: "bar", datasetId: "metric", encode: { x: "name", y: "value" } }],
+    ontomato: {},
+  };
+  const member = panelAuthoringMemberSchema.parse({
+    component: "MetricChart", type: METRIC_VIEW, target: "metric", data: { result: "result" }, config: { chartFile },
+  });
+  assert("component" in member);
+  const { projection } = expandPanelAuthoringMember("chart", member, { state: chartState, components: [chart], typeTable: table });
+  assert.equal(projection.componentId, "@ontomato/sdk:MetricChart");
+  assert.equal(projection.data.result.read, "result");
+  assert.deepEqual(projection.config, { chartFile });
+  const saved = { ...projection, name: "Chart", description: "", visibility: "private" };
+  assert.equal(productProjectionInputSchema.safeParse(saved).success, true);
+  assert.equal(productProjectionInputSchema.safeParse({ ...saved, config: {} }).success, false);
+  assert.equal(panelAuthoringMemberSchema.safeParse({ component: "MetricChart", sourceCard: { dashboardId: "a", cardId: "b" } }).success, false);
 });
 
 test("short list row operations, fromSlot nested projections, object-union targets, and rejection of removed hooks", () => {
@@ -712,6 +709,8 @@ test("cross-type collection reads declare rowType so ObjectList state.selected b
   assert.equal(appTable.objectTypes[applicationType].reads?.usedPanels?.rowType, panelType);
   assert.deepEqual(appTable.objectTypes[applicationType].reads?.record?.outputs, {
     canMaintain: { kind: "scalar", type: "boolean" },
+    managed: { kind: "scalar", type: "boolean" },
+    managedReason: { kind: "scalar", type: "string" },
     canEditEntries: { kind: "scalar", type: "boolean" },
     canCopy: { kind: "scalar", type: "boolean" },
     openPath: { kind: "scalar", type: "string" },
@@ -928,7 +927,9 @@ test("operation params support declarative formField and formFields wiring for c
     customer_name: { formField: "/name" },
     payload: { formFields: { level: "/grade", note: "/remark" } },
   });
-  assert.equal(expanded.projection.operations?.approveKnowledge?.operation.kind, "PlatformOperation");
+  const approveBinding = expanded.projection.operations?.approveKnowledge;
+  assert.ok(approveBinding && "operation" in approveBinding);
+  assert.equal(approveBinding.operation.kind, "PlatformOperation");
   assert.equal(hasDeclaredPlatformFormSave(expanded.projection.operations), false);
   assert.equal(declaredCustomerFormSaveName(expanded.projection.operations, false), "save");
   assert.doesNotThrow(() => productProjectionInputSchema.parse({
@@ -1068,7 +1069,7 @@ test("declarative targetTypes allows cross-owner OperationButton and ObjectList 
   const { operationAcceptsTargetType } = await import("./panel-projection");
 
   const targetTypes = {
-    platformTypes: ["platform:Application", "platform:Dashboard"],
+    platformTypes: ["platform:Application", "platform:Skill"],
     customerObjects: true,
   };
   const addFavorite = panelOperationDeclarationSchema.parse({

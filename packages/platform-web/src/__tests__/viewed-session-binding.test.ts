@@ -10,7 +10,7 @@ import ElementPlus from "element-plus";
 import { appsSdkComponentCatalogEntrySchema } from "@ontomato/contracts/apps-sdk";
 import { expandPanelAuthoringMember } from "@ontomato/contracts/panel-authoring-expansion";
 import { panelAuthoringManifestSchema } from "@ontomato/contracts/panel-authoring";
-import { AGENT_DEFINITION, AGENT_SESSION } from "@ontomato/contracts/platform-object-identifiers";
+import { AGENT_DEFINITION, AGENT_SESSION, USER } from "@ontomato/contracts/platform-object-identifiers";
 import {
   APPLICATION_ASSET_MAX_FILE_BYTES,
   APPLICATION_ASSET_UPLOAD_ACCEPT,
@@ -19,8 +19,6 @@ import {
   APPLICATION,
   APPLICATION_CREATE_DRAFT,
   APPLICATION_DELETE_DRAFT,
-  APPLICATION_EXPORT_PACKAGE,
-  APPLICATION_IMPORT_PACKAGE,
   APPLICATION_PUBLISH_BUILDER_SOURCE,
   APPLICATION_RESTORE_SOURCE_COMMIT,
   APPLICATION_ROLLBACK_BUILDER_RELEASE,
@@ -66,8 +64,6 @@ const authoredBuilder = JSON.parse(readBuilderFile("panel.json"));
 const applicationTypeEntry = platformTypeTableEntrySchema.parse({
   ...platformObjectTypes[APPLICATION],
   operations: [
-    { id: APPLICATION_IMPORT_PACKAGE, kind: "action", effect: "write", batch: false, inputSchema: { type: "object", properties: { file: { type: "object" } }, required: ["file"] }, target: { source: "none" }, uploads: [{ input: "/file", accept: [{ mime: "application/zip", extension: ".zip" }], maxBytes: 20 * 1024 * 1024 }] },
-    { id: APPLICATION_EXPORT_PACKAGE, kind: "action", effect: "read", batch: false, inputSchema: { type: "object" }, target: { source: "input", input: "target" } },
     { id: APPLICATION_DELETE_DRAFT, kind: "action", effect: "write", batch: false, inputSchema: { type: "object" }, target: { source: "input", input: "target" } },
     { id: "applications.delete", kind: "action", effect: "write", batch: false, inputSchema: { type: "object" }, target: { source: "input", input: "target" } },
     { id: APPLICATION_SYNC_BUILDER_SOURCE, kind: "action", effect: "write", batch: false, inputSchema: { type: "object" }, target: { source: "input", input: "target" } },
@@ -101,6 +97,7 @@ const expandedBuilderMembers = Object.fromEntries(
           [APPLICATION]: applicationTypeEntry,
           [AGENT_SESSION]: platformTypeTableEntrySchema.parse({ ...platformObjectTypes[AGENT_SESSION], operations: [] }),
           [AGENT_DEFINITION]: platformTypeTableEntrySchema.parse({ ...platformObjectTypes[AGENT_DEFINITION], operations: [] }),
+          [USER]: platformTypeTableEntrySchema.parse({ ...platformObjectTypes[USER], operations: [] }),
         },
       },
       components: catalogue,
@@ -195,8 +192,8 @@ async function setupAppBuilder(options?: {
         const projection = builderProjectionsMap["builtin-product-app-builder-chat"];
         if (projection?.status !== "ready") throw new Error("Chat projection unavailable");
         return ready(Object.fromEntries(Object.entries(projection.projection.operations ?? {}).map(([name, binding]) => [name, {
-          kind: "action", effect: "write", batch: false, label: name, handlerRef: binding.operation.id,
-          target: { source: "input", input: binding.target && "input" in binding.target ? binding.target.input : "" },
+          kind: "action", effect: "write", batch: false, label: name, handlerRef: "operation" in binding ? binding.operation.id : binding.unmappedInput,
+          target: binding.target && "input" in binding.target ? { source: "input", input: binding.target.input } : { source: "none" },
           inputSchema: { type: "object" }, resultSchema: { type: "object" },
         }])));
       }

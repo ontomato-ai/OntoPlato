@@ -1,13 +1,13 @@
 import { flushPromises } from "@vue/test-utils";
 import { expect, it, vi } from "vitest";
 import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
-import { analyst, dashboard, deferred, directoryValue, mountRegisteredConsumer, otherBoard, remember, sales, sessionRow } from "./registered-consumer";
+import { analyst, boardPage, deferred, directoryValue, mountRegisteredConsumer, otherBoard, remember, sales, sessionRow } from "./registered-consumer";
 
 // The original pre-cut comparison is available at Git revision 375370906.
 // These assertions use the real admitted entry and observe the registered operations.
 const prompt = "Only say received";
 const eventually = vi.waitFor;
-const entry = (agentId = sales.id, page = dashboard) => ({ agentId, prompt, page });
+const entry = (agentId = sales.id, page = boardPage) => ({ agentId, prompt, page });
 
 it("sends the first prompt once when no session exists and no source page carries it", async () => {
   const operationsWait = deferred<void>();
@@ -30,7 +30,7 @@ it("sends the first prompt once when no session exists and no source page carrie
 it("continues the held session for this page once, without closing or remounting the board", async () => {
   const session = sessionRow();
   remember(session);
-  const member = await mountRegisteredConsumer({ sessions: [session], fromDashboard: true });
+  const member = await mountRegisteredConsumer({ sessions: [session], fromBoard: true });
   const pages: unknown[] = [];
   member.router.afterEach((to) => { if (to.path === "/agents/chat") pages.push(to.query.page); });
   await member.arrive(entry());
@@ -38,13 +38,60 @@ it("continues the held session for this page once, without closing or remounting
   expect(member.operations("send")[0]?.call.target.primaryKey).toBe(session.id);
   expect(member.operations("send")[0]?.call.input.message).toContain(prompt);
   expect(member.operations("createSession")).toEqual([]);
-  expect(member.router.currentRoute.value.query.page).toBe(dashboard);
+  expect(member.router.currentRoute.value.query.page).toBe(boardPage);
   expect(member.router.currentRoute.value.query.prompt).toBeUndefined();
   expect(pages.length).toBeGreaterThan(0);
-  expect(pages.every(page => page === dashboard)).toBe(true);
-  expect(member.pageMounts).toEqual([dashboard]);
+  expect(pages.every(page => page === boardPage)).toBe(true);
+  expect(member.pageMounts).toEqual([boardPage]);
   expect(member.pageUnmounts).toEqual([]);
-  expect(member.app.get(".page-pane.side [data-paired-dashboard]").attributes("data-paired-dashboard")).toBe(dashboard);
+  expect(member.app.get(".page-pane.side [data-paired-board]").attributes("data-paired-board")).toBe(boardPage);
+});
+
+it("sends a page prompt without overwriting a handwritten draft in the held session", async () => {
+  const session = sessionRow();
+  remember(session);
+  const member = await mountRegisteredConsumer({
+    query: { agentId: sales.id, sessionId: session.id }, sessions: [session], fromBoard: true,
+  });
+  await eventually(() => expect(member.publicState()?.sessionId, member.trace()).toBe(session.id));
+  const handwritten = "My unfinished question";
+  await member.input().setValue(handwritten);
+  await eventually(() => expect(member.publicState()?.draft, member.trace()).toBe(handwritten));
+
+  await member.arrive(entry());
+
+  await eventually(() => expect(member.operations("send"), member.trace()).toHaveLength(1));
+  expect(member.operations("send")[0]?.call.target.primaryKey).toBe(session.id);
+  expect(member.operations("send")[0]?.call.input.message).toContain(prompt);
+  expect(member.input().element.value).toBe(handwritten);
+  expect(member.publicState()?.draft).toBe(handwritten);
+});
+
+it("keeps both texts when a page prompt cannot be sent over a handwritten draft", async () => {
+  const session = sessionRow();
+  remember(session);
+  const member = await mountRegisteredConsumer({
+    query: { agentId: sales.id, sessionId: session.id }, sessions: [session], fromBoard: true,
+  });
+  await eventually(() => expect(member.publicState()?.sessionId, member.trace()).toBe(session.id));
+  const respond = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (url, init) => {
+    const path = new URL(String(url), window.location.href).pathname;
+    if (!path.endsWith("/dispatch")) return respond(url, init);
+    return Response.json({ kind: "dispatched", intentId: path.split("/").at(-2), outcome: {
+      kind: "failure", code: "NETWORK_UNREACHABLE", message: "TypeError: Failed to fetch",
+    } });
+  });
+  const handwritten = "My unfinished question";
+  await member.input().setValue(handwritten);
+  await eventually(() => expect(member.publicState()?.draft, member.trace()).toBe(handwritten));
+
+  await member.arrive(entry());
+
+  await eventually(() => expect(member.operations("send"), member.trace()).toHaveLength(1));
+  await eventually(() => expect(member.input().element.value, member.trace()).toBe(`${handwritten}\n\n${prompt}`));
+  expect(member.publicState()?.draft).toBe(`${handwritten}\n\n${prompt}`);
+  expect(member.input().element.value).toContain(handwritten);
 });
 
 it.each(["empty", "other agent", "not listed"] as const)(
@@ -54,7 +101,7 @@ it.each(["empty", "other agent", "not listed"] as const)(
     if (reason !== "empty") remember(previous);
     const agentId = reason === "other agent" ? analyst.id : sales.id;
     const member = await mountRegisteredConsumer({
-      fromDashboard: true,
+      fromBoard: true,
       sessions: reason === "empty" ? [] : [previous],
       visibleRows: reason === "other agent" ? [previous] : [],
     });
@@ -64,9 +111,9 @@ it.each(["empty", "other agent", "not listed"] as const)(
     expect(member.created).toHaveLength(1);
     expect(member.operations("send")[0]?.call.target.primaryKey).toBe(member.created[0]!.id);
     expect(member.operations("send")[0]?.call.input.message).toContain(prompt);
-    expect(member.router.currentRoute.value.query.page).toBe(dashboard);
+    expect(member.router.currentRoute.value.query.page).toBe(boardPage);
     expect(member.router.currentRoute.value.query.prompt).toBeUndefined();
-    expect(member.pageMounts).toEqual([dashboard]);
+    expect(member.pageMounts).toEqual([boardPage]);
     expect(member.pageUnmounts).toEqual([]);
   },
 );
@@ -77,7 +124,7 @@ it.each(["while reading", "page address changes", "same address re-entered"] as 
     const held = sessionRow();
     remember(held);
     const waiting = deferred<void>();
-    const member = await mountRegisteredConsumer({ fromDashboard: true, sessions: [held], listWait: waiting.promise });
+    const member = await mountRegisteredConsumer({ fromBoard: true, sessions: [held], listWait: waiting.promise });
     try {
       await member.arrive(entry());
       await eventually(() => expect(member.sent.some(req => req.path === "/api/assistant/sessions")).toBe(true));
@@ -96,14 +143,14 @@ it.each(["while reading", "page address changes", "same address re-entered"] as 
     expect(member.operations("send")[0]?.call.input.message).toContain(prompt);
     expect(member.operations("createSession")).toEqual([]);
     expect(member.router.currentRoute.value.query.prompt).toBeUndefined();
-    expect(member.router.currentRoute.value.query.page).toBe(noise === "page address changes" ? otherBoard : dashboard);
+    expect(member.router.currentRoute.value.query.page).toBe(noise === "page address changes" ? otherBoard : boardPage);
   },
 );
 
 it("retains the page prompt as a draft if its registered directory fails", async () => {
   const pending = deferred<ProductPanelReadResponse>();
   let result: ProductPanelReadResponse | null = null;
-  const member = await mountRegisteredConsumer({ fromDashboard: true, directory: () => result ?? pending.promise });
+  const member = await mountRegisteredConsumer({ fromBoard: true, directory: () => result ?? pending.promise });
   await member.arrive(entry());
   try {
     await eventually(() => expect(member.directoryReads()).toBeGreaterThan(0));

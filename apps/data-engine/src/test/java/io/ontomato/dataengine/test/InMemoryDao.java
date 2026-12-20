@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.test;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
@@ -7,10 +8,12 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 import io.ontomato.dataengine.core.bean.Condition;
 import io.ontomato.dataengine.core.bean.Entity;
 import io.ontomato.dataengine.core.bean.Page;
+import io.ontomato.dataengine.core.db.jdbc.TableDesc.DatabaseSequence;
 
 /**
  * Small behavior-oriented DAO double for main-method service tests.
@@ -19,9 +22,15 @@ public final class InMemoryDao<E extends Entity> implements InvocationHandler {
 
     private final List<E> records = new java.util.concurrent.CopyOnWriteArrayList<>();
     private final AtomicInteger nextId = new AtomicInteger(1);
+    private final AtomicLong nextSequence = new AtomicLong(1);
 
     public InMemoryDao(Collection<E> initial) {
-        if (initial != null) records.addAll(initial);
+        if (initial != null) {
+            for (E record : initial) {
+                assignDatabaseSequences(record);
+                records.add(record);
+            }
+        }
     }
 
     @SuppressWarnings("unchecked")
@@ -170,8 +179,26 @@ public final class InMemoryDao<E extends Entity> implements InvocationHandler {
 
     private void save(E record) {
         if (record.getId() == null) record.setId("test-" + nextId.getAndIncrement());
+        assignDatabaseSequences(record);
         records.removeIf(existing -> Objects.equals(existing.getId(), record.getId()));
         records.add(record);
+    }
+
+    private void assignDatabaseSequences(E record) {
+        if (record == null) return;
+        for (Class<?> type = record.getClass(); type != null && type != Object.class; type = type.getSuperclass()) {
+            for (Field field : type.getDeclaredFields()) {
+                if (!field.isAnnotationPresent(DatabaseSequence.class) || field.getType() != Long.class) continue;
+                try {
+                    field.setAccessible(true);
+                    if (field.get(record) == null) {
+                        field.set(record, nextSequence.getAndIncrement());
+                    }
+                } catch (IllegalAccessException error) {
+                    throw new IllegalStateException("Cannot populate @DatabaseSequence field " + field.getName(), error);
+                }
+            }
+        }
     }
 
     private String decapitalize(String value) {

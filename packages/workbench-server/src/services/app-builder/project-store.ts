@@ -18,6 +18,7 @@ export interface AppBuilderProjectRow {
   appId: string;
   workspaceId: string;
   createdBy: string;
+  coauthorIds: string[];
   draftMeta: DraftApplicationMeta | null;
   lastSyncedFingerprint: ApplicationLiveFingerprint | null;
   lastSyncedCommit: string | null;
@@ -51,6 +52,7 @@ interface RawProjectRow {
   app_id: string;
   workspace_id: string;
   created_by: string;
+  coauthor_ids?: unknown;
   draft_meta: unknown;
   last_synced_fingerprint: unknown;
   last_synced_commit: string | null;
@@ -58,12 +60,15 @@ interface RawProjectRow {
   updated_at: Date | string;
 }
 
+const coauthorIdsSchema = z.array(z.string().min(1));
+
 function mapProjectRow(row: RawProjectRow): AppBuilderProjectRow {
   return {
     domainId: row.domain_id,
     appId: row.app_id,
     workspaceId: row.workspace_id,
     createdBy: row.created_by,
+    coauthorIds: row.coauthor_ids == null ? [] : coauthorIdsSchema.parse(row.coauthor_ids),
     draftMeta: row.draft_meta == null ? null : draftApplicationMetaSchema.parse(row.draft_meta),
     lastSyncedFingerprint:
       row.last_synced_fingerprint == null
@@ -74,6 +79,9 @@ function mapProjectRow(row: RawProjectRow): AppBuilderProjectRow {
     updatedAt: new Date(row.updated_at).toISOString(),
   };
 }
+
+const PROJECT_COLUMNS =
+  "domain_id, app_id, workspace_id, created_by, coauthor_ids, draft_meta, last_synced_fingerprint, last_synced_commit, created_at, updated_at";
 
 const queryable = (client?: PoolClient) => client ?? db();
 
@@ -87,7 +95,7 @@ export const appBuilderProjectStore = {
 
   async findByAppId(domainId: string, appId: string, client?: PoolClient): Promise<AppBuilderProjectRow | null> {
     const { rows } = await queryable(client).query<RawProjectRow>(
-      `SELECT domain_id, app_id, workspace_id, created_by, draft_meta, last_synced_fingerprint, last_synced_commit, created_at, updated_at
+      `SELECT ${PROJECT_COLUMNS}
        FROM ${t("app_builder_projects")}
        WHERE domain_id = $1 AND app_id = $2`,
       [domainId, appId],
@@ -95,9 +103,20 @@ export const appBuilderProjectStore = {
     return rows[0] ? mapProjectRow(rows[0]) : null;
   },
 
+  async findByAppIdForUpdate(domainId: string, appId: string, client: PoolClient): Promise<AppBuilderProjectRow | null> {
+    const { rows } = await client.query<RawProjectRow>(
+      `SELECT ${PROJECT_COLUMNS}
+       FROM ${t("app_builder_projects")}
+       WHERE domain_id = $1 AND app_id = $2
+       FOR UPDATE`,
+      [domainId, appId],
+    );
+    return rows[0] ? mapProjectRow(rows[0]) : null;
+  },
+
   async findByWorkspaceId(domainId: string, workspaceId: string, client?: PoolClient): Promise<AppBuilderProjectRow | null> {
     const { rows } = await queryable(client).query<RawProjectRow>(
-      `SELECT domain_id, app_id, workspace_id, created_by, draft_meta, last_synced_fingerprint, last_synced_commit, created_at, updated_at
+      `SELECT ${PROJECT_COLUMNS}
        FROM ${t("app_builder_projects")}
        WHERE domain_id = $1 AND workspace_id = $2`,
       [domainId, workspaceId],
@@ -109,7 +128,7 @@ export const appBuilderProjectStore = {
     const result = new Map<string, AppBuilderProjectRow>();
     if (!appIds.length) return result;
     const { rows } = await queryable(client).query<RawProjectRow>(
-      `SELECT domain_id, app_id, workspace_id, created_by, draft_meta, last_synced_fingerprint, last_synced_commit, created_at, updated_at
+      `SELECT ${PROJECT_COLUMNS}
        FROM ${t("app_builder_projects")}
        WHERE domain_id = $1 AND app_id = ANY($2::text[])`,
       [domainId, appIds],
@@ -118,12 +137,12 @@ export const appBuilderProjectStore = {
     return result;
   },
 
-  /** Lists creator-private unpublished drafts only. Never exposed to other users or platform catalogues. */
-  async listDraftsByCreator(domainId: string, userId: string, client?: PoolClient): Promise<AppBuilderProjectRow[]> {
+  /** Lists unpublished drafts where the user is either the creator or a draft coauthor. */
+  async listDraftsForAuthor(domainId: string, userId: string, client?: PoolClient): Promise<AppBuilderProjectRow[]> {
     const { rows } = await queryable(client).query<RawProjectRow>(
-      `SELECT domain_id, app_id, workspace_id, created_by, draft_meta, last_synced_fingerprint, last_synced_commit, created_at, updated_at
+      `SELECT ${PROJECT_COLUMNS}
        FROM ${t("app_builder_projects")}
-       WHERE domain_id = $1 AND created_by = $2 AND draft_meta IS NOT NULL
+       WHERE domain_id = $1 AND (created_by = $2 OR coauthor_ids ? $2) AND draft_meta IS NOT NULL
        ORDER BY updated_at DESC`,
       [domainId, userId],
     );
@@ -136,6 +155,7 @@ export const appBuilderProjectStore = {
       appId: string;
       workspaceId: string;
       createdBy: string;
+      coauthorIds?: string[];
       draftMeta: DraftApplicationMeta | null;
       lastSyncedFingerprint?: ApplicationLiveFingerprint | null;
       lastSyncedCommit?: string | null;
@@ -144,15 +164,16 @@ export const appBuilderProjectStore = {
   ): Promise<AppBuilderProjectRow> {
     const { rows } = await queryable(client).query<RawProjectRow>(
       `INSERT INTO ${t("app_builder_projects")} (
-         domain_id, app_id, workspace_id, created_by, draft_meta, last_synced_fingerprint, last_synced_commit
-       ) VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7)
+         domain_id, app_id, workspace_id, created_by, coauthor_ids, draft_meta, last_synced_fingerprint, last_synced_commit
+       ) VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7::jsonb, $8)
        ON CONFLICT (domain_id, app_id) DO NOTHING
-       RETURNING domain_id, app_id, workspace_id, created_by, draft_meta, last_synced_fingerprint, last_synced_commit, created_at, updated_at`,
+       RETURNING ${PROJECT_COLUMNS}`,
       [
         params.domainId,
         params.appId,
         params.workspaceId,
         params.createdBy,
+        JSON.stringify(coauthorIdsSchema.parse(params.coauthorIds ?? [])),
         params.draftMeta ? JSON.stringify(draftApplicationMetaSchema.parse(params.draftMeta)) : null,
         params.lastSyncedFingerprint ? JSON.stringify(applicationLiveFingerprintSchema.parse(params.lastSyncedFingerprint)) : null,
         params.lastSyncedCommit ?? null,
@@ -166,13 +187,31 @@ export const appBuilderProjectStore = {
     return mapProjectRow(rows[0]);
   },
 
-  async updateDraftMeta(domainId: string, appId: string, draftMeta: DraftApplicationMeta, client?: PoolClient): Promise<AppBuilderProjectRow | null> {
+  async updateDraftMeta(
+    domainId: string,
+    appId: string,
+    actorUserId: string,
+    draftMeta: DraftApplicationMeta,
+    coauthorIds?: string[],
+    client?: PoolClient,
+  ): Promise<AppBuilderProjectRow | null> {
     const { rows } = await queryable(client).query<RawProjectRow>(
       `UPDATE ${t("app_builder_projects")}
-       SET draft_meta = $3::jsonb, updated_at = now()
-       WHERE domain_id = $1 AND app_id = $2 AND draft_meta IS NOT NULL
-       RETURNING domain_id, app_id, workspace_id, created_by, draft_meta, last_synced_fingerprint, last_synced_commit, created_at, updated_at`,
-      [domainId, appId, JSON.stringify(draftApplicationMetaSchema.parse(draftMeta))],
+       SET draft_meta = $4::jsonb,
+           coauthor_ids = COALESCE($5::jsonb, coauthor_ids),
+           updated_at = now()
+       WHERE domain_id = $1
+         AND app_id = $2
+         AND draft_meta IS NOT NULL
+         AND (created_by = $3 OR coauthor_ids @> jsonb_build_array($3::text))
+       RETURNING ${PROJECT_COLUMNS}`,
+      [
+        domainId,
+        appId,
+        actorUserId,
+        JSON.stringify(draftApplicationMetaSchema.parse(draftMeta)),
+        coauthorIds !== undefined ? JSON.stringify(coauthorIdsSchema.parse(coauthorIds)) : null,
+      ],
     );
     return rows[0] ? mapProjectRow(rows[0]) : null;
   },
@@ -192,7 +231,7 @@ export const appBuilderProjectStore = {
            draft_meta = CASE WHEN $5::boolean THEN NULL ELSE draft_meta END,
            updated_at = now()
        WHERE domain_id = $1 AND app_id = $2
-       RETURNING domain_id, app_id, workspace_id, created_by, draft_meta, last_synced_fingerprint, last_synced_commit, created_at, updated_at`,
+       RETURNING ${PROJECT_COLUMNS}`,
       [domainId, appId, JSON.stringify(applicationLiveFingerprintSchema.parse(fingerprint)), commit, clearDraftMeta],
     );
     return rows[0] ? mapProjectRow(rows[0]) : null;
@@ -204,63 +243,9 @@ export const appBuilderProjectStore = {
       [domainId, appId],
     );
     await queryable(client).query(
-      `DELETE FROM ${t("app_builder_owned_resources")} WHERE domain_id = $1 AND app_id = $2`,
-      [domainId, appId],
-    );
-    await queryable(client).query(
       `DELETE FROM ${t("app_builder_projects")} WHERE domain_id = $1 AND app_id = $2`,
       [domainId, appId],
     );
-  },
-
-  /** Looks up current single-application owners for the given resource IDs. */
-  async findResourceOwners(
-    domainId: string,
-    kind: OwnedResourceKind,
-    resourceIds: readonly string[],
-    client?: PoolClient,
-  ): Promise<Map<string, string>> {
-    const owners = new Map<string, string>();
-    if (!resourceIds.length) return owners;
-    const { rows } = await queryable(client).query<{ resource_id: string; app_id: string }>(
-      `SELECT resource_id, app_id
-       FROM ${t("app_builder_owned_resources")}
-       WHERE domain_id = $1 AND kind = $2 AND resource_id = ANY($3::text[])`,
-      [domainId, kind, resourceIds],
-    );
-    for (const row of rows) owners.set(row.resource_id, row.app_id);
-    return owners;
-  },
-
-  /**
-   * Atomically claims unclaimed resources for `appId`. Existing ownership by another application
-   * is preserved (ON CONFLICT DO NOTHING) and never overwritten. Returns the effective owners map.
-   */
-  async claimUnclaimedResources(
-    domainId: string,
-    appId: string,
-    resources: readonly OwnedResourceRef[],
-    client?: PoolClient,
-  ): Promise<{ panels: Map<string, string>; projections: Map<string, string> }> {
-    const q = queryable(client);
-    const panelIds: string[] = [];
-    const projectionIds: string[] = [];
-    const ordered = [...resources].sort((a, b) => a.kind.localeCompare(b.kind) || a.resourceId.localeCompare(b.resourceId));
-    for (const item of ordered) {
-      if (item.kind === "panel") panelIds.push(item.resourceId);
-      else projectionIds.push(item.resourceId);
-      await q.query(
-        `INSERT INTO ${t("app_builder_owned_resources")} (domain_id, kind, resource_id, app_id)
-         VALUES ($1, $2, $3, $4)
-         ON CONFLICT (domain_id, kind, resource_id) DO NOTHING`,
-        [domainId, item.kind, item.resourceId, appId],
-      );
-    }
-    const [panels, projections] = await Promise.all([
-      this.findResourceOwners(domainId, "panel", panelIds, client),
-      this.findResourceOwners(domainId, "projection", projectionIds, client),
-    ]);
-    return { panels, projections };
   },
 
   async recordRelease(

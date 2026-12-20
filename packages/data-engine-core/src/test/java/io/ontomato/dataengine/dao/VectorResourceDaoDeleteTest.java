@@ -189,10 +189,12 @@ class VectorResourceDaoDeleteTest {
 
 		String relativePath = logical + "/doc1.pdf";
 		Path file = resource(relativePath);
-		when(jdbcTemplate.query(contains("\"" + physical + "\""), any(org.springframework.jdbc.core.RowMapper.class), eq("doc1")))
-				.thenReturn(List.of("report.pdf"));
-		assertEquals("report.pdf", dao.storedFileName(logical, "doc1.pdf"));
-		assertEquals(file.toFile().getPath().endsWith(relativePath), dao.getFile(logical, "doc1.pdf").getPath().endsWith(relativePath));
+		when(jdbcTemplate.query(contains("\"" + physical + "\""), any(org.springframework.jdbc.core.RowMapper.class),
+				eq("doc1"), eq(relativePath))).thenReturn(List.of(new io.ontomato.dataengine.bean.VectorResource.StoredFile(
+						file.toFile(), "report.pdf", longClass, "attachments", "OBJ1", relativePath)));
+		var found = dao.browserFile(logical, "doc1.pdf");
+		assertEquals("report.pdf", found.name());
+		assertEquals(file.toFile(), found.file());
 
 		when(jdbcTemplate.update(contains("\"" + physical + "\""), eq("OBJ1"), eq(relativePath))).thenReturn(1);
 		dao.delete(longClass, "attachments", "OBJ1", relativePath, "1001");

@@ -3,6 +3,12 @@ import { computed, inject, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import {
   AgentChat as ShellAgentChat,
+  mergeUnsentDraft,
+  displayRuntimeSkillRefs,
+  referencedSkillsFromUnknown,
+  sameReferencedSkills,
+  serializeReferencedSkills,
+  titleReferencedSkills,
   servePageComposerKey,
   usePanelChatHost,
   writtenText,
@@ -20,6 +26,9 @@ import {
   type PageComposerExpand,
   type ShellFeedbackPort,
   type ShellLabels,
+  type AvailableSkillsState,
+  type AgentReferencedSkills,
+  type RuntimeSkillRef,
 } from "@ontomato/agent-shell-ui";
 import { agentHostAgentSchema, type AgentHostSession } from "@ontomato/contracts/agent-host";
 import { agentAttachmentSupportSchema } from "@ontomato/contracts/user-attachments";
@@ -29,8 +38,11 @@ import type { DefaultAgent } from "@ontomato/contracts/default-agent";
 import { CLOSED_TARGET, carriedTargetIn, fileContextLine, pageContextLine, samePageAddress } from "@ontomato/contracts/page-context";
 import { panelRecordListSchema } from "@ontomato/contracts/panel-read-values";
 import { useShellLabels } from "@ontomato/platform-core/composables/useShellLabels";
+import { createAssistantClient } from "@ontomato/platform-core/assistant-host";
+import { runtimeSkillRefSchema } from "@ontomato/contracts/agent-runtime-skills";
 import { panelContextKey } from "@ontomato/panel-runtime/core/context";
 import { observePanelInvocation, type PanelWriteResult } from "@ontomato/panel-runtime/core/instance";
+import { panelOperationNotDispatchedError, panelOperationOutcomeError } from "@ontomato/panel-runtime/core/panel-operation-outcome";
 import { panelMemberKey, useMemberData, useMemberOutput, useMemberParam } from "@ontomato/panel-runtime/core/member";
 import { memberReadError, usePanelAgentConversation } from "./usePanelAgentConversation";
 
@@ -140,7 +152,7 @@ defineSlots<{
 }>();
 
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const panel = inject(panelContextKey, null);
 const member = inject(panelMemberKey, null)?.();
 const chatHost = usePanelChatHost();
@@ -162,9 +174,16 @@ const incomingDraft = computed(() => {
   const value = draftBinding?.value.value;
   return typeof value === "string" ? value : props.draft ?? "";
 });
+const referencedSkillsBinding = member && (Object.hasOwn(member.projection.inputs, "referencedSkills") || Object.hasOwn(member.projection.outputs, "referencedSkills"))
+  ? useMemberParam("referencedSkills")
+  : null;
+const incomingReferencedSkills = computed(() => referencedSkillsFromUnknown(referencedSkillsBinding?.value.value));
 const draftText = ref(incomingDraft.value);
+const composerReferencedSkills = ref<AgentReferencedSkills>(incomingReferencedSkills.value);
 let draftRevision = 0;
-let draftScopeRevision = 0;
+let referencedSkillsRevision = 0;
+const draftScopeRevision = ref(0);
+const draftScope = computed(() => String(draftScopeRevision.value));
 let createdSessionForDraft: string | null = null;
 
 function setDraft(value: string, publish = true) {
@@ -178,14 +197,46 @@ function setDraft(value: string, publish = true) {
 
 const composerDraft = computed({ get: () => draftText.value, set: value => setDraft(value) });
 
-/** Only the still-empty draft of the same submission can be restored. */
-function takeDraft(message: string) {
-  const previous = draftText.value || message;
-  setDraft("");
-  const revision = draftRevision;
+function setReferencedSkills(value: AgentReferencedSkills, publish = true) {
+  const next = value.map(({ skill, title }) => ({ skill, ...(title === undefined ? {} : { title }) }));
+  if (sameReferencedSkills(composerReferencedSkills.value, next)) return;
+  composerReferencedSkills.value = next;
+  referencedSkillsRevision++;
+  if (!publish || !referencedSkillsBinding) return;
+  if (!sameReferencedSkills(incomingReferencedSkills.value, next)) {
+    void referencedSkillsBinding.set(serializeReferencedSkills(next));
+  }
+}
+
+const composerSkillReferences = computed({
+  get: () => composerReferencedSkills.value,
+  set: value => setReferencedSkills(value),
+});
+
+/**
+ * Takes one submission's text and skill references out of the composer and returns how to give them back if it fails.
+ * They come back together, and only while the reader has touched neither since: a new draft begun while the message
+ * was on its way (typed text, picked or removed chips) is never overwritten by the failed one. Success writes nothing,
+ * since the submission already left the box; what the reader wrote meanwhile stays.
+ */
+function takeSubmission(message: string | undefined, messageSkills: AgentReferencedSkills | undefined) {
+  const previousText = message === undefined ? undefined : draftText.value || message;
+  const previousSkills = messageSkills === undefined
+    ? undefined
+    : composerReferencedSkills.value.length ? composerReferencedSkills.value : messageSkills;
+  if (previousText !== undefined) setDraft("");
+  if (previousSkills !== undefined) setReferencedSkills([]);
+  const textRevision = draftRevision;
+  const skillsRevision = referencedSkillsRevision;
   return () => {
-    if (revision === draftRevision && (!draftBinding || draftBinding.value.value === "")) setDraft(previous);
+    if (textRevision !== draftRevision || skillsRevision !== referencedSkillsRevision) return;
+    if (previousText !== undefined) setDraft(previousText);
+    if (previousSkills !== undefined) setReferencedSkills(previousSkills);
   };
+}
+/** Text a programmatic send never put in the box joins the draft as it stands now; what the reader typed meanwhile stays ahead of it. */
+function mergeUnsentIntoDraft(text: string) {
+  setDraft(mergeUnsentDraft(draftText.value, text));
 }
 const candidates = computed(() => {
   const answer = candidateData?.value;
@@ -251,6 +302,9 @@ const chat: ReturnType<typeof usePanelAgentConversation> | null = hasReads ? use
   sessionApplicationId: () => props.sessionApplicationId,
   otherApplication: () => t("assistant.sessionOtherApplication"),
   loadFailed: () => t("assistant.loadFailed"),
+  sendFailed: () => props.labels?.sendFailed ?? t("assistant.sendFailed"),
+  sendOutcomeUnknown: () => props.labels?.sendOutcomeUnknown ?? t("assistant.sendOutcomeUnknown"),
+  cancelOutcomeUnknown: () => t("platform.operationUnknown", { message: "" }).trim(),
   error: message => emit("error", message),
   complete: payload => emit("runComplete", payload),
   sessionChanged(id) {
@@ -262,7 +316,12 @@ const chat: ReturnType<typeof usePanelAgentConversation> | null = hasReads ? use
   },
 }) : null;
 type ShellProps = InstanceType<typeof ShellAgentChat>["$props"];
-const model = computed<NonNullable<ShellProps["conversation"]> | null>(() => chat?.conversation.value ?? null);
+type ConversationModel = NonNullable<ShellProps["conversation"]>;
+const interceptingSend = ref(false);
+const model = computed((): ConversationModel | null => {
+  const base: ConversationModel | null = chat?.conversation.value ?? null;
+  return base && interceptingSend.value ? { ...base, sending: true } : base;
+});
 const currentSessionId = computed(() => chat?.sessionId.value ?? null);
 const currentSession = computed(() => model.value?.session ?? null);
 const entry = shallowRef<ComposerEntry | null>(null);
@@ -275,22 +334,27 @@ const requestedAgentId = computed(() => {
   return chat?.agentTargetId.value ?? null;
 });
 const draftAgentId = computed(() => historyAgentId.value ?? requestedAgentId.value);
-watch([draftAgentId, currentSessionId, incomingDraft], ([agent, session, text], [previousAgent, previousSession, previousText]) => {
-  // The first accepted creation rebinds this same submission. A reader-opened session starts with its own draft.
-  const firstCreation = previousSession === null && session !== null
-    && (model.value?.sending || session === createdSessionForDraft);
-  const changedScope = (previousAgent !== null && agent !== previousAgent) || (session !== previousSession && !firstCreation);
-  if (changedScope || session !== previousSession) createdSessionForDraft = null;
-  if (changedScope) {
-    draftScopeRevision++;
-    draftRevision++;
-    if (text === previousText) {
-      setDraft("");
-      return;
+watch([draftAgentId, currentSessionId, incomingDraft, incomingReferencedSkills],
+  ([agent, session, text, skills], [previousAgent, previousSession, previousText, previousSkills]) => {
+    // The first accepted creation rebinds this same submission. A reader-opened session starts with its own draft.
+    const firstCreation = previousSession === null && session !== null
+      && (model.value?.sending || session === createdSessionForDraft);
+    const agentChanged = previousAgent !== null && agent !== previousAgent;
+    const sessionChangedScope = session !== previousSession && !firstCreation;
+    const changedScope = agentChanged || sessionChangedScope;
+    if (changedScope || session !== previousSession) createdSessionForDraft = null;
+    if (changedScope) {
+      draftScopeRevision.value++;
+      draftRevision++;
+      referencedSkillsRevision++;
+      if (text === previousText) setDraft("");
+      // Another agent may still offer some of the same skills: keep the draft chips until that agent's answered
+      // available list prunes the ones it does not have. Another conversation starts with no chips.
+      if (sessionChangedScope && sameReferencedSkills(skills, previousSkills)) setReferencedSkills([]);
     }
-  }
-  setDraft(text, false);
-});
+    if (!(changedScope && text === previousText)) setDraft(text, false);
+    if (!(changedScope && sameReferencedSkills(skills, previousSkills))) setReferencedSkills(skills, false);
+  });
 const activeAgent = computed(() => {
   const id = historyAgentId.value ?? requestedAgentId.value;
   const target = member?.projection.conversationEntry?.target;
@@ -311,6 +375,25 @@ const activeAgent = computed(() => {
   if (!pageDefault) return null;
   return selectedDefault ?? agents.value[0] ?? null;
 });
+
+/**
+ * The current agent's mounted skills, localized for the interface language. A failed read is `null`, never an empty
+ * list: the menu stays closed and the reader's chips stay as they are.
+ */
+const availableSkills = shallowRef<AvailableSkillsState>(undefined);
+const skillsClient = createAssistantClient();
+let skillsLoad = 0;
+watch([() => activeAgent.value?.id, locale], ([id]) => {
+  const seq = ++skillsLoad;
+  availableSkills.value = undefined;
+  if (!id) return;
+  void Promise.resolve().then(() => skillsClient.listAvailableSkills(id)).then((skills) => {
+    if (seq === skillsLoad && activeAgent.value?.id === id) availableSkills.value = skills;
+  }).catch(() => {
+    if (seq === skillsLoad && activeAgent.value?.id === id) availableSkills.value = null;
+  });
+}, { immediate: true });
+
 const status = computed(() => {
   if (!chat || !artifactPort || chat.accessDenied.value) return "error";
   if (currentSessionId.value) return "ready";
@@ -391,8 +474,30 @@ watch(status, value => {
   if (value === "error" && !chat?.accessDenied.value) emit("error", loadFailure.value);
 }, { immediate: true });
 
+let preserveObservedDraftDepth = 0;
 const releaseComposerClaim = chat ? chatHost?.claimComposer?.() : undefined;
-onBeforeUnmount(() => releaseComposerClaim?.());
+const sendStateOwner = chat ? {
+    clear: () => chat.clearSendError(),
+    fail: (reason: unknown, fallbackCode?: string) => chat.recordSendFailure(reason, fallbackCode),
+    beginSend: (text: string, skills?: AgentReferencedSkills) => chat.noteObservedSend(writtenText(text, contextPrompts()), skills),
+    settleSend: () => chat.settleObservedSend(),
+    preserveDraftOnNextSend: () => {
+      preserveObservedDraftDepth++;
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        preserveObservedDraftDepth = Math.max(0, preserveObservedDraftDepth - 1);
+      };
+    },
+  } : null;
+const releaseSendErrorOwner = sendStateOwner
+  ? chatHost?.registerSendErrorOwner?.(sendStateOwner)
+  : undefined;
+onBeforeUnmount(() => {
+  releaseComposerClaim?.();
+  releaseSendErrorOwner?.();
+});
 
 function report(reason: unknown) {
   emit("error", reason instanceof Error ? reason.message : String(reason));
@@ -439,6 +544,9 @@ if (chat) {
   useMemberOutput("sessionId", () => currentSessionId.value);
   useMemberOutput("busy", () => innerBusy.value);
   useMemberOutput("cancelRunId", () => chat.cancelRun.value);
+  // The one send error this conversation holds: the host's own composer surfaces read it from the reported
+  // state instead of keeping a second copy that could go stale beside it.
+  useMemberOutput("sendError", () => model.value?.sendError ?? null);
   useMemberOutput("reportSkill", () => activeAgent.value?.reportSkill === true);
 }
 
@@ -457,10 +565,11 @@ async function reset() {
   if (!chat) return false;
   try {
     if (!await chat.bindSession(null, true)) return false;
-    draftScopeRevision++;
+    draftScopeRevision.value++;
     draftRevision++;
     createdSessionForDraft = null;
     if (currentArtifact.value !== null) handleArtifactUpdate(null);
+    setReferencedSkills([]);
     prefill("");
     return true;
   } catch (reason) {
@@ -507,18 +616,46 @@ if (chat) useMemberOutput("contextSuffix", () => chat.accessDenied.value ? null 
   sessionId: currentSessionId.value, suffix: messageContext.value?.line ?? "",
 });
 
-async function send(text: string, attachments?: AttachmentTray) {
+async function send(text: string, attachments?: AttachmentTray, skills?: RuntimeSkillRef[], programmatic = false) {
   entry.value = null;
   if (!text.trim()) return currentSessionId.value;
-  const restore = takeDraft(text);
-  const context = messageContext.value;
-  const attach = attachments?.items.length
-    ? (sessionId: string) => attachments.upload((file, name) => artifactPort!.uploadInput(sessionId, file, name))
+  let takeOverObservedSend = false;
+  const sentSkills = programmatic ? undefined : skills?.length
+    ? displayRuntimeSkillRefs(skills, availableSkills.value, composerReferencedSkills.value)
     : undefined;
-  const delivery = await chat?.deliver(context?.line ? `${text}\n\n${context.line}` : text, undefined, undefined, attach);
-  if (!delivery) restore();
-  else {
-    attachments?.clear();
+  if (!programmatic && chatHost?.interceptSend) {
+    sendStateOwner?.beginSend?.(text, sentSkills);
+    interceptingSend.value = true;
+    try {
+      if ((await chatHost.interceptSend(text, attachments, skills)) === "handled") return currentSessionId.value;
+      takeOverObservedSend = true;
+    } catch (reason) {
+      sendStateOwner?.settleSend?.();
+      throw reason;
+    } finally {
+      interceptingSend.value = false;
+    }
+  }
+  const ownsDraft = !draftText.value || draftText.value === text;
+  const ownsSkills = Boolean(!programmatic && sentSkills?.length
+    && (!composerReferencedSkills.value.length || sameReferencedSkills(composerReferencedSkills.value, sentSkills)));
+  const restore = ownsDraft || ownsSkills
+    ? takeSubmission(ownsDraft ? text : undefined, ownsSkills ? sentSkills : undefined)
+    : undefined;
+  const context = messageContext.value;
+  const submittedIds = attachments?.items.length ? new Set(attachments.items.map((item) => item.id)) : null;
+  const attach = submittedIds
+    ? (sessionId: string) => attachments!.upload((file, name) => artifactPort!.uploadInput(sessionId, file, name), sessionId, submittedIds)
+    : undefined;
+  const delivery = await chat?.deliver(context?.line ? `${text}\n\n${context.line}` : text, undefined, attach, sentSkills, takeOverObservedSend);
+  if (!delivery) {
+    restore?.();
+    // A programmatic send's text never was the reader's edit: a recorded failure means the composer still shows
+    // the conversation it targeted, so the text joins the draft as it stands now instead of vanishing. A null
+    // delivery without a recorded failure is a context the reader left, where nothing should be written.
+    if (programmatic && chat?.conversation.value?.sendError) mergeUnsentIntoDraft(text);
+  } else {
+    if (submittedIds) attachments!.clear(submittedIds);
     if (context?.line) acceptedContext.value = { messageId: delivery.messageId, target: context.target };
   }
   return currentSessionId.value;
@@ -534,53 +671,151 @@ function successfulInvocation(value: unknown) {
   return result.data.response.outcome?.kind === "success" ? result.data.response.outcome.data : null;
 }
 
+function failedInvocation(value: unknown, kind: "send" | "cancel" = "send"): Error | null {
+  if (!value || typeof value !== "object" || !("decision" in value)) return null;
+  const result = panelOperationConfirmationResultSchema.safeParse({
+    decision: value.decision,
+    ...("response" in value ? { response: value.response } : {}),
+  });
+  if (!result.success || result.data.decision !== "confirm") return null;
+  if (result.data.response.kind === "not-dispatched") return panelOperationNotDispatchedError(result.data.response);
+  const outcome = result.data.response.outcome;
+  if (outcome?.kind === "success") return null;
+  const fallback = kind === "cancel" ? t("assistant.loadFailed") : (effectiveLabels.value.sendFailed ?? t("assistant.sendFailed"));
+  const unknownMessage = kind === "cancel"
+    ? t("platform.operationUnknown", { message: "" }).trim()
+    : (effectiveLabels.value.sendOutcomeUnknown ?? t("assistant.sendOutcomeUnknown"));
+  return panelOperationOutcomeError(outcome, fallback, unknownMessage);
+}
+
+function skillsInInvocation(input: Readonly<Record<string, unknown>>): AgentReferencedSkills {
+  if (!Array.isArray(input.referencedSkills)) return [];
+  const refs = input.referencedSkills.flatMap((value) => {
+    const parsed = runtimeSkillRefSchema.safeParse(value);
+    return parsed.success ? [parsed.data] : [];
+  });
+  return titleReferencedSkills(refs, availableSkills.value);
+}
+
 if (hasReads && panel && member && !member.scoped) {
   const instance = panel.instance;
   const removeCreateObserver = observePanelInvocation(instance, instance.operationIdOf(member.key, "createSession"), () => {
-    const scope = draftScopeRevision;
+    const scope = draftScopeRevision.value;
+    chat?.clearSendError();
+    if (preserveObservedDraftDepth === 0 && draftText.value.trim()) {
+      chat?.noteObservedSend(draftText.value, composerReferencedSkills.value);
+    }
     return result => {
-      if (scope !== draftScopeRevision || currentSessionId.value !== null || result.kind !== "returned") return;
+      if (scope !== draftScopeRevision.value || currentSessionId.value !== null) return;
+      if (result.kind === "threw") {
+        chat?.settleObservedSend();
+        chat?.recordSendFailure(result.reason);
+        return;
+      }
+      const failure = failedInvocation(result.value);
+      if (failure) {
+        chat?.settleObservedSend();
+        chat?.recordSendFailure(failure);
+        return;
+      }
       const id = successfulInvocation(result.value)?.sessionId;
       if (typeof id === "string") createdSessionForDraft = id;
+      else chat?.settleObservedSend();
     };
   });
   const removeSendObserver = observePanelInvocation(instance, instance.operationIdOf(member.key, "send"), input => {
     if (typeof input.message !== "string") return;
-    const scope = draftScopeRevision;
+    const scope = draftScopeRevision.value;
+    chat?.clearSendError();
     const sessionId = currentSessionId.value;
     const prompts = contextPrompts();
     const message = input.message;
-    // A page can send its own instruction while the composer holds a different question.
+    const written = writtenText(message, prompts) || message;
+    const sentSkills = skillsInInvocation(input);
+    chat?.noteObservedSend(written, sentSkills);
+    // A page handoff or independent operation can send its own instruction while the composer holds a reader draft,
+    // even with matching text or skills; only submissions originating from this composer (or mirrored into an empty
+    // composer) claim and clear its draft and skill chips.
+    const preserveDraft = preserveObservedDraftDepth > 0;
     const text = draftText.value;
-    const restore = text && (message === text || writtenText(message, prompts) === text) ? takeDraft(text) : undefined;
+    const skillsMatchComposer = composerReferencedSkills.value.length === 0
+      ? sentSkills.length === 0
+      : sameReferencedSkills(composerReferencedSkills.value, sentSkills);
+    const ownsDraft = !preserveDraft
+      && Boolean(text && (message === text || written === text))
+      && (composerReferencedSkills.value.length === 0 || skillsMatchComposer);
+    const ownsSkills = ownsDraft
+      && composerReferencedSkills.value.length > 0
+      && skillsMatchComposer;
+    const restore = ownsDraft || ownsSkills
+      ? takeSubmission(ownsDraft ? text : undefined, ownsSkills ? sentSkills : undefined)
+      : undefined;
     return result => {
-      if (scope !== draftScopeRevision || sessionId !== currentSessionId.value) return;
+      if (scope !== draftScopeRevision.value || sessionId !== currentSessionId.value) return;
+      if (result.kind === "threw") chat?.recordSendFailure(result.reason);
+      else {
+        const failure = failedInvocation(result.value);
+        if (failure) chat?.recordSendFailure(failure);
+      }
       const accepted = result.kind === "returned" ? successfulInvocation(result.value) : null;
-      if (!accepted) restore?.();
-      else if (accepted.sessionId === sessionId) {
+      if (!accepted) {
+        chat?.settleObservedSend();
+        restore?.();
+      } else if (accepted.sessionId === sessionId) {
         const delivery = accepted.delivery;
         const target = carriedTargetIn([message], prompts);
         if (target !== null && delivery && typeof delivery === "object" && "messageId" in delivery && typeof delivery.messageId === "string") {
           acceptedContext.value = { messageId: delivery.messageId, target };
         }
-        if (result.kind === "returned") void chat?.refreshTail(result.value as PanelWriteResult);
+        if (result.kind === "returned") {
+          // Keep the optimistic user turn visible until the authoritative history includes it. Clearing it first
+          // leaves a blank frame between the operation receipt and the history refresh.
+          void chat?.refreshTail(result.value as PanelWriteResult).finally(() => chat?.settleObservedSend());
+        } else {
+          chat?.settleObservedSend();
+        }
+      } else {
+        chat?.settleObservedSend();
       }
     };
   });
   const removeAnswerObserver = observePanelInvocation(instance, instance.operationIdOf(member.key, "answer"), () => {
-    const scope = draftScopeRevision;
+    const scope = draftScopeRevision.value;
     const sessionId = currentSessionId.value;
+    chat?.clearSendError();
     return result => {
-      if (scope === draftScopeRevision && sessionId && sessionId === currentSessionId.value && result.kind === "returned"
-        && successfulInvocation(result.value)?.sessionId === sessionId) void chat?.refreshTail(result.value as PanelWriteResult);
+      if (scope !== draftScopeRevision.value || !sessionId || sessionId !== currentSessionId.value) return;
+      if (result.kind === "threw") chat?.recordSendFailure(result.reason);
+      else {
+        const failure = failedInvocation(result.value);
+        if (failure) chat?.recordSendFailure(failure);
+      }
+      if (result.kind === "returned" && successfulInvocation(result.value)?.sessionId === sessionId) {
+        void chat?.refreshTail(result.value as PanelWriteResult);
+      }
+    };
+  });
+  const removeCancelObserver = observePanelInvocation(instance, instance.operationIdOf(member.key, "cancel"), () => {
+    const scope = draftScopeRevision.value;
+    const sessionId = currentSessionId.value;
+    chat?.clearSendError();
+    return result => {
+      if (scope !== draftScopeRevision.value || !sessionId || sessionId !== currentSessionId.value) return;
+      if (result.kind === "threw") chat?.recordSendFailure(result.reason, "CANCEL_FAILED");
+      else {
+        const failure = failedInvocation(result.value, "cancel");
+        if (failure) chat?.recordSendFailure(failure, "CANCEL_FAILED");
+      }
     };
   });
   onBeforeUnmount(() => {
-    draftScopeRevision++;
+    draftScopeRevision.value++;
     draftRevision++;
+    referencedSkillsRevision++;
     removeCreateObserver();
     removeSendObserver();
     removeAnswerObserver();
+    removeCancelObserver();
   });
 }
 
@@ -603,7 +838,11 @@ async function requestArtifactAction(message: string) {
   const sessionId = currentSessionId.value;
   if (!chat || !sessionId || innerBusy.value) throw new Error(effectiveLabels.value.working);
   const delivery = await chat.deliver(message);
-  if (delivery?.delivery !== "run") throw new Error(model.value?.sendError ?? effectiveLabels.value.working);
+  if (delivery?.delivery !== "run") {
+    const failure = chat.conversation.value?.sendError;
+    if (!delivery && failure) mergeUnsentIntoDraft(message);
+    throw new Error(failure?.message ?? effectiveLabels.value.sendFailed ?? effectiveLabels.value.working);
+  }
 }
 
 const expandEntry: PageComposerExpand = async request => {
@@ -616,7 +855,7 @@ const expandEntry: PageComposerExpand = async request => {
   if (request.newSession && !await reset()) return;
   if (props.collapsed) emit("expand");
   const text = request.prefill?.trim();
-  if (request.submit && text) await send(text);
+  if (request.submit && text) await send(text, undefined, undefined, true);
   else if (request.prefill !== undefined) prefill(request.prefill);
   emit("entryTriggered", {
     slot: request.slot,
@@ -639,6 +878,7 @@ defineExpose({
   cancel: () => chat?.cancel(),
   requestArtifactAction,
   busy: innerBusy,
+  sendError: computed(() => model.value?.sendError ?? null),
   session: currentSession,
   hasInitialInstruction,
   initialInstruction: readInitialInstruction,
@@ -684,10 +924,13 @@ defineExpose({
       </header>
       <div class="sdk-agent-chat-body">
         <ShellAgentChat
+          v-model:draft="composerDraft"
+          v-model:referenced-skills="composerSkillReferences"
           :conversation="model"
           :actions="actions"
           :artifacts="artifactPort"
           :agent="activeAgent"
+          :available-skills="availableSkills"
           :labels="effectiveLabels"
           :artifact="currentArtifact"
           :display="chatHost?.display"
@@ -697,7 +940,9 @@ defineExpose({
           :greeting="greeting"
           :description="description"
           :entry="entry"
-          v-model:draft="composerDraft"
+          :overlay-root="panel?.overlayRoot ?? null"
+          :overlay-open="panel?.overlayShown?.value ?? true"
+          :draft-scope="draftScope"
           :feedback="activeFeedback"
           :panel-operations="chatHost?.panelOperations"
           :custom-input="customInput"
@@ -717,7 +962,7 @@ defineExpose({
           <template v-if="$slots.artifact" #artifact="scope"><slot name="artifact" v-bind="scope" /></template>
           <template v-if="$slots['artifact-actions'] || hostArtifactActions" #artifact-actions="scope">
             <slot v-if="$slots['artifact-actions']" name="artifact-actions" v-bind="scope" />
-            <component v-else :is="hostArtifactActions" v-bind="scope" />
+            <component :is="hostArtifactActions" v-else v-bind="scope" />
           </template>
         </ShellAgentChat>
       </div>

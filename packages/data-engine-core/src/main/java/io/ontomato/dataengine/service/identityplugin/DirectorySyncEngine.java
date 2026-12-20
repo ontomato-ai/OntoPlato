@@ -48,6 +48,7 @@ import io.ontomato.dataengine.identity.spi.DirectorySnapshot.PluginSkipped;
 import io.ontomato.dataengine.identity.spi.DirectorySnapshot.SnapshotMember;
 import io.ontomato.dataengine.identity.spi.DirectorySnapshot.SnapshotOrganization;
 import io.ontomato.dataengine.identity.spi.DirectorySnapshot;
+import io.ontomato.dataengine.service.PlatformEvents;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.Capability;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginViews.DirectorySyncReport;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginViews.DomainSyncReport;
@@ -102,6 +103,7 @@ public class DirectorySyncEngine {
     private final SysUserDao userDao;
     private final UserSvc userSvc;
     private final OrganizationSvc organizationSvc;
+    private final PlatformEvents platformEvents;
     private final TransactionTemplate transactions;
     private final AuditLogDao auditLogDao;
     private final IdentityPluginSyncRunDao syncRunDao;
@@ -116,10 +118,11 @@ public class DirectorySyncEngine {
             SysUserDao userDao,
             UserSvc userSvc,
             OrganizationSvc organizationSvc,
+            PlatformEvents platformEvents,
             PlatformTransactionManager transactionManager,
             @Nullable AuditLogDao auditLogDao,
             @Nullable IdentityPluginSyncRunDao syncRunDao) {
-        this(registry, externalIdentityResolver, userDao, userSvc, organizationSvc,
+        this(registry, externalIdentityResolver, userDao, userSvc, organizationSvc, platformEvents,
                 new TransactionTemplate(transactionManager), auditLogDao, syncRunDao, Clock.systemUTC());
     }
 
@@ -129,6 +132,7 @@ public class DirectorySyncEngine {
             SysUserDao userDao,
             UserSvc userSvc,
             OrganizationSvc organizationSvc,
+            PlatformEvents platformEvents,
             TransactionTemplate transactions,
             @Nullable AuditLogDao auditLogDao,
             @Nullable IdentityPluginSyncRunDao syncRunDao,
@@ -138,6 +142,7 @@ public class DirectorySyncEngine {
         this.userDao = userDao;
         this.userSvc = userSvc;
         this.organizationSvc = organizationSvc;
+        this.platformEvents = platformEvents;
         this.transactions = transactions;
         this.auditLogDao = auditLogDao;
         this.syncRunDao = syncRunDao;
@@ -274,6 +279,8 @@ public class DirectorySyncEngine {
             boolean applyChanges) {
         String domainId = domainSnapshot.domainId();
         ManagedScope scope = domainSnapshot.managedScope();
+        boolean revokeDomainRequested = scope.absencePolicy() == AbsencePolicy.REVOKE_DOMAIN;
+        boolean revokeDomainAllowed = revokeDomainRequested && plugin.directoryPolicy().allowDomainMembershipRevoke();
         List<String> warnings = new ArrayList<>();
         List<SyncSkippedItem> skipped = new ArrayList<>();
         for (PluginSkipped ps : domainSnapshot.skipped()) {
@@ -286,6 +293,8 @@ public class DirectorySyncEngine {
         // the snapshot so the whole domain transaction observes one consistent tree and membership state
         // and never inverts lock order against concurrent organization writes or domain config replacement.
         if (applyChanges) {
+            // Member removals join this transaction, so take the stream lock before any domain or member locks.
+            if (revokeDomainAllowed) platformEvents.lockStream();
             organizationSvc.lockDomainForDirectorySync(domainId);
         }
 
@@ -510,8 +519,8 @@ public class DirectorySyncEngine {
 
         // 4. Handle absencePolicy == REVOKE_DOMAIN (strictly gated by platform allowDomainMembershipRevoke).
         int domainMembershipsRevoked = 0;
-        if (scope.absencePolicy() == AbsencePolicy.REVOKE_DOMAIN) {
-            if (!plugin.directoryPolicy().allowDomainMembershipRevoke()) {
+        if (revokeDomainRequested) {
+            if (!revokeDomainAllowed) {
                 warnings.add(WARNING_DOMAIN_REVOKE_DISABLED);
             } else {
                 for (UserInfo user : domainUsers) {

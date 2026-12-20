@@ -27,11 +27,12 @@ export const EXPECTED_SKILLS = [
   "ontoplato-book-modeling",
   "ontoplato-capability-builder",
   "ontoplato-chart",
-  "ontoplato-dashboard",
   "ontoplato-demo",
   "ontoplato-data-retrieval",
   "ontoplato-domain-config",
+  "ontoplato-engine-adapter-builder",
   "ontoplato-feedback",
+  "ontoplato-identity-plugin-builder",
   "ontoplato-knowledge-governance",
   "ontoplato-knowledge-submit",
   "ontoplato-model-builder",
@@ -39,6 +40,7 @@ export const EXPECTED_SKILLS = [
   "ontoplato-page-operator",
   "ontoplato-panel-builder",
   "ontoplato-permission",
+  "ontoplato-product-guide",
   "ontoplato-query",
   "ontoplato-report",
   "ontoplato-workflow-admin",
@@ -46,14 +48,25 @@ export const EXPECTED_SKILLS = [
 ];
 
 export const EXPECTED_MANIFEST_SKILLS = new Set([
+  "ontoplato-adapter-builder",
+  "ontoplato-agent-builder",
   "ontoplato-app-builder",
+  "ontoplato-book-modeling",
   "ontoplato-capability-builder",
   "ontoplato-data-retrieval",
+  "ontoplato-demo",
+  "ontoplato-domain-config",
+  "ontoplato-engine-adapter-builder",
+  "ontoplato-feedback",
+  "ontoplato-identity-plugin-builder",
   "ontoplato-knowledge-governance",
   "ontoplato-knowledge-submit",
+  "ontoplato-model-builder",
   "ontoplato-ops-diagnosis",
   "ontoplato-page-operator",
   "ontoplato-panel-builder",
+  "ontoplato-permission",
+  "ontoplato-product-guide",
   "ontoplato-query",
 ]);
 
@@ -174,10 +187,14 @@ function validateOntoplatoJson(filePath, skillId, errors) {
   }
 }
 
+// Generated from docs/{zh,en}/ by build.mjs; bilingual parity is gated by scripts/docs/check-parity.py.
+const GENERATED_PRODUCT_DOCS_PREFIX = "ontoplato-product-guide/references/docs/";
+
 function collectMarkdownHashes(zhFiles) {
   const entries = {};
   for (const rel of zhFiles) {
     if (!rel.toLowerCase().endsWith(".md")) continue;
+    if (rel.startsWith(GENERATED_PRODUCT_DOCS_PREFIX)) continue;
     entries[rel] = sha256File(path.join(ZH_ROOT, rel));
   }
   return entries;

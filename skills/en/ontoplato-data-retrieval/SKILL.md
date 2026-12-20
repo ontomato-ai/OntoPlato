@@ -1,6 +1,6 @@
 ---
 name: ontoplato-data-retrieval
-description: Deliver reproducible OntoPlato tables. Record the business scope and run DSL or Python logic under the current user's permissions to obtain a dataset and receipt.
+description: Turn a business question into a reproducible, traceable formal result table. State the counting rules, run the query or extra calculation under the current user's permissions, and obtain a dataset and receipt. Called by data analysis when new data is needed; see ontoplato-query for structure and query writing.
 compatibility: Requires Node.js 24+ and an authorized OntoPlato ontology service credential.
 ---
 
@@ -9,6 +9,8 @@ compatibility: Requires Node.js 24+ and an authorized OntoPlato ontology service
 When a new dataset is needed, use the question, agreed definitions and business knowledge to establish the population and what each row represents. Raise only business ambiguities that affect the conclusion. Use `ontoplato-query` for schema and DSL. The `ontoplato-analyst` skill handles metric matching and interpretation for the user.
 
 Check that the fields needed for grouping and calculation are available. If a required field has no accessible equivalent, explain to the caller which calculation is unavailable and deliver only supported results. For example, an unavailable gender field cannot justify assigning everyone a constant “unfilled” label or reporting total headcount as a null count.
+
+When `deliver` fails, return to the caller the tables already delivered, the tables still missing, and the HTTP status, `code`, `message`, and `params` from the error, without `detail`, HTML, or stack traces. A successful query with no rows (empty data), a missing field or link (model gap), insufficient permission (403), and a one-off failure (5xx, timeout, bad argument) are different findings. Do not substitute one for another, and do not present a single failure as a platform limitation.
 
 Prepare the query logic and table description, then call `deliver` once per table. The server runs it as the current user and records column lineage and a receipt. Run `node <this-skill>/scripts/dataset.mjs <command>` from the workspace root. `<this-skill>` is the directory containing this `SKILL.md`. Resolve `@file` from the workspace root.
 
@@ -35,6 +37,8 @@ Choose the smallest set of files that produces one result table:
 - **Pure DSL (preferred)**: `work/q.json` is a single ontology DSL object (not an array; see the `ontoplato-query` skill for full DSL syntax and `execute-dsl`). A single plain DSL file is already a complete package. Use pure DSL whenever it can express the whole calculation—it runs in the database, preserves traceable lineage, and can be read directly by quality checks and reuse.
 - **Python with DSL**: Use only when one step cannot be expressed in DSL (for example, averaging an age stored as text or combining two independent queries into a ratio). Write `work/main.py` and supporting Python or DSL JSON files under `work/`, read data through `query_runtime.query(dsl)`, and pass every source file to `deliver` (for example, `node <this-skill>/scripts/dataset.mjs deliver work/main.py work/queries/staff.json --meta @work/delivery.json --active`). Supply business input values via `--params @work/parameters.json` (a JSON object). See "Python Packages" below for the exact layout.
 
+Interface queries use the same pure-DSL or Python-with-DSL paths: write an Interface name in an object node's `class`, and the platform expands it over same-source implementations. When distinguishing concrete objects or sorting and paginating stably, project `__ontomato_interface`, `__ontomato_class`, and `__ontomato_key` as specified by `ontoplato-query`, and include every selected output key in `columnLabels`. MetricViews and delivered queries neither need nor bind Interface read methods.
+
 ## Delivery Metadata (`work/delivery.json`)
 
 `work/delivery.json` describes the table for readers and has exactly these four top-level fields:
@@ -43,12 +47,12 @@ Choose the smallest set of files that produces one result table:
 {
   "title": "Active employees",
   "columnLabels": {"headcount": "Active employees"},
-  "assumptions": ["Employees count only status = active, the business knowledge's default."],
+  "assumptions": ["Counts only employees in active status, the business knowledge's default."],
   "selfCheck": {"scope": "", "filters": "", "grain": "", "denominator": "", "nullGroups": ""}
 }
 ```
 
-- `title`: Human-readable table title.
+- `title`: Human-readable table title. `title`, `columnLabels`, `assumptions`, and `selfCheck` are all for business readers: write them with business names and definitions, not technical class names, DSL field names, or `__ontomato_*`.
 - `columnLabels`: A user-language label for every output column key.
 - `assumptions`: Every scope decision you made (filters, deduplication, grouping) and why.
 - `selfCheck`: Short text for each field explaining the covered population (`scope`), applied filters (`filters`), single-row grain (`grain`), denominator if a share exists (`denominator`), and treatment of empty/unknown groups (`nullGroups`); write `"not applicable"` where one does not apply.

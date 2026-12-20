@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { runtimeArtifactSchema } from "./agent-runtime-artifacts";
+import { agentReferencedSkillsSchema } from "./agent-runtime-skills";
 import {
   runtimeRunDetailCategorySchema,
   runtimeRunDetailSchema,
@@ -9,13 +10,13 @@ import {
   agentQuestionOptionsSchema,
   runtimeCursorSchema,
   runtimeIdSchema,
-  runtimeJsonObjectSchema,
   runtimeKeySchema,
   runtimeRunStatusSchema,
   runtimeSequenceSchema,
   runtimeStopReasonSchema,
   runtimeTimestampSchema,
   sessionOriginSchema,
+  boardEditTargetSchema,
 } from "./agent-runtime-values";
 import { userAttachmentsSchema } from "./user-attachments";
 
@@ -77,6 +78,8 @@ export const agentSessionMessageSchema = z.discriminatedUnion("role", [
     role: z.literal("user"),
     content: z.union([z.string(), z.array(z.union([visibleTextSchema, visibleImageSchema]))]),
     attachments: userAttachmentsSchema.optional(),
+    referencedSkills: agentReferencedSkillsSchema.optional(),
+    boardEditTarget: boardEditTargetSchema.optional(),
     timestamp: timestampMsSchema,
   }).strict(),
   agentSessionAssistantMessageSchema,
@@ -420,18 +423,6 @@ export const agentSessionReplyItemShape = {
   id: "platform:AgentSession/ReplyItem",
   schema: agentSessionReplyItemSchema,
   meaning: "One public generation, display or lifecycle event envelope, or an authoritative replacement snapshot after the runtime reports snapshot_required; positions are the runtime's own runId, streamId and seq.",
-} as const;
-
-export const agentSessionModelingDraftShape = {
-  id: "platform:AgentSession/ModelingDraft",
-  schema: z.object({
-    success: z.literal(true), draft_exists: z.boolean(),
-    draft: z.object({
-      project_id: z.number().int().positive(), ontology_id: z.number().int().positive(),
-      revision: z.number().int().nonnegative(), status: z.string(), payload: runtimeJsonObjectSchema,
-    }),
-  }),
-  meaning: "The calling user's isolated DataGov draft for this session, excluding backend identifiers and diagnostics.",
 } as const;
 
 export const agentSessionRunArtifactsShape = {

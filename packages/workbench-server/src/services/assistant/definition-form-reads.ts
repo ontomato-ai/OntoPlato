@@ -32,7 +32,11 @@ async function agentDefinitionFormRead(
   const { primaryKey } = target;
   validateAgentDefinitionId(primaryKey);
   const agent = await assistantStore.agent(primaryKey, owner);
-  const ownerFacts = { primaryKey, ownerId: agent.owner_id };
+  const ownerFacts = {
+    primaryKey,
+    ownerId: agent.owner_id,
+    ...(agent.coauthor_ids?.length ? { coauthorIds: agent.coauthor_ids } : {}),
+  };
   // Java's `form` batch supplies Data Retrieval's platform-owned system prompt in the same round-trip.
   const definition = await resolveAgentDefinition(
     agent, owner, credentials, isRetrievalKind(agent.kind) ? { retrieverPrompt: "" } : {},

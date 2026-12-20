@@ -6,6 +6,7 @@ import type { PanelFormTarget } from "@ontomato/contracts/panel-manifest";
 import {
   panelFormDescriptionSchema,
   panelFormRequestSchema,
+  panelReadParameterSchemas,
   type PanelFormDescription,
   type PanelFormRequest,
   type PanelFormValues,
@@ -49,6 +50,26 @@ import {
 
 /** Java's form endpoints return fields, values and save metadata without an errors array. */
 const modelFormSchema = panelFormDescriptionSchema.omit({ errors: true });
+const interfaceTypeViewSchema = z.object({
+  name: z.string().min(1),
+  showName: z.string(),
+  desc: z.string(),
+  attrs: z.array(z.unknown()).optional(),
+  relationships: z.array(z.unknown()).optional(),
+  actionDefs: z.array(z.unknown()).optional(),
+  implementations: z.array(z.string().min(1)).optional(),
+}).strict();
+type InterfaceTypeView = z.infer<typeof interfaceTypeViewSchema>;
+const objectTypeModelLayerSchema = z.object({
+  className: z.string(),
+  modelLayer: z.enum(["business", "knowledge"]),
+}).strict();
+
+export type OntologyModelLayer = z.infer<typeof panelReadParameterSchemas.modelLayer>;
+
+export interface OntologyModelLayerParams {
+  modelLayer?: OntologyModelLayer;
+}
 
 export interface OntologyModelListParams {
   /** The owning class for attributes, or either end's class for relationships; object types ignore this filter. */
@@ -74,11 +95,15 @@ export interface OntologyModelReadAdapter {
   createForm(typeId: typeof OBJECT_TYPE, params?: OntologyModelFormParams): Promise<PanelFormDescription>;
   /** The `<operation>.describe` read: the action as the coordinator dispatches it, labelled in the viewer's language. */
   describe(operation: OntologyModelAction): PanelOwnerOperationDescriptor;
-  /** `platform:ObjectType.options`: every class as a choice whose value is its class name. */
-  objectTypeOptions(): Promise<PanelOptionList>;
+  /** `platform:ObjectType.options`: classes in the requested layer (all layers by default) as choices whose value is their class name. */
+  objectTypeOptions(params?: OntologyModelLayerParams): Promise<PanelOptionList>;
   objectTypeNames(): Promise<string[]>;
-  /** `platform:ObjectType.resolve`: the chosen class names back as choices; a class that no longer exists stays, marked unavailable. */
-  resolveObjectTypes(values: readonly unknown[]): Promise<PanelOptionList>;
+  interfaceTypeNames(): Promise<string[]>;
+  interfaceTypes(): Promise<InterfaceTypeView[]>;
+  /** `platform:ObjectType.resolve`: the chosen class names back as choices; a class absent from the requested layer stays, marked unavailable. */
+  resolveObjectTypes(values: readonly unknown[], params?: OntologyModelLayerParams): Promise<PanelOptionList>;
+  /** `platform:ObjectType.modelLayer`: classifies a class name using the ontology owner's layer definition. */
+  objectTypeModelLayer(className: string): Promise<Exclude<OntologyModelLayer, "all">>;
 }
 
 function attributeRecord(view: AttributeView, classLabels: ReadonlyMap<string, string>): Omit<PanelRecord, "fieldLabels"> {
@@ -218,6 +243,14 @@ export function createOntologyModelReadAdapter(
     return ownerGet("ontology-model-object-types", z.array(objectTypeViewSchema), "/ontology/model/object-types");
   }
 
+  function interfaceTypeViews() {
+    return ownerGet("ontology-model-interface-types", z.array(interfaceTypeViewSchema), "/ontology/model/interface-types")
+      .catch(error => {
+        if (error instanceof HttpError && error.status === 404) return [];
+        throw error;
+      });
+  }
+
   async function objectTypeRead<T>(name: string, schema: z.ZodType<T>, parameters: Record<string, unknown> = {}): Promise<T> {
     const { results: [reply] } = await readViaJava(owner, [{
       source: { kind: "direct" },
@@ -284,11 +317,19 @@ export function createOntologyModelReadAdapter(
     });
   }
 
+  const modelLayerParam = (params?: OntologyModelLayerParams) =>
+    params?.modelLayer ? { modelLayer: params.modelLayer } : {};
+
   return {
     describe,
     objectTypeNames: async () => (await objectTypeViews()).map(view => view.className),
-    objectTypeOptions: () => objectTypeRead("options", panelOptionListSchema),
-    resolveObjectTypes: values => objectTypeRead("resolve", panelOptionListSchema, { values }),
+    interfaceTypes: interfaceTypeViews,
+    interfaceTypeNames: async () => (await interfaceTypeViews()).map(view => view.name),
+    objectTypeOptions: params => objectTypeRead("options", panelOptionListSchema, modelLayerParam(params)),
+    resolveObjectTypes: (values, params) =>
+      objectTypeRead("resolve", panelOptionListSchema, { values, ...modelLayerParam(params) }),
+    objectTypeModelLayer: async className =>
+      (await objectTypeRead("modelLayer", objectTypeModelLayerSchema, { className })).modelLayer,
     list: async (typeId, params) => readerFor(lists, typeId)(params),
     count: typeId => readerFor(counts, typeId)(),
     record: async (_typeId, primaryKey) => objectTypeReads.record(primaryKey),

@@ -1,3 +1,4 @@
+import { productProjectionSchema } from "@ontomato/contracts/product-panels";
 import { afterEach, expect, it, vi } from "vitest";
 import { h, nextTick } from "vue";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
@@ -161,7 +162,7 @@ const objectTypes = Object.fromEntries(Object.entries(platformObjectTypes).map((
   type,
   platformTypeTableEntrySchema.parse({ ...entry, operations: entry.operations?.map(id => {
     const form = id === "platform:Trigger.save" || id === "triggers.create";
-    const untargeted = id === "permissionPolicies.changeObjectPermission";
+    const untargeted = id === "permissionPolicies.changeObjectPermission" || id === "objectCoauthors.update";
     return {
       id, kind: form ? "form.save" : "action", effect: "write", batch: false, inputSchema: {},
       target: form ? { source: "draft" } : untargeted ? { source: "none" } : { source: "input", input: type === "platform:Application" ? "application" : "task" },
@@ -176,11 +177,11 @@ const projections = new Map<string, ProductProjection>();
 const members = Object.fromEntries(Object.entries(authoring).map(([name, definition]) => {
   if (!("component" in definition)) return [name, definition];
   const { projection, placement } = expandPanelAuthoringMember(name, definition, { state: manifest.state, typeTable: { objectTypes }, components: catalogue });
-  projections.set(definition.id!, {
+  projections.set(definition.id!, productProjectionSchema.parse({
     ...projection, id: definition.id!, name, description: name, visibility: "platform",
     domainId: null, ownerId: null, editable: false, revision: 1,
     createdAt: "2026-11-21T00:00:00Z", updatedAt: "2026-11-21T00:00:00Z",
-  });
+  }));
   return [name, { ...placement, target: { projectionId: definition.id! } }];
 }));
 const runDetailPanelId = "builtin-product-scheduled-task-run-detail";
@@ -188,11 +189,11 @@ const { members: runDetailAuthoring, ...runDetailManifest } = panelAuthoringMani
 const runDetailMembers = Object.fromEntries(Object.entries(runDetailAuthoring).map(([name, definition]) => {
   if (!("component" in definition)) return [name, definition];
   const { projection, placement } = expandPanelAuthoringMember(name, definition, { state: runDetailManifest.state, typeTable: { objectTypes }, components: catalogue });
-  projections.set(definition.id!, {
+  projections.set(definition.id!, productProjectionSchema.parse({
     ...projection, id: definition.id!, name: definition.name ?? name, description: definition.description ?? name, visibility: "platform",
     domainId: null, ownerId: null, editable: false, revision: 1,
     createdAt: "2026-11-21T00:00:00Z", updatedAt: "2026-11-21T00:00:00Z",
-  });
+  }));
   return [name, { ...placement, target: { projectionId: definition.id! } }];
 }));
 const runDetailPanel = {

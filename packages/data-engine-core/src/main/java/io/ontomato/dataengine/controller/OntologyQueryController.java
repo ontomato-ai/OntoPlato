@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.controller;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
 
 import com.alibaba.fastjson2.JSONArray;
@@ -115,6 +116,17 @@ public class OntologyQueryController {
     return result;
   }
 
+  @PostMapping("/internal/ontology/query/vector-attachment")
+  public ResponseEntity<Resource> vectorAttachment(@RequestBody JSONObject body, HttpServletRequest request) {
+    if (request.getAttribute(QueryGrantService.ATTRIBUTE) == null)
+      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "A Python execution grant is required");
+    var file = ontology.vectorAttachment(body, access(request));
+    // The relay strips transport Content-Length when forwarding decoded responses.
+    return ResponseEntity.ok().contentType(MediaType.APPLICATION_OCTET_STREAM)
+        .header("X-Ontomato-File-Bytes", Long.toString(file.length()))
+        .body(new org.springframework.core.io.FileSystemResource(file));
+  }
+
   private static void validateSingleTableResult(Map<String, Object> result) {
     Object rawData = result == null ? null : result.get("data");
     if (!(rawData instanceof java.util.List<?> data) || data.size() != 1
@@ -181,8 +193,8 @@ public class OntologyQueryController {
   public Object output(@RequestBody JSONObject body, HttpServletRequest request) {
     var access = access(request);
     if (access.grant() != null)
-      throw new ResponseStatusException(
-          HttpStatus.FORBIDDEN, "Final output requires the end user credential");
+      throw new PlatformRefusalException(
+          HttpStatus.FORBIDDEN, "CREDENTIAL_SCOPE", "Final output requires the end user credential");
     String id = body.getString("submissionId"), lang = language(request);
     String kind = body.getJSONObject("recipe").getString("kind");
     if (!java.util.Set.of("files", "metric").contains(kind))

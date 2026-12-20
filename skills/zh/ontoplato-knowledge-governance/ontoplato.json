@@ -1,6 +1,5 @@
 {
-  "callbacks": [
-    "governance"
-  ],
-  "selectionScope": "all"
+  "callbacks": ["governance"],
+  "selectionScope": "all",
+  "surface": "internal"
 }

@@ -46,6 +46,9 @@ public final class ManagementOperations {
         var catalog = new LinkedHashMap<String, Operation>();
         for (var contributor : contributors) {
             for (var operation : contributor.managementOperations()) {
+                if (AuthorizationWildcards.isGlobalWildcard(operation.id())) {
+                    throw new IllegalArgumentException("The management wildcard is reserved for policies.");
+                }
                 if (catalog.putIfAbsent(operation.id(), operation) != null) {
                     throw new IllegalStateException("Management operation registered twice: " + operation.id());
                 }

@@ -18,7 +18,12 @@ import org.springframework.stereotype.Repository;
 class DomainComponentPackageStore {
     record PackageRecord(String domainId, String name, String version, String digest, JsonNode release) {}
     record MemberRecord(String domainId, String packageName, String componentId, String declarationId,
-                        String ownerId, int revision, List<String> files) {}
+                        String ownerId, List<String> coauthorIds, int revision, List<String> files) {
+        MemberRecord(String domainId, String packageName, String componentId, String declarationId,
+                String ownerId, int revision, List<String> files) {
+            this(domainId, packageName, componentId, declarationId, ownerId, List.of(), revision, files);
+        }
+    }
 
     private final JdbcTemplate db;
     private final NamedParameterJdbcTemplate sql;
@@ -28,6 +33,15 @@ class DomainComponentPackageStore {
         this.db = db;
         this.sql = new NamedParameterJdbcTemplate(db);
         this.json = json;
+    }
+
+    List<PackageRecord> listPackages(String domainId) {
+        return sql.query("""
+                SELECT domain_id, name, version, digest, release::text AS release_json
+                FROM domain_component_package
+                WHERE domain_id = :domain
+                ORDER BY name ASC
+                """, Map.of("domain", domainId), packageMapper());
     }
 
     PackageRecord findPackage(String domainId, String name) {
@@ -51,7 +65,7 @@ class DomainComponentPackageStore {
     List<MemberRecord> findMembersByPackage(String domainId, String packageName) {
         return sql.query("""
                 SELECT m.domain_id, m.package_name, m.component_id, m.declaration_id,
-                       o.owner_id, o.revision, m.files::text AS files_json
+                       o.owner_id, o.coauthor_ids::text AS coauthor_ids_json, o.revision, m.files::text AS files_json
                 FROM domain_component_package_member m
                 JOIN governed_product_object o
                   ON o.domain_id = m.domain_id AND o.kind = m.kind AND o.id = m.component_id
@@ -64,7 +78,7 @@ class DomainComponentPackageStore {
         if (componentIds.isEmpty()) return List.of();
         return sql.query("""
                 SELECT m.domain_id, m.package_name, m.component_id, m.declaration_id,
-                       o.owner_id, o.revision, m.files::text AS files_json
+                       o.owner_id, o.coauthor_ids::text AS coauthor_ids_json, o.revision, m.files::text AS files_json
                 FROM domain_component_package_member m
                 JOIN governed_product_object o
                   ON o.domain_id = m.domain_id AND o.kind = m.kind AND o.id = m.component_id
@@ -76,7 +90,7 @@ class DomainComponentPackageStore {
     MemberRecord findMember(String domainId, String componentId) {
         return DataAccessUtils.singleResult(sql.query("""
                 SELECT m.domain_id, m.package_name, m.component_id, m.declaration_id,
-                       o.owner_id, o.revision, m.files::text AS files_json
+                       o.owner_id, o.coauthor_ids::text AS coauthor_ids_json, o.revision, m.files::text AS files_json
                 FROM domain_component_package_member m
                 JOIN governed_product_object o
                   ON o.domain_id = m.domain_id AND o.kind = m.kind AND o.id = m.component_id
@@ -159,12 +173,16 @@ class DomainComponentPackageStore {
             try {
                 List<String> files = json.readValue(rs.getString("files_json"),
                         json.getTypeFactory().constructCollectionType(List.class, String.class));
+                String rawCoauthors = rs.getString("coauthor_ids_json");
+                List<String> coauthors = rawCoauthors == null || rawCoauthors.isBlank() ? List.of()
+                        : json.readValue(rawCoauthors, json.getTypeFactory().constructCollectionType(List.class, String.class));
                 return new MemberRecord(
                         rs.getString("domain_id"),
                         rs.getString("package_name"),
                         rs.getString("component_id"),
                         rs.getString("declaration_id"),
                         rs.getString("owner_id"),
+                        coauthors == null ? List.of() : List.copyOf(coauthors),
                         rs.getInt("revision"),
                         List.copyOf(files));
             } catch (JsonProcessingException e) {

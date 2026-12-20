@@ -41,6 +41,11 @@ public class EpistemeRoutingAdapter extends SandboxDataAdapter {
 	private DataAdapter businessAdapter;
 	private DataAdapter epistemeAdapter;
 
+	@Override
+	public boolean supportsInterfaceReads() {
+		return businessAdapter().supportsInterfaceReads();
+	}
+
 	public EpistemeRoutingAdapter(DataAdapterRegistry registry, BusinessConfig businessConfig,
 			DataRagConfig dataRagConfig, JdbcProps platformDatabase, Map<String, Object> jsonRule) {
 		this.registry = Objects.requireNonNull(registry, "registry is required");
@@ -198,17 +203,38 @@ public class EpistemeRoutingAdapter extends SandboxDataAdapter {
 	}
 
 	@Override
+	public boolean resultsDependOnCaller() {
+		return businessAdapter().resultsDependOnCaller();
+	}
+
+	@Override
 	public String executeDsl(String queryJson, String sessionId, DslExecutionMode mode, List<String> generatedMqls)
 			throws Exception {
+		return executeDsl(queryJson, sessionId, mode, generatedMqls, (AdapterQueryContext) null);
+	}
+
+	@Override
+	public String executeDsl(String queryJson, String sessionId, DslExecutionMode mode, List<String> generatedMqls,
+			DataAdapterExecutionContext context) throws Exception {
+		return executeDsl(queryJson, sessionId, mode, generatedMqls,
+				context == null ? null : AdapterQueryContext.forRouterContext(context));
+	}
+
+	String executeDsl(String queryJson, String sessionId, DslExecutionMode mode, List<String> generatedMqls,
+			AdapterQueryContext queryContext) throws Exception {
 		JSONArray elements = JSON.parseArray(queryJson);
 		JSONArray merged = new JSONArray();
 		for (int i = 0; i < elements.size(); i++) {
 			JSONObject element = elements.getJSONObject(i);
-			DataAdapter target = isEpistemeElement(element, "[" + i + "]") ? epistemeAdapter() : businessAdapter();
+			boolean epistemeElement = isEpistemeElement(element, "[" + i + "]");
+			DataAdapter target = epistemeElement ? epistemeAdapter() : businessAdapter();
+			AdapterQueryContext routedContext = queryContext == null
+					? null
+					: queryContext.withAdapterType(epistemeElement ? "postgresql" : businessConfig.getDataAdapter());
 			String result = DslAdapterExecution.execute(
 					target,
 					JSONArray.of(element).toJSONString(Feature.WriteMapNullValue),
-					sessionId, mode, generatedMqls);
+					sessionId, mode, generatedMqls, routedContext);
 			if (result != null && !result.isBlank()) {
 				merged.addAll(JSON.parseArray(result));
 			}

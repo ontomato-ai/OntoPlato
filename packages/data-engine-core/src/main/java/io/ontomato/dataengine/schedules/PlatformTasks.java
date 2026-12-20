@@ -1,6 +1,7 @@
 package io.ontomato.dataengine.schedules;
 
 import io.ontomato.dataengine.service.authorization.ObjectSave;
+import io.ontomato.dataengine.service.authorization.DomainCoauthorValidator;
 import io.ontomato.dataengine.service.identity.ScheduleIdentity;
 
 import static io.ontomato.dataengine.schedules.ScheduleJson.*;
@@ -65,6 +66,7 @@ public class PlatformTasks {
   private final TriggerCapabilities capabilities;
   private final CapabilityDefinitions definitions;
   private final TransactionTemplate transactions;
+  private final DomainCoauthorValidator coauthorValidator;
 
   @Autowired(required = false)
   private TriggerSourceSecrets sourceSecrets;
@@ -75,8 +77,6 @@ public class PlatformTasks {
   @Value("${SCHEDULE_TIMEZONE:}")
   private String configuredZone;
 
-  /** The largest serialized CloudEvent a public HTTP ingress admits. */
-  static final int PUBLIC_EVENT_MAX_BYTES = 64 * 1024;
 
   /** A refusal text localized at the HTTP boundary; {limit} is replaced by the limit. */
   record LocalizedMessage(String key, int limit) {
@@ -401,24 +401,12 @@ public class PlatformTasks {
     return provider;
   }
 
-  private static List<String> coauthors(JsonNode input, List<String> previous) {
+  private List<String> resolveCoauthors(JsonNode input, String domain, String creator, List<String> previous) {
     if (!input.has("coauthorIds")) return previous;
     var values = input.get("coauthorIds");
     if (!values.isArray()) throw bad("coauthorIds must be a member ID array");
-    return StreamSupport.stream(values.spliterator(), false).map(item -> {
-      if (!item.isTextual() || item.textValue().isBlank()) throw bad("Invalid coauthor member ID");
-      return item.textValue();
-    }).distinct().toList();
-  }
-
-  private void requireNewCoauthors(User actor, List<String> coauthors, List<String> previous) {
-    var existing = Set.copyOf(previous);
-    for (String id : coauthors) {
-      if (existing.contains(id) || actor.getId().equals(id)) continue;
-      var member = identity.creator(actor.getDomainId(), id);
-      if (member == null || !member.isEnable() || !id.equals(member.getId()))
-        throw bad("Coauthor must be an active member of this domain: " + id);
-    }
+    var ids = StreamSupport.stream(values.spliterator(), false).map(JsonNode::textValue).toList();
+    return coauthorValidator.normalizeAndValidate(domain, creator, previous, ids);
   }
 
   private static String executorId(JsonNode input, String creator) {
@@ -480,14 +468,15 @@ public class PlatformTasks {
     var definition = TaskDefinition.input(input, zone(), false);
     String id = key.toString();
     String executor = executorId(input, user.getId());
-    var coauthors = coauthors(input, List.of());
+    var previous = store.get(id, false);
+    var previousCoauthors = previous != null && input.has("coauthorIds")
+        ? previous.coauthors() : List.<String>of();
+    var coauthors = resolveCoauthors(input, user.getDomainId(), user.getId(), previousCoauthors);
     String reviewer = enabled ? review(user, definition, executor, user.getId(), coauthors) : null;
     var secured = sourceSecrets == null
         ? new TriggerSourceSecrets.Prepared(definition, object())
         : sourceSecrets.prepare(id, definition);
-    var previous = store.get(id, false);
     if (previous != null) return replay(previous, user, secured.definition(), executor, coauthors, enabled);
-    requireNewCoauthors(user, coauthors, List.of());
     var prepared = prepare(secured.definition(), user, executor, locale, enabled);
     return transactions.execute(tx -> {
       credentials.lockOwner(user.getDomainId(), user.getId());
@@ -519,8 +508,7 @@ public class PlatformTasks {
     requireIdle(id);
     var definition = TaskDefinition.input(input, zone(), true);
     String executor = executorId(input, old.creator());
-    var coauthors = coauthors(input, old.coauthors());
-    requireNewCoauthors(user, coauthors, old.coauthors());
+    var coauthors = resolveCoauthors(input, old.domain(), old.creator(), old.coauthors());
     boolean publish = Trigger.PUBLISHED.equals(old.status());
     String reviewer = publish ? review(user, definition, executor, old.creator(), old.coauthors()) : old.reviewer();
     var secured = sourceSecrets == null
@@ -623,16 +611,31 @@ public class PlatformTasks {
    * it, within its per-minute limit, and answers with the run id and status only; every other trigger admits it as
    * the signed-in caller.
    */
-  public JsonNode event(String id, JsonNode body, UUID idempotencyKey, String locale, boolean preview) {
+  public JsonNode event(String id, java.io.InputStream input, UUID idempotencyKey, String locale, boolean preview)
+      throws java.io.IOException {
     var task = store.get(id, false);
-    if (task == null || !task.definition().publicIngress()) {
-      var caller = current();
-      return admitEvent(id, CloudEvent.parse(body, idempotencyKey), caller, true, locale, preview).wire(caller.getId());
+    boolean anonymous = task != null && task.definition().publicIngress();
+    User caller = anonymous ? null : current();
+    JsonNode body;
+    try {
+      if (anonymous) {
+        // Bound the actual wire bytes before parsing, including requests without Content-Length.
+        int limit = task.definition().maxEventKiB();
+        int bytes = limit * 1024;
+        byte[] payload = input.readNBytes(bytes + 1);
+        if (payload.length > bytes)
+          throw new ScheduleException(413, "EVENT_TOO_LARGE", "The event exceeds " + bytes + " bytes",
+              Map.of("message", new LocalizedMessage("platformSchedules.publicEvent.tooLarge", limit)));
+        body = JSON.readTree(payload);
+      } else {
+        body = JSON.readTree(input);
+      }
+    } catch (com.fasterxml.jackson.core.JsonProcessingException error) {
+      throw bad("Invalid CloudEvent JSON");
     }
-    if (body != null && body.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > PUBLIC_EVENT_MAX_BYTES)
-      throw new ScheduleException(413, "EVENT_TOO_LARGE", "The event exceeds " + PUBLIC_EVENT_MAX_BYTES + " bytes",
-          Map.of("message", new LocalizedMessage("platformSchedules.publicEvent.tooLarge", PUBLIC_EVENT_MAX_BYTES / 1024)));
-    var run = admitEvent(id, CloudEvent.parse(body, idempotencyKey), activeExecutor(task), false, task.locale(), preview);
+    var event = CloudEvent.parse(body, idempotencyKey);
+    if (!anonymous) return admitEvent(id, event, caller, true, locale, preview).wire(caller.getId());
+    var run = admitEvent(id, event, activeExecutor(task), false, task.locale(), preview);
     return object("id", run.id(), "status", run.status());
   }
 

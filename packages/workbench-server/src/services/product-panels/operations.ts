@@ -5,7 +5,7 @@ import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { AgentSessionRef } from "@ontomato/contracts/agent-channel";
-import type { ApplicationPanelUse, ProductPanel, ProductProjection } from "@ontomato/contracts/product-panels";
+import type { ProductProjection } from "@ontomato/contracts/product-panels";
 import {
   PANEL_CONFIRMATION_EXPIRED, panelHumanOperationPreparationSchema, panelOperationOutcomeSchema, withoutPanelSecretDelivery,
   type inspectPanelOperationImpactRequestSchema,
@@ -22,8 +22,9 @@ import { runtimeJsonValueSchema, type RuntimeJsonValue } from "@ontomato/contrac
 import { panelFormDescriptionSchema, type PanelFormField } from "@ontomato/contracts/panel-projection";
 import { EXECUTE_OBJECT_ACTION } from "@ontomato/contracts/platform-object-types";
 import {
-  AGENT_UPLOAD_UNSUPPORTED, panelFileInputSchema, panelUploadAccepted, panelUploadExtensions, panelUploadFileSchema,
-  readPanelUploadInput, writePanelUploadInput, type PanelUploadDeclaration, type PanelUploadFile, type PanelUploadReceipt,
+  AGENT_UPLOAD_UNSUPPORTED, panelFileInputSchema,
+  readPanelUploadInput, writePanelUploadInput, panelFilesInputSchema,
+  type PanelUploadDeclaration, type PanelUploadFile, type PanelUploadResponse,
 } from "@ontomato/contracts/panel-upload";
 import type { PanelObjectIdentity, PanelOperationCall } from "@ontomato/contracts/panel-manifest";
 import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
@@ -40,9 +41,8 @@ import { restoreAgentCaller, readAgentSessionActor } from "../agent-host/caller"
 import { publishObjectChanged } from "../agent-host/presentation";
 import { mergeObjectActionBoundParams } from "../action/object-actions";
 import { readCurrentPanelRecord } from "./current";
-import { declaredCandidateOperation, declaredDirectOperation, factsContext, type DeclaredDirectOperationOptions, type PlacedOperationTarget } from "./direct-operations";
+import { declaredCandidateOperation, declaredOperation, declaredPanelUpload, factsContext, operationForUse, type PlacedOperationTarget } from "./direct-operations";
 import { refuseDirect } from "./operation-availability";
-import { requireRegisteredPanelRoot } from "./member-path";
 import { requirePanelUseEntry } from "./application-use";
 import {
   panelResultProjection, type PanelBatchCalls, type PanelOperationInvocation, type SinglePanelOperationOutcome,
@@ -52,7 +52,7 @@ import { tForLocale as builderOperationText } from "../../i18n";
 import { panelConfirmation } from "./confirmation";
 import { operationHost } from "./operation-host";
 import { panelOperationStore as store } from "./operation-store";
-import { panelUploadStore as uploads } from "./upload-store";
+import { resolveStagedUploads, validateTotalUploadSelection, validateUploadSelection, panelUploadStore as uploads, type StagedUploadSource } from "./upload-store";
 import { panelSecretStore } from "./secret-store";
 
 const logger = createLogger("panel-operations");
@@ -113,33 +113,6 @@ function asPreview(credentials: AssistantCredentials): AssistantCredentials {
 
 function requireHumanSecretInput(locale: AssistantCredentials["locale"]): never {
   throw new HttpError(400, tForLocale(locale, "panels.secret.humanInput"), "PANEL_SECRET_HUMAN_INPUT_REQUIRED");
-}
-
-async function declaredOperation(
-  owner: AssistantOwner, credentials: AssistantCredentials, panel: ProductPanel, rootPanelId: string, use: ApplicationPanelUse | undefined,
-  ref: RegisteredPanelOperationRef, target: PanelOperationCall["target"] | undefined,
-  options?: DeclaredDirectOperationOptions,
-) {
-  const operation = await declaredDirectOperation(owner, credentials, use, panel, ref.operationId, target, ref.memberPath, {
-    ...options,
-    ...(ref.root === "frame" && { isFrameRoot: true }),
-  });
-  return { ...operation, rootPanelId };
-}
-
-async function operationForUse(
-  owner: AssistantOwner, credentials: AssistantCredentials, ref: RegisteredPanelOperationRef, target?: PanelOperationCall["target"],
-  options?: DeclaredDirectOperationOptions,
-) {
-  if (ref.root === "frame") {
-    const { applicationId, useId } = ref;
-    const { panel, entry, framePanelId } = await requireRegisteredPanelRoot(owner, credentials,
-      { kind: ref.root, applicationId, useId }, { admitEntry: true });
-    return declaredOperation(owner, credentials, panel, panel.id, entry, ref, target, { framePanelId, ...options });
-  }
-  const { use, framePanelId } = await requirePanelUseEntry(credentials, ref, owner);
-  const panel = await readCurrentPanelRecord(owner, credentials, use.panelId);
-  return declaredOperation(owner, credentials, panel, use.panelId, use, ref, target, { framePanelId, ...options });
 }
 
 function invocationTarget(
@@ -228,14 +201,14 @@ function materializeWriteInvocation(
   };
 }
 
-function writeOperation<Current extends { effect: "read" | "write" }>(current: Current): Extract<Current, { effect: "write" }> {
+function writeOperation<Current extends { effect: "read" | "write" | "unavailable" }>(current: Current): Extract<Current, { effect: "write" }> {
   if (current.effect !== "write") throw new HttpError(422, "This operation must use the read route", "OPERATION_WRITE_REQUIRED");
   return current as Extract<Current, { effect: "write" }>;
 }
 
 export async function readPanelOperationDescriptor(owner: AssistantOwner, credentials: AssistantCredentials, ref: PanelOperationRef) {
   const current = "source" in ref
-    ? await declaredCandidateOperation({ owner, credentials }, ref)
+    ? await declaredCandidateOperation({ owner, credentials }, ref, undefined, true)
     : await operationForUse(owner, credentials, ref, undefined, { mode: "describe" });
   return current.descriptor;
 }
@@ -268,7 +241,12 @@ export async function readPanelOperation(
   const mergedInput = mergeBoundParams(request.call.input, current, key => {
     throw new HttpError(403, `Operation input '${key}' does not match the panel member binding`, "OPERATION_PARAM_MISMATCH");
   });
-  const call = { target, input: handler.inputSchema.parse(mergedInput) };
+  if (request.agentRun) refuseAgentUpload(current.descriptor.uploads, credentials.locale);
+  const checkedInput = handler.inputSchema.parse(mergedInput);
+  const staged = await withUploadInputs(
+    owner, request, current.descriptor.uploads ?? [], checkedInput, credentials.locale, true, current.descriptor.uploadMaxTotalBytes,
+  );
+  const call = { target, input: staged.input as typeof checkedInput };
   const executionCredentials = request.agentRun
     ? {
         ...credentials,
@@ -514,26 +492,31 @@ async function withStagedFiles(
   invocation: CheckedInvocation,
   locale?: string,
   loadBytes = true,
+  uploadMaxTotalBytes?: number,
 ): Promise<{ invocation: CheckedInvocation; uploads: { id: string; file: PanelUploadFile }[] }> {
   if (!declaredUploads?.length || !("call" in invocation)) return { invocation, uploads: [] };
   if ("source" in ref)
     throw new HttpError(422, "Candidate operations cannot stage an upload", "OPERATION_UPLOAD_UNSUPPORTED");
-  let nextInput = invocation.call.input;
-  const stagedUploads: { id: string; file: PanelUploadFile }[] = [];
-  for (const declared of declaredUploads) {
-    const raw = readPanelUploadInput(nextInput, declared.input);
+  const { input, files } = await withUploadInputs(owner, ref, declaredUploads, invocation.call.input, locale, loadBytes, uploadMaxTotalBytes);
+  return { invocation: { ...invocation, call: { ...invocation.call, input } }, uploads: files };
+}
+
+async function withUploadInputs(owner: AssistantOwner, ref: PanelOperationRef, declarations: readonly PanelUploadDeclaration[],
+  input: Record<string, unknown>, locale?: string, loadBytes = true, uploadMaxTotalBytes?: number) {
+  const files: { id: string; file: PanelUploadFile }[] = [];
+  for (const declared of declarations) {
+    const raw = readPanelUploadInput(input, declared.input);
     if (raw === undefined || raw === null) continue;
-    const { uploadId } = panelFileInputSchema.parse(raw);
-    if (!loadBytes) {
-      await uploads.check(owner, ref, uploadId, locale, declared.input);
-      continue;
-    }
-    const { bytes, ...file } = await uploads.read(owner, ref, uploadId, locale, declared.input);
-    nextInput = writePanelUploadInput(nextInput, declared.input, { ...file, bytes });
-    stagedUploads.push({ id: uploadId, file });
+    const refs = declared.maxFiles === undefined ? [panelFileInputSchema.parse(raw)] :
+      panelFilesInputSchema.max(declared.maxFiles).parse(raw);
+    const staged = await resolveStagedUploads(owner, ref, declared, refs, locale, loadBytes);
+    files.push(...staged.map(item => ({ id: item.uploadId, file: item.file })));
+    if (!loadBytes) continue;
+    input = writePanelUploadInput(input, declared.input, declared.maxFiles === undefined
+      ? staged[0]!.staged : staged.map(item => item.staged));
   }
-  const call = { ...invocation.call, input: nextInput };
-  return { invocation: { ...invocation, call }, uploads: stagedUploads };
+  validateTotalUploadSelection(files.map(item => item.file), uploadMaxTotalBytes, locale);
+  return { input, files };
 }
 
 /**
@@ -544,41 +527,18 @@ export async function stagePanelUpload(
   owner: AssistantOwner,
   credentials: AssistantCredentials,
   ref: RegisteredPanelOperationRef,
-  picked: { name: string; bytes: Buffer } | undefined,
-  options?: { input?: string; target?: PanelOperationCall["target"] },
-): Promise<PanelUploadReceipt> {
+  picked: StagedUploadSource | readonly StagedUploadSource[] | undefined,
+  options?: { input?: string; target?: PanelOperationCall["target"]; declared?: PanelUploadDeclaration },
+): Promise<PanelUploadResponse> {
   if (credentials.executionKind === "preview")
     throw new HttpError(422, PREVIEW_WRITE_MESSAGE, PREVIEW_WRITE_FORBIDDEN);
-  const current = writeOperation(await operationForUse(owner, credentials, ref, options?.target));
-  const declaredUploads = current.descriptor.uploads;
-  if (!declaredUploads?.length)
-    throw new HttpError(422, "This operation does not take a file", "OPERATION_UPLOAD_UNSUPPORTED");
-  let declared: PanelUploadDeclaration | undefined;
-  if (options?.input !== undefined) {
-    declared = declaredUploads.find(item => item.input === options.input);
-    if (!declared)
-      throw new HttpError(400, `Upload input '${options.input}' is not declared by this operation`, "OPERATION_UPLOAD_UNSUPPORTED");
-  } else if (declaredUploads.length === 1) {
-    declared = declaredUploads[0];
-  } else {
-    throw new HttpError(400, "Specify the upload input pointer when an operation declares multiple file inputs", "INVALID_REQUEST");
-  }
-  const { locale } = credentials;
-  if (!picked) throw new HttpError(400, tForLocale(locale, "panels.upload.fileRequired"), "UPLOAD_FILE_REQUIRED");
-  if (picked.bytes.length === 0)
-    throw new HttpError(400, tForLocale(locale, "panels.upload.fileEmpty"), "UPLOAD_FILE_EMPTY");
-  const accepted = panelUploadAccepted(declared, picked.name);
-  if (!accepted) {
-    const extensions = panelUploadExtensions(declared);
-    throw new HttpError(400, tForLocale(locale, "panels.upload.typeUnsupported", { extensions: extensions.join(", ") }),
-      "UPLOAD_TYPE_UNSUPPORTED", { extensions });
-  }
-  if (picked.bytes.length > declared.maxBytes)
-    throw new HttpError(413, tForLocale(locale, "panels.upload.tooLarge", { megabytes: declared.maxBytes / 1024 / 1024 }),
-      "UPLOAD_TOO_LARGE", { maxBytes: declared.maxBytes });
-  const file = panelUploadFileSchema.safeParse({ name: picked.name, size: picked.bytes.length, mime: accepted.mime });
-  if (!file.success) throw new HttpError(400, tForLocale(locale, "panels.upload.fileInvalid"), "UPLOAD_FILE_INVALID");
-  return uploads.stage(owner, ref, { ...file.data, bytes: picked.bytes }, declared.input);
+  const declared = options?.declared ?? await declaredPanelUpload(owner, credentials, ref, options?.input, options?.target);
+  const files: readonly StagedUploadSource[] = !picked ? [] : Array.isArray(picked) ? picked : [picked as StagedUploadSource];
+  const meta = validateUploadSelection(files, declared, credentials.locale);
+  const staged = files.map((file, index) => ({ ...file, ...meta[index]! }));
+  if (declared.maxFiles === undefined && !declared.group) return uploads.stage(owner, ref, staged[0]!, declared.input);
+  const receipts = await uploads.stageMany(owner, ref, staged, declared.input, declared.group);
+  return declared.maxFiles === undefined ? receipts[0]! : { files: receipts };
 }
 
 function refuseAgentUpload(declaredUploads: readonly PanelUploadDeclaration[] | undefined, locale?: string) {
@@ -595,7 +555,7 @@ export async function inspectPanelOperationImpact(owner: AssistantOwner, credent
   const staged = handler.inspectImpact &&
     await withStagedFiles(owner, input, current.descriptor.uploads, confirmationInvocation(
       validateInvocation(handler, concrete, fixedTarget, credentials.locale), redactInvocation(concrete, current).redacted,
-    ), credentials.locale);
+    ), credentials.locale, true, current.descriptor.uploadMaxTotalBytes);
   const impact = staged && (await ownerImpact(handler.inspectImpact!, operationHost({ owner, credentials }), concreteCalls(staged.invocation)))?.impact;
   if (!impact) throw new HttpError(422, "The owner has no impact description for this operation", "OPERATION_IMPACT_UNAVAILABLE");
   return impact;
@@ -762,7 +722,7 @@ export async function prepareHumanPanelOperation(owner: AssistantOwner, credenti
         questionId,
         ...(preview && { executionKind: "preview" as const }),
       },
-      initiator: owner,
+      initiator: { domainId: owner.domainId, userId: owner.userId },
       ...location,
       projectionId: current.projection.id,
       binding: current.projection.binding,
@@ -797,7 +757,9 @@ export async function prepareHumanPanelOperation(owner: AssistantOwner, credenti
   const concrete = materializeWriteInvocation(input, current);
   const secrets = redactInvocation(concrete, current, input.secretFields);
   const prepared = confirmationInvocation(validateInvocation(current.handler, concrete, current.fixedTarget, credentials.locale), secrets.redacted);
-  const staged = await withStagedFiles(owner, input, current.descriptor.uploads, prepared, credentials.locale, Boolean(current.handler.inspectImpact));
+  const staged = await withStagedFiles(
+    owner, input, current.descriptor.uploads, prepared, credentials.locale, Boolean(current.handler.inspectImpact), current.descriptor.uploadMaxTotalBytes,
+  );
   const confirmationCredentials = "candidate" in location ? asPreview(credentials) : credentials;
   const { confirmation, basis } = await humanConfirmation(
     current.handler,
@@ -808,7 +770,7 @@ export async function prepareHumanPanelOperation(owner: AssistantOwner, credenti
   const intent: PanelHumanOperationIntent = {
     intentId: randomUUID(),
     source: { kind: "human", ...(preview && { executionKind: "preview" as const }) },
-    initiator: owner,
+    initiator: { domainId: owner.domainId, userId: owner.userId },
     ...location,
     projectionId: current.projection.id,
     binding: current.projection.binding,
@@ -1135,7 +1097,7 @@ export async function dispatchHumanPanelOperation(
   requireFrozenInput(invocation, current);
   const prepared = validateInvocation(current.handler, invocation, current.fixedTarget, credentials.locale);
   // An expired or missing file refuses before the intent is claimed, so nothing is spent.
-  const staged = await withStagedFiles(owner, ref, current.descriptor.uploads, prepared, credentials.locale);
+  const staged = await withStagedFiles(owner, ref, current.descriptor.uploads, prepared, credentials.locale, true, current.descriptor.uploadMaxTotalBytes);
   const view = current.handler.projectResult && await readAssistantSkillView(owner.domainId, credentials);
   // An intent a preview prepared (a preview run, or a person in a preview) stays the preview's: the person confirming it
   // does not lift the preview's refusal at the entry it reaches.

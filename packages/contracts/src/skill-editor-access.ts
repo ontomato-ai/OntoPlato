@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { errorBodyParamsSchema } from "./error-body";
 import { agentSkillTargetSchema } from "./skills";
 
 /**
@@ -26,6 +27,7 @@ export const skillEditorAccessDecisionSchema = z.object({
   allowed: z.boolean(),
   code: z.string().nullable().optional(),
   reason: z.string().nullable().optional(),
+  params: errorBodyParamsSchema.optional(),
 }).strict();
 export type SkillEditorAccessRequest = z.infer<typeof skillEditorAccessRequestSchema>;
 export type SkillEditorAccessDecision = z.infer<typeof skillEditorAccessDecisionSchema>;

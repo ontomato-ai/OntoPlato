@@ -1,5 +1,25 @@
 import { z } from "zod";
 import type { AppHostCredential } from "@ontomato/contracts/app-host";
+import {
+  MARKET_DEPLOYMENT_PATH,
+  MARKET_DEPLOYMENT_ROUTES,
+  type MarketApplyRequest,
+  type MarketApplyResponse,
+  type MarketApplySourceRequest,
+  type MarketCatalogCoordinate,
+  type MarketCatalogPlanRequestBody,
+  type MarketDeploymentSourcesResponse,
+  type MarketInstallation,
+  type MarketKind,
+  type MarketPackageInspection,
+  type MarketPluginPendingStatus,
+  type MarketPluginRuntimeReport,
+  type MarketPreflightResponse,
+  type MarketSourcePreflightRequest,
+  type MarketUninstallPreflight,
+  type MarketUninstallReceipt,
+  type MarketUpgradeCandidatesResponse,
+} from "@ontomato/contracts/market";
 import { siteTabAppearanceSchema, type SiteTabAppearance } from "./site-appearance";
 
 /**
@@ -43,15 +63,19 @@ export class PlatformBusinessError extends Error {
   }
 }
 
-/** The service answered a non-2xx status; `code` is the service's error code when the body carries one. */
+/** A non-2xx service answer, with owner-specific structured `details` when supplied; `serviceMessageMissing` means display layers must localize the status fallback. */
 export class PlatformHttpError extends Error {
+  readonly serviceMessageMissing: boolean;
+
   constructor(
     message: string,
     readonly status: number,
-    readonly code: string | null
+    readonly code: string | null,
+    readonly details?: unknown
   ) {
     super(message);
     this.name = "PlatformHttpError";
+    this.serviceMessageMissing = message === "";
   }
 }
 
@@ -59,10 +83,35 @@ export class PlatformHttpError extends Error {
 export function platformErrorCode(error: unknown): string | null {
   if (error instanceof PlatformHttpError) return error.code;
   if (error instanceof PlatformBusinessError) {
-    const code = (error.body as { code?: unknown } | null)?.code;
-    return typeof code === "string" ? code : null;
+    return bodyErrorCode(error.body);
   }
   return null;
+}
+
+
+function bodyErrorMessage(body: any, fallback: string): string {
+  const nested = body?.error;
+  if (typeof nested === "string" && nested) return nested;
+  if (nested && typeof nested === "object") {
+    const message = typeof nested.message === "string" ? nested.message : "";
+    const code = typeof nested.code === "string" ? nested.code : "";
+    if (code && message) return `${code}: ${message}`;
+    if (message) return message;
+    if (code) return code;
+  }
+  if (typeof body?.message === "string" && body.message) return body.message;
+  if (typeof body?.msg === "string" && body.msg) return body.msg;
+  return fallback;
+}
+
+function bodyErrorCode(body: any): string | null {
+  if (typeof body?.code === "string") return body.code;
+  const nested = body?.error;
+  return nested && typeof nested === "object" && typeof nested.code === "string" ? nested.code : null;
+}
+
+function bodyErrorDetails(body: any): unknown {
+  return body && typeof body === "object" && "details" in body ? body.details : undefined;
 }
 
 export type PlatformClient = ReturnType<typeof createPlatformClient>;
@@ -85,7 +134,7 @@ export function createPlatformClient(context: PlatformRequestContext) {
     const response = await fetch(`${context.apiBase}${scope}${path}`, {
       ...init,
       headers: {
-        ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}),
+        ...(init.body !== undefined && !(init.body instanceof FormData) ? { "Content-Type": "application/json" } : {}),
         "Accept-Language": context.locale(),
         "X-Requested-With": "XMLHttpRequest",
         ...credentialHeaders(credential),
@@ -95,10 +144,12 @@ export function createPlatformClient(context: PlatformRequestContext) {
     if (response.status === 401) context.onAuthFailure?.(response.status);
     if (!response.ok) {
       const body = await response.json().catch(() => null);
+      const serviceMessage = bodyErrorMessage(body, "");
       throw new PlatformHttpError(
-        body?.error || body?.message || body?.msg || `Request failed: HTTP ${response.status}`,
+        serviceMessage,
         response.status,
-        typeof body?.code === "string" ? body.code : null
+        bodyErrorCode(body),
+        bodyErrorDetails(body)
       );
     }
     return response;
@@ -107,7 +158,7 @@ export function createPlatformClient(context: PlatformRequestContext) {
   async function read(path: string, init: RequestOptions, scope?: PlatformScope) {
     const json = await (await request(path, init, scope)).json();
     if (json && json.success === false) {
-      throw new PlatformBusinessError(json.error || json.message || json.msg || "Request failed", json);
+      throw new PlatformBusinessError(bodyErrorMessage(json, "Request failed"), json);
     }
     return json;
   }
@@ -116,12 +167,134 @@ export function createPlatformClient(context: PlatformRequestContext) {
     get: (path: string, scope?: PlatformScope) => read(path, { method: "GET" }, scope),
     post: (path: string, body?: unknown, scope?: PlatformScope) =>
       read(path, { method: "POST", body: JSON.stringify(body ?? {}) }, scope),
+    postForm: (path: string, body: FormData, scope?: PlatformScope) => read(path, { method: "POST", body }, scope),
     put: (path: string, body: unknown, scope?: PlatformScope) =>
       read(path, { method: "PUT", body: JSON.stringify(body) }, scope),
+    delete: (path: string, scope?: PlatformScope) => read(path, { method: "DELETE" }, scope),
+    download: (path: string, body?: unknown, scope?: PlatformScope) =>
+      request(path, { method: "POST", body: JSON.stringify(body ?? {}) }, scope),
     dispose: () => {
       disposed = true;
     },
   };
+}
+
+/** Deployment market catalogue summary returned by the workbench; it is direct JSON, not the Java `{success,data}` envelope. */
+export interface MarketDeploymentCatalogItem {
+  source: "public" | "private";
+  id: string;
+  kind: MarketKind;
+  maintainer: { name: string; contact?: string };
+  version: string;
+  title: string;
+  description: string;
+  platformRange: string;
+  provides: string[];
+  archived: boolean;
+  hasArchivedVersions: boolean;
+  versionCount: number;
+  compatible: boolean | null;
+  installSupported: boolean;
+  installUnavailableReason?: string;
+  installedCount: number;
+  installedVersion?: string;
+}
+
+export interface MarketDeploymentCatalogResponse {
+  canChange: boolean;
+  items: MarketDeploymentCatalogItem[];
+  diagnostics: string[];
+}
+
+export interface MarketDeploymentCatalogRelease {
+  version: string;
+  platformRange: string;
+  title: string;
+  description: string;
+  provides: string[];
+  inputs: unknown[];
+  archived: boolean;
+  recommended?: boolean;
+  compatible?: boolean | null;
+}
+
+export interface MarketDeploymentCatalogEntryResponse {
+  canChange: boolean;
+  scope: { kind: "deployment" } | { kind: "domain"; domainId: string };
+  source: "public" | "private";
+  entry: {
+    id: string;
+    kind: MarketKind;
+    maintainer: { name: string; contact?: string };
+  };
+  release: MarketDeploymentCatalogRelease;
+  hasArchivedVersions: boolean;
+  versionCount: number;
+  hasOtherVersions: boolean;
+  compatible: boolean | null;
+  installSupported: boolean;
+  installUnavailableReason?: string;
+  installedCount: number;
+  installedVersion?: string;
+}
+
+export interface MarketDeploymentCatalogVersionsResponse {
+  source: "public" | "private";
+  entry: { id: string; kind: MarketKind; maintainer: { name: string; contact?: string } };
+  installSupported: boolean;
+  versions: MarketDeploymentCatalogRelease[];
+}
+
+export interface MarketDeploymentCatalogPlanResult {
+  root: MarketCatalogCoordinate;
+  platformVersion: string;
+  scope: "deployment" | "domain";
+  steps: Array<{
+    source: "public" | "private";
+    id: string;
+    kind: MarketKind;
+    version: string;
+    title: string;
+    description: string;
+    platformRange: string;
+    scope: "deployment" | "domain";
+    crossScope: boolean;
+    installSupported: boolean;
+    installUnavailableReason?: string;
+    requires: unknown[];
+    siteInputs: unknown[];
+  }>;
+  tooManyFiles: boolean;
+  maxFiles: number;
+  maxBytes: number;
+  crossScopeSteps: Array<{ id: string; version: string; scope: "deployment" | "domain" }>;
+}
+
+export interface MarketDeploymentSourcePreflightResponse {
+  source: "public" | "private";
+  artifact: { id: string; version: string };
+  coordinates: MarketCatalogCoordinate[];
+  plan: MarketPreflightResponse;
+}
+
+export interface MarketDeploymentInstallationsResponse {
+  canRead: boolean;
+  canChange: boolean;
+  scope: { kind: "deployment" } | { kind: "domain"; domainId: string };
+  installations: MarketInstallation[] | null;
+  pluginRuntime?: MarketPluginRuntimeReport;
+  firstPublicationOptions: null | {
+    title: string;
+    intro: string;
+    bullets: string[];
+    buttonLabel: string;
+    operationLabel: string;
+  };
+}
+
+export interface MarketDeploymentDownload {
+  blob: Blob;
+  filename: string;
 }
 
 /** A domain account as the account searches return it. */
@@ -185,6 +358,9 @@ export interface IdentityPluginAdminView {
   authPolicy: IdentityPluginAuthPolicy | null;
   directoryPolicy: IdentityPluginDirectoryPolicy | null;
   latestRun: IdentityPluginSyncRun | null;
+  artifactVersion?: string | null;
+  artifactChecksum?: string | null;
+  pendingStatus?: MarketPluginPendingStatus | null;
 }
 
 export interface IdentityPluginSyncSkippedItem {
@@ -276,6 +452,45 @@ export function buildDomainSaveRequest(form: {
       };
 }
 
+const deploymentMarketBase = MARKET_DEPLOYMENT_PATH.replace(/^\/api/u, "");
+
+function deploymentMarketRoute(route: string): string {
+  return `${deploymentMarketBase}${route}`;
+}
+
+function fillDeploymentMarketRoute(route: string, values: Record<string, string>): string {
+  return Object.entries(values).reduce(
+    (path, [key, value]) => path.replace(`:${key}`, encodeURIComponent(value)),
+    route,
+  );
+}
+
+function deploymentMarketMultipart(request: unknown, files: readonly File[]): FormData {
+  const form = new FormData();
+  form.set("request", JSON.stringify(request));
+  for (const file of files) form.append("packages", file, file.name);
+  return form;
+}
+
+function deploymentMarketFileUpload(files: readonly File[]): FormData {
+  const form = new FormData();
+  for (const file of files) form.append("packages", file, file.name);
+  return form;
+}
+
+function attachmentFilename(header: string | null, fallback: string): string {
+  if (!header) return fallback;
+  const encoded = /filename\*=UTF-8''([^;]+)/iu.exec(header)?.[1];
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded);
+    } catch {
+      // Fall through to the ASCII filename when a proxy malformed the encoded one.
+    }
+  }
+  return /filename="?([^";]+)"?/iu.exec(header)?.[1] ?? fallback;
+}
+
 /** Platform administration endpoints used by the native platform pages. */
 export function platformApi(client: PlatformClient) {
   return {
@@ -315,18 +530,74 @@ export function platformApi(client: PlatformClient) {
     getHealth: async (): Promise<PlatformHealthInfo> =>
       healthBuildSchema.parse(await client.get("/health", "")),
 
+    // Deployment-level plugin and component package market, served by the workbench under `/api/market/deployment`.
+    getMarketDeploymentSources: (): Promise<MarketDeploymentSourcesResponse> =>
+      client.get(deploymentMarketRoute(MARKET_DEPLOYMENT_ROUTES.sources), ""),
+    getMarketDeploymentCatalog: (params: {
+      source?: "all" | "public" | "private";
+      kind?: "all" | MarketKind;
+      search?: string;
+    } = {}): Promise<MarketDeploymentCatalogResponse> => {
+      const query = new URLSearchParams();
+      if (params.source && params.source !== "all") query.set("source", params.source);
+      if (params.kind && params.kind !== "all") query.set("kind", params.kind);
+      if (params.search?.trim()) query.set("search", params.search.trim());
+      const suffix = query.toString() ? `?${query.toString()}` : "";
+      return client.get(`${deploymentMarketRoute(MARKET_DEPLOYMENT_ROUTES.catalog)}${suffix}`, "");
+    },
+    getMarketDeploymentCatalogEntry: (
+      source: "public" | "private",
+      id: string,
+      version?: string,
+    ): Promise<MarketDeploymentCatalogEntryResponse> => {
+      const route = fillDeploymentMarketRoute(MARKET_DEPLOYMENT_ROUTES.catalogEntry, { source, id });
+      const suffix = version ? `?version=${encodeURIComponent(version)}` : "";
+      return client.get(`${deploymentMarketRoute(route)}${suffix}`, "");
+    },
+    getMarketDeploymentCatalogVersions: (
+      source: "public" | "private",
+      id: string,
+    ): Promise<MarketDeploymentCatalogVersionsResponse> =>
+      client.get(deploymentMarketRoute(fillDeploymentMarketRoute(MARKET_DEPLOYMENT_ROUTES.catalogVersions, { source, id })), ""),
+    planMarketDeploymentCatalog: (input: Omit<MarketCatalogPlanRequestBody, "scope">): Promise<MarketDeploymentCatalogPlanResult> =>
+      client.post(deploymentMarketRoute(MARKET_DEPLOYMENT_ROUTES.catalogPlan), input, ""),
+    downloadMarketDeploymentBundle: async (input: Omit<MarketCatalogPlanRequestBody, "scope">): Promise<MarketDeploymentDownload> => {
+      const response = await client.download(deploymentMarketRoute(MARKET_DEPLOYMENT_ROUTES.downloadBundle), input, "");
+      return {
+        blob: await response.blob(),
+        filename: attachmentFilename(response.headers.get("content-disposition"), "ontoplato-market-bundle.zip"),
+      };
+    },
+    getMarketDeploymentInstallations: (): Promise<MarketDeploymentInstallationsResponse> =>
+      client.get(deploymentMarketRoute(MARKET_DEPLOYMENT_ROUTES.installations), ""),
+    inspectMarketDeploymentPackages: (files: readonly File[]): Promise<MarketPackageInspection> =>
+      client.postForm(deploymentMarketRoute(MARKET_DEPLOYMENT_ROUTES.inspect), deploymentMarketFileUpload(files), ""),
+    preflightMarketDeploymentFiles: (
+      input: MarketApplyRequest,
+      files: readonly File[],
+    ): Promise<MarketPreflightResponse> =>
+      client.postForm(deploymentMarketRoute(MARKET_DEPLOYMENT_ROUTES.preflight), deploymentMarketMultipart(input, files), ""),
+    applyMarketDeploymentFiles: (
+      input: MarketApplyRequest,
+      files: readonly File[],
+    ): Promise<MarketApplyResponse> =>
+      client.postForm(deploymentMarketRoute(MARKET_DEPLOYMENT_ROUTES.apply), deploymentMarketMultipart(input, files), ""),
+    preflightMarketDeploymentSource: (input: MarketSourcePreflightRequest): Promise<MarketDeploymentSourcePreflightResponse> =>
+      client.post(deploymentMarketRoute(MARKET_DEPLOYMENT_ROUTES.preflightSource), input, ""),
+    applyMarketDeploymentSource: (input: MarketApplySourceRequest): Promise<MarketApplyResponse> =>
+      client.post(deploymentMarketRoute(MARKET_DEPLOYMENT_ROUTES.applySource), input, ""),
+    getMarketDeploymentUpgradeCandidates: (instanceId: string): Promise<MarketUpgradeCandidatesResponse> =>
+      client.get(deploymentMarketRoute(fillDeploymentMarketRoute(MARKET_DEPLOYMENT_ROUTES.upgradeCandidates, { instanceId })), ""),
+    preflightMarketDeploymentUninstall: (instanceId: string): Promise<MarketUninstallPreflight> =>
+      client.post(deploymentMarketRoute(fillDeploymentMarketRoute(MARKET_DEPLOYMENT_ROUTES.uninstallPreflight, { instanceId })), {}, ""),
+    uninstallMarketDeploymentInstallation: (instanceId: string): Promise<MarketUninstallReceipt> =>
+      client.delete(deploymentMarketRoute(fillDeploymentMarketRoute(MARKET_DEPLOYMENT_ROUTES.uninstall, { instanceId })), ""),
+
     // Deployment-wide browser tab appearance.
     getSiteAppearance: async (): Promise<SiteTabAppearance> =>
       siteTabAppearanceSchema.parse((await client.get("/platform/site-appearance")).data),
     saveSiteAppearance: async (value: SiteTabAppearance): Promise<SiteTabAppearance> =>
       siteTabAppearanceSchema.parse((await client.post("/platform/site-appearance/save", value)).data),
-    /** Signed jump to the external data governance platform; the ontology service signs it. */
-    getDataGovernanceSsoUrl: (targetPath?: string) =>
-      client.get(
-        targetPath
-          ? `/data-governance/sso-url?target_path=${encodeURIComponent(targetPath)}`
-          : "/data-governance/sso-url"
-      ),
   };
 }
 

@@ -18,6 +18,7 @@ interface EgressCopy {
   errorDomainAllowGuide(targetSummary: string, host: string): string;
   errorDeploymentDenied(targetSummary: string): string;
   errorPrivateNetwork(targetSummary: string, host: string): string;
+  errorProtectedNetwork(targetSummary: string): string;
   errorInvalidTarget(host: string): string;
   errorUserDenied(targetSummary: string): string;
   errorApprovalTimeout(targetSummary: string): string;
@@ -45,7 +46,8 @@ const COPY: Record<SupportedLanguage, EgressCopy> = {
     noticeCancelledOrTimeout: (s) => `出网请求确认已超时或取消，未发出请求：${s}`,
     errorDomainAllowGuide: (s, h) => `出网请求被拒绝（${s}）。请域管理员前往「系统设置 → 连接 → 沙箱出网」放行 ${h}。`,
     errorDeploymentDenied: (s) => `出网请求被部署级出网策略拒绝（${s}）。请联系运维或安全管理员调整部署配置。`,
-    errorPrivateNetwork: (s, h) => `出网请求被拒绝（${s}）：目标为私网或受保护地址。如需访问企业内网服务，请由部署管理员开启 allowPrivateNetworks 并放行 ${h}（回环、链路本地与云元数据地址始终禁止）。`,
+    errorPrivateNetwork: (s, h) => `出网请求被拒绝（${s}）：目标为私网地址。如需访问企业内网服务，请由部署管理员开启 allowPrivateNetworks 并放行 ${h}（部署自身容器网段、回环、链路本地与云元数据地址始终禁止）。`,
+    errorProtectedNetwork: (s) => `出网请求被拒绝（${s}）：目标属于永久禁止访问的受保护网络（如部署自身容器网段、回环、链路本地或云元数据地址），不受 allowPrivateNetworks 或放行规则影响。`,
     errorInvalidTarget: (h) => `出网目标非法（${h}）：仅允许合法域名或受策略允许的 IP 地址，禁止单段内部服务名与非法目标。`,
     errorUserDenied: (s) => `发起人拒绝了本次出网请求（${s}）。`,
     errorApprovalTimeout: (s) => `等待发起人确认超时或已取消，未发出出网请求（${s}）。`,
@@ -62,7 +64,8 @@ const COPY: Record<SupportedLanguage, EgressCopy> = {
     noticeCancelledOrTimeout: (s) => `出網請求確認已逾時或取消，未送出請求：${s}`,
     errorDomainAllowGuide: (s, h) => `出網請求被拒絕（${s}）。請域管理員前往「系統設定 → 連線 → 沙箱出網」放行 ${h}。`,
     errorDeploymentDenied: (s) => `出網請求被部署級出網策略拒絕（${s}）。請聯絡維運或安全管理員調整部署設定。`,
-    errorPrivateNetwork: (s, h) => `出網請求被拒絕（${s}）：目標為內網或受保護位址。如需存取企業內網服務，請由部署管理員開啟 allowPrivateNetworks 並放行 ${h}（回環、連結本機與雲端中繼資料位址始終禁止）。`,
+    errorPrivateNetwork: (s, h) => `出網請求被拒絕（${s}）：目標為內網位址。如需存取企業內網服務，請由部署管理員開啟 allowPrivateNetworks 並放行 ${h}（部署自身容器網段、回環、連結本機與雲端中繼資料位址始終禁止）。`,
+    errorProtectedNetwork: (s) => `出網請求被拒絕（${s}）：目標屬於永久禁止存取的受保護網路（如部署自身容器網段、回環、連結本機或雲端中繼資料位址），不受 allowPrivateNetworks 或放行規則影響。`,
     errorInvalidTarget: (h) => `出網目標無效（${h}）：僅允許合法網域或策略允許的 IP 位址，禁止單段內部服務名稱與無效目標。`,
     errorUserDenied: (s) => `發起人拒絕了此次出網請求（${s}）。`,
     errorApprovalTimeout: (s) => `等待發起人確認逾時或已取消，未送出出網請求（${s}）。`,
@@ -79,7 +82,8 @@ const COPY: Record<SupportedLanguage, EgressCopy> = {
     noticeCancelledOrTimeout: (s) => `Outbound request approval timed out or was cancelled; request not sent: ${s}`,
     errorDomainAllowGuide: (s, h) => `Outbound request denied (${s}). Ask a domain administrator to allow ${h} in System settings -> Connections -> Sandbox egress.`,
     errorDeploymentDenied: (s) => `Outbound request denied by deployment egress policy (${s}). Contact your deployment or security administrator.`,
-    errorPrivateNetwork: (s, h) => `Outbound request denied (${s}): target is a private or protected address. To reach an internal enterprise service, enable allowPrivateNetworks in deployment egress policy and allow ${h} (loopback, link-local, and cloud metadata addresses remain blocked).`,
+    errorPrivateNetwork: (s, h) => `Outbound request denied (${s}): target is a private network address. To reach an internal enterprise service, enable allowPrivateNetworks in deployment egress policy and allow ${h} (deployment container subnets, loopback, link-local, and cloud metadata addresses remain permanently blocked).`,
+    errorProtectedNetwork: (s) => `Outbound request denied (${s}): target is in a permanently protected network (such as the deployment container subnet, loopback, link-local, or cloud metadata) and cannot be allowed by allowPrivateNetworks or egress rules.`,
     errorInvalidTarget: (h) => `Invalid outbound target (${h}): single-label internal service names and malformed addresses are blocked.`,
     errorUserDenied: (s) => `Outbound request was denied by the initiator (${s}).`,
     errorApprovalTimeout: (s) => `Outbound request approval timed out or was cancelled (${s}).`,
@@ -96,7 +100,8 @@ const COPY: Record<SupportedLanguage, EgressCopy> = {
     noticeCancelledOrTimeout: (s) => `外部通信の確認がタイムアウトまたはキャンセルされたため送信しませんでした：${s}`,
     errorDomainAllowGuide: (s, h) => `外部通信が拒否されました（${s}）。ドメイン管理者に「システム設定 → 接続 → サンドボックス外部通信」で ${h} の許可を依頼してください。`,
     errorDeploymentDenied: (s) => `デプロイの外部通信ポリシーにより拒否されました（${s}）。運用またはセキュリティ管理者にお問い合わせください。`,
-    errorPrivateNetwork: (s, h) => `外部通信が拒否されました（${s}）：接続先はプライベートまたは保護されたアドレスです。社内サービスへアクセスするにはデプロイ設定で allowPrivateNetworks を有効化し、${h} を許可してください（ループバック、リンクローカル、メタデータアドレスは常時禁止）。`,
+    errorPrivateNetwork: (s, h) => `外部通信が拒否されました（${s}）：接続先はプライベートアドレスです。社内サービスへアクセスするにはデプロイ設定で allowPrivateNetworks を有効化し、${h} を許可してください（デプロイ自身のコンテナサブネット、ループバック、リンクローカル、メタデータアドレスは常時禁止）。`,
+    errorProtectedNetwork: (s) => `外部通信が拒否されました（${s}）：接続先は常時保護されたネットワーク（デプロイ自身のコンテナサブネット、ループバック、リンクローカル、メタデータアドレスなど）に該当するため、allowPrivateNetworks や許可ルールでは許可できません。`,
     errorInvalidTarget: (h) => `無効な外部通信先です（${h}）：単一ラベルの内部サービス名や不正なアドレスは禁止されています。`,
     errorUserDenied: (s) => `開始者により外部通信が拒否されました（${s}）。`,
     errorApprovalTimeout: (s) => `確認がタイムアウトまたはキャンセルされたため外部通信を中止しました（${s}）。`,
@@ -113,7 +118,8 @@ const COPY: Record<SupportedLanguage, EgressCopy> = {
     noticeCancelledOrTimeout: (s) => `Genehmigung für ausgehende Anfrage abgelaufen oder abgebrochen; Anfrage nicht gesendet: ${s}`,
     errorDomainAllowGuide: (s, h) => `Ausgehende Anfrage abgelehnt (${s}). Bitten Sie einen Domain-Administrator, ${h} unter Systemeinstellungen → Verbindungen → Sandbox-Ausgang freizugeben.`,
     errorDeploymentDenied: (s) => `Ausgehende Anfrage durch Bereitstellungsrichtlinie abgelehnt (${s}). Wenden Sie sich an den Betriebs- oder Sicherheitsadministrator.`,
-    errorPrivateNetwork: (s, h) => `Ausgehende Anfrage abgelehnt (${s}): Das Ziel ist eine private oder geschützte Adresse. Aktivieren Sie allowPrivateNetworks in der Bereitstellungsrichtlinie und erlauben Sie ${h} (Loopback-, Link-Local- und Metadatenadressen bleiben gesperrt).`,
+    errorPrivateNetwork: (s, h) => `Ausgehende Anfrage abgelehnt (${s}): Das Ziel ist eine private Netzwerkadresse. Aktivieren Sie allowPrivateNetworks in der Bereitstellungsrichtlinie und erlauben Sie ${h} (Container-Subnetze der Bereitstellung, Loopback-, Link-Local- und Metadatenadressen bleiben dauerhaft gesperrt).`,
+    errorProtectedNetwork: (s) => `Ausgehende Anfrage abgelehnt (${s}): Das Ziel gehört zu einem dauerhaft geschützten Netz (z. B. Container-Subnetz der Bereitstellung, Loopback, Link-Local oder Cloud-Metadaten) und kann weder über allowPrivateNetworks noch über Regeln freigegeben werden.`,
     errorInvalidTarget: (h) => `Ungültiges Ziel (${h}): Interne Einzelnamen und ungültige Adressen sind blockiert.`,
     errorUserDenied: (s) => `Ausgehende Anfrage wurde vom Auslöser abgelehnt (${s}).`,
     errorApprovalTimeout: (s) => `Zeitüberschreitung oder Abbruch bei der Freigabe der ausgehenden Anfrage (${s}).`,
@@ -130,7 +136,8 @@ const COPY: Record<SupportedLanguage, EgressCopy> = {
     noticeCancelledOrTimeout: (s) => `Approbation de la requête sortante expirée ou annulée ; requête non envoyée : ${s}`,
     errorDomainAllowGuide: (s, h) => `Requête sortante refusée (${s}). Demandez à un administrateur de domaine d'autoriser ${h} dans Paramètres système → Connexions → Sortie sandbox.`,
     errorDeploymentDenied: (s) => `Requête sortante refusée par la politique de déploiement (${s}). Contactez votre administrateur.`,
-    errorPrivateNetwork: (s, h) => `Requête sortante refusée (${s}) : la cible est une adresse privée ou protégée. Activez allowPrivateNetworks au niveau du déploiement et autorisez ${h} (bouclage, lien local et métadonnées restent bloqués).`,
+    errorPrivateNetwork: (s, h) => `Requête sortante refusée (${s}) : la cible est une adresse de réseau privé. Activez allowPrivateNetworks au niveau du déploiement et autorisez ${h} (les sous-réseaux de conteneurs du déploiement, bouclage, lien local et métadonnées restent définitivement bloqués).`,
+    errorProtectedNetwork: (s) => `Requête sortante refusée (${s}) : la cible appartient à un réseau protégé en permanence (sous-réseau de conteneurs du déploiement, bouclage, lien local ou métadonnées cloud) et ne peut être autorisée par allowPrivateNetworks ni par aucune règle.`,
     errorInvalidTarget: (h) => `Cible sortante invalide (${h}) : les noms de services internes simples et adresses invalides sont bloqués.`,
     errorUserDenied: (s) => `Requête sortante refusée par l'initiateur (${s}).`,
     errorApprovalTimeout: (s) => `Délai d'approbation dépassé ou annulé (${s}).`,
@@ -147,7 +154,8 @@ const COPY: Record<SupportedLanguage, EgressCopy> = {
     noticeCancelledOrTimeout: (s) => `Approvazione della richiesta in uscita scaduta o annullata; richiesta non inviata: ${s}`,
     errorDomainAllowGuide: (s, h) => `Richiesta in uscita rifiutata (${s}). Chiedi a un amministratore di dominio di consentire ${h} in Impostazioni di sistema → Connessioni → Uscita sandbox.`,
     errorDeploymentDenied: (s) => `Richiesta in uscita rifiutata dalla politica di distribuzione (${s}). Contatta l'amministratore.`,
-    errorPrivateNetwork: (s, h) => `Richiesta in uscita rifiutata (${s}): la destinazione è un indirizzo privato o protetto. Abilita allowPrivateNetworks nella distribuzione e consenti ${h} (loopback, link-local e metadati cloud restano bloccati).`,
+    errorPrivateNetwork: (s, h) => `Richiesta in uscita rifiutata (${s}): la destinazione è un indirizzo di rete privata. Abilita allowPrivateNetworks nella distribuzione e consenti ${h} (le sottoreti container della distribuzione, loopback, link-local e metadati cloud restano bloccati permanentemente).`,
+    errorProtectedNetwork: (s) => `Richiesta in uscita rifiutata (${s}): la destinazione appartiene a una rete protetta permanentemente (sottorete container della distribuzione, loopback, link-local o metadati cloud) e non può essere consentita da allowPrivateNetworks o da regole di uscita.`,
     errorInvalidTarget: (h) => `Destinazione in uscita non valida (${h}): i nomi di servizi interni singoli e gli indirizzi non validi sono bloccati.`,
     errorUserDenied: (s) => `Richiesta in uscita rifiutata dall'iniziatore (${s}).`,
     errorApprovalTimeout: (s) => `Approvazione della richiesta in uscita scaduta o annullata (${s}).`,
@@ -164,7 +172,8 @@ const COPY: Record<SupportedLanguage, EgressCopy> = {
     noticeCancelledOrTimeout: (s) => `انتهت مهلة تأكيد الطلب الصادر أو تم إلغاؤه ولم يُرسل الطلب: ${s}`,
     errorDomainAllowGuide: (s, h) => `تم رفض الطلب الصادر (${s}). اطلب من مسؤول النطاق السماح للهدف ${h} في إعدادات النظام ← الاتصالات ← خروج البيئة المعزولة.`,
     errorDeploymentDenied: (s) => `تم رفض الطلب الصادر بموجب سياسة النشر (${s}). تواصل مع مسؤول التشغيل أو الأمان.`,
-    errorPrivateNetwork: (s, h) => `تم رفض الطلب الصادر (${s}): الهدف عنوان شبكة خاصة أو محمي. للوصول إلى خدمة داخلية، فعّل allowPrivateNetworks في سياسة النشر واسمح للهدف ${h} (تظل عناوين الاسترجاع والربط المحلي والبيانات الوصفية محظورة).`,
+    errorPrivateNetwork: (s, h) => `تم رفض الطلب الصادر (${s}): الهدف عنوان شبكة خاصة. للوصول إلى خدمة داخلية، فعّل allowPrivateNetworks في سياسة النشر واسمح للهدف ${h} (تظل شبكات حاويات النشر وعناوين الاسترجاع والربط المحلي والبيانات الوصفية محظورة بشكل دائم).`,
+    errorProtectedNetwork: (s) => `تم رفض الطلب الصادر (${s}): ينتمي الهدف إلى شبكة محمية بشكل دائم (مثل شبكة حاويات النشر أو عنوان الاسترجاع أو الربط المحلي أو البيانات الوصفية السحابية)، ولا يمكن السماح به عبر allowPrivateNetworks أو قواعد الخروج.`,
     errorInvalidTarget: (h) => `هدف صادر غير صالح (${h}): تُحظر أسماء الخدمات الداخلية المفردة والعناوين غير الصالحة.`,
     errorUserDenied: (s) => `رفض المُبادر الطلب الصادر (${s}).`,
     errorApprovalTimeout: (s) => `انتهت مهلة موافقة المُبادر أو تم الإلغاء (${s}).`,
@@ -226,6 +235,7 @@ export function egressDenialMessage(
   language: string | undefined,
   source: EgressDecisionSource,
   target: { method: string; host: string; path: string },
+  options?: { permanentlyBlocked?: boolean },
 ): string {
   const copy = COPY[normalizeLang(language)];
   const summary = formatTargetSummary(target);
@@ -235,7 +245,9 @@ export function egressDenialMessage(
     case "deployment_locked_default":
       return copy.errorDeploymentDenied(summary);
     case "private_network_blocked":
-      return copy.errorPrivateNetwork(summary, target.host);
+      return options?.permanentlyBlocked
+        ? copy.errorProtectedNetwork(summary)
+        : copy.errorPrivateNetwork(summary, target.host);
     case "invalid_target":
       return copy.errorInvalidTarget(target.host);
     case "user_denied":

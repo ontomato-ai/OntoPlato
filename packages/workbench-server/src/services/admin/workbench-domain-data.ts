@@ -3,6 +3,7 @@ import { qualifiedTable } from "../../infrastructure/postgres";
 import { transaction } from "../../infrastructure/postgres-transaction";
 import { createLogger } from "../../logging/logger";
 import { toErrorMessage } from "../../utils/errors";
+import { panelUploadStore } from "../product-panels/upload-store";
 
 const logger = createLogger("workbench-domain-cleanup");
 
@@ -26,6 +27,11 @@ export const WORKBENCH_DOMAIN_TABLES: readonly WorkbenchDomainTableSpec[] = [
     deleteSql: (t) =>
       `DELETE FROM ${t("assistant_feedback")} WHERE session_id IN (SELECT id FROM ${t("assistant_sessions")} WHERE domain_id=$1)`,
   },
+  {
+    table: "assistant_session_states",
+    deleteSql: (t) =>
+      `DELETE FROM ${t("assistant_session_states")} WHERE session_id IN (SELECT id FROM ${t("assistant_sessions")} WHERE domain_id=$1)`,
+  },
   { table: "assistant_sessions", deleteSql: (t) => `DELETE FROM ${t("assistant_sessions")} WHERE domain_id=$1` },
   {
     table: "assistant_auxiliary_sessions",
@@ -37,6 +43,10 @@ export const WORKBENCH_DOMAIN_TABLES: readonly WorkbenchDomainTableSpec[] = [
   },
   { table: "user_memories", deleteSql: (t) => `DELETE FROM ${t("user_memories")} WHERE domain_id=$1` },
   { table: "dashboards", deleteSql: (t) => `DELETE FROM ${t("dashboards")} WHERE domain_id=$1` },
+  {
+    table: "platform_home_removed_memberships",
+    deleteSql: (t) => `DELETE FROM ${t("platform_home_removed_memberships")} WHERE domain_id=$1`,
+  },
   {
     table: "platform_home_preferences",
     deleteSql: (t) => `DELETE FROM ${t("platform_home_preferences")} WHERE domain_id=$1`,
@@ -54,10 +64,6 @@ export const WORKBENCH_DOMAIN_TABLES: readonly WorkbenchDomainTableSpec[] = [
   },
   { table: "panel_operation_uploads", deleteSql: (t) => `DELETE FROM ${t("panel_operation_uploads")} WHERE domain_id=$1` },
   { table: "app_builder_releases", deleteSql: (t) => `DELETE FROM ${t("app_builder_releases")} WHERE domain_id=$1` },
-  {
-    table: "app_builder_owned_resources",
-    deleteSql: (t) => `DELETE FROM ${t("app_builder_owned_resources")} WHERE domain_id=$1`,
-  },
   { table: "app_builder_projects", deleteSql: (t) => `DELETE FROM ${t("app_builder_projects")} WHERE domain_id=$1` },
   { table: "application_assets", deleteSql: (t) => `DELETE FROM ${t("application_assets")} WHERE domain_id=$1` },
   { table: "application_file_access", deleteSql: (t) => `DELETE FROM ${t("application_file_access")} WHERE domain_id=$1` },
@@ -128,12 +134,20 @@ export async function deleteWorkbenchDomainDatabase(domainId: string): Promise<v
     for (const spec of WORKBENCH_DOMAIN_TABLES) {
       await client.query(spec.deleteSql(qualifiedTable), [id]);
     }
+    const legacyOwned = await client.query<{ exists: string | null }>(
+      `SELECT to_regclass($1) AS exists`,
+      [qualifiedTable("app_builder_owned_resources")],
+    );
+    if (legacyOwned.rows[0]?.exists) {
+      await client.query(`DELETE FROM ${qualifiedTable("app_builder_owned_resources")} WHERE domain_id=$1`, [id]);
+    }
   });
 }
 
-/** Domain skills are stored in Java `governed_product_object` and cascade-deleted with `sys_domain`. */
+/** Domain skills are stored in Java `governed_product_object`; clean up any disk-staged panel uploads for this domain. */
 export async function deleteWorkbenchDomainFiles(domainId: string): Promise<void> {
-  assertValidDomainId(domainId);
+  const id = assertValidDomainId(domainId);
+  await panelUploadStore.cleanupDomain(id);
 }
 
 export interface DomainCleanupDependencies {

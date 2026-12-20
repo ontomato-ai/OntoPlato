@@ -33,6 +33,13 @@ export interface RuntimeHost {
   /** May read the restricted history projection of other hosts in the same domain. */
   domainHistory?: boolean;
   channelGateway?: boolean;
+  /** May manage deployment-scoped external execution engine plugins. */
+  enginePlugins?: boolean;
+}
+
+/** Only hosts explicitly granted `enginePlugins: true` may inspect or mutate external execution engine plugins. */
+export function canManageEnginePlugins(host: RuntimeHost): boolean {
+  return host.enginePlugins === true;
 }
 export type InstalledSkill = RuntimeRegisteredSkill & { directory: string; skillDocument: string };
 
@@ -49,9 +56,10 @@ export function skillDocumentBody(document: string): string {
 }
 
 /** A skill writes its own directory as `<this-skill>`; the preloaded copy names the mounted directory instead. */
-export function preloadedSkillDocument(name: string, directory: string, document: string): string {
-  return `Skill "${name}" is already loaded below. Its files are in ${directory}, and paths in it are relative to that directory. Do not read its SKILL.md again.\n\n`
-    + skillDocumentBody(document).replaceAll("<this-skill>", directory);
+export function preloadedSkillDocument(name: string, directory: string, document: string, explicitlyReferenced?: boolean): string {
+  return `Skill "${name}" is already loaded below. Its files are in ${directory}, and paths in it are relative to that directory. Do not read its SKILL.md again.`
+    + (explicitlyReferenced ? " The user explicitly selected this skill for this turn. Follow the skill instructions below." : "")
+    + "\n\n" + skillDocumentBody(document).replaceAll("<this-skill>", directory);
 }
 export class SkillRegistry {
   constructor(

@@ -6,7 +6,6 @@ const testWorkbenchContent: WorkbenchContent = {
   opsMcpServerName: "ontomato-ops-agent",
   observe: { appLogSource: "ontomato" },
   text: {
-    createDashboardFailed: "Failed to create dashboard",
     unknownError: "Unknown error",
     feedback: { like: "Like", dislike: "Dislike" },
     businessConfigSeparator: ": ",

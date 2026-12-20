@@ -65,6 +65,7 @@ test("submitFeedback sends an anonymous CloudEvent with SHA-256 claimHash and de
     async (baseUrl) => {
       const receipt = await submitFeedback(
         {
+          reporterName: "Example User",
           situation: "Refreshing a dashboard clears the selected date filter.",
           want: "Keep dashboard filter selections in URL query parameters.",
           why: "Users can refresh without re-filtering and share filtered views.",
@@ -100,6 +101,7 @@ test("submitFeedback sends an anonymous CloudEvent with SHA-256 claimHash and de
       assert.equal(submitReq.body.specversion, "1.0");
       assert.equal(submitReq.body.id, receipt.feedbackId);
       assert.equal(submitReq.body.type, "ontoplato.feedback.submitted");
+      assert.equal(submitReq.body.data.reporterName, "Example User");
       assert.equal(submitReq.body.data.productVersion, "5.0.0-ci12345");
       assert.equal(
         submitReq.body.data.claimHash,
@@ -129,11 +131,11 @@ test("submitFeedback rejects missing fields and surfaces HTTP errors clearly", a
               want: "B",
               why: "C",
               productVersion: "5.0.0-test",
-              endpoint: `${baseUrl}/events`,
+              reporterName: null,
             },
-            { env: {} },
+            { env: { ONTOMATO_FEEDBACK_ENDPOINT: `${baseUrl}/events` } },
           ),
-        /Feedback submission rejected \(HTTP 403\): Blocked by sandbox egress policy/,
+        { status: 403, problem: { code: "FORBIDDEN", message: "Blocked by sandbox egress policy" } },
       );
     },
   );
@@ -153,9 +155,14 @@ test("detectProductVersion falls back to unknown when no instance URL is set or 
 test("built bilingual submit.mjs CLI scripts accept @file payloads and print receipt JSON", async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ontoplato-feedback-test-"));
   const payloadFile = path.join(tmpDir, "feedback.json");
+  fs.mkdirSync(path.join(tmpDir, "inputs"));
+  const image = fs.readFileSync(path.join(REPO_ROOT, "artifacts/episteme-p0-demo/formats/manual.png"));
+  fs.writeFileSync(path.join(tmpDir, "inputs", "example.png"), image);
   fs.writeFileSync(
     payloadFile,
     JSON.stringify({
+      reporterName: null,
+      images: ["inputs/example.png"],
       situation: "Exporting a table to CSV produces garbled Chinese headers in Excel.",
       want: "Include a UTF-8 BOM when exporting CSV files.",
       why: "Business users open exported CSV files directly in Excel.",
@@ -170,6 +177,8 @@ test("built bilingual submit.mjs CLI scripts accept @file payloads and print rec
         req.on("data", (chunk) => chunks.push(chunk));
         req.on("end", () => {
           const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+          assert.equal(req.url, "/events");
+          assert.equal(body.data.images[0].data, "data:image/png;base64," + image.toString("base64"));
           res.writeHead(202, { "content-type": "application/json" });
           res.end(JSON.stringify({ id: body.id, status: "queued" }));
         });
@@ -178,6 +187,7 @@ test("built bilingual submit.mjs CLI scripts accept @file payloads and print rec
         for (const scriptPath of BUILT_SCRIPTS) {
           assert.ok(fs.existsSync(scriptPath), `Expected built script at ${scriptPath}`);
           const { stdout } = await execFileAsync(process.execPath, [scriptPath, "submit", `@${payloadFile}`], {
+            cwd: tmpDir,
             env: {
               ...process.env,
               ONTOMATO_FEEDBACK_ENDPOINT: `${baseUrl}/events`,
@@ -187,6 +197,8 @@ test("built bilingual submit.mjs CLI scripts accept @file payloads and print rec
           const receipt = JSON.parse(stdout);
           assert.equal(receipt.status, "queued");
           assert.equal(receipt.productVersion, "5.0.0-cli-test");
+          assert.equal(receipt.imageCount, 1);
+          assert.ok(!receipt.claimUrl.includes(receipt.claimCode));
           assert.equal(receipt.siteUrl, baseUrl);
           assert.match(receipt.claimCode, /^[0-9a-f]{12}$/u);
         }

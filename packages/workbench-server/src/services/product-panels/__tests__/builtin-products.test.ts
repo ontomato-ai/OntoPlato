@@ -2,11 +2,10 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { builtinPanelDir, listBuiltinPanels } from "@ontomato/builtin-panels";
-import type { PoolClient } from "pg";
 import { describe, expect, it, vi } from "vitest";
 import { components } from "../../../../../apps-sdk/src/catalogue";
 import * as panelCheck from "@ontomato/contracts/panel-check";
-import { PERMISSION_POLICY, SERVICE_LOG } from "@ontomato/contracts/platform-object-types";
+import { SERVICE_LOG } from "@ontomato/contracts/platform-object-types";
 import { readBuiltinApplication } from "../../applications/__tests__/fixtures";
 
 const { query } = vi.hoisted(() => ({ query: vi.fn<[sql: string, params?: unknown[]], void>() }));
@@ -210,19 +209,6 @@ describe("readBuiltinProducts", () => {
       expect(panels.size).toBe(entries.length);
       expect(projections.size).toBeGreaterThan(0);
 
-      // Compile every shipped builtin panel through the startup dependency compiler so CI
-      // catches broken builtin references before startup can fail on them.
-      const compiledDependencies = new Map<string, unknown[]>();
-      const builtinClient = {
-        query: async (sql: string, params?: unknown[]) => {
-          if (sql.includes("product_panel_entry_dependencies")) {
-            const [, panelId, serialized] = params as [string, string, string];
-            compiledDependencies.set(panelId, JSON.parse(serialized) as unknown[]);
-            return { rows: [] };
-          }
-          throw new Error(`Unexpected query in builtin panel compilation check: ${sql}`);
-        },
-      } as unknown as PoolClient;
       expect(panels.has("builtin-product-ontology-actions")).toBe(true);
       expect(panels.has("builtin-product-ontology-action-detail")).toBe(true);
       expect(panels.has("builtin-product-ontology-metric-views")).toBe(true);
@@ -336,7 +322,7 @@ describe("readBuiltinProducts", () => {
       const frame = panels.get("builtin-product-ontology-frame");
       expect(frame).toBeDefined();
       const countMembers = Object.entries(frame!.manifest.members).filter(([, member]) => "projectionId" in member.target);
-      expect(countMembers).toHaveLength(19);
+      expect(countMembers).toHaveLength(20);
 
       expect(frame!.content.module).toContain('"/ontology/members": "members"');
       expect(frame!.content.module).toContain('"/ontology/roles": "roles"');
@@ -347,6 +333,7 @@ describe("readBuiltinProducts", () => {
         objectTypes: "platform:ObjectType",
         attributes: "platform:Attribute",
         relationships: "platform:Relationship",
+        interfaces: "platform:Interface",
         actions: "platform:Action",
         workflows: "platform:Workflow",
         triggers: "platform:Trigger",
@@ -432,51 +419,31 @@ describe("readBuiltinProducts", () => {
       expect(panels.get("builtin-product-ontology-metric-view-detail")!.manifest.state).not.toHaveProperty("mode");
       expect(panels.get("builtin-product-ontology-function-detail")!.manifest.state).not.toHaveProperty("mode");
 
-      const dashboardsPanel = panels.get("builtin-product-dashboards");
-      expect(dashboardsPanel).toBeDefined();
-      expect(dashboardsPanel!.manifest.state.dashboardId?.deepLink).toBe(true);
-      expect(dashboardsPanel!.manifest.state.dashboardId?.external).toBe(true);
-      expect(dashboardsPanel!.manifest.state.cardId?.deepLink).toBe(true);
-      expect(dashboardsPanel!.manifest.state.cardDialog?.deepLink).toBe(false);
-      expect(dashboardsPanel!.manifest.state).not.toHaveProperty("selectedCard");
-      expect(dashboardsPanel!.manifest.members).toHaveProperty("boardTabs");
-      expect(dashboardsPanel!.manifest.members).toHaveProperty("createBoard");
-      expect(dashboardsPanel!.manifest.members).toHaveProperty("boardGrid");
-      expect(dashboardsPanel!.manifest.members).toHaveProperty("chartCard");
-      expect(dashboardsPanel!.manifest.members).toHaveProperty("metricCard");
-      expect(dashboardsPanel!.manifest.members).toHaveProperty("cardParamForm");
-      expect(dashboardsPanel!.manifest.members).toHaveProperty("cardMetricSource");
-      expect(dashboardsPanel!.manifest.members).toHaveProperty("cardMetricOpen");
-      expect(dashboardsPanel!.content.html).not.toMatch(/<el-|--el-|:deep\(/);
-      expect(dashboardsPanel!.content.module).not.toContain("usePanelData");
-
       const personalWorkspace = panels.get("builtin-product-personal-workspace");
       expect(personalWorkspace).toBeDefined();
-      expect(personalWorkspace!.manifest.state.layout?.personal).toBe(true);
-      expect(personalWorkspace!.manifest.state.layout?.type).toMatchObject({
+      expect(personalWorkspace!.manifest.state.overviewLayout?.personal).toBe(true);
+      expect(personalWorkspace!.manifest.state.overviewLayout?.type).toMatchObject({
         kind: "grid-layout",
         columns: 12,
         maxRowSpan: 12,
         groupIds: ["workspace"],
-        itemIds: ["apps", "dashboards", "tasks", "conversations", "objects", "recent"],
+        itemIds: ["tasks", "objects"],
       });
       expect(personalWorkspace!.manifest.state.openModeObjects?.personal).toBe(true);
-      expect(personalWorkspace!.manifest.state.openModeMetrics?.personal).toBe(true);
       expect(personalWorkspace!.manifest.state.openModeTasks?.personal).toBe(true);
       expect(personalWorkspace!.manifest.state.selectedObject?.type).toEqual({ kind: "object", objectType: "@any" });
-      expect(personalWorkspace!.manifest.members).toHaveProperty("homeStatus");
-      expect(personalWorkspace!.manifest.members).toHaveProperty("homeActions");
-      expect(personalWorkspace!.manifest.members).toHaveProperty("askInline");
+      expect(personalWorkspace!.manifest.members).not.toHaveProperty("homeStatus");
+      expect(personalWorkspace!.manifest.members).not.toHaveProperty("homeActions");
+      expect(personalWorkspace!.manifest.members).not.toHaveProperty("askInline");
+      expect(personalWorkspace!.manifest.members).not.toHaveProperty("favoriteApps");
+      expect(personalWorkspace!.manifest.members).not.toHaveProperty("recentConversations");
+      expect(personalWorkspace!.manifest.members).not.toHaveProperty("recentVisits");
       expect(personalWorkspace!.manifest.members).toHaveProperty("customizeWorkspace");
       expect(personalWorkspace!.manifest.members).toHaveProperty("workspaceGrid");
-      expect(personalWorkspace!.manifest.members).toHaveProperty("favoriteApps");
-      expect(personalWorkspace!.manifest.members).toHaveProperty("favoriteDashboards");
-      expect(personalWorkspace!.manifest.members).toHaveProperty("favoriteDashboardCards");
+      expect(personalWorkspace!.manifest.members.activeBoard?.target).toMatchObject({ fromState: "selectedBoard" });
       expect(personalWorkspace!.manifest.members).toHaveProperty("scheduledTasks");
       expect(personalWorkspace!.manifest.members).toHaveProperty("taskSummary");
-      expect(personalWorkspace!.manifest.members).toHaveProperty("recentConversations");
       expect(personalWorkspace!.manifest.members).toHaveProperty("pinnedObjects");
-      expect(personalWorkspace!.manifest.members).toHaveProperty("recentVisits");
       expect(personalWorkspace!.manifest.members).toHaveProperty("objectDetail");
       const pwMemberProjection = (slot: string) => {
         const member = personalWorkspace!.manifest.members[slot];
@@ -488,10 +455,6 @@ describe("readBuiltinProducts", () => {
         rowSizing: "auto",
         itemHeaderDivider: "none",
         controlsVisibility: "hover",
-      });
-      expect(pwMemberProjection("favoriteApps")?.config).toMatchObject({
-        layout: "cards",
-        leadingIconField: "icon",
       });
       expect(pwMemberProjection("pinnedObjects")?.config).toMatchObject({
         rowActions: {
@@ -508,15 +471,6 @@ describe("readBuiltinProducts", () => {
           ]),
         },
       });
-      expect(pwMemberProjection("favoriteDashboardCards")?.componentId).toBe("@ontomato/sdk:GroupedGrid");
-      expect(pwMemberProjection("favoriteDashboardCardsNotice")?.componentId).toBe("@ontomato/sdk:InfoBanner");
-      expect(pwMemberProjection("previewMetricCard")?.componentId).toBe("@ontomato/sdk:MetricCard");
-      expect(pwMemberProjection("previewChartCard")?.componentId).toBe("@ontomato/sdk:MetricChart");
-      expect(pwMemberProjection("cardChartPreview")?.componentId).toBe("@ontomato/sdk:MetricChart");
-      expect(pwMemberProjection("cardChartPreview")?.data).toEqual({
-        template: expect.objectContaining({ read: "chartTemplate" }),
-        result: expect.objectContaining({ read: "result" }),
-      });
       expect(pwMemberProjection("scheduledTasks")?.componentId).toBe("@ontomato/sdk:ScheduledTaskSummaryList");
       expect(personalWorkspace!.manifest.members.taskSummary?.target).toEqual({
         panelId: "builtin-product-scheduled-task-run-detail",
@@ -525,7 +479,6 @@ describe("readBuiltinProducts", () => {
       expect(runDetailPanel).toBeDefined();
       expect(runDetailPanel!.content.html).not.toMatch(/<el-|--el-|:deep\(/);
       expect(personalWorkspace!.content.html).toContain("<object-title");
-      expect(personalWorkspace!.content.html).toContain('slot="cardChartPreview"');
       expect(personalWorkspace!.content.module).toContain("currentUser");
       expect(personalWorkspace!.content.html).not.toMatch(/<el-|--el-|:deep\(/);
       expect(personalWorkspace!.content.module).not.toContain("usePanelData");
@@ -541,6 +494,24 @@ describe("readBuiltinProducts", () => {
         leadingIconField: "icon",
         skeletonCount: 6,
         actionErrorPlacement: "top",
+      });
+      const maintainableMember = applicationGallery!.manifest.members.maintainableApps;
+      const maintainableProjection = maintainableMember && "projectionId" in maintainableMember.target
+        ? projections.get(maintainableMember.target.projectionId)
+        : undefined;
+      expect(maintainableProjection?.config.rowActions).toMatchObject({
+        items: expect.arrayContaining([
+          expect.objectContaining({
+            kind: "local",
+            id: "export",
+            when: { field: "canEditEntries", equals: true },
+          }),
+          expect.objectContaining({
+            kind: "operation",
+            operation: "localMaintenance",
+            when: { field: "managed", equals: true },
+          }),
+        ]),
       });
 
       const repoRoot = path.resolve(packagesRoot, "..");

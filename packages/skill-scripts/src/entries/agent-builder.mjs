@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readJsonResponse, reportError } from "../shared/http-error.mjs";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -28,15 +29,6 @@ function getConnection(channel) {
   return connections.get(channel);
 }
 
-function reason(text) {
-  try {
-    const body = JSON.parse(text);
-    return body.error?.message ?? body.message ?? text;
-  } catch {
-    return text;
-  }
-}
-
 async function request(channel, method, route, body, extra = {}) {
   const conn = await getConnection(channel);
   const response = await fetch(`${conn.baseUrl}${route}`, {
@@ -45,9 +37,7 @@ async function request(channel, method, route, body, extra = {}) {
     body: body === undefined ? undefined : JSON.stringify(body),
     redirect: "error",
   });
-  const text = await response.text();
-  if (!response.ok) throw new Error(`${response.status}: ${reason(text)}`);
-  return text ? JSON.parse(text) : null;
+  return readJsonResponse(response, { allowEmpty: true });
 }
 
 const print = (value) => console.log(JSON.stringify(value, null, 2));
@@ -110,7 +100,4 @@ async function main() {
   throw new Error("Use list, get, skills, models, execution-users, create, update or delete");
 }
 
-main().catch((error) => {
-  console.error(error instanceof Error ? error.message : String(error));
-  process.exitCode = 1;
-});
+main().catch(reportError);

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
@@ -236,7 +237,7 @@ class DslNodeIdsBoundaryTest {
 		for (var forbiddenFieldQuery : List.of(filtered, sortedWithVar, sortedWithoutVar, having)) {
 			getNodeIds(adapter, forbiddenFieldQuery, ontology, restrictedRows())
 					.andExpect(status().isForbidden())
-					.andExpect(jsonPath("$.code").value(403))
+					.andExpect(jsonPath("$.code").value("FIELD_FORBIDDEN"))
 					.andExpect(jsonPath("$.message").value("Field is outside the authorized scope"));
 		}
 
@@ -248,7 +249,7 @@ class DslNodeIdsBoundaryTest {
 				""");
 		getNodeIds(adapter, unauthorizedClass, ontology, restrictedRows())
 				.andExpect(status().isForbidden())
-				.andExpect(jsonPath("$.code").value(403))
+				.andExpect(jsonPath("$.code").value("CLASS_FORBIDDEN"))
 				.andExpect(jsonPath("$.message").value("Class is outside the authorized scope"));
 
 		var unauthorizedRelation = JSONObject.parseObject("""
@@ -262,7 +263,7 @@ class DslNodeIdsBoundaryTest {
 				""");
 		getNodeIds(adapter, unauthorizedRelation, ontology, restrictedRows())
 				.andExpect(status().isForbidden())
-				.andExpect(jsonPath("$.code").value(403))
+				.andExpect(jsonPath("$.code").value("RELATIONSHIP_FORBIDDEN"))
 				.andExpect(jsonPath("$.message").value("Relationship is outside the authorized scope"));
 
 		var wildcardRelation = JSONObject.parseObject("""
@@ -276,7 +277,7 @@ class DslNodeIdsBoundaryTest {
 				""");
 		getNodeIds(adapter, wildcardRelation, ONTOLOGY, restrictedRows())
 				.andExpect(status().isForbidden())
-				.andExpect(jsonPath("$.code").value(403))
+				.andExpect(jsonPath("$.code").value("RELATIONSHIP_FORBIDDEN"))
 				.andExpect(jsonPath("$.message").value("No authorized relationships"));
 
 		PostgreAdapter capturingAdapter = spy(new PostgreAdapter(new DataAdapterConnection(), ontology));
@@ -296,7 +297,7 @@ class DslNodeIdsBoundaryTest {
 				.put("conditions", JSONObject.of("text", JSONObject.of("fields", JSONArray.of("secret"), "query", "x")));
 		getNodeIds(adapter, forbiddenText, ontology, restrictedRows())
 				.andExpect(status().isForbidden())
-				.andExpect(jsonPath("$.code").value(403))
+				.andExpect(jsonPath("$.code").value("FIELD_FORBIDDEN"))
 				.andExpect(jsonPath("$.message").value("Field is outside the authorized scope"));
 
 		PostgreAdapter textAdapter = spy(new PostgreAdapter(new DataAdapterConnection(), ontology));
@@ -342,7 +343,7 @@ class DslNodeIdsBoundaryTest {
 		var admin = mock(AdminService.class);
 		when(admin.getJSONRule(DOMAIN)).thenReturn(ontology);
 		var registry = mock(DataAdapterRegistry.class);
-		when(registry.create(config, ontology)).thenReturn(adapter);
+		when(registry.create(any(), anyMap())).thenReturn(adapter);
 		var service = new DslServiceImpl();
 		ReflectionTestUtils.setField(service, "businessConfigService", configs);
 		ReflectionTestUtils.setField(service, "adminService", admin);

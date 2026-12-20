@@ -1,3 +1,4 @@
+import { storedChartFileSchema } from "@ontomato/contracts/chart-data";
 import { themeOverrideProblems } from "@ontomato/design-tokens/theme-overrides";
 import {
   extractPanelReferenceEdges,
@@ -5,7 +6,7 @@ import {
   type ProductReferenceEdge,
 } from "@ontomato/contracts/product-reference-edges";
 import {
-  AGENT_CHAT_COMPONENT, METRIC_CHART_COMPONENT, PLATFORM_CONVERSATION_PANEL_ID, builtinProductPanelInputSchema, chartProjectionSchema, productPanelInputSchema, productPanelSchema, productProjectionSchema,
+  AGENT_CHAT_COMPONENT, METRIC_CHART_COMPONENT, PLATFORM_CONVERSATION_PANEL_ID, builtinProductPanelInputSchema, productPanelInputSchema, productPanelSchema, productProjectionSchema,
   type ApplicationPanelReferencesRequest, type ProductPanel, type ProductProjection,
   type ProductPanelInput, type ProductProjectionInput, type RegisterProductProjectionRequest,
 } from "@ontomato/contracts/product-panels";
@@ -38,7 +39,7 @@ import { decideObjects, requireAllowed, requireObject } from "../product-governa
 import { applicationAssetsStore } from "../application-assets/store";
 import { assertPanelAssetReferencesExist, type PanelAssetCheckTarget } from "../application-assets/validate";
 import { scanPanelContentAssetReferences } from "@ontomato/contracts/application-assets";
-import { currentDefinition, currentDefinitionAccess, definitionVisibleInRange, panelUseForbidden, requireCurrentDefinitionUse, requireCurrentUseAllowed, type ProductUseRanges } from "./access";
+import { currentDefinition, currentDefinitionAccess, definitionVisibleInRange, requireCurrentDefinitionUse, requireCurrentUseAllowed, type ProductUseRanges } from "./access";
 import { notifyProductDefinitionChanged } from "./definition-stream";
 import { assistantStore } from "../assistant/store";
 import { configuredAssistantSkills } from "../assistant/skill-selection";
@@ -72,6 +73,12 @@ export function translateStorageWriteConflict(error: unknown, kind: CurrentProdu
   if (conflict?.kind === "REVISION_CONFLICT") {
     throw new HttpError(409, "Definition changed; reload before saving", "PRODUCT_CONFLICT");
   }
+  if (conflict?.kind === "RESOURCE_OWNED_BY_ANOTHER_APP") {
+    throw new HttpError(409, conflict.message, "RESOURCE_OWNED_BY_ANOTHER_APP");
+  }
+  if (conflict?.kind === "RESOURCE_NOT_OWNED_BY_APP") {
+    throw new HttpError(409, conflict.message, "RESOURCE_NOT_OWNED_BY_APP");
+  }
   throw error;
 }
 
@@ -92,10 +99,6 @@ export async function requireCurrentProduct(owner: ProductOwner, credentials: As
   return row;
 }
 
-export function requireOrdinaryProjection(input: Pick<ProductProjectionInput, "componentId">) {
-  if (input.componentId === METRIC_CHART_COMPONENT)
-    throw new HttpError(400, "Register a chart through its source card", "CHART_SOURCE_REGISTRATION_REQUIRED");
-}
 async function readCurrentRecord(
   owner: ProductOwner, credentials: AssistantCredentials, kind: CurrentProductKind, id: string, management: boolean,
 ) {
@@ -105,8 +108,10 @@ async function readCurrentRecord(
     throw new HttpError(404, management ? `${label} '${id}' does not exist` : "Current product definition not found", "PRODUCT_UNAVAILABLE");
   }
   if (kind === "panel" && management) {
-    const { allowed, editable } = await readPanelManagementAccess(owner, credentials, row);
-    if (!allowed) throw panelUseForbidden(credentials.locale);
+    const { view, editable } = await readPanelManagementAccess(owner, credentials, row);
+    requireAllowed(view, {
+      code: "OBJECT_FORBIDDEN", message: tForLocale(credentials.locale, "panels.objectDetail.forbidden"),
+    });
     return { row, editable };
   }
   const { decisions, editable } = await currentDefinitionAccess(kind, [row], owner.domainId, credentials);
@@ -133,7 +138,7 @@ export async function readCurrentContentInRange(
 export async function readPanelManagementAccess(owner: ProductOwner, credentials: AssistantCredentials, row: CurrentProductRow) {
   const panel = currentDefinition("panel", row, owner.domainId);
   const [view, edit] = await decideObjects([{ ...panel, verb: "VIEW" }, { ...panel, verb: "EDIT" }], credentials);
-  return { allowed: view.allowed, editable: row.domainId !== null && edit.allowed };
+  return { view, editable: row.domainId !== null && edit.allowed };
 }
 export async function readCurrentProjection(owner: ProductOwner, credentials: AssistantCredentials, id: string, reportMissingToAuthor = false) {
   const { row, editable } = await readCurrentRecord(owner, credentials, "projection", id, reportMissingToAuthor);
@@ -229,6 +234,7 @@ export async function validateProjectionForSave(
   id: string,
   input: ProductProjectionInput,
 ) {
+  if (input.componentId === METRIC_CHART_COMPONENT) storedChartFileSchema.parse(input.config?.chartFile);
   await validateProjectionComponent(id, input, undefined, { domainId: owner.domainId, credentials, client });
   for (const { target, field } of declaredProjectionAgents(input)) {
     if (target.kind === "id" && !await assistantStore.findAgent(target.id, owner.domainId)) {
@@ -328,21 +334,8 @@ export async function publishCurrentProductChanges(domainId: string, changes: re
 export async function saveCurrentProjection(
   owner: ProductOwner, credentials: AssistantCredentials, id: string, request: RegisterProductProjectionRequest, solePanelId?: string, client?: PoolClient,
 ) {
-  const existing = await currentForSave(owner, credentials, "projection", id, request.revision);
-  if (!("data" in request)) {
-    if (existing?.definition.componentId !== METRIC_CHART_COMPONENT)
-      throw new HttpError(400, "Register a chart through its source card", "CHART_SOURCE_REGISTRATION_REQUIRED");
-    const { name, description, visibility, revision } = request;
-    const current = chartProjectionSchema.parse(currentProductRecord(existing, true));
-    const { id: _id, domainId: _domainId, ownerId: _ownerId, revision: _revision, editable: _editable,
-      createdAt: _createdAt, updatedAt: _updatedAt, ...definition } = current;
-    return productProjectionSchema.parse(await save(owner, credentials, "projection", id,
-      { ...definition, name, description, visibility }, revision, solePanelId, undefined, client));
-  }
-  if (existing?.definition.componentId === METRIC_CHART_COMPONENT)
-    throw new HttpError(400, "A registered chart cannot change its component, metric or source", "CHART_SOURCE_IMMUTABLE");
   const { revision, publicationAccess, ...input } = request;
-  requireOrdinaryProjection(input);
+  await currentForSave(owner, credentials, "projection", id, revision);
   return productProjectionSchema.parse(await save(owner, credentials, "projection", id, input, revision, solePanelId, publicationAccess, client));
 }
 
@@ -356,7 +349,8 @@ type ApplicationReferences = (ApplicationPanelReferencesRequest & { registrant: 
   | (Omit<ApplicationPanelReferencesRequest, "domainId"> & { domainId: null });
 
 /** Validate a domain declaration for its registrant, or a built-in declaration at startup. */
-export async function validateApplicationPanelReferences(request: ApplicationReferences, locale?: string, client?: PoolClient) {
+export async function validateApplicationPanelReferences(request: ApplicationReferences, locale?: string, client?: PoolClient,
+  proposed?: { panels: ReadonlyMap<string, ProductPanelInput>; projections: ReadonlyMap<string, ProductProjectionInput> }) {
   const { domainId, framePanelId, uses, delivery, theme, frameConversationEntryIds } = request;
   const effectiveLocale = locale ?? ("registrant" in request ? request.registrant.locale : undefined);
   if (theme) {
@@ -377,15 +371,16 @@ export async function validateApplicationPanelReferences(request: ApplicationRef
   }
   if (framePanelId === undefined && !uses.length && !delivery.panels.length && !delivery.projections.length
     && !frameConversationEntryIds?.length) return;
-  if (client) return validateApplicationReferences(client, request, effectiveLocale);
+  if (client) return validateApplicationReferences(client, request, effectiveLocale, proposed);
   await transaction(async client => {
     if (domainId !== null) await lockProducts(client, { domainId });
-    await validateApplicationReferences(client, request, effectiveLocale);
+    await validateApplicationReferences(client, request, effectiveLocale, proposed);
   });
 }
 
 async function validateApplicationReferences(client: PoolClient,
-  request: ApplicationReferences, locale?: string) {
+  request: ApplicationReferences, locale?: string,
+  proposed?: { panels: ReadonlyMap<string, ProductPanelInput>; projections: ReadonlyMap<string, ProductProjectionInput> }) {
   const { domainId, framePanelId, uses, delivery } = request;
   const panels = new Map<string, Pick<ProductPanel, "manifest" | "content">>();
   const projections = new Set<string>();
@@ -393,39 +388,34 @@ async function validateApplicationReferences(client: PoolClient,
   const pending = new Set(uses.map(use => use.panelId));
   if (framePanelId !== undefined) pending.add(framePanelId);
   if (frameConversationEntryIds.length) pending.add(PLATFORM_CONVERSATION_PANEL_ID);
-  const roots = await findCurrentProducts(domainId, "panel", [...pending]);
-  const rootRows = [...pending].map(panelId => {
+  const storedRoots = [...pending].filter(id => !proposed?.panels.has(id));
+  const roots = await findCurrentProducts(domainId, "panel", storedRoots);
+  const rootRows = storedRoots.map(panelId => {
     const row = roots.get(panelId);
     if (!row) throw missingApplicationPanel(panelId, locale);
     return row;
   });
   if (request.domainId !== null && rootRows.length) {
     const { decisions } = await currentDefinitionAccess("panel", rootRows, request.domainId, request.registrant, false);
-    for (const [index, decision] of decisions.entries()) {
-      if (!decision.allowed) {
-        const panelId = rootRows[index].id;
-        throw new HttpError(
-          403,
-          tForLocale(locale, "panels.productCatalog.validation.panelUseForbidden", { panelId }),
-          decision.code,
-          { panelId },
-          { localized: true, params: { panelId } },
-        );
-      }
+    for (const decision of decisions) {
+      requireAllowed(decision, { message: tForLocale(locale, "panels.objectDetail.forbidden") });
     }
   }
   for (const panelId of pending) {
-    const row = roots.get(panelId) ?? await findCurrentProduct(domainId, "panel", panelId);
-    if (!row) throw missingApplicationPanel(panelId, locale);
-    const definition = storedPanelAuthoringDefinition(row.definition);
-    const panel = (row.domainId === null ? builtinProductPanelInputSchema : productPanelInputSchema).parse(definition);
+    let panel: Pick<ProductPanel, "manifest" | "content" | "name"> | undefined = proposed?.panels.get(panelId);
+    if (!panel) {
+      const row = roots.get(panelId) ?? await findCurrentProduct(domainId, "panel", panelId);
+      if (!row) throw missingApplicationPanel(panelId, locale);
+      const definition = storedPanelAuthoringDefinition(row.definition);
+      panel = (row.domainId === null ? builtinProductPanelInputSchema : productPanelInputSchema).parse(definition);
+    }
     panels.set(panelId, panel);
     for (const { target } of collectReferences(panel, new Map())) {
       (target.kind === "panel" ? pending : projections).add(target.id);
     }
   }
 
-  const projectionRows = await findCurrentProducts(domainId, "projection", [...projections]);
+  const projectionRows = await findCurrentProducts(domainId, "projection", [...projections].filter(id => !proposed?.projections.has(id)));
   const chatProjectionIds = new Set(
     [...projectionRows.values()]
       .filter(row => {
@@ -435,6 +425,9 @@ async function validateApplicationReferences(client: PoolClient,
       })
       .map(row => row.id),
   );
+  for (const [id, definition] of proposed?.projections ?? []) {
+    if (definition.componentId === AGENT_CHAT_COMPONENT) chatProjectionIds.add(id);
+  }
   function panelContainsAgentChat(panelId: string, seen = new Set<string>()): boolean {
     if (seen.has(panelId)) return false;
     seen.add(panelId);
@@ -506,7 +499,7 @@ async function validateApplicationReferences(client: PoolClient,
         );
       }
     }
-    if (domainId !== null && use.inputs && Object.keys(use.inputs).length) {
+    if (!proposed && domainId !== null && use.inputs && Object.keys(use.inputs).length) {
       await readCandidateEntryDependencies(domainId, [{
         entryId: use.id,
         roots: {

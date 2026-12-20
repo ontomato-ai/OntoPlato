@@ -11,24 +11,12 @@ import {
   systemAgentDeletionRestriction,
   systemAgentFieldLock,
   systemAgentPrompt,
-  systemAgentBuiltInSkills,
 } from "../system-agent-policy";
 import { RETRIEVAL_BUILT_IN_SKILLS, RETRIEVAL_KIND } from "../preset-definitions";
 import { assistantDescription, assistantName, storedAssistantDescription, storedAssistantName } from "../labels";
 
 describe("system-agent-policy", () => {
-  it("keeps the optional modeling agent distinct from shared and retrieval agents", async () => {
-    expect(agentDefinitionCategory("gewu-modeling")).toBe("system");
-    expect(agentDelegationProviderId("gewu-modeling")).toBe("workbench");
-    const builtIns = await systemAgentBuiltInSkills("gewu-modeling");
-    expect(builtIns.map(skill => skill.name)).toEqual([
-      "ontoplato-page-operator", "gewu-ontology-modeling", "gewu-ontology-direct-mapping",
-      "gewu-ontology-incremental-modeling", "gewu-mapping-rule-design", "gewu-ontology-modeling-report",
-    ]);
-    expect(builtIns.filter(skill => skill.preload).map(skill => skill.name)).toEqual(["gewu-ontology-modeling"]);
-  });
-
-  it("recognizes system agent kinds and maps category and provider", () => {
+  it("recognizes exactly the three system agent kinds and maps category and provider", () => {
     expect(isSystemAgentKind("app-builder")).toBe(true);
     expect(isSystemAgentKind("ops-diagnosis")).toBe(true);
     expect(isSystemAgentKind(RETRIEVAL_KIND)).toBe(true);

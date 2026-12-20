@@ -2,6 +2,9 @@ package io.ontomato.dataengine.bean;
 
 public class VectorResource {
 
+	public record StoredFile(java.io.File file, String name, String className, String attrName,
+			String objectId, String path) {}
+
 	private String id;
 	private String path;
 	private String content;

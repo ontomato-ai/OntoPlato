@@ -1,6 +1,7 @@
 package io.ontomato.dataengine.controller.sys;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 import io.ontomato.dataengine.core.bean.R;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.sys.IdentityPluginSyncRunDao;
+import io.ontomato.dataengine.plugins.MarketPluginDirectory.PluginRuntimeStatus;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
 import io.ontomato.dataengine.service.identityplugin.DirectorySyncEngine;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig;
@@ -70,7 +72,10 @@ public class IdentityPluginAdminController {
             String lastError,
             AuthPolicyView authPolicy,
             DirectoryPolicyView directoryPolicy,
-            SyncRunRecord latestRun) {}
+            SyncRunRecord latestRun,
+            String artifactVersion,
+            String artifactChecksum,
+            String pendingStatus) {}
 
     private final IdentityPluginRegistry registry;
     private final DirectorySyncEngine syncEngine;
@@ -89,10 +94,23 @@ public class IdentityPluginAdminController {
     @GetMapping
     public ResponseEntity<R<List<PluginAdminView>>> listPlugins() {
         requireSuperAdmin();
+        Map<String, PluginRuntimeStatus> runtimeById = new LinkedHashMap<>();
+        for (PluginRuntimeStatus runtime : registry.runtimeStatuses()) {
+            runtimeById.put(runtime.pluginId(), runtime);
+        }
+        Set<String> seenIds = new HashSet<>();
         List<PluginAdminView> views = new ArrayList<>();
         for (PluginState state : registry.all()) {
+            seenIds.add(state.id());
             SyncRunRecord latest = syncRunDao == null ? null : syncRunDao.findLatestByPlugin(state.id()).orElse(null);
-            views.add(toAdminView(state, latest));
+            views.add(toAdminView(state, latest, runtimeById.get(state.id())));
+        }
+        for (PluginRuntimeStatus runtime : runtimeById.values()) {
+            if (!seenIds.contains(runtime.pluginId()) && "pending_enable".equals(runtime.pendingStatus())) {
+                SyncRunRecord latest = syncRunDao == null ? null
+                        : syncRunDao.findLatestByPlugin(runtime.pluginId()).orElse(null);
+                views.add(toPendingEnableAdminView(runtime, latest));
+            }
         }
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
@@ -140,7 +158,10 @@ public class IdentityPluginAdminController {
                 .body(R.of(runs));
     }
 
-    private static PluginAdminView toAdminView(PluginState state, SyncRunRecord latestRun) {
+    private static PluginAdminView toAdminView(
+            PluginState state,
+            SyncRunRecord latestRun,
+            PluginRuntimeStatus runtime) {
         IdentityPluginConfig plugin = state.config();
         var description = state.description();
         var auth = plugin == null ? null : plugin.authPolicy();
@@ -156,7 +177,35 @@ public class IdentityPluginAdminController {
                         auth.provisionRoleNames(), auth.allowedDomains()),
                 directory == null ? null : new DirectoryPolicyView(directory.cron(), directory.targetDomainIds(),
                         directory.allowGlobalAccountDelete(), directory.allowDomainMembershipRevoke()),
-                latestRun);
+                latestRun,
+                runtime == null ? null : (runtime.loadedVersion() != null ? runtime.loadedVersion() : runtime.diskVersion()),
+                runtime == null ? null : (runtime.loadedChecksum() != null ? runtime.loadedChecksum() : runtime.diskChecksum()),
+                runtime == null ? null : runtime.pendingStatus());
+    }
+
+    private static PluginAdminView toPendingEnableAdminView(
+            PluginRuntimeStatus runtime,
+            SyncRunRecord latestRun) {
+        return new PluginAdminView(
+                runtime.pluginId(),
+                false,
+                0,
+                "NOT_FOUND",
+                List.of(),
+                List.of(),
+                null,
+                Map.of(),
+                runtime.pluginId(),
+                runtime.jarName(),
+                runtime.declaredApiVersion(),
+                runtime.expectedApiVersion(),
+                runtime.failureReason(),
+                null,
+                null,
+                latestRun,
+                runtime.diskVersion(),
+                runtime.diskChecksum(),
+                runtime.pendingStatus());
     }
 
     private static ResponseEntity<Map<String, Object>> errorResponse(IdentityPluginException e) {

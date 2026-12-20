@@ -341,8 +341,6 @@ test("fill_form and page_action requests, frames, and receipts validate on the s
       expectedMemberInstanceId: "nested-1",
       expectedFormInstanceId: "form-1",
       expectedTarget: { kind: "object", objectType: "platform:Trigger", primaryKey: "task-1" },
-      expectedDashboardId: "dash-1",
-      expectedCardId: "card-1",
     },
   };
   assert.deepEqual(presentationFrameSchema.parse(boundFillFrame), boundFillFrame);
@@ -362,8 +360,6 @@ test("fill_form and page_action requests, frames, and receipts validate on the s
       expectedEntryInstanceId: "entry-1",
       expectedTarget: { kind: "draft", objectType: "platform:Trigger" },
       expectedCheckedKeys: ["platform:Trigger:task-1", "platform:Trigger:task-2"],
-      expectedDashboardId: "dash-1",
-      expectedCardId: "card-1",
     },
   };
   assert.deepEqual(presentationFrameSchema.parse(boundActionFrame), boundActionFrame);
@@ -382,8 +378,6 @@ test("fill_form and page_action requests, frames, and receipts validate on the s
       memberInstances: { detail: "nested-1" },
       entryInstances: { "list.batchDelete": "entry-1" },
       checkedKeys: { checked: ["platform:Trigger:task-1"] },
-      dashboardId: "dash-1",
-      cardId: "card-1",
     },
     load: { status: "ready" },
   };

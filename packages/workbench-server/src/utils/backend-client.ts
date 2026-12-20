@@ -10,16 +10,19 @@ const logger = createLogger("backend-client");
 // Disables the underlying headers/body timeouts; ordinary requests and SSE are each controlled by their own AbortSignal.
 export const backendDispatcher = new Agent({ headersTimeout: 0, bodyTimeout: 0 });
 
-function normalizeBackendDetail(status: number, detail: string, headers?: Headers): PlatformErrorBody | undefined {
+function normalizeBackendDetail(status: number, detail: string, headers?: Headers) {
   const trimmed = detail.trim();
   if (!trimmed.startsWith("{")) return undefined;
+  let parsed: { code?: unknown; error?: { code?: unknown } };
   try {
-    const parsed: unknown = JSON.parse(trimmed);
-    const correlationId = headers?.get("x-correlation-id") ?? headers?.get("x-request-id") ?? undefined;
-    return normalizeErrorBody(parsed, { status, source: "java", correlationId });
+    parsed = JSON.parse(trimmed);
   } catch {
     return undefined;
   }
+  const correlationId = headers?.get("x-correlation-id") ?? headers?.get("x-request-id") ?? undefined;
+  const problem = normalizeErrorBody(parsed, { status, source: "java", correlationId });
+  const explicitCode = [parsed.code, parsed.error?.code].find(code => typeof code === "string" && code.trim() !== "");
+  return { problem, explicitCode: typeof explicitCode === "string" ? explicitCode.trim() : undefined };
 }
 
 function backendErrorMessage(problem: PlatformErrorBody | undefined, fallback: string): string {
@@ -38,7 +41,7 @@ export class AuthFailedError extends HttpError {
     readonly headers?: Headers,
     detailLimit = detail.length,
   ) {
-    const problem = normalizeBackendDetail(status, detail, headers);
+    const problem = normalizeBackendDetail(status, detail, headers)?.problem;
     super(status, backendErrorMessage(problem, message), problem?.code ?? "UNAUTHORIZED");
     this.detail = detail.slice(0, detailLimit);
     this.problem = problem;
@@ -47,6 +50,7 @@ export class AuthFailedError extends HttpError {
 }
 
 export class BackendResponseError extends HttpError {
+  readonly explicitCode?: string;
   readonly detail: string;
   readonly problem?: PlatformErrorBody;
   constructor(
@@ -55,16 +59,18 @@ export class BackendResponseError extends HttpError {
     readonly headers?: Headers,
     detailLimit = detail.length,
   ) {
-    const problem = normalizeBackendDetail(status, detail, headers);
+    const normalized = normalizeBackendDetail(status, detail, headers);
+    const problem = normalized?.problem;
     super(
       status,
       backendErrorMessage(problem, tApp("foundation.backend.httpError", { status, detail: "" })),
       problem?.code ?? (status === 403 ? "FORBIDDEN" : undefined),
       undefined,
-      { source: "java", problem },
+      { source: "java", problem, params: problem?.params },
     );
     this.detail = detail.slice(0, detailLimit);
     this.problem = problem;
+    this.explicitCode = normalized?.explicitCode;
     this.name = "BackendResponseError";
   }
 }
@@ -186,6 +192,7 @@ export interface BackendCallOptions {
   userId?: string;
   locale?: string;
   timeoutMs?: number;
+  /** Total attempts, not extra retries: 1 sends the request once; 0 sends nothing. */
   retries?: number;
   signal?: AbortSignal;
   /** Decide after a buffered success whether its routine completion log carries no operational information. */

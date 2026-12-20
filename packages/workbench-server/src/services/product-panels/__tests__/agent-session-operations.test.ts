@@ -1,10 +1,14 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { readFile, unlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { createServer, type Server } from "node:http";
 import express from "express";
 import { v5 as uuidv5 } from "uuid";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi, type MockInstance } from "vitest";
 import { AGENT_EXECUTION_HEADER } from "@ontomato/contracts/agent-runtime-business-callbacks";
 import { EXECUTION_CONTEXT_HEADER, PREVIEW_CONVERSATION_WRITE_MESSAGE, PREVIEW_WRITE_FORBIDDEN, previewExecutionContextHeader } from "@ontomato/contracts/execution-context";
-import { AGENT_DEFINITION, AGENT_SESSION, DASHBOARD, RENAME_AGENT_SESSION, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
+import { AGENT_DEFINITION, AGENT_SESSION, RENAME_AGENT_SESSION, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
 import { agentInputSchema } from "@ontomato/contracts/agent-channel";
 import { agentHostSendRequestSchema } from "@ontomato/contracts/agent-host";
 import type { RuntimeRunSnapshot } from "@ontomato/contracts/agent-runtime";
@@ -65,7 +69,6 @@ const operationIds = {
 const reportOperationIds = {
   stageFile: "agentSessions.stageFile",
   downloadReportPdf: "agentSessions.downloadReportPdf",
-  createReportDashboard: "agentSessions.createReportDashboard",
 } as const;
 const createOperationId = "agents.createSession";
 const pageSkillContext = {
@@ -86,6 +89,7 @@ const runtimeSendBodySchema = agentHostSendRequestSchema.innerType().pick({ repl
   .extend({ input: agentInputSchema }).strip();
 let server: Server;
 let origin: string;
+let tempRuntimeRoot: string;
 let confirmBeforeExecute: boolean;
 let runtimeRequest: MockInstance<Parameters<RuntimeClient["request"]>, ReturnType<RuntimeClient["request"]>>;
 
@@ -110,6 +114,8 @@ function runningSnapshot(sessionKey: string): RuntimeRunSnapshot {
 }
 
 beforeAll(async () => {
+  tempRuntimeRoot = mkdtempSync(path.join(tmpdir(), "ontoplato-agent-session-ops-"));
+  overrideContentPaths({ runtimeRoot: tempRuntimeRoot });
   const authenticate: express.RequestHandler = (req, res, next) => {
     if (req.header("tk") !== token) return void res.sendStatus(401);
     Object.assign(req, {
@@ -133,6 +139,8 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (server?.listening) await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  overrideContentPaths(null);
+  if (tempRuntimeRoot) rmSync(tempRuntimeRoot, { recursive: true, force: true });
 });
 
 beforeEach(() => {
@@ -395,7 +403,12 @@ it("stages arbitrary files only in an owned session and leaves the path to the r
   const bytes = Buffer.from("tabular data");
   const file = { name: "README", size: bytes.length, mime: "application/octet-stream" };
   vi.spyOn(panelUploadStore, "stage").mockImplementation(async (_owner, _operation, staged) => {
-    expect(staged).toEqual({ ...file, bytes });
+    expect("tempPath" in staged).toBe(true);
+    if ("tempPath" in staged) {
+      expect(await readFile(staged.tempPath)).toEqual(bytes);
+      await unlink(staged.tempPath).catch(() => undefined);
+    }
+    expect({ name: staged.name, size: staged.size, mime: staged.mime }).toEqual(file);
     return { uploadId, ...file };
   });
   vi.spyOn(panelUploadStore, "check").mockResolvedValue(undefined);
@@ -456,7 +469,7 @@ it("rejects preview multipart staging before touching the upload store", async (
   expect(stage).not.toHaveBeenCalled();
 });
 
-it("refuses preview file and dashboard intents even when dispatched outside preview", async () => {
+it("refuses preview file intents even when dispatched outside preview", async () => {
   const bytes = Buffer.from("temporary file");
   vi.spyOn(panelUploadStore, "check").mockResolvedValue(undefined);
   vi.spyOn(panelUploadStore, "read").mockResolvedValue({
@@ -466,8 +479,6 @@ it("refuses preview file and dashboard intents even when dispatched outside prev
   const headers = { [EXECUTION_CONTEXT_HEADER]: previewExecutionContextHeader };
   const staged = await prepare("stageFile", { file: { kind: "upload", uploadId: id(20) } }, { headers });
   expect(await dispatch(staged.intentId)).toMatchObject({ outcome: { kind: "refusal", code: PREVIEW_WRITE_FORBIDDEN } });
-  const dashboard = await prepare("createReportDashboard", { artifactId: id(21), name: "Preview" }, { headers });
-  expect(await dispatch(dashboard.intentId)).toMatchObject({ outcome: { kind: "refusal", code: PREVIEW_WRITE_FORBIDDEN } });
   expect(runtimeRequest).not.toHaveBeenCalled();
   expect(remove).not.toHaveBeenCalled();
 });
@@ -485,48 +496,6 @@ it("downloads a PDF from the registered report operation with its selected sessi
   expect(response.headers.get("content-disposition")).toContain("Report.pdf");
   expect(Buffer.from(await response.arrayBuffer())).toEqual(bytes);
   expect(download).toHaveBeenCalledWith(sessionId, artifactId, owner, "en");
-});
-
-it("returns the new dashboard identity or the report owner's refusal", async () => {
-  const artifactId = id(20), name = "Sales", dashboard = { id: id(21), name };
-  const create = vi.spyOn(await import("../../assistant/report-actions"), "createDashboardFromResults").mockResolvedValueOnce(dashboard)
-    .mockRejectedValueOnce(new HttpError(422, "No source", "REPORT_NO_DASHBOARD_SOURCES"));
-  const parameters = { artifactId, name: " Sales " };
-  const success = await prepare("createReportDashboard", parameters);
-  expect(await dispatch(success.intentId)).toMatchObject({
-    outcome: {
-      kind: "success", data: dashboard, created: { objectType: DASHBOARD, primaryKey: dashboard.id },
-      affected: { objects: [{ objectType: DASHBOARD, primaryKey: dashboard.id }] },
-    },
-  });
-  expect(create).toHaveBeenCalledWith(sessionId, [artifactId], name, owner, expect.any(Object));
-  const denied = await prepare("createReportDashboard", parameters);
-  expect(await dispatch(denied.intentId)).toMatchObject({ outcome: { kind: "refusal", code: "REPORT_NO_DASHBOARD_SOURCES" } });
-});
-
-it("preserves skippedCharts and returns a localized refusal when chart data sources are missing", async () => {
-  const artifactId = id(20), relatedArtifactId = id(22), name = "Sales";
-  const dashboard = { id: id(21), name, skippedCharts: 2 };
-  const create = vi.spyOn(await import("../../assistant/report-actions"), "createDashboardFromResults")
-    .mockResolvedValueOnce(dashboard)
-    .mockRejectedValueOnce(new HttpError(422, "No chart has a reusable data source", "METRIC_REFERENCE_REQUIRED"));
-  const parameters = { artifactId, relatedArtifactIds: [relatedArtifactId], name: " Sales " };
-  const success = await prepare("createReportDashboard", parameters);
-  expect(await dispatch(success.intentId)).toMatchObject({
-    outcome: {
-      kind: "success", data: dashboard, created: { objectType: DASHBOARD, primaryKey: dashboard.id },
-      affected: { objects: [{ objectType: DASHBOARD, primaryKey: dashboard.id }] },
-    },
-  });
-  expect(create).toHaveBeenCalledWith(sessionId, [artifactId, relatedArtifactId], name, owner, expect.any(Object));
-  const missingSource = await prepare("createReportDashboard", parameters);
-  expect(await dispatch(missingSource.intentId)).toMatchObject({
-    outcome: {
-      kind: "refusal",
-      code: "METRIC_REFERENCE_REQUIRED",
-      message: en["dashboard.datasetSourceUnavailable"],
-    },
-  });
 });
 
 it("answers by the original question reference and accepts a receipt without a new run", async () => {
@@ -707,6 +676,67 @@ it("cannot supply a different agent ID or create a session without agent USE", a
   expect(assistantStore.create).not.toHaveBeenCalled();
   expect(runtimeRequest).not.toHaveBeenCalled();
   expect(sessions.has(intentId)).toBe(false);
+});
+
+it("collapses an upstream 5xx send diagnostic into structured detail with its correlation id", async () => {
+  runtimeRequest.mockRejectedValueOnce(new HttpError(503, "upstream connect error or disconnect/reset before headers", "DEPENDENCY_UNAVAILABLE"));
+  const { intentId } = await prepare("send", { message: "Hi" });
+  const outcome = (await dispatch(intentId)).outcome;
+  expect(outcome).toEqual({
+    kind: "failure",
+    code: "DEPENDENCY_UNAVAILABLE",
+    message: "The operation could not be completed. Try again.",
+    error: {
+      code: "DEPENDENCY_UNAVAILABLE",
+      correlationId: "assistant",
+      detail: "upstream connect error or disconnect/reset before headers",
+    },
+  });
+  expect(outcome.error).not.toHaveProperty("message");
+});
+
+it("collapses the real runtime-connect failure envelope into detail on the send outcome", async () => {
+  runtimeRequest.mockRejectedValueOnce(new HttpError(503, "Agent runtime is unavailable", "DEPENDENCY_UNAVAILABLE"));
+  const { intentId } = await prepare("send", { message: "Hi" });
+  const outcome = (await dispatch(intentId)).outcome;
+  expect(outcome).toEqual({
+    kind: "failure",
+    code: "DEPENDENCY_UNAVAILABLE",
+    message: "The operation could not be completed. Try again.",
+    error: {
+      code: "DEPENDENCY_UNAVAILABLE",
+      correlationId: "assistant",
+      detail: "Agent runtime is unavailable",
+    },
+  });
+  expect(outcome.error).not.toHaveProperty("message");
+});
+
+it("answers a gateway timeout as an unknown send outcome, never as safe to retry", async () => {
+  // A 504 says nothing about whether the run behind the proxy was accepted: the outcome must stay unknown so
+  // the reader is told delivery is uncertain instead of being invited to send a second copy.
+  runtimeRequest.mockRejectedValueOnce(new HttpError(504, "upstream connect error or disconnect/reset before headers", "DEPENDENCY_UNAVAILABLE"));
+  const { intentId } = await prepare("send", { message: "Hi" });
+  const outcome = (await dispatch(intentId)).outcome;
+  expect(outcome).toEqual({
+    kind: "unknown",
+    message: "upstream connect error or disconnect/reset before headers\ncorrelationId: assistant",
+  });
+});
+
+it("keeps a readable upstream refusal as the send outcome's owner message", async () => {
+  runtimeRequest.mockRejectedValueOnce(new HttpError(409, "This conversation is busy with another run", "SESSION_BUSY"));
+  const { intentId } = await prepare("send", { message: "Hi" });
+  expect((await dispatch(intentId)).outcome).toEqual({
+    kind: "refusal",
+    code: "SESSION_BUSY",
+    message: "This conversation is busy with another run",
+    error: {
+      code: "SESSION_BUSY",
+      message: "This conversation is busy with another run",
+      correlationId: "assistant",
+    },
+  });
 });
 
 it("keeps a created session available for the next send after the first send is refused", async () => {

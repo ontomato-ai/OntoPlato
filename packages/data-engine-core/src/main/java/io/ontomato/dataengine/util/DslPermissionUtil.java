@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import com.alibaba.fastjson2.JSON;
@@ -15,6 +16,7 @@ import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.bean.DslConsanguinity;
 import io.ontomato.dataengine.core.exception.ServiceException;
 import io.ontomato.dataengine.dataAdapter.DslContractViolationException;
+import io.ontomato.dataengine.service.OntologyInterfaceRegistry;
 import io.ontomato.dataengine.service.sys.bean.permission.FieldPermission;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 
@@ -44,17 +46,28 @@ public class DslPermissionUtil {
                     JSONObject object = (JSONObject) objectValue;
                     String name = object.getString("class");
                     if (temporary.contains(name)) continue;
+                    Map<String, Object> interfaceDef = interfaceDefinition(classDefs, name);
+                    if (interfaceDef != null
+                            && interfaceDef.get("implementations") instanceof List<?> implementations
+                            && !implementations.isEmpty()) {
+                        JSONObject branchRules = new JSONObject();
+                        for (Object implementationValue : implementations) {
+                            if (!(implementationValue instanceof Map<?, ?> implementation)) continue;
+                            String concreteClass = Objects.toString(implementation.get("className"), null);
+                            if (concreteClass == null) continue;
+                            JSONObject branchRule = permission.getRowPermissionMQLByClassName(concreteClass);
+                            if (branchRule != null) branchRules.put(concreteClass, branchRule);
+                        }
+                        if (!branchRules.isEmpty()) {
+                            JSONObject conditions = conditions(object);
+                            conditions.put(OntologyInterfaceRegistry.INTERFACE_ROW_PERMISSIONS, branchRules);
+                            changed = true;
+                        }
+                        continue;
+                    }
                     JSONObject rule = permission.getRowPermissionMQLByClassName(name);
                     if (rule == null) continue;
-                    Object rawConditions = object.get("conditions");
-                    if (rawConditions != null && !(rawConditions instanceof Map<?, ?>)) {
-                        throw new DslContractViolationException(
-                                DslContractViolationException.Code.INVALID_GRAMMAR,
-                                "conditions",
-                                "`conditions` must be an object with keys `properties`, `timeseries`, `text` or `vector`");
-                    }
-                    JSONObject conditions = object.getJSONObject("conditions");
-                    if (conditions == null) { conditions = new JSONObject(); object.put("conditions", conditions); }
+                    JSONObject conditions = conditions(object);
                     Object rawProperties = conditions.get("properties");
                     if (rawProperties != null && !(rawProperties instanceof Map<?, ?>)) {
                         throw new DslContractViolationException(
@@ -74,6 +87,34 @@ public class DslPermissionUtil {
         return new Object[] {dsl, changed};
     }
 
+    private static JSONObject conditions(JSONObject object) {
+        Object rawConditions = object.get("conditions");
+        if (rawConditions != null && !(rawConditions instanceof Map<?, ?>)) {
+            throw new DslContractViolationException(
+                    DslContractViolationException.Code.INVALID_GRAMMAR,
+                    "conditions",
+                    "`conditions` must be an object with keys `properties`, `timeseries`, `text` or `vector`");
+        }
+        JSONObject conditions = object.getJSONObject("conditions");
+        if (conditions == null) {
+            conditions = new JSONObject();
+            object.put("conditions", conditions);
+        }
+        return conditions;
+    }
+
+    private static Map<String, Object> interfaceDefinition(
+            List<Map<String, Object>> classDefs, String name) {
+        if (classDefs == null || name == null) return null;
+        for (Map<String, Object> definition : classDefs) {
+            if (name.equals(definition.get("className"))
+                    && definition.get("implementations") instanceof List<?>) {
+                return definition;
+            }
+        }
+        return null;
+    }
+
 	public static JSONObject dealDslAnswerWithPermission(JSONObject dataMap, UserDataPermission permission, List<Map<String, Object>> classDefs) {
 		SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
 		
@@ -87,7 +128,7 @@ public class DslPermissionUtil {
                 io.ontomato.dataengine.service.QuerySourceAnalysis.fromDsl(dsl, classDefs));
             graphSources.forEach((key, sources) -> {
                 if (sources.stream().anyMatch(source -> !io.ontomato.dataengine.service.QueryPermissions.allowed(
-                    permission, source.className(), source.attrName(), source.use()))) noPermissionKeys.add(key);
+                    permission, source.className(), source.attrName(), source.use(), classDefs))) noPermissionKeys.add(key);
             });
 
 			// Output metrics without permission
@@ -106,12 +147,17 @@ public class DslPermissionUtil {
                               ? io.ontomato.dataengine.service.QueryPermissions.Use.AGGREGATE
                               : io.ontomato.dataengine.service.QueryPermissions.Use.DETAIL;
                         if (consanguinity.getIndicatorNames() != null &&
-                            io.ontomato.dataengine.service.QueryPermissions.fieldAvailable(permission, className, consanguinity.getAttrName())) {
+                            io.ontomato.dataengine.service.QueryPermissions.fieldAvailable(
+                                permission, className, consanguinity.getAttrName(), classDefs)) {
                             noPermissionKeys.remove(as);
                             Set<String> denied = new HashSet<>();
                             for (String indicator : consanguinity.getIndicatorNames())
-                                if (!io.ontomato.dataengine.service.QueryPermissions.allowed(permission, className, consanguinity.getAttrName(), use) &&
-                                    !io.ontomato.dataengine.service.QueryPermissions.allowed(permission, className, consanguinity.getAttrName() + "." + indicator, use)) denied.add(indicator);
+                                if (!io.ontomato.dataengine.service.QueryPermissions.allowed(
+                                        permission, className, consanguinity.getAttrName(), use, classDefs) &&
+                                    !io.ontomato.dataengine.service.QueryPermissions.allowed(
+                                        permission, className, consanguinity.getAttrName() + "." + indicator, use, classDefs)) {
+                                  denied.add(indicator);
+                                }
                             if (!denied.isEmpty()) noPermissionIndicatorsMap.put(as, denied);
                         }
                         // Definition mapping of time series type fields

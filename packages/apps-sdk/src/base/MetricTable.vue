@@ -3,7 +3,7 @@ import { computed, inject, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { ChartDisplay } from "@ontomato/contracts/chart-data";
 import { chartValueText } from "@ontomato/contracts/chart-presentation";
-import type { DashboardMetricOutput } from "@ontomato/contracts/dashboard";
+import type { MetricOutput } from "@ontomato/contracts/metric-view";
 import { DataState, type DataStateResult } from "@ontomato/foundation-ui/data-state";
 import { TablePreview, type TableArrangeLabels, type TableData } from "@ontomato/foundation-ui/preview";
 import { panelContextKey } from "@ontomato/panel-runtime/core/context";
@@ -15,14 +15,12 @@ import { useDataStateLabels } from "@ontomato/panel-runtime/core/data-state-labe
  * Renders one MetricView's tabular output (`result`) directly in the platform's shared `TablePreview`, matching the
  * conversation dataset card's table look and interaction (paging, column sorting and filtering, row cap at
  * `tableMaxRows`, truncation warning, fullscreen zoom modal, and footer actions). Pure presentation: reads only the
- * bound `platform:DashboardCard` / `platform:MetricView` output and never introduces a separate paging or query API.
+ * bound `platform:MetricView` output and never introduces a separate paging or query API.
  */
 const props = withDefaults(
   defineProps<{
     /** Optional title shown in the fullscreen zoom modal header. */
     title?: string;
-    /** Optional direct metric output override for standalone rendering outside a projection member. */
-    metricOverride?: DashboardMetricOutput | null;
     /** Optional per-column display formats (`ChartDisplay["formats"]`). */
     formats?: ChartDisplay["formats"];
     /** Optional saved display sort specification (`ChartDisplay["sort"]`). */
@@ -44,7 +42,6 @@ const props = withDefaults(
   }>(),
   {
     title: "",
-    metricOverride: undefined,
     formats: undefined,
     sort: undefined,
     allowArrange: true,
@@ -99,19 +96,16 @@ const memberRefresh = (() => {
   }
 })();
 
-const result = computed<DataStateResult<DashboardMetricOutput>>(() => {
-  if (props.metricOverride) {
-    return { status: "ready", value: props.metricOverride };
-  }
+const result = computed<DataStateResult<MetricOutput>>(() => {
   const out = output?.value;
   if (!out) return { status: "empty" };
-  if (out.status !== "ready") return out as DataStateResult<DashboardMetricOutput>;
-  return { status: "ready", value: out.value as unknown as DashboardMetricOutput };
+  if (out.status !== "ready") return out as DataStateResult<MetricOutput>;
+  return { status: "ready", value: out.value as unknown as MetricOutput };
 });
 
 const isRefreshing = computed(() => Boolean(output?.value.status === "ready" && output.value.refreshing));
 
-const currentMetric = computed<DashboardMetricOutput | null>(() =>
+const currentMetric = computed<MetricOutput | null>(() =>
   result.value.status === "ready" ? result.value.value : null,
 );
 

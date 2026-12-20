@@ -1,12 +1,13 @@
 import type { AgentHostAgent } from "./agent-host";
 import { z } from "zod";
-import { applicationMetadataSchema } from "./application-metadata";
+import { applicationCategorySchema, applicationMetadataSchema } from "./application-metadata";
 import { applicationEntryRootsChangedSchema } from "./entry-dependencies";
+import { marketApplicationBuiltinSchema } from "./market";
 import { applicationMenuEntrySchema, panelApplicationEntryUseSchema } from "./product-panels";
 
 const names = applicationMetadataSchema.shape.names;
 const sequence = z.string().regex(/^[0-9]+$/).refine((value) => BigInt(value) <= 9223372036854775807n);
-const categories = z.enum(["business", "build", "admin"]);
+const categories = applicationCategorySchema;
 /**
  * Where an application sits in the rail: the platform's navigation (`top`), only through the domain's defaults or a
  * reader's favorites (`shortcuts`), the builders, ontology and operations (`apps`), or settings above the account
@@ -30,6 +31,7 @@ export const builtinApplicationSchema = z.object({
   scheduleAdapter: z.string().nullable(), declaration: builtinApplicationDeclarationSchema,
   framePanelId: z.string().min(1).optional(),
   allowStandalone: z.boolean().optional(),
+  market: marketApplicationBuiltinSchema.optional(),
 });
 export type BuiltinApplication = z.infer<typeof builtinApplicationSchema>;
 export const applicationCatalogSchema = z.array(z.object({
@@ -114,9 +116,21 @@ export const domainDeletedEventSchema = z.object({
 });
 export type DomainDeletedEvent = z.infer<typeof domainDeletedEventSchema>;
 
+export const memberRemovedEventSchema = z.object({
+  sequence,
+  type: z.literal("member.removed"),
+  domainId: z.string().min(1),
+  userId: z.string().min(1),
+  membershipId: z.string().min(1),
+  membershipSeq: z.number().int().positive().optional(),
+  occurredAt: z.string().datetime(),
+});
+export type MemberRemovedEvent = z.infer<typeof memberRemovedEventSchema>;
+
 export const platformEventSchema = z.discriminatedUnion("type", [
   accountDeletedEventSchema,
   domainDeletedEventSchema,
+  memberRemovedEventSchema,
   applicationEntryRootsChangedSchema,
 ]);
 export type PlatformEvent = z.infer<typeof platformEventSchema>;

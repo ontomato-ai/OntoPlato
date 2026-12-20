@@ -1,3 +1,4 @@
+import { unmappedInputRefusal } from "./operation-bindings";
 import { parseComponentReference } from "@ontomato/contracts/component-reference";
 import { panelReadParameterSchemas } from "@ontomato/contracts/panel-projection";
 import { productPanelCatalogQuerySchema } from "@ontomato/contracts/product-catalog-query";
@@ -566,7 +567,6 @@ export function createProductPanelReadAdapter(
             kind: "PANEL" as const,
             id: item.id,
             name: item.name || item.id,
-            ownerFacts: { ownerId: item.ownerId, state: "PUBLISHED" as const },
           })),
           viewer,
         ),
@@ -883,6 +883,8 @@ function formatPortType(port: DirectPanelPortType, locale: string): string {
   const word = (key: string, params?: Record<string, string | number>) =>
     tForLocale(locale, `panels.productCatalog.projection.${key}`, params);
   switch (port.kind) {
+    case "upload-receipts":
+      return "Staged file references";
     case "object":
       return word("portObject", { objectType: port.objectType });
     case "object-union":
@@ -997,10 +999,10 @@ export function toProductProjectionPanelRecord<Row extends ProductProjectionSumm
   const word = (key: string) => tForLocale(language, `panels.productCatalog.projection.${key}`);
   const catalogWord = (key: string) => tForLocale(language, `panels.productCatalog.${key}`);
   const isDetail = "data" in row;
-  const isChart = row.componentId === METRIC_CHART_COMPONENT && row.visibility !== "platform";
   const isBuiltin = row.visibility === "platform" || isBuiltinProductId(row.id);
   const componentDisplay = details.componentLabel || shortComponentName(row.componentId);
   const ownerDisplay = row.ownerId === null ? word("platformOwner") : (details.ownerLabel ?? "");
+  const isChart = row.componentId === METRIC_CHART_COMPONENT;
   const kindLabel = word(isChart ? "kindChart" : "kindStandard");
   const kindTone = isChart ? "warning" : "info";
   const boundObjectTypes = isDetail ? projectionBoundObjectTypes(row) : (row.objectTypes ?? []);
@@ -1057,9 +1059,9 @@ export function toProductProjectionPanelRecord<Row extends ProductProjectionSumm
         canEdit: row.editable,
         canViewPermissions: details.canViewPermissions ?? row.editable,
         canDelete: row.editable,
-        canCopy: row.editable && !isChart,
-        isBuiltin,
+        canCopy: row.editable,
         isChart,
+        isBuiltin,
         revision: row.revision,
         usedByCount: details.usedByCount ?? 0,
         hiddenUsedByCount: details.hiddenUsedByCount ?? 0,
@@ -1133,12 +1135,11 @@ export function createProductProjectionReadAdapter(
     }
   }
 
-  async function describeForm(id: string, values: Record<string, unknown>, editable: boolean, revision: number, chart = false) {
+  async function describeForm(id: string, values: Record<string, unknown>, editable: boolean, revision: number) {
     const { field, fields } = formFields(viewer.locale, editable, values.visibility === "platform");
-    if (chart) return formResult("projection", id, fields, values, revision);
     const schema = directProjectionPortsSchema.shape;
     const components = await content.components();
-    const candidates = [...components].filter(([key, item]) => key !== METRIC_CHART_COMPONENT && item.declaration.data !== undefined);
+    const candidates = [...components].filter(([, item]) => item.declaration.data !== undefined);
     const component = typeof values.componentId === "string" ? components.get(values.componentId)?.declaration : undefined;
     return formResult("projection", id, [
       ...fields,
@@ -1185,7 +1186,6 @@ export function createProductProjectionReadAdapter(
             kind: "PROJECTION" as const,
             id: item.id,
             name: item.name || item.id,
-            ownerFacts: { ownerId: item.ownerId, state: "PUBLISHED" as const },
           })),
           viewer,
         ),
@@ -1369,10 +1369,12 @@ export function createProductProjectionReadAdapter(
     async operationRows(primaryKey: string): Promise<PanelRecord[]> {
       const projection = await rawRecord(primaryKey);
       return Object.entries(projection.operations ?? {}).map(([name, binding]): PanelRecord => {
-        const opLabel = `${binding.operation.kind} · ${binding.operation.id}`;
-        const operationField: PanelRecordFieldValue = binding.operation.kind === "Action"
-          ? { kind: "reference", className: ACTION, primaryKey: binding.operation.id, label: opLabel }
-          : opLabel;
+        const operationField: PanelRecordFieldValue = "unmappedInput" in binding
+          ? unmappedInputRefusal(projection, binding.unmappedInput, language).reason
+          : binding.operation.kind === "Action"
+            ? { kind: "reference", className: ACTION, primaryKey: binding.operation.id,
+              label: `${binding.operation.kind} · ${binding.operation.id}` }
+            : `${binding.operation.kind} · ${binding.operation.id}`;
         return {
           primaryKey: name,
           className: PRODUCT_PROJECTION,
@@ -1391,12 +1393,11 @@ export function createProductProjectionReadAdapter(
     async form(primaryKey: string, params: FormParams) {
       const projection = await rawRecord(primaryKey);
       const { componentId, data, config, inputs, outputs, operations, conversationEntry } = projection;
-      const chart = componentId === METRIC_CHART_COMPONENT && projection.visibility !== "platform";
-      const values = chart ? { ...commonValues(projection), componentId } : {
+      const values = {
         ...commonValues(projection), componentId, data, config, inputs, outputs,
         ...(operations !== undefined && { operations }), ...(conversationEntry !== undefined && { conversationEntry }),
       };
-      return describeForm(primaryKey, { ...values, ...params.values }, projection.editable, projection.revision, chart);
+      return describeForm(primaryKey, { ...values, ...params.values }, projection.editable, projection.revision);
     },
   };
 }
@@ -1453,7 +1454,7 @@ function memberDirectoryCall(parameters: PrincipalDirectoryRequest): NonNullable
 
 function requireReadyCatalogueFact(result: JavaPanelReadResult) {
   if (result.status === "ready") return result;
-  if (result.status === "forbidden") throw new HttpError(403, result.error, result.code ?? undefined);
+  if (result.status === "forbidden") throw new HttpError(403, result.error, result.code ?? undefined, undefined, { source: "java", params: result.params });
   if (result.status === "error") throw new HttpError(502, result.error, result.code ?? undefined);
   throw new HttpError(502, "The catalogue owner did not return the requested facts", "PANEL_READ_OWNER_RESPONSE_INVALID");
 }
@@ -1484,7 +1485,6 @@ async function prepareProductPanelQuery(
           kind: "PANEL" as const,
           id: item.id,
           name: item.name || item.id,
-          ownerFacts: { ownerId: item.ownerId, state: "PUBLISHED" as const },
         })),
         viewer,
       );
@@ -1573,7 +1573,6 @@ async function prepareProductProjectionCatalogueQuery(
           kind: "PROJECTION" as const,
           id: item.id,
           name: item.name || item.id,
-          ownerFacts: { ownerId: item.ownerId, state: "PUBLISHED" as const },
         })),
         viewer,
       );

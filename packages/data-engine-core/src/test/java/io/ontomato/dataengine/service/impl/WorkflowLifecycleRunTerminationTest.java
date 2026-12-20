@@ -17,6 +17,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import io.ontomato.dataengine.service.authorization.DomainCoauthorValidator;
 import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.workflow.GrantScope;
 import io.ontomato.dataengine.bean.workflow.Workflow;
@@ -96,7 +97,7 @@ class WorkflowLifecycleRunTerminationTest {
                 mock(CapabilityDefinitions.class),
                 subjects,
                 mock(AgentExecutionIdentity.class),
-                mock(UserCredentials.class));
+                mock(UserCredentials.class), mock(DomainCoauthorValidator.class));
         service.setPraxisRuns(praxisRuns);
 
         Action action = new Action();

@@ -1,13 +1,19 @@
+import { PERSONAL_DEPENDENCIES_BLOCK_PROMOTION, personalBoardPromotionBlockedSchema } from "@ontomato/contracts/platform-home";
 import { workbenchManagement, workbenchRoutePath } from "@ontomato/contracts/workbench-management";
 import { hasActivePresentationForRun, isLivePresentationEligibleRun } from "../../services/agent-host/presentation";
 import { randomUUID } from "node:crypto";
+import { createWriteStream } from "node:fs";
+import { mkdir, unlink } from "node:fs/promises";
+import path from "node:path";
+import { Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import {
   cancelPanelOperationIntentRequestSchema, createPanelHumanOperationIntentRequestSchema, dispatchPanelHumanOperationIntentRequestSchema,
   inspectPanelOperationImpactRequestSchema, localPanelConfirmationRequestSchema, panelHumanOperationDispatchResponseSchema, panelHumanOperationIntentParamsSchema,
   panelOperationDescriptorResponseSchema, panelOperationRefSchema, panelQuestionDispatchResponseSchema, panelUseRefSchema,
   panelUploadRequestSchema, readPanelOperationRequestSchema, readPanelOperationResponseSchema, updatePanelOperationSettingsRequestSchema,
 } from "@ontomato/contracts/panel-agent";
-import { PANEL_UPLOAD_MAX_BYTES, PANEL_UPLOADS_PATH, panelUploadReceiptSchema } from "@ontomato/contracts/panel-upload";
+import { PANEL_UPLOAD_MAX_BYTES, PANEL_UPLOAD_MAX_FILES, PANEL_UPLOADS_PATH, panelUploadAccepted, panelUploadExtensions, panelUploadResponseSchema, type PanelUploadDeclaration } from "@ontomato/contracts/panel-upload";
 import { panelDownloadFileSchema } from "@ontomato/contracts/panel-download";
 import { agentSessionRefSchema } from "@ontomato/contracts/agent-channel";
 import { PREVIEW_WRITE_MESSAGE, PREVIEW_WRITE_FORBIDDEN } from "@ontomato/contracts/execution-context";
@@ -20,21 +26,20 @@ import {
   projectPanelOperationIntent, readPanelOperation, readPanelOperationDescriptor, registerPendingLocalConfirmation, stagePanelUpload,
 } from "../../services/product-panels/operations";
 import { panelOperationStore } from "../../services/product-panels/operation-store";
-import { Router, type RequestHandler } from "express";
+import { Router, type Request as ExpressRequest } from "express";
 import multer from "multer";
+import { declaredPanelUpload } from "../../services/product-panels/direct-operations";
+import { panelUploadsTempDir } from "../../services/product-panels/upload-store";
 import { z } from "zod";
 import {
   APPLICATION_OPEN_PATH, applicationEntryResolutionQuerySchema,
-  chartProjectionLookupResponseSchema, chartProjectionTemplateSchema, METRIC_CHART_COMPONENT,
   isApplicationPanelUse, isFrameConversationEntry, PLATFORM_CONVERSATION_PANEL_ID,
   PROJECTION_REUSE_PANEL_HEADER,
   productCurrentIdParamsSchema, productPanelGetQuerySchema, productPanelReadQuerySchema,
   type ProductPanel, type ProductPanelResponse, type ProductProjection, type ProductPanelReadQuery,
-  registerChartProjectionRequestSchema, registerChartProjectionResponseSchema,
   registerProductPanelRequestSchema,
-  registerProductProjectionRequestSchema, updateChartProjectionSourceRequestSchema,
+  registerProductProjectionRequestSchema,
 } from "@ontomato/contracts/product-panels";
-import { CHART_PROJECTION_SOURCES_PATH, chartProjectionSourceRead } from "@ontomato/contracts/panel-client-requests";
 import { domainProductIdParamsSchema, domainProductIdSchema } from "@ontomato/contracts/product-record-id";
 import { mountProductCatalog } from "./product-catalog";
 import { mountPanelPersonalState } from "./panel-personal-state";
@@ -55,12 +60,10 @@ import { readPanelDomainComponents, validateProjectionComponent } from "../../se
 import { readNestedPanel, requireRegisteredPanelRoot } from "../../services/product-panels/member-path";
 import { productDefinitionStreamRequestSchema, type ProductDefinitionStreamFrame } from "@ontomato/contracts/product-subscriptions";
 import { authorizeDefinitionStream, requirePanelDefinitions, snapshotPanelDefinitions } from "../../services/product-panels/definition-stream";
-import type { createChartProjectionService } from "../../services/product-panels/chart-sources";
 import { readRegisteredPanelEntry } from "../../services/product-panels/application-use";
 import { openApplicationDefinitions } from "../../services/product-panels/open-entry";
 import { resolvePanelAssetContext } from "../../services/application-assets/panel-assets";
 import { scanPanelContentAssetReferences, type ApplicationAssetManifest } from "@ontomato/contracts/application-assets";
-import { platformHomeStore } from "../../services/platform-home/store";
 import { admitEntryViaJava } from "../../services/product-panels/java-panel-reads";
 import { panelConfirmation } from "../../services/product-panels/confirmation";
 import { runForOwner } from "../../services/assistant/execution";
@@ -191,10 +194,8 @@ productPanelsRouter.get("/:id", wrap(async (req, res) => {
   const resolveAssetsIfAdmitted = async () => {
     if (!("source" in query) || !needsAssets) return null;
     const isPersonalHome = query.source === "registered" && query.applicationId === "home" && query.useId === "home";
-    const homePanelId = isPersonalHome ? await platformHomeStore.homePanelId(owner) : null;
-    if (isPersonalHome && homePanelId !== panel.id) return null;
     const decision = await admitEntryViaJava(
-      { applicationId: query.applicationId, useId: query.useId, ...(homePanelId !== null && { panelId: homePanelId }) },
+      { applicationId: query.applicationId, useId: query.useId },
       credentials,
     );
     if (decision.status !== "ready") return null;
@@ -219,38 +220,6 @@ productPanelsRouter.put(workbenchRoutePath(workbenchManagement.panelSave.routes.
 }));
 export const productProjectionsRouter = Router();
 mountProductCatalog(productProjectionsRouter, "projection");
-export function createChartProjectionsRouter(service: ReturnType<typeof createChartProjectionService>) {
-  const router = Router();
-  const collection = CHART_PROJECTION_SOURCES_PATH.slice("/product-projections".length);
-  const template = chartProjectionSourceRead.template.slice("/product-projections".length);
-  const projectionParams = z.object({ projectionId: productCurrentIdParamsSchema.shape.id }).strict();
-  const savedTemplateSchema = chartProjectionTemplateSchema.pick({ chartFile: true });
-  router.get(collection, wrap(async (req, res) => {
-    const { owner, credentials } = context(req);
-    const source = registerChartProjectionRequestSchema.parse(req.query);
-    const projectionId = await service.lookup(owner, credentials, source);
-    res.json(chartProjectionLookupResponseSchema.parse({ projectionId }));
-  }));
-  router.post(collection, wrap(async (req, res) => {
-    const { owner, credentials } = context(req);
-    const source = registerChartProjectionRequestSchema.parse(req.body);
-    const projection = await service.register(owner, credentials, source);
-    res.json(registerChartProjectionResponseSchema.parse({ projection }));
-  }));
-  router.get(template, wrap(async (req, res) => {
-    const { owner, credentials } = context(req);
-    const { projectionId } = projectionParams.parse(req.params);
-    res.json(chartProjectionTemplateSchema.parse(await service.read(owner, credentials, projectionId)));
-  }));
-  router.put(template, wrap(async (req, res) => {
-    const { owner, credentials } = context(req);
-    const { projectionId } = projectionParams.parse(req.params);
-    const { chartFile } = updateChartProjectionSourceRequestSchema.parse(req.body);
-    res.json(savedTemplateSchema.parse(await service.edit(owner, credentials, projectionId, chartFile.content)));
-  }));
-  return router;
-}
-
 productProjectionsRouter.get("/first-publication-options", wrap(async (req, res) => {
   const { credentials } = context(req);
   res.set("Cache-Control", "no-store").json(await readFirstPublicationOptions(credentials));
@@ -267,8 +236,7 @@ productProjectionsRouter.get("/:id", wrap(async (req, res) => {
 }));
 productProjectionsRouter.put(workbenchRoutePath(workbenchManagement.projectionSave.routes.save, "/api/product-projections"), wrap(async (req, res) => {
   const c = context(req), { id } = domainProductIdParamsSchema.parse(req.params);
-  const branch = req.body?.componentId === METRIC_CHART_COMPONENT ? 1 : 0;
-  const request = parseRegistration(registerProductProjectionRequestSchema, req.body, `Projection '${id}'`, branch);
+  const request = parseRegistration(registerProductProjectionRequestSchema, req.body, `Projection '${id}'`);
   const solePanelId = domainProductIdSchema.optional().parse(req.header(PROJECTION_REUSE_PANEL_HEADER));
   const projection = await saveCurrentProjection(c.owner, c.credentials, id, request, solePanelId);
   res.json({ projection });
@@ -313,20 +281,16 @@ panelOperationsRouter.post("/panel-operations/read", wrap(async (req, res) => {
   }).send(body);
 }));
 
-// The owner's own limit is checked after the operation is known; this only bounds what is read into memory.
-const pickedFile = multer({
-  storage: multer.memoryStorage(), defParamCharset: "utf8", limits: { fileSize: PANEL_UPLOAD_MAX_BYTES, files: 1, fields: 3 },
-}).single("file");
-const readPickedFile: RequestHandler = (req, res, next) => pickedFile(req, res, error => {
-  if (error instanceof multer.MulterError)
-    next(error.code === "LIMIT_FILE_SIZE"
-      ? new HttpError(413, tForLocale(context(req).credentials.locale, "panels.upload.tooLarge", { megabytes: PANEL_UPLOAD_MAX_BYTES / 1024 / 1024 }),
-        "UPLOAD_TOO_LARGE", { maxBytes: PANEL_UPLOAD_MAX_BYTES })
-      : new HttpError(400, error.message, "INVALID_REQUEST"));
-  else next(error);
-});
-panelOperationsRouter.post(PANEL_UPLOADS_PATH, readPickedFile, wrap(async (req, res) => {
-  const { owner, credentials } = context(req);
+interface ResolvedUploadMultipart {
+  readonly request: ReturnType<typeof panelUploadRequestSchema.parse>;
+  readonly declared: PanelUploadDeclaration;
+  fileCount: number;
+  totalBytes: number;
+}
+
+const uploadMultipartState = new WeakMap<ExpressRequest, Promise<ResolvedUploadMultipart>>();
+
+function parsePanelUploadMetadata(req: ExpressRequest) {
   let operation: unknown;
   try { operation = JSON.parse(String(req.body?.operation)); }
   catch { throw new HttpError(400, "The operation field must be JSON", "INVALID_REQUEST"); }
@@ -338,16 +302,137 @@ panelOperationsRouter.post(PANEL_UPLOADS_PATH, readPickedFile, wrap(async (req, 
   const input = req.body?.input !== undefined && String(req.body.input).length > 0
     ? String(req.body.input)
     : undefined;
-  const request = panelUploadRequestSchema.parse({
+  return panelUploadRequestSchema.parse({
     operation,
     ...(input !== undefined && { input }),
     ...(target !== undefined && { target }),
   });
-  const picked = req.file && { name: req.file.originalname, bytes: req.file.buffer };
-  res.json(panelUploadReceiptSchema.parse(await stagePanelUpload(owner, credentials, request.operation, picked, {
-    input: request.input,
-    target: request.target,
-  })));
+}
+
+function resolveUploadMultipartState(req: ExpressRequest): Promise<ResolvedUploadMultipart> {
+  let pending = uploadMultipartState.get(req);
+  if (!pending) {
+    pending = (async () => {
+      const { owner, credentials } = context(req);
+      if (credentials.executionKind === "preview") {
+        throw new HttpError(422, PREVIEW_WRITE_MESSAGE, PREVIEW_WRITE_FORBIDDEN);
+      }
+      const parsed = parsePanelUploadMetadata(req);
+      const declared = await declaredPanelUpload(owner, credentials, parsed.operation, parsed.input, parsed.target);
+      return { request: parsed, declared, fileCount: 0, totalBytes: 0 };
+    })();
+    uploadMultipartState.set(req, pending);
+  }
+  return pending;
+}
+
+const stagedDiskStorage: multer.StorageEngine = {
+  _handleFile(req, file, callback) {
+    file.stream.pause();
+    void (async () => {
+      const { credentials } = context(req);
+      const state = await resolveUploadMultipartState(req);
+      const { declared } = state;
+      state.fileCount += 1;
+      const maxFiles = declared.maxFiles ?? 1;
+      if (state.fileCount > maxFiles) {
+        file.stream.resume();
+        throw new HttpError(400, "Too many files for this operation", "UPLOAD_FILE_COUNT", { maxFiles });
+      }
+      if (!panelUploadAccepted(declared, file.originalname)) {
+        file.stream.resume();
+        const extensions = panelUploadExtensions(declared);
+        throw new HttpError(
+          400,
+          tForLocale(credentials.locale, "panels.upload.typeUnsupported", { extensions: extensions.join(", ") }),
+          "UPLOAD_TYPE_UNSUPPORTED",
+          { extensions },
+        );
+      }
+      const tmpDir = panelUploadsTempDir();
+      await mkdir(tmpDir, { recursive: true, mode: 0o700 });
+      const tempPath = path.join(tmpDir, `${randomUUID()}.part`);
+      let fileBytes = 0;
+      const counter = new Transform({
+        transform(chunk: Buffer, _encoding, next) {
+          fileBytes += chunk.length;
+          state.totalBytes += chunk.length;
+          if (state.totalBytes > declared.maxBytes) {
+            next(new HttpError(
+              413,
+              tForLocale(credentials.locale, "panels.upload.tooLarge", { megabytes: declared.maxBytes / 1024 / 1024 }),
+              "UPLOAD_TOO_LARGE",
+              { maxBytes: declared.maxBytes },
+            ));
+            return;
+          }
+          next(null, chunk);
+        },
+      });
+      const writer = createWriteStream(tempPath, { flags: "wx", mode: 0o600 });
+      try {
+        await pipeline(file.stream, counter, writer);
+      } catch (error) {
+        file.stream.resume();
+        await unlink(tempPath).catch(() => undefined);
+        throw error;
+      }
+      callback(null, { path: tempPath, size: fileBytes });
+    })().catch((error: unknown) => {
+      file.stream.resume();
+      callback(error as Error);
+    });
+  },
+  _removeFile(_req, file, callback) {
+    if (file.path) {
+      void unlink(file.path).catch(() => undefined).finally(() => callback(null));
+    } else {
+      callback(null);
+    }
+  },
+};
+
+const pickedFile = multer({
+  storage: stagedDiskStorage,
+  defParamCharset: "utf8",
+  limits: { fileSize: PANEL_UPLOAD_MAX_BYTES, files: PANEL_UPLOAD_MAX_FILES, fields: 3 },
+}).array("file", PANEL_UPLOAD_MAX_FILES);
+
+panelOperationsRouter.post(PANEL_UPLOADS_PATH, wrap(async (req, res) => {
+  const { owner, credentials } = context(req);
+  if (credentials.executionKind === "preview") {
+    throw new HttpError(422, PREVIEW_WRITE_MESSAGE, PREVIEW_WRITE_FORBIDDEN);
+  }
+  await new Promise<void>((resolve, reject) => {
+    pickedFile(req, res, error => {
+      if (!error) return resolve();
+      if (error instanceof multer.MulterError) {
+        reject(error.code === "LIMIT_FILE_SIZE"
+          ? new HttpError(413, tForLocale(credentials.locale, "panels.upload.tooLarge", { megabytes: PANEL_UPLOAD_MAX_BYTES / 1024 / 1024 }),
+            "UPLOAD_TOO_LARGE", { maxBytes: PANEL_UPLOAD_MAX_BYTES })
+          : new HttpError(400, error.message, "INVALID_REQUEST"));
+        return;
+      }
+      reject(error);
+    });
+  });
+  const uploadedFiles = (req.files as Express.Multer.File[] | undefined) ?? [];
+  try {
+    const resolved = await resolveUploadMultipartState(req);
+    const picked = uploadedFiles.map(file => ({
+      name: file.originalname,
+      tempPath: file.path,
+      size: file.size,
+    }));
+    res.json(panelUploadResponseSchema.parse(await stagePanelUpload(owner, credentials, resolved.request.operation, picked, {
+      input: resolved.request.input,
+      target: resolved.request.target,
+      declared: resolved.declared,
+    })));
+  } catch (error) {
+    await Promise.all(uploadedFiles.map(file => file.path ? unlink(file.path).catch(() => undefined) : Promise.resolve()));
+    throw error;
+  }
 }));
 panelOperationsRouter.post("/panel-operations/inspect-impact", wrap(async (req, res) => {
   const { owner, credentials } = context(req);
@@ -373,9 +458,16 @@ panelOperationsRouter.post("/panel-operations/intents/:intentId/dispatch", wrap(
   const { owner, credentials } = context(req);
   const { intentId } = panelHumanOperationIntentParamsSchema.parse(req.params);
   const { source, option } = dispatchPanelHumanOperationIntentRequestSchema.parse(req.body);
-  res.set("Cache-Control", "no-store").json(panelHumanOperationDispatchResponseSchema.parse(
+  const dispatch = panelHumanOperationDispatchResponseSchema.parse(
     await dispatchHumanPanelOperation(owner, credentials, intentId, source, option),
-  ));
+  );
+  res.set("Cache-Control", "no-store");
+  if (dispatch.kind === "dispatched" && dispatch.outcome?.kind === "refusal"
+    && dispatch.outcome.code === PERSONAL_DEPENDENCIES_BLOCK_PROMOTION) {
+    res.status(409).json(personalBoardPromotionBlockedSchema.parse(dispatch.outcome.details));
+    return;
+  }
+  res.json(dispatch);
 }));
 panelOperationsRouter.post("/panel-operations/intents/:intentId/cancel", wrap(async (req, res) => {
   const { owner } = context(req);

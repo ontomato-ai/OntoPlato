@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, inject, provide, ref } from "vue";
+import { computed, inject, nextTick, provide, ref, watch } from "vue";
 import type { DisplayLoad } from "@ontomato/contracts/agent-presentation";
-import { ArrowLeft, Download, X } from "lucide-vue-next";
+import { ArrowLeft, Download, Maximize2, Minimize2, X } from "lucide-vue-next";
 import { fileName } from "../artifacts";
 import { shellContextKey, useDisplayPlacement } from "../context";
 import { artifactIcon } from "../icons";
@@ -13,8 +13,8 @@ import SlotOutlet from "./SlotOutlet.vue";
 
 /** Right-side outlet. Absent when nothing is open, so it never reserves width. */
 const props = withDefaults(
-  defineProps<{ open: OpenArtifact; inline?: boolean; back?: boolean; showHeader?: boolean }>(),
-  { showHeader: true },
+  defineProps<{ open: OpenArtifact; inline?: boolean; back?: boolean; showHeader?: boolean; active?: boolean }>(),
+  { showHeader: true, active: true },
 );
 /** `loaded` passes on what the artifact's loader knows. */
 const emit = defineEmits<{ close: []; loaded: [load: DisplayLoad] }>();
@@ -29,69 +29,138 @@ provide(shellContextKey, {
 const { width, resizing, startResize } = usePanelWidth();
 const icon = computed(() => artifactIcon(props.open.artifact.path));
 const title = computed(() => props.open.title || fileName(props.open.artifact.path));
+const expanded = ref(false);
+const previewDialog = ref<HTMLDialogElement | null>(null);
+watch(expanded, async (value) => {
+  await nextTick();
+  if (value !== expanded.value) return;
+  if (value) {
+    previewDialog.value?.showModal();
+    previewDialog.value?.querySelector<HTMLButtonElement>(".panel-expand-button")?.focus();
+  } else {
+    previewDialog.value?.close();
+    if (props.active) root.value?.querySelector<HTMLButtonElement>(".panel-expand-button")?.focus();
+  }
+});
+watch(() => props.active, (active) => { if (!active) expanded.value = false; });
+watch(() => props.open.key, () => { expanded.value = false; });
+
+function close() {
+  if (expanded.value) expanded.value = false;
+  else emit("close");
+}
 
 const { saving, failed, download } = useArtifactDownload(shell.readArtifact);
 </script>
 
 <template>
-  <aside ref="root" class="side-panel" :class="{ resizing, inline }" :style="{ '--panel-width': `${width}px` }" @keydown.escape.stop="emit('close')">
+  <aside ref="root" class="side-panel" :class="{ resizing, inline }" :style="{ '--panel-width': `${width}px` }" @keydown.escape.stop="close">
     <div v-if="!inline" class="panel-resize" role="separator" aria-orientation="vertical" @pointerdown.prevent="startResize" />
-    <header v-if="showHeader" class="panel-header">
-      <button v-if="back" type="button" class="panel-button" :title="shell.labels.value.backToFile" :aria-label="shell.labels.value.backToFile" @click="emit('close')">
-        <ArrowLeft :size="17" />
-      </button>
-      <span class="panel-icon"><component :is="icon" :size="17" /></span>
-      <span class="panel-heading">
-        <span class="panel-title" :title="title">{{ title }}</span>
-      </span>
-      <SlotOutlet :content="shell.slots.artifactActions" :scope="{ artifact: open.artifact, title, caption: open.caption }" />
-      <button
-        type="button"
-        class="panel-button panel-download-button"
-        :title="shell.labels.value.download"
-        :aria-label="shell.labels.value.download"
-        :disabled="saving"
-        :aria-busy="saving"
-        @click="download(open.artifact)"
-      >
-        <Download :size="16" />
-        <span class="panel-download-label">{{ shell.labels.value.download }}</span>
-      </button>
-      <button type="button" class="panel-button" :title="shell.labels.value.close" :aria-label="shell.labels.value.close" @click="emit('close')">
-        <X :size="17" />
-      </button>
-    </header>
-    <div v-if="!showHeader" class="panel-download-strip">
-      <button
-        type="button"
-        class="panel-download-button panel-strip-download"
-        :title="shell.labels.value.download"
-        :aria-label="shell.labels.value.download"
-        :disabled="saving"
-        :aria-busy="saving"
-        @click="download(open.artifact)"
-      >
-        <Download :size="16" />
-        <span>{{ shell.labels.value.download }}</span>
-      </button>
-    </div>
-    <div class="panel-body">
-      <p v-if="failed" class="panel-download-error" role="alert">{{ shell.labels.value.downloadFailed ?? shell.labels.value.loadFailed }}</p>
-      <ArtifactView
-        :key="open.key"
-        :run-id="open.referenceRunId"
-        :path="open.artifact.path"
-        :title="open.title"
-        :caption="open.caption"
-        :artifact="open.artifact"
-        presentation="panel"
-        @loaded="emit('loaded', $event)"
-      />
-    </div>
+    <dialog ref="previewDialog" class="panel-content" :class="{ expanded }" :role="expanded ? 'dialog' : 'region'" :aria-label="title" :aria-modal="expanded || undefined" @keydown.escape.stop.prevent="close" @cancel.prevent="expanded = false" @close="expanded = false">
+      <header v-if="showHeader || expanded" class="panel-header">
+        <button v-if="back" type="button" class="panel-button" :title="shell.labels.value.backToFile" :aria-label="shell.labels.value.backToFile" @click="emit('close')">
+          <ArrowLeft :size="17" />
+        </button>
+        <span class="panel-icon"><component :is="icon" :size="17" /></span>
+        <span class="panel-heading">
+          <span class="panel-title" :title="title">{{ title }}</span>
+        </span>
+        <SlotOutlet :content="shell.slots.artifactActions" :scope="{ artifact: open.artifact, title, caption: open.caption }" />
+        <button
+          type="button"
+          class="panel-button panel-download-button"
+          :title="shell.labels.value.download"
+          :aria-label="shell.labels.value.download"
+          :disabled="saving"
+          :aria-busy="saving"
+          @click="download(open.artifact)"
+        >
+          <Download :size="16" />
+          <span class="panel-download-label">{{ shell.labels.value.download }}</span>
+        </button>
+        <button type="button" class="panel-button panel-expand-button" :title="expanded ? shell.labels.value.collapse : shell.labels.value.expand" :aria-label="expanded ? shell.labels.value.collapse : shell.labels.value.expand" :aria-expanded="expanded" @click="expanded = !expanded">
+          <Minimize2 v-if="expanded" :size="16" />
+          <Maximize2 v-else :size="16" />
+        </button>
+        <button type="button" class="panel-button" :title="shell.labels.value.close" :aria-label="shell.labels.value.close" @click="close">
+          <X :size="17" />
+        </button>
+      </header>
+      <div v-if="!showHeader && !expanded" class="panel-download-strip">
+        <button
+          type="button"
+          class="panel-download-button panel-strip-download"
+          :title="shell.labels.value.download"
+          :aria-label="shell.labels.value.download"
+          :disabled="saving"
+          :aria-busy="saving"
+          @click="download(open.artifact)"
+        >
+          <Download :size="16" />
+          <span>{{ shell.labels.value.download }}</span>
+        </button>
+        <button type="button" class="panel-button panel-expand-button" :title="shell.labels.value.expand" :aria-label="shell.labels.value.expand" :aria-expanded="expanded" @click="expanded = true">
+          <Maximize2 :size="16" />
+        </button>
+      </div>
+      <div class="panel-body">
+        <p v-if="failed" class="panel-download-error" role="alert">{{ shell.labels.value.downloadFailed ?? shell.labels.value.loadFailed }}</p>
+        <ArtifactView
+          :key="open.key"
+          :run-id="open.referenceRunId"
+          :path="open.artifact.path"
+          :title="open.title"
+          :caption="open.caption"
+          :artifact="open.artifact"
+          presentation="panel"
+          @loaded="emit('loaded', $event)"
+        />
+      </div>
+    </dialog>
   </aside>
 </template>
 
 <style scoped>
+/* Keep the renderer in place: reparenting an iframe reloads its document. */
+.panel-content {
+  display: flex;
+  position: relative;
+  inset: auto;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: inherit;
+  color: inherit;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.panel-content.expanded {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: 94vw;
+  max-width: none;
+  height: 94vh;
+  height: 94dvh;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: var(--radius-lg);
+  background: var(--el-bg-color-overlay);
+  color: var(--el-text-color-primary);
+  box-shadow: var(--elevation-modal);
+  overflow: hidden;
+}
+.panel-content::backdrop { background: var(--el-overlay-color-lighter); }
 .side-panel {
   position: relative;
   display: flex;
@@ -169,6 +238,8 @@ const { saving, failed, download } = useArtifactDownload(shell.readArtifact);
 .panel-download-strip {
   display: flex;
   justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
   padding: 6px 8px;
   border-bottom: 1px solid var(--el-border-color);
 }

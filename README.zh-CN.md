@@ -117,7 +117,7 @@
 
 ## 参与贡献
 
-- **问答、想法、缺陷反馈与功能建议**：[GitHub Issues](https://github.com/ontomato-ai/OntoPlato/issues)
+- [获取帮助](SUPPORT.md#简体中文) · [报告问题或提出建议](https://github.com/ontomato-ai/OntoPlato/issues/new/choose) · [社区行为准则](CODE_OF_CONDUCT.md#简体中文)
 - **贡献流程、测试规范与贡献者条款**：[`CONTRIBUTING.md`](CONTRIBUTING.md)
 - **本地开发与容器镜像构建**：[本地开发与构建](docs/zh/deployment/development.md) · [构建与发布](docs/zh/deployment/build-and-release.md)
 

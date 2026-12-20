@@ -134,18 +134,44 @@ export class Ledger {
     return this.domains;
   }
 
-  async withRunLock<T>(runId: string, work: () => Promise<T>): Promise<T> {
+  private async withAdvisoryLock<T>(key: string, work: () => Promise<T>): Promise<T> {
     const client = await this.db.connect();
     try {
-      await client.query("SELECT pg_advisory_lock(hashtextextended($1,2))", [runId]);
-      return await work();
-    } finally {
+      await client.query("SELECT pg_advisory_lock(hashtextextended($1,2))", [key]);
       try {
-        await client.query("SELECT pg_advisory_unlock(hashtextextended($1,2))", [runId]);
+        return await work();
       } finally {
-        client.release();
+        await client.query("SELECT pg_advisory_unlock(hashtextextended($1,2))", [key]);
       }
+    } finally {
+      client.release();
     }
+  }
+
+  async withRunLock<T>(runId: string, work: () => Promise<T>): Promise<T> {
+    return this.withAdvisoryLock(runId, work);
+  }
+
+  /**
+   * Serialise ordinary Run admission for one workflow target across Praxis instances.
+   *
+   * Trigger dispatch keeps its explicit run id as the idempotency coordinate; this lock is for
+   * callers whose retry carries only the workflow and business object.
+   */
+  async withRunStartLock<T>(
+    domainId: string,
+    workflowId: string,
+    target: { targetClass: string; targetId: string },
+    work: () => Promise<T>,
+  ): Promise<T> {
+    const key = JSON.stringify([
+      "run-start",
+      domainId,
+      workflowId,
+      target.targetClass,
+      target.targetId,
+    ]);
+    return this.withAdvisoryLock(key, work);
   }
 
   /** A base table in one domain's schema. Never interpolates an unvalidated name. */
@@ -673,8 +699,9 @@ export class Ledger {
   async scheduleBackground(runId: string, credential: string): Promise<void> {
     const schema = await this.domains.schemaForRun(runId);
     await this.db.query(`UPDATE ${this.t(schema, "_workflow_run")}
-      SET background_state='queued', background_credential=$2
-      WHERE id=$1 AND background_state IS NULL AND status='pending'`, [runId, credential]);
+      SET background_state='queued', background_credential=$2,
+          background_lease=NULL, background_lease_until=NULL
+      WHERE id=$1 AND status NOT IN ('completed','failed','cancelled')`, [runId, credential]);
   }
 
   async claimBackground(domainId: string, lease: string): Promise<{ id: string; credential: string } | null> {
@@ -2078,15 +2105,17 @@ export class Ledger {
   async setRunStatus(runId: string, status: RunStatus): Promise<void> {
     const schema = await this.domains.schemaForRun(runId);
     await this.tx(async (client) => {
-      await client.query(
+      const updated = await client.query(
         `UPDATE ${this.t(schema, "_workflow_run")}
             SET status = $2,
                 started_at = CASE WHEN $2 = 'running' THEN COALESCE(started_at, now()) ELSE started_at END,
                 ended_at = CASE WHEN $2 IN ('completed','failed','cancelled') THEN now() ELSE ended_at END,
                 updated_at = now()
-          WHERE id = $1`,
+          WHERE id = $1
+            AND status NOT IN ('completed','failed','cancelled')`,
         [runId, status],
       );
+      if ((updated.rowCount ?? 0) === 0) return;
       await this.appendEvent(client, schema, runId, null, "run.status", { status });
     });
   }
@@ -2176,12 +2205,14 @@ export class Ledger {
   async failRun(runId: string, error: string): Promise<void> {
     const schema = await this.domains.schemaForRun(runId);
     await this.tx(async (client) => {
-      await client.query(
+      const updated = await client.query(
         `UPDATE ${this.t(schema, "_workflow_run")}
             SET status = 'failed', error = $2, ended_at = now(), updated_at = now()
-          WHERE id = $1`,
+          WHERE id = $1
+            AND status NOT IN ('completed','failed','cancelled')`,
         [runId, error],
       );
+      if ((updated.rowCount ?? 0) === 0) return;
       await this.appendEvent(client, schema, runId, null, "run.failed", { error });
     });
   }

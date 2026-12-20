@@ -257,7 +257,7 @@ class RoleCapabilityGrantTest {
         when(authorization.decide(org.mockito.ArgumentMatchers.same(ctx), org.mockito.ArgumentMatchers.any()))
                 .thenReturn(new io.ontomato.dataengine.service.authorization.AuthorizationService.Decision(true, null, null));
         var policies = new io.ontomato.dataengine.service.authorization.AuthorizationPolicies(
-                store, new io.ontomato.dataengine.service.authorization.ManagementOperations(List.of()), authorization, actions, admin, null, null, null);
+                store, new io.ontomato.dataengine.service.authorization.ManagementOperations(List.of()), authorization, actions, admin);
         var target = new ObjectTarget("d1", Kind.ACTION, "approve");
         var scope = new GrantScope(GrantScope.Kind.self_organization, "Order", "department");
         var grant = new ObjectGrant("policy", target, Verb.EXECUTE, scope);

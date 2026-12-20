@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import { runtimeSkillKey } from "@ontomato/contracts/agent-runtime-skills";
 import { z } from "zod";
 import { agentChannelCommandSchema, agentDeliverySchema, agentProviderAcknowledgementSchema, agentSteerPreparationSchema, agentDirectorySchema, type AgentDelegationGrant, type AgentRunIntent, type AgentRunContext, type AgentExecutionRef, type AgentSessionRef, type AgentInput, type AgentNotification, type AgentPrepareRequest, type AgentActorRef, type AgentCredential , type AgentInputDelivery, type AgentRef } from "@ontomato/contracts/agent-channel";
 import type { AgentSessionNoticeRequest, AgentUserQuestionRequest } from "@ontomato/contracts/agent-user-questions";
@@ -696,6 +697,12 @@ export class AgentChannel {
         if(original) {
           const message=original.message as AgentInput;
           if(original.sessionId!==target.sessionId || message.role!==input.role || message.content!==input.content || (message.role==="notification" ? message.replyTo : undefined)!==(input.role==="notification" ? input.replyTo : undefined) || (message.role==="notification" ? message.selectedOption : undefined)!==(input.role==="notification" ? input.selectedOption : undefined)) throw new RuntimeError(409,"IDEMPOTENCY_CONFLICT","Input changed");
+          if (message.role === "user" && input.role === "user") {
+            const references = (value: typeof message) => (value.referencedSkills ?? []).map(({ skill }) => runtimeSkillKey(skill));
+            if (!isDeepStrictEqual(references(message), references(input))
+              || !isDeepStrictEqual(message.boardEditTarget, input.boardEditTarget))
+              throw new RuntimeError(409, "IDEMPOTENCY_CONFLICT", "Input changed");
+          }
           const intent=await this.facts.intent(scope,original.runId ?? original.intentId!);
           // A failed provider callback after the run is committed does not revoke its admission.
           if (intent.cancelled || (intent.status === "failed" && !await this.facts.hasRun(scope, intent.id)))
@@ -759,14 +766,22 @@ export class AgentChannel {
         return true;
       };
       let existingRun: string | null = null;
-      for (const candidate of [openRun, waiting]) {
-        if (candidate && ((!web && !external) || sameSource(await this.facts.intent(scope, candidate)))) {
-          existingRun = candidate;
-          break;
+      const startsNewTurn = input.role === "user" && (!!input.referencedSkills?.length || input.boardEditTarget !== undefined);
+      for (const candidate of startsNewTurn ? [] : [openRun, waiting]) {
+        if (!candidate) continue;
+        if (candidate === waiting || web || external) {
+          const intent = await this.facts.intent(scope, candidate);
+          if (!sameSource(intent)) continue;
+          if (candidate === waiting) {
+            const { message } = (await this.facts.receipt(scope, intent.inputId))!;
+            if (message.role === "user" && (message.referencedSkills?.length || message.boardEditTarget !== undefined)) continue;
+          }
         }
+        existingRun = candidate;
+        break;
       }
       const messageId = web?.runId ?? userAnswer?.inputId;
-      const receive = () => this.facts.receive(scope,target.sessionId,input,{mode:steer || (input.role==="notification" && input.replyTo)?"steer":"followup",...(messageId?{id:messageId}:{}),intentId:existingRun ?? undefined});
+      const receive = () => this.facts.receive(scope,target.sessionId,input,{mode:!startsNewTurn && (steer || (input.role==="notification" && input.replyTo))?"steer":"followup",...(messageId?{id:messageId}:{}),intentId:existingRun ?? undefined});
       if(existingRun) {
         const received = await receive();
         const presentationSource = web ?? userAnswer;

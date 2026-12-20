@@ -8,15 +8,24 @@ import io.ontomato.dataengine.service.sys.UserPermissionSvc;
 import io.ontomato.dataengine.service.sys.UserSvc;
 import io.ontomato.dataengine.service.sys.impl.UserPermissionSvcImpl;
 
+import cn.dev33.satoken.exception.SaTokenException;
 import cn.dev33.satoken.session.SaSession;
 import cn.dev33.satoken.session.SaTerminalInfo;
 import cn.dev33.satoken.stp.StpUtil;
+import io.ontomato.dataengine.applications.ApplicationShareLinks;
+import io.ontomato.dataengine.service.QueryGrantService;
+import io.ontomato.dataengine.service.agent.OntologyAgentAccess;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 public class SaTokenSession {
 
     public static final String API_KEY_HASH = "API_KEY_HASH";
+    /** Persisted independently from UserDetail because membership fields on UserDetail are @JsonIgnore. */
+    public static final String MEMBERSHIP_ID = "MEMBERSHIP_ID";
 
     /** Discard the current request snapshot when a permission change commits. */
     public static void invalidateAuthorizationCache() {
@@ -48,6 +57,53 @@ public class SaTokenSession {
     /** Whether the current request rides an interactive login: a login token whose session no API Key opened. */
     public static boolean isInteractiveLogin() {
         return ApiKeyRequest.current() == null && StpUtil.isLogin() && isInteractiveToken(StpUtil.getTokenValue());
+    }
+
+    /**
+     * Returns the current HTTP request's interactive login token only when this request itself is
+     * authenticated by an interactive login for {@code (userId, domainId)} — allowing trusted
+     * proxied requests and same-user interactive agent callbacks that forward the user's {@code tk}
+     * alongside service/agent headers, while never returning a token for API keys, query grants,
+     * application share links, mismatched users/domains, or background threads.
+     */
+    public static String currentInteractiveTokenFor(String userId, String domainId) {
+        if (CommUtils.isEmpty(userId) || CommUtils.isEmpty(domainId)) return null;
+        var attributes = RequestContextHolder.getRequestAttributes();
+        if (!(attributes instanceof ServletRequestAttributes servlet)) return null;
+        HttpServletRequest request = servlet.getRequest();
+        if (request == null
+                || request.getAttribute(QueryGrantService.ATTRIBUTE) != null
+                || ApiKeyRequest.from(request) != null) {
+            return null;
+        }
+        String shareToken = request.getHeader(ApplicationShareLinks.HEADER);
+        if (shareToken != null && !shareToken.isBlank()) {
+            return null;
+        }
+        try {
+            if (!StpUtil.isLogin()) return null;
+            String token = StpUtil.getTokenValue();
+            if (!isInteractiveToken(token)) return null;
+            User current = getUserByToken(token);
+            if (current == null || !current.isEnable()
+                    || !Objects.equals(userId, current.getId())
+                    || !Objects.equals(domainId, current.getDomainId())) {
+                return null;
+            }
+            return token;
+        } catch (SaTokenException ignored) {
+            return null;
+        }
+    }
+
+    /** Whether the current HTTP request is a delegated agent callback carrying {@code X-Ontomato-Agent-Execution}. */
+    public static boolean isAgentExecutionRequest() {
+        var attributes = RequestContextHolder.getRequestAttributes();
+        if (!(attributes instanceof ServletRequestAttributes servlet)) return false;
+        HttpServletRequest request = servlet.getRequest();
+        if (request == null) return false;
+        String agentExecution = request.getHeader(OntologyAgentAccess.AGENT_EXECUTION_HEADER);
+        return agentExecution != null && !agentExecution.isBlank();
     }
 
     /** Whether the token belongs to a session that an API Key, external or internal, opened rather than a login. */
@@ -92,11 +148,20 @@ public class SaTokenSession {
         var permissions = SpringBeanUtil.getBean(UserPermissionSvc.class);
         String keyHash = (String) session.get(API_KEY_HASH);
         if (keyHash == null) {
-            return permissions.restoreLoginUser(captured.getId(), captured.getDomainId());
+            User restored = permissions.restoreLoginUser(captured.getId(), captured.getDomainId());
+            return sameMembership(session, captured, restored) ? restored : null;
         }
         var current = SpringBeanUtil.getBean(UserSvc.class).getUserByApiKeyHash(keyHash);
-        if (current == null || !Objects.equals(captured.getId(), current.getId())
+        if (!sameMembership(session, captured, current) || !Objects.equals(captured.getId(), current.getId())
                 || !Objects.equals(captured.getDomainId(), current.getDomainId())) return null;
         return permissions.populateRoles(current);
+    }
+
+    private static boolean sameMembership(SaSession session, User captured, User current) {
+        if (current == null) return false;
+        if (captured.getDomainId() == null) return current.getDomainId() == null;
+        String boundMembershipId = session.get(MEMBERSHIP_ID) instanceof String id ? id : null;
+        return boundMembershipId != null && !boundMembershipId.isBlank()
+                && Objects.equals(boundMembershipId, current.getMembershipId());
     }
 }

@@ -37,7 +37,7 @@ class AuthorizationAccessInspectorTest {
     private final ManagementOperations operations = new ManagementOperations(List.of(new AuthorizationPolicies.Operations()));
     private final AuthorizationService authorization = new AuthorizationService(subjects, store, operations,
             workflowGrants, mock(UserPermissionSvc.class));
-    private final AuthorizationPolicies policies = new AuthorizationPolicies(store, operations, authorization, actions, null, null, null, null);
+    private final AuthorizationPolicies policies = new AuthorizationPolicies(store, operations, authorization, actions, null);
     private final AuthorizationAccessInspector inspector =
             new AuthorizationAccessInspector(authorization, store, policies, workflows, workflowGrants, actions, applications);
     private static final ObjectTarget ENTRY = new ObjectTarget("domain", Kind.ENTRY, "app/use");
@@ -45,6 +45,8 @@ class AuthorizationAccessInspectorTest {
 
     @BeforeEach
     void setUp() {
+        when(store.isPublishedAction(any())).thenReturn(true);
+        when(store.registeredTarget(any())).thenReturn(true);
         when(subjects.resolveRoles("domain", "subject")).thenReturn(roles(Set.of("approver", "reviewer", "viewer"), false));
         when(store.policies("domain", Set.of("approver", "reviewer", "viewer"))).thenReturn(List.of(
                 new PolicyRef("approver", "shared", PolicyKind.OBJECT),
@@ -52,6 +54,38 @@ class AuthorizationAccessInspectorTest {
                 new PolicyRef("viewer", "shared", PolicyKind.MANAGEMENT)));
         when(store.domainObjectPolicyNames("domain")).thenReturn(Map.of("shared", "Shared Policy"));
         when(store.domainRoleNames("domain")).thenReturn(Map.of("approver", "Approver", "reviewer", "Reviewer"));
+        when(applications.admitRegisteredEntry(eq("app/use"), any())).thenReturn(ApplicationCatalog.EntryOpenDecision.ALLOWED);
+    }
+
+    @Test
+    void suppliedPublishedFactsCannotOpenStoredPrivatePanelsOrProjections() {
+        var supplied = new OwnerFacts("subject", DefinitionState.PUBLISHED);
+        var stored = new OwnerFacts("real-author", DefinitionState.DRAFT, List.of("coauthor"));
+        var inspected = new java.util.ArrayList<InspectItem>();
+        var requests = new java.util.ArrayList<ObjectAccess>();
+        var subject = authorization.resolveSubject(new VerifiedIdentity("domain", "subject", CredentialLimit.UNRESTRICTED));
+        for (var kind : List.of(Kind.PANEL, Kind.PROJECTION)) {
+            var target = new ObjectTarget("domain", kind, "stored-draft");
+            var wildcard = grant(new ObjectTarget("domain", kind, "*"), Verb.USE, null);
+            when(store.storedOwnerFacts(target)).thenReturn(stored);
+            when(store.publishedObjectFacts("domain", kind)).thenReturn(Map.of(target.id(), stored));
+            when(store.objectKeysByVerb("domain", kind, Set.of(Verb.USE, Verb.EDIT), Set.of("shared")))
+                    .thenReturn(Map.of(Verb.USE, Set.of("*")));
+            when(store.objectGrantsForVerbs(target, Set.of(Verb.USE, Verb.EDIT), Set.of("shared"))).thenReturn(List.of(wildcard));
+            var access = new ObjectAccess(target, Verb.USE, supplied);
+            assertEquals("PRIVATE_DRAFT", authorization.decide(subject, access).code());
+            assertEquals("PRIVATE_DRAFT", authorization.decideObjectWithGrants(subject, access, List.of(wildcard)).code());
+            assertFalse(authorization.readObjectRanges(subject, kind, Set.of(Verb.USE)).get(Verb.USE)
+                    .admits(target.id(), stored.ownerId()));
+            requests.add(access);
+            inspected.add(new InspectItem(kind, target.id(), Verb.USE, supplied));
+        }
+        assertTrue(authorization.decideBatch(subject, requests).stream()
+                .allMatch(result -> "PRIVATE_DRAFT".equals(result.code())));
+        var results = inspector.inspectAccess(caller(true), request(inspected, null), GovernancePanelCopy.of("en")).items();
+        assertEquals(2, results.size());
+        assertTrue(results.stream().allMatch(result -> !result.allowed() && "PRIVATE_DRAFT".equals(result.code())
+                && result.sources().isEmpty()));
     }
 
     @Test
@@ -85,7 +119,7 @@ class AuthorizationAccessInspectorTest {
                 new InspectItem(Kind.METRIC, "metric", Verb.USE, null),
                 new InspectItem(Kind.PROJECTION, "missing-grant", Verb.USE, null)), null), GovernancePanelCopy.of("en"));
 
-        var policy = Source.policy("shared", List.of("approver", "reviewer"), null, "Approver, Reviewer → Shared Policy");
+        var policy = Source.policy("shared", List.of("approver", "reviewer"), null, "Approver, Reviewer → Shared Policy", null);
         assertTrue(result.entry().allowed());
         assertEquals(List.of(policy), result.entry().sources());
         assertEquals("Panel", result.items().get(0).kindLabel());
@@ -129,12 +163,28 @@ class AuthorizationAccessInspectorTest {
         // An unregistered or deleted entry is denied even for the application's author.
         var deletedEntry = new ObjectTarget("domain", Kind.ENTRY, "app/deleted");
         when(applications.entryOwnerFacts("domain", "app/deleted")).thenReturn(null);
-        when(store.objectGrants(deletedEntry, Verb.ENTER, Set.of("shared"))).thenReturn(List.of());
+        when(store.registeredTarget(deletedEntry)).thenReturn(false);
+        when(store.objectGrants(deletedEntry, Verb.ENTER, Set.of("shared")))
+                .thenReturn(List.of(grant(deletedEntry, Verb.ENTER, null)));
         var deletedResult = inspector.inspectAccess(caller(true),
                 new InspectRequest("subject", "app/deleted", null, List.of(), null), GovernancePanelCopy.of("en"));
         assertFalse(deletedResult.entry().allowed());
         assertEquals("ENTRY_FORBIDDEN", deletedResult.entry().code());
         assertTrue(deletedResult.entry().sources().isEmpty());
+    }
+
+    @Test
+    void accessCheckShowsWildcardSourceWhenEntryStillLacksPanelUse() {
+        var wildcard = new ObjectTarget("domain", Kind.ENTRY, "app/*");
+        when(store.objectGrants(ENTRY, Verb.ENTER, Set.of("shared"))).thenReturn(List.of(grant(wildcard, Verb.ENTER, null)));
+        when(store.registeredTarget(ENTRY)).thenReturn(true);
+        when(applications.admitRegisteredEntry(eq("app/use"), any())).thenReturn(
+                ApplicationCatalog.EntryOpenDecision.forbidden("OBJECT_FORBIDDEN", "The panel cannot be used"));
+
+        var entry = inspector.inspectAccess(caller(true), request(List.of(), null), GovernancePanelCopy.of("en")).entry();
+        assertFalse(entry.allowed());
+        assertEquals("OBJECT_FORBIDDEN", entry.code());
+        assertEquals("app/*", entry.sources().getFirst().wildcardKey());
     }
 
     @Test
@@ -171,7 +221,7 @@ class AuthorizationAccessInspectorTest {
                 Set.copyOf(summary.effectiveScopes()));
         assertEquals(List.of(
                 Source.policy("shared", List.of("approver", "reviewer"), self,
-                        "Approver, Reviewer → Shared Policy · Assigned to self (Order.assignee)"),
+                        "Approver, Reviewer → Shared Policy · Assigned to self (Order.assignee)", null),
                 Source.workflowStep(new WorkflowStepAction("approve", "live", "Review", 3, 2, "Approval"),
                         "Workflow step · Review v3 step 2")),
                 summary.sources());

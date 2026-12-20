@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
@@ -42,6 +43,9 @@ import io.ontomato.dataengine.controller.sys.IdentityPluginAdminController;
 import io.ontomato.dataengine.core.exception.ServiceException;
 import io.ontomato.dataengine.dao.sys.IdentityPluginSyncRunDao;
 import io.ontomato.dataengine.dao.sys.SysDomainMembershipDao;
+import io.ontomato.dataengine.identity.spi.IdentityPluginApi;
+import io.ontomato.dataengine.plugins.MarketPluginDirectory;
+import io.ontomato.dataengine.service.PlatformEvents;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.AuthPolicy;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.DirectoryPolicy;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.Timeouts;
@@ -187,7 +191,7 @@ class IdentityPluginAdminControllerTest {
             DirectorySyncEngine engine = new DirectorySyncEngine(
                     registry,
                     new ExternalIdentityResolver(f.userDao, memberDao, memberships, roleSvc),
-                    f.userDao, f.userSvc, orgSvc,
+                    f.userDao, f.userSvc, orgSvc, mock(PlatformEvents.class),
                     new TransactionTemplate(new org.springframework.transaction.support.AbstractPlatformTransactionManager() {
                         @Override protected Object doGetTransaction() { return new Object(); }
                         @Override protected void doBegin(Object t, org.springframework.transaction.TransactionDefinition d) {}
@@ -249,6 +253,45 @@ class IdentityPluginAdminControllerTest {
         } finally {
             rootLogger.removeAppender(appender);
             appender.stop();
+        }
+    }
+
+    @Test
+    void listsPendingEnablePluginsInstalledOnDiskAfterStartup() throws Exception {
+        DomainIdentityContractTest.Fixture f = new DomainIdentityContractTest.Fixture();
+        f.login("superAdmin", null);
+
+        try (IdentityPluginRegistry registry = new IdentityPluginRegistry(List.of(), root, "")) {
+            IdentityPluginAdminController controller = new IdentityPluginAdminController(
+                    registry, mock(DirectorySyncEngine.class), null);
+
+            assertTrue(controller.listPlugins().getBody().getData().isEmpty());
+
+            // Simulate market installation on disk after data-engine started
+            IdentityPluginTestJar.install(root, "fresh-wecom", IdentityPluginApi.VERSION, IdentityPluginTestJar.Provider.class);
+            String checksum = MarketPluginDirectory.computePayloadChecksum(root.resolve("fresh-wecom"));
+            Files.writeString(root.resolve("fresh-wecom/ontoplato-market.json"), """
+                    {"id":"example:identity-plugin:fresh-wecom","version":"1.4.0","platformRange":"^5.0.0","sourceLevel":"public","checksum":"%s"}
+                    """.formatted(checksum));
+
+            var resp = controller.listPlugins();
+            assertEquals(200, resp.getStatusCode().value());
+            var views = resp.getBody().getData();
+            assertEquals(1, views.size());
+            var view = views.getFirst();
+            assertEquals("fresh-wecom", view.id());
+            assertFalse(view.enabled());
+            assertEquals("NOT_FOUND", view.status());
+            assertEquals("pending_enable", view.pendingStatus());
+            assertEquals("fresh-wecom", view.pluginDir());
+            assertNotNull(view.jarName());
+            assertEquals(String.valueOf(IdentityPluginApi.VERSION), view.declaredApiVersion());
+            assertEquals(IdentityPluginApi.VERSION, view.expectedApiVersion());
+            assertEquals("1.4.0", view.artifactVersion());
+            assertEquals(checksum, view.artifactChecksum());
+            assertTrue(view.effectiveCapabilities().isEmpty());
+            assertNull(view.authPolicy());
+            assertNull(view.directoryPolicy());
         }
     }
 

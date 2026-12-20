@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service.identity;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
@@ -21,9 +22,8 @@ import io.ontomato.dataengine.util.SaTokenSession;
 @RequiredArgsConstructor
 public class SaTokenIdentityService {
     public void requireQueryAccess(String userId, String domainId) {
-        if (domainId == null || (!userPermissionSvc.hasResolvedDomainMember(userId, domainId)
-                && memberships.identity(userId, domainId) == null)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+        if (!hasQueryAccess(userId, domainId)) {
+            throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "DOMAIN_MEMBER_REQUIRED",
                     GovernanceRefusals.currentCopy().get("auth.error.domainMemberRequired"));
         }
     }
@@ -74,6 +74,32 @@ public class SaTokenIdentityService {
 
     public boolean isInteractiveLogin() {
         return SaTokenSession.isInteractiveLogin();
+    }
+
+    /**
+     * Returns the interactive login session token authenticating the current servlet request when
+     * it belongs to the exact {@code (userId, domainId)}, or {@code null} for non-interactive,
+     * API-key, query-grant, service, or mismatched calls.
+     */
+    public String getCurrentInteractiveSessionToken(String userId, String domainId) {
+        return SaTokenSession.currentInteractiveTokenFor(userId, domainId);
+    }
+
+    public boolean interactiveLogin(jakarta.servlet.http.HttpServletRequest request, User user) {
+        if (user == null || ApiKeyRequest.from(request) != null || !isInteractiveLogin()
+                || request.getAttribute(io.ontomato.dataengine.service.QueryGrantService.ATTRIBUTE) != null
+                || request.getHeader(io.ontomato.dataengine.applications.ApplicationShareLinks.HEADER) != null
+                || request.getHeader(io.ontomato.dataengine.service.agent.OntologyAgentAccess.AGENT_EXECUTION_HEADER) != null
+                || request.getHeader(io.ontomato.dataengine.service.agent.AgentExecutionScope.CALLER_HEADER) != null
+                || request.getHeader("X-Ontomato-Caller") != null
+                || io.ontomato.dataengine.service.PreviewExecution.hasExecutionContext(request)
+                || getCurrentInteractiveSessionToken(user.getId(), user.getDomainId()) == null) return false;
+        return hasQueryAccess(user.getId(), user.getDomainId());
+    }
+
+    private boolean hasQueryAccess(String userId, String domainId) {
+        return domainId != null && (userPermissionSvc.hasResolvedDomainMember(userId, domainId)
+                || memberships.identity(userId, domainId) != null);
     }
 
     public String getCurrentUserId() {

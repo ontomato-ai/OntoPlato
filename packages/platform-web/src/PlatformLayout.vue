@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, provide, ref, shallowRef, watch } from "vue";
+import { Share2 } from "lucide-vue-next";
 import { clearExternalLinkTab, externalLinkOf, externalLinkTab, rememberExternalLinkTab } from "./external-link";
-import { allowsStandalone } from "@ontomato/contracts/platform-identity";
-import type { PanelCurrentUser } from "@ontomato/contracts/panel-host";
-import type { ApplicationOpenResponse } from "@ontomato/contracts/product-panels";
+import { allowsStandalone, isPanelApplication } from "@ontomato/contracts/platform-identity";
+import { panelUsePath, type PanelCurrentUser } from "@ontomato/contracts/panel-host";
+import { isApplicationPanelUse, type ApplicationOpenResponse } from "@ontomato/contracts/product-panels";
 import { useRoute, useRouter, RouterView, RouterLink } from "vue-router";
 import type { PanelThemeOverrides } from "@ontomato/contracts/panel-manifest";
 import { workbenchAuth } from "@ontomato/platform-core/utils/auth";
@@ -28,7 +29,9 @@ import {
   type RailEntryOrigin,
 } from "./application-shortcuts";
 import type { ConversationAgent } from "./conversation-agent";
+import { useApplicationCatalog } from "./catalog";
 import { routeEntryPath, routeOpenedEntry } from "./panel-entries";
+import CreateShareLinkDialog from "./share/CreateShareLinkDialog.vue";
 
 /**
  * The page the current address shows: its words, and whether it draws its own header. Which application it belongs to is
@@ -109,6 +112,7 @@ function appFor(path: string): PlatformAppDeclaration | null {
 
 const route = useRoute();
 const router = useRouter();
+const catalog = useApplicationCatalog();
 /** An agent's rail row is keyed apart from the applications'. */
 const AGENT_ROW = "agent:";
 const activeAppId = computed(() => appFor(route.path)?.id ?? null);
@@ -314,6 +318,44 @@ const headerLabels = computed(() => ({
   discard: props.labels.discard,
   unsavedChanges: props.labels.unsavedChanges,
 }));
+
+const shareDialogOpen = ref(false);
+const shareTarget = computed<{ applicationId: string; startAddress: string } | null>(() => {
+  if (props.blocked) return null;
+  const opened = currentOpenedEntry.value;
+  if (opened && !isApplicationPanelUse(opened.use)) return null;
+  const app = activeApp.value;
+  let applicationId: string;
+  if (app) {
+    if (!app.built || !allowsStandalone(opened ?? app)) return null;
+    applicationId = app.id;
+  } else if (opened) {
+    if (!opened.allowStandalone) return null;
+    const catalogApp = catalog.applicationById(opened.applicationId);
+    const domainPanelApp = catalogApp
+      ? catalogApp.kind === "product" && isPanelApplication(catalogApp)
+      : route.path.startsWith("/applications/");
+    if (!domainPanelApp) return null;
+    applicationId = opened.applicationId;
+  } else {
+    return null;
+  }
+  const basePath = opened && isApplicationPanelUse(opened.use)
+    ? panelUsePath(opened.use.path)
+    : panelUsePath(route.path);
+  const [, rawSearch = ""] = route.fullPath.split("?");
+  const query = new URLSearchParams(rawSearch.split("#")[0] ?? "");
+  query.delete("standalone");
+  const search = query.toString();
+  return {
+    applicationId,
+    startAddress: search ? `${basePath}?${search}` : basePath,
+  };
+});
+watch(shareTarget, (target) => {
+  if (!target) shareDialogOpen.value = false;
+});
+const shareLabel = computed(() => props.labels.share || "Share");
 </script>
 
 <template>
@@ -337,7 +379,19 @@ const headerLabels = computed(() => ({
       One page area for every application, so the page is mounted once even when the catalog arrives after initial
       render: ApplicationFrameHost keeps the page in place and moves it into `<current-entry>` once the frame attaches.
     -->
-    <div ref="appBody" class="platform-app-body">
+    <div ref="appBody" class="platform-app-body" :class="{ 'has-frame-bar': Boolean(shareTarget) }">
+      <div v-if="shareTarget" class="platform-app-frame-bar">
+        <button
+          type="button"
+          class="platform-share-trigger"
+          data-share-trigger
+          :aria-label="shareLabel"
+          @click="shareDialogOpen = true"
+        >
+          <Share2 :size="14" aria-hidden="true" />
+          <span>{{ shareLabel }}</span>
+        </button>
+      </div>
       <slot v-if="activeApp && !blocked" name="application-identity" :application="activeApp" />
       <ApplicationFrameHost
         :frame="applicationFrame"
@@ -370,6 +424,13 @@ const headerLabels = computed(() => ({
           </div>
         </div>
       </ApplicationFrameHost>
+      <CreateShareLinkDialog
+        v-if="shareDialogOpen && shareTarget"
+        :application-id="shareTarget.applicationId"
+        :start-address="shareTarget.startAddress"
+        :current-user-name="currentUser?.displayName ?? null"
+        @closed="shareDialogOpen = false"
+      />
     </div>
   </PlatformShell>
 </template>
@@ -391,7 +452,7 @@ const headerLabels = computed(() => ({
 }
 /*
  * A page with a header of its own carries that header's gutter, and so does an application whose pages are not in the
- * navigation (the dashboards, the scheduled tasks): its own frame takes the gutter, so it is not given twice.
+ * navigation (the scheduled tasks): its own frame takes the gutter, so it is not given twice.
  */
 .platform-page-body.own-header,
 .platform-page-body.own-frame {
@@ -409,6 +470,39 @@ const headerLabels = computed(() => ({
   display: flex;
   flex: 1;
   min-height: 0;
+}
+.platform-app-body.has-frame-bar {
+  flex-direction: column;
+}
+.platform-app-frame-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  padding-block: var(--spacing-xs);
+  padding-inline: var(--spacing-md);
+  border-block-end: 1px solid var(--el-border-color-lighter);
+  background: var(--shell-workspace-bg, var(--el-bg-color));
+}
+.platform-share-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  height: 28px;
+  padding-inline: var(--spacing-sm);
+  border: 1px solid var(--el-border-color);
+  border-radius: var(--radius-sm);
+  background: var(--el-fill-color-blank);
+  color: var(--el-text-color-regular);
+  font-size: var(--text-sm);
+  line-height: 1;
+  cursor: pointer;
+}
+.platform-share-trigger:hover,
+.platform-share-trigger:focus-visible {
+  border-color: var(--el-border-color-dark);
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-primary);
 }
 .platform-app-page {
   display: flex;

@@ -36,6 +36,7 @@ import com.arangodb.model.PersistentIndexOptions;
 import io.ontomato.dataengine.bean.DslExecutionResult;
 import io.ontomato.dataengine.config.DataRagConfig;
 import io.ontomato.dataengine.dao.VectorResourceDao;
+import io.ontomato.dataengine.service.OntologyInterfaceRegistry;
 import io.ontomato.dataengine.util.ErrorText;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.util.DslUtil;
@@ -81,6 +82,11 @@ public class ArangoAdapter extends SandboxDataAdapter {
 	public ArangoAdapter(DataAdapterConnection connection, Map<String, Object> jsonRule) {
 		this.connection = connection;
 		this.jsonRule = jsonRule == null ? null : new LinkedHashMap<>(jsonRule);
+	}
+
+	@Override
+	public boolean supportsInterfaceReads() {
+		return true;
 	}
 
 	// ----------------------------------------------------------------------------------
@@ -301,6 +307,19 @@ public class ArangoAdapter extends SandboxDataAdapter {
 				context.enabledAttrs.put((String) classDef.get("className"), enabled);
 			}
 		}
+		for (Map<String, Object> definition : OntologyInterfaceRegistry.definitions(rule)) {
+			Map<String, Object> logical = OntologyInterfaceRegistry.logicalClass(definition);
+			Map<String, String> types = new HashMap<>();
+			Set<String> enabled = new HashSet<>();
+			for (Object value : (List<?>) logical.getOrDefault("attrs", List.of())) {
+				Map<?, ?> attr = (Map<?, ?>) value;
+				String name = attr.get("name").toString();
+				types.put(name, attr.get("type").toString());
+				enabled.add(name);
+			}
+			context.attrTypes.put(logical.get("className").toString(), types);
+			context.enabledAttrs.put(logical.get("className").toString(), enabled);
+		}
 		Map<String, Object> relations = rule == null ? null : (Map<String, Object>) rule.get("relationship_rule");
 		if (relations != null) {
 			for (String name : relations.keySet()) {
@@ -320,9 +339,16 @@ public class ArangoAdapter extends SandboxDataAdapter {
 		}
 		JSONObject first = steps.getJSONObject(0);
 		AqlQuery query = new AqlQuery();
+		boolean firstInterface = referencesInterface(first);
+		List<String> graphLines = firstInterface
+				? interfaceGraphLines(first, context, query)
+				: graphLines(first, context, query);
+		JSONObject firstOutput = firstInterface
+				? interfaceVisibleOutput(first.getJSONObject("output"), query)
+				: first.getJSONObject("output");
 		if (steps.size() == 1) {
-			List<String> lines = new ArrayList<>(graphLines(first, context, query));
-			lines.addAll(projectionLines(first.getJSONObject("output"), context, query, null,
+			List<String> lines = new ArrayList<>(graphLines);
+			lines.addAll(projectionLines(firstOutput, context, query, null,
 					rowLimit, true));
 			query.text = String.join("\n", lines);
 			return query;
@@ -331,8 +357,8 @@ public class ArangoAdapter extends SandboxDataAdapter {
 		JSONObject second = steps.getJSONObject(1);
 		JSONArray objects = second.getJSONObject("graph").getJSONArray("patterns").getJSONObject(0).getJSONArray("objects");
 		String tmpVariable = objects.getJSONObject(0).getString("variable");
-		List<String> innerLines = new ArrayList<>(graphLines(first, context, query));
-		innerLines.addAll(projectionLines(first.getJSONObject("output"), context, query, null,
+		List<String> innerLines = new ArrayList<>(graphLines);
+		innerLines.addAll(projectionLines(firstOutput, context, query, null,
 				null, false));
 		String inner = String.join("\n", innerLines);
 		List<String> lines = new ArrayList<>();
@@ -341,6 +367,428 @@ public class ArangoAdapter extends SandboxDataAdapter {
 				rowLimit, true));
 		query.text = String.join("\n", lines);
 		return query;
+	}
+
+	private record AqlInterfaceRelation(
+			int fromIdx,
+			int toIdx,
+			OntologyRelation relation,
+			boolean interfaceMapped,
+			JSONObject relationship) {
+	}
+
+	private boolean referencesInterface(JSONObject step) {
+		JSONObject graph = step == null ? null : step.getJSONObject("graph");
+		JSONArray patterns = graph == null ? null : graph.getJSONArray("patterns");
+		if (patterns == null) return false;
+		for (Object patternValue : patterns) {
+			JSONArray objects = JSONObject.from(patternValue).getJSONArray("objects");
+			if (objects == null) continue;
+			for (Object objectValue : objects) {
+				JSONObject object = JSONObject.from(objectValue);
+				if (object != null
+						&& OntologyInterfaceRegistry.isInterface(jsonRule, object.getString("class"))) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Build one AQL {@code UNION} over compatible concrete implementation combinations. Graph
+	 * traversal, branch row permissions, projection, grouping, sorting, and paging all stay in
+	 * ArangoDB; Java receives only the final page.
+	 */
+	private List<String> interfaceGraphLines(JSONObject step, DslContext context, AqlQuery query) {
+		JSONObject pattern = step.getJSONObject("graph").getJSONArray("patterns").getJSONObject(0);
+		JSONArray objects = pattern.getJSONArray("objects");
+		JSONArray relationships = pattern.getJSONArray("relationship");
+		Map<Integer, JSONObject> byIdx = new LinkedHashMap<>();
+		Map<Integer, String> originalClasses = new HashMap<>();
+		for (int i = 0; i < objects.size(); i++) {
+			JSONObject object = objects.getJSONObject(i);
+			Integer idx = object.getInteger("idx") == null ? i : object.getInteger("idx");
+			if (byIdx.put(idx, object) != null) {
+				throw new DslContractViolationException(DslContractViolationException.Code.INVALID_GRAMMAR,
+						"steps[0].graph.patterns[0].objects", "duplicate object index " + idx);
+			}
+			String className = object.getString("class");
+			if (className == null || className.isBlank()) {
+				throw new DslContractViolationException(DslContractViolationException.Code.INVALID_GRAMMAR,
+						"steps[0].graph.patterns[0].objects", "an object has no class");
+			}
+			originalClasses.put(idx, className);
+		}
+
+		List<Map<Integer, String>> assignments = arangoInterfaceAssignments(byIdx, originalClasses);
+		if (assignments.isEmpty()) {
+			throw new DslContractViolationException(DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
+					"objects", "an Interface object has no readable implementation");
+		}
+		List<AqlBranch> branches = new ArrayList<>();
+		for (Map<Integer, String> assignment : assignments) {
+			List<AqlInterfaceRelation> plans = new ArrayList<>();
+			boolean compatible = true;
+			if (relationships != null) {
+				for (int i = 0; i < relationships.size(); i++) {
+					AqlInterfaceRelation plan = resolveAqlInterfaceRelation(
+							relationships.getJSONObject(i), originalClasses, assignment);
+					if (plan == null) {
+						compatible = false;
+						break;
+					}
+					plans.add(plan);
+				}
+			}
+			if (compatible) {
+				branches.add(buildAqlInterfaceBranch(
+						objects, byIdx, originalClasses, assignment, plans, context, query));
+			}
+		}
+		if (branches.isEmpty()) {
+			throw new DslContractViolationException(DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
+					"relationship", "no concrete implementation combination satisfies the Interface relationships");
+		}
+
+		List<String> lines = new ArrayList<>();
+		lines.add("FOR __if_row IN UNION(");
+		for (int i = 0; i < branches.size(); i++) {
+			if (i > 0) lines.add(",");
+			lines.add("(");
+			lines.addAll(branches.get(i).lines().stream().map(line -> "  " + line).toList());
+			lines.add(")");
+		}
+		lines.add(")");
+		for (Map.Entry<Integer, JSONObject> entry : byIdx.entrySet()) {
+			String variable = entry.getValue().getString("variable");
+			String original = originalClasses.get(entry.getKey());
+			lines.add("LET " + variable + " = __if_row." + prop(variable));
+			query.variableClasses.put(variable, original);
+		}
+
+		List<String> outer = new ArrayList<>();
+		for (Map.Entry<Integer, JSONObject> entry : byIdx.entrySet()) {
+			JSONObject object = entry.getValue();
+			String original = originalClasses.get(entry.getKey());
+			String filter = conditions(
+					object.getJSONObject("conditions"),
+					object.getString("variable"),
+					context.attrTypes.getOrDefault(original, Map.of()),
+					context.enabledAttrs.getOrDefault(original, Set.of()),
+					"steps[0].graph.patterns[0].objects." + object.getString("variable") + ".conditions",
+					query,
+					true);
+			if (!filter.isEmpty()) outer.add("(" + filter + ")");
+		}
+		if (!outer.isEmpty()) {
+			lines.add("FILTER " + String.join(" AND ", outer));
+		}
+		return lines;
+	}
+
+	private record AqlBranch(List<String> lines) {
+	}
+
+	private List<Map<Integer, String>> arangoInterfaceAssignments(
+			Map<Integer, JSONObject> byIdx, Map<Integer, String> originalClasses) {
+		List<Map<Integer, String>> assignments = new ArrayList<>();
+		assignments.add(new LinkedHashMap<>());
+		for (Integer idx : byIdx.keySet()) {
+			String original = originalClasses.get(idx);
+			List<String> choices = new ArrayList<>();
+			if (OntologyInterfaceRegistry.isInterface(jsonRule, original)) {
+				for (Map<String, Object> implementation :
+						OntologyInterfaceRegistry.implementations(jsonRule, original)) {
+					Object className = implementation.get("className");
+					if (className != null) choices.add(className.toString());
+				}
+			} else {
+				choices.add(original);
+			}
+			if (choices.isEmpty()) return List.of();
+			List<Map<Integer, String>> next = new ArrayList<>();
+			for (Map<Integer, String> current : assignments) {
+				for (String choice : choices) {
+					if ((long) next.size() >= 1024L) {
+						throw new DslContractViolationException(
+								DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
+								"objects", "Interface implementation combinations exceed 1024");
+					}
+					Map<Integer, String> copy = new LinkedHashMap<>(current);
+					copy.put(idx, choice);
+					next.add(copy);
+				}
+			}
+			assignments = next;
+		}
+		return assignments;
+	}
+
+	private AqlInterfaceRelation resolveAqlInterfaceRelation(
+			JSONObject relationship,
+			Map<Integer, String> originalClasses,
+			Map<Integer, String> assignment) {
+		int fromIdx = relationship.getIntValue("from");
+		int toIdx = relationship.getIntValue("to");
+		if (!originalClasses.containsKey(fromIdx) || !originalClasses.containsKey(toIdx)) {
+			throw new DslContractViolationException(DslContractViolationException.Code.INVALID_GRAMMAR,
+					"relationship", "relationship endpoint names no object");
+		}
+		boolean fromInterface =
+				OntologyInterfaceRegistry.isInterface(jsonRule, originalClasses.get(fromIdx));
+		boolean toInterface =
+				OntologyInterfaceRegistry.isInterface(jsonRule, originalClasses.get(toIdx));
+		if (!fromInterface && !toInterface) {
+			return new AqlInterfaceRelation(fromIdx, toIdx, null, false, relationship);
+		}
+		JSONArray types = relationship.getJSONArray("type");
+		if (types == null || types.size() != 1) {
+			throw new DslContractViolationException(DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
+					"relationship.type", "Interface relationship traversal requires one contract name");
+		}
+		String contractName = types.getString(0).trim();
+		String fromOriginal = originalClasses.get(fromIdx);
+		String toOriginal = originalClasses.get(toIdx);
+		Map<String, Object> fromDefinition = fromInterface
+				? OntologyInterfaceRegistry.definition(jsonRule, fromOriginal) : null;
+		Map<String, Object> toDefinition = toInterface
+				? OntologyInterfaceRegistry.definition(jsonRule, toOriginal) : null;
+		boolean declaredOnFrom =
+				OntologyInterfaceRegistry.relationshipContract(fromDefinition, contractName) != null;
+		boolean declaredOnTo =
+				OntologyInterfaceRegistry.relationshipContract(toDefinition, contractName) != null;
+		if (declaredOnFrom && declaredOnTo) {
+			throw new DslContractViolationException(DslContractViolationException.Code.INVALID_GRAMMAR,
+					"relationship.type",
+					"Interface relationship [" + contractName + "] is declared on both endpoints");
+		}
+		if (!declaredOnFrom && !declaredOnTo) {
+			throw new DslContractViolationException(DslContractViolationException.Code.INVALID_GRAMMAR,
+					"relationship.type",
+					"Unknown Interface relationship [" + contractName + "] on "
+							+ (fromInterface && toInterface
+									? fromOriginal + " / " + toOriginal
+									: (fromInterface ? fromOriginal : toOriginal)));
+		}
+		boolean reverse = declaredOnTo;
+		int interfaceIdx = reverse ? toIdx : fromIdx;
+		int otherIdx = reverse ? fromIdx : toIdx;
+		String interfaceName = originalClasses.get(interfaceIdx);
+		Map<String, Object> implementation = OntologyInterfaceRegistry.implementation(
+				jsonRule, interfaceName, assignment.get(interfaceIdx));
+		Map<String, Object> mapping =
+				OntologyInterfaceRegistry.relationshipMapping(implementation, contractName);
+		if (mapping == null) return null;
+		if (!java.util.Objects.equals(assignment.get(otherIdx), mapping.get("targetClass"))) return null;
+		String physicalName = mapping.get("relation") == null ? null : mapping.get("relation").toString();
+		if (physicalName == null || physicalName.isBlank()) return null;
+		Object raw = jsonRule.get("relationship_rule") instanceof Map<?, ?> relations
+				? relations.get(physicalName) : null;
+		if (raw == null) {
+			throw new IllegalStateException("Mapped Interface relationship is missing: " + physicalName);
+		}
+		OntologyRelation relation =
+				OntologyRelation.of(physicalName, raw, "relationship_rule[" + physicalName + "]");
+		if (!OntologyRelation.KIND_GRAPH.equals(relation.kind())) {
+			throw new DslContractViolationException(DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
+					"relationship[" + physicalName + "]",
+					"ArangoDB Interface relationships must map to graph relationships");
+		}
+		return new AqlInterfaceRelation(fromIdx, toIdx, relation, true, relationship);
+	}
+
+	private AqlBranch buildAqlInterfaceBranch(
+			JSONArray objects,
+			Map<Integer, JSONObject> byIdx,
+			Map<Integer, String> originalClasses,
+			Map<Integer, String> assignment,
+			List<AqlInterfaceRelation> plans,
+			DslContext context,
+			AqlQuery query) {
+		JSONObject firstObject = objects.getJSONObject(0);
+		int firstIdx = firstObject.getInteger("idx") == null ? 0 : firstObject.getInteger("idx");
+		List<String> lines = new ArrayList<>();
+		lines.add("FOR " + firstObject.getString("variable") + " IN "
+				+ quote(assignment.get(firstIdx)));
+		addAqlNodeFilter(lines, firstObject, originalClasses.get(firstIdx),
+				assignment.get(firstIdx), context, query);
+
+		Set<Integer> emitted = new LinkedHashSet<>();
+		emitted.add(firstIdx);
+		Set<Integer> traversed = new HashSet<>();
+		while (emitted.size() < byIdx.size()) {
+			boolean progressed = false;
+			for (int i = 0; i < plans.size(); i++) {
+				if (traversed.contains(i)) continue;
+				AqlInterfaceRelation plan = plans.get(i);
+				boolean fromEmitted = emitted.contains(plan.fromIdx());
+				boolean toEmitted = emitted.contains(plan.toIdx());
+				if (fromEmitted == toEmitted) continue;
+				int startIdx = fromEmitted ? plan.fromIdx() : plan.toIdx();
+				int newIdx = fromEmitted ? plan.toIdx() : plan.fromIdx();
+				String direction;
+				String edgeCollections;
+				if (plan.interfaceMapped()) {
+					boolean physicalForward =
+							plan.relation().fromEnd(assignment.get(startIdx));
+					direction = physicalForward ? "OUTBOUND" : "INBOUND";
+					edgeCollections = quote(edgeCollection(plan.relation().name()));
+				} else {
+					direction = fromEmitted ? "OUTBOUND" : "INBOUND";
+					edgeCollections = edgeCollections(
+							context, plan.relationship(), assignment.get(plan.fromIdx()));
+				}
+				JSONObject target = byIdx.get(newIdx);
+				lines.add("FOR " + target.getString("variable") + " IN "
+						+ hopRange(plan.relationship()) + " " + direction + " "
+						+ byIdx.get(startIdx).getString("variable") + " " + edgeCollections);
+				emitted.add(newIdx);
+				traversed.add(i);
+				addAqlNodeFilter(lines, target, originalClasses.get(newIdx),
+						assignment.get(newIdx), context, query);
+				progressed = true;
+			}
+			if (!progressed) break;
+		}
+		for (Map.Entry<Integer, JSONObject> entry : byIdx.entrySet()) {
+			if (emitted.contains(entry.getKey())) continue;
+			JSONObject object = entry.getValue();
+			lines.add("FOR " + object.getString("variable") + " IN "
+					+ quote(assignment.get(entry.getKey())));
+			addAqlNodeFilter(lines, object, originalClasses.get(entry.getKey()),
+					assignment.get(entry.getKey()), context, query);
+		}
+
+		List<String> rowFields = new ArrayList<>();
+		for (Map.Entry<Integer, JSONObject> entry : byIdx.entrySet()) {
+			String variable = entry.getValue().getString("variable");
+			String original = originalClasses.get(entry.getKey());
+			String concrete = assignment.get(entry.getKey());
+			rowFields.add(quote(variable) + ": "
+					+ aqlNodeMap(variable, original, concrete, context, query));
+		}
+		lines.add("RETURN {" + String.join(", ", rowFields) + "}");
+		return new AqlBranch(lines);
+	}
+
+	private void addAqlNodeFilter(
+			List<String> lines,
+			JSONObject object,
+			String originalClass,
+			String concreteClass,
+			DslContext context,
+			AqlQuery query) {
+		String variable = object.getString("variable");
+		String path = "steps[0].graph.patterns[0].objects." + variable + ".conditions";
+		String filter;
+		if (OntologyInterfaceRegistry.isInterface(jsonRule, originalClass)) {
+			JSONObject branchRules = SqlInterfaceReadCompiler.rowPermissions(object);
+			JSONObject rule = branchRules == null ? null : branchRules.getJSONObject(concreteClass);
+			if (rule == null) return;
+			filter = conditions(
+					JSONObject.of("properties", rule),
+					variable,
+					context.attrTypes.getOrDefault(concreteClass, Map.of()),
+					context.enabledAttrs.getOrDefault(concreteClass, Set.of()),
+					path + ".__ontomato_interface_rows",
+					query,
+					true);
+		} else {
+			filter = conditions(
+					object.getJSONObject("conditions"),
+					variable,
+					context.attrTypes.getOrDefault(concreteClass, Map.of()),
+					context.enabledAttrs.getOrDefault(concreteClass, Set.of()),
+					path,
+					query,
+					true);
+		}
+		if (filter != null && !filter.isEmpty()) {
+			lines.add("FILTER " + filter);
+		}
+	}
+
+	private String aqlNodeMap(
+			String variable,
+			String originalClass,
+			String concreteClass,
+			DslContext context,
+			AqlQuery query) {
+		List<String> fields = new ArrayList<>();
+		if (OntologyInterfaceRegistry.isInterface(jsonRule, originalClass)) {
+			fields.add(quote("__ontomato_interface") + ": " + query.bind(originalClass));
+		}
+		fields.add(quote("__ontomato_class") + ": " + query.bind(concreteClass));
+		Map<String, Object> concreteDef = classDef(jsonRule, concreteClass);
+		fields.add(quote("__ontomato_key") + ": " + variable + "."
+				+ prop(DslUtil.getPrimaryKey(concreteDef)));
+		if (OntologyInterfaceRegistry.isInterface(jsonRule, originalClass)) {
+			Map<String, Object> definition =
+					OntologyInterfaceRegistry.definition(jsonRule, originalClass);
+			Map<String, Object> implementation = OntologyInterfaceRegistry.implementation(
+					jsonRule, originalClass, concreteClass);
+			@SuppressWarnings("unchecked")
+			Map<String, Object> mappings = implementation.get("attributes") instanceof Map<?, ?> map
+					? (Map<String, Object>) map : Map.of();
+			boolean hasDetailMetadata = implementation.containsKey(
+					OntologyInterfaceRegistry.INTERFACE_DETAIL_ATTRIBUTES);
+			Set<String> detailAttributes = implementation.get(
+					OntologyInterfaceRegistry.INTERFACE_DETAIL_ATTRIBUTES) instanceof List<?> values
+					? new LinkedHashSet<>(values.stream().map(Object::toString).toList())
+					: Set.of();
+			for (Object attrValue : (List<?>) definition.getOrDefault("attrs", List.of())) {
+				Map<?, ?> attr = (Map<?, ?>) attrValue;
+				String attrName = attr.get("name").toString();
+				Object mapped = mappings.get(attrName);
+				String expression = mapped == null ? "null"
+						: variable + "." + prop(mapped.toString());
+				fields.add(quote(attrName) + ": " + expression);
+				boolean detailVisible = !hasDetailMetadata || detailAttributes.contains(attrName);
+				fields.add(quote(OntologyInterfaceRegistry.INTERFACE_DETAIL_PREFIX + attrName)
+						+ ": " + (detailVisible ? expression : "null"));
+			}
+		} else {
+			for (String attr : context.enabledAttrs.getOrDefault(concreteClass, Set.of())) {
+				fields.add(quote(attr) + ": " + variable + "." + prop(attr));
+			}
+		}
+		return "{" + String.join(", ", fields) + "}";
+	}
+
+	@SuppressWarnings("unchecked")
+	private static Map<String, Object> classDef(Map<String, Object> rule, String className) {
+		for (Map<String, Object> definition : (List<Map<String, Object>>) rule.get("classDef")) {
+			if (className.equals(definition.get("className"))) return definition;
+		}
+		throw new IllegalStateException("Unknown ontology class: " + className);
+	}
+
+	private JSONObject interfaceVisibleOutput(JSONObject output, AqlQuery query) {
+		JSONObject copy = JSONObject.parseObject(output.toJSONString());
+		Set<String> grouped = new LinkedHashSet<>();
+		JSONObject groupBy = copy.getJSONObject("group_by");
+		if (groupBy != null && groupBy.getJSONArray("fields") != null) {
+			for (Object value : groupBy.getJSONArray("fields")) {
+				JSONObject field = (JSONObject) value;
+				grouped.add(field.getString("variable") + "\0" + field.getString("field"));
+			}
+		}
+		JSONArray fields = copy.getJSONArray("fields");
+		for (int i = 0; i < fields.size(); i++) {
+			JSONObject field = fields.getJSONObject(i);
+			String variable = field.getString("variable");
+			String fieldName = field.getString("field");
+			String original = query.variableClasses.get(variable);
+			if ((field.getString("function") == null || field.getString("function").isBlank())
+					&& !grouped.contains(variable + "\0" + fieldName)
+					&& !fieldName.startsWith("__ontomato_")
+					&& SqlInterfaceReadCompiler.isInterfaceAttribute(
+							jsonRule, original, fieldName)) {
+				field.put("field", OntologyInterfaceRegistry.INTERFACE_DETAIL_PREFIX + fieldName);
+			}
+		}
+		return copy;
 	}
 
 	/** The {@code FOR}/{@code FILTER} clauses of one step's graph pattern. */
@@ -526,6 +974,13 @@ public class ArangoAdapter extends SandboxDataAdapter {
 			Set<String> enabledAttrs, String path, AqlQuery query, boolean likeWrap) {
 		if (conditions == null) {
 			return "";
+		}
+		if (conditions.getJSONObject("timeseries") != null
+				&& !conditions.getJSONObject("timeseries").isEmpty()) {
+			throw new DslContractViolationException(
+					DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
+					path + ".timeseries",
+					"the timeseries condition is not implemented by " + getClass().getSimpleName());
 		}
 		List<String> parts = new ArrayList<>();
 		JSONObject properties = conditions.getJSONObject("properties");
@@ -1449,10 +1904,16 @@ public class ArangoAdapter extends SandboxDataAdapter {
 	public Map<String, Object> query(JSONObject dsl, String sandboxId, String domainId, VectorResourceDao vectorResourceDao,
 			DataRagConfig dataRagConfig, UserDataPermission permission) throws Exception {
 		boolean inSandbox = sandboxTarget != null;
+		if (inSandbox && SqlInterfaceReadCompiler.referencesInterface(dsl, jsonRule)) {
+			throw new DslContractViolationException(
+					DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
+					"class",
+					"Interface reads are not supported in a sandbox");
+		}
 
 		JSONArray dsls = new JSONArray();
 		dsls.add(dsl);
-		List<Map<String, Object>> classDefs = (List<Map<String, Object>>) jsonRule.get("classDef");
+		List<Map<String, Object>> classDefs = OntologyInterfaceRegistry.readTypes(jsonRule);
 		String dslStr = DslUtil.normalizeClassNames(JSONArray.toJSONString(dsls, Feature.WriteMapNullValue), classDefs);
 		dslStr = DslUtil.setConditionTimeColumnToCorrectFormat(dslStr, dataRagConfig.getDslMightTimeFormats(),
 				classDefs, timeConditionsAsEpochMillis(), timeConditionZone());

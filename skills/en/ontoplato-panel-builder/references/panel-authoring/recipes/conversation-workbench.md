@@ -308,6 +308,7 @@ Read `sdk read docs/components/AgentChat.md` and `AgentArtifactPreview.md` befor
 - On `AgentChat`, `customInput(text) => boolean` selects which user messages use `#input`. The slot receives `{ inputId, text, queued, run, preparationFailed }`. `inlineArtifactAlreadyShown(runId, path)` can reduce a Markdown artifact link to its label when the application already renders that artifact inline.
 - Both components accept `artifactRenderers` for body renderer overrides by path pattern or extension. Pass these overrides and the chat predicates through the placement's runtime `:values`. `AgentArtifactPreview` also accepts an optional `continueConversation(message): Promise<void>` callback through `:values` for renderers that request continuation. Back that callback with the application's declared session operation.
 - `#header-actions` exposes the current session ID, agent ID, title, origin, whether an initial instruction exists, and the initial-instruction reader.
+- When the page must remember something for one conversation (such as which draft it is editing), use `useAgentSessionState()`; the platform deletes it with the conversation. Do not key personal application files by session ID: those files outlive the conversation. Preview images that can be redrawn from conversation artifacts belong in the browser cache only. See [RUNTIME.md](../RUNTIME.md#agent-session-state).
 
 ## Select reports from run artifacts
 
@@ -321,12 +322,15 @@ To restore historical reports, page the selected session's `history` read using 
 
 ## Report preview and follow-up actions
 
-To offer Download PDF and Create dashboard in the header bar when previewing a report (`outputs/reports/.../report.md`),
-declare a `sessionTarget` input on the `AgentArtifactPreview` projection along with the `downloadReportPdf` and
-`createReportDashboard` platform operations against `sessionTarget`; they are hidden for non-report files. When the
-active agent carries the report skill (read from `AgentChat`'s read-only `reportSkill` output), pass
+To offer Download PDF in the header bar when previewing a report (`outputs/reports/.../report.md`), declare a
+`sessionTarget` input on the `AgentArtifactPreview` projection along with the `downloadReportPdf` platform operation
+against `sessionTarget`. To offer Pin to board when previewing a report, a chart (`.chart.json`) or a dataset
+(`.dataset.json`), also declare a targetless `pinToBoard` operation
+(`{ "operation": { "kind": "PlatformOperation", "id": "personalBoards.pin" } }`, no `target`): it sends only the artifact
+reference, the server verifies the artifact, pins it to the user's personal board and the board opens; other files show
+neither. When the active agent carries the report skill (read from `AgentChat`'s read-only `reportSkill` output), pass
 `createPpt: message => chatRef.value?.component?.requestArtifactAction(message)` via `AgentArtifactPreview`'s `:values`
-to show Create PPT alongside Download PDF and Create dashboard. For an application-specific button, call the chat
+to show Create PPT alongside Download PDF and Pin to board. For an application-specific button, call the chat
 projection ref's `component.requestArtifactAction(message)`. Use a custom `AgentArtifactPreview` or `AgentChat`
 `#artifact-actions` slot only for extra or different presentation: it replaces the host's artifact action component, so
 do not copy the host buttons into it. Details are on `sdk read docs/components/AgentArtifactPreview.md` and

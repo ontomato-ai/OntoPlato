@@ -8,6 +8,11 @@ import io.ontomato.dataengine.config.DataRagConfig;
 public class MysqlAdapterProvider implements DataAdapterProvider {
 
 	@Override
+	public boolean supportsInterfaceReads() {
+		return true;
+	}
+
+	@Override
 	public String type() {
 		return "mysql";
 	}

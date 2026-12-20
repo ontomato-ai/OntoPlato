@@ -17,7 +17,9 @@
 发起写入前，先确认目标域和要操作的具体对象。外部 Agent 可以按本仓 `skills/zh/ontoplato-workflow-operator/SKILL.md` 技能查出当前身份有权执行的动作和提交入口，始终用调用者自己的身份提交，不要借用他人凭据绕过授权。
 
 - **读写授权边界**：动作代码包（统一多文件结构，入口 `main.py`，支持 `TYPE_FILE` 文件参数）在发布时由代码解读锁定写入范围；执行时读操作遵循执行人自身的数据权限，写操作按已发布的写入范围与动作执行权限裁决。
-- **对外与内网访问边界**：动作在网络隔离的沙箱内运行，访问外部或企业内网 HTTP/HTTPS 服务须遵守运行时注入的环境代理（`HTTP_PROXY` / `HTTPS_PROXY`），并在 **系统设置 → 连接 → 沙箱出网** 放行对应域名、IP 或网段（私网 IP 须在部署级开启 `allowPrivateNetworks`）。动作代码中不得显式关闭代理（例如 `urllib.request.ProxyHandler({})`、`requests` 的 `trust_env = False` 或 `proxies={}`），平台不为绕过代理的直连写法做透明拦截；未限定 HTTP 方法的规则会通过 `CONNECT` 原样转发 HTTPS，动作代码自带的私有 CA 证书校验照常生效。
+- **文件参数（`TYPE_FILE`）**：写动作默认支持单个最大 500 MiB（按文件原始字节计）的上传输入，部署侧可在 `.env` 中通过 `ACTION_FILE_MAX_MIB` 与可选的 `ACTION_FILES_TOTAL_MAX_MIB` 统一调整并重建 `data-engine` 生效（见[配置 OntoPlato](../deployment/configuration.md)）。运行时通过流式传输落盘到工作区相对路径 `_uploads/<paramName>/<sanitizedName>`，执行结束后自动清理；处理大文件时建议在 Python 动作中按块流式读取，避免整份读入内存触及沙箱内存上限。
+- **读取已挂接的原件**。Python 动作或读函数用 `query_runtime.readVectorFile(className, attrName, objectId, fileId)` 返回原始字节。四项均必填。先从对象的向量属性中选中附件，取其 `path` 最后一段作为 `fileId`，保留存储后缀。执行者需能读取该行和该属性明细，文件须仍挂在本次执行所在域或试跑沙箱的该对象上。读取走平台内部通道，无需出网放行。原件大小受执行内存限制。
+- **对外与内网访问边界**：动作在网络隔离的沙箱内运行，访问外部或企业内网 HTTP/HTTPS 服务须遵守运行时注入的环境代理（`HTTP_PROXY` / `HTTPS_PROXY`），并在 **系统设置 → 连接 → 沙箱出网** 放行对应域名、IP 或网段（访问普通私网 IP 须在部署级开启 `allowPrivateNetworks`；部署自身容器网段、回环、链路本地、云元数据地址与单标签内部主机名始终永久禁止）。动作代码中不得显式关闭代理（例如 `urllib.request.ProxyHandler({})`、`requests` 的 `trust_env = False` 或 `proxies={}`），平台不为绕过代理的直连写法做透明拦截；未限定 HTTP 方法的规则会通过 `CONNECT` 原样转发 HTTPS，动作代码自带的私有 CA 证书校验照常生效。
 - **验证写入结果**：提交成功后，打开 **对象浏览器** 找到目标对象，核对字段或状态是否确实已更新。
 
 ## 定义与办理工作流
@@ -26,8 +28,8 @@
 - **可以表达的流程结构**：顺序、条件路由、默认分支、并行分支与汇合、业务退回和回环、定时等待、人工待办超时、子流程边界、单人、角色池、全员、按输入项展开、按上游结果展开、全部/任一/法定人数/百分比汇合。业务 `rejected` 作为节点结果沿回边继续同一 Run，不等同于运行失败；人工待办超过节点声明的处理期限后，由系统记录 `timed_out`、关闭未处理工作项并沿超时边继续。
 - **工作项而不是单一承办人**：节点只声明承办范围和完成策略，运行时分化为独立 WorkItem。每个人、每个对象或每个上游结果都有各自的提交、产出、指派和历史，验收节点可以等待一组 WorkItem 全部完成后再办理。
 - **人工、服务与 Agent 统一办理**：人工 WorkItem 由当前承办人用自己的凭据办理；服务节点按声明执行身份运行；Agent 可以只负责决定承办人，也可以直接承办 WorkItem，或在缺少信息时进入 `waiting_input` 并由原 Agent 会话继续回答。发起工作流（手动发起与任务触发）共用同一条规则——由工作流起始步骤的准入权限决定（含隐式域全员角色 `domain_member`）；推进至下一节点时，按角色、指定主体或域内任意成员均由流程执行面以服务身份统一解析候选主体，不借用当前办理人的成员目录权限。
-- **自动生成待办与单据详情指标**：当工作流定义了运行契约（`runContract`）时，每次激活（含重新激活）会自动生成或刷新两个系统指标视图（**我的待办** 与 **单据详情**）供问数和仪表盘使用，并向域成员开放使用权（具体可见单据和字段仍受数据权限和步骤角色约束，如需收紧范围应调整数据权限或流程角色而非手工回收这两个指标视图的使用权）。该生成依赖本域向量模型就绪；若因向量模型未配置等原因未能生成，流程仍会激活并在激活提示中列出具体原因。
-- **日常办理（业务经办人）**：经办人使用自己的账号登录，直接在默认“智能助手”里查看待办并审批（外部 Agent 同样按本仓 `skills/zh/ontoplato-workflow-operator/SKILL.md` 的 `inbox` 与 `decide-item` 办理）；待办以 Praxis 的 WorkItem 为准，上述“我的待办”指标视图仅用于问数与仪表盘展示。
+- **自动生成待办与单据详情指标**：当工作流定义了运行契约（`runContract`）时，每次激活（含重新激活）会自动生成或刷新两个系统指标视图（**我的待办** 与 **单据详情**）供问数和个人看板使用，并向域成员开放使用权（具体可见单据和字段仍受数据权限和步骤角色约束，如需收紧范围应调整数据权限或流程角色而非手工回收这两个指标视图的使用权）。该生成依赖本域向量模型就绪；若因向量模型未配置等原因未能生成，流程仍会激活并在激活提示中列出具体原因。
+- **日常办理（业务经办人）**：经办人使用自己的账号登录，直接在默认“智能助手”里查看待办并审批（外部 Agent 同样按本仓 `skills/zh/ontoplato-workflow-operator/SKILL.md` 的 `inbox` 与 `decide-item` 办理）；待办以 Praxis 的 WorkItem 为准，上述“我的待办”指标视图仅用于问数与个人看板展示。
 - **流程执行面（Praxis）前提与当前边界**：
   - 跑通真实流程执行需要站点启用可选服务 **Praxis**（在 `.env` 配置 `COMPOSE_PROFILES=praxis`，单实例承接站点内全部已开通域；未启用时启动流程的触发会在运行历史记录失败原因，不影响其他功能）。
   - 执行面全部业务读/写接口均强制校验调用方凭据（`tk` 或 `X-API-Key`）与域归属。运行中的 WorkItem、节点实例、迁移、产出和 Agent 执行都写入按域隔离的账本；业务对象上的状态与承办人只是可选投影，流程是否继续以账本事实为准。
@@ -61,6 +63,6 @@
 
 MQ 连接和凭据归使用方所有，按 Trigger 的 `ingress.kind` 配置；产品提供协议适配器，不部署 Kafka、RabbitMQ 或 ActiveMQ broker。
 
-HTTP 事件入口默认要求登录令牌或 API Key，调用人须有这条 Trigger 的使用权限。把 `ingress.access` 设为 `public` 并给出 `ingress.maxPerMinute` 后，不登录也能向 `POST /api/data-query/platform/triggers/{triggerId}/events` 投递事件：平台以 Trigger 执行人的身份运行，能做的事不超过执行人的权限，响应只含运行编号 `id`（等于 CloudEvent 的 `id`）和 `status`。超出每分钟上限返回 `429`（`RATE_LIMITED`），事件超过 64 KB 返回 `413`（`EVENT_TOO_LARGE`）。发布免登录 Trigger 需要任务触发的管理更改权限（`trigger.lifecycle.change`）；建议为这个入口单独建一名执行成员，只授它启动目标所需的最小权限。
+HTTP 事件入口默认要求登录令牌或 API Key，调用人须有这条 Trigger 的使用权限。把 `ingress.access` 设为 `public` 并给出 `ingress.maxPerMinute` 后，不登录也能向 `POST /api/data-query/platform/triggers/{triggerId}/events` 投递事件：平台以 Trigger 执行人的身份运行，能做的事不超过执行人的权限，响应只含运行编号 `id`（等于 CloudEvent 的 `id`）和 `status`。超出每分钟上限返回 `429`（`RATE_LIMITED`），事件超过该入口的请求体上限（默认 64 KiB，管理员可按需设置 `ingress.maxEventKiB`，最大 65536 KiB）返回 `413`（`EVENT_TOO_LARGE`）。发布免登录 Trigger 需要任务触发的管理更改权限（`trigger.lifecycle.change`）；建议为这个入口单独建一名执行成员，只授它启动目标所需的最小权限。
 
 如果从旧版本升级并存在存量定时任务，升级前需先执行离线转换，详见[将存量定时任务升级为统一任务触发](../deployment/platform-schedules-upgrade.md)。

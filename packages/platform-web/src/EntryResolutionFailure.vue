@@ -4,15 +4,18 @@ import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { DataState } from "@ontomato/foundation-ui/data-state";
 import { PlatformPageHeader } from "@ontomato/platform-shell";
+import { platformErrorBodyFromCaught, type PlatformErrorBody } from "@ontomato/contracts/error-body";
 import { entryResolutionFailureFor } from "./entry-resolution-failure";
 import { useDataStateLabels } from "@ontomato/panel-runtime";
 
-const props = defineProps<{ failure?: { message: string; retry: () => void } }>();
+const props = defineProps<{ failure?: { error: unknown; retry: () => void } }>();
 const route = useRoute();
 const router = useRouter();
 const { t } = useI18n();
 const labels = useDataStateLabels();
-const message = computed(() => props.failure?.message ?? entryResolutionFailureFor(route.path));
+const error = computed<PlatformErrorBody | null>(() => props.failure
+  ? platformErrorBodyFromCaught(props.failure.error, "ENTRY_RESOLUTION_FAILED")
+  : entryResolutionFailureFor(route.path));
 
 function retry() {
   if (props.failure) {
@@ -24,10 +27,10 @@ function retry() {
 </script>
 
 <template>
-  <section v-if="message !== null" class="entry-resolution-failure">
+  <section v-if="error !== null" class="entry-resolution-failure">
     <PlatformPageHeader :title="t('platform.entryReadFailed')" />
     <div class="entry-resolution-failure-body platform-page-gutter">
-      <DataState :result="{ status: 'error', error: { code: 'ENTRY_RESOLUTION_FAILED', ...(message ? { message } : {}) }, retry }" :labels="labels" fill />
+      <DataState :result="{ status: 'error', error: error ?? { code: 'ENTRY_RESOLUTION_FAILED' }, retry }" :labels="labels" fill />
     </div>
   </section>
 </template>

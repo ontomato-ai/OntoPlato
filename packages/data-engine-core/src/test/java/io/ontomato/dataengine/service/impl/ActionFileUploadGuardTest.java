@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import io.ontomato.dataengine.service.authorization.DomainCoauthorValidator;
 import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.function.FunctionFile;
@@ -53,7 +54,7 @@ class ActionFileUploadGuardTest {
         "outputs", JSONArray.of(JSONObject.of("name", "stdout"))));
     when(runtime.output(eq("d1"), anyString(), eq("stdout"))).thenReturn("{\"pages\":3}");
 
-    String b64 = Base64.getEncoder().encodeToString("hello".getBytes(StandardCharsets.UTF_8));
+    byte[] payload = "hello".getBytes(StandardCharsets.UTF_8);
     var result = service.executeFiles(
         "sess-1",
         List.of(new FunctionFile("main.py", "# ontomato-python:2\nprint('ok')\n")),
@@ -61,27 +62,32 @@ class ActionFileUploadGuardTest {
         "en",
         PythonAuthority.write("u1", "d1", null),
         JSONObject.of("doc", JSONObject.of("path", "_uploads/doc/sample.pdf", "name", "sample.pdf")),
-        List.of(new ActionExecutionFiles.UploadedFile("_uploads/doc/sample.pdf", b64)));
+        List.of(ActionExecutionFiles.UploadedFile.ofBytes("_uploads/doc/sample.pdf", payload)));
 
     assertEquals("{\"pages\":3}", result.getResult());
     assertNull(result.getError());
 
     var bodyCaptor = ArgumentCaptor.forClass(Object.class);
-    verify(runtime).request(eq("d1"), eq("sess-1"), eq("/v1/code-executions"), eq("POST"), bodyCaptor.capture(), anyString());
+    var uploadsCaptor = ArgumentCaptor.forClass(List.class);
+    verify(runtime).requestMultipart(eq("d1"), eq("sess-1"), bodyCaptor.capture(), uploadsCaptor.capture(), anyString(), anyLong());
     Map<String, Object> body = (Map<String, Object>) bodyCaptor.getValue();
     List<Map<String, String>> files = (List<Map<String, String>>) body.get("files");
-    var uploaded = files.stream()
-        .filter(f -> "_uploads/doc/sample.pdf".equals(f.get("path")))
-        .findFirst()
-        .orElseThrow();
-    assertEquals(b64, uploaded.get("content"));
-    assertEquals("base64", uploaded.get("encoding"));
+    assertTrue(files.stream().noneMatch(f -> "_uploads/doc/sample.pdf".equals(f.get("path"))));
+    List<Map<String, Object>> uploadedMeta = (List<Map<String, Object>>) body.get("uploadedFiles");
+    assertEquals(1, uploadedMeta.size());
+    assertEquals("_uploads/doc/sample.pdf", uploadedMeta.get(0).get("path"));
+    assertEquals((long) payload.length, uploadedMeta.get(0).get("size"));
+    List<ActionExecutionFiles.UploadedFile> streamed = uploadsCaptor.getValue();
+    assertEquals(1, streamed.size());
+    try (var stream = streamed.get(0).openStream()) {
+      assertArrayEquals(payload, stream.readAllBytes());
+    }
   }
 
   @Test
   @SuppressWarnings("unchecked")
   void actionSaveRefusesAddingFileParameterWhenReferencedByTriggerOrWorkflow() throws Exception {
-    var service = new ActionServiceImpl();
+    var service = new ActionServiceImpl(mock(DomainCoauthorValidator.class));
     var actionDao = mock(ActionDao.class);
     var functionDao = mock(FunctionDao.class);
     var workflowDao = mock(WorkflowDao.class);

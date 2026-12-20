@@ -50,8 +50,9 @@ public record SavePermissionReconfiguration(JdbcTemplate jdbc, JdbcAuthorization
             return new Impact(domain, rs.getString("id"), rs.getString("role_name"), kind,
                     ObjectSave.request(kind).operationId());
         }, PolicyTypes.OBJECT, domain).stream().filter(impact ->
-                !domainWide.contains(impact.requiredOperation())
-                        && !managementByRole.getOrDefault(impact.roleId(), java.util.Set.of()).contains(impact.requiredOperation()))
+                !AuthorizationWildcards.includesManagement(domainWide, impact.requiredOperation())
+                        && !AuthorizationWildcards.includesManagement(
+                                managementByRole.getOrDefault(impact.roleId(), java.util.Set.of()), impact.requiredOperation()))
                 .toList();
     }
 }

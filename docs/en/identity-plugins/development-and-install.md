@@ -12,7 +12,7 @@ OntoPlato ships with built-in local account sign-in. When you need to connect to
 
 Identity plugins are installed as **Java JARs** in the deployment directory and loaded by the data engine (`data-engine`) at startup via standard Java SPI, sharing the same directory scanning, API version verification, and isolated classloader mechanism as data adapter plugins.
 
-The public plugin repository [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) maintains two official identity plugins—standard LDAP (`standard-ldap`) and general WeCom self-built app (`wecom`, supporting web login, WeCom in-app WebView seamless login, and full department/member synchronization)—which also serve as reference examples for building custom plugins.
+Two official identity plugins—standard LDAP (`ontoplato:identity-plugin:standard-ldap`) and general WeCom self-built app (`ontoplato:identity-plugin:wecom`, supporting web login, WeCom in-app WebView seamless login, and full department/member synchronization)—each bundle an `identity-plugins.example.yaml` placeholder template and are formally published under official publisher `ontoplato` in the public plugin market; ordinary deployments obtain and install them directly from **Super Admin Console → Market** without compiling from source. The public plugin repository [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) remains the official plugin source repository and reference examples for developing custom identity plugins.
 
 ---
 
@@ -22,7 +22,24 @@ The public plugin repository [`ontomato-ai/ontoplato-plugins`](https://github.co
 >
 > Classloaders isolate plugin dependencies; deployers should install only artifacts from trusted sources.
 
-### 1. Place the plugin directory
+### 1. Install and uninstall from the market
+
+For running 5.0 instances, a domainless `superAdmin` should install identity plugins from **Super Admin Console → Market** by browsing the public market source (official publisher `ontoplato`, publishing `standard-ldap`, `wecom`, etc.) or site-configured private sources online—or by downloading an offline package / offline bundle ZIP for the target platform version first and uploading it on an offline site via **Install from file**, instead of placing the directory by hand; for making market packages, see [Make and submit market packages](../capabilities/market-packages.md). The market manages only the plugin directory: `identity-plugins.yaml` and `.env` are still maintained by hand as described in Step 3, and every step takes effect only after `data-engine` restarts, so installing and later uninstalling takes three restarts (or recreations) of `data-engine`: after registering, after disabling, and after uninstalling.
+
+**Install**:
+
+1. Installation writes the plugin files to `backend_data/identity-plugins/<plugin-id>/` together with `ontoplato-market.json`, the package's unified manifest. The market recognizes the directory as an installed market package by this file, so do not delete or edit it.
+2. Adapt the registration example shown on the page (official packages bundle `identity-plugins.example.yaml`) to the site and add it to `backend_data/identity-plugins.yaml`. Set each `${UPPERCASE_NAME}` in it in the deployment directory's `.env`; do not write the values into `identity-plugins.yaml`. `data-engine` expands the whole registry file at startup and cannot start when any referenced variable is unset or empty; for a test installation without real credentials yet, give these variables placeholder values such as `change-me` in `.env`, and verify the actual effect, such as sign-in or sync, after switching to real credentials.
+3. If `.env` changed, run `docker compose up -d --force-recreate data-engine`; if only the registry file changed, run `docker compose restart data-engine`. Then check the status on the Identity Plugins page.
+
+**Uninstall**: Uninstall from **Super Admin Console → Market → Installed**. Before uninstalling, the platform checks both the running `data-engine` and the current `identity-plugins.yaml` on disk: it refuses, asking you to disable the plugin first, when the plugin is loaded and enabled in the running `data-engine` or its entry in the registry file is still enabled (an entry without `enabled` counts as enabled).
+
+1. In `identity-plugins.yaml`, set the plugin's entry to `enabled: false` or remove the entry. Any `${VARIABLE}` referenced by an entry you keep still needs a value in `.env`.
+2. Run `docker compose restart data-engine`; the Identity Plugins page shows the plugin as `DISABLED` (set to `enabled: false`) or `UNCONFIGURED` (entry removed).
+3. Uninstall it in the market. Uninstalling deletes only `backend_data/identity-plugins/<plugin-id>/` and leaves `identity-plugins.yaml` and `.env` unchanged.
+4. Run `docker compose restart data-engine` once more to unload the plugin. If you kept an `enabled: false` entry, the plugin shows as `MISSING` after the restart; when you no longer need it, remove that entry together with any `.env` variables used only by it.
+
+### 2. Pre-startup offline and manual directory placement
 
 On startup, the data engine (`data-engine`) scans `identity-plugins/` under its working directory (host path `backend_data/identity-plugins/`, mounted at `/deploy/identity-plugins/` inside the container).
 
@@ -32,18 +49,20 @@ On startup, the data engine (`data-engine`) scans `identity-plugins/` under its 
 backend_data/
 ├── identity-plugins/
 │   └── <plugin-id>/
+│       ├── ontoplato-market.json  # Unified market manifest (preserved when installed or staged from the market)
 │       ├── <plugin>.jar           # Main plugin JAR (with SPI declaration and API version header)
 │       └── <dependency>.jar       # Private runtime dependency JARs, if any
 └── identity-plugins.yaml          # Site-wide identity plugin registry
 ```
 
-- When upgrading or replacing a plugin version, **replace the entire `<plugin-id>/` subdirectory**.
+- **Pre-startup offline directory placement (for fresh offline deployments or cross-major offline migrations before startup)**: when a plugin must be ready before `data-engine` starts for the first time, extract the corresponding original artifact ZIP downloaded from the market directly into `<deploy-dir>/backend_data/identity-plugins/<plugin-id>/`, **preserving `ontoplato-market.json` and all JAR files inside the package** (the bundled `identity-plugins.example.yaml` can be used directly as a registration reference), then configure `backend_data/identity-plugins.yaml` and `.env` per Step 3 before starting or recreating `data-engine`. On startup, the service loads it automatically, and **Super Admin Console → Market** automatically recognizes it from `ontoplato-market.json` on disk without any extra adoption step.
+- When upgrading or replacing a custom plugin version not managed through the market, **replace the entire `<plugin-id>/` subdirectory**; manual directories without `ontoplato-market.json` continue running normally without being listed as market-managed packages.
 - Loose JARs placed directly under `backend_data/identity-plugins/` are ignored with a warning log.
 - Each plugin subdirectory may declare only one `IdentityPlugin` implementation class.
 
-### 2. Configure the registry file and `.env`
+### 3. Configure the registry file and `.env`
 
-1. Copy template `deploy/identity-plugins.example.yaml` to `backend_data/identity-plugins.yaml` in your deployment directory and adjust the plugin entries for your site.
+1. Use the `identity-plugins.example.yaml` bundled in the plugin market package (also shown in the UI after market installation) or repository template `deploy/identity-plugins.example.yaml` to create or update `backend_data/identity-plugins.yaml` in your deployment directory, adjusting the plugin entries for your site.
 2. Enable the registry path in `.env` and add any credential variables referenced via `${ENV_VAR}`:
 
 ```dotenv
@@ -64,7 +83,7 @@ docker compose restart data-engine
 docker compose up -d --force-recreate data-engine
 ```
 
-### 3. Verify load status
+### 4. Verify load status
 
 After startup, inspect the `data-engine` logs or sign in as `superAdmin` and open **Super Admin Console → Identity Plugins**. The page displays only load status, JAR filename, declared/expected API version, effective capabilities, platform policies, directory sync controls, and failure reasons. Site-specific `settings` and credentials stay in the deployment directory and are never echoed in the UI or error messages.
 
@@ -76,6 +95,8 @@ After startup, inspect the `data-engine` logs or sign in as `superAdmin` and ope
 | `INCOMPATIBLE` | The plugin JAR's declared API version does not match the data engine's expected version; loading was skipped |
 | `FAILED` | Corrupted JAR, missing manifest header or SPI entry, reference to an invisible internal class, or startup initialization timed out / threw an error |
 | `MISSING` | The ID is registered in `identity-plugins.yaml`, but no plugin JAR was found under `backend_data/identity-plugins/<id>/` |
+
+The plugin name on this page is the `displayName` returned by the plugin's `describe()` (the plugin ID when `describe()` has not been called); for a plugin installed from the market, the market shows the `title` from the market package manifest, and the two can differ.
 
 ---
 
@@ -149,13 +170,14 @@ plugins:
 | `timeoutsMs` | object | See below | Per-call platform timeouts in positive milliseconds |
 | `authPolicy` | object | All off / empty | Sign-in and first-time provisioning policy enforced solely by the platform (plugins do not decide domains or roles) |
 | `directoryPolicy` | object | Manual / empty / off | Directory sync schedule, target domains, and destructive cleanup switches |
+| `upstreamCredentialTargets` | list of objects | `[]` | `redirect` only: operator allowlist binding upstream data credentials returned by this plugin to allowed target names, data adapter types, and base URL prefixes |
 | `settings` | map | `{}` | Site-specific parameters passed to `IdentityPlugin.create(settings)`; string values support `${ENV_VAR}` substitution |
 
 Hard configuration validation rules:
 
 - **Single password plugin**: at most one enabled plugin across the entire deployment may allow `password`. Enabling two or more causes startup to fail and report the conflicting plugin IDs.
 - **Enabled plugins must declare capabilities**: `enabled: true` with an empty `allowedCapabilities` fails startup.
-- **Environment variable placeholders**: `${ENV_VAR}` names must match `[A-Z_][A-Z0-9_]*`. A missing or blank referenced variable fails startup.
+- **Environment variable placeholders**: `${ENV_VAR}` names must match `[A-Z_][A-Z0-9_]*`. A missing or blank referenced variable fails startup. A `${...}` that does not match this pattern (such as the LDAP plugin's `${username}`) is not substituted and reaches the plugin unchanged.
 - **Missing directory does not block startup**: if an `id` is listed in YAML without a matching JAR directory, it is recorded as `MISSING` with a warning log while the backend and other plugins continue starting.
 
 ### Default timeouts (`timeoutsMs`)
@@ -193,6 +215,33 @@ Platform invariants: `superAdmin` and built-in domain administrators always auth
 | `targetDomainIds` | list of strings | `[]` | Target domain IDs this plugin is allowed to synchronize; sync is unavailable when empty |
 | `allowDomainMembershipRevoke` | boolean | `false` | Allows `REVOKE_DOMAIN` in a snapshot to revoke domain membership for absent members |
 | `allowGlobalAccountDelete` | boolean | `false` | Allows `globalDepartures` in a snapshot to delete global accounts |
+
+### Trusted upstream credential targets (`upstreamCredentialTargets`)
+
+When redirect SSO also obtains an upstream user credential for a trusted external data adapter (such as a partner ontology API token), the deployer must declare the trusted target binding in `identity-plugins.yaml`:
+
+```yaml
+  - id: partner-sso
+    enabled: true
+    order: 20
+    allowedCapabilities: [redirect]
+    upstreamCredentialTargets:
+      - target: partner-ontology
+        adapterTypes: ["partner-api"]
+        allowedBaseUrls:
+          - "https://ontology.partner.example/api/v1"
+```
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `target` | string | Target identifier matching both the plugin's `UpstreamCredential.target()` and the data adapter's `UpstreamCredentialRequest.target()` (unique per plugin) |
+| `adapterTypes` | list of strings | Data adapter types (`DataAdapterProvider.type()`) authorized to receive this credential |
+| `allowedBaseUrls` | list of strings | Allowed upstream base URL prefixes (`http`/`https` only; no `userinfo`, query, fragment, or `..` segments), matched by exact scheme, host, port, and path-segment prefix so datasource editors cannot redirect a URL to steal login tokens |
+
+Security and lifecycle guarantees:
+
+- Only when `target`, the concrete leaf `adapterType`, and the leaf adapter's actual `destination` URI all match `upstreamCredentialTargets` does the platform pass **that single credential** to that leaf adapter; unrelated adapters after multi-source or Episteme routing receive none.
+- Upstream credentials live strictly in `data-engine` JVM memory and are **never** written to `LoginTicketStore`, `SaSession`, PostgreSQL, or signed `QueryGrant` tokens. Pending credentials transfer atomically across multi-domain selection tickets (without extending upstream expiry) and are cleared on non-redemption, expiry, logout, or `data-engine` restart. After a restart, local login may remain active while reads requiring an external user credential fail explicitly and prompt SSO re-authentication—never clearing the local session or silently falling back to a service credential.
 
 ---
 
@@ -233,6 +282,8 @@ Providers such as WeCom require hosting a plain-text ownership verification file
 
 ## Plugin development guide (Java SPI)
 
+When an Agent develops, builds, and installs an identity plugin, read the `ontoplato-identity-plugin-builder` skill: `skills/en/ontoplato-identity-plugin-builder/SKILL.md` in the OntoPlato source repository, or `ontoplato-identity-plugin-builder/SKILL.md` at the root of a downloaded external Agent skill bundle.
+
 ### 1. Manifest header, API version, and SPI declaration
 
 Identity plugins match the data engine by **identity plugin API version** (`io.ontomato.dataengine.identity.spi.IdentityPluginApi.VERSION`, currently **`1`**) rather than individual product patch releases:
@@ -265,7 +316,7 @@ docker inspect --format '{{ index .Config.Labels "io.ontomato.identity-api-versi
 
 ### 2. Classloader isolation boundary
 
-For each plugin subdirectory that passes the API version check, the data engine creates an isolated classloader that **exposes only the JDK standard library, `io.ontomato.dataengine.identity.spi.*`, and `org.slf4j.*`**. Data engine internal services, DAOs, Spring beans, and bundled third-party libraries are all invisible (referencing them fails immediately on load and marks the plugin `FAILED`). Place all of the plugin's own third-party dependencies (such as LDAP clients, HTTP clients, or JSON libraries) as regular JARs inside the same plugin subdirectory.
+For each plugin subdirectory that passes the API version check, the data engine creates an isolated classloader that **exposes only the JDK standard library and the `io.ontomato.dataengine.identity.spi` package**. Data engine internal services, DAOs, Spring beans, and the third-party libraries the engine bundles (including `org.slf4j`) are all invisible. These classes reach the plugin project transitively through the `provided` `data-engine-core` dependency, so compilation succeeds, but executing a reference throws `NoClassDefFoundError`: during class initialization, `describe()`, or `create()` the plugin is marked `FAILED`; during a handler call that call fails. Place all of the plugin's own third-party dependencies (such as LDAP clients, HTTP clients, JSON libraries, or logging libraries) as regular JARs inside the same plugin subdirectory. The platform runs plugin calls on threads whose context classloader is the plugin classloader.
 
 ### 3. Public SPI and the three handlers
 
@@ -330,7 +381,9 @@ interface RedirectHandler {
     - `protocolState`: protocol-specific temporary values stored by the platform until callback (such as protocol `state`, nonce, or PKCE verifier). **Must be non-null with non-null keys and values**—return `Map.of()` when empty.
 - **`completeLogin(CompleteRequest(callbackUri, parameters, protocolState))`**:
   - Input: the same `callbackUri`, all GET query parameters from the callback (`Map<String, List<String>>`), and the saved `protocolState`.
-  - Return: `Optional.of(new RedirectIdentity(identity, domainHint))` on success (`domainHint` may be `null`; when provided, the platform still enforces active domain membership and `allowedDomains`), `Optional.empty()` on authentication rejection, or throw on external errors.
+  - Return: `Optional.of(new RedirectIdentity(identity, domainHint))` on success, or `Optional.of(new RedirectIdentity(identity, domainHint, List.of(new UpstreamCredential(target, token, expiresAt))))` when the plugin also obtained an upstream API credential for a data adapter (`domainHint` and `expiresAt` may be `null`; the platform still enforces active domain membership and `allowedDomains`, and retains only targets declared in `upstreamCredentialTargets`); return `Optional.empty()` on authentication rejection, or throw on external errors.
+  - **Do not repurpose unrelated login tokens**: plugins must obtain the exact API credential accepted by the upstream data service and must not pass OIDC ID tokens, UserInfo `access_token`s, refresh tokens, or CAS service tickets as data API credentials by default.
+  - **Minimum host version**: `UpstreamCredential` and the 3-argument `RedirectIdentity` constructor are backwards-compatible additions within `OntoPlato-Identity-Api-Version: 1` (the 2-argument constructor remains valid). Plugins using these additions must declare their required minimum OntoPlato host version rather than relying on `api1` alone.
 - **Protocol state and replay protection belong to the plugin**: the platform's flow binding verifies only that the callback belongs to this browser and plugin initiation. **Generating and verifying protocol `state`, nonce, or PKCE verifiers, validating external tickets or authorization codes, and enforcing protocol replay protection are the plugin's responsibility inside `beginLogin` and `completeLogin`.**
 
 #### Directory handler: `DirectoryHandler` and `DirectorySnapshot`
@@ -372,7 +425,9 @@ interface DirectoryHandler {
 
 ## How to build an identity plugin
 
-The public plugin repository [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) hosts the official standard LDAP (`standard-ldap`) and WeCom self-built app (`wecom`) identity plugins and uses the same build approach as external data adapters: compile and install the public SPI from a target OntoPlato tag or commit, then build the Java 21 plugin into a self-contained subdirectory. Use them as a template when writing custom plugins.
+Ordinary installations do not need to compile official identity plugins from source (install them directly from **Super Admin Console → Market**). To develop a custom identity plugin or build from source, refer to the public plugin repository [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) (which hosts the source for official standard LDAP `standard-ldap` and WeCom self-built app `wecom`) and follow the same build approach as external data adapters: compile and install the public SPI from a target OntoPlato tag or commit, then build the Java 21 plugin into a self-contained subdirectory.
+
+That repository's `scripts/build-plugin.sh <plugin-project-dir> --product-ref <OntoPlato tag>` also builds a custom plugin project outside the repository, completing the three steps below in one run and producing an offline `.tar.gz` (see that repository's README for usage). When building with it, the plugin `pom.xml` must declare `<artifactId>` and `<version>` explicitly at the project root and set `<finalName>` as in Step 2; the plugin ID comes from the `ontoplato.plugin.id` property and defaults to the project directory name.
 
 ### 1. Build and install the public SPI from the target tag
 
@@ -388,12 +443,24 @@ cd OntoPlato
 
 Note the actual `<revision>` version in that tag's root `pom.xml` (for example `5.0.0` for `v5.0.0`, or `5.1.0-dev` on `develop`) for the next step's plugin `pom.xml`.
 
+The POMs Maven installs into the local repository keep the `${revision}` placeholder, so resolving the plugin project's dependencies fails with `Could not collect dependencies` and `io.ontomato:ontomato:pom:${revision}`. After installing, replace the placeholder in both POMs with the actual version (set `REVISION` to the value noted above; change `M2` if you use a custom local repository):
+
+```bash
+REVISION=5.0.0
+M2="$HOME/.m2/repository"
+for pom in "$M2/io/ontomato/ontomato/$REVISION/ontomato-$REVISION.pom" \
+           "$M2/io/ontomato/data-engine-core/$REVISION/data-engine-core-$REVISION.pom"; do
+  sed -i.bak "s/\${revision}/$REVISION/g" "$pom" && rm "$pom.bak"
+done
+```
+
 ### 2. Configure the plugin Maven project
 
 In your plugin's `pom.xml`:
 
 - Depend on `io.ontomato:data-engine-core` with `<scope>provided</scope>` (`<ontomato.core.version>` **must match the exact OntoPlato `<revision>` installed to your local Maven repository in Step 1**, or compilation will fail to resolve the dependency).
 - Write `OntoPlato-Identity-Api-Version: 1` in `maven-jar-plugin`.
+- Use `<finalName>` to name the plugin JAR `<artifactId>-<version>-api<API version>.jar`, matching the official plugins so the API version is visible from the file name.
 - Copy `runtime`-scoped third-party dependencies with `maven-dependency-plugin` (`provided` `data-engine-core` is excluded automatically).
 
 Example snippet (filled for `v5.0.0`; if Step 1 installed another tag or branch, change `<ontomato.core.version>` to the matching `<revision>`):
@@ -416,6 +483,7 @@ Example snippet (filled for `v5.0.0`; if Step 1 installed another tag or branch,
 </dependencies>
 
 <build>
+  <finalName>${project.artifactId}-${project.version}-api${identity.api.version}</finalName>
   <plugins>
     <plugin>
       <groupId>org.apache.maven.plugins</groupId>
@@ -483,7 +551,7 @@ com.example.ontoplato.ldap.StandardLdapIdentityPlugin
    COPYFILE_DISABLE=1 tar -czf dist/standard-ldap.tar.gz -C dist standard-ldap
    ```
 
-3. Copy `standard-ldap/` into `backend_data/identity-plugins/` in your deployment directory, configure `backend_data/identity-plugins.yaml` and `.env`, run `docker compose up -d --force-recreate data-engine`, verify `READY` status in the startup logs and **Super Admin Console → Identity Plugins**, and test sign-in from the login page.
+3. Copy `standard-ldap/` into `backend_data/identity-plugins/` in your deployment directory, configure `backend_data/identity-plugins.yaml` and `.env`, run `docker compose up -d --force-recreate data-engine`, verify `READY` status in the startup logs and **Super Admin Console → Identity Plugins**, then verify the actual behavior for each capability: for password and redirect plugins, sign in once from the login page; for directory plugins, click **Preview Sync** on the Identity Plugins page to review the organizations and members planned for creation or deletion, then click **Sync Now** after confirming.
 
 ---
 

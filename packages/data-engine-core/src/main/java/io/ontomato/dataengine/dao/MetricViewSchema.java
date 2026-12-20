@@ -40,6 +40,7 @@ class MetricViewSchema {
 						+ "origin_check_result TEXT, "
 						+ "origin_question TEXT, "
 						+ "created_by VARCHAR(64), "
+						+ "coauthor_ids TEXT, "
 						+ "reviewed_by VARCHAR(64), "
 						+ "adopted BOOLEAN NOT NULL DEFAULT FALSE, "
 						+ "workflow_source JSONB, "
@@ -47,8 +48,26 @@ class MetricViewSchema {
 						+ "brief_vector vector"
 						+ ")");
         jdbcTemplate.execute("ALTER TABLE " + TABLE_NAME + " ADD COLUMN IF NOT EXISTS created_by VARCHAR(64)");
+        jdbcTemplate.execute("ALTER TABLE " + TABLE_NAME + " ADD COLUMN IF NOT EXISTS coauthor_ids TEXT");
         jdbcTemplate.execute("ALTER TABLE " + TABLE_NAME + " ADD COLUMN IF NOT EXISTS reviewed_by VARCHAR(64)");
         jdbcTemplate.execute("ALTER TABLE " + TABLE_NAME + " ADD COLUMN IF NOT EXISTS adopted BOOLEAN NOT NULL DEFAULT FALSE");
+        jdbcTemplate.execute("ALTER TABLE " + TABLE_NAME + " ADD COLUMN IF NOT EXISTS workflow_source JSONB");
+        jdbcTemplate.execute("""
+                DO $$ BEGIN
+                    ALTER TABLE metric_view ADD COLUMN IF NOT EXISTS scope VARCHAR(16) NOT NULL DEFAULT 'domain';
+                    IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                        WHERE conrelid = 'metric_view'::regclass AND conname = 'metric_view_scope_check') THEN
+                        ALTER TABLE metric_view ADD CONSTRAINT metric_view_scope_check
+                            CHECK (scope IN ('domain', 'personal')),
+                            ADD CONSTRAINT metric_view_personal_check
+                            CHECK (scope = 'domain' OR (created_by IS NOT NULL AND created_by <> '' AND (coauthor_ids IS NULL OR coauthor_ids = '[]') AND workflow_source IS NULL AND adopted = FALSE));
+                    END IF;
+                END $$;
+                """);
+        jdbcTemplate.execute("""
+                CREATE INDEX IF NOT EXISTS metric_view_personal_idx
+                    ON metric_view (domain_id, created_by) WHERE scope = 'personal'
+                """);
         jdbcTemplate.execute("""
             DO $$ BEGIN
               ALTER TABLE metric_view ADD COLUMN IF NOT EXISTS previously_published BOOLEAN;

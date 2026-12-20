@@ -118,7 +118,7 @@ class GovernancePanelCopyAndHelperTest {
                             copy.get("policy.opGroup.authorization"), null, List.of(operation))));
         });
         when(policies.subjectPolicyGrants("d1", "u1")).thenReturn(new AuthorizationPolicies.SubjectPolicyGrants(
-                List.of(AuthorizationPolicies.READ), List.of()));
+                List.of(AuthorizationPolicies.READ), List.of(), false));
 
         for (String tag : SUPPORTED_LOCALES) {
             var copy = GovernancePanelCopy.of(tag);

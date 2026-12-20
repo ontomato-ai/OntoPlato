@@ -53,7 +53,7 @@ public class MetricViewDao extends BaseDao {
 	@Autowired
 	private VectorRetrievalGate retrievalGate;
 
-	private static final String COLUMNS = "id, name, origin, type, function_id, description, status, match_questions, class_names, domain_id, create_timestamp, modify_timestamp, origin_check_result, origin_question, created_by, reviewed_by, adopted, workflow_source, previously_published";
+	private static final String COLUMNS = "id, name, origin, type, function_id, description, status, match_questions, class_names, domain_id, create_timestamp, modify_timestamp, origin_check_result, origin_question, created_by, coauthor_ids, reviewed_by, adopted, workflow_source, previously_published, scope";
 
 	public MetricView save(MetricView metricView) {
 		if (metricView.getId() == null) {
@@ -65,6 +65,10 @@ public class MetricViewDao extends BaseDao {
 		}
 		metricView.setModifyTimestamp(now);
 		String domainId = metricView.getFunction().getDomainId();
+        if (metricView.isPersonal()) {
+            writeMetric(metricView, null, null);
+            return metricView;
+        }
 		String brief = buildBrief(metricView.getName(), metricView.getDescription(), metricView.getMatchQuestions());
 		retrievalGate.write(domainId, () -> {
 			PGvector vector = new PGvector(embeddingService.embedding(brief, domainId));
@@ -95,23 +99,27 @@ public class MetricViewDao extends BaseDao {
 		Function function = metricView.getFunction();
 		String classNamesStr = buildClassNamesStr(function);
 		int changed = jdbcTemplate.update(
-				"INSERT INTO " + TABLE_NAME + " (" + COLUMNS + ", brief, brief_vector) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?::vector) "
+				"INSERT INTO " + TABLE_NAME + " (" + COLUMNS + ", brief, brief_vector) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?::vector) "
 						+ "ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, origin = EXCLUDED.origin, type = EXCLUDED.type, "
 						+ "function_id = EXCLUDED.function_id, description = EXCLUDED.description, status = EXCLUDED.status, "
 						+ "match_questions = EXCLUDED.match_questions, class_names = EXCLUDED.class_names, "
 						+ "domain_id = EXCLUDED.domain_id, create_timestamp = EXCLUDED.create_timestamp, "
 						// created_by is deliberately absent: it records the first save and must survive later ones.
 						// reviewed_by keeps the stored value when this save carries no subject (background work).
+						+ "coauthor_ids = COALESCE(EXCLUDED.coauthor_ids, metric_view.coauthor_ids), "
 						+ "reviewed_by = COALESCE(EXCLUDED.reviewed_by, metric_view.reviewed_by), adopted = EXCLUDED.adopted, previously_published = metric_view.previously_published OR EXCLUDED.previously_published, "
 						+ "modify_timestamp = EXCLUDED.modify_timestamp, origin_check_result = EXCLUDED.origin_check_result, "
-						+ "workflow_source = EXCLUDED.workflow_source, origin_question = EXCLUDED.origin_question, brief = EXCLUDED.brief, brief_vector = EXCLUDED.brief_vector WHERE metric_view.domain_id = EXCLUDED.domain_id",
+						+ "workflow_source = EXCLUDED.workflow_source, origin_question = EXCLUDED.origin_question, brief = EXCLUDED.brief, brief_vector = EXCLUDED.brief_vector WHERE metric_view.domain_id = EXCLUDED.domain_id AND metric_view.scope = 'domain' AND EXCLUDED.scope = 'domain'",
 				metricView.getId(), metricView.getName(), metricView.getOrigin(), "GENERAL",
 				function.getId(), metricView.getDescription(), metricView.getStatus(),
 				JSON.toJSONString(metricView.getMatchQuestions(), Feature.WriteMapNullValue),
 				classNamesStr, metricView.getDomainId(), metricView.getCreateTimestamp(), metricView.getModifyTimestamp(),
 				metricView.getOriginCheckResult() == null ? null : JSON.toJSONString(metricView.getOriginCheckResult(), Feature.WriteMapNullValue),
-				metricView.getOriginQuestion(), metricView.getCreatedBy(), metricView.getReviewedBy(), metricView.isAdopted(), metricView.getWorkflowSource() == null ? null : JSON.toJSONString(metricView.getWorkflowSource()),
-				metricView.isPreviouslyPublished() || MetricView.STATUS_PUBLISHED.equals(metricView.getStatus()), brief, vector);
+				metricView.getOriginQuestion(), metricView.getCreatedBy(),
+				metricView.getCoauthorIds() == null ? null : JSON.toJSONString(metricView.getCoauthorIds()),
+				metricView.getReviewedBy(), metricView.isAdopted(), metricView.getWorkflowSource() == null ? null : JSON.toJSONString(metricView.getWorkflowSource()),
+				!metricView.isPersonal() && (metricView.isPreviouslyPublished() || MetricView.STATUS_PUBLISHED.equals(metricView.getStatus())),
+                metricView.getScope(), brief, vector);
 		if (changed != 1) throw new IllegalArgumentException("MetricView not found");
 	}
 
@@ -152,38 +160,47 @@ public class MetricViewDao extends BaseDao {
 		return brief.toString();
 	}
 
+	public void updateCoauthors(String id, String domainId, List<String> coauthorIds) {
+		jdbcTemplate.update(
+				"UPDATE " + TABLE_NAME + " SET coauthor_ids = ?, modify_timestamp = ? WHERE id = ? AND domain_id = ? AND scope = 'domain' AND type = 'GENERAL'",
+				JSON.toJSONString(coauthorIds == null ? List.of() : coauthorIds), System.currentTimeMillis(), id, domainId);
+	}
+
 	public void delete(String id, String domainId) {
-		jdbcTemplate.update("DELETE FROM " + TABLE_NAME + " WHERE id = ? AND domain_id = ? AND type = 'GENERAL'", id, domainId);
+		jdbcTemplate.update("DELETE FROM " + TABLE_NAME + " WHERE id = ? AND domain_id = ? AND scope = 'domain' AND type = 'GENERAL'", id, domainId);
 	}
 
 	public int countDomainRows(String domainId) {
 		return jdbcTemplate.queryForObject(
-				"SELECT (SELECT COUNT(*) FROM metric_view WHERE domain_id=?) + (SELECT COUNT(*) FROM metric_view_binding b JOIN metric_view m ON m.id=b.metric_view_id WHERE m.domain_id=?)", Integer.class, domainId, domainId);
+				"SELECT (SELECT COUNT(*) FROM metric_view WHERE scope = 'domain' AND domain_id=?) + (SELECT COUNT(*) FROM metric_view_binding b JOIN metric_view m ON m.id=b.metric_view_id WHERE m.scope = 'domain' AND m.domain_id=?)", Integer.class, domainId, domainId);
 	}
 
 	public int countDomainPending(String domainId) {
 		return jdbcTemplate.queryForObject(
-				"SELECT (SELECT COUNT(*) FROM metric_view WHERE domain_id=? AND brief_vector IS NULL) + (SELECT COUNT(*) FROM metric_view_binding b JOIN metric_view m ON m.id=b.metric_view_id WHERE m.domain_id=? AND b.brief_vector IS NULL)",
+				"SELECT (SELECT COUNT(*) FROM metric_view WHERE scope = 'domain' AND domain_id=? AND brief_vector IS NULL) + (SELECT COUNT(*) FROM metric_view_binding b JOIN metric_view m ON m.id=b.metric_view_id WHERE m.scope = 'domain' AND m.domain_id=? AND b.brief_vector IS NULL)",
                 Integer.class, domainId, domainId);
 	}
 
     public List<VectorRebuildItem> listDomainPending(String domainId) {
-        return jdbcTemplate.query("SELECT 'metric:' || id AS id,name,description,match_questions FROM metric_view WHERE domain_id=? AND brief_vector IS NULL "
+        return jdbcTemplate.query("SELECT 'metric:' || id AS id,name,description,match_questions FROM metric_view WHERE scope = 'domain' AND domain_id=? AND brief_vector IS NULL "
             + "UNION ALL SELECT 'binding:' || b.id,b.name,b.description,b.match_questions FROM metric_view_binding b JOIN metric_view m ON m.id=b.metric_view_id "
-            + "WHERE m.domain_id=? AND b.brief_vector IS NULL",
+            + "WHERE m.scope = 'domain' AND m.domain_id=? AND b.brief_vector IS NULL",
             (rs,n) -> new VectorRebuildItem(rs.getString("id"), buildBrief(rs.getString("name"), rs.getString("description"), parseMatchQuestions(rs.getString("match_questions")))), domainId, domainId);
     }
 
     public void clearDomainVectors(String domainId) {
-        jdbcTemplate.update("UPDATE metric_view SET brief_vector=NULL WHERE domain_id=?", domainId);
-        jdbcTemplate.update("UPDATE metric_view_binding SET brief_vector=NULL WHERE metric_view_id IN (SELECT id FROM metric_view WHERE domain_id=?)", domainId);
+        jdbcTemplate.update("UPDATE metric_view SET brief_vector=NULL WHERE scope = 'domain' AND domain_id=?", domainId);
+        jdbcTemplate.update("UPDATE metric_view_binding SET brief_vector=NULL WHERE metric_view_id IN (SELECT id FROM metric_view WHERE scope = 'domain' AND domain_id=?)", domainId);
     }
 
     public void fillDomainVector(String id, String brief, float[] vector) {
         boolean binding = id.startsWith("binding:");
         String table = binding ? "metric_view_binding" : "metric_view";
         String key = id.substring(binding ? 8 : 7);
-        jdbcTemplate.update("UPDATE " + table + " SET brief=?,brief_vector=?::vector WHERE id=? AND brief_vector IS NULL", brief, new PGvector(vector), key);
+        String scope = table.equals(TABLE_NAME) ? " AND scope = 'domain'"
+                : " AND metric_view_id IN (SELECT id FROM metric_view WHERE scope = 'domain')";
+        jdbcTemplate.update("UPDATE " + table + " SET brief=?,brief_vector=?::vector WHERE id=? AND brief_vector IS NULL" + scope,
+                brief, new PGvector(vector), key);
     }
 
 	private static List<String> parseMatchQuestions(String matchQuestionsJson) {
@@ -200,7 +217,7 @@ public class MetricViewDao extends BaseDao {
 		String functionId = null;
 		try {
 			List<Object[]> list = jdbcTemplate.query(
-					"SELECT " + COLUMNS + " FROM " + TABLE_NAME + " WHERE id = ? AND domain_id = ? AND type = 'GENERAL'",
+					"SELECT " + COLUMNS + " FROM " + TABLE_NAME + " WHERE id = ? AND domain_id = ? AND scope = 'domain' AND type = 'GENERAL'",
 					(rs, rowNum) -> mapRowWithFunctionId(rs), id, domainId);
 			if (!list.isEmpty()) {
 				Object[] row = list.get(0);
@@ -217,6 +234,26 @@ public class MetricViewDao extends BaseDao {
             return new Object[] { metricView, functionId };
 		}
 	}
+
+    public Object[] queryPersonal(String id, String domain, String owner) {
+        return org.springframework.dao.support.DataAccessUtils.singleResult(jdbcTemplate.query(
+                "SELECT " + COLUMNS + " FROM metric_view WHERE scope = 'personal' AND domain_id = ? AND created_by = ? AND id = ?",
+                (rs, row) -> {
+                    Object[] result = mapRowWithFunctionId(rs);
+                    ((MetricView) result[0]).setBindings(List.of());
+                    return result;
+                }, domain, owner, id));
+    }
+
+    public List<Object[]> personalCandidates(String domain, String owner, String codeHash) {
+        var columns = java.util.Arrays.stream(COLUMNS.split(", ")).map(c -> "m." + c).toList();
+        return jdbcTemplate.query("SELECT " + String.join(", ", columns) + """
+                 FROM metric_view m JOIN function f ON f.id = m.function_id AND f.domain_id = m.domain_id
+                 WHERE m.scope = 'personal' AND m.domain_id = ? AND m.created_by = ?
+                   AND f.scope = 'personal' AND f.created_by = m.created_by AND f.code_hash = ?
+                 ORDER BY m.id
+                """, (rs, row) -> mapRowWithFunctionId(rs), domain, owner, codeHash);
+    }
 
 	public List<Object[]> queryList(String status, String functionId, String className, String domainId) {
 		List<Object[]> oList = new ArrayList<Object[]>();
@@ -246,7 +283,7 @@ public class MetricViewDao extends BaseDao {
 		List<Object[]> list = jdbcTemplate.query(
 				"SELECT " + selectCols + " FROM " + TABLE_NAME + " m "
 						+ "JOIN \"function\" f ON f.id = m.function_id AND f.domain_id = m.domain_id "
-						+ "WHERE m.domain_id = ? AND m.type = 'GENERAL' AND m.status = ? AND m.adopted = true "
+						+ "WHERE m.domain_id = ? AND m.scope = 'domain' AND m.type = 'GENERAL' AND m.status = ? AND m.adopted = true "
 						+ "AND m.created_by = ? AND f.operation = ? AND f.code_hash = ? "
 						+ "ORDER BY m.modify_timestamp DESC",
 				(rs, rowNum) -> mapRowWithFunctionId(rs),
@@ -260,8 +297,8 @@ public class MetricViewDao extends BaseDao {
 
 	public List<MetricView> provenanceCandidates(String domainId, Set<String> memberIds) {
 		var ids = memberIds.toArray();
-		return jdbcTemplate.query("SELECT id, name, status, created_by, reviewed_by FROM " + TABLE_NAME
-				+ " WHERE domain_id = ? AND type = 'GENERAL' AND (BTRIM(created_by, ?) = ANY (?) OR BTRIM(reviewed_by, ?) = ANY (?))"
+		return jdbcTemplate.query("SELECT id, name, status, created_by, coauthor_ids, reviewed_by FROM " + TABLE_NAME
+				+ " WHERE domain_id = ? AND scope = 'domain' AND type = 'GENERAL' AND (BTRIM(created_by, ?) = ANY (?) OR BTRIM(reviewed_by, ?) = ANY (?))"
 				+ " ORDER BY modify_timestamp DESC", (row, index) -> {
 					var definition = definitionFacts(row, domainId);
 					definition.setReviewedBy(row.getString("reviewed_by"));
@@ -272,8 +309,8 @@ public class MetricViewDao extends BaseDao {
 	public List<FunctionDependency<MetricView>> functionDependencies(String domainId, String centerId, boolean sourceCenter) {
 		String center = sourceCenter ? "id" : "function_id";
 		return jdbcTemplate.query(
-				"SELECT id, name, status, created_by, function_id FROM " + TABLE_NAME
-						+ " WHERE domain_id = ? AND type = 'GENERAL' AND " + center + " = ? ORDER BY modify_timestamp DESC",
+				"SELECT id, name, status, created_by, coauthor_ids, function_id FROM " + TABLE_NAME
+						+ " WHERE domain_id = ? AND scope = 'domain' AND type = 'GENERAL' AND " + center + " = ? ORDER BY modify_timestamp DESC",
 				(row, index) -> new FunctionDependency<>(definitionFacts(row, domainId), row.getString("function_id")),
 				domainId, centerId);
 	}
@@ -285,13 +322,14 @@ public class MetricViewDao extends BaseDao {
 		metric.setStatus(row.getString("status"));
 		metric.setDomainId(domainId);
 		metric.setCreatedBy(row.getString("created_by"));
+		metric.setCoauthorIds(JSON.parseArray(row.getString("coauthor_ids"), String.class));
 		return metric;
 	}
 
 	public List<MetricView> definitionDirectoryEntries(String domainId, Set<String> ids) {
 		if (ids.isEmpty()) return List.of();
-		return jdbcTemplate.query("SELECT id, name, status, created_by FROM " + TABLE_NAME
-				+ " WHERE domain_id = ? AND type = 'GENERAL' AND id = ANY (?)",
+		return jdbcTemplate.query("SELECT id, name, status, created_by, coauthor_ids FROM " + TABLE_NAME
+				+ " WHERE domain_id = ? AND scope = 'domain' AND type = 'GENERAL' AND id = ANY (?)",
 				(row, index) -> definitionFacts(row, domainId), domainId, new SqlArrayValue("varchar", ids.toArray()));
 	}
 
@@ -305,11 +343,12 @@ public class MetricViewDao extends BaseDao {
 			params.add(origin.trim());
 		}
 		return jdbcTemplate.query(
-                "SELECT id, status, created_by FROM " + TABLE_NAME + " WHERE " + sql, (rs, row) -> {
+                "SELECT id, status, created_by, coauthor_ids FROM " + TABLE_NAME + " WHERE " + sql, (rs, row) -> {
                     MetricView metric = new MetricView();
                     metric.setId(rs.getString("id"));
                     metric.setStatus(rs.getString("status"));
                     metric.setCreatedBy(rs.getString("created_by"));
+                    metric.setCoauthorIds(JSON.parseArray(rs.getString("coauthor_ids"), String.class));
                     metric.setDomainId(domainId);
                     return metric;
                 }, params.toArray());
@@ -318,7 +357,7 @@ public class MetricViewDao extends BaseDao {
 	private record Filter(String sql, List<Object> params) {}
 
 	private static Filter filter(String status, String functionId, String className, String domainId) {
-		StringBuilder whereSql = new StringBuilder("type = 'GENERAL'");
+		StringBuilder whereSql = new StringBuilder("scope = 'domain' AND type = 'GENERAL'");
 		List<Object> params = new ArrayList<>();
 		if (status != null && !"".equals(status.trim())) {
 			whereSql.append(" AND status = ?");
@@ -342,7 +381,7 @@ public class MetricViewDao extends BaseDao {
 
     /** Model-free published read lookup. Database failures remain failures. */
     public List<Object[]> queryForRetrieval(String domainId,String query,String cursor,List<String> classes,int limit,boolean pending) {
-        StringBuilder sql=new StringBuilder("SELECT "+java.util.Arrays.stream(COLUMNS.split(", ")).map(c->"m."+c).collect(java.util.stream.Collectors.joining(","))+" FROM metric_view m JOIN function f ON f.id=m.function_id AND f.domain_id=m.domain_id WHERE m.type='GENERAL' AND m.domain_id=? AND m.status=? AND f.operation=?");
+        StringBuilder sql=new StringBuilder("SELECT "+java.util.Arrays.stream(COLUMNS.split(", ")).map(c->"m."+c).collect(java.util.stream.Collectors.joining(","))+" FROM metric_view m JOIN function f ON f.id=m.function_id AND f.domain_id=m.domain_id AND f.scope='domain' WHERE m.scope = 'domain' AND m.type='GENERAL' AND m.domain_id=? AND m.status=? AND f.operation=?");
         List<Object> args=new ArrayList<>(List.of(domainId,MetricView.STATUS_PUBLISHED,Function.OPERATION_READ));
         if (pending) sql.append(" AND m.workflow_source->>'purpose'='pending' AND EXISTS (SELECT 1 FROM workflow w WHERE w.domain_id=m.domain_id AND w.id=m.workflow_source->>'workflowId' AND w.status='ACTIVE' AND w.version=(m.workflow_source->>'version')::integer)");
         if(cursor!=null){sql.append(" AND m.id>?");args.add(cursor);}
@@ -375,7 +414,7 @@ public class MetricViewDao extends BaseDao {
 	static String findSql(boolean filterClassName) {
 		return "WITH scoped AS MATERIALIZED ("
 				+ "SELECT " + COLUMNS + ", brief_vector FROM " + TABLE_NAME
-				+ " WHERE type = 'GENERAL' AND status = ?"
+				+ " WHERE scope = 'domain' AND type = 'GENERAL' AND status = ?"
 				+ (filterClassName ? " AND class_names LIKE ?" : "")
 				+ " AND domain_id = ? AND brief_vector IS NOT NULL AND vector_dims(brief_vector) = ?"
 				+ ") "
@@ -515,15 +554,15 @@ public class MetricViewDao extends BaseDao {
         return "WITH scoped AS MATERIALIZED ("
             + "SELECT m.id AS metric_id, NULL::varchar AS binding_id, m.brief_vector AS candidate_vector"
             + " FROM metric_view m"
-            + " JOIN function f ON f.id = m.function_id AND f.domain_id = m.domain_id"
-            + " WHERE m.type = 'GENERAL' AND m.status = ? AND f.operation = ? AND m.domain_id = ?"
+            + " JOIN function f ON f.id = m.function_id AND f.domain_id = m.domain_id AND f.scope = 'domain'"
+            + " WHERE m.scope = 'domain' AND m.type = 'GENERAL' AND m.status = ? AND f.operation = ? AND m.domain_id = ?"
             + " AND m.brief_vector IS NOT NULL AND vector_dims(m.brief_vector) = ?"
             + " UNION ALL "
             + "SELECT b.metric_view_id AS metric_id, b.id AS binding_id, b.brief_vector AS candidate_vector"
             + " FROM metric_view_binding b"
             + " JOIN metric_view m ON m.id = b.metric_view_id"
-            + " JOIN function f ON f.id = m.function_id AND f.domain_id = m.domain_id"
-            + " WHERE m.type = 'GENERAL' AND m.status = ? AND f.operation = ? AND m.domain_id = ?"
+            + " JOIN function f ON f.id = m.function_id AND f.domain_id = m.domain_id AND f.scope = 'domain'"
+            + " WHERE m.scope = 'domain' AND m.type = 'GENERAL' AND m.status = ? AND f.operation = ? AND m.domain_id = ?"
             + " AND b.brief_vector IS NOT NULL AND vector_dims(b.brief_vector) = ?"
             + ") "
             + "SELECT metric_id, binding_id, distance FROM ("
@@ -555,6 +594,7 @@ public class MetricViewDao extends BaseDao {
 
 	private Object[] mapRowWithFunctionId(java.sql.ResultSet rs) throws java.sql.SQLException {
 		MetricView metricView = new MetricView();
+        metricView.setScope(rs.getString("scope"));
 		metricView.setId(rs.getString("id"));
 		metricView.setName(rs.getString("name"));
 		metricView.setOrigin(rs.getString("origin"));
@@ -564,6 +604,7 @@ public class MetricViewDao extends BaseDao {
 		metricView.setModifyTimestamp(rs.getObject("modify_timestamp") == null ? null : rs.getLong("modify_timestamp"));
 		metricView.setDomainId(rs.getString("domain_id"));
 		metricView.setCreatedBy(rs.getString("created_by"));
+		metricView.setCoauthorIds(JSON.parseArray(rs.getString("coauthor_ids"), String.class));
 		metricView.setReviewedBy(rs.getString("reviewed_by"));
 		metricView.setPreviouslyPublished(rs.getBoolean("previously_published"));
 		metricView.setAdopted(rs.getBoolean("adopted"));

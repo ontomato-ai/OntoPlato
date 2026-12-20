@@ -4,8 +4,8 @@ Read this reference when an Action starts or advances an OntoPlato Workflow. Alw
 
 ## Identity and Errors
 
-- The runtime injects `ONTOMATO_PRAXIS_URL`, the caller's `ONTOMATO_CALLER_TK`, and domain headers.
-- `requester`, `assignedBy`, `decider`, and Case actor come from the signed-in caller. Never declare the caller token as an Action parameter or impersonate another subject.
+- The runtime binds either an interactive login token or a background API key on the host and injects `ONTOMATO_PRAXIS_URL`, domain headers, and a per-execution `ONTOMATO_CALLER_TK` callback token into the sandbox; the host callback bridge supplies the matching upstream Praxis auth header.
+- `requester`, `assignedBy`, `decider`, and Case actor come from the current caller. Never declare caller credentials as Action parameters or impersonate another subject.
 - Helpers return Praxis JSON objects or arrays directly (no `{success, data}` wrapper).
 - Non-2xx responses, `{error: ...}`, or `{success: false}` raise `RuntimeError`.
 

@@ -1,3 +1,4 @@
+import { MARKET, MARKET_OPERATIONS } from "../market";
 import {
   applicationCatalogueEntriesSchema, applicationEntryMenuSchema, productPanelUsedBySchema,
   productProjectionUsedBySchema,
@@ -11,8 +12,8 @@ import {
   APPLICATION_PUBLISH_BUILDER_SOURCE, APPLICATION_RESTORE_SOURCE_COMMIT,
   APPLICATION_ROLLBACK_BUILDER_RELEASE, APPLICATION_SYNC_BUILDER_SOURCE, APPLICATION_UPDATE_BUILDER_META,
   APPLICATION_UPLOAD_BUILDER_ASSET,
-  ONTOLOGY_TYPE, PRODUCT_PANEL, PRODUCT_PROJECTION, RESET_HOME_PANEL,
-  SDK_COMPONENT, SET_HOME_PANEL,
+  APPLICATION_SHARE_LINK, REVOKE_APPLICATION_SHARE_LINK, ONTOLOGY_TYPE, PRODUCT_PANEL, PRODUCT_PROJECTION,
+  SDK_COMPONENT,
 } from "../platform-object-identifiers";
 import {
   catalogueRecord, countRead, definitionFormParams, describeType, modelReads, referenceReads,
@@ -61,6 +62,65 @@ const sDKComponentDefinitionShape = {
 } as const;
 
 export const productCatalogueTypes: Readonly<Record<string, OwnerObjectDeclaration>> = {
+  [APPLICATION_SHARE_LINK]: {
+    ...describeType("applicationShareLink"),
+    reads: {
+      list: {
+        source: "type", parameterMode: "fixed",
+        params: { scope: "applicationShareScope", cursor: "cursor", size: "size" },
+        result: sdkResults.panelRecordQuery,
+        meaning: "Share links created by the signed-in member, or all links in the current domain for effective administrators.",
+      },
+    },
+    operations: [REVOKE_APPLICATION_SHARE_LINK],
+  },
+  [MARKET]: {
+    ...describeType("market"),
+    reads: {
+      inventory: { source: "type", parameterMode: "fixed", params: {}, result: sdkResults.panelRecordList },
+      access: { source: "type", parameterMode: "fixed", params: {}, result: sdkResults.panelRecord,
+        outputs: {
+          canRead: { kind: "scalar", type: "boolean" },
+          canChange: { kind: "scalar", type: "boolean" },
+          publicConfigured: { kind: "scalar", type: "boolean" },
+          privateConfigured: { kind: "scalar", type: "boolean" },
+        } },
+      catalog: { source: "type", parameterMode: "fixed",
+        params: { source: "marketCatalogSource", search: "keyword", kind: "marketKind" },
+        result: sdkResults.panelRecordQuery },
+      catalogEntry: { source: "object", parameterMode: "fixed", params: { version: "marketVersion" },
+        result: sdkResults.panelRecord,
+        outputs: {
+          source: { kind: "scalar", type: "string" },
+          packageId: { kind: "scalar", type: "string" },
+          kind: { kind: "scalar", type: "string" },
+          version: { kind: "scalar", type: "string" },
+          installSupported: { kind: "scalar", type: "boolean" },
+          installUnavailableReason: { kind: "scalar", type: "string" },
+          canChange: { kind: "scalar", type: "boolean" },
+          hasArchivedVersions: { kind: "scalar", type: "boolean" },
+          archived: { kind: "scalar", type: "boolean" },
+          hasOtherVersions: { kind: "scalar", type: "boolean" },
+          installed: { kind: "scalar", type: "boolean" },
+          installedCount: { kind: "scalar", type: "number" },
+        } },
+      catalogVersions: { source: "object", parameterMode: "fixed", params: {},
+        result: sdkResults.panelRecordList },
+      catalogPlan: { source: "object", parameterMode: "fixed", params: { ...definitionFormParams, version: "marketVersion" },
+        result: sdkResults.panelFormDescription },
+      prepare: { source: "type", parameterMode: "fixed", params: { ...definitionFormParams, packages: "stagedFiles", instanceId: "uuid" },
+        requiredParams: ["packages"], result: sdkResults.panelFormDescription },
+      prepareSource: { source: "type", parameterMode: "fixed",
+        params: { ...definitionFormParams, source: "marketSource", packageId: "marketPackageId", version: "marketVersion" },
+        requiredParams: ["source", "packageId"], result: sdkResults.panelFormDescription },
+      prepareUpgrade: { source: "type", parameterMode: "fixed",
+        params: { ...definitionFormParams, instanceId: "uuid" },
+        requiredParams: ["instanceId"], result: sdkResults.panelFormDescription },
+      uninstallPreflight: { source: "type", parameterMode: "fixed", params: { instanceId: "uuid" },
+        requiredParams: ["instanceId"], result: sdkResults.panelRecordQuery },
+    },
+    operations: Object.values(MARKET_OPERATIONS),
+  },
   [SDK_COMPONENT]: {
     ...describeType("sdkComponent", "product"),
     reads: {
@@ -154,20 +214,13 @@ export const productCatalogueTypes: Readonly<Record<string, OwnerObjectDeclarati
         source: "object", parameterMode: "fixed", params: { path: "skillFilePath" },
         requiredParams: ["path"], result: sdkResults.panelRecord,
       },
-      homePanel: {
-        source: "type", parameterMode: "fixed", params: {}, result: sdkResults.panelRecord,
-        outputs: {
-          isCustomHome: { kind: "scalar", type: "boolean" },
-          panelId: { kind: "scalar", type: "string" },
-          unavailable: { kind: "scalar", type: "boolean" },
-        },
-      },
     },
-    operations: [...productCatalogueOperations(PRODUCT_PANEL, "productPanels"), SET_HOME_PANEL, RESET_HOME_PANEL],
+    operations: productCatalogueOperations(PRODUCT_PANEL, "productPanels"),
   },
   [APPLICATION]: {
     ...describeType("application", "product"),
     reads: {
+      marketExport: { source: "object", parameterMode: "fixed", params: definitionFormParams, result: sdkResults.panelFormDescription },
       count: countRead,
       query: {
         source: "type", parameterMode: "fixed",
@@ -188,6 +241,8 @@ export const productCatalogueTypes: Readonly<Record<string, OwnerObjectDeclarati
         result: sdkResults.panelRecord,
         outputs: {
           canMaintain: { kind: "scalar", type: "boolean" },
+          managed: { kind: "scalar", type: "boolean" },
+          managedReason: { kind: "scalar", type: "string" },
           canEditEntries: { kind: "scalar", type: "boolean" },
           canCopy: { kind: "scalar", type: "boolean" },
           openPath: { kind: "scalar", type: "string" },

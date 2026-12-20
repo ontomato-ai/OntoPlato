@@ -1,14 +1,19 @@
 import { z } from "zod";
+import { MARKET_OPERATIONS } from "./market";
 import { sdkGenericPanelReadResultShapes } from "./panel-operations";
 import type { PanelReadResultShape } from "./panel-read-results";
 import {
   ACTION, ADD_MODEL_ENTRY, AGENT_DEFINITION, APPLICATION, APPLICATION_CREATE_DRAFT,
   APPLICATION_PUBLISH_BUILDER_SOURCE, APPLICATION_UPDATE_BUILDER_META, ATTRIBUTE,
   CREATE_EXTERNAL_MCP_SERVICE, CREATE_TRIGGER, DEFINITION, EXECUTE_DSL_QUERY, EXPLAIN_FUNCTION_DRAFT,
-  FUNCTION, METRIC_VIEW, OBJECT_TYPE, ORG_GRANT, ORG_POSITION, ORG_UNIT, PERMISSION_POLICY,
+  FUNCTION, INTERFACE, METRIC_VIEW, OBJECT_TYPE, ORG_GRANT, ORG_POSITION, ORG_UNIT, PERMISSION_POLICY,
   PRODUCT_PANEL, PRODUCT_PROJECTION, RELATIONSHIP, ROLE, SAVE_DATA_ADAPTER_ROUTING,
   SAVE_OBJECT_DETAIL_PANEL, SDK_COMPONENT, SKILL, START_AUTOTEST_RUN, TEST_DATA_ADAPTER_CONNECTION,
   TEST_EXECUTE_METRIC_VIEW, TEST_METRIC_VIEW, TRIGGER, USER, WORKFLOW,
+  DELETE_INTERFACE, SAVE_INTERFACE_ATTRIBUTE, DELETE_INTERFACE_ATTRIBUTE,
+  SAVE_INTERFACE_RELATIONSHIP, DELETE_INTERFACE_RELATIONSHIP,
+  SAVE_INTERFACE_ACTION, DELETE_INTERFACE_ACTION,
+  SAVE_INTERFACE_IMPLEMENTATION, DELETE_INTERFACE_IMPLEMENTATION,
 } from "./platform-object-identifiers";
 import {
   publicReadSignature, type OwnerObjectDeclaration, type OwnerReadDeclaration,
@@ -21,7 +26,7 @@ import {
   customerObjectReadContributions, customerRelationReadContributions, ontologyModelTypes,
   ontologyCatalogueTypes,
 } from "./read-owners/ontology";
-import { metricAndDashboardTypes } from "./read-owners/metrics";
+import { metricViewTypes } from "./read-owners/metrics";
 import { actionAndWorkflowTypes } from "./read-owners/actions";
 import { skillTypes } from "./read-owners/skills";
 import { businessKnowledgeAndDefinitionTypes } from "./read-owners/knowledge";
@@ -82,7 +87,7 @@ const ownerTypes: Readonly<Record<string, OwnerObjectDeclaration>> = {
   ...mcpTypes,
   ...auditAndSettingsTypes,
   ...ontologyModelTypes,
-  ...metricAndDashboardTypes,
+  ...metricViewTypes,
   ...actionAndWorkflowTypes,
   ...skillTypes,
   ...businessKnowledgeAndDefinitionTypes,
@@ -110,6 +115,10 @@ const platformNamedFormSaves: ReadonlySet<string> = new Set([
   ADD_MODEL_ENTRY,
   CREATE_EXTERNAL_MCP_SERVICE,
   SAVE_OBJECT_DETAIL_PANEL,
+  SAVE_INTERFACE_ATTRIBUTE,
+  SAVE_INTERFACE_RELATIONSHIP,
+  SAVE_INTERFACE_ACTION,
+  SAVE_INTERFACE_IMPLEMENTATION,
   SAVE_DATA_ADAPTER_ROUTING,
   START_AUTOTEST_RUN,
 ]);
@@ -128,6 +137,8 @@ export function isPlatformFormSaveOperation(operationId: string): boolean {
 
 /** Platform operation IDs whose server handler is a read operation targeting a form draft (`effect: "read"`, `target.source === "draft"`). */
 export const draftReadOperationIds: readonly string[] = [
+  MARKET_OPERATIONS.exportApplication,
+  MARKET_OPERATIONS.downloadBundle,
   TEST_METRIC_VIEW,
   TEST_EXECUTE_METRIC_VIEW,
   EXPLAIN_FUNCTION_DRAFT,

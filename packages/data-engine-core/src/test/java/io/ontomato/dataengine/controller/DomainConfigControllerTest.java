@@ -47,18 +47,18 @@ class DomainConfigControllerTest {
     private final SaTokenIdentityService identity = mock(SaTokenIdentityService.class);
     private final DomainMembershipSvc memberships = mock(DomainMembershipSvc.class);
     private final ObjectMapper json = new ObjectMapper();
+    private final io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore grantStore =
+            mock(io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore.class);
     private final AuthorizationPolicies policyOwner = new AuthorizationPolicies(
-            null,
+            grantStore,
             new ManagementOperations(List.of(new AuditLogController.Operations(), new MaintenanceController.Operations(),
                     () -> List.of(
                             new ManagementOperations.Operation("skills.library.read", "Read skills", ManagementOperations.Access.READ),
                             new ManagementOperations.Operation("skills.library.change", "Change skills", ManagementOperations.Access.CHANGE)))),
-            null, null, null, null, null, null);
-    private final AuthorizationPolicyGovernanceController policies = new AuthorizationPolicyGovernanceController(
-            null, identity, null, policyOwner, null, null, null, null, null, null);
+            null, null, null);
     private final DomainConfigImportService imports = new DomainConfigImportService(
-            jdbc, transactions, json, null, null, null, vectors, null, policies, policyOwner,
-            null, null, null, null, null, null, null, null, null, runtime);
+            jdbc, transactions, json, null, null, null, vectors, null, policyOwner,
+            null, null, null, null, null, null, null, null, null, runtime, mock(io.ontomato.dataengine.productstorage.MarketInstallationStore.class));
     private final MockMvc mvc = MockMvcBuilders
             .standaloneSetup(new DomainConfigController(identity, memberships, imports))
             .setMessageConverters(new MappingJackson2HttpMessageConverter(json)).build();
@@ -139,6 +139,67 @@ class DomainConfigControllerTest {
                     .content(request.toString())).andExpect(status().isBadRequest());
         }
         verifyNoInteractions(transactions, jdbc);
+    }
+
+    @Test
+    void preflightAndImportRejectWrongFunctionDirectionBeforeWriting() throws Exception {
+        administrator();
+        var request = releaseRequest();
+        var tables = (ObjectNode) request.path("bundle").path("tables");
+        tables.withArray("sys_post").addObject().put("id", "policy").put("domain_id", "source").put("post_type", 3);
+        var grant = tables.withArray("object_policy_grant").addObject().put("domain_id", "source")
+                .put("policy_id", "policy").put("target_key", "function-id").putNull("scope");
+        var function = tables.withArray("function").addObject().put("id", "function-id").put("domain_id", "source");
+        try (var sa = mockStatic(StpUtil.class)) {
+            sa.when(StpUtil::getTokenValue).thenReturn("session");
+            function.put("operation", "READ");
+            grant.put("target_kind", "WRITE_FUNCTION").put("verb", "EDIT");
+            for (String entrypoint : List.of("preflight", "import")) {
+                mvc.perform(post("/domain-config/" + entrypoint).contentType(MediaType.APPLICATION_JSON)
+                        .content(request.toString())).andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.message").value("object_policy_grant row 1: no matching package definition for WRITE_FUNCTION, key function-id"));
+            }
+            function.put("operation", "WRITE");
+            grant.put("target_kind", "READ_FUNCTION").put("verb", "USE");
+            mvc.perform(post("/domain-config/preflight").contentType(MediaType.APPLICATION_JSON)
+                    .content(request.toString())).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value("object_policy_grant row 1: no matching package definition for READ_FUNCTION, key function-id"));
+        }
+        verifyNoInteractions(transactions);
+    }
+
+    @Test
+    void privateApplicationWildcardCanBeRestoredOnlyInTheOriginalDomain() throws Exception {
+        administrator();
+        var request = releaseRequest();
+        var bundle = (ObjectNode) request.path("bundle");
+        var tables = (ObjectNode) bundle.path("tables");
+        var policy = tables.withArray("sys_post").addObject().put("id", "policy").put("domain_id", "source").put("post_type", 3);
+        var grant = tables.withArray("object_policy_grant").addObject().put("domain_id", "source")
+                .put("policy_id", "policy").put("target_kind", "ENTRY").put("target_key", "app-private/*")
+                .put("verb", "ENTER").putNull("scope");
+        var target = new io.ontomato.dataengine.service.authorization.AuthorizationTypes.ObjectTarget("target",
+                io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind.APPLICATION, "app-private");
+        when(grantStore.registeredTarget(target)).thenReturn(true);
+        when(jdbc.queryForObject(org.mockito.ArgumentMatchers.contains("FROM sys_application WHERE domain_id IS NULL"), eq(Boolean.class), eq("app-private")))
+                .thenReturn(false);
+        try (var sa = mockStatic(StpUtil.class)) {
+            sa.when(StpUtil::getTokenValue).thenReturn("session");
+            mvc.perform(post("/domain-config/preflight").contentType(MediaType.APPLICATION_JSON)
+                    .content(request.toString())).andExpect(status().isBadRequest());
+
+            grant.put("target_key", "*");
+            mvc.perform(post("/domain-config/preflight").contentType(MediaType.APPLICATION_JSON)
+                    .content(request.toString())).andExpect(status().isOk());
+
+            bundle.put("kind", "backup");
+            ((ObjectNode) bundle.path("domain")).put("id", "target");
+            ((ObjectNode) tables.path("sys_role").path(0)).put("domain_id", "target");
+            policy.put("domain_id", "target");
+            grant.put("domain_id", "target").put("target_key", "app-private/*");
+            mvc.perform(post("/domain-config/preflight").contentType(MediaType.APPLICATION_JSON)
+                    .content(request.toString())).andExpect(status().isOk());
+        }
     }
 
     @Test

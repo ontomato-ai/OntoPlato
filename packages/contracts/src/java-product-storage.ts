@@ -40,12 +40,27 @@ export const JAVA_PRODUCT_STORAGE_PATHS = {
   usedBy: `${JAVA_PRODUCT_STORAGE_BASE_PATH}/references/used-by`,
   policyCatalog: `${JAVA_PRODUCT_STORAGE_BASE_PATH}/policy-catalog`,
   productGraph: `${JAVA_PRODUCT_STORAGE_BASE_PATH}/product-graph`,
+  migrateOwnerApps: `${JAVA_PRODUCT_STORAGE_BASE_PATH}/migrate-owner-apps`,
+} as const;
+
+/**
+ * The caller's own personal panels and projections. Every call forwards the interactive login of the owner; Java takes the
+ * owner and domain from that authenticated subject (the body's `domainId` must match it) and refuses shares, previews, API
+ * keys, agent runs and service credentials. No request carries an owner, app owner, coauthors, first publication or scope.
+ */
+export const JAVA_PERSONAL_PRODUCT_STORAGE_PATHS = {
+  get: `${JAVA_PRODUCT_STORAGE_BASE_PATH}/personal/get`,
+  list: `${JAVA_PRODUCT_STORAGE_BASE_PATH}/personal/list`,
+  batchUpsert: `${JAVA_PRODUCT_STORAGE_BASE_PATH}/personal/batch-upsert`,
+  delete: `${JAVA_PRODUCT_STORAGE_BASE_PATH}/personal/delete`,
 } as const;
 
 export const PRODUCT_STORAGE_ERROR_CODES = [
   "ID_CONFLICT",
   "REVISION_CONFLICT",
   "OBJECT_IN_USE",
+  "RESOURCE_OWNED_BY_ANOTHER_APP",
+  "RESOURCE_NOT_OWNED_BY_APP",
 ] as const;
 
 export const productStorageErrorCodeSchema = z.enum(PRODUCT_STORAGE_ERROR_CODES);
@@ -61,12 +76,20 @@ export const storedProductRevisionSchema = z.object({
   kind: governedProductKindSchema,
   id,
   ownerId: z.string().nullable(),
+  coauthorIds: z.array(z.string()).optional(),
+  effectiveCoauthorIds: z.array(z.string()).optional(),
+  ownerAppId: z.string().nullable().optional(),
   name: z.string(),
   status: z.string().min(1),
   revision: z.number().int().positive(),
   storageVersion: z.string().min(1),
   createdAt: z.string().min(1),
   updatedAt: z.string().min(1),
+  /**
+   * Read side only: `personal` rows belong to their owner alone and never appear in domain reads. Public writes never send
+   * a scope; personal rows are written only through the personal endpoints below.
+   */
+  scope: z.enum(["domain", "personal"]).default("domain"),
 }).strict();
 
 export type StoredProductRevision = z.infer<typeof storedProductRevisionSchema>;
@@ -189,6 +212,7 @@ export type ProductStorageRevisionTarget = z.infer<typeof productStorageRevision
 export const productStorageRevisionsRequestSchema = z.object({
   domainId: id,
   targets: z.array(productStorageRevisionTargetSchema),
+  includePersonal: z.boolean().optional(),
 }).strict();
 
 export type ProductStorageRevisionsRequest = z.infer<typeof productStorageRevisionsRequestSchema>;
@@ -227,6 +251,7 @@ export const productStorageUpsertRequestSchema = z.object({
   kind: governedProductKindSchema,
   id,
   ownerId: z.string().min(1).nullable(),
+  ownerAppId: id.nullable().optional(),
   name: z.string(),
   status: z.string().min(1).optional(),
   expectedRevision: z.number().int().nonnegative().nullable(),
@@ -394,6 +419,7 @@ export const productStorageProductGraphResponseSchema = z.object({
   applications: z.array(productStorageGraphApplicationSchema),
   authorization: productStorageGraphAuthorizationSchema.nullish(),
   objectTypes: z.record(z.string(), z.string()),
+  interfaces: z.record(z.string(), z.string()).optional(),
   actions: z.record(z.string(), z.string()),
   metrics: z.record(z.string(), z.string()),
 }).strict();
@@ -425,3 +451,154 @@ export const productStoragePolicyCatalogResponseSchema = z.object({
 }).strict();
 
 export type ProductStoragePolicyCatalogResponse = z.infer<typeof productStoragePolicyCatalogResponseSchema>;
+
+// 10. POST /internal/product-storage/migrate-owner-apps
+export const ownerAppMigrationStatusSchema = z.enum(["MIGRATED", "ALREADY_MATCHED", "ORPHANED", "CONFLICT"]);
+export type OwnerAppMigrationStatus = z.infer<typeof ownerAppMigrationStatusSchema>;
+
+export const productStorageMigrateOwnerAppsItemSchema = z.object({
+  kind: governedProductKindSchema,
+  id,
+  appId: id,
+}).strict();
+export type ProductStorageMigrateOwnerAppsItem = z.infer<typeof productStorageMigrateOwnerAppsItemSchema>;
+
+export const productStorageMigrateOwnerAppsRequestSchema = z.object({
+  domainId: id,
+  items: z.array(productStorageMigrateOwnerAppsItemSchema),
+}).strict();
+export type ProductStorageMigrateOwnerAppsRequest = z.infer<typeof productStorageMigrateOwnerAppsRequestSchema>;
+
+export const productStorageMigrateOwnerAppsOutcomeSchema = z.object({
+  kind: governedProductKindSchema,
+  id,
+  appId: id,
+  status: ownerAppMigrationStatusSchema,
+  existingOwnerAppId: z.string().nullable().optional(),
+  reason: z.string().nullable().optional(),
+}).strict();
+export type ProductStorageMigrateOwnerAppsOutcome = z.infer<typeof productStorageMigrateOwnerAppsOutcomeSchema>;
+
+export const productStorageMigrateOwnerAppsResponseSchema = z.object({
+  outcomes: z.array(productStorageMigrateOwnerAppsOutcomeSchema),
+}).strict();
+export type ProductStorageMigrateOwnerAppsResponse = z.infer<typeof productStorageMigrateOwnerAppsResponseSchema>;
+
+// 11. Personal storage: POST /internal/product-storage/personal/{get,list,batch-upsert,delete}
+export const personalProductKindSchema = z.enum(["PANEL", "PROJECTION"]);
+export type PersonalProductKind = z.infer<typeof personalProductKindSchema>;
+
+export const personalProductKeySchema = z.object({ kind: personalProductKindSchema, id }).strict();
+export type PersonalProductKey = z.infer<typeof personalProductKeySchema>;
+
+/** A dependency only its owner can use (personal panel, projection, metric or read function), named for the reader. */
+export const personalProductDependencySchema = z.object({
+  kind: z.enum(["PANEL", "PROJECTION", "METRIC", "READ_FUNCTION"]),
+  id,
+  name: z.string(),
+}).strict();
+export type PersonalProductDependency = z.infer<typeof personalProductDependencySchema>;
+
+/** A personal record; with `includeDependencies`, the personal dependencies reachable from it (for promotion checks). */
+export const personalProductRecordSchema = storedProductRecordSchema.extend({
+  personalDependencies: z.array(personalProductDependencySchema).optional(),
+}).strict();
+export type PersonalProductRecord = z.infer<typeof personalProductRecordSchema>;
+
+// 11a. POST /internal/product-storage/personal/get — keys the caller does not own as personal records are omitted.
+export const personalProductGetRequestSchema = z.object({
+  domainId: id,
+  keys: z.array(personalProductKeySchema).min(1).max(500),
+  includeReferences: z.boolean().optional(),
+  includeDependencies: z.boolean().optional(),
+}).strict();
+export type PersonalProductGetRequest = z.infer<typeof personalProductGetRequestSchema>;
+export const personalProductGetResponseSchema = z.object({
+  items: z.array(personalProductRecordSchema),
+}).strict();
+export type PersonalProductGetResponse = z.infer<typeof personalProductGetResponseSchema>;
+
+// 11b. POST /internal/product-storage/personal/list — the caller's own personal records of one kind.
+export const personalProductListRequestSchema = z.object({
+  domainId: id,
+  kind: personalProductKindSchema,
+  includeDefinition: z.boolean().optional(),
+  includeReferences: z.boolean().optional(),
+}).strict();
+export type PersonalProductListRequest = z.infer<typeof personalProductListRequestSchema>;
+export const personalProductListResponseSchema = z.object({
+  items: z.array(storedProductRecordSchema),
+  total: z.number().int().nonnegative(),
+}).strict();
+export type PersonalProductListResponse = z.infer<typeof personalProductListResponseSchema>;
+
+/**
+ * A personal metric settled in the same transaction as the records that use it. The evidence is the caller's own
+ * conversation artifact, re-read and verified by the server; Java reuses a published metric the caller may read, or a
+ * personal metric with the same code hash, normalized parameters and output columns, before creating one.
+ * Definitions and references written in the same batch name it by `personalMetricPlaceholder(metricRefKey)`; Java replaces
+ * every exact occurrence with the settled metric ID before storing.
+ */
+export const personalMetricSettlementSchema = z.object({
+  metricRefKey: z.string().regex(/^[A-Za-z0-9_.-]{1,100}$/u),
+  source: z.object({ sessionId: id, runId: id, artifactId: id }).strict(),
+  question: z.string().min(1),
+  recipe: z.unknown(),
+  calculation: z.string().optional(),
+  receiptId: id.optional(),
+  title: z.string().min(1).max(200).optional(),
+  outputShape: jsonObjectSchema.optional(),
+}).strict();
+export type PersonalMetricSettlement = z.infer<typeof personalMetricSettlementSchema>;
+
+const PERSONAL_METRIC_PLACEHOLDER_PREFIX = "personal-metric-ref:";
+/** The stand-in metric ID used in a batch until its settlement assigns the real one. */
+export function personalMetricPlaceholder(metricRefKey: string): string {
+  return `${PERSONAL_METRIC_PLACEHOLDER_PREFIX}${metricRefKey}`;
+}
+
+// 11c. POST /internal/product-storage/personal/batch-upsert — single and batch writes share this endpoint.
+export const personalProductUpsertItemSchema = z.object({
+  kind: personalProductKindSchema,
+  id,
+  name: z.string(),
+  status: z.string().min(1).optional(),
+  /** `null` creates; a number must equal the stored revision. */
+  expectedRevision: z.number().int().nonnegative().nullable(),
+  definition: jsonObjectSchema,
+  references: z.array(productReferenceEdgeSchema),
+}).strict();
+export type PersonalProductUpsertItem = z.infer<typeof personalProductUpsertItemSchema>;
+export const personalProductBatchUpsertRequestSchema = z.object({
+  domainId: id,
+  items: z.array(personalProductUpsertItemSchema).min(1).max(200),
+  personalMetrics: z.array(personalMetricSettlementSchema).max(50).optional(),
+}).strict().superRefine((request, ctx) => {
+  const keys = new Set<string>();
+  request.personalMetrics?.forEach((metric, index) => {
+    if (keys.has(metric.metricRefKey))
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["personalMetrics", index, "metricRefKey"], message: "Duplicate metricRefKey" });
+    keys.add(metric.metricRefKey);
+  });
+});
+export type PersonalProductBatchUpsertRequest = z.infer<typeof personalProductBatchUpsertRequestSchema>;
+export const personalProductBatchUpsertResponseSchema = z.object({
+  records: z.array(storedProductRecordSchema),
+  /** `metricRefKey` → the metric ID each settlement resolved to (reused or created). */
+  metricIds: z.record(z.string(), id),
+}).strict();
+export type PersonalProductBatchUpsertResponse = z.infer<typeof personalProductBatchUpsertResponseSchema>;
+
+// 11d. POST /internal/product-storage/personal/delete — also removes personal projections, metrics and read functions
+// that no remaining personal asset of the caller uses; public assets are never deleted.
+export const personalProductDeleteRequestSchema = z.object({
+  domainId: id,
+  kind: personalProductKindSchema,
+  id,
+  expectedRevision: z.number().int().positive().nullish(),
+}).strict();
+export type PersonalProductDeleteRequest = z.infer<typeof personalProductDeleteRequestSchema>;
+export const personalProductDeleteResponseSchema = z.object({
+  deleted: z.array(z.object({ kind: personalProductDependencySchema.shape.kind, id }).strict()),
+}).strict();
+export type PersonalProductDeleteResponse = z.infer<typeof personalProductDeleteResponseSchema>;

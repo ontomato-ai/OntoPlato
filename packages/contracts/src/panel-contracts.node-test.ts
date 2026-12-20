@@ -29,11 +29,10 @@ import { defaultAgentSchema } from "./default-agent";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { zodToJsonSchema } from "zod-to-json-schema";
-import { dashboardCardPrimaryKey } from "./dashboard";
-import { AGENT_SESSION, DASHBOARD_CARD } from "./platform-object-types";
+import { AGENT_SESSION } from "./platform-object-types";
 import {
   ACTION, ACTIVATE_WORKFLOW, AGENT_DEFINITION, ATTRIBUTE, DEACTIVATE_WORKFLOW, DELETE_WORKFLOW, DELETE_ACTION, DELETE_AGENT, DELETE_FUNCTION, DELETE_METRIC_VIEW, DELETE_TRIGGER, EXTERNAL_MCP_SERVICE, FUNCTION, METRIC_VIEW, OBJECT_TYPE, RELATIONSHIP, SET_ACTION_STATUS, SET_METRIC_VIEW_STATUS, SET_TRIGGER_STATUS, TEST_EXECUTE_METRIC_VIEW, TEST_METRIC_VIEW, TRIAL_ACTION, TRIGGER, USER, WORKFLOW,
-  RUN_NOW, bindingKey, chartProjectionLookupRead, chartProjectionSourcePath, chartProjectionSourceSends, clientSends, panelClientReads,
+  RUN_NOW, bindingKey, clientSends, panelClientReads,
 } from "./panel-client-requests";
 import {
   candidatePanelSourceSchema, panelUsePath,
@@ -64,16 +63,14 @@ import {
   APPLICATION_PANEL_USE, DEFINITION, DELETE_PERMISSION_POLICY, FILL_POLICY_ENTRY_GAPS, INSPECT_POLICY_ACCESS,
   ONTOLOGY_RELATION_KIND, ONTOLOGY_TYPE, ORG_GRANT, ORG_MEMBERSHIP, ORG_POSITION, ORG_UNIT,
   PERMISSION_POLICY, PRODUCT_PROJECTION,
-  CHANGE_OBJECT_PERMISSION, ROLE, USER as ONTOLOGY_USER,
+  CHANGE_OBJECT_PERMISSION, ROLE, UPDATE_OBJECT_COAUTHORS, USER as ONTOLOGY_USER,
   platformObjectTypes, platformOntologyLayers, platformRelationGroups, platformRelationKinds,
 } from "./platform-object-types";
 import {
-  applicationPanelUseSchema, applicationPanelUsePathSchema, chartProjectionLookupResponseSchema, chartProjectionTemplateSchema,
-  chartSourceInUseErrorSchema, ontologyElementRefSchema, productPanelContentSchema, productPanelReadQuerySchema, productPanelResponseSchema,
+  applicationPanelUseSchema, applicationPanelUsePathSchema,
+  ontologyElementRefSchema, productPanelContentSchema, productPanelReadQuerySchema, productPanelResponseSchema,
   productPanelSnapshotQuerySchema,
-  productProjectionInputSchema, productProjectionResponseSchema,
-  registerChartProjectionRequestSchema, registerChartProjectionResponseSchema, registerProductProjectionRequestSchema,
-  updateChartProjectionSourceRequestSchema,
+  productProjectionInputSchema, productProjectionResponseSchema, registerProductProjectionRequestSchema,
 } from "./product-panels";
 import { ontologyParameterTypeSchema as legacyOntologyParameterTypeSchema } from "./product-projections";
 import { panelDefinitionSnapshotSchema } from "./product-subscriptions";
@@ -298,20 +295,18 @@ test("short members can name distinct data owners but need a read or operation",
   assert.deepEqual(panelAuthoringMemberSchema.parse(counts), counts);
 });
 
-test("a short metric chart names its source card and takes the projection from that owner", async () => {
+test("a short metric chart binds its MetricView result and chart file directly, with no source card", async () => {
   const { panelAuthoringMemberSchema } = await import("./panel-check");
   const chart = {
-    component: "MetricChart", sourceCard: { dashboardId: "operations", cardId: "daily" },
-    state: { term: "selectedTerm" },
+    component: "MetricChart", type: METRIC_VIEW, target: "selectedMetric",
+    data: { result: "result" }, config: { chartFile: {} },
   };
   for (const component of [chart.component, "@ontomato/sdk:MetricChart"]) {
     assert.deepEqual(panelAuthoringMemberSchema.parse({ ...chart, component }), { ...chart, component });
   }
   for (const invalid of [
-    { component: chart.component },
-    { ...chart, id: "9da36511-7755-4b61-b526-3be2694c1f2f" },
-    { ...chart, sourceCard: { ...chart.sourceCard, metricId: "override" } },
-    { ...chart, component: "ObjectList", type: BUSINESS_KNOWLEDGE, data: { rows: "query" } },
+    { ...chart, sourceCard: { dashboardId: "operations", cardId: "daily" } },
+    { ...chart, component: "ObjectList", type: BUSINESS_KNOWLEDGE, data: { rows: "query" }, sourceCard: { dashboardId: "a", cardId: "b" } },
   ]) {
     assert.equal(panelAuthoringMemberSchema.safeParse(invalid).success, false);
   }
@@ -875,7 +870,7 @@ test("permission policy describes and saves all grants through its owner form", 
   ]);
   assert.deepEqual(policy.operations, [
     `${PERMISSION_POLICY}.save`, DELETE_PERMISSION_POLICY,
-    FILL_POLICY_ENTRY_GAPS, CHANGE_OBJECT_PERMISSION, INSPECT_POLICY_ACCESS,
+    FILL_POLICY_ENTRY_GAPS, CHANGE_OBJECT_PERMISSION, UPDATE_OBJECT_COAUTHORS, INSPECT_POLICY_ACCESS,
   ]);
 });
 
@@ -904,7 +899,9 @@ test("model reads and operations use their owner's fixed signatures", async () =
       ...base, componentId: "@ontomato/sdk:OperationButton",
       data: {}, operations: { perform: { operation: platformOperation(operation) } },
     });
-    assert.equal(projection.operations?.perform.operation.id, operation);
+    const binding = projection.operations?.perform;
+    assert.ok(binding && "operation" in binding);
+    assert.equal(binding.operation.id, operation);
   }
 });
 
@@ -1400,6 +1397,29 @@ test("direct task reads use the registered source, parameters and result envelop
   const row = { primaryKey: "task-1", label: "Morning report", fields: { state: "on" } };
   assert.deepEqual(panelReadResultSchemas.panelRecordList.parse([row]), [row]);
   assert.deepEqual(productPanelReadResponseSchema.parse({ status: "ready", value: row }), { status: "ready", value: row });
+});
+
+test("Interface direct reads declare only the panel list query", async () => {
+  const { directProjectionDataSchema, directReadDeclaration } = await import("./panel-projection");
+  const projection = { inputs: {}, data: {} } as Parameters<typeof directReadDeclaration>[0];
+  const query = directProjectionDataSchema.parse({
+    source: { type: { kind: "Interface", id: "Facility" } },
+    read: "query",
+    params: {},
+  });
+  const method = directProjectionDataSchema.parse({
+    source: { type: { kind: "Interface", id: "Facility" } },
+    read: "listActive",
+    params: { region: { literal: "east" } },
+  });
+
+  assert.deepEqual(directReadDeclaration(projection, query), {
+    source: "type",
+    parameterMode: "fixed",
+    params: { search: "keyword", page: "page", size: "size", filters: "recordFilters", sort: "recordSort" },
+    result: "panelRecordQuery",
+  });
+  assert.equal(directReadDeclaration(projection, method), undefined);
 });
 
 test("the current projection response admits named direct reads through the frame's binding keys", () => {
@@ -2159,110 +2179,73 @@ test("a panel operation descriptor admits exactly the three use and operation qu
   assert.deepEqual(panelOperationDescriptorResponseSchema.parse(description), description);
 });
 
-const chartSource = { dashboardId: "board-a", cardId: "chart-1" };
-const card = { object: { literal: { className: DASHBOARD_CARD, primaryKey: dashboardCardPrimaryKey(chartSource) } } };
+const metricSource = { object: { literal: { className: METRIC_VIEW, primaryKey: "department-metric" } } };
+const departmentChartFile = {
+  dataset: [{ id: "metric", dimensions: ["name", "value"], source: [] }],
+  series: [{ id: "main", type: "bar", datasetId: "metric", encode: { x: "name", y: "value" } }],
+  ontomato: {},
+};
 const chartProjection = {
   name: "Departments", description: "", visibility: "private",
-  componentId: "@ontomato/sdk:MetricChart", metricId: "department-metric",
-  inputs: { department: { kind: "scalar", type: "string" } }, outputs: {}, config: {},
+  componentId: "@ontomato/sdk:MetricChart",
+  inputs: { department: { kind: "scalar", type: "string" } }, outputs: {},
+  config: { chartFile: departmentChartFile },
   data: {
-    template: { source: card, read: "chartTemplate", params: {} },
-    result: { source: card, read: "result", params: { department: { input: "department" } } },
+    result: { source: metricSource, read: "result", params: { department: { input: "department" } } },
   },
 };
 
-test("the chart reads its registered source card with per-metric overrides", () => {
+test("MetricChart is an ordinary projection: MetricView result plus a stored chart file", () => {
   const projection = {
     ...chartProjection, id: "projection-a", domainId: "domain", ownerId: "author",
     revision: 1, createdAt: "2026-11-19T00:00:00Z", updatedAt: "2026-11-19T00:00:00Z", editable: true,
   };
-  const parsed = registerChartProjectionResponseSchema.parse({ projection }).projection;
-  assert.deepEqual(parsed.data.template.source, card);
-  assert.deepEqual(parsed.data.result.source, card);
-  assert.equal(parsed.metricId, "department-metric");
-  const renamed = { ...projection, data: { drawing: projection.data.template, points: projection.data.result } };
-  assert.deepEqual(registerChartProjectionResponseSchema.parse({ projection: renamed }).projection.data, renamed.data);
-  assert.equal(productProjectionInputSchema.safeParse({ ...chartProjection, chartSource }).success, false);
-  assert.equal(productProjectionInputSchema.safeParse({ ...chartProjection, chartFile: {} }).success, false);
+  const parsed = productProjectionResponseSchema.parse({ projection }).projection;
+  assert.deepEqual(parsed.data.result.source, metricSource);
+  assert.deepEqual(parsed.config.chartFile, departmentChartFile);
+  assert.equal(productProjectionInputSchema.safeParse(chartProjection).success, true);
+  assert.equal(registerProductProjectionRequestSchema.safeParse({ ...chartProjection, revision: 0 }).success, true);
+  // The former source-card fields are gone.
+  for (const extra of [{ metricId: "department-metric" }, { chartSource: { dashboardId: "a", cardId: "b" } }])
+    assert.equal(productProjectionInputSchema.safeParse({ ...chartProjection, ...extra }).success, false);
+  const template = { source: { object: { literal: { className: "platform:DashboardCard", primaryKey: "a/b" } } }, read: "chartTemplate", params: {} };
+  assert.equal(productProjectionInputSchema.safeParse({ ...chartProjection, data: { ...chartProjection.data, template } }).success, false);
 });
 
-test("chart registration takes only the source identity and ordinary PUT cannot rebind it", () => {
-  assert.deepEqual(registerChartProjectionRequestSchema.parse(chartSource), chartSource);
-  assert.equal(registerChartProjectionRequestSchema.safeParse({ ...chartSource, id: "supplied-projection" }).success, false);
-  assert.equal(registerProductProjectionRequestSchema.safeParse({ ...chartProjection, revision: 1 }).success, false);
-  const metadata = { name: chartProjection.name, description: "", visibility: "private", componentId: chartProjection.componentId };
-  assert.equal(registerProductProjectionRequestSchema.safeParse({ ...metadata, revision: 0 }).success, false);
-  assert.equal(registerProductProjectionRequestSchema.safeParse({ ...metadata, revision: 2 }).success, true);
+test("a saved MetricChart requires config.chartFile as a stored chart file without a wrapper, rows or metric", () => {
+  const withFile = (chartFile: unknown) => ({ ...chartProjection, config: chartFile === undefined ? {} : { chartFile } });
+  assert.equal(productProjectionInputSchema.safeParse(withFile(undefined)).success, false);
+  assert.equal(productProjectionInputSchema.safeParse(withFile({ name: "department.chart.json", content: departmentChartFile })).success, false);
+  const snapshot = { ...departmentChartFile, dataset: [{ ...departmentChartFile.dataset[0], source: [{ name: "A", value: 1 }] }] };
+  assert.equal(productProjectionInputSchema.safeParse(withFile(snapshot)).success, false);
+  const embedded = { ...departmentChartFile, ontomato: { metric: { metricId: "other", parameters: {} } } };
+  assert.equal(productProjectionInputSchema.safeParse(withFile(embedded)).success, false);
+  const issue = productProjectionInputSchema.safeParse(withFile(snapshot));
+  assert.ok(!issue.success && issue.error.issues.some(item => item.path[0] === "config" && item.path[1] === "chartFile"));
+  // Other components keep free-form config.
+  assert.equal(productProjectionInputSchema.safeParse({ ...withFile(snapshot), componentId: "@ontomato/sdk:MetricTable" }).success, true);
 });
 
-test("chart template reads the drawing and saved parameters while edit only supplies the drawing", () => {
-  const chartFile = {
-    name: "department.chart.json",
-    content: {
-      dataset: [{ id: "metric", dimensions: ["name", "value"], source: [] }],
-      series: [{ id: "main", type: "bar", datasetId: "metric", encode: { x: "name", y: "value" } }],
-      ontomato: {},
-    },
-  };
-  const parameters = { department: "sales", years: [2025, 2026] };
-  const template = { chartFile, parameters };
-  assert.deepEqual(chartProjectionTemplateSchema.parse(template), template);
-  assert.equal(chartProjectionTemplateSchema.safeParse({ chartFile }).success, false);
-  for (const extra of [{ query: { metricId: "other" } }, { groups: [] }, { layout: {} }, { revision: 2 }])
-    assert.equal(chartProjectionTemplateSchema.safeParse({ ...template, ...extra }).success, false);
-  assert.ok(updateChartProjectionSourceRequestSchema.safeParse({ chartFile: { content: chartFile.content } }).success);
-  assert.equal(updateChartProjectionSourceRequestSchema.safeParse({ chartFile }).success, false);
-  assert.equal(updateChartProjectionSourceRequestSchema.safeParse({
-    chartFile: { content: chartFile.content }, query: { metricId: "other" },
-  }).success, false);
-  assert.equal(updateChartProjectionSourceRequestSchema.safeParse({
-    chartFile: { content: chartFile.content }, parameters,
-  }).success, false);
-});
-
-test("the chart client is restricted to its chart projection and bound metric", () => {
-  const path = chartProjectionSourcePath("chart:id");
-  assert.ok(chartProjectionSourceSends(["chart:id"], "GET", "", path));
-  assert.ok(chartProjectionSourceSends(["chart:id"], "PUT", "", path));
-  assert.ok(!chartProjectionSourceSends(["other"], "GET", "", path));
-  assert.ok(!chartProjectionSourceSends(["chart:id"], "DELETE", "", path));
-
+test("the chart projection binds the MetricView type; metric client reads stay restricted to a MetricView binding", () => {
   const projection = productProjectionInputSchema.parse(chartProjection);
-  const bindings = projectionBindingKeys(projection);
-  const metric = bindingKey({ kind: "MetricView", id: chartProjection.metricId });
-  assert.deepEqual(bindings, [binding(DASHBOARD_CARD), metric]);
+  assert.deepEqual(projectionBindingKeys(projection), [binding(METRIC_VIEW)]);
+  const metric = bindingKey({ kind: "MetricView", id: "department-metric" });
   for (const [path, body] of [
     ["/ontology/query/metrics/describe", { id: "department-metric" }],
     ["/ontology/query/metrics/execute", { id: "department-metric", revision: "r7", parameters: { department: "sales" } }],
   ] as const) {
     assert.ok(panelClientReads(metric).some(read => read.method === "POST" && read.path.test(path)));
-    assert.ok(clientSends(bindings, "POST", "/data-query", path, body));
-    assert.ok(!clientSends(bindings, "POST", "/data-query", path, { ...body, id: "other" }));
-    assert.ok(!clientSends(bindings, "POST", "/data-query", path));
+    assert.ok(clientSends([metric], "POST", "/data-query", path, body));
+    assert.ok(!clientSends([metric], "POST", "/data-query", path, { ...body, id: "other" }));
+    assert.ok(!clientSends([metric], "POST", "/data-query", path));
   }
-  assert.ok(!clientSends(bindings, "POST", "/data-query", "/ontology/query/metrics/execute", {
-    id: chartProjection.metricId, parameters: {},
-  }));
-  assert.ok(!clientSends(bindings, "POST", "/data-query", "/metricView/execute", {
-    id: chartProjection.metricId, param: { department: "sales" },
+  assert.ok(!clientSends([metric], "POST", "/data-query", "/metricView/execute", {
+    id: "department-metric", param: { department: "sales" },
   }));
   const rawDefinitionPath = "/metricView/queryById";
   assert.ok(!panelClientReads(metric).some(read => read.path.test(rawDefinitionPath)));
   assert.ok(!clientSends([metric], "POST", "/data-query", rawDefinitionPath, { id: "department-metric" }));
-
-  const lookup = "/product-projections/chart-sources?dashboardId=board-a&cardId=chart-1";
-  assert.ok(chartProjectionLookupRead.path.test(lookup));
-  assert.ok(!clientSends([metric], "GET", "", lookup));
-  assert.deepEqual(chartProjectionLookupResponseSchema.parse({ projectionId: null }), { projectionId: null });
-});
-
-test("a blocked chart source removal reports the referring projection IDs", () => {
-  const refusal = {
-    success: false, error: { code: "CHART_SOURCE_IN_USE", message: "Chart source is in use" },
-    details: { projectionIds: ["projection-a"] },
-  };
-  assert.deepEqual(chartSourceInUseErrorSchema.parse(refusal).details.projectionIds, ["projection-a"]);
-  assert.equal(chartSourceInUseErrorSchema.safeParse({ ...refusal, details: { projectionIds: [] } }).success, false);
+  assert.ok(!clientSends([metric], "GET", "", "/product-projections/chart-sources?dashboardId=board-a&cardId=chart-1"));
 });
 
 test("MetricView and Function management reads do not grant operation or concrete data access", () => {
@@ -2328,6 +2311,15 @@ test("a panel download validates the same basename and media type for the file a
   assert.equal(panelDownloadFileSchema.safeParse(pdf).success, true);
   assert.equal(panelDownloadFileSchema.safeParse({ ...pdf, suggestedName: "销售报告.md" }).success, false);
   assert.equal(panelReadOperationResultSchema.safeParse({ kind: "file", name: pdf.suggestedName, mime: pdf.mime }).success, true);
+});
+
+test("a projection operation binding has exactly one operation or unmapped input", async () => {
+  const { projectionOperationBindingSchema } = await import("./panel-projection");
+  const operation = { kind: "Action", id: "local-action" };
+  assert.deepEqual(projectionOperationBindingSchema.parse({ operation }), { operation });
+  assert.deepEqual(projectionOperationBindingSchema.parse({ unmappedInput: "customer" }), { unmappedInput: "customer" });
+  assert.equal(projectionOperationBindingSchema.safeParse({ operation, unmappedInput: "customer" }).success, false);
+  assert.equal(projectionOperationBindingSchema.safeParse({}).success, false);
 });
 
 test("an upload declaration names JSON Pointer file inputs whose values are staged uploads, and the confirmation names the files", async () => {
@@ -2402,7 +2394,9 @@ test("an upload declaration names JSON Pointer file inputs whose values are stag
     locale: "en",
     files: [
       { path: "main.py", content: "# ontomato-python:2\nprint('ok')" },
-      { path: "_uploads/doc/sample.pdf", content: Buffer.from("%PDF-1.4").toString("base64"), encoding: "base64" as const },
+    ],
+    uploadedFiles: [
+      { path: "_uploads/doc/sample.pdf", size: 8 },
     ],
     entry: "main.py",
     arguments: [],
@@ -2414,7 +2408,19 @@ test("an upload declaration names JSON Pointer file inputs whose values are stag
   assert.equal(codeExecutionRequestSchema.safeParse(baseCodeExec).success, true);
   assert.equal(codeExecutionRequestSchema.safeParse({
     ...baseCodeExec,
-    files: [{ path: "main.py", content: Buffer.from("print(1)").toString("base64"), encoding: "base64" }],
+    files: [{ path: "_uploads/doc/sample.pdf", content: Buffer.from("%PDF-1.4").toString("base64"), encoding: "base64" }],
+    uploadedFiles: undefined,
+  }).success, false);
+  assert.equal(codeExecutionRequestSchema.safeParse({
+    ...baseCodeExec,
+    uploadedFiles: [{ path: "main.py", size: 8 }],
+  }).success, false);
+  assert.equal(codeExecutionRequestSchema.safeParse({
+    ...baseCodeExec,
+    files: [
+      { path: "main.py", content: "# ontomato-python:2\nprint('ok')" },
+      { path: "_uploads/doc/sample.pdf", content: "duplicate" },
+    ],
   }).success, false);
   for (const bad of ["_uploads", "_uploads/doc/file.pdf", "query_runtime.py"]) {
     assert.equal(functionFilePathSchema.safeParse(bad).success, false);
@@ -3818,7 +3824,7 @@ test("object form fields declare discriminated variants, validate invariants, an
 
 test("operationDrafts validates target form member and directs projectionOperation to the declared draft slot", async () => {
   const { projectionOperation } = await import("./panel-projection");
-  const { dashboardMetricOutputSchema } = await import("./dashboard");
+  const { metricOutputSchema } = await import("./metric-view");
   const manifest = panelManifestSchema.parse({
     state: {},
     members: {
@@ -3857,7 +3863,7 @@ test("operationDrafts validates target form member and directs projectionOperati
   assert.deepEqual(placedSave.target, { source: "draft", slot: "relationForm" });
 
   // Metric output keeps its public dependency list; the read response envelope can carry the same fact.
-  const metricOut = dashboardMetricOutputSchema.parse({
+  const metricOut = metricOutputSchema.parse({
     columns: [{ key: "total", label: "Total", type: "number" }],
     rows: [{ total: 12 }],
     truncation: null,
@@ -4047,7 +4053,7 @@ test("text variables admit empty groups and require meaningful labels and insert
 });
 
 test("panel form revision accepts both positive integers and non-empty opaque strings", () => {
-  const ownerSave = { method: "POST" as const, path: "/api/dashboards/save-card-parameters", bodySchema: { type: "object" } };
+  const ownerSave = { method: "POST" as const, path: "/api/metrics/save-parameters", bodySchema: { type: "object" } };
   const field = {
     path: "/region", label: "Region", valueSchema: { type: "string" }, required: false, readOnly: false,
     control: { kind: "text" as const },
@@ -4062,65 +4068,53 @@ test("panel form revision accepts both positive integers and non-empty opaque st
   }
 });
 
-test("parent-scoped objects and child-objects use short URL query keys when a unique sibling parent deep-link exists", async () => {
+test("child-objects use short URL query keys when a unique sibling parent deep-link exists", async () => {
   const {
     applicationPanelAddress, panelAddress, panelAddressState, parseApplicationPanelAddress,
     validateApplicationPanelAddressState,
   } = await import("./panel-host");
-  const dashboardManifest = {
+  // Application-level address encoding and validation follow the same shorthand rule as panel addresses.
+  const skillRef = { className: "platform:Skill", primaryKey: "skill-1" };
+  const fileManifest = {
     state: {
-      dashboardId: { type: { kind: "object" as const, objectType: "platform:Dashboard" }, deepLink: true, personal: false, external: false },
-      cardId: { type: { kind: "object" as const, objectType: "platform:DashboardCard" }, deepLink: true, personal: false, external: false },
+      skillId: { type: { kind: "object" as const, objectType: "platform:Skill" }, deepLink: true, personal: false, external: false },
+      fileId: { type: { kind: "child-object" as const, parentType: "platform:Skill", collection: "files" }, deepLink: true, personal: false, external: false },
     },
   };
-  const dashRef = { className: "platform:Dashboard", primaryKey: "dash-1" };
-  const cardRef = { className: "platform:DashboardCard", primaryKey: dashboardCardPrimaryKey({ dashboardId: "dash-1", cardId: "card-1" }) };
-  const encoded = panelAddress("/dashboards", { dashboardId: dashRef, cardId: cardRef }, dashboardManifest);
-  assert.equal(encoded, "/dashboards?dashboardId=dash-1&cardId=card-1");
-  assert.deepEqual(panelAddressState(encoded, dashboardManifest), { dashboardId: dashRef, cardId: cardRef });
-
-  // A card belonging to a different dashboard keeps its full composite primaryKey losslessly.
-  const otherCard = { className: "platform:DashboardCard", primaryKey: dashboardCardPrimaryKey({ dashboardId: "dash-2", cardId: "card-9" }) };
-  const crossEncoded = panelAddress("/dashboards", { dashboardId: dashRef, cardId: otherCard }, dashboardManifest);
-  assert.equal(crossEncoded, "/dashboards?dashboardId=dash-1&cardId=dash-2%2Fcard-9");
-  assert.deepEqual(panelAddressState(crossEncoded, dashboardManifest), { dashboardId: dashRef, cardId: otherCard });
-
-  // Orphan bare cardId without a sibling dashboardId is safely ignored rather than creating a broken composite key.
-  assert.deepEqual(panelAddressState("/dashboards?cardId=card-1", dashboardManifest), {});
-
-  // Application-level address encoding and validation follow the exact same shorthand rule.
-  const appAddr = applicationPanelAddress("/dashboards", {
-    state: { dashboardId: dashRef, cardId: cardRef },
-    stateManifest: dashboardManifest,
-  });
-  assert.equal(appAddr, "/dashboards?dashboardId=dash-1&cardId=card-1");
-  const parsedApp = parseApplicationPanelAddress(appAddr, { stateManifest: dashboardManifest });
-  assert.deepEqual(parsedApp.state, { dashboardId: dashRef, cardId: cardRef });
+  const fileIdentity = { parent: { objectType: "platform:Skill", primaryKey: "skill-1" }, primaryKey: "file-1" };
+  const appAddr = applicationPanelAddress("/skills", { state: { skillId: skillRef, fileId: fileIdentity }, stateManifest: fileManifest });
+  assert.equal(appAddr, "/skills?skillId=skill-1&fileId=file-1");
+  assert.deepEqual(parseApplicationPanelAddress(appAddr, { stateManifest: fileManifest }).state, { skillId: skillRef, fileId: fileIdentity });
   assert.deepEqual(
-    validateApplicationPanelAddressState("state", { dashboardId: "dash-1", cardId: "card-1" }, dashboardManifest),
-    { dashboardId: dashRef, cardId: cardRef },
+    validateApplicationPanelAddressState("state", { skillId: "skill-1", fileId: "file-1" }, fileManifest),
+    { skillId: skillRef, fileId: fileIdentity },
   );
+  // A child of a different parent keeps its full identity.
+  const otherFile = { parent: { objectType: "platform:Skill", primaryKey: "skill-2" }, primaryKey: "file-9" };
+  const crossEncoded = panelAddress("/skills", { skillId: skillRef, fileId: otherFile }, fileManifest);
+  assert.equal(crossEncoded, "/skills?skillId=skill-1&fileId=skill-2~file-9");
+  assert.deepEqual(panelAddressState(crossEncoded, fileManifest), { skillId: skillRef, fileId: otherFile });
 
   // Child-object state also uses short URL query keys when a unique sibling parent deep-link exists.
   const childManifest = {
     state: {
-      dashboardId: { type: { kind: "object" as const, objectType: "platform:Dashboard" }, deepLink: true, personal: false, external: false },
-      item: { type: { kind: "child-object" as const, parentType: "platform:Dashboard", collection: "cards" }, deepLink: true, personal: false, external: false },
+      skillId: { type: { kind: "object" as const, objectType: "platform:Skill" }, deepLink: true, personal: false, external: false },
+      item: { type: { kind: "child-object" as const, parentType: "platform:Skill", collection: "files" }, deepLink: true, personal: false, external: false },
     },
   };
-  const childIdentity = { parent: { objectType: "platform:Dashboard", primaryKey: "dash-1" }, primaryKey: "card-1" };
-  const childAddr = panelAddress("/dashboards", { dashboardId: dashRef, item: childIdentity }, childManifest);
-  assert.equal(childAddr, "/dashboards?dashboardId=dash-1&item=card-1");
-  assert.deepEqual(panelAddressState(childAddr, childManifest), { dashboardId: dashRef, item: childIdentity });
+  const childIdentity = { parent: { objectType: "platform:Skill", primaryKey: "skill-1" }, primaryKey: "file-1" };
+  const childAddr = panelAddress("/skills", { skillId: skillRef, item: childIdentity }, childManifest);
+  assert.equal(childAddr, "/skills?skillId=skill-1&item=file-1");
+  assert.deepEqual(panelAddressState(childAddr, childManifest), { skillId: skillRef, item: childIdentity });
 });
 
-test("inline MetricChart without sourceCard accepts explicit slot-supplied card data bindings", async () => {
+test("inline MetricChart accepts an explicit slot-supplied MetricView result binding", async () => {
   const { panelAuthoringMemberSchema } = await import("./panel-check");
   const slotChart = {
     component: "MetricChart",
-    type: DASHBOARD_CARD,
+    type: METRIC_VIEW,
     target: { fromSlot: true },
-    data: { template: "chartTemplate", result: "result" },
+    data: { result: "result" },
   };
   assert.deepEqual(panelAuthoringMemberSchema.parse(slotChart), slotChart);
 });
@@ -4641,36 +4635,36 @@ test("external panel state patches normalize flat object forms atomically and de
 
   const scopedManifest = {
     state: {
-      dashboardId: {
-        type: { kind: "object" as const, objectType: "platform:Dashboard" },
+      skillId: {
+        type: { kind: "object" as const, objectType: "platform:Skill" },
         deepLink: true, personal: false, external: false,
       },
-      cardId: {
-        type: { kind: "object" as const, objectType: "platform:DashboardCard" },
+      fileId: {
+        type: { kind: "child-object" as const, parentType: "platform:Skill", collection: "files" },
         deepLink: true, personal: false, external: false,
       },
     },
   };
   assert.deepEqual(
-    normalizeExternalPanelStatePatch(scopedManifest, { dashboardId: "dash-1", cardId: "card-1" }),
+    normalizeExternalPanelStatePatch(scopedManifest, { skillId: "skill-1", fileId: "file-1" }),
     {
       ok: true,
       value: {
-        dashboardId: { className: "platform:Dashboard", primaryKey: "dash-1" },
-        cardId: { className: "platform:DashboardCard", primaryKey: dashboardCardPrimaryKey({ dashboardId: "dash-1", cardId: "card-1" }) },
+        skillId: { className: "platform:Skill", primaryKey: "skill-1" },
+        fileId: { parent: { objectType: "platform:Skill", primaryKey: "skill-1" }, primaryKey: "file-1" },
       },
     },
   );
   assert.deepEqual(
     normalizeExternalPanelStatePatch(
       scopedManifest,
-      { cardId: "card-2" },
-      { dashboardId: { className: "platform:Dashboard", primaryKey: "dash-1" } },
+      { fileId: "file-2" },
+      { skillId: { className: "platform:Skill", primaryKey: "skill-1" } },
     ),
     {
       ok: true,
       value: {
-        cardId: { className: "platform:DashboardCard", primaryKey: dashboardCardPrimaryKey({ dashboardId: "dash-1", cardId: "card-2" }) },
+        fileId: { parent: { objectType: "platform:Skill", primaryKey: "skill-1" }, primaryKey: "file-2" },
       },
     },
   );
@@ -4710,4 +4704,38 @@ test("package asset offsets cover the literal URL expression, including a static
     assert.equal(source.slice(asset!.start, asset!.end), expression);
     assert.equal(debug, undefined);
   }
+});
+
+test("staged file reads accept a whole uploader output and allow optional file parameters to stay unbound", async () => {
+  const { validatePanelStagedReads } = await import("./panel-projection");
+  const { MARKET } = await import("./market");
+  const { panelPortAccepts } = await import("./panel-manifest");
+  const componentId = "@ontomato/sdk:ObjectForm";
+  const stage = { member: "apply", operation: "apply", input: "/packages" };
+  const receipt = { kind: "upload-receipts" as const };
+  const members = {
+    upload: { target: { projectionId: "uploader" }, upload: stage },
+    apply: { target: { projectionId: "submitter" } },
+    form: { target: { projectionId: "prepare" }, inputs: { packages: { output: { member: "upload", name: "receipts" } } } },
+  };
+  const empty = { componentId, inputs: {}, outputs: {}, config: {}, data: {} };
+  const definitions = {
+    upload: { ...empty, outputs: { receipts: receipt } },
+    apply: { ...empty, operations: { apply: { operation: { kind: "PlatformOperation" as const, id: "market.apply" } } } },
+    form: {
+      ...empty, inputs: { packages: receipt },
+      data: { createForm: {
+        source: { type: { kind: "PlatformObjectType" as const, id: MARKET } },
+        read: "prepare", params: { packages: { input: "packages" } },
+      } },
+    },
+  };
+  assert.doesNotThrow(() => validatePanelStagedReads(members, key => definitions[key as keyof typeof definitions]));
+  assert.equal(panelPortAccepts({ kind: "json" }, receipt), false);
+  assert.throws(() => validatePanelStagedReads({
+    ...members, form: { ...members.form, inputs: { packages: { literal: [] } } },
+  }, key => definitions[key as keyof typeof definitions]), /invalid staged file connection/);
+  assert.throws(() => validatePanelStagedReads({
+    ...members, form: { ...members.form, inputs: { packages: { output: { member: "upload", name: "receipts", path: "/0" } } } },
+  }, key => definitions[key as keyof typeof definitions]), /invalid staged file connection/);
 });

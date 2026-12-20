@@ -8,7 +8,7 @@ import {
 import { initialEntryOpeningResultSchema } from "@ontomato/contracts/entry-dependencies";
 import { panelFormSaveInputSchema } from "@ontomato/contracts/panel-projection";
 import {
-  APPLICATION, APPLICATION_EXPORT_PACKAGE, APPLICATION_IMPORT_PACKAGE, APPLICATION_CREATE_DRAFT, APPLICATION_DELETE_DRAFT, APPLICATION_PUBLISH_BUILDER_SOURCE,
+  APPLICATION, APPLICATION_CREATE_DRAFT, APPLICATION_DELETE_DRAFT, APPLICATION_PUBLISH_BUILDER_SOURCE,
   APPLICATION_RESTORE_SOURCE_COMMIT, APPLICATION_ROLLBACK_BUILDER_RELEASE, APPLICATION_SYNC_BUILDER_SOURCE,
   APPLICATION_UPDATE_BUILDER_META, APPLICATION_UPLOAD_BUILDER_ASSET,
 } from "@ontomato/contracts/platform-object-types";
@@ -30,21 +30,15 @@ import {
   builderPublishHooks,
   builderWrites,
   formRefusal,
-  importPackageRefusal,
-  normalizeBuilderImpactError,
   publishRefusal,
   releaseInput,
   uploadAssetRefusal,
 } from "./project-operation-calls";
 
-import { panelDownloadReceiptSchema } from "@ontomato/contracts/panel-download";
 import { panelFileInputSchema } from "@ontomato/contracts/panel-upload";
 import { tForLocale } from "../../i18n";
-import { exportBuilderPackage, importBuilderPackage, inspectBuilderPackage } from "./package-service";
 import type { PanelUploadedFile } from "../product-panels/upload-store";
 
-const importPackageInput = z.object({ file: panelFileInputSchema }).strict();
-const importPackageResult = z.object({ appId: z.string(), name: z.string(), dependencyCount: z.number() }).strict();
 const uploadAssetInput = z.object({ file: panelFileInputSchema }).strict();
 const uploadAssetResult = z.object({
   path: applicationAssetPathSchema,
@@ -72,37 +66,6 @@ const syncResult = z.object({
 const invalidRequestRefusal = codeRefusal("INVALID_REQUEST");
 
 export const builderProjectOperations: readonly PanelServerOperation[] = [
-  {
-    handlerRef: APPLICATION_EXPORT_PACKAGE, binding: { kind: "PlatformOperation", id: APPLICATION_EXPORT_PACKAGE },
-    labelKey: "panels.appBuilder.exportPackage", kind: "action", effect: "read", batch: false,
-    target: { source: "input", input: "app" }, targetType: APPLICATION, targetSchema: selectedAppTarget,
-    inputSchema: empty, resultSchema: panelDownloadReceiptSchema,
-    execute({ executor }, call) { return exportBuilderPackage(executor.owner, executor.credentials, (call.target as PanelRecordTarget).primaryKey); },
-  },
-  {
-    handlerRef: APPLICATION_IMPORT_PACKAGE, binding: { kind: "PlatformOperation", id: APPLICATION_IMPORT_PACKAGE },
-    labelKey: "panels.appBuilder.importPackage", kind: "action", effect: "write", batch: false,
-    targetType: APPLICATION, targetSchema: z.null(), inputSchema: importPackageInput, resultSchema: importPackageResult,
-    uploads: [{ input: "/file", accept: [{ mime: "application/zip", extension: ".zip" }], maxBytes: 20 * 1024 * 1024 }],
-    inspectImpact: inspectImpact(APPLICATION_IMPORT_PACKAGE, async ({ initiator, locale }, [call]) => {
-      try {
-        const inspected = await inspectBuilderPackage(initiator.owner, initiator.credentials, (call.input.file as PanelUploadedFile).bytes, locale);
-        const dependencies = inspected.dependencyChecks
-          .map(item => `${item.kind}${item.source ? `(${item.source})` : ""}: ${item.id} [${item.state}]`)
-          .join("; ") || tForLocale(locale, "panels.appBuilder.packageNoDependencies");
-        return { summary: tForLocale(locale, "panels.appBuilder.packageImportImpact", { name: inspected.manifest.name, count: inspected.dependencies.length, dependencies }), total: 1, objects: [] };
-      } catch (error) {
-        normalizeBuilderImpactError(error, locale ?? initiator.credentials.locale, "APPLICATION_PACKAGE_INVALID");
-      }
-    }),
-    execute(host: PanelOperationHost, _target: null, input: Record<string, unknown>) {
-      return runWithHttpRefusal(async () => {
-        const data = importPackageResult.parse(await importBuilderPackage(host.executor.owner, host.executor.credentials, (input.file as PanelUploadedFile).bytes, host.locale));
-        const created = { objectType: APPLICATION, primaryKey: data.appId };
-        return { kind: "success", data, created, affected: { objects: [created], objectTypes: [APPLICATION] }, message: tForLocale(host.locale, "panels.appBuilder.packageImported") };
-      }, error => importPackageRefusal(error, host));
-    },
-  },
   {
     handlerRef: APPLICATION_CREATE_DRAFT,
     binding: { kind: "PlatformOperation", id: APPLICATION_CREATE_DRAFT },
@@ -254,7 +217,7 @@ export const builderProjectOperations: readonly PanelServerOperation[] = [
           ...(receipt.message !== undefined && { message: receipt.message }),
           affected: { objects: [{ objectType: APPLICATION, primaryKey: data.appId }], objectTypes: [APPLICATION] },
         };
-      }, error => publishRefusal(error, host));
+      }, error => publishRefusal(error, host), { handleManagementForbidden: true });
     },
   },
   {
@@ -311,7 +274,7 @@ export const builderProjectOperations: readonly PanelServerOperation[] = [
           affected: { objects: [targetIdentity(recordTarget)], objectTypes: [APPLICATION] },
           message: tForLocale(host.locale, "panels.appBuilder.assetUploaded", { path: data.path }),
         };
-      }, error => uploadAssetRefusal(error, host));
+      }, error => uploadAssetRefusal(error, host), { handleManagementForbidden: true });
     },
   },
 ];

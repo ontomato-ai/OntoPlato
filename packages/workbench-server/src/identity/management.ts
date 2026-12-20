@@ -35,7 +35,7 @@ export async function assertManagement(
   } catch (error) {
     if (error instanceof HttpError && error.status === 401) throw error;
     if (error instanceof HttpError && error.status === 403 && error.code !== "WORKBENCH_SERVICE_REQUIRED")
-      throw new HttpError(403, error.message, "PERMISSION_DENIED");
+      throw error;
     const unavailable = new HttpError(502, "Management authorization is unavailable", "DEPENDENCY_UNAVAILABLE");
     unavailable.cause = error;
     throw unavailable;

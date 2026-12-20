@@ -17,7 +17,8 @@ or cross-domain access returns 404. The ontology host retains its own principal.
 ```ts
 type ExecuteCode = {
   language: "python"; locale?: string; // defaults to en
-  files: {path:string; content:string; encoding?:"utf8"|"base64"}[]; // entry must be utf8 text
+  files: {path:string; content:string}[]; // UTF-8 text files
+  uploadedFiles?: {path:string; size:number}[]; // binary _uploads/... files streamed via multipart/form-data
   entry: string; arguments: string[]; outputPaths: string[];
   libraries: {skill: SkillRef; digest:string; path:string}[];
   environment: {values:Record<string,string>; secrets:Record<string,string>};
@@ -31,6 +32,15 @@ type Execution = {
   outputs: {name:string; sha256:string; size:number; mediaType:string}[];
 };
 ```
+
+Ordinary `application/json` calls to `POST /v1/code-executions` retain their 64 MiB body limit
+and carry text `files` only. When a write Action supplies `TYPE_FILE` inputs, the caller sends
+`multipart/form-data` with a `metadata` JSON part (`ExecuteCode` declaring `uploadedFiles`)
+followed by binary `file` parts named with their declared `_uploads/...` relative paths.
+The runtime authenticates the request first, streams each binary part into an exclusive
+per-request incoming directory while computing its SHA-256 into the admission fingerprint, and
+moves `_uploads/` into the execution workspace only on first admission (`replayed === false`);
+replays, conflicts, and aborted uploads clean only their own incoming directory.
 
 Library entries use the digest returned by skill publication. Execution reads that
 version and the digest participates in the admission fingerprint.
@@ -75,8 +85,8 @@ non-root worker UID; otherwise fail closed. Kill escaped descendants by owned UI
 as well as process group. UID allocations survive restart and are not recycled
 in this batch. Native developer mode explicitly skips UID isolation and logs that
 fact; Darwin/Windows retain their existing reduced resource-limit behavior.
-No namespace/cgroup/egress implementation is introduced. Unix-readable OS files
-and container-reachable network remain accessible under the approved boundary.
+Production Python workers run in an isolated namespace. Ontology callbacks use
+the local relay. External HTTP traffic goes through the sandbox egress proxy.
 
 Limits retain per-process CPU/address space, per-UID process count, per-file
 size, wall time and output collection size. They are not aggregate memory/CPU or
@@ -89,10 +99,13 @@ image proof and native developer proof must be reported separately.
 single ontology HTTP helper. Java injects it as a private execution file; ordinary
 agent workspaces and external skills do not include it. It reads
 `ONTOMATO_ONTOLOGY_URL`, `ONTOMATO_TK`, `ONTOMATO_RUN_ID`, correlation and language.
-Java issues a new execution-bound credential even for nested work; the parent
-grant only bounds lifetime and cancellation. No query-token override is exposed.
-The helper retains parameters.json and query-status.json. The Java API authorizes
-every request; possession of helper source is not authority.
+Java issues an execution-bound credential for each run, including nested work.
+The runtime retains the ontology grant outside the worker and replaces
+`ONTOMATO_TK` in its environment with a local token scoped to the run.
+The ontology relay requires this token, strips caller identity headers and
+forwards the host's grant and run ID. Without a grant there is no ontology
+callback. Java authorizes every request. The helper retains parameters.json
+and query-status.json.
 
 ```python
 # ontomato-python:2
@@ -107,8 +120,17 @@ print(json.dumps({"answer": rows}, ensure_ascii=False))
 [Function files](function-package.md) are mounted together and Java starts
 `main.py`. The helper's `query(dsl)` takes one nonempty DSL object and returns
 the rows from the single result table. It queries `POST /ontology/query/execute-dsl`
-using the current execution credential. Read Functions receive query and
-distinct-value permissions with delegation disabled.
+using the current execution credential. Read Functions receive query,
+distinct-value and attachment read permissions with delegation disabled.
+
+`readVectorFile` uses `POST /internal/ontology/query/vector-attachment` through that
+relay. It requires a Python read or write execution grant, including Action
+trials. The body contains `className`, `attrName`, `objectId` and `fileId`.
+Java checks row visibility, detail access and current attachment ownership.
+The response is binary. `X-Ontomato-File-Bytes` declares the original length
+across the relay so the helper can check the execution memory limit before
+reading it. Browser sessions and generic exploration or generation tokens
+cannot use this callback.
 
 Final execution starts with a fresh query-status marker and authorized queries;
 it does not inherit exploration outputs/completeness. Preserve zero-row partial

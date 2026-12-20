@@ -11,6 +11,8 @@ import {
   productProjectionComponentFilterSchema, productProjectionObjectTypeFilterSchema,
 } from "./product-catalog-query";
 import { z } from "zod";
+import { PANEL_UPLOAD_RECEIPTS, panelFilesInputSchema } from "./panel-upload";
+import { marketIdSchema, marketKindSchema, marketSourceLevelSchema } from "./market";
 import { workspaceCommitSchema, workspacePathSchema } from "./workspaces";
 import { componentReferenceIdSchema } from "./component-reference";
 import { agentSkillTargetSchema } from "./skills";
@@ -19,6 +21,7 @@ import {
   type RuntimeJsonValue,
 } from "./agent-runtime-values";
 import { formValuesSchema } from "./form-fields";
+import { storedChartFileSchema } from "./chart-data";
 import { bindingKey } from "./panel-client-requests";
 import {
   directPanelPortTypeSchema, objectUnionTypes, panelMessageKeySchema, panelObjectRefSchema,
@@ -31,7 +34,7 @@ import { pageComposerAgentTargetSchema, panelConversationEntrySchema } from "./p
 import { platformOntologyNeighborsRequestSchema, platformOntologyObjectsRequestSchema } from "./platform-ontology-data";
 import type { PanelOperationDeclaration, PanelOwnerOperationDescriptor } from "./panel-operations";
 import {
-  readOwnerDeclaration, isPlatformFormSaveOperation, type PanelReadParameterId,
+  readOwnerDeclaration, platformReadResultShapes, isPlatformFormSaveOperation, type PanelReadParameterId,
   type PlatformReadDeclaration,
 } from "./platform-object-types";
 export {
@@ -213,7 +216,7 @@ export { formTimeValueSchema as panelFormTimeValueSchema } from "./form-fields";
 const inputRef = z.object({ input: readKey }).strict();
 export const directProjectionParamSchema = z.union([z.object({ literal: runtimeJsonValueSchema }).strict(), inputRef]);
 const typeSource = ontologyElementRefSchema.extend({
-  kind: ontologyElementRefSchema.shape.kind.extract(["PlatformObjectType", "ObjectType", "Relationship"]),
+  kind: ontologyElementRefSchema.shape.kind.extract(["PlatformObjectType", "ObjectType", "Interface", "Relationship"]),
 });
 const operationRef = ontologyElementRefSchema.extend({
   kind: ontologyElementRefSchema.shape.kind.extract(["PlatformOperation", "Action"]),
@@ -245,20 +248,33 @@ export const projectionOperationParamSchema = z.union([
   z.object({ formFields: projectionOperationFormFieldsSchema }).strict(),
 ]);
 export type ProjectionOperationParam = z.infer<typeof projectionOperationParamSchema>;
-export const projectionOperationBindingSchema = z.object({
-  operation: operationRef,
+const operationBindingDetails = {
   target: projectionOperationTargetSchema.optional(),
-  /** Author-bound operation input parameters resolved from projection inputs, form fields, row values, or fixed literals. */
+  /** Author-bound input parameters resolved from projection inputs, form fields, row values, or fixed literals. */
   params: z.record(readKey, projectionOperationParamSchema).optional(),
+};
+export const mappedProjectionOperationBindingSchema = z.object({
+  operation: operationRef,
+  ...operationBindingDetails,
 }).strict();
+export const unmappedProjectionOperationBindingSchema = z.object({
+  unmappedInput: z.string().min(1),
+  ...operationBindingDetails,
+}).strict();
+export const projectionOperationBindingSchema = z.union([
+  mappedProjectionOperationBindingSchema,
+  unmappedProjectionOperationBindingSchema,
+]);
+export type MappedProjectionOperationBinding = z.infer<typeof mappedProjectionOperationBindingSchema>;
 export type ProjectionOperationBinding = z.infer<typeof projectionOperationBindingSchema>;
+
 
 /** Whether a projection declares a platform `form.save` operation, regardless of the current viewer's permissions. */
 export function hasDeclaredPlatformFormSave(
   operations: Readonly<Record<string, ProjectionOperationBinding>> | undefined,
 ): boolean {
   return Object.values(operations ?? {}).some(
-    binding => binding.operation.kind === "PlatformOperation" && isPlatformFormSaveOperation(binding.operation.id),
+    binding => "operation" in binding && binding.operation.kind === "PlatformOperation" && isPlatformFormSaveOperation(binding.operation.id),
   );
 }
 
@@ -268,7 +284,7 @@ export function declaredCustomerFormSaveName(
   creating: boolean,
 ): string | undefined {
   if (hasDeclaredPlatformFormSave(operations)) return undefined;
-  const actions = Object.entries(operations ?? {}).filter(([, binding]) => binding.operation.kind === "Action");
+  const actions = Object.entries(operations ?? {}).filter(([, binding]) => "operation" in binding && binding.operation.kind === "Action");
   const matchesTarget = (binding: ProjectionOperationBinding) => creating === (binding.target === undefined);
   if (actions.length === 1) return actions.find(([, binding]) => matchesTarget(binding))?.[0];
   const names = creating ? ["create", "save"] : ["save"];
@@ -287,13 +303,20 @@ export const directProjectionPortsSchema = z.object({
   outputs: z.record(readKey, directPanelPortTypeSchema),
   data: z.record(readKey, directProjectionDataSchema).default({}),
   operations: z.record(panelLocalOperationNameSchema, projectionOperationBindingSchema).optional(),
+  /** Input names from the installing application's published manifest, independent of the reader's locale. */
+  marketInputNames: z.record(z.string().min(1), z.object({
+    title: z.string().min(1).max(200),
+    names: z.record(z.string().min(1), z.string().min(1).max(200)).optional(),
+  }).strict()).optional(),
   config: runtimeJsonObjectSchema,
   conversationEntry: panelConversationEntrySchema.optional(),
 }).strict();
 export type DirectProjectionPorts = z.infer<typeof directProjectionPortsSchema>;
 
-/** Only a source-card registration adds a metric identity to the projection record. */
-type ProjectionReadFacts = DirectProjectionPorts & { metricId?: string };
+type ProjectionReadFacts = DirectProjectionPorts;
+
+/** The official chart component. Its saved projection draws `config.chartFile` with its `data.result` MetricView output. */
+export const METRIC_CHART_COMPONENT = "@ontomato/sdk:MetricChart";
 const recordFilterSchema = z.object({
   field: z.string().min(1),
   operator: z.enum(["eq", "ne", "contains", "gt", "lt", "gte", "lte", "null", "notnull"]),
@@ -311,6 +334,13 @@ export const recordFiltersSchema = z.array(recordFilterSchema);
 export const recordSortSchema = z.object({ field: z.string().min(1), order: z.enum(["asc", "desc"]) }).strict();
 
 export const panelReadParameterSchemas = {
+  stagedFiles: panelFilesInputSchema,
+  uuid: z.string().uuid(),
+  marketSource: marketSourceLevelSchema,
+  marketCatalogSource: z.enum(["all", "public", "private"]),
+  marketKind: z.union([z.literal("all"), marketKindSchema]),
+  marketPackageId: marketIdSchema,
+  marketVersion: z.string().min(1),
   productScope: productCatalogQuerySchema.shape.scope.removeDefault(),
   productSort: productCatalogQuerySchema.shape.sort.removeDefault(),
   productTemplate: productPanelCatalogQuerySchema.shape.template.unwrap(),
@@ -319,8 +349,9 @@ export const panelReadParameterSchemas = {
   productProjectionStandalone: productProjectionCatalogQuerySchema.shape.standaloneOnly.unwrap(),
   applicationScope: applicationCatalogueScopeSchema,
   applicationSort: applicationCatalogueSortSchema,
+  applicationShareScope: z.enum(["mine", "domain"]),
   applicationGalleryCategory: z.enum(["all", "business", "agents", "build", "admin"]),
-  favoriteTargetGroup: z.enum(["all", "apps", "applications", "agents", "dashboards", "dashboardCards", "sessions", "objects"]),
+  favoriteTargetGroup: z.enum(["all", "apps", "applications", "agents", "sessions", "objects"]),
   favoritesOnly: z.boolean(),
   applicationFormSection: applicationFormSectionSchema.exclude(["create"]),
   applicationEntryId: z.string().min(1),
@@ -392,11 +423,19 @@ export type ServiceLogSourceRole = z.infer<typeof panelReadParameterSchemas.logS
 type ReadInput = DirectProjectionPorts["inputs"][string];
 
 export function directProjectionInputAccepts(target: ReadInput, source: DirectPanelPortType): boolean {
-  return target.kind === "json" ? true : panelPortAccepts(target, source);
+  return panelPortAccepts(target, source);
 }
 
 export function panelReadInputMatches(parameter: PanelReadParameterId, input: ReadInput | undefined): boolean {
+  if (parameter === "stagedFiles" || input?.kind === "upload-receipts")
+    return parameter === "stagedFiles" && input?.kind === "upload-receipts";
   switch (parameter) {
+    case "uuid":
+    case "marketSource":
+    case "marketCatalogSource":
+    case "marketKind":
+    case "marketPackageId":
+    case "marketVersion":
     case "changedField":
     case "keyword":
     case "logSource":
@@ -494,10 +533,8 @@ export function projectionReadReferences(projection: ProjectionReadFacts): reado
     const ref = projectionReadReference(projection, source);
     if (ref) references.set(bindingKey(ref), ref);
   }
-  for (const { operation } of Object.values(projection.operations ?? {})) references.set(bindingKey(operation), operation);
-  if (projection.metricId !== undefined) {
-    const metric = { kind: "MetricView", id: projection.metricId } as const;
-    references.set(bindingKey(metric), metric);
+  for (const binding of Object.values(projection.operations ?? {})) {
+    if ("operation" in binding) references.set(bindingKey(binding.operation), binding.operation);
   }
   return [...references.values()];
 }
@@ -506,6 +543,23 @@ export function projectionReadReferences(projection: ProjectionReadFacts): reado
 export function directOwnerRead(projection: DirectProjectionPorts, data: DirectProjectionData) {
   const ref = projectionReadReference(projection, data.source);
   if (!ref) return undefined;
+  if (ref.kind === "Interface") {
+    if (data.read !== "query") return undefined;
+    const result = platformReadResultShapes.get("panelRecordQuery");
+    if (!result) return undefined;
+    return {
+      source: "type" as const,
+      parameterMode: "fixed" as const,
+      params: {
+        search: "keyword" as const,
+        page: "page" as const,
+        size: "size" as const,
+        filters: "recordFilters" as const,
+        sort: "recordSort" as const,
+      },
+      result,
+    };
+  }
   const read = readOwnerDeclaration(ref.kind, ref.id, data.read);
   return read && read.source in data.source ? read : undefined;
 }
@@ -553,6 +607,66 @@ export function readParameterUsesStateField(
 ): boolean {
   const binding = source && "input" in source ? member.inputs?.[source.input] : source;
   return binding !== undefined && "field" in binding;
+}
+
+/** A staged selection comes from one whole member output, never from component parameters or state. */
+export function stagedReadReceiptPort(data: DirectProjectionData, parameter: string, member: Pick<PanelMember, "inputs" | "outputs">) {
+  const source = authoredReadParameterSource(data.params, parameter, member);
+  const binding = source && "input" in source ? member.inputs?.[source.input] : source;
+  if (!binding || !("output" in binding) || binding.output.name !== PANEL_UPLOAD_RECEIPTS || binding.output.path !== undefined)
+    return undefined;
+  return binding.output.member;
+}
+
+export function stagedReadUploadSource(
+  data: DirectProjectionData, parameter: string, member: Pick<PanelMember, "inputs" | "outputs">,
+  members: Readonly<Record<string, Pick<PanelMember, "upload">>>,
+) {
+  const uploader = stagedReadReceiptPort(data, parameter, member);
+  return uploader && members[uploader]?.upload || undefined;
+}
+
+/** Check the receipt connection once the projections for this panel's placements are known. */
+export function validatePanelStagedReads(
+  members: Readonly<Record<string, PanelMember>>,
+  projectionOf: (member: string) => DirectProjectionPorts | undefined,
+): void {
+  for (const [slot, member] of Object.entries(members)) {
+    const projection = projectionOf(slot);
+    if (!projection) continue;
+    if (member.upload) {
+      const anchor = projectionOf(member.upload.member);
+      if (member.upload.member === slot || projection.outputs[PANEL_UPLOAD_RECEIPTS]?.kind !== "upload-receipts"
+        || !anchor?.operations?.[member.upload.operation])
+        throw new Error(`Member '${slot}' must declare a receipt output and name an upload operation on a fixed sibling member`);
+    }
+    const stagedInputs = new Set<string>();
+    for (const [datum, data] of Object.entries(projection.data)) {
+      const declaration = directReadDeclaration(projection, data);
+      if (!declaration) continue;
+      const names = declaration.parameterMode === "fixed" ? Object.keys(declaration.params) : Object.keys(data.params);
+      for (const name of names) {
+        const source = authoredReadParameterSource(data.params, name, member);
+        const required = declaration.parameterMode === "fixed" && declaration.requiredParams?.includes(name) === true;
+        if (!source && !required) continue;
+        const binding = source && "input" in source ? member.inputs?.[source.input] : source;
+        const initialType = binding && "output" in binding
+          ? projectionOf(binding.output.member)?.outputs[binding.output.name] : undefined;
+        const staged = panelReadParameterId(declaration, name) === "stagedFiles";
+        const wired = stagedReadUploadSource(data, name, member, members);
+        if ((staged && (!wired || initialType?.kind !== "upload-receipts"))
+          || (!staged && initialType?.kind === "upload-receipts"))
+          throw new Error(`Member '${slot}' read '${datum}' parameter '${name}' has an invalid staged file connection`);
+        if (staged) stagedInputs.add(source && "input" in source ? source.input : name);
+      }
+    }
+    for (const [name, input] of Object.entries(member.inputs ?? {})) {
+      if ("output" in input && projectionOf(input.output.member)?.outputs[input.output.name]?.kind === "upload-receipts"
+        && !stagedInputs.has(name))
+        throw new Error(`Member '${slot}' input '${name}' must be used by a read accepting staged files`);
+    }
+
+  }
 }
 
 export interface ImplicitProjectionReadParameters {
@@ -621,6 +735,19 @@ export function missingRequiredReadParameters(
 /** Match a declared read to its owner and check its authored parameter bindings. */
 export function validateDirectProjection(projection: DirectProjectionPorts, ctx: z.RefinementCtx): void {
   const issue = (path: string[], message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, path, message });
+  if (projection.componentId === METRIC_CHART_COMPONENT) {
+    const result = projection.data?.result;
+    if (result?.read !== "result" || !("object" in result.source)
+      || directObjectSourceType(projection, result.source.object) !== "platform:MetricView") {
+      issue(["data", "result"], "MetricChart requires a result read from a MetricView object");
+    }
+    // The one persisted chart form: a stored chart file without rows or embedded metric references.
+    const chartFile = storedChartFileSchema.safeParse(projection.config.chartFile);
+    if (!chartFile.success) {
+      for (const problem of chartFile.error.issues)
+        issue(["config", "chartFile", ...problem.path.map(String)], problem.message);
+    }
+  }
   for (const [name, data] of Object.entries(projection.data ?? {})) {
     const { source, params } = data;
     const path = ["data", name];
@@ -637,6 +764,8 @@ export function validateDirectProjection(projection: DirectProjectionPorts, ctx:
       const parameter = panelReadParameterId(declaration, param);
       if (!parameter) {
         issue([...path, "params", param], "Parameter is not registered for this read");
+      } else if (parameter === "stagedFiles" && "literal" in value) {
+        issue([...path, "params", param, "literal"], "Staged files must come from an upload member output");
       } else if ("literal" in value) {
         if (!panelReadParameterSchemas[parameter].safeParse(value.literal).success)
           issue([...path, "params", param, "literal"], "Value does not match the read parameter type");
@@ -646,7 +775,13 @@ export function validateDirectProjection(projection: DirectProjectionPorts, ctx:
       }
     }
   }
-  for (const [name, { target, params }] of Object.entries(projection.operations ?? {})) {
+  for (const [name, binding] of Object.entries(projection.operations ?? {})) {
+    if ("unmappedInput" in binding) {
+      if (!Object.hasOwn(projection.marketInputNames ?? {}, binding.unmappedInput))
+        issue(["operations", name, "unmappedInput"], "The missing input needs a published declaration");
+      continue;
+    }
+    const { target, params } = binding;
     if (target && "input" in target) {
       const port = projection.inputs[target.input];
       if (port?.kind !== "object" && port?.kind !== "object-union" && port?.kind !== "list")

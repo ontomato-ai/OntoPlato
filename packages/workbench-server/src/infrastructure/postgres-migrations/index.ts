@@ -1,3 +1,4 @@
+import { ensurePersonalBoardsSchema } from "./20261218-personal-boards/schema";
 import { ensurePanelOperationsSchema } from "./20261118-panel-operations/schema";
 import { ensurePanelOperationUploadsSchema } from "./20261122-panel-operation-uploads/schema";
 import { ensureBusinessDefinitionsSchema } from "./20261119-business-definitions/schema";
@@ -5,6 +6,7 @@ import { ensureProductPanelsSchema } from "./20261118-product-panels/schema";
 import { ensureAppBuilderProjectsSchema } from "./20261125-app-builder-projects/schema";
 import { ensureApplicationAssetsSchema } from "./20261130-application-assets/schema";
 import { ensureApplicationFilesSchema } from "./20261215-application-files/schema";
+import { ensureAgentSessionStatesSchema } from "./20261218-agent-session-states/schema";
 import { ensureWorkspacesSchema } from "./20261109-workspaces/schema";
 import { ensurePlatformHomeSchema } from "./20261111-platform-home/schema";
 import {
@@ -94,6 +96,24 @@ type MigrationRegistration = {
 export const POSTGRES_MIGRATION_REGISTRY: MigrationRegistration[] = [
   { directory: "20261118-panel-operations", ensureSchema: ensurePanelOperationsSchema },
   { directory: "20261122-panel-operation-uploads", ensureSchema: ensurePanelOperationUploadsSchema },
+  {
+    directory: "20261218-panel-operation-uploads-disk",
+    ensureSchema: () => Promise.resolve(),
+    migration: {
+      version: "20261218_panel_operation_uploads_disk_v1",
+      name: "move panel operation uploads payload from bytea to disk and widen size to bigint",
+      run: async (client, migration) => {
+        if (await isMigrationApplied(client, migration.version)) return;
+        await inMigrationTransaction(client, async () => {
+          const table = qualifiedTable("panel_operation_uploads");
+          await client.query(`ALTER TABLE ${table} ALTER COLUMN size TYPE bigint`);
+          await client.query(`ALTER TABLE ${table} ALTER COLUMN bytes DROP NOT NULL`);
+          await client.query(`DELETE FROM ${table} WHERE bytes IS NOT NULL`);
+          await recordMigration(client, migration.version, migration.name);
+        });
+      },
+    },
+  },
   { directory: "20261119-business-definitions", ensureSchema: ensureBusinessDefinitionsSchema },
   {
     directory: "20261125-retired-product-subscriptions",
@@ -117,7 +137,9 @@ export const POSTGRES_MIGRATION_REGISTRY: MigrationRegistration[] = [
   { directory: "20261125-app-builder-projects", ensureSchema: ensureAppBuilderProjectsSchema },
   { directory: "20261130-application-assets", ensureSchema: ensureApplicationAssetsSchema },
   { directory: "20261215-application-files", ensureSchema: ensureApplicationFilesSchema },
+  { directory: "20261218-agent-session-states", ensureSchema: ensureAgentSessionStatesSchema },
   { directory: "20261111-platform-home", ensureSchema: ensurePlatformHomeSchema },
+  { directory: "20261218-personal-boards", ensureSchema: ensurePersonalBoardsSchema },
   {
     directory: "20261125-platform-home-favorites",
     ensureSchema: () => Promise.resolve(),

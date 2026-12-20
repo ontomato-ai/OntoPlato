@@ -67,7 +67,7 @@ it("is three lines high in a conversation: two to write in, then the controls", 
   expect(conversation.input().style.height).toBe(height(2));
   // The input first, the controls' line under it; no agent chooser in the box (it heads the column).
   const body = conversation.root.querySelector(".composer-body")!;
-  expect([...body.children].map((child) => child.className || child.tagName.toLowerCase())).toEqual(["textarea", "composer-controls"]);
+  expect([...body.children].map((child) => child.className || child.tagName.toLowerCase())).toEqual(["composer-input-main", "composer-controls"]);
   expect(conversation.root.querySelector(".composer .switch-trigger")).toBeNull();
   expect(conversation.root.querySelector(".composer-bar")).toBeNull();
   conversation.unmount();
@@ -95,7 +95,7 @@ it("floats over a page as two layers: the drag grip, agent and fold, then one li
   const bar = page.root.querySelector(".composer-bar")!;
   expect([...bar.children].map((child) => child.className)).toEqual(["composer-drag", "composer-agent", "composer-fold"]);
   const body = page.root.querySelector(".composer-body")!;
-  expect([...body.children].map((child) => child.className || child.tagName.toLowerCase())).toEqual(["textarea", "composer-controls"]);
+  expect([...body.children].map((child) => child.className || child.tagName.toLowerCase())).toEqual(["composer-input-main", "composer-controls"]);
   expect(page.input().style.height).toBe(height(1));
   page.unmount();
 });

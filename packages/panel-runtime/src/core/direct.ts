@@ -13,7 +13,7 @@ import type { ApplicationEntryMenu, CurrentApplicationEntry, DirectProjection } 
 import type { PanelCurrentUser, ProductPanelLiveReadItem, ProductPanelNestedReadRequest, ProductPanelReadRequest, ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
 import { isDomainComponentId } from "@ontomato/contracts/product-record-id";
 import { canOpenEntryAddress } from "../host-ports";
-import { getPanelSdkCatalog } from "../sdk-catalog";
+import { getPanelSdkCatalog, hasPanelSdkCatalog } from "../sdk-catalog";
 import { createPanelInstance, type PanelInstance, type PanelInstanceOptions, type PanelOperationCompletion, type PublisherPath } from "./instance";
 import { createNotifyDeduplicator } from "./notify-dedup";
 import type { ComponentPackageReader } from "./component-packages";
@@ -21,6 +21,7 @@ import { stateChildObject, stateObject, stateObjects, type PanelFieldValue, type
 import type { PanelText } from "./text";
 import type { PanelContext } from "./context";
 import type { ApplicationFilesClient } from "@ontomato/contracts/application-files";
+import type { AgentSessionStateClient } from "@ontomato/contracts/agent-session-state";
 import type { PanelLocalDraftStore } from "./local-drafts";
 import { admittedOperations, watchMemberOperations, type MemberOperationsState } from "./member-operations";
 import type { PanelMemberContext } from "./member";
@@ -58,6 +59,13 @@ export {
  * A panel's frame and the platform's document read the same declaration; a member key is what the SDK calls a slot.
  */
 
+/** Whether an official SDK component declares `omitInReadOnlyHost: true` in the SDK catalogue. */
+export function isReadOnlyOmittedComponent(componentId: string): boolean {
+  const name = componentId.startsWith("@ontomato/sdk:") ? componentId.slice("@ontomato/sdk:".length) : componentId;
+  if (!hasPanelSdkCatalog() || name.includes(":")) return false;
+  return getPanelSdkCatalog().findComponentMeta(name)?.omitInReadOnlyHost === true;
+}
+
 /** The objects and types an operation reports it changed. */
 export type PanelOperationAffected = ReturnType<typeof panelOperationAffectedSchema.parse>;
 
@@ -71,7 +79,10 @@ export interface DirectProjectionReadOptions {
 }
 
 export interface DirectPanelInstanceOptions extends Omit<PanelInstanceOptions, "readProjection"> {
+  /** Read-only host mode (shared application links): omits write controls, conversation entries, and operation admission reads. */
+  readOnly?: boolean;
   applicationFiles?: ApplicationFilesClient;
+  agentSessionState?: AgentSessionStateClient;
   overlayRoot?: DirectPanelRun["overlayRoot"];
   windowOverlayRoot?: DirectPanelRun["windowOverlayRoot"];
   shown?: DirectPanelRun["shown"];
@@ -228,7 +239,10 @@ export interface MemberData {
 }
 
 export interface DirectPanelInstance extends PanelInstance {
+  /** True when mounted under a read-only host (shared links). */
+  readonly readOnly: boolean;
   readonly applicationFiles?: ApplicationFilesClient;
+  readonly agentSessionState?: AgentSessionStateClient;
   readonly overlayRoot?: PanelContext["overlayRoot"];
   readonly windowOverlayRoot?: PanelContext["windowOverlayRoot"];
   readonly overlayShown?: PanelContext["overlayShown"];
@@ -723,6 +737,7 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
   const notifyOperationCompleted = instance.operationCompleted;
   const directInstance: DirectPanelInstance = Object.assign(instance, {
     applicationFiles: options.applicationFiles,
+    agentSessionState: options.agentSessionState,
     overlayRoot: options.overlayRoot,
     windowOverlayRoot: options.windowOverlayRoot,
     overlayShown: computed(() => options.shown?.() ?? true),
@@ -739,6 +754,7 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
       void localDraftVersion.value;
       return Boolean(options.localDrafts?.hasObject(target.className, target.primaryKey));
     },
+    readOnly: Boolean(options.readOnly),
     direct,
     readComponentPackage: options.readComponentPackage,
     loadDomainComponent: options.loadDomainComponent,
@@ -1131,8 +1147,14 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
             watch(
               effectiveState,
               (current) => {
-                const rawOutputs = current.status === "ready" && current.value && typeof current.value === "object" && !Array.isArray(current.value)
-                  ? (current.value as { outputs?: unknown }).outputs
+                // A transient reload keeps the object's last answer: the read state carries `previous` only for
+                // the target it belongs to (a target change drops it), so the outputs it republishes can never
+                // drift onto another object.
+                const outputValue = current.status === "ready"
+                  ? current.value
+                  : (current.status === "loading" || current.status === "error" ? current.previous?.value : undefined);
+                const rawOutputs = outputValue && typeof outputValue === "object" && !Array.isArray(outputValue)
+                  ? (outputValue as { outputs?: unknown }).outputs
                   : undefined;
                 const map = rawOutputs && typeof rawOutputs === "object" && !Array.isArray(rawOutputs)
                   ? (rawOutputs as Record<string, unknown>)
@@ -1266,6 +1288,9 @@ export function createDirectPanelInstance(direct: PanelManifest, options: Direct
       };
     },
     memberOperations(member: string, projection: DirectProjection, inputs: () => MemberInputs) {
+      if (options.readOnly) {
+        return computed<MemberOperationsState>(() => ({ status: "ready", value: {} }));
+      }
       const { state, reread } = watchMemberOperations(options.read, projection, () => instance.memberPathOf(member), inputs, () => active);
       const entry = { projection, inputs, reread };
       operationReads.add(entry);
@@ -1380,6 +1405,7 @@ export function directPanelContext(instance: DirectPanelInstance): PanelContext 
   const frameOnly = (what: string) => () => { throw new Error(`${what} is unavailable in a directly rendered panel`); };
   return {
     applicationFiles: instance.applicationFiles,
+    agentSessionState: instance.agentSessionState,
     overlayRoot: instance.overlayRoot,
     windowOverlayRoot: instance.windowOverlayRoot,
     overlayShown: instance.overlayShown,

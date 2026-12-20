@@ -29,6 +29,7 @@ export function runtimeEnvironment(
       providers: ["platform"],
       publishProviders: ["platform"],
       domainSkills: true,
+      enginePlugins: true,
     },
     {
       id: "ontology",
@@ -70,6 +71,7 @@ export function startDockerRuntime(root, publicRoot, env, stdio) {
     POSTGRES_USER: env.POSTGRES_USER,
     POSTGRES_PASSWORD: env.POSTGRES_PASSWORD,
     ONTOMATO_MODEL_RUNTIME_TOKEN: env.ONTOMATO_MODEL_RUNTIME_TOKEN,
+    AGENT_RUNTIME_MODEL_INFERENCE_TOKEN: env.AGENT_RUNTIME_MODEL_INFERENCE_TOKEN,
     LLM_BASE_URL: env.LLM_BASE_URL && dockerHostUrl(env.LLM_BASE_URL),
     LLM_API_KEY: env.LLM_API_KEY,
     LLM_MODEL: env.LLM_MODEL,

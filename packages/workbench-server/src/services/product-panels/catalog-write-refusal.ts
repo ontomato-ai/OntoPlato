@@ -3,6 +3,7 @@ import { createLogger } from "../../logging/logger";
 import { BackendResponseError } from "../../utils/backend-client";
 import type { HttpError } from "../../utils/errors";
 import { ownerEnvelopeSchema, ownerWriteFailure } from "./data-query-operations";
+import { httpRefusal } from "./local-operations";
 import type { SinglePanelOperationOutcome } from "./server-operations";
 
 const logger = createLogger("product-catalog-operations");
@@ -12,15 +13,14 @@ const logger = createLogger("product-catalog-operations");
  * the owner's refusal is reported as such, with the raw body logged, rather than passing for an ordinary refusal.
  */
 function ownerRefusal(error: BackendResponseError, locale?: string): Extract<SinglePanelOperationOutcome, { kind: "refusal" }> {
-  const plain = { kind: "refusal" as const, code: error.code ?? "PRODUCT_WRITE_REFUSED", message: error.message };
   let body: unknown;
   try { body = JSON.parse(error.detail); } catch { return unreadable(error, locale); }
   if (typeof body !== "object" || body === null) return unreadable(error, locale);
-  if (!("errors" in body)) return plain;
+  if (!("errors" in body)) return httpRefusal(error, error.code ?? "PRODUCT_WRITE_REFUSED");
   const envelope = ownerEnvelopeSchema.safeParse({ ...body, success: false });
   if (!envelope.success) return unreadable(error, locale);
   try {
-    const outcome = ownerWriteFailure(envelope.data, "PRODUCT_WRITE_REFUSED", error.message);
+    const outcome = ownerWriteFailure(envelope.data, "PRODUCT_WRITE_REFUSED", error.message, error);
     if (outcome.kind !== "refusal") return unreadable(error, locale);
     if (!outcome.errors) return outcome;
     // The owner names a field under its form values (/values/...); the panel form addresses the field itself.
@@ -42,12 +42,11 @@ function unreadable(error: BackendResponseError, locale?: string): Extract<Singl
 
 export function catalogWriteRefusal(error: HttpError, locale?: string): Extract<SinglePanelOperationOutcome, { kind: "refusal" }> {
   if (error instanceof BackendResponseError) return ownerRefusal(error, locale);
+  const refusal = httpRefusal(error, error.code ?? "PRODUCT_WRITE_REFUSED");
   return {
-    kind: "refusal",
-    code: error.code ?? "PRODUCT_WRITE_REFUSED",
-    message: error.message,
+    ...refusal,
     ...(error.code === "PANEL_PORT_MISMATCH" && {
-      errors: [{ field: "/manifest/members", code: "invalid_format", message: error.message }],
+      errors: [{ field: "/manifest/members", code: "invalid_format", message: refusal.message }],
     }),
   };
 }

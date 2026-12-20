@@ -5,17 +5,14 @@ import {
   applicationFilePathSchema, applicationFilePrefixSchema, applicationFileRevisionSchema,
   applicationFileSourceSchema, applicationFileWriteOptionsSchema,
 } from "@ontomato/contracts/application-files";
-import { productCurrentIdParamsSchema } from "@ontomato/contracts/product-record-id";
 import { context, wrap } from "../utils/agent-host";
 import { HttpError } from "../../utils/errors";
-import { refuseAgentExecution } from "../../utils/request-identity";
-import { admitEntryViaJava } from "../../services/product-panels/java-panel-reads";
+import { admitApplicationReader } from "../utils/application-reader";
 import { applicationFilesStore, type FileScope } from "../../services/application-files/store";
 import { assistantService } from "../../services/assistant/service";
 import { environment } from "../../config/environment";
 
 const applicationFilesRouter = Router();
-const accessQuery = z.object({ use: z.string().min(1).max(200) });
 const scopeFor = (res: Response) => res.locals.applicationFileScope as FileScope;
 const location = z.union([applicationFilePathSchema, applicationFilePrefixSchema.refine(value => value !== "")]);
 const operationBody = z.object({ source: location, destination: location }).strict();
@@ -27,17 +24,7 @@ applicationFilesRouter.use((_req, res, next) => {
 
 /** Files belong to the verified reader, never an owner or domain supplied in the request. */
 applicationFilesRouter.use("/:appId", (req, res, next) => wrap(async (req, res) => {
-  const { credentials, owner } = context(req);
-  refuseAgentExecution(req);
-  if (credentials.executionKind === "preview") throw new HttpError(422, "Personal files are unavailable in previews", "PREVIEW_WRITE_FORBIDDEN");
-  const appId = productCurrentIdParamsSchema.shape.id.parse(req.params.appId);
-  const { use } = accessQuery.parse(req.query);
-  const admission = await admitEntryViaJava({ applicationId: appId, useId: use }, credentials);
-  if (admission.status !== "ready") throw new HttpError(admission.status === "empty" ? 404 : admission.status === "forbidden" ? 403 : 502,
-    "Application file access is not available", admission.status === "forbidden" ? "FILE_FORBIDDEN" : "APPLICATION_UNAVAILABLE");
-  if (admission.viewer.userId !== owner.userId || admission.viewer.domainId !== owner.domainId)
-    throw new HttpError(403, "Application identity does not match the reader", "FILE_FORBIDDEN");
-  res.locals.applicationFileScope = { appId, userId: admission.viewer.userId, domainId: admission.viewer.domainId } satisfies FileScope;
+  res.locals.applicationFileScope = await admitApplicationReader(req, "FILE_FORBIDDEN") satisfies FileScope;
   next();
 })(req, res, next));
 

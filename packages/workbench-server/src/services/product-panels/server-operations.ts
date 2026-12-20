@@ -1,3 +1,4 @@
+import { revokeApplicationShareLinkOperation } from "../applications/share-management-panel";
 import type { z } from "zod";
 import type { PanelDownloadFile } from "@ontomato/contracts/panel-download";
 import type { PanelAgentRunRef, PanelHumanOperationIntent, PanelOperationOutcome } from "@ontomato/contracts/panel-agent";
@@ -34,8 +35,9 @@ import { governanceCompositeReadOperations } from "../governance/composite-opera
 import { governanceCompositeWriteOperations } from "../governance/object-permission-reads";
 import { diagnosisOperations } from "../ops-diagnosis/panel-operations";
 import { caseSetOperations } from "../ops-diagnosis/case-sets-panel";
+import { marketPanelOperations } from "../market/panel-capability";
 import { builderProjectOperations } from "../app-builder/project-operations";
-import { dashboardOperations } from "../dashboard/panel-operations";
+import { personalBoardOperations } from "../personal-board/operations";
 import { skillOperations } from "../skills/panel-operation-owner";
 import { productCatalogOperations } from "./product-catalog-operation-owner";
 import { HttpError } from "../../utils/errors";
@@ -128,6 +130,7 @@ export interface PanelOperationInputForm {
   readsForTarget?(target: PanelRecordTarget): readonly RegisteredDataReadItem[];
   schema(results: readonly JavaPanelReadResult[], reader: PanelOperationFactsContext): PanelOwnerOperationDescriptor["inputSchema"];
   uploads?(results: readonly JavaPanelReadResult[]): PanelOwnerOperationDescriptor["uploads"];
+  uploadMaxTotalBytes?(results: readonly JavaPanelReadResult[]): PanelOwnerOperationDescriptor["uploadMaxTotalBytes"];
 }
 interface OperationInputDescription {
   declared?: BoundOperation;
@@ -235,6 +238,7 @@ type ReadTarget = Extract<PanelOwnerOperationDescriptor["target"], { source: "in
 type ReadResult = z.infer<typeof panelReadOperationJsonResultSchema> | ({ kind: "file" } & PanelDownloadFile);
 
 export interface PanelReadServerOperation extends OperationInputDescription {
+  uploads?: readonly PanelUploadDeclaration[];
   handlerRef: string;
   binding: OntologyElementRef;
   labelKey?: string;
@@ -271,7 +275,9 @@ const registrations: readonly PanelServerOperation[] = [
   ...agentDefinitionOperations,
   ...platformHomeOperations,
   ...builderProjectOperations,
-  ...dashboardOperations,
+  ...marketPanelOperations,
+  revokeApplicationShareLinkOperation,
+  ...personalBoardOperations,
   ...productCatalogOperations,
   ...objectDetailOperations,
   ...feedbackExportOperations,
@@ -322,9 +328,9 @@ function requireDeclaredUploadInputs(handler: PanelServerOperation) {
   }
 }
 
-/** The declared file inputs of a single write action. */
+/** The declared file inputs of a single action. */
 export function panelOperationUploads(handler: PanelServerOperation): readonly PanelUploadDeclaration[] | undefined {
-  return handler.effect === "write" && handler.kind === "action" && handler.uploads?.length
+  return handler.kind === "action" && handler.uploads?.length
     ? handler.uploads
     : undefined;
 }
@@ -374,6 +380,7 @@ export async function describeServerOperation(handler: PanelServerOperation, loc
   inputSchema?: PanelOwnerOperationDescriptor["inputSchema"],
   uploads?: PanelOwnerOperationDescriptor["uploads"],
   context?: PanelOperationFactsContext,
+  uploadMaxTotalBytes?: PanelOwnerOperationDescriptor["uploadMaxTotalBytes"],
 ) {
   if (handler.inputForm && handler.inputForm.reads.length > 0 && inputSchema === undefined)
     throw new HttpError(422, `Operation '${handler.handlerRef}' needs owner input-schema facts`, "PANEL_OPERATION_READ_UNAVAILABLE");
@@ -381,6 +388,7 @@ export async function describeServerOperation(handler: PanelServerOperation, loc
     label: panelServerOperationLabel(handler, locale), slot, target,
     inputSchema: inputSchema ?? handler.describeLocalInputSchema?.(locale, context),
     ...(uploads !== undefined && { uploads }),
+    ...(uploadMaxTotalBytes !== undefined && { uploadMaxTotalBytes }),
     resultSchema: handler.declared?.resultSchema ?? runtimeJsonSchema(handler.resultSchema),
     ...(handler.effect === "read" && handler.describeResultSections && {
       resultSections: await handler.describeResultSections(locale),

@@ -12,6 +12,7 @@ import type { RuntimeBusinessCallbacks } from "@ontomato/contracts/agent-runtime
 import { SessionEngines, type SessionEngineSandboxFactory } from "./session-engines";
 import { defaultEngineId, type HarnessRegistry } from "./adapters/registry";
 import type { HarnessPlugin, HarnessSession } from "./adapters/contract";
+import { EnginePluginManager, type EngineStartupSnapshot } from "./engine-plugins/manager";
 import { EngineTurn, toolDisplay, type TurnEvent } from "./engine-turn";
 import { mkdir, chmod, readFile, rm } from "node:fs/promises";
 import { CodeExecutor } from "./code";
@@ -146,10 +147,14 @@ export interface RuntimeOptions {
   root: string;
   hosts: RuntimeHost[];
   modelRuntimeToken?: string;
+  /** Dedicated inference-only bearer token for internal services (cannot manage settings, sessions, or skills). */
+  modelInferenceToken?: string;
   modelSeed?: { baseUrl?: string; apiKey?: string; modelName?: string };
   eventBufferSize?: number;
   agentProviders?: AgentProvider[];
   engineRegistry: HarnessRegistry;
+  enginePluginStartupSnapshots?: ReadonlyMap<string, EngineStartupSnapshot>;
+  enginePluginArch?: string;
   openEngineSandbox: SessionEngineSandboxFactory;
   egressPolicy?: DeploymentEgressPolicy;
   egressProxyOptions?: SandboxEgressProxyOptions;
@@ -170,11 +175,13 @@ export class AgentRuntime {
   readonly files: ArtifactFiles;
   readonly mcp: RuntimeMcpServices;
   readonly models: RuntimeModelSettings;
+  readonly modelInferenceToken: string | null;
   readonly gateway: ModelGatewayClient;
   readonly egressCa: EgressCertificateAuthority;
   readonly egress: RuntimeEgressStore;
   readonly egressApprovals: EgressApprovalCoordinator;
   readonly egressProxy: SandboxEgressProxy;
+  readonly enginePlugins: EnginePluginManager;
   private readonly egressCaBundlePath: string;
   private readonly sessionEngines: SessionEngines;
   private active = new Map<string, Active>();
@@ -189,6 +196,8 @@ export class AgentRuntime {
     this.logs = new ServiceLogStore("agent-runtime", this.store.connectionString, this.store.schema, runtimeLogging.warn);
     this.mcp = new RuntimeMcpServices(this.store);
     this.models = new RuntimeModelSettings(this.store, options.modelRuntimeToken, options.modelSeed);
+    const inferenceToken = options.modelInferenceToken?.trim();
+    this.modelInferenceToken = inferenceToken ? inferenceToken : null;
     this.gateway = options.gateway;
     const deploymentEgress = options.egressPolicy ?? DEFAULT_DEPLOYMENT_EGRESS_POLICY;
     this.egressCa = new EgressCertificateAuthority();
@@ -204,6 +213,13 @@ export class AgentRuntime {
       this.egress,
       this.egressApprovals,
       options.egressProxyOptions,
+    );
+    this.enginePlugins = new EnginePluginManager(
+      options.root,
+      this.store,
+      options.engineRegistry,
+      options.enginePluginStartupSnapshots,
+      options.enginePluginArch,
     );
     this.sessionEngines = new SessionEngines(
       this.store, options.root, this.gateway, options.engineRegistry,
@@ -258,7 +274,9 @@ export class AgentRuntime {
     runtimeLogging.initialize({ directory: process.env.AGENT_RUNTIME_LOG_DIR || path.join(this.options.root, "logs"), level: process.env.LOG_LEVEL });
     await this.store.initialize();
     await this.store.backfillToolDisplay((engine, name, args) =>
-      toolDisplay(this.options.engineRegistry.describe(engine), name, args),
+      this.options.engineRegistry.hasDescriber(engine)
+        ? toolDisplay(this.options.engineRegistry.describe(engine), name, args)
+        : { kind: "other" },
     );
     await this.models.initialize();
     runtimeLogging.attach(this.logs);
@@ -930,7 +948,8 @@ export class AgentRuntime {
       const engine = await this.sessionEngines.open(scope, run.sessionId, {
         plugin,
         config,
-        skills: skills.map(skill => ({ name: skill.skill.name, directory: skill.directory })),
+        runId: run.id,
+        skills: skills.map(skill => ({ name: skill.skill.name, directory: skill.directory, digest: skill.digest })),
         language: run.language,
         limits: request.definition.sandbox.limits,
         tools: bound.declarations,
@@ -944,6 +963,7 @@ export class AgentRuntime {
               plugin.skillCatalogDirectory?.(directories, skill.skill.name)
                 ?? directories.skills.find(({ name }) => name === skill.skill.name)!.directory,
               skill.skillDocument,
+              skill.explicitlyReferenced,
             )),
             request.definition.systemPrompt,
             delegated ? DELEGATED_TASK_PROMPT : "",

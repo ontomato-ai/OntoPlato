@@ -1,4 +1,3 @@
-import { GEWU_KIND } from "../gewu/definition";
 import { APP_BUILDER_KIND } from "../app-builder/definition";
 import { isPresetAgentKind, type PresetAgentKind } from "./preset-definitions";
 import { getPromptTemplate } from "../../core/prompts/loader";
@@ -7,10 +6,10 @@ import { promptSources } from "../../content/layout";
 import fs from "node:fs";
 import path from "node:path";
 
-export type DefaultAgentKind = PresetAgentKind | typeof APP_BUILDER_KIND | typeof GEWU_KIND;
+export type DefaultAgentKind = PresetAgentKind | typeof APP_BUILDER_KIND;
 
 export function isDefaultAgentKind(kind: string): kind is DefaultAgentKind {
-  return isPresetAgentKind(kind) || kind === APP_BUILDER_KIND || kind === GEWU_KIND;
+  return isPresetAgentKind(kind) || kind === APP_BUILDER_KIND;
 }
 
 /** The current default template for a built-in agent, or null for a user-defined agent. */

@@ -28,13 +28,9 @@ import { readPageCatalog, readPageDescription, searchPages } from "../../service
 import {OntologyRetrievalClient} from "../../services/assistant/ontology-retrieval";
 import { credentialsForRun, ownedRun, runForOwner } from "../../services/assistant/execution";
 import { assistantStore } from "../../services/assistant/store";
-import { assertModelingSession, dispatchModeling } from "../../services/gewu/dispatch";
-import { agentOperation } from "../../services/gewu/definition";
-import { platformSkillRef } from "@ontomato/contracts/agent-runtime-skills";
-import { loadedSkillVersion } from "../../services/assistant/skills";
 import { isAppBuilderKind } from "../../services/app-builder/definition";
 import type { RuntimeCallback } from "../../services/agent-runtime/callback-credential";
-import { adoptAppBuilderDefinition, executeAuthoring, type AuthoringOperation } from "../../services/assistant/authoring";
+import { adoptAuthoringCallbackDefinition, executeAuthoring, type AuthoringOperation } from "../../services/assistant/authoring";
 import { authoringAdoptionRequestSchema, authoringKindSchema, authoringOperations } from "@ontomato/contracts/authoring";
 import { assistantKnowledge } from "./assistant-knowledge";
 
@@ -158,44 +154,6 @@ function callbackRun(req: Request, callback: RuntimeCallback | undefined) {
   return callback;
 }
 
-// Only the root application agent can use this closed, session-bound draft protocol.
-assistantExecutionRouter.post("/:runId/workbench/api/gewu/modeling", wrap(async (req, res) => {
-  const callback = callbackRun(req, res.locals.runtimeCallback);
-  const { owner, credentials } = context(req);
-  // The owner callback is mounted under express.raw for transparent forwarding.
-  if (!req.is("application/json") || !Buffer.isBuffer(req.body) || req.body.length > 64 * 1024)
-    throw new HttpError(400, "A bounded JSON tool request is required");
-  let body: unknown;
-  try { body = JSON.parse(req.body.toString("utf8")); }
-  catch { throw new HttpError(400, "Invalid modeling request"); }
-  const parsed = agentOperation.safeParse(body);
-  if (!parsed.success) throw new HttpError(400, "Unknown modeling operation or arguments");
-  const input = parsed.data;
-  const { run, retrievalScopeId, executionUserId, credentials: scoped } =
-    await credentialsForRun(owner, callback.runId, credentials, undefined, callback.run);
-  const channel = run.channel;
-  // prepareSkillCallbacks opens a caller scope even without retrieval skills.
-  // Retain that exact scope for Java admission. A class-restricted run cannot
-  // use a project-wide DataGov read.
-  const turn = await assistantStore.turn(callback.runId, owner);
-  if (!channel?.userRecipient || channel.requestedBy || channel.authority.executionKind !== "live"
-      || executionUserId !== null || !turn.admitted || turn.session_id !== run.sessionId
-      || !retrievalScopeId || turn.retrieval_scope_id !== retrievalScopeId
-      || scoped.headers?.["X-Ontomato-Retrieval-Caller-Id"] !== retrievalScopeId
-      || channel.authority.classNames.length || turn.class_names.length
-      || !loadedSkillVersion(platformSkillRef("gewu-ontology-modeling"), run.resolvedSkills)
-      || channel.root.runId !== callback.runId || channel.root.session.sessionId !== run.sessionId
-      || channel.root.session.providerId !== "workbench" || channel.actor.domainId !== owner.domainId
-      || channel.userRecipient.actor.id !== channel.actor.id || channel.userRecipient.actor.domainId !== owner.domainId
-      || channel.userRecipient.session.providerId !== "workbench"
-      || channel.userRecipient.session.sessionId !== run.sessionId || channel.agent.providerId !== "workbench")
-    throw new HttpError(403, "An interactive modeling run is required");
-  const entry = await assertModelingSession(run.sessionId, owner, channel.agent.agentId);
-  const caller = { ...scoped, headers: { ...scoped.headers, [AGENT_EXECUTION_HEADER]: callback.runId } };
-  res.set("Cache-Control", "no-store").json(await dispatchModeling(input, owner, caller, undefined, undefined,
-    { session_id: run.sessionId, run_id: callback.runId }, entry));
-}));
-
 assistantExecutionRouter.get("/:runId/workbench/api/app-builder/workspace", wrap(async (req, res) => {
   const callback = callbackRun(req, res.locals.runtimeCallback);
   const { owner } = context(req);
@@ -228,7 +186,7 @@ assistantExecutionRouter.post("/:runId/authoring/:kind/adopt", wrap(async (req, 
   const kind = authoringKindSchema.parse(req.params.kind);
   const { definition } = authoringAdoptionRequestSchema.shape.input.parse(req.body);
   const { owner, credentials } = context(req);
-  res.json(await adoptAppBuilderDefinition(owner, credentials, callback.runId, kind, definition, callback.run));
+  res.json(await adoptAuthoringCallbackDefinition(owner, credentials, callback.runId, kind, definition, callback.run));
 }));
 
 assistantExecutionRouter.all(assistantOwnerCallbackPath, wrap(async (req, res) => {

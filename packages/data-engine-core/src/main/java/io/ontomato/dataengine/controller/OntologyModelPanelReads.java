@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.controller;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import static io.ontomato.dataengine.service.OntologyNeighborFacts.ID_PADDING;
 
 import com.alibaba.fastjson2.JSON;
@@ -11,6 +12,7 @@ import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.ExecutionTarget;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OntologyModelException;
+import io.ontomato.dataengine.service.OntologyInterfaceRegistry;
 import io.ontomato.dataengine.service.OntologyModelService;
 import io.ontomato.dataengine.service.OntologyModelReadScope;
 import io.ontomato.dataengine.service.OntologyModelLayer;
@@ -383,6 +385,19 @@ public class OntologyModelPanelReads {
         return result;
     }
 
+    public Map<String, String> productGraphInterfaceLabels(
+            AdminService admin, SubjectContext subject, Set<String> interfaceNames) {
+        if (interfaceNames.isEmpty() || !mayRead(subject).allowed()) return Map.of();
+        var result = new LinkedHashMap<String, String>();
+        var rule = admin.getJSONRule(subject.identity().domainId());
+        for (var definition : OntologyInterfaceRegistry.definitions(rule)) {
+            var name = Objects.toString(definition.get("name"), "");
+            if (!interfaceNames.contains(name)) continue;
+            result.put(name, Objects.toString(definition.get("showName"), name));
+        }
+        return result;
+    }
+
     @Bean
     WorkbenchPanelRead objectTypeForm() {
         return form(OBJECT_TYPE, "form", (body, domain, lang, scope) -> {
@@ -426,6 +441,16 @@ public class OntologyModelPanelReads {
                             : Map.of("primaryKey", name, "value", name, "label", name, "unavailable",
                                 Map.of("reason", messages.get(lang, "panels.ontologyModel.objectTypeUnavailable"))))
                     .toList());
+        });
+    }
+
+    @Bean
+    WorkbenchPanelRead objectTypeModelLayer() {
+        return scopedRead(OBJECT_TYPE, "modelLayer", (domain, lang, p, scope) -> {
+            if (!(p.get("className") instanceof String className) || className.isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Object type className is required");
+            }
+            return Map.of("className", className, "modelLayer", OntologyModelLayer.forClass(className).id());
         });
     }
 
@@ -828,7 +853,7 @@ public class OntologyModelPanelReads {
 
     private void requireRead(SubjectContext subject) {
         var decision = mayRead(subject);
-        if (!decision.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, decision.reason());
+        if (!decision.allowed()) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, decision.code(), decision.reason(), decision.params());
     }
 
     private AuthorizationService.Decision mayRead(SubjectContext subject) {

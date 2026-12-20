@@ -11,7 +11,6 @@ export const workbenchContent: WorkbenchContent = {
     appLogSource: "data-agent",
   },
   text: {
-    createDashboardFailed: "创建仪表盘失败",
     unknownError: "未知错误",
     feedback: {
       like: "赞",

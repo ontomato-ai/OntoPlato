@@ -11,7 +11,7 @@ import type { PanelReadOperationResult } from "@ontomato/contracts/panel-operati
 import type { PlatformRequests } from "./platform-objects";
 import type { ReadOperationInput } from "./read-operation-input";
 import type { PanelDownloadMime } from "@ontomato/contracts/panel-download";
-import { PANEL_UPLOADS_PATH, panelUploadReceiptSchema, type PanelUploadReceipt } from "@ontomato/contracts/panel-upload";
+import { PANEL_UPLOADS_PATH, panelUploadResponseSchema, type PanelUploadResponse } from "@ontomato/contracts/panel-upload";
 import type { PanelUploadOptions } from "./operation-uploads";
 import { attachmentName, savePanelFile } from "./save-file";
 
@@ -63,10 +63,10 @@ export interface PanelHumanOperations {
    */
   upload(
     operationId: string,
-    file: File,
+    file: File | readonly File[],
     memberPath?: PanelMemberPath,
     options?: PanelUploadOptions,
-  ): Promise<PanelUploadReceipt>;
+  ): Promise<PanelUploadResponse>;
   /** Freezes one write, of one call or a batch, for the host to confirm and dispatch. */
   prepare(
     operationId: string,
@@ -184,13 +184,16 @@ export function panelHumanOperations(
       return readPanelOperationResponseSchema.parse(await response.json());
     },
     async upload(operationId, file, memberPath, options) {
-      // The browser sets the multipart boundary; the operation, input pointer, and optional target travel beside the file.
+      // The browser sets the multipart boundary; the operation, input pointer, and optional target travel beside the file(s).
       const form = new FormData();
       form.set("operation", JSON.stringify(registeredRef(operationId, memberPath)));
       if (options?.input !== undefined) form.set("input", options.input);
       if (options?.target !== undefined && options.target !== null) form.set("target", JSON.stringify(options.target));
-      form.set("file", file, file.name);
-      return panelUploadReceiptSchema.parse(await answer(requests.request(PANEL_UPLOADS_PATH, { method: "POST", body: form }, "")));
+      const files = Array.isArray(file) ? file : [file];
+      for (const item of files) {
+        form.append("file", item, item.name);
+      }
+      return panelUploadResponseSchema.parse(await answer(requests.request(PANEL_UPLOADS_PATH, { method: "POST", body: form }, "")));
     },
     async prepare(operationId, invocation, memberPath, agentRun) {
       return panelHumanOperationPreparationSchema.parse(await post("/panel-operations/intents", {

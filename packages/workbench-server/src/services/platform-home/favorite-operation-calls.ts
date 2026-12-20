@@ -1,11 +1,9 @@
 import { localizedApplicationText } from "@ontomato/contracts/application-metadata";
-import { parseDashboardCardPrimaryKey } from "@ontomato/contracts/dashboard";
 import type { FavoriteMoveDirection } from "@ontomato/contracts/platform-home";
-import { AGENT_DEFINITION, AGENT_SESSION, APPLICATION, DASHBOARD, DASHBOARD_CARD } from "@ontomato/contracts/platform-object-types";
+import { AGENT_DEFINITION, AGENT_SESSION, APPLICATION } from "@ontomato/contracts/platform-object-types";
 import { resolveLocale, tForLocale } from "../../i18n";
 import { HttpError } from "../../utils/errors";
 import { assistantStore } from "../assistant/store";
-import { getOwnedDashboard } from "../dashboard/access";
 import { readCustomerRecord } from "../ontology-model/customer-reads";
 import { cleanSessionDisplayTitle } from "../assistant/session-display";
 import { applicationCatalogueClient } from "../product-panels/application-catalogue";
@@ -39,19 +37,6 @@ async function resolveTargetNameAndVerify(
       throw new HttpError(404, tForLocale(language, "panels.agentDefinition.notFound"), "NOT_FOUND");
     }
     return agent.name;
-  }
-  if (objectType === DASHBOARD) {
-    const detail = await getOwnedDashboard(owner.userId, owner.domainId, primaryKey);
-    return detail.name;
-  }
-  if (objectType === DASHBOARD_CARD) {
-    const { dashboardId, cardId } = parseDashboardCardPrimaryKey(primaryKey);
-    const detail = await getOwnedDashboard(owner.userId, owner.domainId, dashboardId);
-    for (const group of detail.groups) {
-      const match = group.metrics.find(c => c.id === cardId) ?? group.charts.find(c => c.id === cardId);
-      if (match) return match.name;
-    }
-    throw new HttpError(404, tForLocale(language, "panels.favorite.cardNotFound"), "NOT_FOUND");
   }
   if (objectType === AGENT_SESSION) {
     const session = await assistantStore.session(primaryKey, owner);

@@ -8,6 +8,11 @@ import io.ontomato.dataengine.config.DataRagConfig;
 public class GaussDBAdapterProvider implements DataAdapterProvider {
 
 	@Override
+	public boolean supportsInterfaceReads() {
+		return true;
+	}
+
+	@Override
 	public String type() {
 		return "gaussdb";
 	}

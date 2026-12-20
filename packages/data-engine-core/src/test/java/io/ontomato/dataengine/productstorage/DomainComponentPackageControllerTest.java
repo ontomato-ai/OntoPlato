@@ -8,6 +8,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.ontomato.dataengine.config.BaseControllerAdvice;
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.controller.PreviewExecutionErrors;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.productstorage.DomainComponentPackageService.*;
@@ -40,8 +42,8 @@ class DomainComponentPackageControllerTest {
     private final DomainComponentPackageService service = mock(DomainComponentPackageService.class);
     private final MockMvc http = MockMvcBuilders.standaloneSetup(
                     new DomainComponentPackageController(new WorkbenchServiceAuthentication(SERVICE_TOKEN),
-                            identity, authorization, service, json))
-            .setControllerAdvice(new PreviewExecutionErrors())
+                            identity, authorization, service, json, null))
+            .setControllerAdvice(new PreviewExecutionErrors(), new BaseControllerAdvice())
             .build();
 
     private SubjectContext stubActor(String domainId, String userId) {
@@ -125,6 +127,25 @@ class DomainComponentPackageControllerTest {
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"))
                 .andExpect(content().contentType("text/javascript;charset=UTF-8"))
                 .andExpect(content().bytes("export default {};".getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    void saveReturnsTheStructuredPublicationRefusal() throws Exception {
+        var subject = stubActor("d1", "u1");
+        when(service.save(any(), any(), eq(subject))).thenThrow(new PlatformRefusalException(
+            HttpStatus.FORBIDDEN, "MANAGEMENT_FORBIDDEN", "Policy change required",
+            Map.of("operation", "authorization.policies.change", "operationLabel", "Change policies")));
+
+        http.perform(multipart("/internal/product-storage/component-packages/save")
+                        .file(new MockMultipartFile("metadata", "metadata.json", "application/json",
+                            "{\"domainId\":\"d1\"}".getBytes(StandardCharsets.UTF_8)))
+                        .file(new MockMultipartFile("files", "dist/index.js", "text/javascript", new byte[0]))
+                        .header(SERVICE_HEADER, SERVICE_TOKEN))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MANAGEMENT_FORBIDDEN"))
+                .andExpect(jsonPath("$.message").value("Policy change required"))
+                .andExpect(jsonPath("$.params.operation").value("authorization.policies.change"))
+                .andExpect(jsonPath("$.params.operationLabel").value("Change policies"));
     }
 
     @Test

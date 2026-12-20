@@ -33,6 +33,7 @@ import {
   upsertStoredProduct,
 } from "../../infrastructure/product-storage-client";
 import { HttpError } from "../../utils/errors";
+import { hasMarketManifest, MarketPackageError, readMarketPackage } from "../market/manifest";
 import { withDomainSkills } from "./operations";
 import { tForLocale as skillOperationText } from "../../i18n";
 import { readSkillView, type SkillView } from "./view";
@@ -53,7 +54,7 @@ async function readableReferences(references: readonly AnalysisAgentSkillReferen
 }
 
 /** The restriction is null only for a domain skill stored in Java unified storage. */
-function requireWritable(skill: SkillEntry) {
+export function requireWritableSkill(skill: SkillEntry) {
   const restriction = skillWriteRestriction(skill);
   if (restriction?.kind === "public") throw new HttpError(403, "Public skills are read-only", "PUBLIC_SKILL_READ_ONLY");
   if (restriction?.kind === "provider")
@@ -93,82 +94,64 @@ function isZipSymlink(entry: AdmZip.IZipEntry): boolean {
   return ((entry.attr >>> 16) & 0o170000) === 0o120000;
 }
 
-/** Validate and extract the single standard skill package (raw bytes encoded as Base64) from an uploaded ZIP archive. */
-function openSkillZip(bytes: Buffer) {
-  let zip: AdmZip;
-  try { zip = new AdmZip(bytes); }
-  catch (error) {
-    throw new InvalidSkillPackageError("Cannot read skill ZIP", {
-      key: "panels.skill.invalidReason.unreadableZip",
-      detail: String(error),
-    });
-  }
-  const allEntries = zip.getEntries();
-  const entries: AdmZip.IZipEntry[] = [];
-  for (const entry of allEntries) {
-    const normalized = normalizeSkillPackagePath(entry.entryName.replace(/\/$/, ""));
-    if (!normalized) {
-      throw new InvalidSkillPackageError(`Invalid skill ZIP path: ${entry.entryName}`, {
-        key: "panels.skill.invalidReason.invalidPath",
-        params: { path: entry.entryName },
-      });
-    }
-    if (isZipSymlink(entry)) {
-      throw new InvalidSkillPackageError(`Symbolic links are not allowed in skill ZIP: ${entry.entryName}`, {
-        key: "panels.skill.invalidReason.symlinkNotAllowed",
-        params: { path: entry.entryName },
-      });
-    }
-    if (isOsArchiveMetadataPath(normalized)) continue;
-    if (!entry.isDirectory) entries.push(entry);
-  }
-  const roots = entries.filter((entry) => /^(?:[^/]+\/)?SKILL\.md$/.test(entry.entryName));
+export interface InspectedSkillPayload {
+  id: string;
+  manifest: NonNullable<ReturnType<typeof parseSkillMarkdown>>["manifest"];
+  displayTitle: string | undefined;
+  config: OntoplatoSkillConfig;
+  files: DomainSkillFile[];
+}
+
+function inspectSkillEntries(
+  entries: readonly { path: string; size?: number; readBytes(): Buffer }[],
+): InspectedSkillPayload {
+  const roots = entries.filter(entry => /^(?:[^/]+\/)?SKILL\.md$/.test(entry.path));
   if (roots.length === 0) {
     throw new InvalidSkillPackageError("ZIP must contain SKILL.md at the root or inside a single top-level directory", {
       key: "panels.skill.invalidReason.missingSkillMd",
     });
   }
   if (roots.length > 1) {
-    const paths = roots.map((entry) => entry.entryName).join(", ");
+    const paths = roots.map(entry => entry.path).join(", ");
     throw new InvalidSkillPackageError(`ZIP contains multiple SKILL.md files: ${paths}`, {
       key: "panels.skill.invalidReason.multipleSkillPackages",
       params: { paths },
     });
   }
-  const prefix = roots[0]!.entryName.slice(0, -"SKILL.md".length);
+  const prefix = roots[0]!.path.slice(0, -"SKILL.md".length);
   const directory = prefix.slice(0, -1);
 
   const paths = new Set<string>();
   const files: DomainSkillFile[] = [];
   let totalBytes = 0;
   for (const entry of entries) {
-    if (!entry.entryName.startsWith(prefix)) {
-      throw new InvalidSkillPackageError(`File "${entry.entryName}" is outside the skill directory "${directory}"`, {
+    if (!entry.path.startsWith(prefix)) {
+      throw new InvalidSkillPackageError(`File "${entry.path}" is outside the skill directory "${directory}"`, {
         key: "panels.skill.invalidReason.fileOutsideSkillDir",
-        params: { path: entry.entryName, directory },
+        params: { path: entry.path, directory },
       });
     }
-    const relative = normalizeSkillPackagePath(entry.entryName.slice(prefix.length));
+    const relative = normalizeSkillPackagePath(entry.path.slice(prefix.length));
     if (!relative) {
-      throw new InvalidSkillPackageError(`Invalid skill file path: ${entry.entryName}`, {
+      throw new InvalidSkillPackageError(`Invalid skill file path: ${entry.path}`, {
         key: "panels.skill.invalidReason.invalidPath",
-        params: { path: entry.entryName },
+        params: { path: entry.path },
       });
     }
     if (paths.has(relative)) {
-      throw new InvalidSkillPackageError(`Duplicate skill file path: ${entry.entryName}`, {
+      throw new InvalidSkillPackageError(`Duplicate skill file path: ${entry.path}`, {
         key: "panels.skill.invalidReason.duplicateFile",
-        params: { path: entry.entryName },
+        params: { path: entry.path },
       });
     }
     paths.add(relative);
-    if (entry.header.size > DOMAIN_SKILL_MAX_PACKAGE_BYTES - totalBytes) {
+    if (entry.size !== undefined && entry.size > DOMAIN_SKILL_MAX_PACKAGE_BYTES - totalBytes) {
       throw new InvalidSkillPackageError(`Domain skill package exceeds maximum size of ${DOMAIN_SKILL_MAX_PACKAGE_BYTES} bytes`, {
         key: "panels.skill.invalidReason.packageTooLarge",
         params: { maxSize: DOMAIN_SKILL_MAX_SIZE_LABEL },
       });
     }
-    const raw = entry.getData();
+    const raw = entry.readBytes();
     totalBytes += raw.byteLength;
     if (totalBytes > DOMAIN_SKILL_MAX_PACKAGE_BYTES) {
       throw new InvalidSkillPackageError(`Domain skill package exceeds maximum size of ${DOMAIN_SKILL_MAX_PACKAGE_BYTES} bytes`, {
@@ -207,6 +190,66 @@ function openSkillZip(bytes: Buffer) {
   return { id, manifest: parsed.manifest, displayTitle, config, files: validatedDef.data.files };
 }
 
+/** Validate a skill payload extracted from a market archive or staged directory using the single skill ruleset. */
+export function inspectSkillPayloadFiles(files: ReadonlyMap<string, Uint8Array>): InspectedSkillPayload {
+  const entries: { path: string; size: number; readBytes(): Buffer }[] = [];
+  for (const [rawPath, bytes] of files) {
+    const normalized = normalizeSkillPackagePath(rawPath.replace(/\/$/, ""));
+    if (!normalized) {
+      throw new InvalidSkillPackageError(`Invalid skill file path: ${rawPath}`, {
+        key: "panels.skill.invalidReason.invalidPath",
+        params: { path: rawPath },
+      });
+    }
+    entries.push({
+      path: rawPath,
+      size: bytes.byteLength,
+      readBytes: () => Buffer.from(bytes),
+    });
+  }
+  const inspected = inspectSkillEntries(entries);
+  parseSkillPackage(inspected.files, { namespace: { kind: "domain", domainId: "validation" }, name: inspected.id });
+  return inspected;
+}
+
+/** Validate and extract the single standard skill package (raw bytes encoded as Base64) from an uploaded ZIP archive. */
+export function openSkillZip(bytes: Buffer): InspectedSkillPayload {
+  let zip: AdmZip;
+  try { zip = new AdmZip(bytes); }
+  catch (error) {
+    throw new InvalidSkillPackageError("Cannot read skill ZIP", {
+      key: "panels.skill.invalidReason.unreadableZip",
+      detail: String(error),
+    });
+  }
+  const allEntries = zip.getEntries();
+  const entries: { path: string; size: number; readBytes(): Buffer }[] = [];
+  for (const entry of allEntries) {
+    const normalized = normalizeSkillPackagePath(entry.entryName.replace(/\/$/, ""));
+    if (!normalized) {
+      throw new InvalidSkillPackageError(`Invalid skill ZIP path: ${entry.entryName}`, {
+        key: "panels.skill.invalidReason.invalidPath",
+        params: { path: entry.entryName },
+      });
+    }
+    if (isZipSymlink(entry)) {
+      throw new InvalidSkillPackageError(`Symbolic links are not allowed in skill ZIP: ${entry.entryName}`, {
+        key: "panels.skill.invalidReason.symlinkNotAllowed",
+        params: { path: entry.entryName },
+      });
+    }
+    if (isOsArchiveMetadataPath(normalized)) continue;
+    if (!entry.isDirectory) {
+      entries.push({
+        path: entry.entryName,
+        size: entry.header.size,
+        readBytes: () => entry.getData(),
+      });
+    }
+  }
+  return inspectSkillEntries(entries);
+}
+
 class SkillManager {
   describeSkill(skill: SkillEntry, _locale?: string): SkillInfo {
     const isPublic = skillWriteRestriction(skill)?.kind === "public";
@@ -218,6 +261,7 @@ class SkillManager {
       writeRestriction: skillWriteRestriction(skill),
       title: skill.displayTitle ?? skill.skill.name,
       description: skill.manifest.description,
+      surface: skill.config.surface,
     };
   }
   describeSkills(entries: readonly SkillEntry[], _locale?: string): SkillInfo[] {
@@ -299,7 +343,7 @@ class SkillManager {
   async deleteSkill(domainId: string, id: string, access: ReferenceAccess): Promise<SkillDeleteResult> {
     return withDomainSkills(domainId, async () => {
       const skill = await this.requireSkillForChange(domainId, id, access.credentials);
-      requireWritable(skill);
+      requireWritableSkill(skill);
       const references = await listAnalysisAgentSkillReferences(domainId, skill.skill);
       const affectedAgents = await readableReferences(references, access);
 
@@ -399,10 +443,20 @@ class SkillManager {
   async inspectImport(domainId: string, bytes: Buffer, credentials: AssistantCredentials, overwrite: boolean) {
     await assertManagement(workbenchManagement.skillLibraryChange, { domainId }, credentials);
     if (!overwrite) return null;
-    const { id } = openSkillZip(bytes);
+    let id: string;
+    if (hasMarketManifest(bytes)) {
+      try {
+        id = inspectSkillPayloadFiles(readMarketPackage(bytes).files).id;
+      } catch (error) {
+        if (error instanceof MarketPackageError) return null;
+        throw error;
+      }
+    } else {
+      ({ id } = openSkillZip(bytes));
+    }
     const existing = (await readSkillView(domainId, credentials)).registry.getSkillById(id);
     if (!existing) return null;
-    requireWritable(existing);
+    requireWritableSkill(existing);
     return this.describeSkill(existing, credentials.locale);
   }
   async importSkill(
@@ -421,7 +475,7 @@ class SkillManager {
         throw new HttpError(409, "This skill name is unavailable", "SKILL_NAME_UNAVAILABLE");
       let expectedRevision = 0;
       if (existing) {
-        const source = requireWritable(existing);
+        const source = requireWritableSkill(existing);
         if (!overwrite) throw new HttpError(409, `Skill already exists: ${id}`, "SKILL_EXISTS", { skillId: id }, { params: { skillId: id } });
         expectedRevision = source.revision;
       }

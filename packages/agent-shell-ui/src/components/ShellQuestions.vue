@@ -9,8 +9,8 @@ import ShellMarkdown from "./ShellMarkdown.vue";
  * questions). It opens as soon as there is a question and shows one at a time: the question and its options numbered,
  * the agent's default marked, with the reader's own answer last; a number key picks an option. The reader may fold it to
  * the number of questions while the agents go on working. The reader moves between the questions, each keeping its
- * unsent draft, and may skip one: skipping only hides it here and sends nothing, so the agent keeps its default and a
- * reload lists the question again. Once every question is answered or skipped the panel is gone; the next question opens
+ * unsent draft, and may skip one: skipping hides it here and sends nothing, so the agent keeps its default. The
+ * dismissal is remembered for this session in this browser. Once every question is answered or skipped the panel is gone; the next question opens
  * it again. The panel and the composer keep their own text.
  */
 const shell = inject(shellContextKey)!;
@@ -20,6 +20,40 @@ const bodyId = useId();
 const other = ref<HTMLInputElement | null>(null);
 const submitButton = ref<HTMLButtonElement | null>(null);
 const submitting = ref(false);
+
+function dismissedQuestionKey(requestId: string) {
+  const session = pending.value.find((question) => question.requestId === requestId)?.source.session;
+  if (!session) return null;
+  return `ontoplato:agent-question-dismissed:v1:${encodeURIComponent(session.providerId)}:${encodeURIComponent(session.sessionId)}:${encodeURIComponent(requestId)}`;
+}
+
+function isDismissed(requestId: string) {
+  const key = dismissedQuestionKey(requestId);
+  if (!key || typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(key) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function rememberDismissal(requestId: string) {
+  const key = dismissedQuestionKey(requestId);
+  if (!key || typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(key, "1");
+  } catch {
+    // Keep the current view usable when browser storage is unavailable.
+  }
+}
+
+watch(pending, (questions) => {
+  for (const pendingQuestion of questions) {
+    if (isDismissed(pendingQuestion.requestId) && !view.skipped.includes(pendingQuestion.requestId)) {
+      view.skipped.push(pendingQuestion.requestId);
+    }
+  }
+}, { immediate: true });
 
 const questions = computed(() => pending.value.filter((question) => !view.skipped.includes(question.requestId)));
 const index = computed(() => Math.max(0, questions.value.findIndex((question) => question.requestId === view.current)));
@@ -55,6 +89,7 @@ function move(step: number) {
 function skip() {
   const skipped = question.value!.requestId;
   view.current = (questions.value[index.value + 1] ?? questions.value[index.value - 1])?.requestId ?? null;
+  rememberDismissal(skipped);
   view.skipped.push(skipped);
 }
 

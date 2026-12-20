@@ -1,3 +1,4 @@
+import { productProjectionSchema } from "@ontomato/contracts/product-panels";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h } from "vue";
 import { createMemoryHistory, createRouter } from "vue-router";
@@ -61,7 +62,7 @@ const objectTypes = Object.fromEntries(
       ...entry,
       operations: entry.operations?.map((id) => {
         const form = id.endsWith(".save") || id.endsWith(".create");
-        const untargeted = id === "permissionPolicies.changeObjectPermission";
+        const untargeted = id === "permissionPolicies.changeObjectPermission" || id === "objectCoauthors.update";
         return {
           id,
           kind: form ? "form.save" : "action",
@@ -105,7 +106,7 @@ function buildPanelRecord(
         typeTable: { objectTypes },
         components: catalogue,
       });
-      projections.set(definition.id!, {
+      projections.set(definition.id!, productProjectionSchema.parse({
         ...projection,
         id: definition.id!,
         name: memberName,
@@ -117,7 +118,7 @@ function buildPanelRecord(
         revision: 1,
         createdAt: "2026-11-24T00:00:00Z",
         updatedAt: "2026-11-24T00:00:00Z",
-      });
+      }));
       return [memberName, { ...placement, target: { projectionId: definition.id! } }];
     }),
   );
@@ -1469,7 +1470,7 @@ describe("projections two-entry catalog & detail panels", () => {
 
       // Chart projection shows chart hint and hides Copy and View object type in More menu.
       await present({ selected: projRef("proj-chart") });
-      await waitFor(() => mounted.element.textContent?.includes("Chart projections are registered") === true, "chart hint shown");
+      await waitFor(() => mounted.element.textContent?.includes("Chart projections keep their own chart file") === true, "chart hint shown");
       findButton(mounted.element, "More")!.click();
       await waitFor(() => Boolean(findMenuItem("Delete")), "More menu opened for chart");
       expect(findMenuItem("View object type")).toBeUndefined();

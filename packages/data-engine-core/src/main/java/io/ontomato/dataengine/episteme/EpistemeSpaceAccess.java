@@ -74,8 +74,8 @@ public class EpistemeSpaceAccess {
         if (!"active".equals(space.getString("state"))) return 0;
         if (Objects.equals(user, space.getString("owner_id"))) return 3;
         String type = space.getString("scope_type");
-        // Existing spaces retain the former data-policy behavior until their owner explicitly configures access.
-        int role = type == null || type.isBlank() ? 2 : "enterprise".equals(type) ? 1 : 0;
+        // Legacy spaces retain their former access only until explicit sharing is configured.
+        int role = type == null || type.isBlank() ? (array(space, "access_json").isEmpty() ? 2 : 0) : "enterprise".equals(type) ? 1 : 0;
         if ("department".equals(type) && (space.getBooleanValue("include_descendants") ? ancestors : direct).contains(space.getString("organization_id"))) role = 2;
         for (Object item : array(space, "access_json")) {
             var grant = JSONObject.from(item);
@@ -206,7 +206,7 @@ public class EpistemeSpaceAccess {
         var permission = access.permission();
         permission.getRequiredRowPermissions().put("episteme_document", condition);
         return new QueryAccessService.Access(user, permission, access.grant(), access.credential(), access.expiresAt(),
-            access.classNames(), access.target(), access.executionUserId(), access.initiatorUserId());
+            access.classNames(), access.target(), access.executionUserId(), access.initiatorUserId(), access.originSessionToken());
     }
 
     /** A virtual space selects documents but cannot confer access to their original spaces. */

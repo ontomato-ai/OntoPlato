@@ -224,7 +224,7 @@ class ActionTrialPostgresIntegrationTest {
       runtimeProcess = builder.redirectErrorStream(true).redirectOutput(log.toFile()).start();
       var client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(1)).build();
       boolean ready = false;
-      for (int i = 0; i < 100 && runtimeProcess.isAlive(); i++) {
+      for (int i = 0; i < 300 && runtimeProcess.isAlive(); i++) {
         try {
           ready =
               client
@@ -281,7 +281,7 @@ class ActionTrialPostgresIntegrationTest {
       var action=JSON.parseArray(Files.readString(Path.of("../../data-engine-core/src/test/resources/agent-contracts/actions.json"))).getJSONObject(0).to(io.ontomato.dataengine.bean.action.Action.class);
       action.setDomainId("contract");action.setFunction(function);
       action.setTarget(new io.ontomato.dataengine.bean.action.ActionTarget("contract_person", "id"));
-      var actions=spy(new ActionServiceImpl());doReturn(action).when(actions).queryById(action.getId());
+      var actions=spy(new ActionServiceImpl(mock(io.ontomato.dataengine.service.authorization.DomainCoauthorValidator.class)));doReturn(action).when(actions).queryById(action.getId());
       ReflectionTestUtils.setField(actions,"abcProgramService",programs);
       var actionGrants = mock(io.ontomato.dataengine.service.authorization.ActionAuthorization.class);
       when(actionGrants.requireExecution(any(), any(), any(), any())).thenReturn(MemberCapabilityGrantLookup.Admission.ALL);

@@ -9,4 +9,4 @@ export { actionTooltipProps } from "./action-tooltip";
 export { default as ActionTooltip } from "./ActionTooltip.vue";
 export { ElDrawer } from "element-plus/es/components/drawer/index";
 export { ElPopover } from "element-plus/es/components/popover/index";
-export { confirmDanger, confirmUnsavedSwitch, type UnsavedSwitchDecision } from "./confirm-danger";
+export { confirmDanger, confirmUnsavedSwitch, type DangerConfirmation, type UnsavedSwitchDecision } from "./confirm-danger";

@@ -3,6 +3,7 @@ import path from "node:path";
 import { z } from "zod";
 import { expandPanelAuthoringMember } from "@ontomato/contracts/panel-authoring-expansion";
 import { panelAuthoringInlineMemberSchema, panelAuthoringManifestSchema } from "@ontomato/contracts/panel-authoring";
+import { validatePanelStagedReads } from "@ontomato/contracts/panel-projection";
 import { panelModuleImports } from "@ontomato/contracts/panel-module";
 import { builtinProductIdSchema } from "@ontomato/contracts/product-record-id";
 import {
@@ -140,5 +141,11 @@ export async function parseBuiltinPanelCollection(
     }
   }
 
+  for (const panel of panels.values()) {
+    validatePanelStagedReads(panel.manifest.members, member => {
+      const target = panel.manifest.members[member]?.target;
+      return target && "projectionId" in target ? projections.get(target.projectionId) : undefined;
+    });
+  }
   return { panels, projections };
 }

@@ -5,6 +5,7 @@ import {
   productStorageErrorCodeSchema,
   productStorageGetResponseSchema,
   productStorageListResponseSchema,
+  productStorageMigrateOwnerAppsResponseSchema,
   productStorageObjectInUseErrorSchema,
   productStoragePolicyCatalogResponseSchema,
   productStorageProductGraphResponseSchema,
@@ -20,6 +21,8 @@ import {
   type ProductStorageKnownRevision,
   type ProductStorageListRequest,
   type ProductStorageListResponse,
+  type ProductStorageMigrateOwnerAppsRequest,
+  type ProductStorageMigrateOwnerAppsResponse,
   type ProductStorageObjectInUseError,
   type ProductStoragePolicyCatalogRequest,
   type ProductStoragePolicyCatalogResponse,
@@ -120,18 +123,11 @@ export async function postStorage(
     return response.text.length ? JSON.parse(response.text) : undefined;
   } catch (error) {
     if (error instanceof BackendResponseError && error.status === 403) {
-      let message = error.message;
-      let code = "OBJECT_FORBIDDEN";
-      try {
-        const parsed = error.detail ? JSON.parse(error.detail) as Record<string, unknown> : undefined;
-        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-          if (typeof parsed.message === "string" && parsed.message.trim()) message = parsed.message;
-          if (typeof parsed.code === "string" && parsed.code.trim()) code = parsed.code;
-        }
-      } catch {
-        // Keep BackendResponseError message when detail is not JSON.
-      }
-      throw new HttpError(403, message, code);
+      const { problem, source } = error;
+      const code = error.explicitCode ?? "OBJECT_FORBIDDEN";
+      throw new HttpError(403, error.message, code, undefined, {
+        problem: problem && { ...problem, code }, params: problem?.params, source,
+      });
     }
     throw error;
   }
@@ -141,6 +137,8 @@ export type ParsedProductStorageConflict =
   | { kind: "OBJECT_IN_USE"; error: ProductStorageObjectInUseError }
   | { kind: "ID_CONFLICT"; message: string }
   | { kind: "REVISION_CONFLICT"; message: string }
+  | { kind: "RESOURCE_OWNED_BY_ANOTHER_APP"; message: string }
+  | { kind: "RESOURCE_NOT_OWNED_BY_APP"; message: string }
   | { kind: "OBJECT_NOT_FOUND"; message: string };
 
 export function parseProductStorageConflict(error: unknown): ParsedProductStorageConflict | undefined {
@@ -165,7 +163,13 @@ export function parseProductStorageConflict(error: unknown): ParsedProductStorag
   const inUse = productStorageObjectInUseErrorSchema.safeParse(body);
   if (inUse.success) return { kind: "OBJECT_IN_USE", error: inUse.data };
   const code = productStorageErrorCodeSchema.safeParse(body.code);
-  if (code.success && (code.data === "ID_CONFLICT" || code.data === "REVISION_CONFLICT")) {
+  if (
+    code.success &&
+    (code.data === "ID_CONFLICT" ||
+      code.data === "REVISION_CONFLICT" ||
+      code.data === "RESOURCE_OWNED_BY_ANOTHER_APP" ||
+      code.data === "RESOURCE_NOT_OWNED_BY_APP")
+  ) {
     return {
       kind: code.data,
       message: typeof body.message === "string" && body.message.trim() ? body.message : error.message,
@@ -391,4 +395,18 @@ export async function readStoredPolicyCatalog(
 ): Promise<ProductStoragePolicyCatalogResponse> {
   const raw = await postStorage("policy-catalog", JAVA_PRODUCT_STORAGE_PATHS.policyCatalog, request);
   return productStoragePolicyCatalogResponseSchema.parse(raw);
+}
+
+/** 10. POST /internal/product-storage/migrate-owner-apps */
+export async function migrateStoredProductOwnerApps(
+  request: ProductStorageMigrateOwnerAppsRequest,
+): Promise<ProductStorageMigrateOwnerAppsResponse> {
+  const raw = await postStorage("migrate-owner-apps", JAVA_PRODUCT_STORAGE_PATHS.migrateOwnerApps, request);
+  const response = productStorageMigrateOwnerAppsResponseSchema.parse(raw);
+  for (const outcome of response.outcomes) {
+    if (outcome.status === "MIGRATED") {
+      evictProductStorageCacheEntry(request.domainId, outcome.kind, outcome.id);
+    }
+  }
+  return response;
 }

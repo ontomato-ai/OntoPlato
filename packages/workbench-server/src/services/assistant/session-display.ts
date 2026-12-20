@@ -15,8 +15,8 @@ export function cleanSessionDisplayTitle(rawTitle: string, fallback: string): st
     }
   }
   const readable = title
-    .replace(/\s*[（(][^()（）]*(?:dashboardId|cardId|sessionId|taskId|runId)\s*[:：][^()（）]*[）)]/gi, "")
-    .split(/\n|\{\s*"|(?:dashboardId|cardId|sessionId|taskId|runId)\s*[:：]/i)[0]!
+    .replace(/\s*[（(][^()（）]*(?:sessionId|taskId|runId)\s*[:：][^()（）]*[）)]/gi, "")
+    .split(/\n|\{\s*"|(?:sessionId|taskId|runId)\s*[:：]/i)[0]!
     .replace(/(?:个人工作台协作请求|分析上下文)\s*[:：]\s*/g, "")
     .replace(/(?:请先读取当前信息|对象引用)\s*[:：]?[\s\S]*$/, "")
     .replace(/^请分析对象[「“]([^」”]+)[」”][。.]?$/, "$1 · 对象分析")

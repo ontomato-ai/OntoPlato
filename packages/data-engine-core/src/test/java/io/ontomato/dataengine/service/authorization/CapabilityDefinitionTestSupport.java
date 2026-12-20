@@ -4,6 +4,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.ontomato.dataengine.bean.function.Function;
+import io.ontomato.dataengine.bean.metricView.MetricView;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.CredentialLimit;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.VerifiedIdentity;
@@ -22,6 +24,8 @@ public final class CapabilityDefinitionTestSupport {
         });
         when(definitions.allows(any(), any())).thenReturn(true);
         when(definitions.canRead(any(), any())).thenReturn(true);
+        when(definitions.canReadStored(any(), any(Function.class))).thenReturn(true);
+        when(definitions.canReadStored(any(), any(MetricView.class))).thenReturn(true);
         return definitions;
     }
 

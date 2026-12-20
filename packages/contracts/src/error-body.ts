@@ -1,4 +1,9 @@
 import { z } from "zod";
+import {
+  PLATFORM_ERROR_BODY_SPEC,
+  PLATFORM_FIELD_ERROR_SPEC,
+  type PlatformErrorFieldKind,
+} from "./error-body-core";
 
 /**
  * Scalar template parameter values carried alongside a stable machine-readable error code
@@ -10,6 +15,20 @@ export type ErrorBodyParamValue = z.infer<typeof errorBodyParamValueSchema>;
 export const errorBodyParamsSchema = z.record(z.string().min(1), errorBodyParamValueSchema);
 export type ErrorBodyParams = z.infer<typeof errorBodyParamsSchema>;
 
+function buildStrictObjectSchema<
+  Spec extends Record<string, PlatformErrorFieldKind>,
+  Resolvers extends Record<Spec[keyof Spec], () => z.ZodTypeAny>,
+>(
+  spec: Spec,
+  resolvers: Resolvers,
+): z.ZodObject<{ [K in keyof Spec]: ReturnType<Resolvers[Spec[K]]> }, "strict"> {
+  const shape: Record<string, z.ZodTypeAny> = {};
+  for (const key of Object.keys(spec) as Array<keyof Spec & string>) {
+    shape[key] = resolvers[spec[key]]();
+  }
+  return z.object(shape).strict() as z.ZodObject<{ [K in keyof Spec]: ReturnType<Resolvers[Spec[K]]> }, "strict">;
+}
+
 /**
  * Typed field-level validation entry carried inside `PlatformErrorBody.fieldErrors` for both HTTP
  * responses and panel reads.
@@ -18,14 +37,11 @@ export type ErrorBodyParams = z.infer<typeof errorBodyParamsSchema>;
  * - `message`: optional owner-supplied localized message; omitted when shared UI localizes `code` + `params`.
  * - `params`: optional scalar parameters for `code` (e.g. `{ max: 200 }`).
  */
-export const platformFieldErrorSchema = z
-  .object({
-    field: z.string().min(1),
-    code: z.string().min(1),
-    message: z.string().min(1).optional(),
-    params: errorBodyParamsSchema.optional(),
-  })
-  .strict();
+export const platformFieldErrorSchema = buildStrictObjectSchema(PLATFORM_FIELD_ERROR_SPEC, {
+  nonEmptyString: () => z.string().min(1),
+  optionalNonEmptyString: () => z.string().min(1).optional(),
+  optionalParams: () => errorBodyParamsSchema.optional(),
+});
 
 export type PlatformFieldError = z.infer<typeof platformFieldErrorSchema>;
 
@@ -41,67 +57,24 @@ export type PlatformFieldError = z.infer<typeof platformFieldErrorSchema>;
  * - `detail`: optional technical/English diagnostic detail, collapsed and copyable in UI.
  * - `fieldErrors`: optional typed field-level validation failures.
  */
-export const platformErrorBodySchema = z
-  .object({
-    code: z.string().min(1),
-    message: z.string().min(1).optional(),
-    params: errorBodyParamsSchema.optional(),
-    correlationId: z.string().min(1).optional(),
-    detail: z.string().min(1).optional(),
-    fieldErrors: z.array(platformFieldErrorSchema).min(1).optional(),
-  })
-  .strict();
+export const platformErrorBodySchema = buildStrictObjectSchema(PLATFORM_ERROR_BODY_SPEC, {
+  nonEmptyString: () => z.string().min(1),
+  optionalNonEmptyString: () => z.string().min(1).optional(),
+  optionalParams: () => errorBodyParamsSchema.optional(),
+  optionalFieldErrors: () => z.array(platformFieldErrorSchema).min(1).optional(),
+});
 
 export type PlatformErrorBody = z.infer<typeof platformErrorBodySchema>;
 
-export interface CreatePlatformErrorBodyInput {
-  code: string;
-  message?: string | null;
-  params?: Record<string, ErrorBodyParamValue> | null;
-  correlationId?: string | null;
-  detail?: string | null;
-  fieldErrors?: readonly PlatformFieldError[] | null;
-}
-
-/** Builds a validated unified error body, omitting blank optional fields. */
-export function createPlatformErrorBody(input: CreatePlatformErrorBodyInput): PlatformErrorBody {
-  const code = input.code.trim() || "INTERNAL_ERROR";
-  const message = typeof input.message === "string" && input.message.trim() ? input.message.trim() : undefined;
-  const correlationId =
-    typeof input.correlationId === "string" && input.correlationId.trim() ? input.correlationId.trim() : undefined;
-  const detail = typeof input.detail === "string" && input.detail.trim() ? input.detail.trim() : undefined;
-  const params =
-    input.params && Object.keys(input.params).length > 0 ? { ...input.params } : undefined;
-  const fieldErrors =
-    input.fieldErrors && input.fieldErrors.length > 0
-      ? input.fieldErrors
-          .map((item) => {
-            const field = item.field.trim();
-            const itemCode = item.code.trim();
-            if (!field || !itemCode) return null;
-            const itemMessage = typeof item.message === "string" && item.message.trim() ? item.message.trim() : undefined;
-            const itemParams = item.params && Object.keys(item.params).length > 0 ? { ...item.params } : undefined;
-            return {
-              field,
-              code: itemCode,
-              ...(itemMessage !== undefined ? { message: itemMessage } : {}),
-              ...(itemParams !== undefined ? { params: itemParams } : {}),
-            };
-          })
-          .filter((item): item is PlatformFieldError => item !== null)
-      : undefined;
-  return platformErrorBodySchema.parse({
-    code,
-    ...(message !== undefined ? { message } : {}),
-    ...(params !== undefined ? { params } : {}),
-    ...(correlationId !== undefined ? { correlationId } : {}),
-    ...(detail !== undefined ? { detail } : {}),
-    ...(fieldErrors && fieldErrors.length > 0 ? { fieldErrors } : {}),
-  });
-}
-
-/** Parses an unknown payload as a unified error body, returning null when it does not conform. */
-export function parsePlatformErrorBody(value: unknown): PlatformErrorBody | null {
-  const parsed = platformErrorBodySchema.safeParse(value);
-  return parsed.success ? parsed.data : null;
-}
+export {
+  createPlatformErrorBody,
+  defaultPlatformErrorCodeForStatus,
+  isLikelyTechnicalPlatformErrorText,
+  normalizeGatewayTimeoutErrorBody,
+  parsePlatformErrorBody,
+  platformErrorBodyFromCaught,
+  platformErrorBodyFromPayload,
+  platformErrorBodyFromText,
+  type CreatePlatformErrorBodyInput,
+  type PlatformErrorBodyFromTextOptions,
+} from "./error-body-core";

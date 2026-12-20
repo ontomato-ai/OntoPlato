@@ -66,7 +66,8 @@ Declare runtime-supplied dependencies with `<scope>provided</scope>` and **never
 Allowed product contract classes (never depend on `service.*`, `controller.*`, other `dao.*`, private product modules, or Spring Beans):
 
 - **Core extension points**: `DataAdapterProvider`, `DataAdapter`, `DataAdapterConnection`, `DataAdapterConnectionField`, `DataAdapterPluginApi`, `DataAdapterPluginLoader`
-- **DSL & validation helpers**: `DslExecutionMode`, `DslRowLimit`, `DslGrammarValidator`, `SqlDslChecks`, `LikePattern`, `DslContractViolationException`, `UnsupportedDataAdapterOperationException` (constructor `new UnsupportedDataAdapterOperationException(String adapterType, String operation)`), `ConfigurationProblem`
+- **DSL & validation helpers**: `DslExecutionMode`, `DslRowLimit`, `DslGrammarValidator`, `SqlDslChecks`, `SqlInterfaceReadCompiler`, `LikePattern`, `DslContractViolationException`, `UnsupportedDataAdapterOperationException` (constructor `new UnsupportedDataAdapterOperationException(String adapterType, String operation)`), `ConfigurationProblem`
+- **Shared Interface tests**: `InterfaceReadContract`, `SqlInterfaceCompileContract` (both in `data-adapter-test-support`)
 - **Write actions & sandbox (optional)**: `SandboxDataAdapter`, `SandboxTarget`, `SandboxCapability`, `JdbcSandboxArtifacts`, `KeyFieldGraphContract`, `OntologyRelation`
 - **Signature parameters & utilities**: `io.ontomato.dataengine.config.DataRagConfig`, `io.ontomato.dataengine.config.BusinessConfig`, `io.ontomato.dataengine.dao.VectorResourceDao`, `UserDataPermission`, `DslUtil` (`getPrimaryKey`, `parseVectorAttr`, `setConditionTimeColumnToCorrectFormat`)
 
@@ -83,6 +84,7 @@ public interface DataAdapterProvider {
     DataAdapter create(DataAdapterConnection connection, DataRagConfig dataRagConfig, Map<String, Object> jsonRule);
 
     // Optional overrides (with defaults)
+    default boolean supportsInterfaceReads();         // false by default; return true only after complete source-local Interface reads
     default List<DataAdapterConnectionField> connectionFieldDefinitions();
     default DataAdapter create(BusinessConfig businessConfig, DataRagConfig dataRagConfig, Map<String, Object> jsonRule);
 }
@@ -120,6 +122,7 @@ When implementing `io.ontomato.dataengine.dataAdapter.DataAdapter`, distinguish 
 | `default boolean handlesTextCondition()` | Defaults to `false` (the engine validates `conditions.text` and rewrites it into an `or` of `like` conditions over resolved fields before `executeDsl`; override to `true` when evaluated natively) |
 | `default boolean supportsTimeseriesCondition()` | Defaults to `false` (the engine rejects `conditions.timeseries` with `UNSUPPORTED_CONSTRUCT` before `executeDsl`; override to `true` when timeseries conditions are supported) |
 | `default Optional<ClassNameRejection> rejectClassName(String className)` | The only check on a new object class name: refuses anything but a plain identifier (`[A-Za-z_][A-Za-z0-9_]*`) with `ClassNameRejection.IDENTIFIER`. Override only when the source names classes another way (M3 overrides it for `/namespace/name`); the rejection carries a language-pack key and its `%s` values, and the message must say which form the source expects |
+| `default boolean supportsInterfaceReads()` | Defaults to `false`; override to `true` only after implementing source-side Interface expansion, relationship mapping, identity fields, and branch permissions, and keep it consistent with the provider method |
 | `default boolean supportsSandbox()` / `default boolean supportsWriteActions()` | Defaults to `false` (`supportsWriteActions()` delegates to `supportsSandbox()`) |
 | `default boolean supportsSandbox(List<String> classes)` | Delegates to `supportsSandbox()` |
 | `default SandboxCapability probeSandboxPermission(String deployTag)` | Probes via `JdbcSandboxArtifacts.probe(...)` when sandbox is supported, else `SandboxCapability.unsupported()` |

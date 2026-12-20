@@ -9,7 +9,7 @@ import { PlatformPageHeader, PlatformTabs, confirmDanger, useUnsavedChanges, typ
 import { randomId } from "@ontomato/contracts/random-id";
 import { readRuntimeConfig } from "@ontomato/platform-web";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { Search, Upload, RefreshCw, Download, Pencil, Plus, X, FileText, ArrowUpRight, ChevronRight, PanelLeft, ListChecks, Trash2, RotateCcw, Database, Network, FolderInput, Scissors, Sparkles, FilePlus2, CircleMinus } from "lucide-vue-next";
+import { Search, Upload, RefreshCw, Download, Pencil, FilePenLine, Plus, X, FileText, ArrowUpRight, ChevronRight, PanelLeft, ListChecks, Trash2, RotateCcw, Database, Network, FolderInput, Scissors, Sparkles, FilePlus2, CircleMinus } from "lucide-vue-next";
 import { ObjectKnowledge, ObjectBacklinks, KnowledgeEvidence } from "./knowledge";
 import type { BusinessDefinition } from "@ontomato/contracts/business-definitions";
 import { KNOWLEDGE_FILE_MAX_BYTES, KNOWLEDGE_UPLOAD_MAX_BYTES, knowledgeAnswerSchema, knowledgeChunkingSchema, knowledgeRetrievalSchema, type KnowledgeCitation, type KnowledgeBacklink } from "@ontomato/contracts/episteme";
@@ -34,6 +34,8 @@ import ChunkSettings from "./ChunkSettings.vue";
 import KnowledgeDisclosure from "./KnowledgeDisclosure.vue";
 import ImportQualityPanel from "./ImportQualityPanel.vue";
 import DocumentFields, { type DocumentFieldsValue } from "./DocumentFields.vue";
+import KnowledgeDocumentEditor from "./KnowledgeDocumentEditor.vue";
+import { knowledgeEditorFileLimit } from "@ontomato/contracts/episteme-document-editor";
 import DocumentDeadlineStatus from "./DocumentDeadlineStatus.vue";
 import { documentDeadlines } from "./document-deadlines";
 import { knowledgeMembers } from "./knowledge-members";
@@ -279,10 +281,12 @@ async function pollTasks(initial = false) {
     let changed = false;
     for (const row of rows) {
       const previous = knownTaskStates.get(row.id);
-      if (!initial && previous && previous !== row.state && ["completed", "failed", "cancelled"].includes(row.state)) {
+      const signature = `${row.state}:${row.completedSteps ?? 0}`;
+      if (!initial && previous && previous !== signature
+        && (["completed", "failed", "cancelled"].includes(row.state) || Number(row.completedSteps) >= 3)) {
         changed = true;
       }
-      knownTaskStates.set(row.id, row.state);
+      knownTaskStates.set(row.id, signature);
     }
     ingestionTasks.value = rows;
     if (changed) {
@@ -367,7 +371,10 @@ async function saveAgentScope() {
 }
 
 const writableSpaces = computed(() => spaces.value.filter(item => item.scope_type !== "scenario" && item.access_role !== "reader"));
-const canUpload = computed(() => currentSpace.value?.scope_type !== "scenario" && currentSpace.value?.access_role !== "reader");
+const access = ref<{ installed: boolean; canManage: boolean; actions: Record<string, string> }>();
+const canUpload = computed(() => !!currentSpace.value && currentSpace.value.scope_type !== "scenario" && currentSpace.value.access_role !== "reader");
+const canWrite = (operation: string) => canUpload.value && !!access.value?.actions[operation];
+const canMove = computed(() => canWrite("move-document") && !!selected.value?.document.can_delete);
 async function moveSelectedDocument() {
   if (!selected.value || !moveTarget.value) return;
   await run(async () => {
@@ -538,7 +545,8 @@ function openMetadata(document: Row = selected.value!.document) {
   metadata.value = { ...emptyMetadata(), ...document, labels: [] };
   showDialog("metadata");
 }
-function openTerm(row?: Row) { editingTermId.value = row?.id ?? ""; term.value = row ? { text: row.text, target_class: row.target_class, target_id: row.target_id || "", target_kind: row.target_kind, language: row.language } : emptyTerm(); showDialog("term"); }
+function openTerm(row?: Row) {
+  if (!canWrite("save-term")) return; editingTermId.value = row?.id ?? ""; term.value = row ? { text: row.text, target_class: row.target_class, target_id: row.target_id || "", target_kind: row.target_kind, language: row.language } : emptyTerm(); showDialog("term"); }
 function versionOptionLabel(item: Row): string {
   const base = props.embedded ? `${t("version")} ${item.version_no}` : `${t("version")} ${item.version_no} · ${item.filename}`;
   if (item.processing_state === "failed") return `${base} · ${t("processingFailed")}`;
@@ -572,8 +580,9 @@ async function request(path: string, body?: unknown, signal?: AbortSignal) {
 async function run(operation: () => Promise<unknown>) { if (busy.value) return; busy.value = true; error.value = ""; if (dialog.value) dialogError.value = ""; try { await operation(); } catch (reason) { const message = reason instanceof Error ? reason.message : String(reason); if (dialog.value) dialogError.value = message; else error.value = message; } finally { busy.value = false; } }
 async function refresh() {
   graphRevision.value++;
+  access.value = await request("/access");
   spaces.value = await request("/spaces");
-  if (!props.embedded && !spaces.value.some(item => item.scope_type === "personal" && String(item.owner_id) === String(user?.userId ?? user?.id))) {
+  if (!props.embedded && access.value?.actions["save-space"] && !spaces.value.some(item => item.scope_type === "personal" && String(item.owner_id) === String(user?.userId ?? user?.id))) {
     try { await request("/spaces/personal", {}); spaces.value = await request("/spaces"); }
     catch { /* Existing read-only members can still use their shared knowledge spaces. */ }
   }
@@ -708,12 +717,14 @@ let previewGeneration = 0;
 function sourceLocation(value: unknown): Row { if (typeof value === "object" && value) return value as Row; try { return JSON.parse(String(value)); } catch { return {}; } }
 const location = computed(() => sourceLocation(activePassage.value?.location));
 const sourceStyle = computed(() => { if (!Array.isArray(location.value.bbox)) return {}; const [x1, y1, x2, y2] = location.value.bbox, scale = location.value.unit === "point" ? 150 / 72 : 1; return { left: `${100 * x1 * scale / sourceWidth.value}%`, top: `${100 * y1 * scale / sourceHeight.value}%`, width: `${100 * (x2 - x1) * scale / sourceWidth.value}%`, height: `${100 * (y2 - y1) * scale / sourceHeight.value}%` }; });
-watch([version, isSpreadsheetSource, () => location.value.page, () => !props.embedded || citationTab.value === "source"], async () => {
+watch([version, isSpreadsheetSource, () => location.value.page, () => !props.embedded || citationTab.value === "source"], async (_values, _oldValues, onCleanup) => {
+  const controller = new AbortController();
+  onCleanup(() => controller.abort());
   const generation = ++previewGeneration; if (sourceUrl.value) URL.revokeObjectURL(sourceUrl.value); sourceUrl.value = ""; sourceError.value = ""; sourceLoading.value = false;
   if (isSpreadsheetSource.value || props.embedded && citationTab.value !== "source" || !version.value || !/\.(pdf|docx?|pptx?|xlsx?|png|jpe?g|tiff?|bmp|webp)$/i.test(currentVersion.value?.filename ?? "")) return;
   sourceLoading.value = true;
-  try { const response = await fetch(`${api}/episteme/versions/${encodeURIComponent(version.value)}/source?page=${location.value.page ?? 1}`, { headers: headers() }); if (!response.ok) throw new Error(t("requestFailed")); const blob = await response.blob(); if (generation === previewGeneration) sourceUrl.value = URL.createObjectURL(blob); }
-  catch (reason) { if (generation === previewGeneration) sourceError.value = String(reason); }
+  try { const response = await fetch(`${api}/episteme/versions/${encodeURIComponent(version.value)}/source?page=${location.value.page ?? 1}`, { headers: headers(), signal: controller.signal }); if (!response.ok) throw new Error(t("requestFailed")); const blob = await response.blob(); if (generation === previewGeneration) sourceUrl.value = URL.createObjectURL(blob); }
+  catch (reason) { if (!controller.signal.aborted && generation === previewGeneration) sourceError.value = String(reason); }
   finally { if (generation === previewGeneration) sourceLoading.value = false; }
 });
 onBeforeUnmount(() => { searchController?.abort(); historyController?.abort(); stopped = true; if (taskTimer) clearTimeout(taskTimer); previewGeneration++; if (sourceUrl.value) URL.revokeObjectURL(sourceUrl.value); });
@@ -732,33 +743,60 @@ function heading(value: string) {
 function locationLabel(value: unknown) { const data = sourceLocation(value); return data.page ? `${t("page")} ${data.page}` : data.startLine ? `${t("lines")} ${data.startLine}–${data.endLine ?? data.startLine}` : t("sourceLocation"); }
 function clearDocumentFilters() { documentQuery.value = ""; documentState.value = ""; documentType.value = ""; onlyReview.value = false; }
 function showDueDocuments() { clearDocumentFilters(); onlyReview.value = true; }
+const editorAvailable = ref(false);
+const editingDocument = ref<{ id: string; versionId: string }>();
+const documentEditor = ref<InstanceType<typeof KnowledgeDocumentEditor>>();
+watch(() => route.value.fullPath, () => { editingDocument.value = undefined; });
+const canEditOnline = computed(() => !props.embedded && editorAvailable.value && canUpload.value
+  && !!currentVersion.value && selected.value?.document.state !== "offline"
+  && currentVersion.value.id === versions.value[0]?.id
+  && knowledgeEditorFileLimit(String(currentVersion.value.filename)) !== null);
+async function closeDocumentEditor(done?: () => void) {
+  if (documentEditor.value && !await documentEditor.value.beforeLeave()) return;
+  editingDocument.value = undefined; done?.();
+}
+async function savedDocumentEdit(result: { results: Array<{ version_id: string; runId?: string; state?: string }> }) {
+  const id = editingDocument.value?.id;
+  editingDocument.value = undefined;
+  for (const task of result.results) if (task.runId) knownTaskStates.set(task.runId, task.state ?? "pending");
+  window.dispatchEvent(new CustomEvent("episteme-ingestion-submitted", { detail: { spaceId: space.value, tasks: result.results } }));
+  await run(async () => { await refresh(); if (id) await loadDocument(id, undefined, result.results[0]?.version_id); });
+  ElMessage.success(text("新版本已提交处理，完成后可发布。", "The new version is being processed. Publish it when ready."));
+}
+onMounted(async () => {
+  if (props.embedded) return;
+  try { editorAvailable.value = !!(await request("/document-editor")).available; }
+  catch { editorAvailable.value = false; }
+});
+
 const actions = computed<PlatformPageAction[]>(() => isReader.value ? [
+  ...(canEditOnline.value ? [{ id: "edit-online", label: text("在线编辑", "Edit online"), icon: FilePenLine, disabled: busy.value, onClick: () => { editingDocument.value = { id: String(selected.value!.document.id), versionId: version.value }; } }] : []),
   { id: "download", label: t("download"), icon: Download, disabled: busy.value, onClick: () => run(downloadSource) },
-  { id: "edit", label: t("edit"), icon: Pencil, disabled: busy.value, onClick: () => openMetadata() },
-  { id: "publish", label: t("publish"), primary: true, disabled: busy.value || !canPublishCurrentVersion.value, onClick: () => run(() => lifecycle("publish")) },
+  ...(canWrite("update-document") ? [{ id: "edit", label: t("edit"), icon: Pencil, disabled: busy.value, onClick: () => openMetadata() }] : []),
+  ...(canWrite("publish") ? [{ id: "publish", label: t("publish"), primary: true, disabled: busy.value || !canPublishCurrentVersion.value, onClick: () => run(() => lifecycle("publish")) }] : []),
 ] : [
   { id: "refresh", label: t("refresh"), icon: RefreshCw, iconOnly: true, disabled: busy.value, onClick: () => view.value === "governance" ? governancePanel.value?.refresh() : run(refresh) },
-  ...(space.value && view.value === "documents" ? [{ id: "processing", label: processingSummary.value, icon: ListChecks, onClick: openTaskPanel }, { id: "upload", label: t("upload"), icon: Upload, primary: true, disabled: !canUpload.value, onClick: () => openUpload() }] : []),
-  ...(space.value && view.value === "terms" ? [{ id: "term", label: t("addTerm"), icon: Plus, primary: true, onClick: () => openTerm() }] : []),
+  ...(space.value && view.value === "documents" ? [{ id: "processing", label: processingSummary.value, icon: ListChecks, onClick: openTaskPanel }, ...(canWrite("register") ? [{ id: "upload", label: t("upload"), icon: Upload, primary: true, disabled: !canUpload.value, onClick: () => openUpload() }] : [])] : []),
+  ...(space.value && view.value === "terms" && canWrite("save-term") ? [{ id: "term", label: t("addTerm"), icon: Plus, primary: true, onClick: () => openTerm() }] : []),
 ]);
 const more = computed<PlatformPageAction[]>(() => isReader.value ? [
-  ...(selected.value!.document.state === "offline" ? [{ id: "reactivate", icon: RotateCcw, label: text("重新上线", "Put online"), disabled: busy.value || currentVersionState.value !== "indexed", onClick: () => run(() => lifecycle("reactivate")) }] : []),
+  ...(canWrite("publish") && selected.value!.document.state === "offline" ? [{ id: "reactivate", icon: RotateCcw, label: text("重新上线", "Put online"), disabled: busy.value || currentVersionState.value !== "indexed", onClick: () => run(() => lifecycle("reactivate")) }] : []),
   ...(canUpload.value && selected.value!.document.state !== "offline" && currentVersionState.value === "failed" ? [{ id: "retry-processing", icon: RefreshCw, label: text("重新处理", "Retry processing"), onClick: () => run(retryProcessing) }] : []),
-  { id: "version", icon: FilePlus2, label: t("newVersion"), disabled: selected.value!.document.state === "offline", onClick: () => openUpload(selected.value!.document.id) },
+  ...(canWrite("register") ? [{ id: "version", icon: FilePlus2, label: t("newVersion"), disabled: selected.value!.document.state === "offline", onClick: () => openUpload(selected.value!.document.id) }] : []),
   ...(canUpload.value && selected.value!.document.state !== "offline" ? [{ id: "reprocess", icon: Scissors, label: text("重新分段", "Reprocess chunks"), onClick: openReprocess }] : []),
   ...(canUpload.value && ["failed", "restricted"].includes(currentVersion.value?.enhancement_state) && selected.value!.document.state !== "offline"
   && currentVersionState.value === "indexed"
     ? [{ id: "retry-enhancement", icon: Sparkles, label: text("重试本体增强", "Retry ontology enrichment"), onClick: () => run(retryEnhancement) }] : []),
-  { id: "move", icon: FolderInput, label: text("移动到知识空间", "Move to knowledge space"), onClick: () => { moveTarget.value = ""; moveOpen.value = true; } },
-  { id: "offline", icon: CircleMinus, label: t("takeOffline"), danger: true, disabled: busy.value || selected.value!.document.state !== "active", onClick: () => run(() => lifecycle("offline")) },
+  ...(canMove.value ? [{ id: "move", icon: FolderInput, label: text("移动到知识空间", "Move to knowledge space"), onClick: () => { moveTarget.value = ""; moveOpen.value = true; } }] : []),
+  ...(canWrite("offline") ? [{ id: "offline", icon: CircleMinus, label: t("takeOffline"), danger: true, disabled: busy.value || selected.value!.document.state !== "active", onClick: () => run(() => lifecycle("offline")) }] : []),
   ...(selected.value!.document.can_delete ? [{ id: "delete-document", icon: Trash2, label: text("删除文档", "Delete document"), danger: true, disabled: busy.value, onClick: () => openDocumentDeletion(selected.value!.document) }] : []),
 ] : [
   ...(view.value === "documents" && space.value ? [
     { id: "index-status", label: text("索引状态", "Index status"), icon: Database, onClick: showIndexStatus },
     { id: "recycle-bin", label: text("回收站", "Recycle bin"), icon: Trash2, onClick: openRecycleBin },
   ] : []),
-  { id: "sync-model", label: t("syncModel"), icon: Network, dividerBefore: view.value === "documents" && !!space.value,
-    onClick: () => run(async () => { await request("/refresh-model", {}); ElMessage.success(t("modelSynced")); }) },
+  ...(access.value?.canManage ? [{ id: "sync-model", label: t("syncModel"), icon: Network, dividerBefore: view.value === "documents" && !!space.value,
+    onClick: () => run(async () => { await request("/refresh-model", {}); ElMessage.success(t("modelSynced")); }) }] : []),
 ]);
 onMounted(async () => { if (props.embedded) return; await run(async () => { await refresh(); if (typeof route.value.query.documentId === "string") await loadDocument(route.value.query.documentId, typeof route.value.query.passageId === "string" ? route.value.query.passageId : undefined, typeof route.value.query.versionId === "string" ? route.value.query.versionId : undefined); }); ready.value = true; void loadInquiryHistory(); await pollTasks(true); });
 
@@ -804,7 +842,7 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
     <section v-show="embedded || !space || panelVisible && !inlineCitation" v-loading="busy && !dialog" class="workspace" :aria-label="pageTitle">
       <div v-if="!embedded && panelVisible" class="knowledge-workspace-heading"><PlatformPageHeader :title="pageTitle" :description="pageDescription" :actions="actions" :more="more" :more-label="t('more')" :back-label="isReader ? (view === 'graph' ? t('backToGraph') : t('back')) : undefined" @back="navigate(view === 'graph' ? 'graph' : 'documents')" /><div class="workspace-window-controls"><button :title="text('返回问答', 'Return to inquiry')" :aria-label="text('返回问答', 'Return to inquiry')" @click="closeWorkspace"><X :size="17" /></button></div></div>
       <div v-if="error" class="error-banner platform-page-gutter"><el-alert :title="error" type="error" show-icon @close="error = ''" /></div>
-      <KnowledgeEmptyState v-if="!embedded && !space && ready && !error" :description="t('setup')" :hint="t('setupHint')"><el-button type="primary" @click="run(install)">{{ t('install') }}</el-button></KnowledgeEmptyState>
+      <KnowledgeEmptyState v-if="!embedded && !space && ready && !error && access?.installed === false && access.canManage" :description="t('setup')" :hint="t('setupHint')"><el-button type="primary" @click="run(install)">{{ t('install') }}</el-button></KnowledgeEmptyState>
       <template v-else-if="space">
 
 
@@ -817,15 +855,15 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
               <el-table-column :label="t('type')" min-width="100"><template #default="{ row }">{{ typeLabel(row.document_type) }}</template></el-table-column>
               <el-table-column :label="t('state')" min-width="150"><template #default="{ row }"><div class="document-state"><el-tag :type="row.state === 'active' ? 'success' : 'info'" effect="light" size="small">{{ stateLabel(row.state) }}</el-tag><button v-if="documentTask(row.id) && documentTask(row.id)!.state !== 'completed'" type="button" class="document-processing" :class="{ failed: documentTask(row.id)!.state === 'failed' }" :aria-label="`${row.title} · ${t('processingProgress')}`" @click.stop="openTaskPanel"><span>{{ taskStage(documentTask(row.id)!) }}</span><ChevronRight :size="12" /></button></div></template></el-table-column>
               <el-table-column :label="t('owner')" min-width="90" show-overflow-tooltip><template #default="{ row }">{{ owner(row) }}</template></el-table-column>
-              <el-table-column :label="t('reviewDates')" min-width="190"><template #default="{ row }"><DocumentDeadlineStatus :document="row" @edit="openMetadata(row)" /></template></el-table-column>
-              <template #empty><KnowledgeEmptyState :description="documents.length ? t('noMatches') : t('emptyDocuments')" :hint="documents.length ? t('emptyResultHint') : t('emptyDocumentsHint')"><el-button v-if="documents.length" @click="clearDocumentFilters">{{ t('clearFilters') }}</el-button><el-button v-else-if="canUpload" type="primary" @click="openUpload()">{{ t('upload') }}</el-button></KnowledgeEmptyState></template>
+              <el-table-column :label="t('reviewDates')" min-width="190"><template #default="{ row }"><DocumentDeadlineStatus :document="row" :editable="canWrite('update-document')" @edit="openMetadata(row)" /></template></el-table-column>
+              <template #empty><KnowledgeEmptyState :description="documents.length ? t('noMatches') : t('emptyDocuments')" :hint="documents.length ? t('emptyResultHint') : t('emptyDocumentsHint')"><el-button v-if="documents.length" @click="clearDocumentFilters">{{ t('clearFilters') }}</el-button><el-button v-else-if="canWrite('register')" type="primary" @click="openUpload()">{{ t('upload') }}</el-button></KnowledgeEmptyState></template>
             </el-table>
           </div><footer v-if="visibleDocuments.length > 20" class="table-footer"><el-pagination v-model:current-page="page" :page-size="20" :total="visibleDocuments.length" layout="prev, pager, next" /></footer>
         </section>
         <DocumentGraph v-else-if="!embedded && !isReader && view === 'graph'" :space-id="space" :revision="graphRevision" :request="request" @open="openGraphDocument" />
         <section v-else-if="!embedded && !isReader && view === 'search'" class="page-body platform-page-gutter">
           <form class="search-form" @submit.prevent="run(search)"><div class="search-line"><el-input v-model="query" clearable :placeholder="t('searchPlaceholder')" :aria-label="t('searchPlaceholder')"><template #prefix><Search :size="16" /></template></el-input><el-button type="primary" native-type="submit" :disabled="!query.trim() || !validDefinitionParameters">{{ t('search') }}</el-button><el-button :aria-expanded="advanced" @click="advanced = !advanced">{{ t('filters') }}</el-button></div>
-            <el-form v-if="advanced" label-position="top" class="search-filters"><KnowledgeDisclosure class="search-retrieval-settings" :title="text('检索设置', 'Retrieval settings')"><RetrievalSettings v-model="retrieval" :columns="3" :show-parent-context="false" /></KnowledgeDisclosure><el-form-item :label="t('versionScope')"><el-select v-model="searchVersionScope"><el-option v-for="scope in ['current', 'history', 'all']" :key="scope" :value="scope" :label="t(({current: 'currentVersions', history: 'historicalVersions', all: 'allVersions'} as const)[scope as 'current'])" /></el-select></el-form-item><el-form-item :label="t('state')"><el-select v-model="searchState"><el-option v-for="state in ['active', 'draft', 'offline']" :key="state" :value="state" :label="stateLabel(state)" /></el-select></el-form-item><el-form-item :label="t('type')"><el-input v-model="searchDocumentType" clearable /></el-form-item><ObjectPicker v-model:class-name="searchType" v-model:object-id="searchObjectId" :required="false" @error="error = $event" /><el-form-item v-if="searchType" :label="t('predicate')"><el-select v-model="searchPredicate" clearable filterable :placeholder="t('optional')"><el-option v-for="item in searchPredicates" :key="item.name" :value="item.name" :label="item.label || item.name" /></el-select></el-form-item><el-form-item v-if="searchType && searchObjectId"><el-checkbox v-model="searchNeighborhood">{{ t('neighborSearch') }}</el-checkbox></el-form-item><el-form-item :label="t('definition')">
+            <el-form v-if="advanced" label-position="top" class="search-filters"><KnowledgeDisclosure class="search-retrieval-settings" :title="text('检索设置', 'Retrieval settings')"><RetrievalSettings v-model="retrieval" :columns="3" :show-parent-context="false" /></KnowledgeDisclosure><el-form-item :label="t('versionScope')"><el-select v-model="searchVersionScope"><el-option v-for="scope in ['current', 'history', 'all']" :key="scope" :value="scope" :label="t(({current: 'currentVersions', history: 'historicalVersions', all: 'allVersions'} as const)[scope as 'current'])" /></el-select></el-form-item><el-form-item :label="t('state')"><el-select v-model="searchState"><el-option v-for="state in ['active', 'draft', 'offline']" :key="state" :value="state" :label="stateLabel(state)" /></el-select></el-form-item><el-form-item :label="t('type')"><el-select v-model="searchDocumentType" clearable filterable :placeholder="t('allTypes')"><el-option v-for="kind in documentTypes" :key="kind" :value="kind" :label="typeLabel(kind)" /></el-select></el-form-item><ObjectPicker v-model:class-name="searchType" v-model:object-id="searchObjectId" :required="false" @error="error = $event" /><el-form-item v-if="searchType" :label="t('predicate')"><el-select v-model="searchPredicate" clearable filterable :placeholder="t('optional')"><el-option v-for="item in searchPredicates" :key="item.name" :value="item.name" :label="item.label || item.name" /></el-select></el-form-item><el-form-item v-if="searchType && searchObjectId"><el-checkbox v-model="searchNeighborhood">{{ t('neighborSearch') }}</el-checkbox></el-form-item><el-form-item :label="t('definition')">
               <el-select v-model="definition" filterable clearable :loading="definitionsLoading" :placeholder="t('chooseDefinition')">
                 <el-option v-for="item in availableDefinitions" :key="item.id" :value="item.id" :label="item.name" />
               </el-select>
@@ -859,16 +897,16 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
             <section v-show="embedded ? citationTab === 'source' : readerTab !== 'links'" class="original-pane" :aria-label="t('source')"><div class="pane-heading"><h2>{{ t('source') }}</h2><span v-if="location.page" class="muted">{{ locationLabel(activePassage?.location) }}</span></div><div v-loading="sourceLoading" class="original-scroll"><el-alert v-if="sourceError" :title="sourceError" type="warning" :closable="false" /><SpreadsheetSource v-if="isSpreadsheetSource" :passages="visiblePassages" :active-id="selectedPassage" /><div v-else-if="sourceUrl" class="source-preview"><img :src="sourceUrl" :alt="t('source')" @load="event => { sourceWidth = (event.target as HTMLImageElement).naturalWidth; sourceHeight = (event.target as HTMLImageElement).naturalHeight; }" /><div v-if="location.bbox" class="source-highlight" :style="sourceStyle" /></div><div v-else-if="!sourceLoading" class="text-document"><div v-if="!embedded" class="text-document-title"><FileText :size="20" /><h2>{{ currentVersion?.filename }}</h2></div><article v-for="passage in originalPassages" :id="`source-${passage.id}`" :key="passage.id" class="text-source-passage" :class="{ selected: passage.id === selectedPassage, 'section-heading': isMarkdownSource && /^#{1,6}\s/.test(passage.text) }"><MarkdownView v-if="isMarkdownSource" :content="passage.text" /><p v-else class="reading-text">{{ passage.text }}</p></article><KnowledgeEmptyState v-if="!visiblePassages.length" :description="currentVersionState === 'failed' ? t('processingFailed') : currentVersionState !== 'indexed' ? t('processing') : t('noPassages')" /></div></div></section>
             <section v-show="!embedded || citationTab === 'passages'" class="evidence-pane"><el-tabs v-if="!embedded" v-model="readerTab" class="reader-tabs"><el-tab-pane :label="`${t('passages')} (${visiblePassages.length})`" name="passages" /><el-tab-pane :label="`${t('review')} (${visibleReview.length})`" name="review" /><el-tab-pane :label="t('compare')" name="compare" /><el-tab-pane :label="t('localGraph')" name="links" /></el-tabs>
               <div class="evidence-scroll" :aria-label="embedded ? t('citedPassages') : undefined">
-                <CitationExcerpt v-if="embedded" :passages="visiblePassages" :selected-id="selectedPassage" :markdown="isMarkdownSource" :image="passageImage" @source="citationTab = 'source'" /><DocumentLinks v-else-if="readerTab === 'links'" :document-id="selected!.document.id" :document-title="selected!.document.title" :version-id="version" :space-id="space" :request="request" @open-document="openDocument" @open="value => showPassageCitation(value.documentId, value.passageId, undefined, value.versionId)" /><template v-else-if="readerTab === 'passages'"><KnowledgeEmptyState v-if="!visiblePassages.length" :description="currentVersionState === 'failed' ? t('processingFailed') : currentVersionState !== 'indexed' ? t('processing') : t('noPassages')" /><article v-for="(passage, index) in visiblePassages.filter(row => row.kind !== 'parent' || row.id === selectedPassage)" :id="`passage-${passage.id}`" :key="passage.id" class="passage" :class="{ highlighted: passage.id === selectedPassage }" :data-selected="passage.id === selectedPassage"><button type="button" class="text-link passage-heading" :aria-pressed="passage.id === selectedPassage" @click="selectPassage(passage.id)"><span class="passage-number">{{ String(index + 1).padStart(2, '0') }}</span>{{ heading(passage.heading_path) || t('passages') }}</button><img v-if="passage.id === selectedPassage && passageImage" class="passage-image" :src="passageImage" :alt="t('source')" /><el-tag v-if="passage.description_state === 'generated'" size="small" effect="light">{{ t('visualDescription') }}</el-tag><StructuredTable v-if="passage.kind === 'table' && passage.structure_json && passage.structure_json !== 'null'" :value="passage.structure_json" /><span v-else class="reading-text">{{ passage.text }}</span><span class="source-caption">{{ locationLabel(passage.location) }}</span></article></template>
-                <DocumentReviewList v-else-if="readerTab === 'review'" :key="`${selected!.document.id}:${version}`" :rows="visibleReview" :passages="selected!.passages" :busy="busy" :request="request" @review="(row, state) => run(() => review(row, state))" @source="selectPassage" @error="error = $event" />
+                <CitationExcerpt v-if="embedded" :passages="visiblePassages" :selected-id="selectedPassage" :markdown="isMarkdownSource" :image="passageImage" @source="citationTab = 'source'" /><DocumentLinks v-else-if="readerTab === 'links'" :document-id="selected!.document.id" :document-title="selected!.document.title" :version-id="version" :space-id="space" :editable="canWrite('save-document-relation')" :request="request" @open-document="openDocument" @open="value => showPassageCitation(value.documentId, value.passageId, undefined, value.versionId)" /><template v-else-if="readerTab === 'passages'"><KnowledgeEmptyState v-if="!visiblePassages.length" :description="currentVersionState === 'failed' ? t('processingFailed') : currentVersionState !== 'indexed' ? t('processing') : t('noPassages')" /><article v-for="(passage, index) in visiblePassages.filter(row => row.kind !== 'parent' || row.id === selectedPassage)" :id="`passage-${passage.id}`" :key="passage.id" class="passage" :class="{ highlighted: passage.id === selectedPassage }" :data-selected="passage.id === selectedPassage"><button type="button" class="text-link passage-heading" :aria-pressed="passage.id === selectedPassage" @click="selectPassage(passage.id)"><span class="passage-number">{{ String(index + 1).padStart(2, '0') }}</span>{{ heading(passage.heading_path) || t('passages') }}</button><img v-if="passage.id === selectedPassage && passageImage" class="passage-image" :src="passageImage" :alt="t('source')" /><el-tag v-if="passage.description_state === 'generated'" size="small" effect="light">{{ t('visualDescription') }}</el-tag><StructuredTable v-if="passage.kind === 'table' && passage.structure_json && passage.structure_json !== 'null'" :value="passage.structure_json" /><span v-else class="reading-text">{{ passage.text }}</span><span class="source-caption">{{ locationLabel(passage.location) }}</span></article></template>
+                <DocumentReviewList v-else-if="readerTab === 'review'" :key="`${selected!.document.id}:${version}`" :rows="visibleReview" :passages="selected!.passages" :busy="busy" :readonly="!canWrite('review')" :request="request" @review="(row, state) => run(() => review(row, state))" @source="selectPassage" @error="error = $event" />
                 <template v-else><KnowledgeEmptyState v-if="versions.length < 2" :description="t('onlyVersion')" /><template v-else><el-form label-position="top" class="compare-form"><el-form-item :label="t('compareFrom')"><el-select v-model="diffFrom"><el-option v-for="item in versions.filter(row => row.id !== version)" :key="item.id" :value="item.id" :label="`${t('version')} ${item.version_no}`" /></el-select></el-form-item><el-button type="primary" :disabled="!diffFrom" @click="run(compareVersions)">{{ t('compare') }}</el-button><p class="muted">{{ t('compareHint') }}</p></el-form><KnowledgeEmptyState v-if="compared && !differences.length" :description="t('unchanged')" /><article v-for="(difference, index) in differences" :key="index" class="difference"><el-tag :type="difference.kind === 'added' ? 'success' : difference.kind === 'deleted' ? 'danger' : 'info'" size="small">{{ t((difference.kind === 'deleted' ? 'removed' : difference.kind) as EpistemeTextKey) }}</el-tag><p v-if="difference.before" class="reading-text diff-before">− {{ difference.before.text }}</p><p v-if="difference.after" class="reading-text diff-after">+ {{ difference.after.text }}</p></article></template></template>
               </div>
             </section>
           </div>
         </section>
         <section v-else-if="!embedded && view === 'governance'" class="page-body platform-page-gutter"><GovernancePanel ref="governancePanel" :space-id="space" :request="request" @open="(id, passage) => passage ? showPassageCitation(id, passage) : openDocument(id)" @cite="showAnswerCitation" /></section>
-        <section v-else-if="!embedded && view === 'terms'" class="page-body platform-page-gutter"><div class="filter-bar"><el-input v-model="termQuery" class="query-input" clearable :placeholder="t('filterTerms')" :aria-label="t('filterTerms')"><template #prefix><Search :size="15" /></template></el-input><span class="catalog-count">{{ visibleTerms.length }} {{ t('records') }}</span></div><div class="episteme-table-surface clickable-rows"><el-table :data="visibleTerms" height="100%" @row-click="openTerm"><el-table-column :label="t('term')" min-width="180"><template #default="{ row }"><button class="text-link" @click.stop="openTerm(row)">{{ row.text }}</button></template></el-table-column><el-table-column :label="t('termKind')" min-width="110"><template #default="{ row }">{{ t(row.target_kind === 'type' ? 'objectType' : row.target_kind === 'property' ? 'attribute' : 'object') }}</template></el-table-column><el-table-column prop="target_class" :label="t('className')" min-width="150" /><el-table-column prop="target_id" :label="t('termTarget')" min-width="160" show-overflow-tooltip /><el-table-column prop="language" :label="t('language')" min-width="90" /><template #empty><KnowledgeEmptyState :description="termQuery ? t('noMatches') : t('emptyTerms')" :hint="termQuery ? t('emptyResultHint') : t('emptyTermsHint')"><el-button v-if="termQuery" @click="termQuery = ''">{{ t('clearFilters') }}</el-button><el-button v-else type="primary" @click="openTerm()">{{ t('addTerm') }}</el-button></KnowledgeEmptyState></template></el-table></div></section>
-        <section v-else-if="!embedded && view === 'objects'" class="page-body platform-page-gutter"><el-form label-position="top" class="object-form" @submit.prevent="objectTarget = selectedObject"><ObjectPicker v-model:class-name="objectClass" v-model:object-id="objectId" @error="error = $event" /><el-button type="primary" native-type="submit" :disabled="!selectedObject">{{ t('lookup') }}</el-button></el-form><div class="scroll-content"><ObjectKnowledge v-if="objectTarget" hide-passages show-facts :space-id="space" :class-name="objectTarget.className" :object-id="objectTarget.objectId" @open="value => showPassageCitation(value.documentId, value.passageId, undefined, value.versionId)" /><ObjectBacklinks v-if="objectTarget" ref="backlinksPanel" editable :space-id="space" :class-name="objectTarget.className" :object-id="objectTarget.objectId" @open="value => showPassageCitation(value.documentId, value.passageId, undefined, value.versionId)" @review="openLinkReview" @alias="addLinkAlias" /><KnowledgeEmptyState v-else :description="t('chooseObject')" :hint="t('chooseObjectHint')"></KnowledgeEmptyState></div></section>
+        <section v-else-if="!embedded && view === 'terms'" class="page-body platform-page-gutter"><div class="filter-bar"><el-input v-model="termQuery" class="query-input" clearable :placeholder="t('filterTerms')" :aria-label="t('filterTerms')"><template #prefix><Search :size="15" /></template></el-input><span class="catalog-count">{{ visibleTerms.length }} {{ t('records') }}</span></div><div class="episteme-table-surface clickable-rows"><el-table :data="visibleTerms" height="100%" @row-click="openTerm"><el-table-column :label="t('term')" min-width="180"><template #default="{ row }"><button class="text-link" @click.stop="openTerm(row)">{{ row.text }}</button></template></el-table-column><el-table-column :label="t('termKind')" min-width="110"><template #default="{ row }">{{ t(row.target_kind === 'type' ? 'objectType' : row.target_kind === 'property' ? 'attribute' : 'object') }}</template></el-table-column><el-table-column prop="target_class" :label="t('className')" min-width="150" /><el-table-column prop="target_id" :label="t('termTarget')" min-width="160" show-overflow-tooltip /><el-table-column prop="language" :label="t('language')" min-width="90" /><template #empty><KnowledgeEmptyState :description="termQuery ? t('noMatches') : t('emptyTerms')" :hint="termQuery ? t('emptyResultHint') : t('emptyTermsHint')"><el-button v-if="termQuery" @click="termQuery = ''">{{ t('clearFilters') }}</el-button><el-button v-else-if="canWrite('save-term')" type="primary" @click="openTerm()">{{ t('addTerm') }}</el-button></KnowledgeEmptyState></template></el-table></div></section>
+        <section v-else-if="!embedded && view === 'objects'" class="page-body platform-page-gutter"><el-form label-position="top" class="object-form" @submit.prevent="objectTarget = selectedObject"><ObjectPicker v-model:class-name="objectClass" v-model:object-id="objectId" @error="error = $event" /><el-button type="primary" native-type="submit" :disabled="!selectedObject">{{ t('lookup') }}</el-button></el-form><div class="scroll-content"><ObjectKnowledge v-if="objectTarget" hide-passages show-facts :space-id="space" :class-name="objectTarget.className" :object-id="objectTarget.objectId" @open="value => showPassageCitation(value.documentId, value.passageId, undefined, value.versionId)" /><ObjectBacklinks v-if="objectTarget" ref="backlinksPanel" :editable="canWrite('review')" :space-id="space" :class-name="objectTarget.className" :object-id="objectTarget.objectId" @open="value => showPassageCitation(value.documentId, value.passageId, undefined, value.versionId)" @review="openLinkReview" @alias="addLinkAlias" /><KnowledgeEmptyState v-else :description="t('chooseObject')" :hint="t('chooseObjectHint')"></KnowledgeEmptyState></div></section>
       </template>
     </section>
     <PagePane v-if="!embedded && inlineCitation && citationOpen" class="knowledge-evidence-pane" :title="t('evidenceDetail')" :view="citationView" paired scrolls-itself :labels="{ close: text('关闭预览', 'Close preview'), expand: text('展开预览', 'Expand preview'), collapse: text('在右侧预览', 'Preview beside conversation'), menu: text('展开导航', 'Open navigation') }" @expand="citationView = 'full'" @collapse="citationView = 'side'" @close="inlineCitation = false; citationOpen = false; answerCitation = undefined" @menu="navOpen = !navOpen">
@@ -994,6 +1032,9 @@ v-if="uploadQuality" :quality="uploadQuality.quality" :passages="uploadQuality.p
       <template #footer><div class="knowledge-dialog-footer"><el-button v-if="dialog === 'space' && editingSpace?.can_delete" class="space-delete" type="danger" plain :icon="Trash2" :disabled="busy" @click="deleteSpace">{{ text('删除知识空间', 'Delete knowledge space') }}</el-button><span v-else-if="dialog === 'space' && editingSpace?.can_delete === false" class="space-protected">{{ text('默认“我的知识空间”不能删除', 'The default personal knowledge space cannot be deleted') }}</span><div class="knowledge-dialog-actions"><el-button :disabled="busy" @click="discardDialog">{{ t('cancel') }}</el-button><el-button type="primary" :loading="busy" :disabled="dialog === 'upload' && !files.length && !reprocessVersion" @click="run(saveDialog)">{{ busy && dialog === 'upload' ? t('uploadingFile') : reprocessVersion && dialog === 'upload' ? text('创建新版本', 'Create new version') : t(dialog === 'upload' ? 'upload' : 'save') }}</el-button></div></div></template>
     </el-dialog>
   </div></main>
+  <el-dialog :model-value="!!editingDocument" :show-close="false" :close-on-click-modal="false" :close-on-press-escape="false" :before-close="closeDocumentEditor" destroy-on-close class="knowledge-editor-dialog" :title="text('在线编辑', 'Online editing')">
+    <KnowledgeDocumentEditor v-if="editingDocument" ref="documentEditor" :key="`${editingDocument.id}:${editingDocument.versionId}`" :document-id="editingDocument.id" :version-id="editingDocument.versionId" :api="api" :headers="headers" @close="closeDocumentEditor()" @saved="savedDocumentEdit" />
+  </el-dialog>
 </template>
 
 <style scoped>
@@ -1173,4 +1214,30 @@ v-if="uploadQuality" :quality="uploadQuality.quality" :passages="uploadQuality.p
 @container (max-width: 600px) { .citation-reader .episteme { flex-direction: column; } .workspace { width: 100%; } .query-input { max-width: none; width: 100%; } .filter-bar .el-select { flex: 1; width: 120px; } .filter-bar .el-checkbox { flex-basis: 100%; } .search-line { flex-wrap: wrap; } .search-line > .el-input { flex-basis: 100%; } }
 @container (max-width: 600px) { .object-form :deep(.el-form-item) { max-width: none; flex-basis: 100%; min-width: 0; } .object-form > .el-button { width: 100%; } }
 @media (max-width: 600px) { .form-grid { grid-template-columns: 1fr; gap: var(--spacing-md); } }
+</style>
+
+
+<style>
+.el-dialog.knowledge-editor-dialog {
+  --knowledge-editor-gap: 24px;
+  display: flex;
+  flex-direction: column;
+  width: calc(100% - var(--knowledge-editor-gap) * 2);
+  min-width: 0;
+  max-width: none;
+  height: calc(100dvh - var(--knowledge-editor-gap) * 2);
+  margin: var(--knowledge-editor-gap) auto;
+  overflow: hidden;
+}
+.knowledge-editor-dialog .el-dialog__header { display: none; }
+.knowledge-editor-dialog .el-dialog__body {
+  flex: 1;
+  min-height: 0;
+  padding: var(--spacing-lg) !important;
+  overflow: hidden;
+}
+@media (max-width: 600px) {
+  .el-dialog.knowledge-editor-dialog { --knowledge-editor-gap: 8px; }
+  .knowledge-editor-dialog .el-dialog__body { padding: var(--spacing-md) !important; }
+}
 </style>

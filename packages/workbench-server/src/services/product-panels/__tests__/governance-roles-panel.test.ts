@@ -198,7 +198,7 @@ describe("governance-roles & governance-role-detail built-in panel contract & pa
       rows: { read: "effectiveAccess", params: { category: { state: "accessCategory" } } },
     });
     expect(detailDesc.manifest.members.roleEffectiveAccessList.config.columns.map((c: { key: string }) => c.key))
-      .toEqual(["category", "object", "permission", "scope", "sources"]);
+      .toEqual(["category", "object", "permission", "scope", "sources", "wildcardSources"]);
 
     // 5. 8-locale message parity for both panels
     for (const [name, desc] of [

@@ -44,4 +44,4 @@ node <this-skill>/scripts/ontomato.mjs panel check ./my-app --sdk-dir "$SDK_RELE
 
 ### 指标图表与单成员刷新
 
-在应用目录树中，复用已有仪表盘卡片的图表时，按其已登记的投影 ID 放置（`target: { "projectionId": "<id>" }`），该图表由卡片拥有者登记。`component: "MetricChart"` + `sourceCard` 的成员简写仅用于平台内置面板。独立或预览用的 `MetricChart` 直接绑定数据（`sdk read docs/components/MetricChart.md`）。需要原位刷新单个已挂载投影（如某张仪表盘卡片）时，调用其 `<projection>` 模板 ref 的 `refresh()`（[展示组件](../RUNTIME.md#display-components)）。
+`MetricChart` 是普通投影：`config.chartFile` 写存储图表文件（数据集 `source` 为空，不内嵌 `ontomato.metric` 或 `ontomato.dataset`），`data.result` 读取指标视图输出（`{ "source": { "object": { "literal": { "className": "platform:MetricView", "primaryKey": "<metricId>" } } }, "read": "result", "params": { … } }`）。`panel check` 按投影契约核对内联 `MetricChart` 成员：缺 `chartFile`、内嵌指标引用或 `data.result` 读法不对都会指出成员路径。复用已登记的图表投影时，按其投影 ID 放置（`target: { "projectionId": "<id>" }`）。需要原位刷新单个已挂载投影时，调用其 `<projection>` 模板 ref 的 `refresh()`（[展示组件](../RUNTIME.md#display-components)）。修改用户个人看板上的图表见[修改个人看板](personal-board-editing.md)。

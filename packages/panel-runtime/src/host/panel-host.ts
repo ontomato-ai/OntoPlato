@@ -2,7 +2,6 @@ import { loadDomainComponent } from "./domain-component";
 import { fetchRegisteredAssetManifest, resolvePanelAssets, type NestedPanelAssetMount, type PanelAssetLocator } from "./application-assets";
 import { scanPanelContentAssetReferences } from "@ontomato/contracts/application-assets";
 import { ApiRequestError, nodeApiRequest } from "@ontomato/platform-core";
-import { gewuEntry } from "./gewu-entry";
 import {
   applicationEntryResolutionQuerySchema, applicationOpenResponseSchema, productPanelResponseSchema,
   isApplicationPanelUse,
@@ -296,13 +295,14 @@ export function platformPanelHost(
   feed?: PanelSessionFeed,
   /** Bundled content panel definition returned with the opening response, consumed once on initial mount. */
   initialPanel?: ProductPanelResponse | null,
-  chat?: Pick<PanelChatHost, "feedback" | "panelOperations" | "pageLinks" | "artifactRenderers" | "artifactActions" | "showStarterPrompts">,
+  chat?: Pick<PanelChatHost, "feedback" | "panelOperations" | "pageLinks" | "artifactRenderers" | "artifactActions" | "registerSendErrorOwner" | "interceptSend" | "showStarterPrompts">,
   /** Registers the conversation composer serving this direct placement. */
   serveComposer?: ServePageComposer,
 ): PanelHostPort<Extract<PanelHostSource | DirectPanelHostSource, { kind: "registered" }>> {
   const panelChatHost = createPanelChatHost(applicationId, use.defaultAgent, {
     claimComposer, display, panelOperations: chat?.panelOperations,
     pageLinks: chat?.pageLinks, artifactRenderers: chat?.artifactRenderers, artifactActions: chat?.artifactActions,
+    registerSendErrorOwner: chat?.registerSendErrorOwner, interceptSend: chat?.interceptSend,
     showStarterPrompts: chat?.showStarterPrompts,
   }, undefined, chat?.feedback);
   const shown: PanelUseRef = { applicationId, useId: use.id };
@@ -1314,7 +1314,7 @@ function warmTemplateCompiler() {
 export function createPanelChatHost(
   applicationId: string | undefined,
   defaultAgent?: ApplicationPanelUse["defaultAgent"],
-  options?: Pick<PanelChatHost, "claimComposer" | "display" | "panelOperations" | "pageLinks" | "artifactRenderers" | "artifactActions" | "showStarterPrompts">,
+  options?: Pick<PanelChatHost, "claimComposer" | "display" | "panelOperations" | "pageLinks" | "artifactRenderers" | "artifactActions" | "registerSendErrorOwner" | "interceptSend" | "showStarterPrompts">,
   newClient: (applicationId?: string) => ReturnType<typeof createAssistantClient> = (applicationId) => createAssistantClient(undefined, { applicationId }),
   feedback: PanelChatHost["feedback"] | null = createAssistantFeedback(),
   panelOperations: PanelChatHost["panelOperations"] | null = createPanelOperationSettings(),
@@ -1331,6 +1331,8 @@ export function createPanelChatHost(
     pageLinks: options?.pageLinks,
     artifactRenderers: options?.artifactRenderers,
     artifactActions: options?.artifactActions,
+    registerSendErrorOwner: options?.registerSendErrorOwner,
+    interceptSend: options?.interceptSend,
   };
 }
 
@@ -1368,11 +1370,6 @@ async function mountCoded(
       provideGlobalConfig(Vue.computed(() => ({ locale: language.elementLocale(global.locale.value) })), app, true);
       app.provide(servePageComposerKey, serveComposer);
       app.provide(panelChatHostKey, chatHost);
-      if (options.pageSkill && options.use && !options.operationSource && !options.use.root
-          && options.use.applicationId === options.pageSkill.applicationId && options.use.useId === options.pageSkill.useId) {
-        const entry = gewuEntry(options.pageSkill, json);
-        if (entry) app.provide("gewu.entry.v1", entry);
-      }
       if (feed?.stream) app.provide(pageSessionStream, feed.stream);
       if (feed) app.provide(sessionRunNotices, feed.notices);
       app.provide(panelPreviewHostKey, createPanelPreviewHost());

@@ -25,14 +25,14 @@
       "it": "Area di lavoro personale"
     },
     "descriptions": {
-      "en": "Your apps, agents and dashboards",
-      "zh-CN": "常用应用、智能体与我的仪表盘",
-      "ja": "よく使うアプリ、エージェント、マイダッシュボード",
-      "ar": "تطبيقاتك ووكلاؤك ولوحات معلوماتك",
-      "zh-TW": "常用應用、智慧體與我的儀表板",
-      "fr": "Vos applications, agents et tableaux de bord",
-      "de": "Ihre Anwendungen, Agenten und Dashboards",
-      "it": "Le tue applicazioni, agenti e dashboard"
+      "en": "Your personal boards, tasks and pinned objects",
+      "zh-CN": "个人看板、任务与固定对象",
+      "ja": "個人ボード、タスク、固定オブジェクト",
+      "ar": "لوحاتك الشخصية ومهامك وعناصرك المثبتة",
+      "zh-TW": "個人看板、任務與固定物件",
+      "fr": "Vos tableaux personnels, tâches et objets épinglés",
+      "de": "Ihre persönlichen Boards, Aufgaben und angehefteten Objekte",
+      "it": "Le tue bacheche personali, attività e oggetti fissati"
     },
     "icon": "home",
     "groups": [],
@@ -46,7 +46,6 @@
           "agentKind": "regular"
         },
         "path": "/home",
-        "pageComposer": "none",
         "icon": "home",
         "names": {
           "en": "Personal workspace",
@@ -59,14 +58,14 @@
           "ar": "مساحة العمل الشخصية"
         },
         "descriptions": {
-          "en": "Your apps, agents, dashboards, tasks and recent work",
-          "zh-CN": "常用应用、智能体、仪表盘、任务与最近访问",
-          "zh-TW": "常用應用、智慧體、儀表板、任務與最近存取",
-          "ja": "よく使うアプリ、エージェント、ダッシュボード、タスク、最近の作業",
-          "ar": "تطبيقاتك ووكلاؤك ولوحات المعلومات والمهام والأعمال الأخيرة",
-          "fr": "Vos applications, agents, tableaux de bord, tâches et travaux récents",
-          "de": "Ihre Anwendungen, Agenten, Dashboards, Aufgaben und letzten Aktivitäten",
-          "it": "Le tue applicazioni, agenti, dashboard, attività e lavori recenti"
+          "en": "Your personal boards, tasks and pinned objects",
+          "zh-CN": "个人看板、任务与固定对象",
+          "zh-TW": "個人看板、任務與固定物件",
+          "ja": "個人ボード、タスク、固定オブジェクト",
+          "ar": "لوحاتك الشخصية ومهامك وعناصرك المثبتة",
+          "fr": "Vos tableaux personnels, tâches et objets épinglés",
+          "de": "Ihre persönlichen Boards, Aufgaben und angehefteten Objekte",
+          "it": "Le tue bacheche personali, attività e oggetti fissati"
         }
       },
       {
@@ -89,6 +88,24 @@
           "agentKind": "regular"
         },
         "path": "/home/object-detail"
+      },
+      {
+        "id": "home-share-links",
+        "pageKey": "home-share-links",
+        "names": {
+          "en": "My shares",
+          "zh-CN": "我的分享",
+          "zh-TW": "我的分享",
+          "ja": "マイ共有",
+          "de": "Meine Freigaben",
+          "fr": "Mes partages",
+          "it": "Le mie condivisioni",
+          "ar": "مشاركاتي"
+        },
+        "inMenu": false,
+        "panelId": "builtin-product-share-links",
+        "pageComposer": "none",
+        "path": "/home/share-links"
       }
     ]
   }

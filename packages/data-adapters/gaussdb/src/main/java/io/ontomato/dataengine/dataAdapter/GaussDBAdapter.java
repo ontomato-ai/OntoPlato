@@ -28,6 +28,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter.Feature;
 import io.ontomato.dataengine.config.DataRagConfig;
 import io.ontomato.dataengine.dao.VectorResourceDao;
+import io.ontomato.dataengine.service.OntologyInterfaceRegistry;
 import io.ontomato.dataengine.util.DslUtil;
 
 import lombok.extern.slf4j.Slf4j;
@@ -41,6 +42,11 @@ public class GaussDBAdapter implements DataAdapter {
 	public GaussDBAdapter(DataAdapterConnection connection, Map<String, Object> jsonRule) {
 		this.connection = connection;
 		this.jsonRule = jsonRule;
+	}
+
+	@Override
+	public boolean supportsInterfaceReads() {
+		return true;
 	}
 
 	@Override
@@ -89,6 +95,7 @@ public class GaussDBAdapter implements DataAdapter {
 				}
 				classAttrTypeMap.put((String) classDef.get("className"), attrTypeMap);
 			}
+			SqlInterfaceReadCompiler.registerLogicalTypes(jsonRule, classAttrTypeMap);
 			@SuppressWarnings("unchecked")
 			Map<String, Object> relationship_rule = (Map<String, Object>) jsonRule.get("relationship_rule");
 
@@ -258,7 +265,11 @@ public class GaussDBAdapter implements DataAdapter {
 			JSONArray relationships = firstStep.getJSONObject("graph").getJSONArray("patterns").getJSONObject(0)
 					.getJSONArray("relationship");
 			KeyFieldGraphContract.requireSupported(relationships, "relationship");
-			if (relationships != null && relationships.size() > 0) {
+			if (relationships != null && relationships.size() > 0
+					&& SqlInterfaceReadCompiler.usesInterfaceRelationship(jsonRule, objects, relationships)) {
+				subSelectFrom = SqlInterfaceReadCompiler.interfaceRelationshipFrom(
+						jsonRule, objects, relationships, classAttrTypeMap, interfaceDialect());
+			} else if (relationships != null && relationships.size() > 0) {
 				Set<Integer> inJoinIdxs = new HashSet<>();
 				Set<Integer> inJoinRelIndexes = new HashSet<>();
 				List<String> innerJoinSqls = new ArrayList<>();
@@ -330,17 +341,46 @@ public class GaussDBAdapter implements DataAdapter {
 					subSelectFrom += innerJoinSql + "\n";
 				}
 			} else {
-				subSelectFrom = objects.getJSONObject(0).getString("class") + " as \""
-						+ objects.getJSONObject(0).getString("variable") + "\"";
+				JSONObject object = objects.getJSONObject(0);
+				subSelectFrom = SqlInterfaceReadCompiler.objectFrom(
+						jsonRule,
+						object.getString("class"),
+						object.getString("variable"),
+						SqlInterfaceReadCompiler.rowPermissions(object),
+						classAttrTypeMap,
+						interfaceDialect());
 			}
 
 			String subSelectSelect = "";
 			JSONArray outputFields = firstStep.getJSONObject("output").getJSONArray("fields");
+			Map<String, String> classByVariable = new HashMap<>();
+			for (String[] classAndAlias : idxMap.values()) {
+				classByVariable.put(classAndAlias[1], classAndAlias[0]);
+			}
+			Set<String> groupedFields = new HashSet<>();
+			if (firstStep.getJSONObject("output").getJSONObject("group_by") != null) {
+				JSONObject groupBy = firstStep.getJSONObject("output").getJSONObject("group_by");
+				if (groupBy.getJSONArray("fields") != null) {
+					for (Object value : groupBy.getJSONArray("fields")) {
+						JSONObject grouped = (JSONObject) value;
+						groupedFields.add(grouped.getString("variable") + "\0" + grouped.getString("field"));
+					}
+				}
+			}
 			for (int i = 0; i < outputFields.size(); i++) {
 				JSONObject field = outputFields.getJSONObject(i);
+				String variable = field.getString("variable");
+				String fieldName = field.getString("field");
+				if ((field.getString("function") == null || field.getString("function").isBlank())
+						&& !groupedFields.contains(variable + "\0" + fieldName)
+						&& !fieldName.startsWith("__ontomato_")
+						&& SqlInterfaceReadCompiler.isInterfaceAttribute(
+								jsonRule, classByVariable.get(variable), fieldName)) {
+					fieldName = OntologyInterfaceRegistry.INTERFACE_DETAIL_PREFIX + fieldName;
+				}
 				String colSql = (field.getBoolean("distinct") != null && field.getBoolean("distinct") ? "distinct "
 						: "")
-						+ "\"" + field.getString("variable") + "\".\"" + field.getString("field") + "\"";
+						+ "\"" + variable + "\".\"" + fieldName + "\"";
 				if (field.getString("function") != null) {
 					colSql = field.getString("function") + "(" + colSql + ")";
 				}
@@ -629,6 +669,42 @@ public class GaussDBAdapter implements DataAdapter {
 	@Override
 	public String sandboxObjectId(String sandboxId, String objectId) {
 		return objectId;
+	}
+
+	private static String physicalIdentifier(String identifier) {
+		return "\"" + identifier.replace("\"", "\"\"") + "\"";
+	}
+
+	private SqlInterfaceReadCompiler.Dialect interfaceDialect() {
+		return new SqlInterfaceReadCompiler.Dialect() {
+			@Override
+			public String quoteIdentifier(String identifier) {
+				return GaussDBAdapter.physicalIdentifier(identifier);
+			}
+
+			@Override
+			public String physicalIdentifier(String identifier) {
+				return GaussDBAdapter.physicalIdentifier(identifier);
+			}
+
+			@Override
+			public String stringLiteral(String value) {
+				return "'" + value.replace("'", "''") + "'";
+			}
+
+			@Override
+			public String booleanLiteral(Object value) {
+				return Boolean.TRUE.equals(value) ? "true" : "false";
+			}
+
+			@Override
+			public String junctionTable(OntologyRelation relation) {
+				throw new DslContractViolationException(
+						DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
+						"relationship[" + relation.name() + "]",
+						"GaussDB Interface relationships require a key-field relationship");
+			}
+		};
 	}
 
 	private UnsupportedDataAdapterOperationException unsupported(String operation) {

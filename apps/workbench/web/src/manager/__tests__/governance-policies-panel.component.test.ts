@@ -2528,4 +2528,74 @@ describe("governance-policy-detail panel component", () => {
     expect(detail.element.querySelector('[data-action="add-data-class"]')).toBeNull();
     expect(detail.element.textContent).not.toContain("还没有给任何类");
   });
+
+  it("omits per-app wildcard switch for virtual object-detail group and keeps object-detail entries excluded from ENTRY:*", async () => {
+    const objectPolicy: MockPolicy = {
+      id: "policy-entry-wildcard-check",
+      postName: "Entry Wildcard Scope Policy",
+      postType: 3,
+      postDesc: "Checks real app vs virtual object-detail group",
+      roleCount: 1,
+      childCount: 0,
+      managementOperations: [],
+      entryIds: ["*"],
+      panelGrants: {},
+      dataPermissions: {},
+    };
+
+    const { element } = await mountDetailPanel({
+      policy: objectPolicy,
+      entryTree: {
+        canManage: true,
+        manageRefusal: null,
+        applications: [
+          {
+            id: "sales",
+            label: "销售应用",
+            entries: [{
+              id: "sales/orders",
+              label: "订单列表",
+              granted: true,
+              objects: [{
+                layer: "PRODUCT", kind: "PANEL", kindLabel: "面板", id: "panel-orders",
+                label: "订单面板", builtin: false, field: "/panelGrants",
+                levels: [{ id: "none", label: "无" }, { id: "use", label: "使用" }],
+                requiredVerb: "USE", grantedTier: null, gap: true, grantable: true,
+              }],
+            }],
+          },
+          {
+            id: "object-detail",
+            label: "业务类详情",
+            entries: [{
+              id: "object-detail:Order",
+              label: "Order",
+              granted: false,
+              objects: [{
+                layer: "PRODUCT", kind: "PANEL", kindLabel: "面板", id: "panel-order-detail",
+                label: "订单详情面板", builtin: false, field: "/panelGrants",
+                levels: [{ id: "none", label: "无" }, { id: "use", label: "使用" }],
+                requiredVerb: "USE", grantedTier: null, gap: true, grantable: true,
+              }],
+            }],
+          },
+        ],
+      },
+    });
+
+    await vi.waitFor(() => {
+      expect(element.querySelector('[data-entry-app-group="sales"]')).not.toBeNull();
+      expect(element.querySelector('[data-entry-app-group="object-detail"]')).not.toBeNull();
+    });
+
+    // Real app renders per-app wildcard switch and is covered by ENTRY:* (with its real missing gap).
+    expect(element.querySelector('[data-entry-app-wildcard="sales"]')).not.toBeNull();
+    expect(element.querySelector('[data-entry-row="sales/orders"] [data-entry-wildcard-covered]')).not.toBeNull();
+    expect(element.querySelector('[data-entry-gap="sales/orders"]')).not.toBeNull();
+
+    // Virtual object-detail group omits per-app wildcard switch and is NOT covered by ENTRY:*.
+    expect(element.querySelector('[data-entry-app-wildcard="object-detail"]')).toBeNull();
+    expect(element.querySelector('[data-entry-row="object-detail:Order"] [data-entry-wildcard-covered]')).toBeNull();
+    expect(element.querySelector('[data-entry-gap="object-detail:Order"]')).toBeNull();
+  });
 });

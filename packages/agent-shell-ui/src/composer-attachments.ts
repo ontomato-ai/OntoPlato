@@ -30,8 +30,10 @@ export interface PendingAttachment {
   /** The thumbnail's object URL, for an image. */
   preview: string | null;
   status: "ready" | "uploading" | "failed";
-  /** Where it was put in the conversation, once uploaded; a later send of the same message reuses it. */
+  /** Where it was put in the conversation, once uploaded; a retry in the same upload scope reuses it. */
   uploaded: UserAttachment | null;
+  /** Identifies the conversation (sessionId) that holds `uploaded`; a different scope uploads afresh. */
+  uploadedScope?: string;
 }
 
 type Picked = Pick<File, "name" | "size" | "type">;
@@ -107,12 +109,18 @@ export interface AttachmentTray {
   add(files: readonly File[]): Promise<void>;
   remove(id: string): void;
   /**
-   * Puts every attachment not yet uploaded into the conversation, showing each one's progress, and returns them all in
-   * order. A failed upload marks its card and rejects; the cards stay for the next send.
+   * Puts every attachment not yet uploaded into `scope` (the target sessionId when known), showing each one's
+   * progress, and returns them all in order. An item already uploaded to a different scope is uploaded again so
+   * a retry in a new session never references a file missing from its workspace. A failed upload marks its card
+   * and rejects; the cards stay for the next send.
    */
-  upload(put: (file: Blob, name: string) => Promise<UserAttachment>): Promise<UserAttachment[]>;
-  /** The message went: the composer starts empty again. */
-  clear(): void;
+  upload(
+    put: (file: Blob, name: string) => Promise<UserAttachment>,
+    scope?: string,
+    onlyIds?: ReadonlySet<string>,
+  ): Promise<UserAttachment[]>;
+  /** Clears every item, or only the snapshotted `onlyIds` that belonged to the accepted submission. */
+  clear(onlyIds?: ReadonlySet<string>): void;
 }
 
 export function createAttachmentTray(support: () => AgentAttachmentSupport | null): AttachmentTray {
@@ -120,6 +128,8 @@ export function createAttachmentTray(support: () => AgentAttachmentSupport | nul
   const refusals = shallowRef<AttachmentRefusal[]>([]);
   /** Files admitted but still being prepared: they count against the limit already. */
   let preparing = 0;
+  let uploadGeneration = 0;
+  const itemAttempt = new WeakMap<PendingAttachment, number>();
 
   async function prepare(file: File, images: boolean): Promise<PendingAttachment | AttachmentRefusal> {
     const image = isUserAttachmentImage(file.type);
@@ -148,6 +158,7 @@ export function createAttachmentTray(support: () => AgentAttachmentSupport | nul
   }
 
   function release(item: PendingAttachment) {
+    itemAttempt.delete(item);
     if (item.preview) URL.revokeObjectURL(item.preview);
   }
 
@@ -171,23 +182,50 @@ export function createAttachmentTray(support: () => AgentAttachmentSupport | nul
       items.splice(index, 1);
       refusals.value = [];
     },
-    async upload(put) {
-      await Promise.all(items.filter((item) => !item.uploaded).map(async (item) => {
-        item.status = "uploading";
-        try {
-          item.uploaded = await put(item.file, item.name);
-          item.status = "ready";
-        } catch (error) {
-          item.status = "failed";
-          throw error;
-        }
-      }));
-      return items.map((item) => item.uploaded!);
+    async upload(put, scope, onlyIds) {
+      const generation = ++uploadGeneration;
+      const batch = onlyIds ? items.filter((item) => onlyIds.has(item.id)) : [...items];
+      return Promise.all(
+        batch.map(async (item) => {
+          if (item.uploaded && (scope === undefined || item.uploadedScope === scope)) {
+            return item.uploaded;
+          }
+          itemAttempt.set(item, generation);
+          item.uploaded = null;
+          item.uploadedScope = undefined;
+          item.status = "uploading";
+          try {
+            const uploaded = await put(item.file, item.name);
+            if (itemAttempt.get(item) === generation) {
+              item.uploaded = uploaded;
+              item.uploadedScope = scope;
+              item.status = "ready";
+            }
+            return uploaded;
+          } catch (error) {
+            if (itemAttempt.get(item) === generation) {
+              item.status = "failed";
+            }
+            throw error;
+          }
+        }),
+      );
     },
-    clear() {
-      items.forEach(release);
-      items.splice(0);
-      refusals.value = [];
+    clear(onlyIds) {
+      if (!onlyIds) {
+        uploadGeneration++;
+        items.forEach(release);
+        items.splice(0);
+        refusals.value = [];
+        return;
+      }
+      for (let index = items.length - 1; index >= 0; index--) {
+        const item = items[index]!;
+        if (!onlyIds.has(item.id)) continue;
+        release(item);
+        items.splice(index, 1);
+      }
+      if (items.length === 0) refusals.value = [];
     },
   };
 }

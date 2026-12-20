@@ -118,6 +118,7 @@ const components: readonly ComponentMetadata[] = [
     exportName: "AgentChat",
     role: "control",
     group: "conversation",
+    omitInReadOnlyHost: true,
     meaning:
       "Displays the selected agent's conversation. Bind candidates to AgentDefinition.conversationCandidates and history, reply, taskSnapshot, taskProcess and runArtifacts to the selected AgentSession. The member's agent declaration supplies the initial selection. The optional agentKind input requests an agent from the registered candidates. A supplied agentId takes precedence even when that ID is unavailable. Bind the draft input and output to the same string state to prefill and observe the current composer text. The read-only cancelRunId identifies the run that the selected session can stop; offer a stop action only when it has a value. The read-only reportSkill reports whether the active agent carries the built-in report skill. For an additional composer, contextSuffix supplies { sessionId, suffix } from the same member; append a nonempty suffix after a blank line only for the matching session. Bind createSession to the selected agent, and send, answer and cancel to the selected session. Session and agent IDs support reopening a conversation. Set sessionApplicationId to admit requested session IDs against their registered history before opening. Artifact identifies the selected file for AgentArtifactPreview. Use the projection ref to call component.requestArtifactAction(message) to request an artifact action in the open session; it requires acceptance of a new run. A custom conversation component can call useAgentSessionReader() from @ontomato/sdk/chat during setup to use the same history and reply reader as AgentChat. Its member must declare the sessionTarget input and both history and reply reads. Setup reports the name of any missing declaration. The reader exposes history and reply values with separate historyState and replyState. Call refreshTail() for a manual refresh or pass the original successful member operation receipt to follow its run. Calls within one member share their observation. The component claims the page composer while mounted. sessionContext supplies the creation context.",
     effects: "Creates conversations and sends, answers or cancels through the member's registered operations. Reads and operations use the current reader's permissions.",
@@ -187,8 +188,8 @@ const components: readonly ComponentMetadata[] = [
     role: "presentation",
     group: "conversation",
     meaning:
-      "Displays one run artifact resolved through the platform chat host, with nested artifact trail navigation, download, and customizable preview slots; bind `artifact` to `AgentChat` or any panel state.\n\n- Accepts a serializable `{ sessionId, runId, path, title? }` target and resolves the artifact metadata and content through the signed-in user's chat host client.\n- Supports both inline layout containers and resizable side-panel presentation (`inline`), optional header bar (`showHeader`), and `#artifact`, `#artifact-actions`, and `#artifact-link` slots.\n- Optionally bind `sessionTarget` (`platform:AgentSession`) and declare `downloadReportPdf` and `createReportDashboard` operations against it to show Download PDF and Create dashboard buttons in the header bar when previewing a report (`outputs/reports/.../report.md`). Pass `createPpt(message)` through `:values` only when the active agent carries the report skill to also show Create PPT in the report preview header bar.\n- Following a nested artifact link or stepping back updates the bound `artifact` target; closing emits `null`.",
-    effects: "Reads the bound artifact metadata and file content through the agent platform as the signed-in user, and writes only the panel's optional `artifact` state unless report operations are declared.",
+      "Displays one run artifact resolved through the platform chat host, with nested artifact trail navigation, download, and customizable preview slots; bind `artifact` to `AgentChat` or any panel state.\n\n- Accepts a serializable `{ sessionId, runId, path, title? }` target and resolves the artifact metadata and content through the signed-in user's chat host client.\n- Supports both inline layout containers and resizable side-panel presentation (`inline`), optional header bar (`showHeader`), and `#artifact`, `#artifact-actions`, and `#artifact-link` slots.\n- Optionally bind `sessionTarget` (`platform:AgentSession`) and declare a `downloadReportPdf` operation against it to show Download PDF in the header bar when previewing a report (`outputs/reports/.../report.md`). Declare a targetless `pinToBoard` operation (`personalBoards.pin`) to show Pin to board when previewing a report, a `.chart.json` or a `.dataset.json`: it sends only the artifact reference and opens the personal board it landed on. Pass `createPpt(message)` through `:values` only when the active agent carries the report skill to also show Create PPT in the report preview header bar.\n- Following a nested artifact link or stepping back updates the bound `artifact` target; closing emits `null`.",
+    effects: "Reads the bound artifact metadata and file content through the agent platform as the signed-in user, and writes only the panel's optional `artifact` state unless its PDF or pin operations are declared.",
     data: {},
     inputs: {
       artifact: { kind: "json" },
@@ -254,7 +255,7 @@ const components: readonly ComponentMetadata[] = [
     meaning:
       "Lists an owner's records as a compact list, table, card grid, tab strip or collapsible list, with search, paging, selection and row actions; use for catalogue views.\n\n- The owner decides what a list holds and how far the reader may go: search and filters run on the owner's read when it declares them, an unpaged read is searched and filtered in the browser without a request, and a new search or filter returns paging to page one.\n- Row actions carry the availability that came with the list read, so a page makes no request per row; two lists on one panel writing the same object through the same operation queue instead of running twice.\n- A failed reread keeps the rows already shown and offers a retry in place instead of emptying the list.\n- Raw row records never reach slots or events: a slot receives the reference, the index and the column, and a selection is a typed object reference.\n- Three empty states stay apart: no data, a narrowed no-match with a Clear filters action, and an owner refusal. `fallbackToFirst` takes a first row only on showing, after a target switch, or once the chosen row leaves the set; a selection cleared elsewhere is never retaken.",
     effects: "Reads the bound type's list or query as the reader; runs declared row operations through the platform coordinator and writes only the panel's own state.",
-    bindsElement: ["PlatformObjectType:*", "ObjectType:*"],
+    bindsElement: ["PlatformObjectType:*", "ObjectType:*", "Interface:*"],
     data: {
       // The list supplies unbound search and paging values at runtime; authored state bindings take precedence.
       rows: { results: ["panelRecordList", "panelRecordQuery"], required: false, runtimeParams: ["search", "cursor", "size", "page"] },
@@ -316,7 +317,7 @@ const components: readonly ComponentMetadata[] = [
       "Arranges records or fixed items into collapsible, drag-reorderable grid groups with resizable cells and per-item actions; use for a dashboard the reader shapes rather than a list that sorts itself.\n\n- Each cell body is whatever the `#item` slot draws: the grid fetches no content of its own and knows only the placement it was given.\n- A rearrangement is written when the reader finishes it and not before: a drag, a resize or a hide stores `layout` and says so, while a first load or a restore writes nothing.\n- Its two modes read differently: records from its `rows` datum, grouped and ordered as the owner or the parent container returns them, or fixed `items` with no read at all.\n- Where a rearrangement is kept is the panel's decision, not the grid's: the owner hears about it only through the operation the placement names.",
     effects:
       "In record mode, reads its `rows` list and optional container `record` datum as the reader, writes the panel's `selected` state, and runs declared per-item operations through the platform coordinator. In fixed-member mode, reads and writes the panel's typed `layout` state without querying any datum.",
-    bindsElement: ["PlatformObjectType:*", "ObjectType:*"],
+    bindsElement: ["PlatformObjectType:*", "ObjectType:*", "Interface:*"],
     data: {
       record: { results: ["panelRecord"], required: false },
       rows: { results: ["panelRecordList", "panelRecordQuery"], required: false, runtimeParams: ["page", "size"] },
@@ -352,7 +353,7 @@ const components: readonly ComponentMetadata[] = [
     meaning:
       "Shows one count from a list or query as an inline strip or a bare badge; use in headers, toolbars and menu badges.\n\n- The count is the owner's own: a complete unpaged list shows its length, a paged query shows strictly the total the owner returned, and an unknown total is shown as unknown rather than as `0`.\n- A badge appearance renders no node at all when no finite count is available, so a header never carries a placeholder.\n- Loading, forbidden, awaiting inputs and unreachable each keep their own quiet state instead of a number.",
     effects: "Reads the bound platform or customer object type's list or query as the reader; writes nothing.",
-    bindsElement: ["PlatformObjectType:*", "ObjectType:*"],
+    bindsElement: ["PlatformObjectType:*", "ObjectType:*", "Interface:*"],
     data: {
       rows: { results: ["panelRecordList", "panelRecordQuery"], required: false },
     },
@@ -370,7 +371,7 @@ const components: readonly ComponentMetadata[] = [
     meaning:
       "Displays the few facts a reader recognises one object by — status tags, references, owner-supplied highlight ranges — or preformatted text; use for a read-only detail summary.\n\n- Which facts, and in what order, is the projection's display; what each holds is the object's own owner's. The component computes no value.\n- A copyable field resolves `#/...` hash links against the current browser origin and pathname, so a copied link opens the page it was copied from.\n- Its presentation outside the summary — a bordered description table, a key-value grid, or focusable preformatted text — changes only how the same facts are laid out.",
     effects: "Reads one object of the type the projection binds, as the reader.",
-    bindsElement: ["PlatformObjectType:*", "ObjectType:*"],
+    bindsElement: ["PlatformObjectType:*", "ObjectType:*", "Interface:*"],
     data: { record: { results: ["panelRecord"], required: true } },
     readOnlyOutputs: {
       label: { kind: "scalar", type: "string" },
@@ -390,7 +391,7 @@ const components: readonly ComponentMetadata[] = [
     meaning:
       "Renders an inline object display title (`label`) for drawer headers and compact headings. Resolves from its bound `record` datum, a sibling projection `slot`'s published label output, or a `target` reference (`{ className, primaryKey }`) in the panel's object name registry, with explicit `fallback` / `fallbackKey` support so headers never show raw primary keys.",
     effects: "Reads the bound object's `record` datum when mounted as a projection member; otherwise reads only the panel's reactive label outputs and object name registry.",
-    bindsElement: ["PlatformObjectType:*", "ObjectType:*"],
+    bindsElement: ["PlatformObjectType:*", "ObjectType:*", "Interface:*"],
     data: { record: { results: ["panelRecord"], required: false } },
     readOnlyOutputs: {
       label: { kind: "scalar", type: "string" },
@@ -406,7 +407,7 @@ const components: readonly ComponentMetadata[] = [
     meaning:
       "Draws a detail header with a title, one-line subtitle, status badge and bound operations; use at the top of a detail view or inside `<page-header #title>`. The subtitle reads in the body font and secondary colour by default, the way prose, summaries, sources and counts do; set `subtitleStyle: 'identifier'` where it carries an identifier, code or key so it reads in the monospace font.\n\n- Its actions are the projection's own declared operations, taken in the owner's order through the platform's shared dispatch, parameter dialog and confirmation path; the rest go to a More menu whose accessible name carries the current record's title. Unavailable operations stay disabled and show the owner's reason in a hover/focus tooltip.\n- It also stands alone with a title, a subtitle and `#actions`, which is how a create-mode header is written.\n- `fallbackTitle` keeps a quiet single-line placeholder while the record loads or is missing, so the page below does not jump.\n- Named scalar outputs the bound read's owner declares pass through it beside its own, without the page having to read them elsewhere.\n- One read per display: given a `record` by a parent it draws that snapshot alone \u2014 the title, the status badge read from that record's `tones`, and any failure all come from it \u2014 and reads no datum of its own, leaving \"loading\" to the parent that read it. A parent that reads the record itself passes `null` while it has nothing yet, and `undefined` only to leave the read to this header.",
     effects: "Reads the bound object's `record` datum when declared and runs projection operations through the platform coordinator.",
-    bindsElement: ["PlatformObjectType:*", "ObjectType:*"],
+    bindsElement: ["PlatformObjectType:*", "ObjectType:*", "Interface:*"],
     data: { record: { results: ["panelRecord"], required: false } },
     readOnlyOutputs: {
       label: { kind: "scalar", type: "string" },
@@ -471,6 +472,7 @@ const components: readonly ComponentMetadata[] = [
     exportName: "OperationButton",
     role: "control",
     group: "action",
+    omitInReadOnlyHost: true,
     meaning:
       "Runs one declared platform operation or customer business Action on an object, on a checked list, or with no target; use for writes and batch actions.\n\n- It shows and runs the operation as its owner admits it now, never a copy of what the page knew when the panel was written. Set `iconOnly` with an `icon` to show a compact action. Its surface label supplies the hover title and accessible name. When the owner marks the operation unavailable and `hideWhenUnavailable` is false, the button stays disabled and shows the owner's reason in a hover/focus tooltip.\n- When the owner declares editable inputs, a click collects and validates them in a parameter dialog first; an operation without editable parameters runs straight away. `initialValues` fills that dialog with values the reader may change (such as a question taken from the record on the page), while `parameters` are fixed and skip the dialog once every required input is given.\n- The outcome is reported where the reader is looking: one message for a single write, item by item beside a batch, and a refusal or failure beside the button. A read that answers with a top-level message is said in the owner's words too.\n- What a write removed is let go of by the panel: a selection holding it is cleared and a checked list drops it.",
     effects: "Runs the named operation as the reader, as its owner admits it now.",
@@ -505,6 +507,7 @@ const components: readonly ComponentMetadata[] = [
     exportName: "FileUploadControl",
     role: "control",
     group: "action",
+    omitInReadOnlyHost: true,
     meaning:
       "Validates, uploads and runs a declared file-upload operation on the file the reader picks; use for file imports and single-file Actions.\n\n- The operation is the projection's and its owner must declare upload inputs (`uploads[]`): the control checks the picked file's kind and size against that declaration, stages it with the resolved target, and runs the operation once with it. When an operation declares multiple upload inputs, set `input` to select the target input pointer. When the owner marks the operation unavailable, the trigger stays disabled and shows the owner's reason in a hover/focus tooltip.\n- An owner refusal is the panel's to follow up: the control hands back the host's response and the staged file's receipt and stops there.\n- It reads no datum: the operation's owner describes it as admitted now.",
     effects: "Uploads the picked file for the named operation and runs it as the reader, as its owner admits it now.",
@@ -522,7 +525,7 @@ const components: readonly ComponentMetadata[] = [
     meaning:
       "Chooses one object reference from the bound type's records or option catalogue, in either of two modes; use in toolbars, or inside an `ObjectForm` field slot.\n\n- Inside a form field slot, a projection declaring `options` is not a control of its own: it connects to the enclosing field and writes the owner's own value into the form, so the choice is saved, validated and discarded with the form. Only `options` carries that owner value.\n- A projection declaring `rows` without `options` is a compact filterable dropdown at the `<Projection>` site, even inside a form field slot, writing its choice through the panel's `selected` state; when both are declared, `options` takes precedence in a form field slot. The workbench path start and target pickers are this mode.\n- Object type choices use the ontology model’s display label.\n- A complete list is filtered in memory with no request; a paged query passes the reader's search to the owner's read.\n- Choices already loaded keep their labels while a reload runs or fails, with a retry in place (`MemberDataState` keeps them, and `refreshable` adds a refresh button); a value the owner no longer offers stays listed with the owner's reason, and forbidden or unreachable choices disable the dropdown rather than emptying it.",
     effects: "Reads the bound type's options or records as the reader; writes only the target form field in form-field mode, or the panel's `selected` state in standalone inline mode.",
-    bindsElement: ["PlatformObjectType:*", "ObjectType:*"],
+    bindsElement: ["PlatformObjectType:*", "ObjectType:*", "Interface:*"],
     // A standalone picker can read a selected object outside the current page through the owner's record read.
     data: {
       // The reader's search and page of choices, and the values already held.
@@ -549,7 +552,7 @@ const components: readonly ComponentMetadata[] = [
       "Picks multiple items to add from the bound type's options or records inside a centered dialog with search, checkboxes and a count-bearing confirm button; use for every 'pick items to add' flow instead of hand-writing a dialog.\n\n- Search is automatic with no configuration: a complete list returned by the owner is filtered in memory, while a truncated list (`total > loaded`, `hasMore`, or `nextCursor`) sends the query to the owner (`keyword` on `options`, or `keyword`/`search` on `rows`) and shows a notice asking the reader to search to narrow results.\n- 'Select all current results' adds every enabled item already loaded in the current filtered result without fetching hidden pages; it is unavailable while the current result is truncated, and selections outside the current result are preserved.\n- Items already in `selected` are pre-checked on open, unavailable items stay listed with disabled checkboxes and their `disabledReason` inline in the secondary description (never a hover tooltip), and Confirm stays disabled until the selection differs from when the dialog opened.\n- Agents share the same path (standard 2.4.2): `open` and `selected` bind to public panel state so an agent can inspect or update them; when confirming triggers an owner write (such as adding members or policies), the panel invokes a registered panel operation whose parameter reads from `selected` so human confirm and agent `page_action` run the same operation (`PickerDialog` never calls owners directly); when confirming writes into a form field (such as agent skills), agents fill the form directly without going through the dialog.\n- Placement-specific controls (such as a shared grant level) go in `#extra`, backed by the panel's own state. No pagination, inline creation, or tree view.",
     effects:
       "Reads the bound type's `options` or `rows` datum as the reader when opened (and on owner search when truncated), writes only the bound `open` and `selected` panel states on close/confirm, and never invokes owner write operations directly.",
-    bindsElement: ["PlatformObjectType:*", "ObjectType:*"],
+    bindsElement: ["PlatformObjectType:*", "ObjectType:*", "Interface:*"],
     data: {
       options: { results: ["panelOptionList"], required: false, runtimeParams: ["keyword", "page"] },
       rows: { results: ["panelRecordList", "panelRecordQuery"], required: false, runtimeParams: ["keyword", "search", "page", "size"] },
@@ -577,7 +580,7 @@ const components: readonly ComponentMetadata[] = [
       "Draws two record reads as an interactive graph whose edges join at the fields the placement names; use for a graph of your own records, where `InstanceGraph` explores the ontology itself.\n\n- Inside an `ObjectForm` field slot it is that field's chooser: a choice adds or removes a node in the form's own value, the neighbours one edge away from a chosen node are marked, and one action adds them all.\n- Outside one it is a canvas the page drives: the chosen node and edge are the panel's state, a reader's places are kept per person, and a node never placed is placed by its relations with nothing written for it.\n- What the owner marks shows on the drawing: a node takes its category's colour when `nodeCategory` and `categories` are configured, `showCategoryLegend` adds a legend whose click folds a category and its edges away, and an edge is drawn dashed when the record's `edgeDashedField` holds `true`, so a derived relation reads differently from a stored one.\n- The canvas fills the height of the box its member is placed in and falls back to its own default minimum height (420px) when that box has no definite height, and its zoom is a port the page reads and sets.\n- A partial refusal is not the whole failure: readable nodes still draw under a notice that relations cannot be shown, while forbidden nodes show the access refusal.\n- Highlighting is not choosing: what the page marks \u2014 search matches, or a directed path between two bound nodes with its trail and hop count \u2014 stands out and the rest fades. It decides nothing about what a node stands for or who may read it.",
 
     effects: "Reads the node and edge types' lists as the reader; it writes the enclosing form field when placed inside an `ObjectForm` field slot, or the panel state its outputs bind, never the owner.",
-    bindsElement: ["PlatformObjectType:*", "ObjectType:*"],
+    bindsElement: ["PlatformObjectType:*", "ObjectType:*", "Interface:*"],
     data: {
       nodes: { results: ["panelRecordList", "panelRecordQuery"], required: true, runtimeParams: ["page", "size"] },
       edges: { results: ["panelRecordList", "panelRecordQuery"], required: true, runtimeParams: ["page", "size"] },
@@ -622,16 +625,14 @@ const components: readonly ComponentMetadata[] = [
     role: "presentation",
     group: "chart",
     meaning:
-      "Draws one dashboard chart from a source card's chart file filled with a MetricView's output; use for a chart the card already defines, where `EChart` is an option you write yourself.\n\n- The card's saved parameters are what it draws with, and a value the panel binds over one of them wins.\n- It fills the box its member is placed in, falling back to its own 320px default height where that box has none.\n- The projection keeps no drawing, query or data of its own: the platform reads the template and the output, both as the reader.",
-    effects: "Sends no request of its own: the platform reads the source card's template and the MetricView's output, both as the reader.",
+      "Draws one chart: the projection's stored chart file (`config.chartFile`) filled with a MetricView's output (`result`); use for a chart over a MetricView, where `EChart` is an option you write yourself.\n\n- Bind `result` like `MetricTable`: `{ \"source\": { \"object\": { \"literal\": { \"className\": \"platform:MetricView\", \"primaryKey\": \"<metricId>\" } } }, \"read\": \"result\", \"params\": { … } }`, or take the MetricView from an object input.\n- `config.chartFile` is required when the projection is saved: a stored chart file with empty dataset sources and no `ontomato.metric` or `ontomato.dataset`. A preview or draft passes another file through the same `chartFile` value.\n- It fills the box its member is placed in, falling back to its own 320px default height where that box has none.",
+    effects: "Sends no request of its own: the platform reads the MetricView's output as the reader.",
     bindsElement: ["MetricView:*"],
-    // The chart file and the output it is filled with: drawn once both are read.
     data: {
-      template: { results: ["platform:DashboardCard/ChartTemplate"], required: true },
       result: { results: ["platform:MetricView/Output"], required: true },
     },
     configProps: [
-      "title", "fileOverride", "metricOverride", "viewMode", "allowViewToggle", "allowZoom", "zoomed",
+      "title", "chartFile", "viewMode", "allowViewToggle", "allowZoom", "zoomed",
       "tableMaxRows", "truncationDisplay", "minHeight",
     ],
   }),
@@ -642,14 +643,14 @@ const components: readonly ComponentMetadata[] = [
     role: "presentation",
     group: "chart",
     meaning:
-      "Renders a MetricView's tabular output directly in the shared TablePreview component with paging, column sorting/filtering, truncation notices, and an optional fullscreen zoom modal; use for dashboard table cards backed by a MetricView.",
+      "Renders a MetricView's tabular output directly in the shared TablePreview component with paging, column sorting/filtering, truncation notices, and an optional fullscreen zoom modal; use for a table backed by a MetricView.",
     effects: "Reads the bound MetricView `result` datum as the reader; writes nothing.",
-    bindsElement: ["MetricView:*"],
+    bindsElement: ["Interface:*", "MetricView:*"],
     data: {
       result: { results: ["platform:MetricView/Output"], required: true },
     },
     configProps: [
-      "title", "metricOverride", "formats", "sort", "allowArrange", "allowZoom", "zoomed", "tableMaxRows", "pageSize",
+      "title", "formats", "sort", "allowArrange", "allowZoom", "zoomed", "tableMaxRows", "pageSize",
       "truncationDisplay", "minHeight",
     ],
   }),
@@ -685,7 +686,7 @@ const components: readonly ComponentMetadata[] = [
     meaning:
       "Draws the bound graph source as an interactive graph with a sampled overview and paginated one-hop expansion; use for an instance explorer.\n\n- The placement's bindings select the mode: overview mode draws a sampled dot-grid panorama that polls while the sample generates and recovers from a version conflict, and instance mode expands a node at a time from an anchored action bar.\n- Every edge of the drawing is a read the owner admits now: no neighbours, an owner refusal and a failed read are told apart rather than all drawn as an empty graph.\n- What the reader arranged and chose — layers, relation kinds, expanded nodes, group, neighbour filter and per-person positions — is the panel's state, read and written both ways so a page's own filter and the graph follow one choice.\n- Complete object identities are preserved and query matches are highlighted, so a drawn node is the same reference the rest of the page uses.",
     effects: "Reads the bound graph source's counts, starting node, sampled overview, deferred connections, and paginated one-hop neighbors as the reader; writes only the panel's own selection, group filter, layer filter, relation-kind filter, neighbor filter, expanded-nodes, and personal positions state.",
-    bindsElement: ["PlatformObjectType:*", "ObjectType:*", "Relationship:*"],
+    bindsElement: ["PlatformObjectType:*", "ObjectType:*", "Interface:*", "Relationship:*"],
     // Expanding from a node is what the graph does; optional overview, deferred connections, counts, and start reads activate when a placement supplies them.
     data: {
       counts: { results: ["platform:OntologyGraph/Counts"], required: false },
@@ -757,7 +758,7 @@ const components: readonly ComponentMetadata[] = [
     meaning:
       "Lists the one-hop relations of one selected object, grouped by relation kind with direction and line semantics; use beside a detail view or an `InstanceGraph`.\n\n- It reads the same neighbours port a graph does and writes only the reader's choice of peer, of graph start and of visible kinds.\n- No neighbours, an owner refusal, a failed read and an unavailable source are four different states, not one empty list.\n- A peer can become the graph's start when the placement allows it, which is how a relation list walks a chain of objects.\n- A truncated result reports no count at all rather than the count of what fitted, so a page never reads a partial number as the whole.",
     effects: "Reads the bound graph source's one-hop neighbors as the reader; writes only the panel's own selection, start, and visible relation kinds state.",
-    bindsElement: ["PlatformObjectType:*", "ObjectType:*", "Relationship:*"],
+    bindsElement: ["PlatformObjectType:*", "ObjectType:*", "Interface:*", "Relationship:*"],
     // The node a reader moved to, when no state the author bound holds it.
     data: { neighbors: { results: ["platform:OntologyGraph/Neighbors", "platform:Relationship/Neighbors"], required: true, runtimeParams: ["node"] } },
     inputs: {
@@ -880,7 +881,7 @@ const components: readonly ComponentMetadata[] = [
     meaning:
       "Draws one typed field value — text, number, date, tag, reference, name, list or JSON — as its owner declared the type; use inside detail views and slots.\n\n- The type is the owner's, not the placement's: the drawing follows the declared type, and the component computes no value of it.\n- A tone travels on the value or with the record; mapping a raw value to a label and an icon is exact match only — a range, a threshold or an expression belongs in the owner's MetricView or read.\n- Standalone it draws a value the page already has; bound it reads the projection's record, or a metric result's first row or named column.\n- One read per display: given a `value` by a parent it draws that alone and reads no datum of its own, so its tone comes from `tone` or from the value's own tag and never from a second snapshot; `null` is a value the parent has (drawn as the empty text), and `undefined` alone leaves the read to this value.",
     effects: "Reads the bound object's `record` or MetricView `result` datum as the reader when declared; writes nothing.",
-    bindsElement: ["PlatformObjectType:*", "ObjectType:*", "MetricView:*"],
+    bindsElement: ["PlatformObjectType:*", "ObjectType:*", "Interface:*", "MetricView:*"],
     data: {
       record: { results: ["panelRecord"], required: false },
       result: { results: ["platform:MetricView/Output"], required: false },
@@ -899,7 +900,7 @@ const components: readonly ComponentMetadata[] = [
     meaning:
       "Fills a fixed `{fieldKey}` sentence with values from one record or one metric row; use for summary text a page must not compute itself.\n\n- Each placeholder is drawn by `TypedValue`, so a reference stays clickable, a name is localized and a number is tabular; the sentence is all the placement writes.\n- No expressions, no calculation and no conditional branching: a derived value or a business condition belongs in the owner's MetricView, action or read.\n- A per-field format applies to that field alone; a field left unformatted keeps its own type's drawing.\n- One read per display: a template told its `record` or `values` by a parent draws that snapshot alone and its placeholders do not read the member again; only a template with nothing passed reads its own `record` or `result` datum. Never add the second read back, since two reads of one datum can disagree.",
     effects: "Reads the bound object's `record` or MetricView `result` datum as the reader when declared; writes nothing.",
-    bindsElement: ["PlatformObjectType:*", "ObjectType:*", "MetricView:*"],
+    bindsElement: ["PlatformObjectType:*", "ObjectType:*", "Interface:*", "MetricView:*"],
     data: {
       record: { results: ["panelRecord"], required: false },
       result: { results: ["platform:MetricView/Output"], required: false },
@@ -918,7 +919,7 @@ const components: readonly ComponentMetadata[] = [
     meaning:
       "Draws one callout — information, reminder, warning, success or danger — from the page's own copy, a record, or a metric result; use for a notice in a detail card or a block of guidance.\n\n- Its tone is the placement's, a field of the record, or an exact-match mapping of the value: nothing is inferred from the wording.\n- The words are static or localized, or already-provided values filled into a fixed `{fieldKey}` sentence — no calculation, thresholds or branching.\n- When the banner relies on a record field (`field` for the body, or `toneField` when there is no body field), an empty field hides the entire banner, including any static title that would otherwise be drawn. A banner whose sentence is a `{fieldKey}` template therefore declares the field that decides whether it carries a value, so a missing or empty field hides it instead of drawing a sentence of empty placeholders. Banners containing only static content still render.\n- For other banners, `hideWhenEmpty` can hide an empty frame.",
     effects: "Reads the bound object's `record` or MetricView `result` datum as the reader when declared; writes nothing.",
-    bindsElement: ["PlatformObjectType:*", "ObjectType:*", "MetricView:*"],
+    bindsElement: ["PlatformObjectType:*", "ObjectType:*", "Interface:*", "MetricView:*"],
     data: {
       record: { results: ["panelRecord"], required: false },
       result: { results: ["platform:MetricView/Output"], required: false },
@@ -937,7 +938,7 @@ const components: readonly ComponentMetadata[] = [
     meaning:
       "Draws one object reference as a bordered card or as a compact button and navigates when the reader picks it; use to point at another object from a detail view.\n\n- A click is the panel's to act on: the card says which object was picked and writes the navigation output its placement declares, and writes nothing to an owner.\n- The same reference can be a card or a button and nothing about the object changes between them; only how much of it is shown does.\n- One read per display: given a `reference` or a `record` by a parent it draws that alone and reads no datum of its own; `null` says the parent has nothing yet, and `undefined` alone leaves the read to this card.",
     effects: "Reads the bound object's `record` or MetricView `result` datum as the reader when declared; writes nothing.",
-    bindsElement: ["PlatformObjectType:*", "ObjectType:*", "MetricView:*"],
+    bindsElement: ["PlatformObjectType:*", "ObjectType:*", "Interface:*", "MetricView:*"],
     data: {
       record: { results: ["panelRecord"], required: false },
       result: { results: ["platform:MetricView/Output"], required: false },
@@ -964,7 +965,7 @@ const components: readonly ComponentMetadata[] = [
     meaning:
       "Draws one or more statistical metrics — a label, a tabular number, an optional unit, a description and a tone — as cards, compact rows or inline numbers; use for KPI summaries.\n\n- A count taken from a list or query is the owner's own number: a complete list counts its rows, a paged query takes strictly the total the owner returned, and nothing is summed here.\n- Pure presentation: it never aggregates on the client, so a number its owner did not compute does not appear.\n- A bare surface lets it sit inside an outer dashboard card without nesting one card in another.",
     effects: "Reads the bound MetricView `result`, `record`, `rows`, or `objects` datum as the reader when declared; writes nothing.",
-    bindsElement: ["PlatformObjectType:*", "ObjectType:*", "MetricView:*"],
+    bindsElement: ["PlatformObjectType:*", "ObjectType:*", "Interface:*", "MetricView:*"],
     data: {
       result: { results: ["platform:MetricView/Output"], required: false },
       record: { results: ["panelRecord"], required: false },
@@ -1041,7 +1042,7 @@ const components: readonly ComponentMetadata[] = [
     meaning:
       "Displays an owner's ordered append log stream in a monospace terminal with live indicator, clear, and scroll-to-bottom controls; it computes no statistics and writes no business data.",
     effects: "Observes the bound object's append log lines as the reader through the page's continuous transport; it writes no business data.",
-    bindsElement: ["PlatformObjectType:*", "ObjectType:*"],
+    bindsElement: ["PlatformObjectType:*", "ObjectType:*", "Interface:*"],
     data: {
       lines: {
         results: ["panelLogEntry"],
@@ -1062,7 +1063,7 @@ const components: readonly ComponentMetadata[] = [
     meaning:
       "Shows a searchable tree of slash-separated paths or parent-linked records and writes the reader's choice to panel state; use for a file or hierarchy navigator on a projection.\n\n- The two shapes read differently: paths are folders and files, where a folder only folds unless the placement lets it be chosen; records are linked by their parent field, keeping the order the owner returned.\n- Whatever is selectable, the chevron stays the chevron: folding a node is independent of choosing it.\n- An explicit choice is never overwritten: falling back to a default or first node applies only while nothing is selected.",
     effects: "Reads the owner's records or files as the reader; it writes only the panel's own state.",
-    bindsElement: ["PlatformObjectType:*", "ObjectType:*"],
+    bindsElement: ["PlatformObjectType:*", "ObjectType:*", "Interface:*"],
     data: {
       files: { results: ["panelRecordList", "panelRecordQuery"], required: false, runtimeParams: ["page", "size"] },
       rows: { results: ["panelRecordList", "panelRecordQuery"], required: false, runtimeParams: ["page", "size"] },
@@ -1085,7 +1086,7 @@ const components: readonly ComponentMetadata[] = [
     meaning:
       "Shows one object's text — Markdown, code, a CSV or TSV table, a diff, or paged segments of a longer file — as its owner's reads return it; use for a file or text viewer on a projection.\n\n- One source at a time and one page at a time: a list of sources is drawn as chips, and each More reads the next page of the chosen one.\n- What the text is drawn as follows its own name unless the placement says otherwise; without a recognisable extension it is drawn as preformatted text rather than guessed at.\n- When a whole-record file marks `binaryField` (`binary` by default) as true, it shows a localized binary-file notice and optional `#binary-actions` slot (for example a file download button) instead of text.\n- Its active source, anchor and path are read as well as written, so two readers on one page keep one open and a relative Markdown link opens in place.\n- Which sources exist is the owner's read's decision: an issue's cited sources lists only those.",
     effects: "Reads the owner's sources, pages and records as the reader; it writes only the panel's own state.",
-    bindsElement: ["PlatformObjectType:*", "ObjectType:*"],
+    bindsElement: ["PlatformObjectType:*", "ObjectType:*", "Interface:*"],
     data: {
       sources: { results: ["panelRecordList"], required: false },
       // The chosen source and the page's cursor are the reader's own, unless the placement binds them.
@@ -1134,6 +1135,7 @@ const components: readonly ComponentMetadata[] = [
     exportName: "ConversationEntry",
     role: "control",
     group: "conversation",
+    omitInReadOnlyHost: true,
     meaning:
       "Places a way into a conversation with a platform agent — a button, or an embedded prompt box — from a panel member; use to start or hand off an agent chat.\n\n- As a button it asks the platform host to open the page's composer with what the member declares, so the conversation itself stays the shell's; embedded, it draws the platform's inline composer and serves the page's other triggers while mounted.\n- Nothing is sent that the reader did not mean: an empty prefill is not submitted, and a fresh conversation is a choice the member declares rather than a default.\n- The composer's agent choice is the platform's standard picker; a page whose composer skin differs supplies its own through a slot.",
     effects: "Applies the declared conversation behavior on click. In inline mode, sends the reader's typed prompt to the platform agent counter.",
@@ -1198,17 +1200,18 @@ const components: readonly ComponentMetadata[] = [
     role: "control",
     group: "detail",
     meaning:
-      "Unified Permissions tab shared by every governable object detail panel. Renders domain-wide access, author rows, policy grants with role/user impact and entry provenance, and an Add-to-Policy dialog backed directly by the authorization owner.",
+      "Unified Permissions tab shared by every governable object detail panel. Renders domain-wide access, creator/coauthors (with coauthor management and inherited app authors), policy grants with role/user impact and entry provenance, and Add-to-Policy / Manage-Coauthors dialogs backed directly by the authorization owner.",
     effects:
-      "Reads the bound `detail` datum (`objectPermissions`) as the reader and dispatches permission changes through the bound `change` operation (`permissionPolicies.changeObjectPermission`).",
+      "Reads the bound `detail` datum (`objectPermissions`) and optional `members` datum (`platform:User.memberOptions`), dispatches permission changes through `change` (`permissionPolicies.changeObjectPermission`), and updates coauthors through `coauthors` (`objectCoauthors.update`).",
     bindsElement: ["PlatformObjectType:*"],
     data: {
       detail: { results: ["platform:PermissionPolicy/ObjectPermissions"], required: true },
+      members: { results: ["panelOptionList"], required: false },
     },
     readOnlyOutputs: {
       status: { kind: "scalar", type: "string" },
     },
-    configProps: ["policyDetailPath", "changeOperation"],
+    configProps: ["policyDetailPath", "changeOperation", "coauthorsOperation"],
   }),
   defineComponentMeta({
     componentId: "ProductAssetGraph",

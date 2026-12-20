@@ -19,7 +19,7 @@ import { RuntimeError } from "./errors";
 import { runtimeLogger } from "./logging";
 import type { ModelGatewayClient } from "./gateway-client";
 import { litellmEntry, type LitellmEntry, type ModelLease, type ResolvedChatModel } from "./model";
-import { canonical, type RuntimeStore, type Scope } from "./store";
+import { canonical, digest, type RuntimeStore, type Scope } from "./store";
 import { sessionSandboxDirectory, type OpenSessionSandbox } from "./sandbox";
 import { businessCallbackEnvironment } from "./business-callback";
 import { egressEnvironment } from "./egress";
@@ -43,6 +43,7 @@ export interface SessionEngineSandboxRequest {
   gatewayUrl: string;
   callback: { host: string; port: number };
   egress?: SessionEngineEgressBinding;
+  engineMount?: { readonly hostDir: string; readonly sandboxDir: string };
 }
 
 export type SessionEngineSandboxFactory = (request: SessionEngineSandboxRequest) => Promise<OpenSessionSandbox>;
@@ -52,7 +53,8 @@ type SessionLock = <T>(scope: Scope, id: string, operation: () => Promise<T>) =>
 type EngineOpen = Pick<HarnessOpenRequest, "language" | "limits" | "signal" | "tools" | "engineTools"> & {
   plugin: HarnessPlugin;
   config: ResolvedChatModel;
-  skills: SessionEngineSandboxRequest["skills"];
+  skills: readonly { name: string; directory: string; digest: string }[];
+  runId?: string;
   previousContext(): Promise<RuntimeMessage[] | null>;
   prompt(directories: HarnessOpenRequest["directories"]): HarnessOpenRequest["prompt"];
 };
@@ -63,8 +65,8 @@ interface LiveSession {
   handle: HarnessSession;
   sandbox: OpenSessionSandbox;
   lease: ModelLease;
-  launchModel: Pick<ResolvedChatModel, "name" | "contextWindow" | "maxOutputTokens">;
-  toolSurface: string;
+  mountedSkills: string;
+  contextDigest: string;
   leaseEntry: LitellmEntry;
   exited(): boolean;
   credential: Buffer;
@@ -132,15 +134,26 @@ export class SessionEngines {
     const config = request.config;
     const launchModel = { name: config.name, contextWindow: config.contextWindow, maxOutputTokens: config.maxOutputTokens };
     const toolSurface = toolSurfaceSignature(request.tools, request.engineTools);
+    const { workspaceId = null } = await this.store.session(scope, id);
+    const mountedSkills = canonical(request.skills.map(({ name, digest }) => ({ name, digest })));
+    const contextDigest = (prompt: HarnessOpenRequest["prompt"]) => digest({
+      workspaceId, launchModel, toolSurface, mountedSkills, system: digest(prompt.system),
+    });
     const leaseEntry = litellmEntry(config);
     const models = { [config.name]: leaseEntry };
     if (
       existing
       && !this.needsOpen(scope, id)
+      && !this.rebuildPending.has(sessionKey)
       && !existing.contextOutdated
-      && canonical(existing.launchModel) === canonical(launchModel)
-      && existing.toolSurface === toolSurface
+      && existing.mountedSkills === mountedSkills
+      && existing.contextDigest === contextDigest(request.prompt(existing.sandbox.directories))
     ) {
+      if (request.runId) {
+        clearTimeout(existing.idle);
+        existing.idle = undefined;
+        existing.runId = request.runId;
+      }
       if (canonical(existing.leaseEntry) !== canonical(leaseEntry)) {
         await this.gateway.replace(existing.lease, models);
         existing.leaseEntry = leaseEntry;
@@ -149,7 +162,6 @@ export class SessionEngines {
     }
     if (existing) await this.release(scope, id);
 
-    const { workspaceId } = await this.store.session(scope, id);
     const lease = await this.gateway.lease(models);
     let sandbox: OpenSessionSandbox | undefined;
     let handle: HarnessSession | undefined;
@@ -157,27 +169,33 @@ export class SessionEngines {
       request.signal.throwIfAborted();
       this.callback ??= openSkillCallback(this.callbackDispatcher);
       const { endpoint: callback } = await this.callback;
-      const rebuildVersion = this.rebuildPending.get(sessionKey);
-      const { engineRef: storedEngineRef } = await this.locked(scope, id, () => this.store.sessionEngine(scope, id));
-      const engineRef = rebuildVersion !== undefined ? null : storedEngineRef;
+      const stored = await this.locked(scope, id, () => this.store.sessionEngine(scope, id));
       const token = randomBytes(32).toString("base64url");
       const credential = Buffer.from(token);
-      const openNative = async (engineRef: string | null) => {
+      const openNative = async (resumeRef: string | null) => {
         request.signal.throwIfAborted();
+        const engineMount = this.registry.sandboxMount(request.plugin.id);
         sandbox = await this.sandboxFactory({
-          scope, sessionId: id, sessionDirectory: sessionSandboxDirectory(this.root, scope, id), workspaceId: workspaceId ?? null,
+          scope, sessionId: id, sessionDirectory: sessionSandboxDirectory(this.root, scope, id), workspaceId,
           skills: request.skills, limits: request.limits, gatewayUrl: lease.url, callback,
           egress: this.egressBinder?.(scope, id),
+          ...(engineMount ? { engineMount } : {}),
         });
         const processSpace = sandbox;
+        const { directories } = processSpace;
+        const prompt = request.prompt(directories);
+        const fingerprint = contextDigest(prompt);
+        if (resumeRef && stored.contextDigest !== fingerprint) await this.markContextOutdated(scope, id);
+        const rebuildVersion = this.rebuildPending.get(sessionKey);
+        const engineRef = rebuildVersion !== undefined ? null : resumeRef;
         if (engineRef === null) {
           await this.locked(scope, id, async () => {
+            if (stored.engineRef !== null) await this.store.saveEngineRef(scope, id, null, null);
             for (const name of await readdir(processSpace.hostState))
               await removeWorkerFiles(path.join(processSpace.hostState, name));
           });
         }
         let exited = false;
-        const { directories } = processSpace;
         writeFileSync(path.join(processSpace.hostState, bashEnvironmentFile), bashEnvironment, { mode: 0o644 });
         rmSync(path.join(processSpace.hostState, activeRunFile), { force: true });
         const callbackUrl = new URL(
@@ -222,7 +240,7 @@ export class SessionEngines {
             model: config.name, contextWindow: config.contextWindow,
             maxOutputTokens: config.maxOutputTokens ?? null,
           },
-          prompt: request.prompt(directories),
+          prompt,
           tools: request.tools,
           engineTools: request.engineTools,
           limits: request.limits,
@@ -230,7 +248,7 @@ export class SessionEngines {
           signal: request.signal,
         });
         return {
-          handle, sandbox: processSpace, exited: () => exited,
+          handle, sandbox: processSpace, exited: () => exited, engineRef, fingerprint, rebuildVersion,
           handoff: !imports && history?.length ? historyHandoff(history) : undefined,
         };
       };
@@ -238,9 +256,9 @@ export class SessionEngines {
       let opened;
       let rebuildReason: "missing" | NativeSessionRebuildReason | null = null;
       try {
-        opened = await openNative(engineRef);
+        opened = await openNative(stored.engineRef);
       } catch (error) {
-        if (engineRef === null) throw error;
+        if (stored.engineRef === null || this.rebuildPending.has(sessionKey)) throw error;
         if (error instanceof NativeSessionMissing) {
           rebuildReason = "missing";
         } else if (error instanceof NativeSessionRebuildRequired) {
@@ -253,21 +271,25 @@ export class SessionEngines {
         opened = await openNative(null);
       }
       handle = opened.handle;
-      if (engineRef === null || rebuildReason !== null) {
-        // A turn can use the new session only after its native reference is committed.
-        await this.store.saveEngineRef(scope, id, handle.engineRef);
-        if (rebuildVersion !== undefined && this.rebuildPending.get(sessionKey) === rebuildVersion) {
+      // Serialize publication with notices that clear the stored reference and invalidate the context.
+      return await this.locked(scope, id, async () => {
+        const { engineRef, rebuildVersion, handle } = opened;
+        const contextOutdated = this.rebuildPending.get(sessionKey) !== rebuildVersion;
+        if (engineRef === null && !contextOutdated) {
+          await this.store.saveEngineRef(scope, id, handle.engineRef, opened.fingerprint);
           this.rebuildPending.delete(sessionKey);
+          if (rebuildReason === "missing") {
+            runtimeLogger.warn(`NATIVE_SESSION_REBUILT ${request.plugin.id} ${stored.engineRef} -> ${handle.engineRef}`);
+          } else if (rebuildReason !== null) {
+            runtimeLogger.info(`NATIVE_SESSION_REBUILT reason=${rebuildReason} ${request.plugin.id} ${stored.engineRef} -> ${handle.engineRef}`);
+          }
         }
-        if (rebuildReason === "missing") {
-          runtimeLogger.warn(`NATIVE_SESSION_REBUILT ${request.plugin.id} ${engineRef} -> ${handle.engineRef}`);
-        } else if (rebuildReason !== null) {
-          runtimeLogger.info(`NATIVE_SESSION_REBUILT reason=${rebuildReason} ${request.plugin.id} ${engineRef} -> ${handle.engineRef}`);
-        }
-      }
-      const entry = { scope, id, lease, launchModel, toolSurface, leaseEntry, credential, ...opened };
-      this.live.set(sessionKey, entry);
-      return entry;
+        const entry: LiveSession = { scope, id, lease, mountedSkills, contextDigest: opened.fingerprint, contextOutdated,
+          ...(request.runId ? { runId: request.runId } : {}),
+          leaseEntry, credential, handle, sandbox: opened.sandbox, exited: opened.exited, handoff: opened.handoff };
+        this.live.set(sessionKey, entry);
+        return entry;
+      });
     } catch (error) {
       await this.closeResources(lease, sandbox, handle);
       throw error;

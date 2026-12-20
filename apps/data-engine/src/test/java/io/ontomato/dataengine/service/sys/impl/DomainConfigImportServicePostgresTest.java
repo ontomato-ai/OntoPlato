@@ -10,11 +10,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.metricView.MetricView;
-import io.ontomato.dataengine.controller.AuthorizationPolicyGovernanceController;
-import io.ontomato.dataengine.controller.AuthorizationPolicyGovernanceController.RegistrationRequest;
-import io.ontomato.dataengine.controller.AuthorizationPolicyGovernanceController.RegistrationTarget;
 import io.ontomato.dataengine.core.bean.Entity;
-import io.ontomato.dataengine.core.bean.R;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.core.db.jdbc.AbsJdbcBaseDao;
 import io.ontomato.dataengine.dao.ActionDao;
@@ -91,7 +87,7 @@ class DomainConfigImportServicePostgresTest {
     private final User actor = mock(User.class);
     private JdbcTemplate jdbc;
     private TransactionTemplate transactions;
-    private AuthorizationPolicyGovernanceController registrations;
+    private io.ontomato.dataengine.applications.ApplicationCatalog applicationCatalog;
     private DomainConfigImportService imports;
     private OrganizationSvcImpl organizations;
     private UserSvcImpl users;
@@ -115,6 +111,9 @@ class DomainConfigImportServicePostgresTest {
         jdbc.execute("CREATE TABLE business_config (id varchar PRIMARY KEY, content text)");
         jdbc.execute("CREATE TABLE sys_application (id varchar(128) PRIMARY KEY, domain_id varchar(128), kind varchar(16))");
         RailDefaults.ensureTable(jdbc);
+        io.ontomato.dataengine.productstorage.GovernedProductStorageSchema.ensureTables(jdbc);
+        new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
+                new org.springframework.core.io.ClassPathResource("triggers.sql")).execute(database.dataSource());
 
         var jsonRuleDao = new JSONRuleDao();
         ReflectionTestUtils.setField(jsonRuleDao, "jdbcTemplate", jdbc);
@@ -136,7 +135,8 @@ class DomainConfigImportServicePostgresTest {
         actionDao.initIndex();
         var langService = mock(LangService.class);
         when(langService.get(anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
-        var actions = new ActionServiceImpl();
+        var actions = new ActionServiceImpl(new io.ontomato.dataengine.service.authorization.DomainCoauthorValidator(
+                new MemberPrincipalDirectory(jdbc)));
         ReflectionTestUtils.setField(actions, "actionDao", actionDao);
         ReflectionTestUtils.setField(actions, "functionDao", functionDao);
         ReflectionTestUtils.setField(actions, "langService", langService);
@@ -185,8 +185,8 @@ class DomainConfigImportServicePostgresTest {
         new AuthorizationSchemaUpgrade(jdbc, roleDao, postSvc, rolePosts).run();
         jdbc.update("INSERT INTO sys_post(id, domain_id, post_name, post_type) VALUES (?, ?, 'Saved policy', ?)", POLICY, DOMAIN, PolicyTypes.OBJECT);
         var managementOps = new ManagementOperations(List.of(new ObjectSave(), new BusinessConfigController.Operations()));
-        var authorization = new AuthorizationPolicies(new JdbcAuthorizationStore(jdbc, domainPolicy),
-                managementOps, null, actionDao, admin, functionDao, metricViewDao, null);
+        var authorizationStore = new JdbcAuthorizationStore(jdbc, domainPolicy);
+        var authorization = new AuthorizationPolicies(authorizationStore, managementOps, null, actionDao, admin);
         var vectors = mock(VectorRebuildService.class);
         var ready = new VectorRebuildStatus();
         ready.setState(VectorRebuildStatus.State.READY);
@@ -211,7 +211,8 @@ class DomainConfigImportServicePostgresTest {
                 new MemberSubjectAttributeLookup(userDao, users, organizations, attributeSources));
         dataPermissions = new PostPermissionSvcImpl(postDao, new SysDataPermissionDaoJdbcImpl(jdbc), rowPermissions);
 
-        registrations = mock(AuthorizationPolicyGovernanceController.class);
+        applicationCatalog = mock(io.ontomato.dataengine.applications.ApplicationCatalog.class);
+        ReflectionTestUtils.setField(authorizationStore, "applications", applicationCatalog);
         var products = mock(GovernedProductStorageService.class);
         when(products.registered(anyString(), any(), anyString())).thenAnswer(call -> {
             ProductStorageTypes.Kind kind = call.getArgument(1);
@@ -220,11 +221,12 @@ class DomainConfigImportServicePostgresTest {
                     && BuiltinProductIds.isValid(key))
                     || (kind == ProductStorageTypes.Kind.AGENT && OntologyAgentStore.RETRIEVER.equals(key));
         });
+        ReflectionTestUtils.setField(authorizationStore, "products", products);
         episteme = mock(EpistemeStartupReconciler.class);
         imports = new DomainConfigImportService(jdbc, transactions, json, users, functions, metrics, vectors,
-                mock(OntologyScheduleReferences.class), registrations, authorization, admin, actions, knowledge, organizations,
+                mock(OntologyScheduleReferences.class), authorization, admin, actions, knowledge, organizations,
                 new PostSvcImpl(postDao, dataPermissions, rolePosts, domainPolicy), roles, dataPermissions,
-                products, episteme, null);
+                products, episteme, null, mock(io.ontomato.dataengine.productstorage.MarketInstallationStore.class));
         // The rail defaults store writes through this test's database; preset lookups are not reached by these packages.
         var railDefaults = mock(RailDefaults.class, org.mockito.Mockito.CALLS_REAL_METHODS);
         ReflectionTestUtils.setField(railDefaults, "jdbc", jdbc);
@@ -287,6 +289,36 @@ class DomainConfigImportServicePostgresTest {
         assertEquals("[1,2]", jdbc.queryForObject("SELECT knowledge_vector::text FROM knowledgeindex", String.class));
         assertEquals(json.readTree("[null,\"\"]"),
                 json.readTree(jdbc.queryForObject("SELECT knowledge_tags FROM knowledgeindex", String.class)));
+    }
+
+    @Test
+    void privateMetricFunctionAndBindingStayInPlaceAcrossPackageReplacement() throws Exception {
+        jdbc.update("""
+                INSERT INTO function(id, domain_id, created_by, operation, published, scope)
+                VALUES ('private-function', ?, 'owner', 'OPERATION_READ', FALSE, 'personal')
+                """, DOMAIN);
+        jdbc.update("""
+                INSERT INTO metric_view(id, domain_id, created_by, function_id, status, scope)
+                VALUES ('private-metric', ?, 'owner', 'private-function', 'PUBLISHED', 'personal')
+                """, DOMAIN);
+        jdbc.update("""
+                INSERT INTO metric_view_binding(id, metric_view_id, parameters)
+                VALUES ('private-binding', 'private-metric', '{"warehouse":"A"}'::jsonb)
+                """);
+        insertGrant(DOMAIN, POLICY, "METRIC", "private-metric", "USE", "null");
+        insertGrant(DOMAIN, POLICY, "READ_FUNCTION", "private-function", "USE", "null");
+        var bundle = backup();
+        assertEquals(0, bundle.path("excluded").path("metric_view").intValue());
+        assertTrue(tables(bundle).withArray("object_policy_grant").isEmpty());
+        assertTrue(tables(bundle).withArray("function").isEmpty());
+        assertTrue(tables(bundle).withArray("metric_view").isEmpty());
+        assertTrue(tables(bundle).withArray("metric_view_binding").isEmpty());
+
+        replace(bundle);
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM function WHERE id = 'private-function'", Integer.class));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM metric_view WHERE id = 'private-metric'", Integer.class));
+        assertEquals("A", jdbc.queryForObject(
+                "SELECT parameters->>'warehouse' FROM metric_view_binding WHERE id = 'private-binding'", String.class));
     }
 
     @Test
@@ -701,17 +733,10 @@ class DomainConfigImportServicePostgresTest {
         assertTrue(sourceBackup.path("excluded").path("object_policy_grant_details").isEmpty());
 
         // Simulate target domain's Java owner registrations (only global built-ins, never source-domain private objects).
-        when(registrations.registeredTargets(any(RegistrationRequest.class))).thenAnswer(call -> {
-            RegistrationRequest req = call.getArgument(0);
-            Set<RegistrationTarget> matched = new LinkedHashSet<>();
-            for (RegistrationTarget target : req.targets()) {
-                if ((target.kind() == Kind.ENTRY && "ontology/ontology-objects".equals(target.key()))
-                        || (target.kind() == Kind.APPLICATION && "ontology".equals(target.key()))) {
-                    matched.add(target);
-                }
-            }
-            return R.ok(matched);
-        });
+        when(applicationCatalog.registeredEntryIds(DOMAIN, Set.of("ontology/ontology-objects")))
+                .thenReturn(Set.of("ontology/ontology-objects"));
+        when(applicationCatalog.registeredApplicationIds(DOMAIN, Set.of("ontology")))
+                .thenReturn(Set.of("ontology"));
 
         // Raw release snapshot passes preflight and imports directly into the empty target domain.
         var beforeTarget = backup().path("tables");
@@ -787,7 +812,7 @@ class DomainConfigImportServicePostgresTest {
 
     private void seedFullDomainFixture() {
         jdbc.update("INSERT INTO domain_rail_default(domain_id, items) VALUES (?, ?::jsonb)", DOMAIN,
-                "[{\"kind\":\"application\",\"id\":\"dashboards\"}]");
+                "[{\"kind\":\"application\",\"id\":\"schedules\"}]");
         jdbc.update("INSERT INTO json_rule(id, content) VALUES (?, ?)", DOMAIN, """
                 {"classDef":[{"className":"Employee","attrs":[
                   {"name":"id","type":"varchar","enable":true,"primaryKey":true},

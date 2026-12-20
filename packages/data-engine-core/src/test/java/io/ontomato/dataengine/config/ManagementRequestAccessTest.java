@@ -22,6 +22,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.alibaba.fastjson2.JSONObject;
+import io.ontomato.dataengine.service.authorization.DomainCoauthorValidator;
 import io.ontomato.dataengine.bean.workflow.Workflow;
 import io.ontomato.dataengine.controller.AuditLogController;
 import io.ontomato.dataengine.controller.BusinessConfigController;
@@ -33,6 +34,7 @@ import io.ontomato.dataengine.controller.WorkflowController;
 import io.ontomato.dataengine.controller.GovernanceDirectoryController;
 import io.ontomato.dataengine.controller.sys.GovernancePanelController;
 import io.ontomato.dataengine.controller.sys.PolicyConfigurationController;
+import io.ontomato.dataengine.service.ActionCallerCredential;
 import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.SessionRegistryDao;
 import io.ontomato.dataengine.dao.WorkflowDao;
@@ -179,6 +181,7 @@ class ManagementRequestAccessTest {
         when(subjects.resolveRoles(anyString(), anyString())).thenAnswer(invocation -> new RoleResolution(
                 Set.of("role"), Set.of("role"), List.of(), Set.of(), Map.of(), administrator));
         var policies = mock(JdbcAuthorizationStore.class);
+        when(policies.registeredTarget(new ObjectTarget("d1", Kind.WORKFLOW, "wf"))).thenReturn(true);
         when(policies.policies("d1", Set.of("role"))).thenReturn(List.of(
                 new PolicyRef("role", "policy", PolicyKind.MANAGEMENT),
                 new PolicyRef("role", "objects", PolicyKind.OBJECT)));
@@ -243,7 +246,7 @@ class ManagementRequestAccessTest {
                 new CapabilityDefinitions(authorization, identity),
                 mock(io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory.class),
                 mock(io.ontomato.dataengine.service.identity.AgentExecutionIdentity.class),
-                mock(io.ontomato.dataengine.service.identity.UserCredentials.class));
+                mock(io.ontomato.dataengine.service.identity.UserCredentials.class), mock(DomainCoauthorValidator.class));
         var workflowController = new WorkflowController();
         ReflectionTestUtils.setField(workflowController, "platformAccess", platformAccess);
         ReflectionTestUtils.setField(workflowController, "workflowService", workflowService);
@@ -252,7 +255,7 @@ class ManagementRequestAccessTest {
         ReflectionTestUtils.setField(workflowController, "authorizationStore", policies);
         ReflectionTestUtils.setField(workflowController, "management", management);
         var policyConfiguration = new PolicyConfigurationController(
-                new AuthorizationPolicies(policies, operations, authorization, mock(ActionDao.class), mock(AdminService.class), null, null, null),
+                new AuthorizationPolicies(policies, operations, authorization, mock(ActionDao.class), mock(AdminService.class)),
                 authorization, identity, new PostPermissionSvcImpl(policyRows, dataRules, mock(ParameterizedRowPermissionSvc.class)),
                 objectForm);
         var directoryController = new PrincipalDirectoryController(identity, principalDirectory);
@@ -334,9 +337,13 @@ class ManagementRequestAccessTest {
         } finally {
             LocaleContextHolder.resetLocaleContext();
         }
-        var denied = new Decision(false, "MANAGEMENT_FORBIDDEN", "你没有执行此管理操作的权限。");
-        assertEquals(denied, decisions.get("members.save"));
-        assertEquals(denied, decisions.get("members.add"));
+        for (var operation : List.of("members.save", "members.add")) {
+            var denied = decisions.get(operation);
+            assertFalse(denied.allowed());
+            assertEquals("MANAGEMENT_FORBIDDEN", denied.code());
+            assertEquals("你没有执行此管理操作的权限。", denied.reason());
+            assertEquals(operation, denied.params().get("operation"));
+        }
         assertFalse(decisions.get("members.api-keys.issue-batch").allowed());
 
         try (var ignored = io.ontomato.dataengine.logging.ServiceLogContext.open(Map.of("correlationId", "corr-mgmt-403"))) {
@@ -344,6 +351,8 @@ class ManagementRequestAccessTest {
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.code").value(decisions.get("members.add").code()))
                     .andExpect(jsonPath("$.message").value(decisions.get("members.add").reason()))
+                    .andExpect(jsonPath("$.params.operation").value("members.add"))
+                    .andExpect(jsonPath("$.params.operationLabel").value(decisions.get("members.add").params().get("operationLabel")))
                     .andExpect(jsonPath("$.correlationId").value("corr-mgmt-403"))
                     .andExpect(jsonPath("$.success").doesNotExist())
                     .andExpect(jsonPath("$.error").doesNotExist());
@@ -418,10 +427,10 @@ class ManagementRequestAccessTest {
         body(withJson(post(path), "{\"policyId\":\"data\"}"), 200);
         verify(dataRules).queryList(any());
 
-        // The management replace endpoint rejects duplicate and unknown operation IDs.
-        body(withJson(post("/platform/governance/policy-configuration/management/replace"), """
+        // Repeated known IDs select the same operation once.
+        mvc.perform(withJson(post("/platform/governance/policy-configuration/management/replace"), """
                 {"policyId":"policy","managementOperations":["authorization.policies.read","authorization.policies.read"]}
-                """), 400);
+                """)).andExpect(status().isOk());
         body(withJson(post("/platform/governance/policy-configuration/management/replace"), """
                 {"policyId":"policy","managementOperations":["unknown.operation"]}
                 """), 400);
@@ -435,7 +444,7 @@ class ManagementRequestAccessTest {
         var result = new io.ontomato.dataengine.bean.PythonExecuteResult();
         result.setResult("{\"completed\":true}");
         when(actionService.execute(eq("a"), any(), eq("en"), eq(current), any(), eq(1), any(), any(),
-                eq(testSessionToken)))
+                eq(ActionCallerCredential.ofToken(testSessionToken))))
                 .thenReturn(result).thenThrow(new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN, "Action permission denied"));
         var request = post("/action/execute").header("Accept-Language", "en").param("id", "a").param("param", "{}");
         assertTrue(com.alibaba.fastjson2.JSON.parseObject(body(request, 200)).getBooleanValue("success"));
@@ -443,7 +452,7 @@ class ManagementRequestAccessTest {
         assertEquals(403, denied.getIntValue("code"));
         assertFalse(denied.getBooleanValue("success"));
         verify(actionService, times(2)).execute(eq("a"), any(), eq("en"), eq(current), any(), eq(1), any(), any(),
-                eq(testSessionToken));
+                eq(ActionCallerCredential.ofToken(testSessionToken)));
     }
 
     @Test
@@ -453,7 +462,7 @@ class ManagementRequestAccessTest {
         config.setDslCookerTimeout(60_000L);
         when(businessConfigService.get("d1")).thenReturn(config);
         when(actionTrials.trialSavedAction(eq("a"), eq(null), eq(null), eq("en"), eq(current), eq(null), eq(1),
-                eq(testSessionToken)))
+                eq(ActionCallerCredential.ofToken(testSessionToken))))
                 .thenReturn(com.alibaba.fastjson2.JSONObject.of("trialId", "trial", "status", "PASSED"))
                 .thenThrow(new OwnerRefusal("ACTION_TRIAL_FORBIDDEN", "Action execution permission is required"));
 
@@ -466,7 +475,7 @@ class ManagementRequestAccessTest {
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.code").value("ACTION_TRIAL_FORBIDDEN"));
         verify(actionTrials, times(2)).trialSavedAction(eq("a"), eq(null), eq(null), eq("en"), eq(current), eq(null),
-                eq(1), eq(testSessionToken));
+                eq(1), eq(ActionCallerCredential.ofToken(testSessionToken)));
     }
 
     @Test

@@ -10,11 +10,18 @@ import type { RuntimeAgentEvent, RuntimeToolResult, RuntimeUsageUpdate } from "@
 import type { RuntimeRunDetail } from "@ontomato/contracts/agent-runtime-details";
 import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import type { CodeLimits } from "@ontomato/contracts/agent-runtime-code";
+import { EXECUTION_ENGINE_ADAPTER_API_VERSION } from "@ontomato/contracts/execution-engine-plugins";
+
+/**
+ * External execution engine plugin SPI version, sourced from `@ontomato/contracts/execution-engine-plugins`.
+ * Increment in contracts whenever a breaking change is made to the HarnessPlugin or factory contract surface.
+ */
+export const HARNESS_PLUGIN_API_VERSION = EXECUTION_ENGINE_ADAPTER_API_VERSION;
 
 /**
  * The one interface between the runtime and an execution engine: the layer that runs the model-and-tool loop and
- * keeps the model's own context. The method "执行引擎适配器的接入与维护" in InfoHub says who owns what; adding,
- * upgrading or fixing an engine changes only that engine's adapter directory.
+ * keeps the model's own context. Each engine owns only its own adapter implementation, so adding, upgrading, or
+ * fixing an engine stays scoped to that adapter without changing the runtime.
  *
  * The runtime keeps everything a conversation is: sessions, receipts and consumption order, the channel and
  * delegation, artifacts, identity and authorization, cancellation, the host's events and the human-readable record.
@@ -92,6 +99,34 @@ export function toolSurfaceSignature(
 ): string {
   return canonicalToolJson({ engineTools, tools: sortToolDeclarations(tools) });
 }
+
+export interface ExternalHarnessPluginErrors {
+  readonly NativeSessionMissing: typeof NativeSessionMissing;
+  readonly NativeSessionRebuildRequired: typeof NativeSessionRebuildRequired;
+}
+
+export interface ExternalHarnessPluginHelpers {
+  readonly sortToolDeclarations: typeof sortToolDeclarations;
+  readonly toolSurfaceSignature: typeof toolSurfaceSignature;
+}
+
+/**
+ * Runtime context passed to an external execution engine plugin's default-exported factory in `payload/index.mjs`.
+ * Shares the runtime's own error classes so `instanceof` checks in `SessionEngines` always match.
+ */
+export interface ExternalHarnessPluginContext {
+  readonly apiVersion: typeof HARNESS_PLUGIN_API_VERSION;
+  /** Host absolute path to the immutable payload directory loaded at this runtime startup. */
+  readonly hostDir: string;
+  /** Fixed read-only mount path of `hostDir` inside the session sandbox. */
+  readonly sandboxDir: string;
+  readonly errors: ExternalHarnessPluginErrors;
+  readonly helpers: ExternalHarnessPluginHelpers;
+}
+
+export type ExternalHarnessPluginFactory = (
+  context: ExternalHarnessPluginContext,
+) => HarnessPlugin | Promise<HarnessPlugin>;
 
 /** Runs a plugin's session: one open native session, one turn at a time. */
 export interface HarnessSession {

@@ -42,6 +42,7 @@ afterEach(() => {
   app?.unmount();
   app = null;
   document.body.innerHTML = "";
+  localStorage.clear();
 });
 
 function mountConversation(busy = false, answer: (requestId: string, text: string, selectedOption?: number) => Promise<boolean> = vi.fn(async () => true)) {
@@ -51,7 +52,7 @@ function mountConversation(busy = false, answer: (requestId: string, text: strin
   document.body.append(root);
   app = createApp({
     render: () => h(ShellConversation, {
-      items: [], sessionId: source.session.sessionId, agent: { id: "agent", name: "Assistant", description: "", icon: null, enabled: true, applicationId: "agents", attachments: { files: true, images: true } },
+      items: [], sessionId: source.session.sessionId, draftScope: "test", agent: { id: "agent", name: "Assistant", description: "", icon: null, enabled: true, applicationId: "agents", attachments: { files: true, images: true } },
       loading: false, loadError: null, hasOlder: false, loadingOlder: false, olderError: null, historyRevision: 0,
       sendError: null, pendingInput: null, busy, sending: false, onSend: (text: string) => sent.push(text),
     }),
@@ -142,6 +143,25 @@ it("answers from the panel without touching the composer, and skipping sends not
   pending.value = [{ ...scope, requestId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee" }];
   await nextTick();
   expect(root.textContent).toContain("Which teachers count?");
+});
+
+it("keeps a skipped question dismissed when the same session is reopened", async () => {
+  const first = mountConversation();
+  await nextTick();
+  await click(button(first.root, "Skip"));
+  expect(first.pending.value).toHaveLength(2);
+  expect(first.root.textContent).toContain("Which period?");
+
+  app?.unmount();
+  app = null;
+  document.body.innerHTML = "";
+
+  const reopened = mountConversation();
+  await nextTick();
+  expect(reopened.pending.value).toHaveLength(2);
+  expect(reopened.root.textContent).not.toContain("Which teachers count?");
+  expect(reopened.root.textContent).toContain("Which period?");
+  expect(reopened.root.textContent).toContain("1 waiting");
 });
 
 it("sends into a running reply, with the stop button beside the send button", async () => {

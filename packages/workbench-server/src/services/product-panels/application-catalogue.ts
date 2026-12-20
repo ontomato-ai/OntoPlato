@@ -1,6 +1,7 @@
 import { applicationOperationText } from "./application-operation-text";
 import { z } from "zod";
 import { initialEntryCandidatesSchema, initialEntryOpeningResultSchema } from "@ontomato/contracts/entry-dependencies";
+import type { ProductStorageBatchUpsertItem } from "@ontomato/contracts/java-product-storage";
 import { runtimeJsonObjectSchema } from "@ontomato/contracts/agent-runtime-values";
 import {
   applicationCatalogueCreateSchema, applicationCatalogueFormRequestSchema, applicationCatalogueQueryResultSchema,
@@ -151,6 +152,8 @@ export function toApplicationPanelRecord(
     icon: row.icon,
     entryCount: row.entryCount,
     canMaintain: row.canMaintain,
+    ...(row.managed !== undefined && { managed: row.managed }),
+    ...("managedReason" in row && row.managedReason !== undefined && { managedReason: row.managedReason }),
     canEditEntries: row.canEditEntries,
     canCopy: row.canCopy,
     allowStandalone: row.allowStandalone,
@@ -226,6 +229,8 @@ export function toApplicationPanelRecord(
   const outputs: PanelRecord["outputs"] = "entry" in row
     ? {
         canMaintain: row.canMaintain,
+        ...(row.managed !== undefined && { managed: row.managed }),
+        ...(row.managedReason !== undefined && { managedReason: row.managedReason }),
         canEditEntries: row.canEditEntries,
         canCopy: row.canCopy,
         openPath: row.entry.home ?? row.entry.path,
@@ -476,6 +481,9 @@ export function applicationCatalogueClient(viewer: AssistantCredentials) {
       );
       return ownerData(response.text, applicationCandidateEntryResolutionSchema);
     },
+    async requireLocalWrite(id: string) {
+      await backendPost("application-catalogue-local-write", url(`/internal${entryPath(id)}/local-write`), {}, sourceOptions());
+    },
     async relocateSource(id: string, request: RelocateApplicationSourceRequest) {
       const payload = relocateApplicationSourceRequestSchema.parse(request);
       const response = await backendPost(
@@ -486,8 +494,20 @@ export function applicationCatalogueClient(viewer: AssistantCredentials) {
       );
       return ownerData(response.text, relocateApplicationSourceResultSchema);
     },
-    async prepareSourcePublication(id: string, values: unknown, create: boolean) {
-      const registration = (create ? applicationCatalogueCreateSchema : registerApplicationPanelUsesRequestSchema).parse(values);
+    async prepareSourcePublication(
+      id: string,
+      values: unknown,
+      create: boolean,
+      draftOwnership?: { draftOwnerUserId?: string; draftCoauthorIds?: string[] },
+    ) {
+      const parsed = (create ? applicationCatalogueCreateSchema : registerApplicationPanelUsesRequestSchema).parse(values);
+      const registration = create && draftOwnership
+        ? {
+            ...parsed,
+            ...(draftOwnership.draftOwnerUserId !== undefined && { draftOwnerUserId: draftOwnership.draftOwnerUserId }),
+            ...(draftOwnership.draftCoauthorIds !== undefined && { draftCoauthorIds: draftOwnership.draftCoauthorIds }),
+          }
+        : parsed;
       const response = await backendPost("application-catalogue-prepare-source", sourcePath(id, create), registration, sourceOptions());
       const { references } = ownerData(response.text, z.object({ references: z.record(z.unknown()) }));
       return { registration, references, create };
@@ -500,12 +520,22 @@ export function applicationCatalogueClient(viewer: AssistantCredentials) {
         { registration, validation: { references, candidates } }, sourceOptions());
       return ownerData(response.text, publishedPanelUsesSchema);
     },
-    async publishSource(id: string, prepared: { registration: unknown; references: unknown; create: boolean },
+    async publishSource(
+      id: string,
+      prepared: { registration: unknown; references: unknown; create: boolean },
       candidates: z.infer<typeof initialEntryCandidatesSchema>,
+      products?: readonly ProductStorageBatchUpsertItem[],
+      declaredOwnedTargets?: readonly { kind: "PANEL" | "PROJECTION"; id: string }[],
     ) {
       const { registration, references, create } = prepared;
+      const body = {
+        registration,
+        validation: { references, candidates },
+        ...(products !== undefined && { products }),
+        ...(declaredOwnedTargets !== undefined && { declaredOwnedTargets }),
+      };
       const response = await backendPut("application-catalogue-publish-source", sourcePath(id, create),
-        { registration, validation: { references, candidates } }, sourceOptions());
+        body, sourceOptions());
       return ownerData(response.text, z.object({ openingAccess: initialEntryOpeningResultSchema })).openingAccess;
     },
     async remove(id: string) {

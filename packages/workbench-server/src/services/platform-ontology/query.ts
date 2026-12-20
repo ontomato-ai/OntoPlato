@@ -30,7 +30,7 @@ import { tForLocale } from "../../i18n";
 import { createLogger } from "../../logging/logger";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { HttpError } from "../../utils/errors";
-import type { AuthorizationGraphFacts } from "../governance/policy-access";
+import { entryKeyMatchesGrant, isWildcardGrantKey, type AuthorizationGraphFacts } from "../governance/policy-access";
 import type { ProductOwner } from "../product-governance/service-authentication";
 import type { JavaPanelReadResult } from "../product-panels/java-panel-reads";
 import type { DefinitionVisibilityRange } from "../product-panels/access";
@@ -162,7 +162,7 @@ interface ExtractedTargetBinding {
  * - Platform type reads and platform operations (whose owner type comes strictly from `platformObjectTypes`)
  *   merge onto a single edge per `{ className: "platform:OntologyType", primaryKey: <typeId> }`.
  * - Customer classes/relationships point to `platform:ObjectType` / `platform:Relationship`.
- * - Customer Actions and `MetricChart.metricId` point to `platform:Action` / `platform:MetricView`.
+ * - Customer Actions and literal metric data sources point to `platform:Action` / `platform:MetricView`.
  * - Unlayered platform types and operations absent from the type table are skipped without guessing.
  */
 function extractProjectionTargetBindings(projection: RawProductProjection): ExtractedTargetBinding[] {
@@ -200,7 +200,7 @@ function extractProjectionTargetBindings(projection: RawProductProjection): Extr
     if ("type" in source) {
       if (source.type.kind === "PlatformObjectType") {
         record({ className: ONTOLOGY_TYPE, primaryKey: source.type.id }, { read });
-      } else if (source.type.kind === "ObjectType") {
+      } else if (source.type.kind === "ObjectType" || source.type.kind === "Interface") {
         record({ className: OBJECT_TYPE, primaryKey: source.type.id }, { read });
       } else if (source.type.kind === "Relationship") {
         record({ className: RELATIONSHIP, primaryKey: source.type.id }, { read });
@@ -232,7 +232,9 @@ function extractProjectionTargetBindings(projection: RawProductProjection): Extr
     }
   }
 
-  for (const { operation, target } of Object.values(def.operations ?? {})) {
+  for (const binding of Object.values(def.operations ?? {})) {
+    if (!("operation" in binding)) continue;
+    const { operation, target } = binding;
     if (operation.kind === "Action") {
       record({ className: ACTION, primaryKey: operation.id }, { operation: operation.id });
     } else if (operation.kind === "PlatformOperation") {
@@ -243,10 +245,6 @@ function extractProjectionTargetBindings(projection: RawProductProjection): Extr
         { operation: operation.id, viaInput: Boolean(target && "input" in target) },
       );
     }
-  }
-
-  if (projection.metricId) {
-    record({ className: METRIC_VIEW, primaryKey: projection.metricId }, {});
   }
 
   return [...entries.values()].map(({ target, reads, operations, hasDirect, hasInput }) => {
@@ -393,12 +391,18 @@ async function readDomainSharedProductIds(
   }
   const shared = policyGrants.filter(grant => grant.policyId === domainPolicyId);
   if (kind === "APPLICATION") {
-    const openEntries = new Set(shared.filter(grant => grant.targetKind === "ENTRY" && grant.verb === "ENTER")
-      .map(grant => grant.targetKey));
-    return new Set(entries.filter(entry => openEntries.has(entry.id)).map(entry => entry.applicationId));
+    const openGrantKeys = shared
+      .filter(grant => grant.targetKind === "ENTRY" && grant.verb === "ENTER")
+      .map(grant => grant.targetKey);
+    return new Set(
+      entries
+        .filter(entry => openGrantKeys.some(key => entryKeyMatchesGrant(entry.id, key)))
+        .map(entry => entry.applicationId),
+    );
   }
   const sharedVerb = kind === "ACTION" ? "EXECUTE" : "USE";
-  return new Set(shared.filter(grant => grant.targetKind === kind && grant.verb === sharedVerb)
+  return new Set(shared
+    .filter(grant => grant.targetKind === kind && grant.verb === sharedVerb && !isWildcardGrantKey(kind, grant.targetKey))
     .map(grant => grant.targetKey));
 }
 
@@ -452,7 +456,7 @@ export function evaluatePolicyEntryGrants(
   if (!facts.ok) return { status: facts.status, reason: facts.reason, edges: [] };
   const edges: RawEdgeCandidate[] = [];
   for (const grant of facts.data) {
-    if (grant.targetKind !== "ENTRY") continue;
+    if (grant.targetKind !== "ENTRY" || isWildcardGrantKey("ENTRY", grant.targetKey)) continue;
     const [appId, useId] = grant.targetKey.split("/");
     if (!appId) continue;
     if (!(center.className === PERMISSION_POLICY && center.primaryKey === grant.policyId) &&
@@ -496,7 +500,7 @@ function policyGrantEdges(
   const touches = (ref: PlatformOntologyNodeRef): boolean =>
     ref.className === center.className && ref.primaryKey === center.primaryKey;
   for (const grant of facts.policyGrants) {
-    if (!grant.targetKey || grant.targetKind === "ENTRY") continue;
+    if (!grant.targetKey || grant.targetKind === "ENTRY" || isWildcardGrantKey(grant.targetKind, grant.targetKey)) continue;
     const authorization = policyGrantAuthorization(grant, locale);
     if (grant.targetKind === "ACTION") {
       const policy = from(grant.policyId);

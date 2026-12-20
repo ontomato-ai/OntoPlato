@@ -1,6 +1,6 @@
-export const DASHBOARD = "platform:Dashboard";
-export const DASHBOARD_CARD = "platform:DashboardCard";
 export const FAVORITE = "platform:Favorite";
+/** The caller's own personal board tabs on `/home`; each tab is a product panel. */
+export const PERSONAL_BOARD = "platform:PersonalBoard";
 export const RECENT_VISIT = "platform:RecentVisit";
 export const AGENT_SESSION = "platform:AgentSession";
 export const EXECUTE_OBJECT_ACTION = "actions.execute";
@@ -30,6 +30,7 @@ export const USER = "platform:User";
 export const OBJECT_TYPE = "platform:ObjectType";
 export const ATTRIBUTE = "platform:Attribute";
 export const RELATIONSHIP = "platform:Relationship";
+export const INTERFACE = "platform:Interface";
 export const METRIC_VIEW = "platform:MetricView";
 export const FUNCTION = "platform:Function";
 
@@ -58,6 +59,8 @@ export const ORG_GRANT = "platform:OrgGrant";
 export const SDK_COMPONENT = "platform:SDKComponent";
 export const PRODUCT_PROJECTION = "platform:ProductProjection";
 export const PRODUCT_PANEL = "platform:ProductPanel";
+export const APPLICATION_SHARE_LINK = "platform:ApplicationShareLink";
+export const REVOKE_APPLICATION_SHARE_LINK = "applicationShareLink.revoke";
 export const APPLICATION = "platform:Application";
 export const APPLICATION_EXPORT_PACKAGE = "applications.exportPackage";
 export const APPLICATION_IMPORT_PACKAGE = "applications.importPackage";
@@ -91,9 +94,22 @@ export const CANCEL_AGENT_SESSION = "agentSessions.cancel";
 export const ANSWER_AGENT_SESSION = "agentSessions.answer";
 export const DOWNLOAD_REPORT_PDF = "agentSessions.downloadReportPdf";
 export const STAGE_SESSION_FILE = "agentSessions.stageFile";
-export const CREATE_REPORT_DASHBOARD = "agentSessions.createReportDashboard";
-export const SET_HOME_PANEL = "productPanels.setAsHome";
-export const RESET_HOME_PANEL = "productPanels.resetHome";
+/** Pin a server-verified chart, dataset or report artifact of the caller's own conversation to a personal board. */
+export const PIN_TO_PERSONAL_BOARD = "personalBoards.pin";
+/** Create an empty standard personal board tab. */
+export const CREATE_PERSONAL_BOARD = "personalBoards.create";
+/** Rename a personal board: changes the panel's own `name`, which is the tab title. */
+export const RENAME_PERSONAL_BOARD = "personalBoards.rename";
+/** Add an existing panel the caller may read as a personal board tab. */
+export const ATTACH_PERSONAL_BOARD = "personalBoards.attach";
+/** Remove a tab from the caller's personal board list only; the panel itself is never deleted. */
+export const DETACH_PERSONAL_BOARD = "personalBoards.detach";
+/** Delete the caller's own personal panel and clean up personal dependencies no other personal asset uses. */
+export const DELETE_PERSONAL_BOARD = "personalBoards.delete";
+/** Save a candidate personal panel source the caller has reviewed, against the revision they reviewed. */
+export const SAVE_PERSONAL_BOARD_PANEL = "personalBoards.savePanel";
+/** Copy a personal panel into a new independent application draft when it has no blocking personal dependency. */
+export const PROMOTE_PERSONAL_BOARD_TO_APP = "personalBoards.promoteToApp";
 export const SET_ACTION_STATUS = "actions.setStatus";
 export const TRIAL_ACTION = "actions.trial";
 export const RE_EXPLAIN_ACTION = "actions.reExplain";
@@ -150,18 +166,18 @@ export const TEST_DATA_ADAPTER_CONNECTION = "dataAdapters.testConnection";
 export const SAVE_DATA_ADAPTER_ROUTING = `${DATA_ADAPTER_CONFIG}.saveRouting`;
 export const SAVE_OBJECT_DETAIL_PANEL = `${OBJECT_TYPE}.saveDetailPanel`;
 export const CLEAR_OBJECT_DETAIL_PANEL = "objectTypes.clearDetailPanel";
-export const CREATE_DASHBOARD = "dashboards.create";
-export const RENAME_DASHBOARD = "dashboards.rename";
-export const DELETE_DASHBOARD = "dashboards.delete";
-export const SAVE_DASHBOARD_LAYOUT = "dashboards.saveLayout";
-export const CREATE_DASHBOARD_GROUP = "dashboards.createGroup";
-export const RENAME_DASHBOARD_GROUP = "dashboards.renameGroup";
-export const DELETE_DASHBOARD_GROUP = "dashboards.deleteGroup";
-export const RENAME_DASHBOARD_CARD = "dashboardCards.rename";
-export const DELETE_DASHBOARD_CARD = "dashboardCards.delete";
 export const DELETE_OBJECT_TYPE = "objectTypes.delete";
 export const DELETE_ATTRIBUTE = "attributes.delete";
 export const DELETE_RELATIONSHIP = "relationships.delete";
+export const DELETE_INTERFACE = "interfaces.delete";
+export const SAVE_INTERFACE_ATTRIBUTE = "interfaceAttributes.save";
+export const DELETE_INTERFACE_ATTRIBUTE = "interfaceAttributes.delete";
+export const SAVE_INTERFACE_RELATIONSHIP = "interfaceRelationships.save";
+export const DELETE_INTERFACE_RELATIONSHIP = "interfaceRelationships.delete";
+export const SAVE_INTERFACE_ACTION = "interfaceActions.save";
+export const DELETE_INTERFACE_ACTION = "interfaceActions.delete";
+export const SAVE_INTERFACE_IMPLEMENTATION = "interfaceImplementations.save";
+export const DELETE_INTERFACE_IMPLEMENTATION = "interfaceImplementations.delete";
 export const SET_PRIMARY_KEY = "attributes.setPrimaryKey";
 export const REMOVE_USER = "users.remove";
 export const RESET_USER_PASSWORD = "users.resetPassword";
@@ -179,6 +195,7 @@ export const REMOVE_ROLE_POLICIES = "roles.removePolicies";
 export const DELETE_PERMISSION_POLICY = "permissionPolicies.delete";
 export const FILL_POLICY_ENTRY_GAPS = "permissionPolicies.fillEntryGaps";
 export const CHANGE_OBJECT_PERMISSION = "permissionPolicies.changeObjectPermission";
+export const UPDATE_OBJECT_COAUTHORS = "objectCoauthors.update";
 export const INSPECT_POLICY_ACCESS = "permissionPolicies.inspectAccess";
 export const DELETE_ORG_UNIT = "orgUnits.delete";
 export const ADD_ORG_UNIT_MEMBER = "orgUnits.addMember";

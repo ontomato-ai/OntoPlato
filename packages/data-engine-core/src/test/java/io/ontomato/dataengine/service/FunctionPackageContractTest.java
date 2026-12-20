@@ -12,6 +12,7 @@ import io.ontomato.dataengine.bean.metricView.MetricView;
 import io.ontomato.dataengine.service.sys.bean.permission.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 /** Cross-boundary unified FunctionPackage invariants without a database, runtime, model or network. */
 class FunctionPackageContractTest {
@@ -61,6 +62,58 @@ class FunctionPackageContractTest {
     assertFalse(result.getJSONObject("recipe").getString("filesSha256").isEmpty());
     assertNotNull(result.getJSONObject("recipe").getString("executionInputSha256"));
     verifyNoInteractions(python);
+  }
+
+  @Test
+  void pureDslReadsAnInterfaceThroughTheUnifiedTypeRegistry() throws Exception {
+    var ontology = mock(OntologyQueryService.class);
+    when(ontology.rule(any())).thenReturn(JSON.parseObject("""
+        {
+          "classDef": [
+            {"className": "airport", "attrs": [
+              {"name": "id", "type": "varchar", "enable": true},
+              {"name": "airport_name", "type": "varchar", "enable": true}
+            ]}
+          ],
+          "relationship_rule": {},
+          "interfaceDefs": [
+            {"name": "Facility", "attrs": [{"name": "name", "type": "varchar", "required": true}]}
+          ],
+          "interfaceImplementations": [
+            {"interface": "Facility", "className": "airport", "attributes": {"name": "airport_name"}}
+          ]
+        }
+        """));
+    var capturedDsl = ArgumentCaptor.forClass(JSONObject.class);
+    when(ontology.execute(capturedDsl.capture(), any())).thenReturn(Map.of("data",
+        List.of(Map.of("answer", List.of(Map.of("name", "Pudong"))))));
+    var permission = new UserDataPermission();
+    permission.setFullData(true);
+    var access = new QueryAccessService.Access(
+        new QueryAccessService.GrantUser("reader", "domain"), permission, null, null, null);
+    var recipe = JSONObject.of(
+        "kind", "files",
+        "files", JSONArray.of(JSONObject.of("path", "query.json", "content", """
+            {"answer":{"steps":[{
+              "graph":{"patterns":[{"objects":[{"idx":0,"variable":"f","class":"Facility"}]}]},
+              "output":{"to_user":true,"fields":[
+                {"variable":"f","field":"name","as":"name"}
+              ]}
+            }]}}
+            """)),
+        "parameters", new JSONObject(),
+        "columnLabels", JSONObject.of("name", "Name"));
+
+    var result = new QueryOutputService(
+        mock(PythonExecuteService.class), null, ontology, null,
+        new SubjectValueResolver(mock(MemberSubjectAttributeLookup.class)))
+        .execute(UUID.randomUUID().toString(), recipe, null, access, "en");
+
+    assertEquals("Facility", capturedDsl.getValue().getJSONObject("answer")
+        .getJSONArray("steps").getJSONObject(0).getJSONObject("graph")
+        .getJSONArray("patterns").getJSONObject(0).getJSONArray("objects").getJSONObject(0)
+        .getString("class"));
+    assertEquals("Pudong", result.getJSONArray("rows").getJSONObject(0).getString("name"));
   }
 
   @Test

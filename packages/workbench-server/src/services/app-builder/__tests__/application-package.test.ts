@@ -1,13 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import AdmZip from "adm-zip";
 import type { ApplicationRelocationPlan } from "@ontomato/contracts/application-catalogue";
 import { HttpError } from "../../../utils/errors";
 import {
   applyPackageRelocation,
   createApplicationPackage,
-  findUnconfirmedImportReferences,
   inspectApplicationPackage,
-  toUnconfirmedImportRef,
   type PackageSource,
 } from "../application-package";
 import { parseApplicationSource, serializeApplicationSource } from "../source-codec";
@@ -179,7 +177,7 @@ describe("portable application package", () => {
     ]));
   });
 
-  it("marks domain-relative references unconfirmed on import relocation while keeping SDK and platform packages bound", () => {
+  it("preserves resolved domain and platform references during relocation", () => {
     const domainCompId = "domain-component:11111111-1111-4111-8111-111111111111";
     const richSource: PackageSource = {
       ...source,
@@ -224,19 +222,11 @@ describe("portable application package", () => {
     const panelDoc = JSON.parse(relocatedFiles.find(f => f.path === "panels/app-import-panel-1/panel.json")!.content);
     const projDoc = JSON.parse(relocatedFiles.find(f => f.path === "projections/app-import-projection-1.json")!.content);
 
-    expect(appDoc.delivery.packages).toEqual(["charts", toUnconfirmedImportRef("domain-package:charts")]);
+    expect(appDoc.delivery.packages).toEqual(["charts", "domain-package:charts"]);
     expect(panelDoc.manifest.components["plat-badge"]).toBe("charts:StatusPill");
-    expect(panelDoc.manifest.components["status-pill"]).toBe(toUnconfirmedImportRef(domainCompId));
-    expect(panelDoc.manifest.components["dom-badge"]).toBe(toUnconfirmedImportRef("domain-package:charts:StatusPill"));
-    expect(projDoc.componentId).toBe(toUnconfirmedImportRef("domain-package:charts:Pie"));
-
-    const unconfirmed = findUnconfirmedImportReferences(relocatedFiles);
-    expect(unconfirmed.map(item => [item.location, item.originalId, item.source])).toEqual([
-      ["application.json#delivery.packages", "domain-package:charts", "domain-package"],
-      ["panels/app-import-panel-1/panel.json#manifest.components.dom-badge", "domain-package:charts:StatusPill", "domain-package"],
-      ["panels/app-import-panel-1/panel.json#manifest.components.status-pill", domainCompId, "domain-component"],
-      ["projections/app-import-projection-1.json", "domain-package:charts:Pie", "domain-package"],
-    ]);
+    expect(panelDoc.manifest.components["status-pill"]).toBe(domainCompId);
+    expect(panelDoc.manifest.components["dom-badge"]).toBe("domain-package:charts:StatusPill");
+    expect(projDoc.componentId).toBe("domain-package:charts:Pie");
   });
 
   it("does not misclassify a platform package named 'unconfirmed' or 'domain-package' as unconfirmed or domain-relative", () => {
@@ -288,7 +278,6 @@ describe("portable application package", () => {
       projectionIdMap: { "inspection-list": "app-edge-projection-1", "second-list": "app-edge-projection-2" },
     };
     const relocatedFiles = applyPackageRelocation(edgeSource, "app-edge", plan);
-    expect(findUnconfirmedImportReferences(relocatedFiles)).toEqual([]);
 
     const appDoc = JSON.parse(relocatedFiles.find(f => f.path === "application.json")!.content);
     const panelDoc = JSON.parse(relocatedFiles.find(f => f.path === "panels/app-edge-panel-1/panel.json")!.content);
@@ -396,5 +385,72 @@ describe("portable application package", () => {
     const conflicting = files().map(file => file.path.endsWith("panel.html") ? { ...file, content: "<<<<<<< current\nconflict\n=======\nother\n>>>>>>> incoming" } : file);
     const conflictErr = catchHttpError(() => createApplicationPackage("Inspection", conflicting, sdk, "en"));
     expect(conflictErr.code).toBe("APPLICATION_PACKAGE_CONFLICTS");
+  });
+
+  it("produces deterministic ZIP bytes regardless of input file order or wall-clock time", () => {
+    vi.useFakeTimers();
+    let first: Buffer;
+    let second: Buffer;
+    try {
+      vi.setSystemTime(new Date("2025-02-01T08:00:00Z"));
+      first = createApplicationPackage("Inspection", files(), sdk);
+      vi.setSystemTime(new Date("2027-09-10T21:30:00Z"));
+      second = createApplicationPackage("Inspection", [...files()].reverse(), sdk);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(first.equals(second)).toBe(true);
+  });
+
+  it("sorts manifest dependencies deterministically by code point and accepts legacy locale-ordered packages", () => {
+    const buildMixedCaseFiles = (agents: string[], packages: string[]) => serializeApplicationSource({
+      ...source,
+      kind: "panel",
+      appId: "app-mixed-deps",
+      application: {
+        ...source.application,
+        delivery: {
+          panels: [],
+          projections: [],
+          packages,
+          agents,
+          skills: [],
+        },
+      },
+      panels: source.panels.map(p => ({ ...p, revision: 1 })),
+      projections: source.projections.map(p => ({ ...p, revision: 1 })),
+      assets: [],
+    });
+
+    // Under English localeCompare "alpha" sorts before "Beta", whereas UTF-16 code-point order places "Beta" before "alpha".
+    const first = createApplicationPackage("Mixed", buildMixedCaseFiles(["alpha", "Beta", "zeta", "Alpha"], ["zebra", "alpha-pkg"]), sdk);
+    const second = createApplicationPackage("Mixed", buildMixedCaseFiles(["Alpha", "zeta", "Beta", "alpha"], ["alpha-pkg", "zebra"]), sdk);
+
+    const firstManifest = JSON.parse(new AdmZip(first).readAsText("ontoplato-package.json")) as {
+      dependencies: Array<{ kind: string; id: string; locations?: string[] }>;
+    };
+    const secondManifest = JSON.parse(new AdmZip(second).readAsText("ontoplato-package.json")) as {
+      dependencies: Array<{ kind: string; id: string; locations?: string[] }>;
+    };
+    expect(firstManifest.dependencies).toEqual(secondManifest.dependencies);
+
+    const agentIds = firstManifest.dependencies.filter(dep => dep.kind === "AGENT").map(dep => dep.id);
+    expect(agentIds).toEqual(["Alpha", "Beta", "alpha", "zeta"]);
+    const pkgIds = firstManifest.dependencies.filter(dep => dep.kind === "COMPONENT_PACKAGE").map(dep => dep.id);
+    expect(pkgIds).toEqual(["alpha-pkg", "zebra"]);
+
+    // Legacy packages whose manifest.dependencies were serialized in localeCompare order still inspect cleanly.
+    const legacyZip = new AdmZip(first);
+    const legacyManifest = JSON.parse(legacyZip.readAsText("ontoplato-package.json")) as {
+      dependencies: Array<{ kind: string; id: string; locations?: string[] }>;
+    };
+    legacyManifest.dependencies = [...legacyManifest.dependencies].sort((a, b) =>
+      `${a.kind}:${a.id}`.localeCompare(`${b.kind}:${b.id}`, "en"),
+    );
+    expect(legacyManifest.dependencies).not.toEqual(firstManifest.dependencies);
+    legacyZip.updateFile("ontoplato-package.json", Buffer.from(JSON.stringify(legacyManifest, null, 2)));
+
+    const inspectedLegacy = inspectApplicationPackage(legacyZip.toBuffer(), sdk);
+    expect(inspectedLegacy.dependencies).toEqual(firstManifest.dependencies);
   });
 });

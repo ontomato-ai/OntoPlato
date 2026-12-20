@@ -19,6 +19,7 @@ import { test } from "node:test";
 import { checkBuiltinPanelSource } from "../../skills/en/ontoplato-panel-builder/scripts/panel-check.mjs";
 import { buildStamp, sourceIdentity } from "../build-support.mjs";
 import { buildWorkbenchImage, isFormalSdkRelease } from "./build-images.mjs";
+import { collectMarketBuiltins } from "./market-builtins.mjs";
 import { assembleAppStage, stageDirectory } from "./stage-app.mjs";
 import { javaBuiltinApplications, stageBuiltinPanels } from "./builtin-panels.mjs";
 
@@ -80,6 +81,20 @@ packages: {}
   const applications = join(dir, "packages/data-engine-core/src/main/resources/applications");
   mkdirSync(applications, { recursive: true });
   writeFileSync(join(applications, "fixture.json"), '{"id":"fixture"}');
+  const identitySpi = join(dir, "packages/data-engine-core/src/main/java/io/ontomato/dataengine/identity/spi");
+  mkdirSync(identitySpi, { recursive: true });
+  writeFileSync(join(identitySpi, "IdentityPluginApi.java"), "public final class IdentityPluginApi {\n    public static final int VERSION = 1;\n}\n");
+  const adapterSpi = join(dir, "packages/data-engine-core/src/main/java/io/ontomato/dataengine/dataAdapter");
+  mkdirSync(adapterSpi, { recursive: true });
+  writeFileSync(join(adapterSpi, "DataAdapterPluginApi.java"), "public final class DataAdapterPluginApi {\n    public static final int VERSION = 1;\n}\n");
+  const engineContracts = join(dir, "packages/contracts/src");
+  mkdirSync(engineContracts, { recursive: true });
+  writeFileSync(join(engineContracts, "execution-engine-plugins.ts"), "export const EXECUTION_ENGINE_ADAPTER_API_VERSION = 1 as const;\n");
+  const engineAdapters = join(dir, "packages/agent-runtime/src/adapters");
+  mkdirSync(join(engineAdapters, "pi"), { recursive: true });
+  mkdirSync(join(engineAdapters, "codex"), { recursive: true });
+  writeFileSync(join(engineAdapters, "pi/index.ts"), "export default { id: 'pi' };\n");
+  writeFileSync(join(engineAdapters, "codex/index.ts"), "export default { id: 'codex' };\n");
   git(["add", "."]);
   git(["-c", "user.name=wb", "-c", "user.email=wb@t", "commit", "-m", "init"]);
   return dir;
@@ -203,7 +218,7 @@ test("buildWorkbenchImage builds the final image, writes build-info.json, and ta
   await withDocker({ ...docker, mode: "ok" }, async () => {
     await buildWorkbenchImage(descriptor(root), ["--arch", "amd64"]);
   });
-  assert.equal(readFileSync(join(root, ".build/contexts/workbench/amd64/image/workspace/skills/en/ontoplato-app-builder/SKILL.md"), "utf8"), "@ontomato/workbench");
+  assert.equal(readFileSync(join(root, ".build/contexts/workbench/amd64/image/assembly/skills/en/ontoplato-app-builder/SKILL.md"), "utf8"), "@ontomato/workbench");
   const build = calls(docker.state).find((argv) => argv.includes("buildx"));
   assert.ok(build.includes("--load"));
   assert.equal(build.some((arg) => arg.startsWith("WORKSPACE=")), false);
@@ -221,6 +236,12 @@ test("buildWorkbenchImage builds the final image, writes build-info.json, and ta
   const info = JSON.parse(readFileSync(join(root, ".build/contexts/workbench/amd64/image/build-info.json"), "utf8"));
   assert.equal(info.version, versionTag.slice("workbench:".length, -"-amd64".length));
   assert.deepEqual(info.sources, [{ id: "ontoplato", revision: head(root) }]);
+  const builtins = JSON.parse(readFileSync(join(root, ".build/contexts/workbench/amd64/image/market-builtins.json"), "utf8"));
+  assert.deepEqual(builtins, {
+    builtins: [],
+    targetPluginSpi: { identityApiVersion: 1, adapterApiVersion: 1, executionEngineApiVersion: 1 },
+    builtinExecutionEngines: ["codex", "pi"],
+  });
 
   // Staging context verification
   const ctx = join(root, ".build/contexts/workbench/amd64/image");
@@ -229,11 +250,13 @@ test("buildWorkbenchImage builds the final image, writes build-info.json, and ta
     "sources/apps/workbench/package.json",
     "workspace/apps/workbench/package.json",
     "inputs.json",
+    "build-info.json",
+    "market-builtins.json",
     "tools/workbench/install-runtime.mjs",
     "tools/workbench/runtime-layout.mjs",
     "tools/workbench/stage-app.mjs",
     "tools/workbench/builtin-panels.mjs",
-    "workspace/packages/data-engine-core/src/main/resources/applications/fixture.json",
+    "assembly/packages/data-engine-core/src/main/resources/applications/fixture.json",
     "tools/build-support.mjs",
     "runtime-requirements.txt",
     "launch.sh",
@@ -243,8 +266,99 @@ test("buildWorkbenchImage builds the final image, writes build-info.json, and ta
     assert.equal(existsSync(join(ctx, rel)), true, rel);
   }
   for (const path of Object.keys(ownerOperationCatalogs)) {
-    assert.deepEqual(readFileSync(join(ctx, "workspace", path)), readFileSync(join(root, path)), path);
+    assert.deepEqual(readFileSync(join(ctx, "assembly", path)), readFileSync(join(root, path)), path);
   }
+});
+
+test("collectMarketBuiltins gathers application market identities and rejects duplicates", async (t) => {
+  const root = repo(t, "@ontomato/workbench");
+  const applications = join(root, "packages/data-engine-core/src/main/resources/applications");
+  writeFileSync(join(applications, "sample.json"), JSON.stringify({
+    id: "sample",
+    market: {
+      id: "example:application:sample",
+      handoff: "Use built-in Sample; existing entries continue on /applications/sample.",
+    },
+  }));
+  assert.deepEqual(collectMarketBuiltins(root), {
+    builtins: [{
+      id: "example:application:sample",
+      kind: "application",
+      builtinId: "sample",
+      handoff: "Use built-in Sample; existing entries continue on /applications/sample.",
+    }],
+    targetPluginSpi: { identityApiVersion: 1, adapterApiVersion: 1, executionEngineApiVersion: 1 },
+    builtinExecutionEngines: ["codex", "pi"],
+  });
+
+  const docker = fakeDocker(t, root);
+  await withDocker({ ...docker, mode: "ok" }, async () => {
+    await buildWorkbenchImage(descriptor(root), ["--arch", "amd64"]);
+  });
+  const staged = JSON.parse(readFileSync(join(root, ".build/contexts/workbench/amd64/image/market-builtins.json"), "utf8"));
+  assert.deepEqual(staged.builtins.map(item => item.id), ["example:application:sample"]);
+  assert.deepEqual(staged.targetPluginSpi, { identityApiVersion: 1, adapterApiVersion: 1, executionEngineApiVersion: 1 });
+  assert.deepEqual(staged.builtinExecutionEngines, ["codex", "pi"]);
+
+  // Verify extraction follows source changes directly without hardcoded versions.
+  writeFileSync(
+    join(root, "packages/data-engine-core/src/main/java/io/ontomato/dataengine/identity/spi/IdentityPluginApi.java"),
+    "public final class IdentityPluginApi {\n    public static final int VERSION = 3;\n}\n",
+  );
+  writeFileSync(
+    join(root, "packages/data-engine-core/src/main/java/io/ontomato/dataengine/dataAdapter/DataAdapterPluginApi.java"),
+    "public final class DataAdapterPluginApi {\n    public static final int VERSION = 5;\n}\n",
+  );
+  writeFileSync(
+    join(root, "packages/contracts/src/execution-engine-plugins.ts"),
+    "export const EXECUTION_ENGINE_ADAPTER_API_VERSION = 7 as const;\n",
+  );
+  assert.deepEqual(collectMarketBuiltins(root).targetPluginSpi, {
+    identityApiVersion: 3,
+    adapterApiVersion: 5,
+    executionEngineApiVersion: 7,
+  });
+
+  writeFileSync(join(root, "packages/contracts/src/execution-engine-plugins.ts"), "// missing constant\n");
+  assert.throws(() => collectMarketBuiltins(root), /Unable to extract EXECUTION_ENGINE_ADAPTER_API_VERSION/);
+  writeFileSync(
+    join(root, "packages/contracts/src/execution-engine-plugins.ts"),
+    "export const EXECUTION_ENGINE_ADAPTER_API_VERSION = 1 as const;\n",
+  );
+
+  writeFileSync(join(applications, "duplicate.json"), JSON.stringify({
+    id: "duplicate",
+    market: { id: "example:application:sample", handoff: "Duplicate entry." },
+  }));
+  assert.throws(() => collectMarketBuiltins(root), /Duplicate built-in market identifier/);
+});
+
+test("collectMarketBuiltins extracts real repository targetPluginSpi and builtinExecutionEngines matching schema", () => {
+  const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+  const collected = collectMarketBuiltins(repoRoot);
+  assert.deepEqual(collected.targetPluginSpi, {
+    identityApiVersion: 1,
+    adapterApiVersion: 1,
+    executionEngineApiVersion: 1,
+  });
+  assert.deepEqual(collected.builtinExecutionEngines, [
+    "claude-code",
+    "codex",
+    "dsh",
+    "pi",
+  ]);
+  const tsxLoader = join(repoRoot, "packages/contracts/node_modules/tsx/dist/loader.mjs");
+  const script = `
+    import { marketBuiltinsFileSchema } from ${JSON.stringify(pathToFileURL(join(repoRoot, "packages/contracts/src/market.ts")).href)};
+    const parsed = marketBuiltinsFileSchema.parse(${JSON.stringify(collected)});
+    console.log(JSON.stringify(parsed.targetPluginSpi));
+  `;
+  const stdout = execFileSync(process.execPath, ["--import", tsxLoader, "--input-type=module", "-e", script], {
+    cwd: repoRoot,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  assert.deepEqual(JSON.parse(stdout), collected.targetPluginSpi);
 });
 
 test("an early Docker failure rejects without writing output", async (t) => {

@@ -12,12 +12,11 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.ontomato.dataengine.productstorage.GovernedEntryDependencies;
 import io.ontomato.dataengine.productstorage.GovernedProductStorageService;
+import io.ontomato.dataengine.productstorage.MarketInstallationStore;
 import io.ontomato.dataengine.productstorage.RailDefaults;
 import io.ontomato.dataengine.productstorage.ProductStorageTypes;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.metricView.MetricView;
-import io.ontomato.dataengine.controller.AuthorizationPolicyGovernanceController;
-import io.ontomato.dataengine.controller.AuthorizationPolicyGovernanceController.RegistrationRequest;
 import io.ontomato.dataengine.controller.AuthorizationPolicyGovernanceController.RegistrationTarget;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.episteme.EpistemeStartupReconciler;
@@ -28,6 +27,7 @@ import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.agent.AgentHttpException;
 import io.ontomato.dataengine.service.agent.AgentRuntimeClient;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore;
+import io.ontomato.dataengine.service.authorization.AuthorizationWildcards;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Kind;
 import io.ontomato.dataengine.service.scheduling.OntologyScheduleReferences;
 import io.ontomato.dataengine.service.sys.UserSvc;
@@ -83,8 +83,6 @@ import org.springframework.web.server.ResponseStatusException;
 public class DomainConfigImportService {
     private static final String EXTERNAL_REFERENCE =
             "Target Actions or Functions are referenced by platform schedules outside the package. Resolve those task references before replacing configuration.";
-    private static final Set<Kind> JAVA_KINDS = Set.of(Kind.ENTRY, Kind.APPLICATION, Kind.WORKFLOW, Kind.TRIGGER);
-    private static final Set<Kind> PRODUCT_STORAGE_KINDS = Set.of(Kind.PANEL, Kind.PROJECTION, Kind.COMPONENT, Kind.AGENT, Kind.SKILL);
 
     private static final List<DomainDataTable> TABLES = DomainDataTable.CONFIG_PACKAGE_TABLES;
     private static final List<DomainDataTable> DELETES = DomainDataTable.CONFIG_PACKAGE_DELETES;
@@ -98,10 +96,16 @@ public class DomainConfigImportService {
                 SELECT id, name, function_id, status FROM metric_view
                 WHERE domain_id = (SELECT id FROM package_domain) AND workflow_source IS NULL AND origin = '%s'
             ),
+            personal_metrics AS (
+                SELECT id, name, function_id, status FROM metric_view
+                WHERE domain_id = (SELECT id FROM package_domain) AND scope = 'personal'
+            ),
             excluded_metrics AS (
                 SELECT id, name, function_id, status FROM workflow_metrics
                 UNION ALL
                 SELECT id, name, function_id, status FROM system_metrics
+                UNION
+                SELECT id, name, function_id, status FROM personal_metrics
             ),
             system_actions AS (
                 SELECT id, name, function_id FROM action
@@ -114,7 +118,7 @@ public class DomainConfigImportService {
             system_functions AS (
                 SELECT id, name FROM "function"
                 WHERE domain_id = (SELECT id FROM package_domain)
-                  AND operation <> '%s'
+                  AND scope = 'domain' AND operation <> '%s'
                   AND id NOT IN (SELECT function_id FROM workflow_metrics WHERE function_id IS NOT NULL)
                   AND (
                       origin = '%s'
@@ -123,6 +127,10 @@ public class DomainConfigImportService {
                       OR id IN (SELECT function_id FROM system_metrics WHERE function_id IS NOT NULL)
                   )
             ),
+            personal_functions AS (
+                SELECT id FROM "function"
+                WHERE domain_id = (SELECT id FROM package_domain) AND scope = 'personal'
+            ),
             excluded_functions AS (
                 SELECT function_id AS id, id AS metric_id, NULL::varchar AS product_function_id
                 FROM workflow_metrics WHERE function_id IS NOT NULL
@@ -130,6 +138,8 @@ public class DomainConfigImportService {
                 SELECT id, NULL::varchar AS metric_id, id AS product_function_id FROM product_functions
                 UNION ALL
                 SELECT id, NULL::varchar AS metric_id, NULL::varchar AS product_function_id FROM system_functions
+                UNION
+                SELECT id, NULL::varchar AS metric_id, NULL::varchar AS product_function_id FROM personal_functions
             ),
             excluded_targets AS (
                 SELECT 'METRIC' AS target_kind, id AS target_key, id AS metric_id, NULL::varchar AS product_function_id
@@ -143,6 +153,7 @@ public class DomainConfigImportService {
                 UNION ALL
                 SELECT kinds.target_kind, f.id, f.metric_id, f.product_function_id
                 FROM excluded_functions f CROSS JOIN (VALUES ('READ_FUNCTION'), ('WRITE_FUNCTION')) kinds(target_kind)
+                WHERE f.id NOT IN (SELECT id FROM personal_functions)
             )
             """.formatted(
                     MetricView.ORIGIN_SYSTEM,
@@ -150,6 +161,12 @@ public class DomainConfigImportService {
                     Function.OPERATION_PRODUCT,
                     Function.OPERATION_PRODUCT,
                     Function.ORIGIN_SYSTEM);
+    private static final String DOMAIN_GRANT_TARGET = """
+            AND NOT (
+                (target_kind = 'METRIC' AND target_key IN (SELECT id FROM personal_metrics))
+                OR (target_kind IN ('READ_FUNCTION', 'WRITE_FUNCTION') AND target_key IN (SELECT id FROM personal_functions))
+            )
+            """;
     private static final String BUILTIN_APPLICATIONS =
             "SELECT id FROM sys_application WHERE domain_id IS NULL AND kind IN ('native', 'link')";
     private static final String REASON_NON_MIGRATED_OBJECT_TYPE = "non_migrated_object_type";
@@ -165,7 +182,7 @@ public class DomainConfigImportService {
                         WHEN g.verb <> 'CREATE' AND g.target_kind = 'METRIC'
                             AND g.target_key IN (SELECT id FROM metric_view WHERE %s AND status IS DISTINCT FROM 'PUBLISHED')
                             THEN '%s'
-                        WHEN g.verb <> 'CREATE' AND (
+                        WHEN g.verb <> 'CREATE' AND g.target_key <> '%s' AND (
                             (g.target_kind = 'AGENT' AND g.target_key <> '%s')
                             OR g.target_kind IN ('TRIGGER', 'WORKFLOW', 'COMPONENT', 'SKILL')
                             OR (g.target_kind IN ('PANEL', 'PROJECTION') AND NOT starts_with(g.target_key, '%s'))
@@ -181,15 +198,17 @@ public class DomainConfigImportService {
                             THEN '%s'
                     END AS excluded_reason
                 FROM object_policy_grant g
-                WHERE g.domain_id = (SELECT id FROM package_domain)
+                WHERE g.domain_id = (SELECT id FROM package_domain) %s
             )
             """.formatted(
                     REASON_RETAINED_ASSET,
                     METRIC_VIEW.packageWhere(),
                     REASON_UNPUBLISHED_METRIC,
+                    AuthorizationWildcards.ALL,
                     OntologyAgentStore.RETRIEVER,
                     BuiltinProductIds.PREFIX,
-                    REASON_NON_MIGRATED_OBJECT_TYPE);
+                    REASON_NON_MIGRATED_OBJECT_TYPE,
+                    DOMAIN_GRANT_TARGET);
     private static final String RELEASE_EXCLUDED_GRANT_DETAILS_SQL = """
             (SELECT coalesce(jsonb_agg(jsonb_build_object(
                 'reasonCode', grp.reason_code,
@@ -235,6 +254,9 @@ public class DomainConfigImportService {
             )
             SELECT jsonb_build_object(
                 'removedGrants', (SELECT count(*) FROM removed),
+                'removedGrantKeys', (SELECT coalesce(jsonb_agg(jsonb_build_object(
+                    'policyId', value->>'policy_id', 'targetKind', value->>'target_kind', 'targetId', value->>'target_key',
+                    'verb', value->>'verb')), '[]'::jsonb) FROM removed),
                 'removedWorkflowGrants', (SELECT count(*) FROM removed r WHERE (r.value->>'target_kind', r.value->>'target_key') IN
                     (SELECT target_kind, target_key FROM excluded_targets WHERE metric_id IS NOT NULL)),
                 'removedProductGrants', (SELECT count(*) FROM removed r WHERE (r.value->>'target_kind', r.value->>'target_key') IN
@@ -260,12 +282,14 @@ public class DomainConfigImportService {
                             FROM (%s) builtins WHERE EXISTS (SELECT FROM jsonb_array_elements(t.items) item
                                 WHERE item ->> 'kind' = 'application' AND item ->> 'id' = builtins.id)))
                         """.formatted(BUILTIN_APPLICATIONS) : "to_jsonb(t)";
+                case METRIC_VIEW, FUNCTION -> "to_jsonb(t) - 'scope'";
                 case OBJECT_POLICY_GRANT -> "CASE WHEN " + RETAINED
                         + " THEN to_jsonb(t) || '{\"retained_asset_target\":true}'::jsonb ELSE to_jsonb(t) END";
                 default -> "to_jsonb(t)";
             };
             String filter = switch (table) {
                 case METRIC_VIEW -> metricFilter;
+                case OBJECT_POLICY_GRANT -> DOMAIN_GRANT_TARGET;
                 case METRIC_VIEW_BINDING -> " AND metric_view_id IN (SELECT id FROM metric_view WHERE " + METRIC_VIEW.packageWhere() + metricFilter + ")";
                 default -> "";
             };
@@ -287,7 +311,6 @@ public class DomainConfigImportService {
     private final MetricViewService metrics;
     private final VectorRebuildService vectors;
     private final OntologyScheduleReferences schedules;
-    private final AuthorizationPolicyGovernanceController registrations;
     private final AuthorizationPolicies policies;
     private final AdminService admin;
     private final ActionService actions;
@@ -299,16 +322,17 @@ public class DomainConfigImportService {
     private final GovernedProductStorageService products;
     private final EpistemeStartupReconciler episteme;
     private final AgentRuntimeClient runtime;
+    private final MarketInstallationStore installations;
     @Autowired
     private RailDefaults railDefaults;
 
     @org.springframework.beans.factory.annotation.Autowired
     public DomainConfigImportService(JdbcTemplate jdbc, TransactionTemplate transactions, ObjectMapper json, UserSvc users,
             FunctionService functions, MetricViewService metrics, VectorRebuildService vectors,
-            OntologyScheduleReferences schedules, AuthorizationPolicyGovernanceController registrations,
+            OntologyScheduleReferences schedules,
             AuthorizationPolicies policies, AdminService admin, ActionService actions, KnowledgeService knowledge,
             OrganizationSvc organizations, PostSvc posts, RoleSvc roles, PostPermissionSvc permissions,
-            GovernedProductStorageService products, EpistemeStartupReconciler episteme, AgentRuntimeClient runtime) {
+            GovernedProductStorageService products, EpistemeStartupReconciler episteme, AgentRuntimeClient runtime, MarketInstallationStore installations) {
         this.jdbc = jdbc;
         this.transactions = transactions;
         this.json = json;
@@ -317,7 +341,6 @@ public class DomainConfigImportService {
         this.metrics = metrics;
         this.vectors = vectors;
         this.schedules = schedules;
-        this.registrations = registrations;
         this.policies = policies;
         this.admin = admin;
         this.actions = actions;
@@ -329,6 +352,7 @@ public class DomainConfigImportService {
         this.products = products;
         this.episteme = episteme;
         this.runtime = runtime;
+        this.installations = installations;
     }
 
     public record ImportRequest(String targetDomainId, JsonNode bundle, JsonNode expectedTables) {}
@@ -336,13 +360,18 @@ public class DomainConfigImportService {
     public record IdMapping(String from, String to) {}
     public record SkippedGrant(String table, int row, String policyId, Kind targetKind, String targetKey, Verb verb, JsonNode scope) {}
     private record GrantDiff(long removedGrants, long removedWorkflowGrants, long removedProductGrants,
-            long preservedGrants, long restoredGrants, List<AffectedAsset> workflowMetrics, List<AffectedAsset> productFunctions) {}
+            long preservedGrants, long restoredGrants, List<AffectedAsset> workflowMetrics, List<AffectedAsset> productFunctions,
+            List<MarketInstallationStore.Grant> removedGrantKeys) {}
     public record GrantImpact(long removedGrants, long removedWorkflowGrants, long removedProductGrants,
             List<AffectedAsset> workflowMetrics, List<AffectedAsset> productFunctions,
             long preservedGrants, long restoredGrants, List<SkippedGrant> skippedGrants) {}
     public record SkippedRailDefault(String kind, String id, String reason) {}
+    public record MarketInputImpact(String key, String targetId, String mappedTargetId, List<String> usePoints) {}
+    public record MarketImpact(java.util.UUID instanceId, String id, List<MarketInputImpact> inputsToConfirm,
+            List<MarketInstallationStore.Grant> grantsToRestore) {}
     public record ImportResult(Map<String, Integer> counts, Map<String, List<IdMapping>> idMap,
-            GrantImpact authorizationChanges, List<SkippedRailDefault> skippedRailDefaults) {}
+            GrantImpact authorizationChanges, List<SkippedRailDefault> skippedRailDefaults,
+            List<MarketImpact> marketInstallations) {}
 
     public JsonNode snapshot(String domain, String kind) throws JsonProcessingException {
         return snapshot(domain, kind, Locale.SIMPLIFIED_CHINESE);
@@ -361,7 +390,7 @@ public class DomainConfigImportService {
                     'embedding', %s,
                     'tables', %s,
                     'excluded', jsonb_build_object(
-                        'metric_view', (SELECT count(*) FROM excluded_metrics%s),
+                        'metric_view', (SELECT count(*) FROM excluded_metrics WHERE id NOT IN (SELECT id FROM personal_metrics)%s),
                         'function', (SELECT count(DISTINCT function_id) FROM workflow_metrics),
                         'product_function', (SELECT count(*) FROM product_functions),
                         'system_action', (SELECT count(*) FROM system_actions),
@@ -369,7 +398,7 @@ public class DomainConfigImportService {
                         'object_policy_grant', %s,
                         'object_policy_grant_details', %s))::text
                 """.formatted(FORMAT, VERSION, kind, EMBEDDING_JSON, tablesJson(release),
-                        release ? " WHERE status = 'PUBLISHED'" : "",
+                        release ? " AND status = 'PUBLISHED'" : "",
                         release ? "(SELECT count(*) FROM release_object_grants WHERE excluded_reason IS NOT NULL)" : "0",
                         release ? RELEASE_EXCLUDED_GRANT_DETAILS_SQL : "'[]'::jsonb");
         JsonNode result = json.readTree(jdbc.queryForObject(sql, String.class, domain));
@@ -610,6 +639,21 @@ public class DomainConfigImportService {
                 default -> null;
             };
             String key = grant.target().id();
+            if (AuthorizationWildcards.isGlobalWildcard(key)) {
+                if (retained) throw row.invalid("a wildcard is not a retained asset target");
+                grants.add(new GrantRow(row, grant, false, null));
+                continue;
+            }
+            if (AuthorizationWildcards.isAppEntryWildcard(kind, key)) {
+                String app = AuthorizationWildcards.appIdOfEntryWildcard(key);
+                if (retained || !bundle.sourceDomain().equals(domain)
+                        && !jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM sys_application WHERE domain_id IS NULL AND kind IS NOT NULL AND id = ?)", Boolean.class, app)) {
+                    throw row.invalid("an application entry wildcard requires the original domain or a built-in application");
+                }
+                external.putIfAbsent(new RegistrationTarget(Kind.APPLICATION, app), row);
+                grants.add(new GrantRow(row, grant, false, null));
+                continue;
+            }
             if (retained && owner == null)
                 throw row.invalid("invalid retained asset target " + kind + "/" + key);
             if (retained && byId.get(owner).containsKey(key))
@@ -620,8 +664,7 @@ public class DomainConfigImportService {
                 } else {
                     Row target = byId.get(owner).get(key);
                     if (target == null || (owner == FUNCTION
-                            && !(kind == Kind.READ_FUNCTION ? Function.OPERATION_READ : Function.OPERATION_WRITE)
-                                    .equals(target.text("operation"))))
+                            && !AuthorizationPolicies.functionOperation(kind).equals(target.text("operation"))))
                         throw row.invalid("no matching package definition for " + kind + ", key " + key);
                 }
             }
@@ -632,34 +675,11 @@ public class DomainConfigImportService {
     }
 
     void requireExternalTargets(String domain, Map<RegistrationTarget, Row> external) {
-        var javaTargets = external.keySet().stream().filter(target -> JAVA_KINDS.contains(target.kind()))
-                .filter(target -> !isObjectDetailEntry(target))
-                .toList();
-        Map<RegistrationTarget, Integer> matches = new HashMap<>();
-        if (!javaTargets.isEmpty()) {
-            registrations.registeredTargets(new RegistrationRequest(javaTargets)).getData()
-                    .forEach(target -> matches.merge(target, 1, Integer::sum));
-        }
-        external.keySet().stream().filter(target -> PRODUCT_STORAGE_KINDS.contains(target.kind()))
-                .filter(target -> products.registered(domain, ProductStorageTypes.Kind.valueOf(target.kind().name()), target.key()))
-                .forEach(target -> matches.put(target, 1));
-        external.keySet().stream().filter(DomainConfigImportService::isObjectDetailEntry)
-                .filter(target -> {
-                    String detailId = target.key().substring(GovernedEntryDependencies.OBJECT_DETAIL_PREFIX.length());
-                    return !detailId.isEmpty()
-                            && products.registered(domain, ProductStorageTypes.Kind.OBJECT_DETAIL, detailId);
-                })
-                .forEach(target -> matches.put(target, 1));
         external.forEach((target, row) -> {
-            int count = matches.getOrDefault(target, 0);
-            if (count != 1) throw row.invalid((count == 0 ? "no owner registration" : "multiple owner registrations")
-                    + " for " + target.kind() + ", key " + target.key());
+            if (!policies.registeredObjectTarget(new ObjectTarget(domain, target.kind(), target.key()))) {
+                throw row.invalid("no owner registration for " + target.kind() + ", key " + target.key());
+            }
         });
-    }
-
-    private static boolean isObjectDetailEntry(RegistrationTarget target) {
-        return target.kind() == Kind.ENTRY
-                && target.key().startsWith(GovernedEntryDependencies.OBJECT_DETAIL_PREFIX);
     }
 
     public ImportResult replace(ImportRequest request, User actor, Locale locale) {
@@ -730,6 +750,8 @@ public class DomainConfigImportService {
 
         String previousGrants = dryRun ? null : jdbc.queryForObject(OBJECT_ROWS, String.class, domain);
         var ids = mapIds(bundle, domain);
+        var installed = dryRun ? List.<MarketInstallationStore.Installation>of() : installations.list(domain);
+        var before = marketInputSnapshots(domain, installed);
         var memberIds = restoreMembers(bundle, actor);
         remapRows(bundle, domain, ids, memberIds);
         deleteReplacedRows(bundle, domain);
@@ -767,7 +789,9 @@ public class DomainConfigImportService {
                 throw new ServiceException("Failed to restore domain sandbox egress policy", error);
             }
         }
-        return new ImportResult(counts, report, impact, skippedRailDefaults);
+        var market = marketImpact(installed, before, marketInputSnapshots(domain, installed), ids,
+                Set.copyOf(diff.removedGrantKeys()));
+        return new ImportResult(counts, report, impact, skippedRailDefaults, market);
     }
 
     private void requireNoScheduleReferences(JsonNode snapshot) {
@@ -776,6 +800,76 @@ public class DomainConfigImportService {
         if (snapshot.get(ACTION.key()).valueStream().map(row -> row.get("id").textValue()).anyMatch(schedules::referencesAction)
                 || schedules.referencedFunctions().stream().anyMatch(functionIds::contains))
             throw new ResponseStatusException(HttpStatus.CONFLICT, EXTERNAL_REFERENCE);
+    }
+
+    private Map<java.util.UUID, Map<String, JsonNode>> marketInputSnapshots(String domain,
+            List<MarketInstallationStore.Installation> installed) {
+        var snapshots = new HashMap<java.util.UUID, Map<String, JsonNode>>();
+        JsonNode schema = null;
+        for (var installation : installed) {
+            var values = new HashMap<String, JsonNode>();
+            for (var entry : installation.facts().inputs().entrySet()) {
+                var input = entry.getValue();
+                if (!domain.equals(input.path("scope").path("domainId").asText())) continue;
+                String type = input.path("inputType").asText();
+                String id = input.path("id").asText();
+                var table = marketInputTable(type);
+                if (table != null) {
+                    var rows = jdbc.queryForList("SELECT to_jsonb(t)::text FROM " + table.sql()
+                            + " t WHERE domain_id = ? AND id = ?", String.class, domain, id);
+                    values.put(entry.getKey(), rows.isEmpty() ? null : json.valueToTree(JSON.parseObject(rows.getFirst())));
+                } else if (type.equals("OBJECT_TYPE") || type.equals("FIELD")) {
+                    if (schema == null) schema = json.valueToTree(admin.getJSONRule(domain));
+                    var objectType = type.equals("FIELD") ? input.path("objectType").asText() : id;
+                    JsonNode value = null;
+                    for (var definition : schema.path("classDef")) {
+                        if (!objectType.equals(definition.path("className").asText())) continue;
+                        if (type.equals("OBJECT_TYPE")) value = definition;
+                        else for (var field : definition.path("attrs")) {
+                            if (id.equals(field.path("name").asText())) value = field;
+                        }
+                        break;
+                    }
+                    values.put(entry.getKey(), value);
+                }
+            }
+            snapshots.put(installation.instanceId(), values);
+        }
+        return snapshots;
+    }
+
+    private static DomainDataTable marketInputTable(String type) {
+        return switch (type) {
+            case "ACTION" -> ACTION;
+            case "METRIC" -> METRIC_VIEW;
+            case "READ_FUNCTION", "WRITE_FUNCTION" -> FUNCTION;
+            default -> null;
+        };
+    }
+
+    private List<MarketImpact> marketImpact(List<MarketInstallationStore.Installation> installed,
+            Map<java.util.UUID, Map<String, JsonNode>> before, Map<java.util.UUID, Map<String, JsonNode>> after,
+            Map<DomainDataTable, Map<String, String>> ids, Set<MarketInstallationStore.Grant> removedGrants) {
+        var impacts = new ArrayList<MarketImpact>();
+        for (var record : installed) {
+            var inputs = new ArrayList<MarketInputImpact>();
+            for (var entry : before.get(record.instanceId()).entrySet()) {
+                String key = entry.getKey();
+                var input = record.facts().inputs().get(key);
+                String target = input.path("id").asText();
+                var table = marketInputTable(input.path("inputType").asText());
+                String mapped = table == null ? null : ids.getOrDefault(table, Map.of()).get(target);
+                if (!Objects.equals(entry.getValue(), after.get(record.instanceId()).get(key))
+                        || mapped != null && !target.equals(mapped)) {
+                    var points = new ArrayList<String>();
+                    input.path("usePoints").forEach(point -> points.add(point.asText()));
+                    inputs.add(new MarketInputImpact(key, target, mapped, points));
+                }
+            }
+            var grants = record.facts().grants().stream().filter(removedGrants::contains).toList();
+            if (!inputs.isEmpty() || !grants.isEmpty()) impacts.add(new MarketImpact(record.instanceId(), record.facts().id(), inputs, grants));
+        }
+        return impacts;
     }
 
     private Map<DomainDataTable, Map<String, String>> mapIds(DomainConfigPackage bundle, String domain) {
@@ -901,12 +995,13 @@ public class DomainConfigImportService {
             Map<String, Object> rule = row.payload("content");
             row.save(() -> { admin.writeJSONRule(rule, domain); return null; });
         });
+        boolean remapCoauthors = !bundle.backup() && !bundle.sourceDomain().equals(domain);
         Map<String, Function> savedFunctions = new HashMap<>();
-        saveRows(FUNCTION, rows, counts, row -> savedFunctions.put(row.text("id"), saveFunction(row, lang, locale)));
+        saveRows(FUNCTION, rows, counts, row -> savedFunctions.put(row.text("id"), saveFunction(row, remapCoauthors ? memberIds : null, lang, locale)));
         saveRows(ACTION, rows, counts, row -> {
             Action action = action(row, savedFunctions);
-            if (!bundle.backup() && !bundle.sourceDomain().equals(domain) && action.getCoauthorIds() != null)
-                action.setCoauthorIds(action.getCoauthorIds().stream().map(id -> id == null ? null : memberIds.getOrDefault(id, id)).toList());
+            if (remapCoauthors && action.getCoauthorIds() != null)
+                action.setCoauthorIds(remapMemberIds(action.getCoauthorIds(), memberIds));
             row.save(() -> actions.insertDomainConfig(action, row.text("brief"), row.text("brief_vector"), lang));
         });
         var bindings = rows.get(METRIC_VIEW_BINDING).stream()
@@ -914,7 +1009,7 @@ public class DomainConfigImportService {
         counts.put(METRIC_VIEW_BINDING.key(), 0);
         saveRows(METRIC_VIEW, rows, counts, row -> {
             var presets = bindings.getOrDefault(row.text("id"), List.of());
-            saveMetric(row, presets, savedFunctions, lang, locale);
+            saveMetric(row, presets, savedFunctions, remapCoauthors ? memberIds : null, lang, locale);
             counts.merge(METRIC_VIEW_BINDING.key(), presets.size(), Integer::sum);
         });
         saveRows(KNOWLEDGEINDEX, rows, counts, row -> {
@@ -1009,7 +1104,7 @@ public class DomainConfigImportService {
 
     private List<SkippedGrant> restoreGrants(List<GrantRow> grants, String domain,
             Map<DomainDataTable, Map<String, String>> ids, DomainConfigPackage bundle) {
-        Map<String, List<ObjectGrant>> desired = new HashMap<>();
+        Map<String, List<AuthorizationPolicies.ValidatedRestoreGrant>> desired = new HashMap<>();
         List<SkippedGrant> skipped = new ArrayList<>();
         for (var input : grants) {
             var source = input.grant();
@@ -1026,8 +1121,8 @@ public class DomainConfigImportService {
                         target.kind(), key, source.verb(), row.node("scope")));
                 continue;
             }
-            row.save(() -> { policies.validateRestoredObjectTarget(mapped); return null; });
-            desired.computeIfAbsent(policy, ignored -> new ArrayList<>()).add(mapped);
+            var validated = row.save(() -> policies.prepareObjectGrantRestore(mapped, input.retained()));
+            desired.computeIfAbsent(policy, ignored -> new ArrayList<>()).add(validated);
         }
         for (Row policy : bundle.tables().get(SYS_POST)) {
             if (!Objects.equals(policy.intValue("post_type"), PolicyTypes.OBJECT)) continue;
@@ -1037,7 +1132,12 @@ public class DomainConfigImportService {
         return skipped;
     }
 
-    private Function saveFunction(Row row, String lang, Locale locale) {
+    static List<String> remapMemberIds(List<String> ids, Map<String, String> memberIds) {
+        if (ids == null || memberIds == null) return ids;
+        return ids.stream().filter(Objects::nonNull).map(memberIds::get).filter(Objects::nonNull).distinct().toList();
+    }
+
+    private Function saveFunction(Row row, Map<String, String> memberIds, String lang, Locale locale) {
         var input = JSONObject.of("name", row.text("name"), "operation", row.text("operation"),
                 "files", row.payload("files"), "logic", row.text("logic"),
                 "parameters", row.payload("parameters"),
@@ -1045,6 +1145,7 @@ public class DomainConfigImportService {
                 "sourceArtifact", row.payload("source_artifact"));
         List<Object> segments = row.payload("code_segments");
         BusinessMeaning meaning = row.payload("business_meaning");
+        List<String> coauthors = remapMemberIds(row.payload("coauthor_ids"), memberIds);
         return row.save(() -> {
             try {
                 Function function = Function.fromInput(input);
@@ -1053,6 +1154,7 @@ public class DomainConfigImportService {
                 function.setDescription(row.text("description"));
                 function.setOrigin(row.text("origin"));
                 function.setCreatedBy(row.text("created_by"));
+                function.setCoauthorIds(coauthors);
                 function.setPublished(row.flag("published"));
                 function.setCreateTimestamp(row.longValue("create_timestamp"));
                 if (segments != null) function.setCodeSegments(new com.alibaba.fastjson2.JSONArray(segments));
@@ -1099,9 +1201,10 @@ public class DomainConfigImportService {
         return action;
     }
 
-    private void saveMetric(Row row, List<Row> presets, Map<String, Function> functions, String lang, Locale locale) {
+    private void saveMetric(Row row, List<Row> presets, Map<String, Function> functions,
+            Map<String, String> memberIds, String lang, Locale locale) {
         var entries = presets.stream().map(DomainConfigImportService::binding).toList();
-        MetricView metric = metric(row, functions);
+        MetricView metric = metric(row, functions, memberIds);
         row.save(() -> {
             try {
                 return metrics.insertDomainConfig(metric, row.text("brief"), row.text("brief_vector"), entries, lang);
@@ -1123,7 +1226,7 @@ public class DomainConfigImportService {
         });
     }
 
-    private static MetricView metric(Row row, Map<String, Function> functions) {
+    private static MetricView metric(Row row, Map<String, Function> functions, Map<String, String> memberIds) {
         var metric = new MetricView();
         metric.setId(row.text("id"));
         metric.setDomainId(row.text("domain_id"));
@@ -1132,6 +1235,7 @@ public class DomainConfigImportService {
         metric.setOrigin(row.text("origin"));
         metric.setStatus(row.text("status"));
         metric.setCreatedBy(row.text("created_by"));
+        metric.setCoauthorIds(remapMemberIds(row.payload("coauthor_ids"), memberIds));
         metric.setReviewedBy(row.text("reviewed_by"));
         metric.setPreviouslyPublished(row.flag("previously_published"));
         metric.setAdopted(row.flag("adopted"));

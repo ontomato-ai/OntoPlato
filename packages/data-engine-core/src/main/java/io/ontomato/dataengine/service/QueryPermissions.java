@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.dataAdapter.DslContractViolationException;
 import static io.ontomato.dataengine.dataAdapter.DslContractViolationException.Code.INVALID_GRAMMAR;
 import static io.ontomato.dataengine.dataAdapter.DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT;
@@ -10,7 +11,6 @@ import io.ontomato.dataengine.util.DBSchemaUtil;
 import io.ontomato.dataengine.util.DslUtil;
 import java.util.*;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 /** The single class/field decision used by query metadata, DSL and program output. */
 public final class QueryPermissions {
@@ -41,6 +41,71 @@ public final class QueryPermissions {
       visible.add(copy); names.add(name);
     }
     result.put("classDef", visible);
+    List<Map<String, Object>> visibleInterfaces = new ArrayList<>();
+    List<Map<String, Object>> visibleImplementations = new ArrayList<>();
+    List<String> visibleInterfaceNames = new ArrayList<>();
+    for (Map<String, Object> interfaceDef : OntologyInterfaceRegistry.definitions(original)) {
+      String interfaceName = Objects.toString(interfaceDef.get("name"), null);
+      if (interfaceName == null) continue;
+      List<Map<String, Object>> implementations = new ArrayList<>();
+      for (Map<String, Object> implementation :
+          OntologyInterfaceRegistry.implementations(original, interfaceName)) {
+        String className = Objects.toString(implementation.get("className"), null);
+        if (className == null || !names.contains(className) || !classAllowed(permission, className)) continue;
+        implementations.add(implementation);
+      }
+      if (implementations.isEmpty()) continue;
+      JSONObject filteredDefinition = new JSONObject(interfaceDef);
+      List<Map<String, Object>> attrs = new ArrayList<>();
+      if (interfaceDef.get("attrs") instanceof List<?> declaredAttrs) {
+        for (Object value : declaredAttrs) {
+          if (!(value instanceof Map<?, ?> rawAttr)) continue;
+          Map<String, Object> attr = map(rawAttr);
+          String attrName = Objects.toString(attr.get("name"), null);
+          boolean available = implementations.stream().anyMatch(implementation ->
+              authorizedMapping(permission, implementation, attrName));
+          if (available) attrs.add(new JSONObject(attr));
+        }
+      }
+      filteredDefinition.put("attrs", attrs);
+      visibleInterfaces.add(filteredDefinition);
+      visibleInterfaceNames.add(interfaceName);
+      for (Map<String, Object> implementation : implementations) {
+        JSONObject copy = new JSONObject(implementation);
+        if (implementation.get("attributes") instanceof Map<?, ?> mappings) {
+          JSONObject allowed = new JSONObject();
+          List<String> detailAttributes = new ArrayList<>();
+          String className = Objects.toString(implementation.get("className"), "");
+          mappings.forEach((key, value) -> {
+            if (value != null && fieldAvailable(permission, className, value.toString())) {
+              allowed.put(key.toString(), value);
+            }
+            if (value != null && allowed(permission, className, value.toString(), Use.DETAIL)) {
+              detailAttributes.add(key.toString());
+            }
+          });
+          copy.put("attributes", allowed);
+          copy.put(OntologyInterfaceRegistry.INTERFACE_DETAIL_ATTRIBUTES, detailAttributes);
+        }
+        if (implementation.get("relationships") instanceof Map<?, ?> mappings) {
+          JSONObject allowed = new JSONObject();
+          String from = Objects.toString(implementation.get("className"), "");
+          mappings.forEach((key, value) -> {
+            if (!(value instanceof Map<?, ?> raw)) return;
+            String targetClass = Objects.toString(raw.get("targetClass"), null);
+            if (targetClass != null && names.contains(targetClass)
+                && relationshipAllowed(permission, from, targetClass)) {
+              allowed.put(key.toString(), new JSONObject(map(raw)));
+            }
+          });
+          copy.put("relationships", allowed);
+        }
+        visibleImplementations.add(copy);
+      }
+    }
+    result.put(OntologyInterfaceRegistry.INTERFACE_DEFS, visibleInterfaces);
+    result.put(OntologyInterfaceRegistry.INTERFACE_IMPLEMENTATIONS, visibleImplementations);
+    result.put(OntologyInterfaceRegistry.INTERFACE_LIST, visibleInterfaceNames);
     Map<String, Object> relationships = new LinkedHashMap<>();
     if (original.get("relationship_rule") instanceof Map<?, ?> map)
       map.forEach((key, value) -> { var relation = JSONObject.from(value);
@@ -55,6 +120,19 @@ public final class QueryPermissions {
     return permission.isFullData() || fields != null && !fields.isEmpty();
   }
 
+  public static boolean classAllowed(
+      UserDataPermission permission, String name, List<Map<String, Object>> definitions) {
+    if (classAllowed(permission, name)) return true;
+    Map<String, Object> definition = definition(definitions, name);
+    if (definition == null || !(definition.get("implementations") instanceof List<?> implementations)) return false;
+    for (Object value : implementations) {
+      if (!(value instanceof Map<?, ?> implementation)) continue;
+      String className = Objects.toString(implementation.get("className"), null);
+      if (className != null && classAllowed(permission, className)) return true;
+    }
+    return false;
+  }
+
   public static boolean relationshipAllowed(UserDataPermission permission, String from, String to) {
     return classAllowed(permission, from) && classAllowed(permission, to);
   }
@@ -67,6 +145,31 @@ public final class QueryPermissions {
         use != Use.DETAIL && fields.getGroupableColumns().contains(field);
   }
 
+  public static boolean allowed(
+      UserDataPermission permission,
+      String name,
+      String field,
+      Use use,
+      List<Map<String, Object>> definitions) {
+    if (allowed(permission, name, field, use)) return true;
+    Map<String, Object> definition = definition(definitions, name);
+    if (definition == null || !(definition.get("implementations") instanceof List<?> implementations)) return false;
+    if (field != null && field.startsWith("__ontomato_")) return true;
+    String baseField = field == null ? null : field.split("\\.", 2)[0];
+    for (Object value : implementations) {
+      if (!(value instanceof Map<?, ?> raw)) continue;
+      Map<String, Object> implementation = map(raw);
+      String className = Objects.toString(implementation.get("className"), null);
+      if (className == null || !classAllowed(permission, className)) continue;
+      Object mapping = implementation.get("attributes") instanceof Map<?, ?> attributes
+          ? attributes.get(baseField) : null;
+      if (mapping == null) continue;
+      String mappedField = mapping + (field.length() > baseField.length() ? field.substring(baseField.length()) : "");
+      if (allowed(permission, className, mappedField, use)) return true;
+    }
+    return false;
+  }
+
   public static boolean fieldAvailable(UserDataPermission permission, String name, String field) {
     if (allowed(permission, name, field, Use.GROUP)) return true;
     var fields = permission.getFieldPermissionByClassName(name);
@@ -74,12 +177,39 @@ public final class QueryPermissions {
         .anyMatch(value -> value.startsWith(field + "."));
   }
 
+  public static boolean fieldAvailable(
+      UserDataPermission permission,
+      String name,
+      String field,
+      List<Map<String, Object>> definitions) {
+    if (fieldAvailable(permission, name, field)) return true;
+    return allowed(permission, name, field, Use.GROUP, definitions);
+  }
+
   public static void requireClass(UserDataPermission permission, String name) {
-    if (!classAllowed(permission, name)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Class is outside the authorized scope");
+    if (!classAllowed(permission, name)) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "CLASS_FORBIDDEN", "Class is outside the authorized scope");
+  }
+
+  public static void requireClass(
+      UserDataPermission permission, String name, List<Map<String, Object>> definitions) {
+    if (!classAllowed(permission, name, definitions)) {
+      throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "CLASS_FORBIDDEN", "Class is outside the authorized scope");
+    }
   }
 
   public static void requireField(UserDataPermission permission, String name, String field, Use use) {
-    if (!allowed(permission, name, field, use)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Field is outside the authorized scope");
+    if (!allowed(permission, name, field, use)) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "FIELD_FORBIDDEN", "Field is outside the authorized scope");
+  }
+
+  public static void requireField(
+      UserDataPermission permission,
+      String name,
+      String field,
+      Use use,
+      List<Map<String, Object>> definitions) {
+    if (!allowed(permission, name, field, use, definitions)) {
+      throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "FIELD_FORBIDDEN", "Field is outside the authorized scope");
+    }
   }
 
   public static void restrictRelations(JSONObject dsl, Map<String, Object> rule, UserDataPermission permission) {
@@ -88,6 +218,32 @@ public final class QueryPermissions {
       relationships.forEach((key, value) -> { var relation = JSONObject.from(value);
         if (relationshipAllowed(permission, relation.getString("fromclass"), relation.getString("toclass"))) allowed.add(key.toString());
       });
+    for (Map<String, Object> definition : OntologyInterfaceRegistry.definitions(rule)) {
+      String interfaceName = Objects.toString(definition.get("name"), null);
+      if (interfaceName == null || !(definition.get("relationships") instanceof List<?> contracts)) continue;
+      for (Object value : contracts) {
+        if (!(value instanceof Map<?, ?> relationship) || !(relationship.get("name") instanceof String name)) {
+          continue;
+        }
+        boolean mappedToAuthorizedRelation = false;
+        for (Map<String, Object> implementation :
+            OntologyInterfaceRegistry.implementations(rule, interfaceName)) {
+          String fromClass = Objects.toString(implementation.get("className"), null);
+          if (fromClass == null || !classAllowed(permission, fromClass)) {
+            continue;
+          }
+          Map<String, Object> mapping =
+              OntologyInterfaceRegistry.relationshipMapping(implementation, name);
+          if (mapping == null) continue;
+          String targetClass = Objects.toString(mapping.get("targetClass"), null);
+          if (targetClass != null && relationshipAllowed(permission, fromClass, targetClass)) {
+            mappedToAuthorizedRelation = true;
+            break;
+          }
+        }
+        if (mappedToAuthorizedRelation) allowed.add(name);
+      }
+    }
     for (Object value : dsl.getJSONObject("answer").getJSONArray("steps"))
       for (Object patternValue : JSONObject.from(value).getJSONObject("graph").getJSONArray("patterns")) {
         var relations = JSONObject.from(patternValue).getJSONArray("relationship");
@@ -97,9 +253,9 @@ public final class QueryPermissions {
           List<String> names = relation.getList("type", String.class);
           if (names == null || names.isEmpty()) throw new DslContractViolationException(INVALID_GRAMMAR, "answer.steps.graph.patterns.relationship.type", "Relationship types are required");
           if (names.contains("*")) {
-            if (allowed.isEmpty()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No authorized relationships");
+            if (allowed.isEmpty()) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "RELATIONSHIP_FORBIDDEN", "No authorized relationships");
             relation.put("type", new ArrayList<>(allowed));
-          } else if (!allowed.containsAll(names)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Relationship is outside the authorized scope");
+          } else if (!allowed.containsAll(names)) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "RELATIONSHIP_FORBIDDEN", "Relationship is outside the authorized scope");
         }
       }
   }
@@ -150,7 +306,7 @@ public final class QueryPermissions {
           String className = DBSchemaUtil.normalizeClassName(classNameRaw, definitions);
           Map<String, Object> classDef = metadata.get(className);
           if (classDef == null) continue;
-          requireClass(permission, className);
+          requireClass(permission, className, definitions);
           Map<String, Map<String, Object>> attrsByName = new LinkedHashMap<>();
           if (classDef.get("attrs") instanceof List<?> attrs) {
             for (Object item : attrs) {
@@ -179,8 +335,8 @@ public final class QueryPermissions {
                 throw new DslContractViolationException(INVALID_GRAMMAR, textPath + ".fields[" + i + "]",
                     "Unknown source attribute: " + fieldName + " on class [" + className + "]");
               }
-              if (!fieldAvailable(permission, className, fieldName)) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Field is outside the authorized scope");
+              if (!fieldAvailable(permission, className, fieldName, definitions)) {
+                throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "FIELD_FORBIDDEN", "Field is outside the authorized scope");
               }
               String type = attr.get("type") instanceof String t ? t : null;
               if (!"varchar".equals(type) && !"text".equals(type)) {
@@ -197,7 +353,7 @@ public final class QueryPermissions {
               if (Boolean.FALSE.equals(attr.get("enable"))) continue;
               String type = attr.get("type") instanceof String t ? t : null;
               if (!"varchar".equals(type) && !"text".equals(type)) continue;
-              if (allowed(permission, className, attrName, Use.DETAIL)) resolved.add(attrName);
+              if (allowed(permission, className, attrName, Use.DETAIL, definitions)) resolved.add(attrName);
             }
             if (resolved.isEmpty()) {
               throw new DslContractViolationException(UNSUPPORTED_CONSTRUCT, textPath + ".fields",
@@ -239,8 +395,8 @@ public final class QueryPermissions {
       var node = JSONObject.from(value); nodes.put(node.getString("id"), node);
       if ("class".equals(node.getString("kind"))) {
         String name = node.getString("className");
-        requireClass(permission, name);
-        if (!metadata.containsKey(name)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Source class is outside the task scope");
+        requireClass(permission, name, definitions);
+        if (!metadata.containsKey(name)) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "QUERY_RUN_SCOPE", "Source class is outside the task scope");
       }
     }
     for (Object value : graph.getJSONArray("edges")) {
@@ -248,8 +404,8 @@ public final class QueryPermissions {
       if (!"contains".equals(edge.getString("kind"))) continue;
       String name = nodes.get(edge.getString("source")).getString("className");
       String attribute = nodes.get(edge.getString("target")).getString("attrName");
-      if (!fieldAvailable(permission, name, attribute))
-        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Field is outside the authorized scope");
+      if (!fieldAvailable(permission, name, attribute, definitions))
+        throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "FIELD_FORBIDDEN", "Field is outside the authorized scope");
       if (DslUtil.resolveAttribute(metadata.get(name), attribute) == null)
         throw new DslContractViolationException(INVALID_GRAMMAR, "answer.steps.output.fields",
             "Unknown source attribute: " + attribute + " on class [" + name + "]");
@@ -257,13 +413,23 @@ public final class QueryPermissions {
   }
 
   public static JSONObject response(Map<String, Object> result, JSONObject graph, UserDataPermission permission, boolean internal) {
+    return response(result, graph, permission, internal, null);
+  }
+
+  public static JSONObject response(
+      Map<String, Object> result,
+      JSONObject graph,
+      UserDataPermission permission,
+      boolean internal,
+      List<Map<String, Object>> definitions) {
     JSONObject answer = JSON.parseObject(JSON.toJSONString(result, JSONWriter.Feature.WriteMapNullValue));
     if (answer.get("error") != null) return JSONObject.of("error", answer.get("error"), "sourceAnalysis", graph);
     if (!internal) {
       JSONArray data = new JSONArray();
       if (answer.getJSONArray("data") != null) for (Object value : answer.getJSONArray("data")) {
         var datum = JSONObject.from(value);
-        var visible = JSONObject.of("answer", mask(datum.getJSONArray("answer"), graph, permission));
+        var visible = JSONObject.of(
+            "answer", mask(datum.getJSONArray("answer"), graph, permission, false, definitions));
         for (String key : List.of("truncated", "rowLimit", "truncationHint"))
           if (datum.containsKey(key)) visible.put(key, datum.get(key));
         data.add(visible);
@@ -295,15 +461,51 @@ public final class QueryPermissions {
     }
   }
 
+  private static Map<String, Object> definition(List<Map<String, Object>> definitions, String name) {
+    if (definitions == null || name == null) return null;
+    for (Map<String, Object> definition : definitions) {
+      if (name.equals(definition.get("className"))) return definition;
+    }
+    return null;
+  }
+
+  private static boolean authorizedMapping(
+      UserDataPermission permission, Map<String, Object> implementation, String interfaceAttribute) {
+    if (interfaceAttribute == null || !(implementation.get("attributes") instanceof Map<?, ?> mappings)) {
+      return false;
+    }
+    Object mapped = mappings.get(interfaceAttribute);
+    if (mapped == null) return false;
+    String className = Objects.toString(implementation.get("className"), null);
+    return className != null && fieldAvailable(permission, className, mapped.toString());
+  }
+
+  @SuppressWarnings("unchecked")
+  private static Map<String, Object> map(Map<?, ?> value) {
+    return (Map<String, Object>) value;
+  }
+
   public static JSONArray mask(JSONArray rows, JSONObject graph, UserDataPermission permission) {
-    return mask(rows, graph, permission, false);
+    return mask(rows, graph, permission, false, null);
   }
 
   static JSONArray mask(JSONArray rows, JSONObject graph, UserDataPermission permission, boolean allowUnmatchedColumns) {
+    return mask(rows, graph, permission, allowUnmatchedColumns, null);
+  }
+
+  static JSONArray mask(
+      JSONArray rows,
+      JSONObject graph,
+      UserDataPermission permission,
+      boolean allowUnmatchedColumns,
+      List<Map<String, Object>> definitions) {
     var sources = sources(graph);
     Set<String> denied = new HashSet<>();
     sources.forEach((key, values) -> {
-      if (values.stream().anyMatch(s -> !allowed(permission, s.className(), s.attrName(), s.use()))) denied.add(key);
+      if (values.stream().anyMatch(
+          s -> !allowed(permission, s.className(), s.attrName(), s.use(), definitions))) {
+        denied.add(key);
+      }
     });
     JSONArray visible = new JSONArray();
     for (Object value : rows) {
@@ -325,7 +527,12 @@ public final class QueryPermissions {
           for (Object cell : cells) {
             if (cell instanceof List<?> bucket && bucket.size() >= 3) {
               JSONArray copy = JSONArray.from(bucket);
-              if (!allowed(permission, source.className(), source.attrName() + "." + bucket.get(1), source.use()))
+              if (!allowed(
+                  permission,
+                  source.className(),
+                  source.attrName() + "." + bucket.get(1),
+                  source.use(),
+                  definitions))
                 for (int i = 0; i < copy.size(); i++) copy.set(i, "****");
               masked.add(copy);
             } else masked.add("****");

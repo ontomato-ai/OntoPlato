@@ -1,6 +1,5 @@
 package io.ontomato.dataengine.controller;
 
-import static io.ontomato.dataengine.service.authorization.CapabilityDefinitions.access;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.*;
 
@@ -76,8 +75,8 @@ class OntologyFunctionDependencyReadsTest {
         when(metrics.functionDependencies("domain", "function", false))
             .thenReturn(List.of(new FunctionDependency<>(metric, "function"), new FunctionDependency<>(denied, "function")));
         when(actionAuthorization.allowsDefinition(javaViewer, action)).thenReturn(true);
-        when(definitions.canRead(javaViewer, access(metric, Verb.USE))).thenReturn(true);
-        when(definitions.canRead(javaViewer, access(denied, Verb.USE))).thenReturn(false);
+        when(definitions.canReadStored(javaViewer, metric)).thenReturn(true);
+        when(definitions.canReadStored(javaViewer, denied)).thenReturn(false);
 
         assertEquals(new OntologyNeighborFacts(List.of(new Link("action", "function")),
                 List.of(new Name("action", "action", null, Action.STATUS_PENDING_REVIEW)), List.of()),
@@ -98,7 +97,7 @@ class OntologyFunctionDependencyReadsTest {
         var metric = metric("metric");
         when(metrics.functionDependencies("domain", "metric", true))
             .thenReturn(List.of(new FunctionDependency<>(metric, "function")));
-        when(definitions.canRead(javaViewer, access(metric, Verb.USE))).thenReturn(true);
+        when(definitions.canReadStored(javaViewer, metric)).thenReturn(true);
         var params = Map.<String, Object>of("className", METRIC_VIEW, "primaryKey", "metric",
             "from", METRIC_VIEW, "to", FUNCTION, "direction", "outgoing", "includeLinks", false);
 

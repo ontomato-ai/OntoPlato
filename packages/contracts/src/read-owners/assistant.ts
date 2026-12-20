@@ -1,10 +1,10 @@
-import { agentSessionHistoryShape, agentSessionModelingDraftShape, agentSessionReplyItemShape, agentSessionRunArtifactsShape, agentSessionTaskProcessItemShape } from "../agent-session-read-values";
+import { agentSessionHistoryShape, agentSessionReplyItemShape, agentSessionRunArtifactsShape, agentSessionTaskProcessItemShape } from "../agent-session-read-values";
 import { agentSessionTaskSnapshotShape } from "../agent-session-task-snapshot";
 import { objectPermissionDetailShape } from "../object-policy-access";
 import { sdkGenericPanelReadResultShapes as sdkResults } from "../panel-operations";
 import {
   AGENT_DEFINITION, AGENT_SESSION, ANSWER_AGENT_SESSION, CANCEL_AGENT_SESSION, CREATE_AGENT_SESSION, DELETE_AGENT, DELETE_AGENT_SESSION,
-  CREATE_REPORT_DASHBOARD, DIAGNOSE_AGENT_SESSION_TURN, DOWNLOAD_REPORT_PDF, RENAME_AGENT_SESSION, SEND_AGENT_SESSION, STAGE_SESSION_FILE,
+  DIAGNOSE_AGENT_SESSION_TURN, DOWNLOAD_REPORT_PDF, RENAME_AGENT_SESSION, SEND_AGENT_SESSION, STAGE_SESSION_FILE,
 } from "../platform-object-identifiers";
 import {
   catalogueRecord, countRead, definitionFormParams, describeType, type OwnerObjectDeclaration,
@@ -93,9 +93,6 @@ export const agentSessionTypes: Readonly<Record<string, OwnerObjectDeclaration>>
         delivery: "value",
         result: agentSessionTaskSnapshotShape,
       },
-      modelingDraft: {
-        source: "object", parameterMode: "fixed", params: {}, result: agentSessionModelingDraftShape,
-      },
       runArtifacts: {
         source: "object",
         parameterMode: "fixed",
@@ -146,7 +143,7 @@ export const agentSessionTypes: Readonly<Record<string, OwnerObjectDeclaration>>
     },
     operations: [
       RENAME_AGENT_SESSION, DELETE_AGENT_SESSION, SEND_AGENT_SESSION, CANCEL_AGENT_SESSION, ANSWER_AGENT_SESSION,
-      DIAGNOSE_AGENT_SESSION_TURN, DOWNLOAD_REPORT_PDF, STAGE_SESSION_FILE, CREATE_REPORT_DASHBOARD,
+      DIAGNOSE_AGENT_SESSION_TURN, DOWNLOAD_REPORT_PDF, STAGE_SESSION_FILE,
     ],
   },
 };

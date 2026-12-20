@@ -7,7 +7,6 @@ import type { DefinitionVisibilityRange } from "../product-panels/access";
 import type { RegisteredDataReadContext } from "../product-panels/registered-data-read";
 import { agentInVisibilityRange, allowedAgents } from "./authorization";
 import { assistantStore, type AgentRow, type AssistantOwner } from "./store";
-import { GEWU_KIND } from "../gewu/definition";
 import { isPresetAgentKind } from "./preset-definitions";
 import { assistantDescription, assistantName } from "./labels";
 import { skillRegistryManager } from "../skills/registry-manager";
@@ -58,7 +57,7 @@ async function readAssistantAgents(
     entry = await requirePanelEntry(credentials, { applicationId: page.applicationId, useId: page.entryKey }, owner);
     const located = await locateViaJava([{ applicationId: page.applicationId, useId: page.entryKey }], credentials);
     const registration = located.entries[0];
-    if (registration.kind === "error") throw new HttpError(registration.status, registration.error, registration.code);
+    if (registration.kind === "error") throw new HttpError(registration.status, registration.error, registration.code, undefined, { source: "java", params: registration.params });
     includePlatformAgents = registration.entry.includePlatformAgentsInChat !== false;
   }
   const definitions = allApplications
@@ -76,7 +75,7 @@ async function readAssistantAgents(
     return {
       id: agent.id, name: assistantName(agent, credentials.locale), description: assistantDescription(agent, credentials.locale),
       icon: agent.icon, enabled: agent.enabled, applicationId: agent.application_id,
-      ...(agent.kind === GEWU_KIND || isPresetAgentKind(agent.kind) || isOpsDiagnosisKind(agent.kind) || isAppBuilderKind(agent.kind) ? { kind: agent.kind } : {}),
+      ...(isPresetAgentKind(agent.kind) || isOpsDiagnosisKind(agent.kind) || isAppBuilderKind(agent.kind) ? { kind: agent.kind } : {}),
       ...(isAppBuilderKind(agent.kind) && { workspaceBound: true }),
       // Every workbench agent runs in a runtime session sandbox, so each has a workspace to receive files in.
       attachments: { files: true, images: vision.has(agent.model_selection.modelId ?? options.defaultModel ?? "") },
@@ -112,7 +111,7 @@ async function readAssistantAgents(
       : undefined;
 
   const presetAgentIds = Object.fromEntries(candidates
-    .filter(agent => isPresetAgentKind(agent.kind) || agent.kind === GEWU_KIND)
+    .filter(agent => isPresetAgentKind(agent.kind))
     .map(agent => [agent.kind, agent.id]));
   return assistantAgentListSchema.parse({
     agents: candidates.map(summary),

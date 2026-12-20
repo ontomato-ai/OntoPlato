@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Run Node lint, typecheck, unit tests, script tests, and Java tests inside the same
+# Run Node lint, typecheck, unit tests, and script tests inside the same
 # base images used by product builds. Does not depend on host Node/pnpm and writes
 # node_modules with the caller's uid/gid.
 #
 # Usage:
-#   scripts/ci-test.sh [all|lint|typecheck|node-tests <phase> [shard]|script-tests|java-tests|cleanup]
+#   scripts/ci-test.sh lint|typecheck|node-tests <phase> [shard]|script-tests|cleanup
 set -euo pipefail
 
-phase=${1:-all}
+phase=${1:?missing CI test phase}
 subphase=${2:-}
 shard=${3:-}
 
@@ -20,7 +20,7 @@ if [ "$phase" = cleanup ]; then
 fi
 
 case "$phase" in
-  all | lint | typecheck | node-tests | script-tests | java-tests) ;;
+  lint | typecheck | node-tests | script-tests) ;;
   *)
     echo "Unknown ci-test phase: $phase" >&2
     exit 2
@@ -40,14 +40,6 @@ time_phase() {
   printf 'CI_TEST_TIMING phase=%s seconds=%s exit_code=%s\n' "$name" "$((SECONDS - started))" "$exit_code" >&2
   return "$exit_code"
 }
-
-[ -f "$repo_root/pom.xml" ] || {
-  echo "Missing $repo_root/pom.xml" >&2; exit 1; }
-
-if [ "$phase" = java-tests ]; then
-  time_phase java-tests bash scripts/ci-test-java.sh --label "$container_owner_label"
-  exit
-fi
 
 # Single source of truth for the Node builder image and pnpm version.
 dockerfile="$repo_root/docker/workbench/Dockerfile"
@@ -120,7 +112,6 @@ docker run --rm --label "$container_owner_label" \
     export PATH="$prefix/bin:$PATH"
     pnpm --version
     time_phase frozen-lockfile pnpm install --frozen-lockfile
-    printf "CI_TEST_CACHE_LOCK_SHA=%s\n" "$(sha256sum pnpm-lock.yaml | cut -d " " -f1)" > .build/ci-test-cache.env
 
     # Match the runner core count up to 4 workers (more happy-dom workers saturate Vite transforms).
     vitest_workers=$(nproc)
@@ -130,12 +121,6 @@ docker run --rm --label "$container_owner_label" \
     echo "CI_VITEST_WORKERS=$vitest_workers nproc=$(nproc)"
 
     case "$phase" in
-      all)
-        time_phase lint pnpm lint
-        time_phase typecheck pnpm typecheck
-        time_phase node-tests node scripts/ci-node-tests.mjs all --workers="$vitest_workers"
-        time_phase script-tests pnpm test:scripts
-        ;;
       lint)
         time_phase lint pnpm lint
         ;;
@@ -152,7 +137,3 @@ docker run --rm --label "$container_owner_label" \
         ;;
     esac
   ' _ "$phase" "$subphase" "$shard" "$pnpm_version"
-
-if [ "$phase" = all ]; then
-  time_phase java-tests bash scripts/ci-test-java.sh --label "$container_owner_label"
-fi

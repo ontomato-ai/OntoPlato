@@ -1,8 +1,8 @@
 import { panelComponentAcceptsResult } from "./panel-read-results";
 import { appsSdkComponentDatum, type AppsSdkComponentCatalogEntry } from "./apps-sdk";
 import type { ComponentDeclaration } from "./component-declaration";
-import { dashboardCardPrimaryKey } from "./dashboard";
 import type { PanelAuthoringMember } from "./panel-authoring";
+import { PANEL_UPLOAD_RECEIPTS } from "./panel-upload";
 import { panelConversationEntrySchema } from "./panel-conversation-entry";
 import {
   matchesDirectPanelValue, matchesObjectType, panelPortAccepts, panelStateInputType,
@@ -14,8 +14,7 @@ import {
   projectionOperationTargetMatches, type DirectProjectionData, type DirectProjectionPorts, type ProjectionOperationBinding,
   type ProjectionOperationParam,
 } from "./panel-projection";
-import { customerRelationReads, DASHBOARD_CARD } from "./platform-object-types";
-import { chartProjectionSchema } from "./product-panels";
+import { customerRelationReads } from "./platform-object-types";
 import type { PlatformTypeTableResponse } from "./platform-type-table";
 
 type ShortMember = Extract<PanelAuthoringMember, { component: string }>;
@@ -43,13 +42,11 @@ export function expandPanelAuthoringMember(
   },
 ): {
   projection: DirectProjectionPorts;
-  placement: Pick<PanelMember, "inputs" | "outputs" | "readOperationInputs" | "operationDrafts">;
+  placement: Pick<PanelMember, "inputs" | "outputs" | "readOperationInputs" | "operationDrafts" | "upload">;
 } {
   const fail = (field: string, message: string): never => {
     throw new Error(`Member '${key}', field '${field}': ${message}`);
   };
-  if (member.sourceCard !== undefined)
-    return fail("sourceCard", "Resolve the source card through the chart owner before binding this member");
   const matching = components.filter(component =>
     qualifiedId(component) === member.component || component.componentId === member.component);
   if (!matching.length) return fail("component", `SDK component '${member.component}' does not exist`);
@@ -148,6 +145,7 @@ export function expandPanelAuthoringMember(
   const inputTypes = new Map<string, DirectProjectionPorts["inputs"][string]>();
   const inputBindings = new Map<string, PanelMemberInput>();
   const outputTypes = new Map<string, DirectPanelPortType>();
+  if (member.upload) outputTypes.set(PANEL_UPLOAD_RECEIPTS, { kind: "upload-receipts" });
   const outputBindings = new Map<string, PanelStateRef>();
   const consumedState = new Set<string>();
 
@@ -199,6 +197,7 @@ export function expandPanelAuthoringMember(
 
   function parameterPortType(parameterId: ReturnType<typeof panelReadParameterId>): DirectPanelPortType {
     if (!parameterId) return { kind: "json" };
+    if (panelReadInputMatches(parameterId, { kind: "upload-receipts" })) return { kind: "upload-receipts" };
     if (panelReadInputMatches(parameterId, { kind: "scalar", type: "string" })) return { kind: "scalar", type: "string" };
     if (panelReadInputMatches(parameterId, { kind: "scalar", type: "number" })) return { kind: "scalar", type: "number" };
     if (panelReadInputMatches(parameterId, { kind: "scalar", type: "boolean" })) return { kind: "scalar", type: "boolean" };
@@ -626,40 +625,11 @@ export function expandPanelAuthoringMember(
       data, config, ...(operations && { operations }), ...(conversationEntry && { conversationEntry }),
     },
     placement: {
+      ...(member.upload && { upload: member.upload }),
       ...(inputBindings.size && { inputs: Object.fromEntries(inputBindings) }),
       ...(outputBindings.size && { outputs: Object.fromEntries(outputBindings) }),
       ...(readOperationInputs && { readOperationInputs }),
       ...(operationDrafts && { operationDrafts }),
     },
   };
-}
-
-/** Bind an author member to the formal chart record returned by the source owner. */
-export function bindPanelAuthoringChart(
-  key: string,
-  member: ShortMember,
-  { state, projection }: { state: PanelManifest["state"]; projection: unknown },
-): PanelMember {
-  const fail = (field: string, message: string): never => {
-    throw new Error(`Member '${key}', field '${field}': ${message}`);
-  };
-  const card = member.sourceCard ?? fail("sourceCard", "Declare a source card");
-  const parsed = chartProjectionSchema.safeParse(projection);
-  if (!parsed.success) return fail("sourceCard", "The owner did not return a valid chart projection");
-  const saved = parsed.data;
-  const source = saved.data.template?.source;
-  if (!source || !("object" in source) || !("literal" in source.object) ||
-      source.object.literal.className !== DASHBOARD_CARD || source.object.literal.primaryKey !== dashboardCardPrimaryKey(card))
-    return fail("sourceCard", "The chart projection belongs to a different source card");
-
-  const inputs = Object.fromEntries(Object.entries(member.state ?? {}).map(([parameter, stateName]) => {
-    const field = `state.${parameter}`;
-    if (!Object.hasOwn(saved.inputs, parameter)) return fail(field, "The source card does not expose this input");
-    if (!Object.hasOwn(state, stateName)) return fail(field, `State '${stateName}' is not declared`);
-    const expected = saved.inputs[parameter];
-    if (!directProjectionInputAccepts(expected, state[stateName].type))
-      return fail(field, `State '${stateName}' has an incompatible type for source card input '${parameter}'`);
-    return [parameter, { state: stateName }];
-  }));
-  return { target: { projectionId: saved.id }, ...(Object.keys(inputs).length && { inputs }) };
 }

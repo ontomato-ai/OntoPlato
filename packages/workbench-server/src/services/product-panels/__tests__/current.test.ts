@@ -4,20 +4,18 @@ import path from "node:path";
 import { builtinPanelFile } from "@ontomato/builtin-panels";
 import { writeBundledAppSdkFixture } from "../../../__tests__/fixtures/bundled-app-sdk";
 import { overrideContentPaths } from "../../../content/layout";
-import { en } from "../../../i18n/locales/en";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { productPanelNestedReadResponseSchema, type ProductPanelNestedReadRequest } from "@ontomato/contracts/panel-host";
 import { productPanelInputSchema, registerProductPanelRequestSchema, registerProductProjectionRequestSchema } from "@ontomato/contracts/product-panels";
 import { panelManifestSchema } from "@ontomato/contracts/panel-manifest";
-import type { PanelConversationEntry } from "@ontomato/contracts/panel-conversation-entry";
-import { ACTION, AGENT_DEFINITION, CLEAR_OBJECT_DETAIL_PANEL, FUNCTION, METRIC_VIEW, PRODUCT_PROJECTION, SKILL, WORKFLOW } from "@ontomato/contracts/platform-object-types";
-import type { PoolClient } from "pg";
+import { APPLICATION, CLEAR_OBJECT_DETAIL_PANEL, PRODUCT_PANEL, PRODUCT_PROJECTION } from "@ontomato/contracts/platform-object-types";
 import { objectDecisions } from "../../../__tests__/fixtures/agent-object-decisions";
 import { clearProductStorageCache } from "../../../infrastructure/product-storage-client";
-import { BackendResponseError } from "../../../utils/backend-client";
 import type { ObjectDecisionRequest } from "../../product-governance/authorization";
+const panelEditParams = { objectKind: "PANEL", objectKindLabel: "Panel", verb: "EDIT", verbLabel: "Edit" };
+const panelUseParams = { objectKind: "PANEL", objectKindLabel: "Panel", verb: "USE", verbLabel: "Use" };
 const mocks = vi.hoisted(() => ({
-  query: vi.fn(), backendGet: vi.fn(), storageGet: vi.fn(), decide: vi.fn(), publish: vi.fn(), notify: vi.fn(), edits: [] as string[],
+  query: vi.fn(), backendGet: vi.fn(), locate: vi.fn(), storageGet: vi.fn(), decide: vi.fn(), publish: vi.fn(), notify: vi.fn(), edits: [] as string[],
 }));
 vi.mock("../../../infrastructure/postgres", () => ({ getPostgresPool: () => ({ query: mocks.query }), qualifiedTable: (name: string) => name }));
 vi.mock("../../../infrastructure/postgres-transaction", () => ({ transaction: (action: (client: { query: typeof mocks.query }) => unknown) => action({ query: mocks.query }) }));
@@ -44,8 +42,17 @@ vi.mock("../../../utils/backend-client", async original => {
     ...actual,
     backendGet: mocks.backendGet,
     backendPost: async (endpoint: string, _url: string, body: Record<string, unknown>) => {
-      if (endpoint === "object-authorization-decide-batch")
-        return { text: JSON.stringify(objectDecisions(body as { requests: ObjectDecisionRequest[] }, mocks.decide)) };
+      if (endpoint === "workbench-panel-reads") return mocks.locate(body);
+      if (endpoint === "object-authorization-decide-batch") {
+        const request = body as { requests: ObjectDecisionRequest[] };
+        const { decisions } = objectDecisions(request, mocks.decide);
+        return { text: JSON.stringify({ decisions: decisions.map((decision, index) => {
+          const operation = request.requests[index];
+          return !decision.allowed && "verb" in operation && operation.target.kind === "PANEL" && operation.verb !== "VIEW"
+            ? { ...decision, params: operation.verb === "USE" ? panelUseParams : panelEditParams }
+            : decision;
+        }) }) };
+      }
       if (endpoint === "product-storage-get") {
         mocks.storageGet(body);
         const domainId = String(body.domainId);
@@ -159,6 +166,7 @@ import { normalizeErrorBody } from "../../../utils/error-normalizer";
 import { parsePlatformErrorBody } from "@ontomato/contracts/error-body";
 import { requireDirectPanelMember, readCurrentPanel, readCurrentProjection, readCurrentProjectionRecords, saveCurrentPanel, saveCurrentProjection, validateApplicationPanelReferences } from "../current";
 import type { CurrentProductRow } from "../../../infrastructure/product-current";
+import { panelServerOperation, type PanelOperationHost } from "../server-operations";
 import { readNestedPanel } from "../member-path";
 
 overrideContentPaths({ runtimeRoot: process.cwd(), skillsRoot: process.cwd(), prompts: [], knowledgeRoot: process.cwd(), runtimeResources: [] });
@@ -340,7 +348,7 @@ it("batches USE for the unique declared roots and frame before checking their st
   for (const denied of ["root", "frame"]) {
     mocks.decide.mockImplementation((item: ObjectDecisionRequest) => "save" in item || item.target.id !== denied);
     await expect(validateApplicationPanelReferences(request)).rejects.toMatchObject({
-      status: 403, details: { panelId: denied },
+      status: 403, code: "OBJECT_FORBIDDEN", params: panelUseParams,
     });
   }
   mocks.decide.mockReturnValue(true);
@@ -496,9 +504,9 @@ it.each(["registered", "frame"] as const)("bundles fixed projections for a %s ne
       missing: { target: { projectionId: "missing" } },
     } } },
   });
-  mocks.backendGet.mockResolvedValue({ text: JSON.stringify({ success: true, data: {
+  mocks.locate.mockResolvedValue({ text: JSON.stringify({ viewer: owner, entries: [{ kind: "ready", entry: {
     applicationId: "app", framePanelId: "root", use: { id: "use", names: { en: "use" }, pageKey: "use", panelId: "root", path: "/app/use" },
-  } }) });
+  } }] }) });
   const deniedIds = new Set(["denied"]);
   mocks.decide.mockImplementation((request: ObjectDecisionRequest) =>
     "target" in request && request.verb === "USE" && !deniedIds.has(request.target.id));
@@ -734,11 +742,11 @@ it("localizes application panel reference and projection agent validation refusa
   expect(zhForbidden).toMatchObject({
     status: 403,
     code: "OBJECT_FORBIDDEN",
-    details: { panelId: "panel-priv" },
-    params: { panelId: "panel-priv" },
+    params: panelUseParams,
   });
-  expect(zhForbidden.message).toContain("面板「panel-priv」");
-  expect(zhForbidden.message).not.toMatch(/^Panel '/);
+  expect(zhForbidden.message).toContain("无权");
+  expect(zhForbidden.message).not.toContain("panel-priv");
+  expect(zhForbidden.details).toBeUndefined();
 
   // Unreachable delivery panel is localized in zh-CN with INVALID_PANEL_DELIVERY + params.
   const zhDelivery = await validateApplicationPanelReferences({
@@ -792,4 +800,48 @@ it("refuses a fixed operation member when its projection is usable but its compo
     manifest: { state: {}, members: { summary: { target: { projectionId: "x" } } } },
   });
   await expect(requireDirectPanelMember(owner, credentials, panel, "summary")).rejects.toMatchObject({ status: 403 });
+});
+
+it("keeps the panel edit permission on the real catalogue delete receipt", async () => {
+  const panelId = "delete-refused-panel";
+  const { revision, ...definition } = panel();
+  await saveCurrentPanel(owner, credentials, panelId, { ...definition, manifest: { state: {}, members: {} } }, revision);
+  mocks.decide.mockImplementation((item: ObjectDecisionRequest) =>
+    "save" in item || item.target.id !== panelId || item.verb !== "EDIT");
+  const operation = panelServerOperation("productPanels.delete");
+  if (operation.kind !== "action" || operation.effect !== "write" || !operation.targetInput) throw new Error("Expected a targeted write");
+  const actor = { owner, credentials };
+  const host: PanelOperationHost = { initiator: actor, executor: actor, request: vi.fn(), requestWorkbench: vi.fn() };
+  expect(await operation.execute(host, { kind: "object", objectType: PRODUCT_PANEL, primaryKey: panelId },
+    { revision: 1 }, "delete-intent")).toMatchObject({
+    kind: "refusal",
+    code: "OBJECT_FORBIDDEN",
+    message: "Object access denied",
+    error: { code: "OBJECT_FORBIDDEN", params: panelEditParams },
+  });
+});
+
+it("keeps the panel use permission on application save without naming the denied panel", async () => {
+  const panelId = "unreadable-entry-panel";
+  const { revision, ...definition } = panel();
+  await saveCurrentPanel(owner, credentials, panelId, { ...definition, manifest: { state: {}, members: {} } }, revision);
+  mocks.decide.mockImplementation((item: ObjectDecisionRequest) =>
+    "save" in item || item.target.id !== panelId || item.verb !== "USE");
+  const appId = "app-orders";
+  const request = vi.fn(async () => Response.json({
+    kind: "needsValidation", applicationId: appId, createOnly: false, registration: {},
+    references: { domainId: owner.domainId, applicationId: appId, uses: [{ id: "orders", panelId }],
+      delivery: { panels: [], projections: [] } },
+  }));
+  const actor = { owner, credentials: { ...credentials, locale: "zh-CN" } };
+  const operation = panelServerOperation(`${APPLICATION}.save`);
+  if (operation.kind !== "form.save") throw new Error("Expected an application save");
+  const outcome = await operation.execute({ initiator: actor, executor: actor, request, requestWorkbench: vi.fn() },
+    { kind: "object", objectType: APPLICATION, primaryKey: appId }, { values: {} }, "save-intent");
+  expect(outcome).toMatchObject({
+    kind: "refusal", code: "OBJECT_FORBIDDEN", message: expect.stringContaining("无权"),
+    error: { code: "OBJECT_FORBIDDEN", params: panelUseParams },
+  });
+  expect(JSON.stringify(outcome)).not.toContain(panelId);
+  expect(request).toHaveBeenCalledTimes(1);
 });

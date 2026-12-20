@@ -1,3 +1,4 @@
+import { productProjectionSchema } from "@ontomato/contracts/product-panels";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { h } from "vue";
 import { createMemoryHistory, createRouter, RouterView } from "vue-router";
@@ -15,6 +16,7 @@ import {
   SET_TRIGGER_ENABLED,
   SET_TRIGGER_STATUS,
   TRIGGER,
+  UPDATE_OBJECT_COAUTHORS,
   platformObjectTypes,
 } from "@ontomato/contracts/platform-object-types";
 import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-table";
@@ -66,7 +68,7 @@ const objectTypes = Object.fromEntries(
           inputSchema: {},
           target: form
             ? { source: "draft" }
-            : id === CHANGE_OBJECT_PERMISSION
+            : id === CHANGE_OBJECT_PERMISSION || id === UPDATE_OBJECT_COAUTHORS
               ? { source: "none" }
               : { source: "input", input: type === "platform:Application" ? "application" : "task" },
         };
@@ -93,7 +95,7 @@ function expandPanel(panelId: string, name: string, raw: { manifest: unknown; co
         typeTable: { objectTypes },
         components: catalogue,
       });
-      projections.set(definition.id!, {
+      projections.set(definition.id!, productProjectionSchema.parse({
         ...projection,
         id: definition.id!,
         name: memberName,
@@ -105,7 +107,7 @@ function expandPanel(panelId: string, name: string, raw: { manifest: unknown; co
         revision: 1,
         createdAt: "2026-11-26T00:00:00Z",
         updatedAt: "2026-11-26T00:00:00Z",
-      });
+      }));
       return [memberName, { ...placement, target: { projectionId: definition.id! } }];
     }),
   );

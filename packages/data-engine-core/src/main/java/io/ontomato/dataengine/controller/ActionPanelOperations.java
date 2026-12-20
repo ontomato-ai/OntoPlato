@@ -167,6 +167,11 @@ public final class ActionPanelOperations {
     }
 
     static JSONObject trialInputDescription(List<Parameter> parameters, long maxFileBytes, String language) {
+        return trialInputDescription(parameters, maxFileBytes, maxFileBytes, language);
+    }
+
+    static JSONObject trialInputDescription(
+            List<Parameter> parameters, long maxFileBytes, long maxTotalFileBytes, String language) {
         var properties = of();
         var rootRequired = new ArrayList<String>();
         var paramProps = of();
@@ -214,6 +219,7 @@ public final class ActionPanelOperations {
         var description = of("inputSchema", input);
         if (!uploads.isEmpty()) {
             description.put("uploads", uploads);
+            description.put("uploadMaxTotalBytes", maxTotalFileBytes);
         }
         return description;
     }

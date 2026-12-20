@@ -165,6 +165,60 @@ class BusinessConfigControllerMultiDataSourceTest {
 		verify(businessConfigService, never()).set(any(), anyString());
 	}
 
+	@Test
+	void rejectsInterfaceImplementationsSplitAcrossDataSources() {
+		when(adminService.getJSONRule("d1")).thenReturn(interfaceOntomap());
+		JSONObject body = definition("crm");
+		body.put("classes", JSONArray.of(route("airport", "crm"), route("plant", "files")));
+
+		JSONObject ret = controller.useMultiDataSource(body);
+		JSONObject parsed = JSON.parseObject(ret.toJSONString());
+
+		assertFalse(ret.getBooleanValue("success"));
+		JSONObject problem = parsed.getJSONObject("data").getJSONArray("problems").toJavaList(JSONObject.class).stream()
+				.filter(item -> "interfaceDefs[Facility]".equals(item.getString("path")))
+				.findFirst().orElseThrow(() -> new AssertionError(ret.toJSONString()));
+		assertTrue(problem.getString("detail").contains("span data sources"));
+		verify(businessConfigService, never()).set(any(), anyString());
+	}
+
+	@Test
+	void rejectsAnInterfaceWhoseSourceAdapterCannotReadInterfaces() {
+		when(adminService.getJSONRule("d1")).thenReturn(interfaceOntomap());
+		JSONObject body = definition("crm");
+		body.put("classes", JSONArray.of(route("airport", "crm"), route("plant", "crm")));
+
+		JSONObject ret = controller.useMultiDataSource(body);
+		JSONObject parsed = JSON.parseObject(ret.toJSONString());
+
+		assertFalse(ret.getBooleanValue("success"));
+		JSONObject problem = parsed.getJSONObject("data").getJSONArray("problems").toJavaList(JSONObject.class).stream()
+				.filter(item -> "interfaceDefs[Facility]".equals(item.getString("path")))
+				.findFirst().orElseThrow(() -> new AssertionError(ret.toJSONString()));
+		assertTrue(problem.getString("detail").contains("does not support Interface reads"));
+		verify(businessConfigService, never()).set(any(), anyString());
+	}
+
+	private static JSONObject interfaceOntomap() {
+		return JSON.parseObject("""
+				{
+				  "classDef": [
+				    {"className": "airport", "attrs": [{"name": "name", "type": "varchar"}]},
+				    {"className": "plant", "attrs": [{"name": "name", "type": "varchar"}]}
+				  ],
+				  "relationship_rule": {},
+				  "interfaceDefs": [{
+				    "name": "Facility",
+				    "attrs": [{"name": "name", "type": "varchar"}]
+				  }],
+				  "interfaceImplementations": [
+				    {"interface": "Facility", "className": "airport", "attributes": {"name": "name"}},
+				    {"interface": "Facility", "className": "plant", "attributes": {"name": "name"}}
+				  ]
+				}
+				""");
+	}
+
 
 
     @Test

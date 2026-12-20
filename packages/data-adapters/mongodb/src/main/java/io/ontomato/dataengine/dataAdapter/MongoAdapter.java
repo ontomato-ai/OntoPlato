@@ -39,6 +39,7 @@ import com.mongodb.client.result.UpdateResult;
 import io.ontomato.dataengine.bean.DslExecutionResult;
 import io.ontomato.dataengine.config.DataRagConfig;
 import io.ontomato.dataengine.dao.VectorResourceDao;
+import io.ontomato.dataengine.service.OntologyInterfaceRegistry;
 import io.ontomato.dataengine.util.ErrorText;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.util.DslUtil;
@@ -89,6 +90,11 @@ public class MongoAdapter extends SandboxDataAdapter {
 		this.connection = connection;
 		this.jsonRule = jsonRule == null ? new HashMap<>() : jsonRule;
 		this.maxMaterialize = Long.getLong("ontomato.mongodb.maxMaterialize", DEFAULT_MAX_MATERIALIZE);
+	}
+
+	@Override
+	public boolean supportsInterfaceReads() {
+		return true;
 	}
 
 	// ----------------------------------------------------------------------------------
@@ -495,9 +501,15 @@ public class MongoAdapter extends SandboxDataAdapter {
 	@Override
 	public Map<String, Object> query(JSONObject dsl, String sandboxId, String domainId, VectorResourceDao vectorResourceDao,
 			DataRagConfig dataRagConfig, UserDataPermission permission) throws Exception {
+		if (sandboxTarget != null && SqlInterfaceReadCompiler.referencesInterface(dsl, jsonRule)) {
+			throw new DslContractViolationException(
+					DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
+					"class",
+					"Interface reads are not supported in a sandbox");
+		}
 		JSONArray dsls = new JSONArray();
 		dsls.add(dsl);
-		List<Map<String, Object>> classDefs = classDefs();
+		List<Map<String, Object>> classDefs = OntologyInterfaceRegistry.readTypes(jsonRule);
 		String dslStr = DslUtil.normalizeClassNames(JSONArray.toJSONString(dsls, Feature.WriteMapNullValue), classDefs);
 		dslStr = DslUtil.setConditionTimeColumnToCorrectFormat(dslStr, dataRagConfig.getDslMightTimeFormats(), classDefs,
 				timeConditionsAsEpochMillis(), timeConditionZone());
@@ -555,6 +567,11 @@ public class MongoAdapter extends SandboxDataAdapter {
 		if (steps.size() > 2) {
 			throw new DslContractViolationException(DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
 					"answer.steps[" + 2 + "]", "MongoDB supports at most two steps");
+		}
+		if (steps.size() > 1 && (referencesInterfaceInStep(steps.getJSONObject(0))
+				|| referencesInterfaceInStep(steps.getJSONObject(1)))) {
+			throw new DslContractViolationException(DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
+					"answer.steps", "MongoDB does not materialize an Interface intermediate result for a two-step query");
 		}
 
 		DslRowLimit.Tracker rowLimit = new DslRowLimit.Tracker();
@@ -635,6 +652,13 @@ public class MongoAdapter extends SandboxDataAdapter {
 			throw new DslContractViolationException(DslContractViolationException.Code.INVALID_GRAMMAR,
 					"steps[" + stepIndex + "].output.fields", "the step has no output field");
 		}
+		if (referencesInterfaceInStep(step)) {
+			if (baseCollection != null) {
+				throw new DslContractViolationException(DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
+						"steps[" + stepIndex + "]", "MongoDB Interface reads cannot consume a materialized intermediate collection");
+			}
+			return executeInterfaceStep(step, stepIndex, rowLimit, terminal, mqls);
+		}
 
 		Map<String, Map<String, String>> attrTypesByClass = attrTypesByIdentity();
 		Map<String, Set<String>> enabledByClass = enabledAttrsByIdentity();
@@ -681,6 +705,7 @@ public class MongoAdapter extends SandboxDataAdapter {
 		// their key fields; only a not-yet-joined end can be a $lookup target.
 		List<JSONObject> pending = new ArrayList<>();
 		JSONArray relationships = pattern.getJSONArray("relationship");
+		KeyFieldGraphContract.requireSupported(relationships, "relationship");
 		if (relationships != null) {
 			for (int i = 0; i < relationships.size(); i++) {
 				pending.add(relationships.getJSONObject(i));
@@ -743,6 +768,500 @@ public class MongoAdapter extends SandboxDataAdapter {
 					+ " was reached while materializing an intermediate result; it is incomplete.");
 		}
 		return rows;
+	}
+
+	private boolean referencesInterfaceInStep(JSONObject step) {
+		JSONObject graph = step == null ? null : step.getJSONObject("graph");
+		JSONArray patterns = graph == null ? null : graph.getJSONArray("patterns");
+		if (patterns == null) return false;
+		for (Object patternValue : patterns) {
+			JSONObject pattern = (JSONObject) patternValue;
+			JSONArray objects = pattern == null ? null : pattern.getJSONArray("objects");
+			if (objects == null) continue;
+			for (Object objectValue : objects) {
+				JSONObject object = (JSONObject) objectValue;
+				if (object != null && OntologyInterfaceRegistry.isInterface(jsonRule, object.getString("class"))) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	private record InterfaceBranch(String collection, List<Document> pipeline) {
+	}
+
+	private record InterfaceRelationPlan(
+			int fromIdx, int toIdx, OntologyRelation relation) {
+	}
+
+	/**
+	 * Compile an Interface pattern into one source-side aggregation pipeline per compatible concrete
+	 * implementation combination. The branches join with {@code $unionWith} before projection,
+	 * grouping, sorting, and paging, so no intermediate result is merged in Java.
+	 */
+	private List<JSONObject> executeInterfaceStep(JSONObject step, int stepIndex, DslRowLimit.Tracker rowLimit,
+			boolean terminal, List<String> mqls) throws Exception {
+		JSONObject pattern = step.getJSONObject("graph").getJSONArray("patterns").getJSONObject(0);
+		JSONArray objects = pattern.getJSONArray("objects");
+		JSONArray relationships = pattern.getJSONArray("relationship");
+		KeyFieldGraphContract.requireSupported(relationships, "relationship");
+		JSONObject output = step.getJSONObject("output");
+
+		Map<Integer, JSONObject> byIdx = new LinkedHashMap<>();
+		Map<Integer, String> originalClasses = new HashMap<>();
+		Map<String, Integer> idxByVariable = new HashMap<>();
+		for (int i = 0; i < objects.size(); i++) {
+			JSONObject object = objects.getJSONObject(i);
+			Integer idx = object.getInteger("idx") == null ? i : object.getInteger("idx");
+			if (byIdx.put(idx, object) != null) {
+				throw new DslContractViolationException(DslContractViolationException.Code.INVALID_GRAMMAR,
+						objectPath(stepIndex, i) + ".idx", "duplicate object index " + idx);
+			}
+			String className = object.getString("class");
+			String variable = object.getString("variable");
+			if (className == null || className.isBlank()) {
+				throw new DslContractViolationException(DslContractViolationException.Code.INVALID_GRAMMAR,
+						objectPath(stepIndex, i) + ".class", "the object has no class");
+			}
+			if (variable == null || variable.isBlank()) {
+				throw new DslContractViolationException(DslContractViolationException.Code.INVALID_GRAMMAR,
+						objectPath(stepIndex, i) + ".variable", "the object has no variable");
+			}
+			if (idxByVariable.put(variable, idx) != null) {
+				throw new DslContractViolationException(DslContractViolationException.Code.INVALID_GRAMMAR,
+						objectPath(stepIndex, i) + ".variable",
+						"duplicate object variable [" + variable + "]");
+			}
+			originalClasses.put(idx, className);
+		}
+
+		List<Map<Integer, String>> assignments = interfaceAssignments(byIdx, originalClasses);
+		if (assignments.isEmpty()) {
+			throw new DslContractViolationException(DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
+					"steps[" + stepIndex + "].graph.patterns[0].objects",
+					"an Interface object has no readable implementation");
+		}
+
+		List<InterfaceBranch> branches = new ArrayList<>();
+		for (Map<Integer, String> assignment : assignments) {
+			List<InterfaceRelationPlan> plans = new ArrayList<>();
+			boolean compatible = true;
+			if (relationships != null) {
+				for (int i = 0; i < relationships.size(); i++) {
+					JSONObject relationship = relationships.getJSONObject(i);
+					InterfaceRelationPlan plan = resolveInterfaceRelation(
+							relationship, originalClasses, assignment, stepIndex, i);
+					if (plan == null) {
+						compatible = false;
+						break;
+					}
+					plans.add(plan);
+				}
+			}
+			if (compatible) {
+				branches.add(buildInterfaceBranch(
+						objects, byIdx, originalClasses, assignment, plans, stepIndex));
+			}
+		}
+		if (branches.isEmpty()) {
+			throw new DslContractViolationException(DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
+					"steps[" + stepIndex + "].graph.patterns[0].relationship",
+					"no concrete implementation combination satisfies the Interface relationships");
+		}
+
+		List<Document> pipeline = new ArrayList<>(branches.get(0).pipeline());
+		for (int i = 1; i < branches.size(); i++) {
+			InterfaceBranch branch = branches.get(i);
+			Document union = new Document("coll", branch.collection)
+					.append("pipeline", branch.pipeline);
+			pipeline.add(new Document("$unionWith", union));
+		}
+
+		Map<String, String> prefixByVariable = new HashMap<>();
+		for (String variable : idxByVariable.keySet()) {
+			prefixByVariable.put(variable, variable + ".");
+		}
+		JSONObject visibleOutput = interfaceVisibleOutput(output, idxByVariable, originalClasses);
+		addOutputStages(pipeline, visibleOutput, prefixByVariable, stepIndex);
+		addSortStage(pipeline, visibleOutput, stepIndex);
+		LimitPlan limitPlan = applyLimit(pipeline, visibleOutput.getJSONObject("limit"), rowLimit, terminal);
+		List<JSONObject> rows = runAggregation(branches.get(0).collection, pipeline, mqls);
+		if (limitPlan.empty()) {
+			return new ArrayList<>();
+		}
+		if (limitPlan.probeCap() > 0 && rows.size() > limitPlan.probeCap()) {
+			rows.subList(limitPlan.probeCap(), rows.size()).clear();
+			rowLimit.markTruncated();
+		} else if (!terminal && rows.size() > maxMaterialize) {
+			rows.subList((int) maxMaterialize, rows.size()).clear();
+			rowLimit.markTruncated((int) maxMaterialize, "The working-set limit of " + maxMaterialize
+					+ " was reached while materializing an intermediate result; it is incomplete.");
+		}
+		return rows;
+	}
+
+	private List<Map<Integer, String>> interfaceAssignments(
+			Map<Integer, JSONObject> byIdx, Map<Integer, String> originalClasses) {
+		List<Map<Integer, String>> assignments = new ArrayList<>();
+		assignments.add(new LinkedHashMap<>());
+		for (Map.Entry<Integer, JSONObject> entry : byIdx.entrySet()) {
+			int idx = entry.getKey();
+			String original = originalClasses.get(idx);
+			List<String> choices = new ArrayList<>();
+			if (OntologyInterfaceRegistry.isInterface(jsonRule, original)) {
+				for (Map<String, Object> implementation :
+						OntologyInterfaceRegistry.implementations(jsonRule, original)) {
+					Object className = implementation.get("className");
+					if (className != null) choices.add(className.toString());
+				}
+			} else {
+				choices.add(original);
+			}
+			if (choices.isEmpty()) {
+				return List.of();
+			}
+			List<Map<Integer, String>> next = new ArrayList<>();
+			for (Map<Integer, String> current : assignments) {
+				for (String choice : choices) {
+					if ((long) next.size() >= 1024L) {
+						throw new DslContractViolationException(DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
+								"objects", "Interface implementation combinations exceed 1024");
+					}
+					Map<Integer, String> copy = new LinkedHashMap<>(current);
+					copy.put(idx, choice);
+					next.add(copy);
+				}
+			}
+			assignments = next;
+		}
+		return assignments;
+	}
+
+	private InterfaceRelationPlan resolveInterfaceRelation(
+			JSONObject relationship,
+			Map<Integer, String> originalClasses,
+			Map<Integer, String> assignment,
+			int stepIndex,
+			int relationshipIndex) {
+		int fromIdx = relationship.getIntValue("from");
+		int toIdx = relationship.getIntValue("to");
+		if (!originalClasses.containsKey(fromIdx) || !originalClasses.containsKey(toIdx)) {
+			throw new DslContractViolationException(DslContractViolationException.Code.INVALID_GRAMMAR,
+					"steps[" + stepIndex + "].graph.patterns[0].relationship[" + relationshipIndex + "]",
+					"relationship endpoint names no object");
+		}
+		String fromOriginal = originalClasses.get(fromIdx);
+		String toOriginal = originalClasses.get(toIdx);
+		boolean fromInterface = OntologyInterfaceRegistry.isInterface(jsonRule, fromOriginal);
+		boolean toInterface = OntologyInterfaceRegistry.isInterface(jsonRule, toOriginal);
+		String relationName = singleRelationType(relationship, stepIndex);
+
+		if (!fromInterface && !toInterface) {
+			Map<String, Object> definition = relationshipDef(relationName);
+			if (definition == null) {
+				throw new DslContractViolationException(DslContractViolationException.Code.INVALID_GRAMMAR,
+						"steps[" + stepIndex + "].graph.patterns[0].relationship",
+						"relationship [" + relationName + "] is not defined in the ontomap");
+			}
+			OntologyRelation relation = OntologyRelation.of(
+					relationName, definition, "relationship_rule[" + relationName + "]");
+			if (!relation.usesKeyFields()) {
+				throw new DslContractViolationException(DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
+						"relationship[" + relationName + "]",
+						"relationship [" + relationName + "] declares type '" + relation.kind()
+								+ "', which MongoDB cannot traverse from key fields");
+			}
+			return new InterfaceRelationPlan(fromIdx, toIdx, relation);
+		}
+
+		Map<String, Object> fromDefinition = fromInterface
+				? OntologyInterfaceRegistry.definition(jsonRule, fromOriginal) : null;
+		Map<String, Object> toDefinition = toInterface
+				? OntologyInterfaceRegistry.definition(jsonRule, toOriginal) : null;
+		boolean declaredOnFrom =
+				OntologyInterfaceRegistry.relationshipContract(fromDefinition, relationName) != null;
+		boolean declaredOnTo =
+				OntologyInterfaceRegistry.relationshipContract(toDefinition, relationName) != null;
+		if (declaredOnFrom && declaredOnTo) {
+			throw new DslContractViolationException(DslContractViolationException.Code.INVALID_GRAMMAR,
+					"relationship.type",
+					"Interface relationship [" + relationName + "] is declared on both endpoints");
+		}
+		if (!declaredOnFrom && !declaredOnTo) {
+			throw new DslContractViolationException(DslContractViolationException.Code.INVALID_GRAMMAR,
+					"relationship.type",
+					"Unknown Interface relationship [" + relationName + "] on "
+							+ (fromInterface && toInterface
+									? fromOriginal + " / " + toOriginal
+									: (fromInterface ? fromOriginal : toOriginal)));
+		}
+		boolean reverse = declaredOnTo;
+		int interfaceIdx = reverse ? toIdx : fromIdx;
+		int otherIdx = reverse ? fromIdx : toIdx;
+		String interfaceName = originalClasses.get(interfaceIdx);
+		Map<String, Object> implementation = OntologyInterfaceRegistry.implementation(
+				jsonRule, interfaceName, assignment.get(interfaceIdx));
+		if (implementation == null) return null;
+		Map<String, Object> mapping =
+				OntologyInterfaceRegistry.relationshipMapping(implementation, relationName);
+		if (mapping == null) return null;
+		if (!java.util.Objects.equals(assignment.get(otherIdx), mapping.get("targetClass"))) {
+			return null;
+		}
+		String physicalName = mapping.get("relation") == null ? null : mapping.get("relation").toString();
+		if (physicalName == null || physicalName.isBlank()) return null;
+		Map<String, Object> concrete = relationshipDef(physicalName);
+		if (concrete == null) {
+			throw new IllegalStateException("Mapped Interface relationship is missing: " + physicalName);
+		}
+		OntologyRelation relation = OntologyRelation.of(
+				physicalName, concrete, "relationship_rule[" + physicalName + "]");
+		if (!relation.usesKeyFields()) {
+			throw new DslContractViolationException(DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
+					"relationship[" + physicalName + "]",
+					"Interface relationship [" + physicalName + "] cannot be traversed from MongoDB key fields");
+		}
+		return new InterfaceRelationPlan(fromIdx, toIdx, relation);
+	}
+
+	private InterfaceBranch buildInterfaceBranch(
+			JSONArray objects,
+			Map<Integer, JSONObject> byIdx,
+			Map<Integer, String> originalClasses,
+			Map<Integer, String> assignment,
+			List<InterfaceRelationPlan> relationshipPlans,
+			int stepIndex) {
+		JSONObject firstObject = objects.getJSONObject(0);
+		int baseIdx = firstObject.getInteger("idx") == null ? 0 : firstObject.getInteger("idx");
+		String baseVariable = firstObject.getString("variable");
+		String baseConcrete = assignment.get(baseIdx);
+		List<Document> pipeline = new ArrayList<>();
+
+		addInterfaceRowMatch(pipeline, firstObject, baseConcrete, "",
+				objectPath(stepIndex, 0) + ".__ontomato_interface_rows");
+		pipeline.add(new Document("$replaceWith", new Document(baseVariable, "$$ROOT")));
+		pipeline.add(new Document("$addFields",
+				new Document(baseVariable + ".raw", "$" + baseVariable)));
+		addInterfaceNodeFields(pipeline, baseVariable, baseConcrete, originalClasses.get(baseIdx));
+		addInterfaceObjectMatch(pipeline, firstObject, originalClasses.get(baseIdx), baseConcrete,
+				baseVariable + ".", objectPath(stepIndex, 0) + ".conditions");
+
+		Set<Integer> joined = new LinkedHashSet<>();
+		joined.add(baseIdx);
+		List<InterfaceRelationPlan> pending = new ArrayList<>(relationshipPlans);
+		while (!pending.isEmpty()) {
+			boolean progress = false;
+			for (Iterator<InterfaceRelationPlan> iterator = pending.iterator(); iterator.hasNext();) {
+				InterfaceRelationPlan plan = iterator.next();
+				boolean fromJoined = joined.contains(plan.fromIdx());
+				boolean toJoined = joined.contains(plan.toIdx());
+				if (fromJoined && toJoined) {
+					throw new DslContractViolationException(
+							DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
+							"steps[" + stepIndex + "].graph.patterns[0].relationship",
+							"MongoDB cannot join a relationship whose two endpoints are already joined");
+				}
+				if (fromJoined || toJoined) {
+					int existingIdx = fromJoined ? plan.fromIdx() : plan.toIdx();
+					int targetIdx = fromJoined ? plan.toIdx() : plan.fromIdx();
+					addInterfaceLookup(
+							pipeline,
+							byIdx,
+							originalClasses,
+							assignment,
+							joined,
+							existingIdx,
+							targetIdx,
+							plan.relation(),
+							stepIndex);
+					iterator.remove();
+					progress = true;
+				}
+			}
+			if (!progress) break;
+		}
+		if (joined.size() < byIdx.size()) {
+			throw new DslContractViolationException(DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
+					"steps[" + stepIndex + "].graph.patterns[0].objects",
+					"MongoDB Interface patterns must form one connected graph");
+		}
+		return new InterfaceBranch(baseConcrete, pipeline);
+	}
+
+	private void addInterfaceLookup(
+			List<Document> pipeline,
+			Map<Integer, JSONObject> byIdx,
+			Map<Integer, String> originalClasses,
+			Map<Integer, String> assignment,
+			Set<Integer> joined,
+			int existingIdx,
+			int targetIdx,
+			OntologyRelation relation,
+			int stepIndex) {
+		JSONObject existing = byIdx.get(existingIdx);
+		JSONObject target = byIdx.get(targetIdx);
+		String existingVariable = existing.getString("variable");
+		String targetVariable = target.getString("variable");
+		String existingConcrete = assignment.get(existingIdx);
+		String targetConcrete = assignment.get(targetIdx);
+
+		boolean existingIsFrom = relation.fromEnd(existingConcrete);
+		boolean existingIsTo = relation.toClass() != null && relation.toClass().equals(existingConcrete);
+		if (!existingIsFrom && !existingIsTo) {
+			throw new DslContractViolationException(DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
+					"relationship[" + relation.name() + "]",
+					"relationship endpoints do not match concrete class [" + existingConcrete + "]");
+		}
+		String localField = existingVariable + ".raw."
+				+ (existingIsFrom ? relation.fromField() : relation.toField());
+		String foreignField = existingIsFrom ? relation.toField() : relation.fromField();
+		pipeline.add(new Document("$lookup", new Document("from", targetConcrete)
+				.append("localField", localField)
+				.append("foreignField", foreignField)
+				.append("as", targetVariable)));
+		pipeline.add(new Document("$unwind", "$" + targetVariable));
+
+		int objectPosition = indexOfIdx(byIdx, targetIdx);
+		addInterfaceRowMatch(pipeline, target, targetConcrete, targetVariable + ".",
+				objectPath(stepIndex, objectPosition) + ".__ontomato_interface_rows");
+		pipeline.add(new Document("$addFields",
+				new Document(targetVariable + ".raw", "$" + targetVariable)));
+		addInterfaceNodeFields(pipeline, targetVariable, targetConcrete, originalClasses.get(targetIdx));
+		addInterfaceObjectMatch(pipeline, target, originalClasses.get(targetIdx), targetConcrete,
+				targetVariable + ".", objectPath(stepIndex, objectPosition) + ".conditions");
+		joined.add(targetIdx);
+	}
+
+	private void addInterfaceRowMatch(
+			List<Document> pipeline,
+			JSONObject object,
+			String concreteClass,
+			String prefix,
+			String path) {
+		JSONObject branchRules = SqlInterfaceReadCompiler.rowPermissions(object);
+		JSONObject rule = branchRules == null ? null : branchRules.getJSONObject(concreteClass);
+		if (rule == null) return;
+		Map<String, String> attrTypes = attrTypesByIdentity().getOrDefault(concreteClass, Map.of());
+		Document condition = conditions(JSONObject.of("properties", rule), attrTypes, attrTypes.keySet(), prefix, path);
+		if (condition != null) {
+			pipeline.add(new Document("$match", condition));
+		}
+	}
+
+	private void addInterfaceNodeFields(
+			List<Document> pipeline,
+			String variable,
+			String concreteClass,
+			String originalClass) {
+		Map<String, Object> classDef = classDefOf(concreteClass);
+		if (classDef == null) {
+			throw new IllegalStateException("Interface implementation class is missing: " + concreteClass);
+		}
+		Document fields = new Document();
+		fields.put(variable + ".__ontomato_class", concreteClass);
+		fields.put(variable + ".__ontomato_key",
+				"$" + variable + ".raw." + DslUtil.getPrimaryKey(classDef));
+		if (OntologyInterfaceRegistry.isInterface(jsonRule, originalClass)) {
+			Map<String, Object> definition =
+					OntologyInterfaceRegistry.definition(jsonRule, originalClass);
+			Map<String, Object> implementation = OntologyInterfaceRegistry.implementation(
+					jsonRule, originalClass, concreteClass);
+			if (definition == null || implementation == null) {
+				throw new IllegalStateException(
+						"Interface implementation metadata is missing: " + originalClass + " <- " + concreteClass);
+			}
+			fields.put(variable + ".__ontomato_interface", originalClass);
+			@SuppressWarnings("unchecked")
+			Map<String, Object> mappings = implementation.get("attributes") instanceof Map<?, ?> map
+					? (Map<String, Object>) map : Map.of();
+			boolean hasDetailMetadata = implementation.containsKey(
+					OntologyInterfaceRegistry.INTERFACE_DETAIL_ATTRIBUTES);
+			Set<String> detailAttributes = implementation.get(
+					OntologyInterfaceRegistry.INTERFACE_DETAIL_ATTRIBUTES) instanceof List<?> values
+					? new LinkedHashSet<>(values.stream().map(Object::toString).toList())
+					: Set.of();
+			for (Object attrValue : (List<?>) definition.getOrDefault("attrs", List.of())) {
+				Map<?, ?> attr = (Map<?, ?>) attrValue;
+				String interfaceAttr = attr.get("name").toString();
+				Object mapped = mappings.get(interfaceAttr);
+				Object expression = mapped == null
+						? null
+						: "$" + variable + ".raw." + mapped;
+				fields.put(variable + "." + interfaceAttr, expression);
+				boolean detailVisible = !hasDetailMetadata || detailAttributes.contains(interfaceAttr);
+				fields.put(variable + "."
+						+ OntologyInterfaceRegistry.INTERFACE_DETAIL_PREFIX + interfaceAttr,
+						detailVisible ? expression : null);
+			}
+		}
+		pipeline.add(new Document("$addFields", fields));
+	}
+
+	private void addInterfaceObjectMatch(
+			List<Document> pipeline,
+			JSONObject object,
+			String originalClass,
+			String concreteClass,
+			String prefix,
+			String path) {
+		Map<String, String> attrTypes;
+		if (OntologyInterfaceRegistry.isInterface(jsonRule, originalClass)) {
+			attrTypes = interfaceAttrTypes(originalClass);
+		} else {
+			attrTypes = attrTypesByIdentity().getOrDefault(concreteClass, Map.of());
+		}
+		Document condition = conditions(object.getJSONObject("conditions"),
+				attrTypes, attrTypes.keySet(), prefix, path);
+		if (condition != null) {
+			pipeline.add(new Document("$match", condition));
+		}
+	}
+
+	private Map<String, String> interfaceAttrTypes(String interfaceName) {
+		Map<String, String> types = new LinkedHashMap<>();
+		Map<String, Object> definition = OntologyInterfaceRegistry.definition(jsonRule, interfaceName);
+		if (definition == null) return types;
+		Map<String, Object> logical = OntologyInterfaceRegistry.logicalClass(definition);
+		for (Map<String, Object> attr : attrs(logical)) {
+			Object name = attr.get("name");
+			Object type = attr.get("type");
+			if (name instanceof String text && type instanceof String typeName && isSupportedType(typeName)) {
+				types.put(text, typeName);
+			}
+		}
+		return types;
+	}
+
+	private JSONObject interfaceVisibleOutput(
+			JSONObject output,
+			Map<String, Integer> idxByVariable,
+			Map<Integer, String> originalClasses) {
+		JSONObject copy = JSONObject.parseObject(output.toJSONString());
+		Set<String> grouped = new LinkedHashSet<>();
+		JSONObject groupBy = copy.getJSONObject("group_by");
+		if (groupBy != null && groupBy.getJSONArray("fields") != null) {
+			for (Object value : groupBy.getJSONArray("fields")) {
+				JSONObject field = (JSONObject) value;
+				grouped.add(field.getString("variable") + "\0" + field.getString("field"));
+			}
+		}
+		JSONArray fields = copy.getJSONArray("fields");
+		for (int i = 0; i < fields.size(); i++) {
+			JSONObject field = fields.getJSONObject(i);
+			String variable = field.getString("variable");
+			String fieldName = field.getString("field");
+			Integer idx = idxByVariable.get(variable);
+			String originalClass = idx == null ? null : originalClasses.get(idx);
+			if ((field.getString("function") == null || field.getString("function").isBlank())
+					&& !grouped.contains(variable + "\0" + fieldName)
+					&& !fieldName.startsWith("__ontomato_")
+					&& SqlInterfaceReadCompiler.isInterfaceAttribute(
+							jsonRule, originalClass, fieldName)) {
+				field.put("field", OntologyInterfaceRegistry.INTERFACE_DETAIL_PREFIX + fieldName);
+			}
+		}
+		return copy;
 	}
 
 	private void join(Map<Integer, JSONObject> byIdx, Map<Integer, String> prefixByIdx,

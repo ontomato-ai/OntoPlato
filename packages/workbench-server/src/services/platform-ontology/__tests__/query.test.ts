@@ -1,3 +1,4 @@
+import { MARKET } from "@ontomato/contracts/market";
 import { readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -21,7 +22,6 @@ import {
   APPROVE_KNOWLEDGE,
   ATTRIBUTE,
   BUSINESS_KNOWLEDGE,
-  DASHBOARD_CARD,
   DEFINITION,
   DELETE_AGENT,
   DELETE_KNOWLEDGE,
@@ -146,6 +146,11 @@ function productDecisions(requests: readonly ObjectDecisionRequest[]) {
 }
 const decideProductObjects = vi.fn<[readonly ObjectDecisionRequest[], AssistantCredentials], Promise<ReturnType<typeof productDecisions>>>();
 
+const storedDrawing = {
+  ontomato: {},
+  dataset: [{ id: "metric", dimensions: ["name", "value"], source: [] }],
+  series: [{ id: "main", type: "bar", datasetId: "metric", encode: { x: "name", y: "value" } }],
+};
 const owner = { domainId: "domain-1", userId: "user-1" };
 const credentials = { token: "tok-1", locale: "zh-CN" };
 
@@ -168,7 +173,7 @@ function toStoredRecord(kind: GovernedProductKind, row: { id: string; definition
     name: typeof row.definition.name === "string" ? row.definition.name : "",
     status: "ACTIVE",
     revision: 1,
-    storageVersion: "1",
+    scope: "domain" as const, storageVersion: "1",
     definition: row.definition,
     createdAt: now,
     updatedAt: now,
@@ -494,6 +499,9 @@ describe("platform-ontology composite query", () => {
       expect(entry?.rules).toBe(detail?.rules);
     }
 
+    expect(platformObjectTypes[MARKET]?.reads?.inventory).toMatchObject({ source: "type" });
+    expect(byId.has(MARKET)).toBe(false);
+
     const agent = byId.get(AGENT_DEFINITION);
     expect(agent?.definition).toBe(platformTypeDetails[AGENT_DEFINITION]?.definition);
     expect(Object.keys(agent?.reads ?? {})).toEqual(expect.arrayContaining(["createForm", "form", "list", "record"]));
@@ -505,6 +513,7 @@ describe("platform-ontology composite query", () => {
     expect(application?.definition).toBe(platformTypeDetails[APPLICATION]?.definition);
     expect(application?.reads).toMatchObject({
       available: { source: "type" },
+      marketExport: { source: "object" },
       count: { source: "type" },
       query: { source: "type" },
       record: { source: "object" },
@@ -1253,9 +1262,10 @@ describe("platform-ontology composite query", () => {
       operations: { approve: { operation: { kind: "PlatformOperation", id: "act-1" } } },
     });
     const chart = projection("chart", {
-      componentId: METRIC_CHART_COMPONENT, metricId: "metric-1",
-      data: { template: { source: { object: { literal: { className: DASHBOARD_CARD, primaryKey: "card-1" } } },
-        read: "chartTemplate", params: {} } },
+      componentId: METRIC_CHART_COMPONENT,
+      config: { chartFile: storedDrawing },
+      data: { result: { source: { object: { literal: { className: METRIC_VIEW, primaryKey: "metric-1" } } },
+        read: "result", params: {} } },
     });
     const mixed = projection("mixed-binding", {
       data: {
@@ -2546,17 +2556,16 @@ describe("platform-ontology composite query", () => {
           description: "",
           visibility: "domain",
           componentId: METRIC_CHART_COMPONENT,
-          metricId: "metric-1",
           inputs: {},
           outputs: {},
           data: {
-            template: {
-              source: { object: { literal: { className: DASHBOARD_CARD, primaryKey: "card-1" } } },
-              read: "chartTemplate",
+            result: {
+              source: { object: { literal: { className: METRIC_VIEW, primaryKey: "metric-1" } } },
+              read: "result",
               params: {},
             },
           },
-          config: {},
+          config: { chartFile: storedDrawing },
         },
       },
       {
@@ -2789,7 +2798,7 @@ describe("platform-ontology composite query", () => {
       ]),
     );
 
-    // 5. MetricChart skips the unlayered DashboardCard, and Task List binds its declared capability type.
+    // 5. The chart and task list bind their declared capability types.
     const chartNeighbors = await readPlatformOntologyNeighbors(owner, credentials, {
       node: { className: "platform:ProductProjection", primaryKey: "proj-chart" },
       relationKinds: ["projection.binds-target"],
@@ -3956,6 +3965,84 @@ describe("platform-ontology composite query", () => {
     const agents = await readPlatformOntologyObjects(owner, credentials, { type: AGENT_DEFINITION });
     expect(agents.items).toEqual([
       { node: { className: AGENT_DEFINITION, primaryKey: "agent-1" }, label: "Ops Assistant", detail: "enabled · 本域全员" },
+    ]);
+  });
+
+  it("filters wildcard keys (* and <appId>/*) out of asset graph policy edges", async () => {
+    const { evaluatePolicyActionGrants, evaluatePolicyEntryGrants, evaluatePolicyObjectGrants } = await import("../query");
+    const policyNode = { className: PERMISSION_POLICY, primaryKey: "p-admin" };
+    const grants = [
+      { policyId: "p-admin", targetKind: "ENTRY", targetKey: "*", verb: "ENTER", levelLabel: "Enter" },
+      { policyId: "p-admin", targetKind: "ENTRY", targetKey: "app-1/*", verb: "ENTER", levelLabel: "Enter" },
+      { policyId: "p-admin", targetKind: "ENTRY", targetKey: "app-1/home", verb: "ENTER", levelLabel: "Enter" },
+      { policyId: "p-admin", targetKind: "PANEL", targetKey: "*", verb: "EDIT", levelLabel: "Edit" },
+      { policyId: "p-admin", targetKind: "PANEL", targetKey: "panel-1", verb: "USE", levelLabel: "Use" },
+      { policyId: "p-admin", targetKind: "ACTION", targetKey: "*", verb: "EXECUTE", levelLabel: "Execute" },
+      { policyId: "p-admin", targetKind: "ACTION", targetKey: "act-1", verb: "EXECUTE", levelLabel: "Execute" },
+    ];
+    const entryRes = evaluatePolicyEntryGrants(policyNode, { ok: true, data: grants });
+    expect(entryRes.edges.map(e => `${e.to.className}:${e.to.primaryKey}:${e.authorization?.entry}`)).toEqual([
+      "platform:Application:app-1:app-1/home",
+    ]);
+    const objRes = evaluatePolicyObjectGrants(policyNode, { ok: true, data: grants });
+    expect(objRes.edges.map(e => `${e.to.className}:${e.to.primaryKey}`)).toEqual([
+      "platform:ProductPanel:panel-1",
+    ]);
+    const actionRes = evaluatePolicyActionGrants(policyNode, { ok: true, data: grants });
+    expect(actionRes.edges.map(e => `${e.to.className}:${e.to.primaryKey}`)).toEqual([
+      "platform:Action:act-1",
+    ]);
+  });
+
+  it("marks every concrete object returned by domainSharedUse as domain-shared without dropping or leaking wildcard ids", async () => {
+    const selection = { kind: "platform", typeId: ONTOLOGY_TYPE, method: "instanceSearch" } as const;
+    const plan = (await prepareRegisteredOntologyRead(selection, owner, credentials, {
+      className: PRODUCT_PANEL, page: { number: 1, size: 20 },
+    }))!;
+    const range = { all: true, authorId: null, objectIds: [] };
+    storageListMock.mockResolvedValue({
+      items: [
+        toStoredRecord("PANEL", {
+          id: "panel-a",
+          definition: {
+            name: "Panel A",
+            description: "Shared panel",
+            visibility: "domain",
+            content: { html: "<div/>" },
+            manifest: { state: {}, members: {} },
+          },
+        }),
+        toStoredRecord("PANEL", {
+          id: "panel-b",
+          definition: {
+            name: "Panel B",
+            description: "Other panel",
+            visibility: "domain",
+            content: { html: "<div/>" },
+            manifest: { state: {}, members: {} },
+          },
+        }),
+      ],
+      total: 2,
+      nextCursor: null,
+    });
+
+    const partialShared = panelReadResultSchemas.panelRecordQuery.parse(await plan.present(owner, [
+      { status: "ready", visibility: { PANEL: { USE: range } } },
+      { status: "ready", payload: ["panel-a"] },
+    ]));
+    expect(partialShared.rows.map(r => ({ pk: r.primaryKey, detail: r.fields.detail }))).toEqual([
+      { pk: "panel-a", detail: "Shared panel · 本域全员" },
+      { pk: "panel-b", detail: "Other panel" },
+    ]);
+
+    const expandedAllShared = panelReadResultSchemas.panelRecordQuery.parse(await plan.present(owner, [
+      { status: "ready", visibility: { PANEL: { USE: range } } },
+      { status: "ready", payload: ["panel-a", "panel-b"] },
+    ]));
+    expect(expandedAllShared.rows.map(r => ({ pk: r.primaryKey, detail: r.fields.detail }))).toEqual([
+      { pk: "panel-a", detail: "Shared panel · 本域全员" },
+      { pk: "panel-b", detail: "Other panel · 本域全员" },
     ]);
   });
 });

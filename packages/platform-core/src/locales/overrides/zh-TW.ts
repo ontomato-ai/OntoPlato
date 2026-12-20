@@ -1,14 +1,13 @@
 // 从原前端词条按已迁入页面的实际使用键生成；后续页面迁入时随之补充。
 export default {
   conversationResults: {
-    "dashboard": "建立儀表板",
     "ppt": "製作 PPT",
     "pdf": "下載 PDF",
-    "dashboardName": "分析儀表板",
     "pptRequest": "請先重新讀取目前 ontoplato-report 技能，依最新流程重新產生這份報告的 PowerPoint。即使已有 PPT 也請重新產生，保留原有證據與分析範圍，回傳新產生的 .pptx 連結。報告：{source}",
-    "dashboardSaved": "已儲存至儀表板，可在儀表板頁面查看。",
-    "dashboardSavedWithoutSomeCharts": "儀表板已儲存。未綁定資料來源的圖表未加入。",
-    "openDashboardFailed": "儀表板已儲存，但無法開啟，請前往儀表板頁面查看。",
+    "pinToBoard": "釘到看板",
+    "pinnedToBoard": "已釘到你的個人看板。",
+    "pinnedToBoardWithSkipped": "已釘到你的個人看板。無法核實資料來源的部分未加入。",
+    "openBoardFailed": "已釘上，但個人看板開啟失敗，請從個人工作台開啟。",
   },
   ops: {"diagnosis": "診斷對話", "title": "自運維工作台", "turns": "Turn 取證", "logs": "即時日誌", "tests": "自動測試", "results": "測試結果", "cases": "測試案例", "dsl": "DSL 執行", "knowledge": "運維知識", "feedback": "使用者回饋", "back": "返回對話", "references": "證據引用", "referenceHint": "下載內容是引用清單，不包含日誌原文；讀取仍受來源權限與保留期限制。", "legacy": "舊工作區尚無執行階段引用，請重新整理以解析目前證據。", "diagnose": "診斷", "refresh": "重新整理引用", "greeting": "要診斷什麼問題？", "placeholder": "描述現象，或貼上 Turn Key…", "context": "（目前頁面：{page}）", "contextTurn": "Turn {key}", "contextRun": "測試批次 {run}", "contextCase": "測試批次 {run} 的用例 {case}"},
   "common": {
@@ -153,6 +152,8 @@ export default {
     "uploadCancel": "取消",
     "uploadInvalidType": "僅支援 {accept} 檔案",
     "uploadTooLarge": "檔案不能超過 {size}",
+    "uploadTotalTooLarge": "上傳檔案總大小不能超過 {size}",
+    "uploadTooMany": "最多選擇 {count} 個檔案",
     "uploadFile": "{name}（{size}）",
     "uploadUploading": "上傳中…",
     "conversationEntryOpen": "開啟對話",
@@ -465,9 +466,8 @@ export default {
       "objectType": "物件類型",
       "attribute": "屬性",
       "relationship": "關係",
+      "interface": "介面",
       "metricView": "指標檢視",
-      "dashboard": "儀表板",
-      "dashboardCard": "儀表板卡片",
       "function": "函式",
       "action": "動作",
       "workflow": "流程",
@@ -488,6 +488,7 @@ export default {
       "productPanel": "產品面板",
       "application": "應用",
       "applicationPanelUse": "應用面板",
+      "market": "市場",
       "agentDefinition": "智慧體",
       "ontologyType": "本體類型",
       "ontologyRelationKind": "關係種類",
@@ -503,7 +504,8 @@ export default {
       "modelUsage": "模型用途",
       "favorite": "收藏",
       "recentVisit": "最近存取",
-      "agentSession": "對話"
+      "agentSession": "對話",
+      "personalBoard": "個人看板",
     },
     "relations": {
       "object-type": {
@@ -619,6 +621,7 @@ export default {
           "icon": "顯示應用程式時使用的圖示識別碼。",
           "source": "應用程式來自平台內建宣告或域內登記。",
           "canMaintain": "目前呼叫者能否編輯域內應用程式身分或刪除該應用程式。",
+          "managed": "Java 安裝記錄是否將此應用程式標記為由市場管理。此欄位由可維護應用程式清單傳回。",
           "canEditEntries": "目前呼叫者是否擁有編輯該域內面板應用程式入口表的編輯權限。",
           "canGrant": "目前呼叫者能否憑編輯權限管理應用程式共用與授權。",
           "allowStandalone": "是否允許此應用程式脫離平台左側欄單獨開啟並提供對外連結。",

@@ -149,13 +149,16 @@ test("platform projections bind declared types and runtime state instead of stor
   const metricChartBuiltin = {
     ...base,
     componentId: "@ontomato/sdk:MetricChart",
-    inputs: { target: { kind: "object", objectType: "platform:DashboardCard" } },
-    data: {
-      template: { source: { object: { input: "target" } }, read: "chartTemplate", params: {} },
-      result: { source: { object: { input: "target" } }, read: "result", params: {} },
-    },
+    inputs: { target: { kind: "object", objectType: "platform:MetricView" } },
+    data: { result: { source: { object: { input: "target" } }, read: "result", params: {} } },
+    config: { chartFile: {
+      dataset: [{ id: "metric", dimensions: ["name", "value"], source: [] }],
+      series: [{ id: "main", type: "bar", datasetId: "metric", encode: { x: "name", y: "value" } }],
+      ontomato: {},
+    } },
   };
   assert.equal(builtinProductProjectionInputSchema.safeParse(metricChartBuiltin).success, true);
+  assert.equal(builtinProductProjectionInputSchema.safeParse({ ...metricChartBuiltin, config: {} }).success, false);
   const platformOperation = { operation: { kind: "PlatformOperation", id: "triggers.runNow" } };
   for (const [changes, field] of [
     [{ componentId: "domain-component:custom-list" }, "componentId"],
@@ -554,10 +557,12 @@ test("declares projection-only componentId and objectType catalog filters and de
     },
   }), ["Order", TRIGGER]);
   assert.deepEqual(projectionBoundObjectTypes({
-    data: {},
+    data: { result: { source: { object: { literal: { className: METRIC_VIEW, primaryKey: "m-1" } } }, read: "result", params: {} } },
     inputs: { target: { kind: "object", objectType: "@any" } },
     metricId: "m-1",
   }), [METRIC_VIEW]);
+  // The retired top-level metricId binds nothing on its own.
+  assert.deepEqual(projectionBoundObjectTypes({ data: {}, inputs: {}, metricId: "m-1" }), []);
   assert.deepEqual(projectionBoundObjectTypes({
     data: {},
     inputs: {},
@@ -611,6 +616,40 @@ test("application contracts accept optional allowStandalone toggle and route it 
     entry: { path: "/applications/app-one", renderer: "panels" }, panelUses: [], groups: [],
   });
   assert.equal(record.allowStandalone, false);
+});
+
+test("application declaration and registration contracts accept optional gallery category matching built-in values", async () => {
+  const {
+    applicationCatalogueCreateSchema, applicationCatalogueRecordSchema, applicationEntriesUpdateSchema,
+    applicationSourceManifestSchema,
+  } = await import("./application-catalogue");
+  const { applicationPanelUsesManagementSchema, registerApplicationPanelUsesRequestSchema } = await import("./product-panels");
+
+  const base = {
+    entry: { path: "/applications/app-gov", renderer: "panels" as const },
+    panelUses: [],
+    declaration: { names: { en: "Data Governance" }, descriptions: {}, icon: "governance", groups: [] },
+    initialOpenEntryIds: [],
+  };
+
+  assert.equal(applicationSourceManifestSchema.parse(base).category, undefined);
+  for (const category of ["business", "build", "admin"] as const) {
+    assert.equal(applicationSourceManifestSchema.parse({ ...base, category }).category, category);
+    assert.equal(applicationCatalogueCreateSchema.parse({ ...base, category }).category, category);
+    assert.equal(registerApplicationPanelUsesRequestSchema.parse({ ...base, category }).category, category);
+    assert.equal(applicationPanelUsesManagementSchema.parse({
+      applicationId: "app-gov", entry: base.entry, panelUses: [], declaration: base.declaration, category,
+    }).category, category);
+    assert.equal(applicationCatalogueRecordSchema.parse({
+      id: "app-gov", names: { en: "Data Governance" }, descriptions: {}, icon: "governance", source: "domain",
+      canMaintain: true, canEditEntries: true, canCopy: true, entryCount: 0, allowStandalone: true, category,
+      entry: base.entry, panelUses: [], groups: [],
+    }).category, category);
+  }
+  assert.equal(applicationSourceManifestSchema.safeParse({ ...base, category: "agents" }).success, false);
+  assert.equal(applicationEntriesUpdateSchema.safeParse({
+    entry: base.entry, panelUses: [], category: "build",
+  }).success, false);
 });
 
 test("built-in native entries validate in catalog and menu schemas while domain write contracts reject them", async () => {
@@ -770,4 +809,80 @@ test("a component selected from a package keeps its source without changing the 
   assert.equal(domainPackageAssetRequestSchema.safeParse({ ...file, domainId: "another" }).success, false);
   assert.equal(domainPackageAssetRequestSchema.safeParse({ ...file, componentId: items[0]!.componentId }).success, false);
   assert.equal(domainPackageAssetRequestSchema.safeParse({ ...file, path: "../other.js" }).success, false);
+});
+
+test("wildcard grant sources, policy configuration values, and effectiveAccessCounts outputs match the governance contract", async () => {
+  const {
+    objectPermissionDetailSchema,
+    wildcardObjectGrantSchema,
+    wildcardSourceRowSchema,
+  } = await import("./object-policy-access");
+  const { policyConfigurationValuesSchema } = await import("./policy-configuration");
+  const { ROLE, USER, platformObjectTypes } = await import("./platform-object-types");
+
+  const detail = {
+    kind: "PANEL",
+    kindLabel: "Panel",
+    id: "sales",
+    name: "Sales",
+    canManage: true,
+    kindDescriptor: {
+      kind: "PANEL",
+      label: "Panel",
+      levels: [{ id: "USE", label: "Use" }, { id: "EDIT", label: "Edit" }],
+      action: false,
+      supportsDomainWide: true,
+    },
+    scopes: [{ id: "all", label: "All" }],
+    labels: { tabTitle: "Permissions", wildcardSource: "Granted by a wildcard policy" },
+    domainWide: {
+      supported: true,
+      enabled: true,
+      level: "USE",
+      levelLabel: "Use",
+      affectedUserCount: 5,
+      grantSources: [{ targetKey: "*", verb: "USE", readOnly: true, covered: false }],
+    },
+    policies: [{
+      policyId: "p-admin",
+      policyName: "Admin Object Policy",
+      level: "EDIT",
+      levelLabel: "Edit",
+      roles: [{ id: "r-admin", name: "Admin" }],
+      affectedUserCount: 2,
+      entries: [],
+      grantSources: [
+        { targetKey: "*", verb: "EDIT", readOnly: true, covered: false },
+        { targetKey: "sales", verb: "USE", readOnly: false, covered: true },
+      ],
+    }],
+    candidatePolicies: [],
+  };
+  assert.deepEqual(objectPermissionDetailSchema.parse(detail), detail);
+  assert.equal(wildcardObjectGrantSchema.safeParse({ kind: "ENTRY", targetKey: "app-1/*", verb: "ENTER" }).success, true);
+  assert.equal(wildcardObjectGrantSchema.safeParse({ kind: "UNKNOWN", targetKey: "*", verb: "USE" }).success, false);
+  assert.deepEqual(
+    wildcardSourceRowSchema.parse({ policyId: "p-admin", roleId: "r-admin", targetKey: "*", label: "Wildcard" }),
+    { policyId: "p-admin", roleId: "r-admin", targetKey: "*", label: "Wildcard" },
+  );
+
+  const formValues = policyConfigurationValuesSchema.parse({
+    fullData: true,
+    allManagementOperations: false,
+    wildcardObjectGrants: [{ kind: "PANEL", targetKey: "*", verb: "EDIT" }],
+  });
+  assert.equal(formValues.fullData, true);
+  assert.equal(formValues.allManagementOperations, false);
+  assert.equal(formValues.wildcardObjectGrants?.length, 1);
+
+  for (const type of [ROLE, USER]) {
+    assert.deepEqual(platformObjectTypes[type].reads?.effectiveAccessCounts?.outputs?.allManagementOperations, {
+      kind: "scalar",
+      type: "boolean",
+    });
+    assert.deepEqual(platformObjectTypes[type].reads?.effectiveAccessCounts?.outputs?.wildcardObjectGrantCount, {
+      kind: "scalar",
+      type: "number",
+    });
+  }
 });

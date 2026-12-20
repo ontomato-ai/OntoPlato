@@ -1,5 +1,6 @@
 import { computed, effectScope, inject, onScopeDispose, ref, shallowRef, watch, type EffectScope } from "vue";
-import { pageSessionStream, sessionRunNotices, type ConversationDisplay } from "@ontomato/agent-shell-ui";
+import { pageSessionStream, runtimeSkillRefs, sessionRunNotices, type ConversationDisplay } from "@ontomato/agent-shell-ui";
+import type { AgentReferencedSkills } from "@ontomato/contracts/agent-runtime-skills";
 import type { AgentHostSendRequest, AgentRunComplete } from "@ontomato/contracts/agent-host";
 import type { UserAttachment } from "@ontomato/contracts/user-attachments";
 import { agentInputDeliverySchema } from "@ontomato/contracts/agent-channel";
@@ -18,7 +19,9 @@ import { AGENT_DEFINITION, AGENT_SESSION } from "@ontomato/contracts/platform-ob
 import { usePanelContext } from "@ontomato/panel-runtime/core/context";
 import { useMember, useMemberParam, useMemberRead } from "@ontomato/panel-runtime/core/member";
 import type { MemberDataAppendConsume, MemberDataObserveOptions } from "@ontomato/panel-runtime/core/direct";
-import type { MemberDataState } from "@ontomato/panel-runtime/core/member-data-state";
+import { errorBodyFromCaught, type MemberDataState } from "@ontomato/panel-runtime/core/member-data-state";
+import { panelOperationNotDispatchedError, panelOperationOutcomeError } from "@ontomato/panel-runtime/core/panel-operation-outcome";
+import type { PlatformErrorBody } from "@ontomato/contracts/error-body";
 import { sameSubmissionValue } from "@ontomato/panel-runtime/core/operation-binding";
 import { agentSessionRunUsage, createAgentSessionReadState, orderAgentSessionProcess, type AgentSessionReplyValue } from "./session-read";
 import { agentSessionReaderControls, sessionReadDenied, useAgentSessionReader } from "./useAgentSessionReader";
@@ -34,6 +37,9 @@ interface ConversationOptions {
   sessionApplicationId?: () => string | undefined;
   otherApplication?: () => string;
   loadFailed: () => string;
+  sendFailed: () => string;
+  sendOutcomeUnknown: () => string;
+  cancelOutcomeUnknown?: () => string;
   error: (message: string) => void;
   complete: (result: AgentRunComplete) => void;
   sessionChanged: (id: string | null) => void;
@@ -83,9 +89,17 @@ export function usePanelAgentConversation(options: ConversationOptions) {
   const loadError = computed(() => loadIssue.value ? memberReadError(loadIssue.value, options.loadFailed()) : null);
   const olderError = computed(() => reads.olderState.value.status === "error"
     ? memberReadError(reads.olderState.value, options.loadFailed()) : null);
-  const sendError = ref<string | null>(null);
+  const sendError = ref<PlatformErrorBody | null>(null);
+  /** The agent and session a recorded failure belongs to: it answers only while that conversation is current. */
+  let sendErrorContext: { agent: string | null; session: string | null } | null = null;
+  function setSendError(body: PlatformErrorBody | null) {
+    sendErrorContext = body ? { agent: agentTargetId.value, session: sessionId.value } : null;
+    sendError.value = body;
+  }
   const sending = ref(false);
   const pendingInput = ref<string | null>(null);
+  const pendingInputAnswer = ref(false);
+  const pendingInputSkills = ref<AgentReferencedSkills | undefined>(undefined);
   const submittedRun = ref<string | null>(null);
   const reported = new Set<string>();
   const runs = computed(() => {
@@ -114,11 +128,26 @@ export function usePanelAgentConversation(options: ConversationOptions) {
   const observedRuns = new WeakMap<Selection, Set<string>>();
   let sendSequence = 0;
   let pendingCreationAgentId: string | null = null;
+  let observedExternalSend = false;
+  /** Keeps the optimistic first message while the host binds the session created for that same send. */
+  let preservePendingOnNextSelection = false;
 
-  function report(reason: unknown) {
-    const message = reason instanceof Error ? reason.message : String(reason);
+  function report(reason: unknown, failure?: PlatformErrorBody) {
+    const message = failure?.message
+      ?? (failure ? options.sendFailed() : undefined)
+      ?? (reason instanceof Error ? reason.message : String(reason));
     options.error(message);
     return message;
+  }
+
+  function clearSendError() {
+    setSendError(null);
+  }
+
+  function recordSendFailure(reason: unknown, fallbackCode = "SEND_FAILED") {
+    const failure = errorBodyFromCaught(reason, fallbackCode);
+    setSendError(failure);
+    return failure;
   }
 
   function clearPresentation() {
@@ -270,9 +299,13 @@ export function usePanelAgentConversation(options: ConversationOptions) {
   function discardPendingSend() {
     sendSequence++;
     pendingCreationAgentId = null;
+    preservePendingOnNextSelection = false;
     sending.value = false;
     pendingInput.value = null;
-    sendError.value = null;
+    pendingInputAnswer.value = false;
+    pendingInputSkills.value = undefined;
+    observedExternalSend = false;
+    setSendError(null);
   }
 
   async function bindSession(id: string | null, publish = false) {
@@ -321,36 +354,71 @@ export function usePanelAgentConversation(options: ConversationOptions) {
     }, path.length > 1 || path[0].selection ? { memberPath: path } : undefined);
     if (receipt.decision === "cancel") return null;
     const response = receipt.response;
-    if (response.kind === "not-dispatched") {
-      const err = new Error(response.message) as Error & { code?: string };
-      err.code = response.code;
-      throw err;
-    }
+    if (response.kind === "not-dispatched") throw panelOperationNotDispatchedError(response);
     const outcome = response.outcome;
     if (outcome?.kind === "success") return { receipt, data: outcome.data };
-    const err = new Error(outcome && "message" in outcome ? outcome.message : options.loadFailed()) as Error & { code?: string };
-    if (outcome && "code" in outcome && typeof outcome.code === "string") err.code = outcome.code;
-    throw err;
+    const fallback = name === "cancel" ? options.loadFailed() : options.sendFailed();
+    const unknownMessage = name === "cancel"
+      ? (options.cancelOutcomeUnknown?.() ?? options.sendOutcomeUnknown())
+      : options.sendOutcomeUnknown();
+    throw panelOperationOutcomeError(outcome, fallback, unknownMessage);
+  }
+
+  /**
+   * Marks a send dispatched through the panel operation outside this composer's own `deliver` (the native shell's
+   * full-page composer shares the same member operation). The settlement observer clears it; history then takes over.
+   */
+  function noteObservedSend(text: string, skills?: AgentReferencedSkills) {
+    if (sending.value && !observedExternalSend) return;
+    if (sessionId.value === null) preservePendingOnNextSelection = true;
+    observedExternalSend = true;
+    sending.value = true;
+    setSendError(null);
+    pendingInput.value = text;
+    pendingInputAnswer.value = false;
+    pendingInputSkills.value = skills;
+  }
+
+  function settleObservedSend() {
+    if (!observedExternalSend) return;
+    observedExternalSend = false;
+    sending.value = false;
+    pendingInput.value = null;
+    pendingInputAnswer.value = false;
+    pendingInputSkills.value = undefined;
   }
 
   async function deliver(
     text: string,
     reply?: { replyTo: string; selectedOption?: number },
-    restoreDraft?: () => void,
     /** Puts the files the message carries into the conversation once it exists; an answer carries none. */
     attach?: (sessionId: string) => Promise<UserAttachment[]>,
+    /** Display details of the skills this input references; a question answer never carries them. */
+    skills?: AgentReferencedSkills,
+    /** Takes over the optimistic input established before a host send interceptor returned `pass`. */
+    takeOverObservedSend = false,
   ) {
-    if (!text.trim() || sending.value || accessDenied.value) return null;
+    const observedSend = takeOverObservedSend && observedExternalSend;
+    if (!text.trim() || (sending.value && !observedSend) || accessDenied.value) {
+      if (observedSend) settleObservedSend();
+      return null;
+    }
     const selectedAgent = options.agentId();
     let id = sessionId.value;
-    if (!id && (reply || !selectedAgent)) return null;
+    if (!id && (reply || !selectedAgent)) {
+      if (observedSend) settleObservedSend();
+      return null;
+    }
+    if (observedSend) observedExternalSend = false;
     const sequence = ++sendSequence;
     pendingCreationAgentId = id ? null : selectedAgent;
     let opened: Selection | null = null;
     let stillInContext = () => true;
     sending.value = true;
-    sendError.value = null;
+    setSendError(null);
     pendingInput.value = text;
+    pendingInputAnswer.value = Boolean(reply);
+    pendingInputSkills.value = reply ? undefined : skills;
     try {
       const display = options.display();
       const observed = display?.snapshot();
@@ -361,6 +429,7 @@ export function usePanelAgentConversation(options: ConversationOptions) {
         ...reply,
         ...(pageSkillContext ? { pageSkillContext } : {}),
         ...(display && stream ? { presentationBinding: { viewId: stream.binding.viewId, ...(initialPage && { initialPage }) } } : {}),
+        ...(!reply && skills?.length ? { referencedSkills: runtimeSkillRefs(skills) } : {}),
       };
       if (!id && selectedAgent) {
         const values = options.createInput();
@@ -376,10 +445,7 @@ export function usePanelAgentConversation(options: ConversationOptions) {
         if (sequence !== sendSequence || sessionId.value || !stillInContext()) return null;
         const created = await write("createSession", AGENT_DEFINITION, selectedAgent, creation);
         if (sequence !== sendSequence || sessionId.value || !stillInContext()) return null;
-        if (!created) {
-          restoreDraft?.();
-          return null;
-        }
+        if (!created) return null;
         id = runtimeIdSchema.parse(created.data.sessionId);
         const clear = reads.holdInitialTail(id);
         try {
@@ -403,10 +469,7 @@ export function usePanelAgentConversation(options: ConversationOptions) {
       const selection = current.value;
       const result = await write(reply ? "answer" : "send", AGENT_SESSION, id, input);
       if (!selection || current.value !== selection || sequence !== sendSequence) return null;
-      if (!result) {
-        if (stillInContext()) restoreDraft?.();
-        return null;
-      }
+      if (!result) return null;
       const delivery = messageReceipt.parse(result.data.delivery);
       if (delivery.delivery !== "receipt") {
         observeRun(selection, delivery.runId);
@@ -421,8 +484,7 @@ export function usePanelAgentConversation(options: ConversationOptions) {
         if (reason instanceof Error && (reason as { code?: string }).code === "CONFIRMATION_ALREADY_SETTLED") {
           void reader.refreshTail();
         }
-        sendError.value = report(reason);
-        restoreDraft?.();
+        recordSendFailure(reason);
       }
       return null;
     } finally {
@@ -430,6 +492,8 @@ export function usePanelAgentConversation(options: ConversationOptions) {
         pendingCreationAgentId = null;
         sending.value = false;
         pendingInput.value = null;
+        pendingInputAnswer.value = false;
+        pendingInputSkills.value = undefined;
         if (opened && opened === current.value) {
           void reads.resumeInitialTail(opened);
           if (!taskScope) startTaskSnapshot(opened);
@@ -442,6 +506,7 @@ export function usePanelAgentConversation(options: ConversationOptions) {
     const selection = current.value;
     const runId = cancelRun.value;
     if (!selection || !runId) return;
+    setSendError(null);
     try {
       const cancelled = await write("cancel", AGENT_SESSION, selection.id, { runId });
       if (cancelled && selection === current.value) {
@@ -449,7 +514,10 @@ export function usePanelAgentConversation(options: ConversationOptions) {
         void reader.refreshTail(cancelled.receipt);
       }
     } catch (reason) {
-      if (selection === current.value) sendError.value = report(reason);
+      if (selection === current.value) {
+        // Preserve the structured error body (unknown outcome, upstream diagnostic, correlationId) in the composer.
+        recordSendFailure(reason, "CANCEL_FAILED");
+      }
     }
   }
 
@@ -458,7 +526,9 @@ export function usePanelAgentConversation(options: ConversationOptions) {
   }, { flush: "sync" });
 
   watch(current, selection => {
-    if (!selection?.firstSend) discardPendingSend();
+    const preservePending = Boolean(selection && !selection.firstSend && preservePendingOnNextSelection);
+    if (preservePending) preservePendingOnNextSelection = false;
+    else if (!selection?.firstSend) discardPendingSend();
     clearPresentation();
     if (selection && !selection.firstSend && options.sessionApplicationId?.() === undefined) startTaskSnapshot(selection);
   }, { immediate: true, flush: "sync" });
@@ -541,8 +611,13 @@ export function usePanelAgentConversation(options: ConversationOptions) {
       hasOlder: olderCursor.value !== null,
       loadError: loadError.value,
       olderError: olderError.value,
-      sendError: sendError.value,
+      sendError: sendError.value !== null && sendErrorContext !== null
+        && sendErrorContext.agent === agentTargetId.value && sendErrorContext.session === sessionId.value
+        ? sendError.value
+        : null,
       pendingInput: pendingInput.value,
+      pendingInputAnswer: pendingInputAnswer.value,
+      pendingInputSkills: pendingInputSkills.value,
       historyRevision: historyRevision.value,
     })),
     sessionId,
@@ -554,6 +629,10 @@ export function usePanelAgentConversation(options: ConversationOptions) {
     initialInstruction,
     hasInitialInstruction: computed(() => olderCursor.value !== null || messages.value.some(row => row.message.role === "user")),
     deliver,
+    noteObservedSend,
+    settleObservedSend,
+    clearSendError,
+    recordSendFailure,
     cancel,
     cancelRun,
     loadOlder: reads.loadOlder,

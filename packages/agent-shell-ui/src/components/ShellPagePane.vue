@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { computed, inject, useSlots } from "vue";
 import { shellContextKey } from "../context";
+import type { PlatformErrorBody } from "@ontomato/contracts/error-body";
+import { ErrorDisplay } from "@ontomato/foundation-ui/data-state";
 import PagePane from "./PagePane.vue";
 import type { ShellFeatureDeclaration } from "../types";
 import ShellComposer from "./ShellComposer.vue";
 import type { AttachmentTray } from "../composer-attachments";
 import type { ComposerEntry } from "../page-composer-entry";
+import type { AgentReferencedSkills, RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
+import type { AvailableSkillsState } from "../referenced-skills";
+import { conversationSendErrorDisplayLabels } from "../conversation-send-error";
 
 /**
  * One host page, rendered once and kept mounted while it moves between the two places it can sit (DESIGN "Agent
@@ -27,14 +32,21 @@ const props = defineProps<{
   entry?: ComposerEntry | null;
   draftScope?: string;
   sending: boolean;
+  sendError?: PlatformErrorBody | null;
   disabled: boolean;
   /** The files the message carries, kept by the shell across the composer's redraws. */
   tray: AttachmentTray;
+  /** The current agent's available skills; undefined while the host has not answered yet, null when its read failed. */
+  availableSkills?: AvailableSkillsState;
 }>();
-const emit = defineEmits<{ send: [text: string, attachments: AttachmentTray]; stop: []; expand: []; collapse: []; close: []; menu: [] }>();
+const emit = defineEmits<{ send: [text: string, attachments: AttachmentTray, referencedSkills?: RuntimeSkillRef[]]; stop: []; expand: []; collapse: []; close: []; menu: [] }>();
 const draft = defineModel<string>("draft");
+const referencedSkills = defineModel<AgentReferencedSkills>("referencedSkills", { default: () => [] });
 const shell = inject(shellContextKey)!;
 const labels = computed(() => shell.labels.value);
+const sendErrorLabels = computed(() => props.sendError
+  ? conversationSendErrorDisplayLabels(props.sendError, labels.value)
+  : labels.value.errorDetails ?? {});
 const slots = useSlots();
 const paired = computed(() => props.feature?.withConversation === true);
 </script>
@@ -46,9 +58,10 @@ const paired = computed(() => props.feature?.withConversation === true);
     <template v-if="paired && view === 'full'" #dock>
       <div class="pane-dock">
         <slot name="questions-dock" />
-        <ShellComposer :key="draftScope" v-model:draft="draft" floating :busy="busy" :sending="sending" :disabled="disabled" :labels="labels" :tray="tray" :entry="entry" @send="emit('send', $event, tray)" @stop="emit('stop')">
+        <ShellComposer :key="draftScope" v-model:draft="draft" v-model:referenced-skills="referencedSkills" :available-skills="availableSkills" floating :busy="busy" :sending="sending" :disabled="disabled" :labels="labels" :tray="tray" :entry="entry" @send="(text, skills) => skills?.length ? emit('send', text, tray, skills) : emit('send', text, tray)" @stop="emit('stop')">
           <template v-if="slots['composer-context']" #context><slot name="composer-context" /></template>
         </ShellComposer>
+        <ErrorDisplay v-if="sendError" class="pane-send-error" :error="sendError" :labels="sendErrorLabels" />
       </div>
     </template>
   </PagePane>
@@ -78,9 +91,13 @@ const paired = computed(() => props.feature?.withConversation === true);
 .pane-dock > :deep(.composer-placement) {
   pointer-events: none;
 }
-.pane-dock > .shell-questions {
+.pane-dock > .shell-questions,
+.pane-dock > .pane-send-error {
   width: min(760px, 100%);
   margin-inline: auto;
+}
+.pane-dock > .pane-send-error {
+  margin-top: var(--spacing-sm);
 }
 .pane-dock > :deep(.composer-unfold) {
   position: absolute;

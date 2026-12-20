@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.controller;
 
+import io.ontomato.dataengine.config.BaseControllerAdvice;
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.config.ControllerConst;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OwnerRefusal;
@@ -45,6 +47,9 @@ public class OntologyQueryErrors {
   public ResponseEntity<?> failure(Exception error, HttpServletRequest request) {
     if (error instanceof VectorNotReadyException vectorNotReady) {
       return vectorNotReady(vectorNotReady, request);
+    }
+    if (error instanceof PlatformRefusalException refusal) {
+      return ResponseEntity.status(refusal.getStatusCode()).body(BaseControllerAdvice.platformRefusalBody(refusal));
     }
     if (error instanceof AgentHttpException refused) {
       String code =

@@ -1068,7 +1068,8 @@ const unregisterReset = panel.instance.registerActionHandler(
 const saveOperationName = computed<string | null>(() => {
   if (admittedSave.value) return admittedSave.value.name;
   const platformSave = Object.entries(member.projection.operations ?? {}).find(
-    ([name, binding]) => binding.operation.kind === "PlatformOperation"
+    ([name, binding]) => "operation" in binding
+      && binding.operation.kind === "PlatformOperation"
       && (binding.operation.id.endsWith(".save") || name === "save"),
   );
   return platformSave?.[0] ?? null;

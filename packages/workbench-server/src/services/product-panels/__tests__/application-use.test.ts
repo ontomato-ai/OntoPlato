@@ -1,6 +1,26 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { PLATFORM_CONVERSATION_PANEL_ID } from "@ontomato/contracts/product-panels";
-import { withPanelReadRegistration } from "../application-use";
+import { BackendResponseError, backendGet } from "../../../utils/backend-client";
+import { requirePanelEntry, withPanelReadRegistration } from "../application-use";
+
+vi.mock("../../../utils/backend-client", async original => ({
+  ...await original<typeof import("../../../utils/backend-client")>(),
+  backendGet: vi.fn(),
+}));
+
+it("retains the owner refusal on an entry lookup", async () => {
+  const problem = {
+    code: "OBJECT_FORBIDDEN", message: "The panel cannot be used", correlationId: "corr-entry",
+    params: { objectKind: "PANEL", objectKindLabel: "Panel", verb: "USE", verbLabel: "Use" },
+  };
+  const refusal = new BackendResponseError(403, JSON.stringify(problem));
+  vi.mocked(backendGet).mockRejectedValueOnce(refusal);
+
+  const lookup = requirePanelEntry({ token: "token" }, { applicationId: "app", useId: "use" });
+  await expect(lookup).rejects.toMatchObject({
+    status: 403, code: problem.code, message: problem.message, params: problem.params, problem,
+  });
+});
 
 it("prepares frame conversation registration facts for the platform conversation host", () => {
   const entry = {

@@ -1,14 +1,13 @@
 // 从原前端词条按已迁入页面的实际使用键生成；后续页面迁入时随之补充。
 export default {
   conversationResults: {
-    "dashboard": "Créer un tableau de bord",
     "ppt": "Créer un PPT",
     "pdf": "Télécharger le PDF",
-    "dashboardName": "Tableau de bord analytique",
     "pptRequest": "Relis la compétence actuelle ontoplato-report et régénère ce rapport en PowerPoint, même si un PPT existe déjà. Conserve les preuves et le périmètre et renvoie le lien du nouveau fichier .pptx. Rapport : {source}",
-    "dashboardSaved": "Enregistré dans vos tableaux de bord.",
-    "dashboardSavedWithoutSomeCharts": "Le tableau de bord a été enregistré. Les graphiques sans source de données ont été omis.",
-    "openDashboardFailed": "Le tableau de bord est enregistré, mais ne peut pas être ouvert. Consultez la page des tableaux de bord.",
+    "pinToBoard": "Épingler au tableau",
+    "pinnedToBoard": "Épinglé à votre tableau personnel.",
+    "pinnedToBoardWithSkipped": "Épinglé à votre tableau personnel. Les parties sans source de données vérifiable ont été omises.",
+    "openBoardFailed": "Épinglé, mais le tableau personnel n’a pas pu être ouvert. Ouvrez-le depuis votre espace personnel.",
   },
   ops: {"diagnosis": "Chat de diagnostic", "title": "Espace d'auto-exploitation", "turns": "Preuves de tour", "logs": "Journaux en direct", "tests": "Tests automatisés", "results": "Résultats des tests", "cases": "Cas de test", "dsl": "Exécution DSL", "knowledge": "Connaissances d'exploitation", "feedback": "Retours des utilisateurs", "back": "Retour au chat", "references": "Références de preuve", "referenceHint": "Le téléchargement est une liste de références sans le texte des journaux ; la lecture reste limitée par les droits de la source et la durée de conservation.", "legacy": "L'ancien espace de travail n'a pas encore de références d'exécution ; actualisez pour résoudre les preuves actuelles.", "diagnose": "Diagnostiquer", "refresh": "Actualiser les références", "greeting": "Que faut-il diagnostiquer ?", "placeholder": "Décrivez le problème ou collez une clé de Turn…", "context": "(Page actuelle : {page})", "contextTurn": "Turn {key}", "contextRun": "lot de test {run}", "contextCase": "cas {case} du lot de test {run}"},
   "common": {
@@ -153,6 +152,8 @@ export default {
     "uploadCancel": "Annuler",
     "uploadInvalidType": "Seuls les fichiers {accept} sont pris en charge",
     "uploadTooLarge": "Le fichier ne doit pas dépasser {size}",
+    "uploadTotalTooLarge": "La taille totale des fichiers téléversés ne doit pas dépasser {size}",
+    "uploadTooMany": "Sélectionnez au maximum {count} fichiers",
     "uploadFile": "{name} ({size})",
     "uploadUploading": "Envoi…",
     "conversationEntryOpen": "Ouvrir la conversation",
@@ -465,9 +466,8 @@ export default {
       "objectType": "Type d'objet",
       "attribute": "Attribut",
       "relationship": "Relation",
+      "interface": "Interface",
       "metricView": "Vue d'indicateur",
-      "dashboard": "Tableau de bord",
-      "dashboardCard": "Carte de tableau de bord",
       "function": "Fonction",
       "action": "Action",
       "workflow": "Workflow",
@@ -488,6 +488,7 @@ export default {
       "productPanel": "Panneau",
       "application": "Application",
       "applicationPanelUse": "Panneau d'application",
+      "market": "Marché",
       "agentDefinition": "Agent",
       "ontologyType": "Type d'ontologie",
       "ontologyRelationKind": "Type de relation",
@@ -503,7 +504,8 @@ export default {
       "modelUsage": "Usage des modèles",
       "favorite": "Favori",
       "recentVisit": "Visite récente",
-      "agentSession": "Session"
+      "agentSession": "Session",
+      "personalBoard": "Tableau personnel",
     },
     "relations": {
       "object-type": {
@@ -619,6 +621,7 @@ export default {
           "icon": "L'identifiant d'icône utilisé pour afficher l'application.",
           "source": "Indique si l'application est déclarée par la plateforme ou enregistrée dans un domaine.",
           "canMaintain": "Indique si l'appelant actuel peut modifier l'identité ou supprimer cette application de domaine.",
+          "managed": "Indique si l’enregistrement d’installation Java marque cette application comme gérée par le marché. Ce champ figure dans la liste des applications maintenables.",
           "canEditEntries": "Indique si l'appelant actuel dispose du droit de modification pour éditer la table d'entrées de cette application de domaine.",
           "canGrant": "Indique si l'appelant actuel peut gérer le partage et les autorisations de l'application grâce au droit de modification.",
           "allowStandalone": "Indique si cette application peut être ouverte en mode autonome sans barre latérale et exposer un lien externe.",

@@ -14,6 +14,7 @@
         "ontology/ontology-objects",
         "ontology/ontology-attributes",
         "ontology/ontology-relations",
+        "ontology/ontology-interfaces",
         "ontology/ontology-relation-detail",
         "ontology/ontology-visual-modeling",
         "ontology/ontology-metric-views",
@@ -134,12 +135,12 @@
     "domain-member": {
       "audience": "DOMAIN",
       "keys": [
-        "data-governance/main",
         "application-gallery/application-gallery",
         "home/home",
         "home/home-object-detail-body",
+        "home/home-share-links",
         "agents/agents",
-        "dashboards/dashboards-main",
+        "app-datagov-workbench/datagov-workbench-main",
         "schedules/schedules-tasks"
       ]
     },

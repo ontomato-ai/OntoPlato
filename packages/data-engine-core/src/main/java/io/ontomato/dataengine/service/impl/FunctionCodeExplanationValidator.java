@@ -18,7 +18,7 @@ import java.util.Set;
 public final class FunctionCodeExplanationValidator {
   private static final Set<String> KINDS = Set.of(
       "QUERY", "CREATE_OBJECT", "UPDATE_OBJECT", "DELETE_OBJECT", "CREATE_EDGE", "DELETE_EDGE",
-      "APPEND_VECTOR", "UPDATE_VECTOR", "DELETE_VECTOR", "COMPUTE", "EXTERNAL_CALL",
+      "APPEND_VECTOR", "UPDATE_VECTOR", "DELETE_VECTOR", "CALL_INTERFACE", "COMPUTE", "EXTERNAL_CALL",
       "BRANCH", "LOOP", "TRY_CATCH", "ERROR_HANDLING", "CUSTOM");
   private static final Set<String> SINGLE_CLASS_WRITE_KINDS = Set.of(
       "CREATE_OBJECT", "UPDATE_OBJECT", "DELETE_OBJECT",
@@ -109,6 +109,12 @@ public final class FunctionCodeExplanationValidator {
         segment.put("targetClass", target);
         writeClasses.add(source);
         writeClasses.add(target);
+      } else if ("CALL_INTERFACE".equals(kind)) {
+        requireActionContractText(segment, "interfaceKey", location + ".interfaceKey");
+        requireActionContractText(segment, "actionKey", location + ".actionKey");
+        if (segment.get("className") != null) {
+          requireActionContractText(segment, "className", location + ".className");
+        }
       }
       for (String key : List.of("children", "segs", "trySegs")) {
         if (segment.getJSONArray(key) != null) {
@@ -141,6 +147,13 @@ public final class FunctionCodeExplanationValidator {
           path + ": unknown object class '" + text.strip() + "' in domain schema");
     }
     return normalized;
+  }
+
+  private static void requireActionContractText(JSONObject segment, String field, String path) {
+    if (!(segment.get(field) instanceof String text) || text.isBlank()) {
+      throw new OwnerRefusal("FUNCTION_EXPLANATION_WRITE_SCOPE_INVALID",
+          path + ": CALL_INTERFACE must declare interfaceKey, actionKey and optional className");
+    }
   }
 
   private static Set<String> schemaClassNames(List<Map<String, Object>> classDefs) {

@@ -9,6 +9,16 @@ import lombok.Data;
 
 @Data
 public class MetricView {
+    public static final String SCOPE_DOMAIN = "domain";
+    public static final String SCOPE_PERSONAL = "personal";
+
+    private String scope = SCOPE_DOMAIN;
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public boolean isPersonal() {
+        return SCOPE_PERSONAL.equals(scope);
+    }
+
 	
 	public static final String STATUS_PENDING_REVIEW = "PENDING_REVIEW";
 	public static final String STATUS_PUBLISHED = "PUBLISHED";
@@ -46,6 +56,9 @@ public class MetricView {
 
 	/** The subject who created this metric view; taken from the request, never from a body. */
 	private String createdBy;
+
+	/** Domain members granted coauthor edit access alongside the creator. */
+	private List<String> coauthorIds;
 
 	/** The subject who last published it; publication is the review moment. */
 	private String reviewedBy;

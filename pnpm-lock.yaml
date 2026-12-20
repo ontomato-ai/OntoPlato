@@ -119,9 +119,6 @@ importers:
         specifier: 4.21.0
         version: 4.21.0
     devDependencies:
-      '@ontomato/agent-shell-ui':
-        specifier: workspace:*
-        version: link:../../packages/agent-shell-ui
       '@fontsource-variable/geist':
         specifier: 5.3.0
         version: 5.3.0
@@ -131,6 +128,9 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: 1.29.0
         version: 1.29.0(@cfworker/json-schema@4.1.1)(zod@4.6.6)
+      '@ontomato/agent-shell-ui':
+        specifier: workspace:*
+        version: link:../../packages/agent-shell-ui
       '@ontomato/apps-sdk':
         specifier: workspace:*
         version: link:../../packages/apps-sdk
@@ -242,6 +242,9 @@ importers:
       yaml:
         specifier: 2.8.3
         version: 2.8.3
+      yauzl:
+        specifier: 3.4.0
+        version: 3.4.0
       zod:
         specifier: 3.25.76
         version: 3.25.76
@@ -255,6 +258,9 @@ importers:
       '@types/pg':
         specifier: 8.20.0
         version: 8.20.0
+      '@types/yauzl':
+        specifier: 3.4.0
+        version: 3.4.0
       tsx:
         specifier: 4.21.0
         version: 4.21.0
@@ -505,6 +511,9 @@ importers:
       es-module-lexer:
         specifier: 3.0.4
         version: 3.0.4
+      semver:
+        specifier: 7.7.4
+        version: 7.7.4
       zod:
         specifier: 3.25.76
         version: 3.25.76
@@ -512,6 +521,9 @@ importers:
       '@types/node':
         specifier: 22.19.15
         version: 22.19.15
+      '@types/semver':
+        specifier: 7.7.1
+        version: 7.7.1
       tsx:
         specifier: 4.21.0
         version: 4.21.0
@@ -1068,6 +1080,9 @@ importers:
       playwright:
         specifier: 1.59.1
         version: 1.59.1
+      semver:
+        specifier: 7.7.4
+        version: 7.7.4
       undici:
         specifier: 6.27.0
         version: 6.27.0
@@ -1111,6 +1126,9 @@ importers:
       '@types/pg':
         specifier: 8.20.0
         version: 8.20.0
+      '@types/semver':
+        specifier: 7.7.1
+        version: 7.7.1
       '@types/uuid':
         specifier: 11.0.0
         version: 11.0.0
@@ -3730,6 +3748,9 @@ packages:
   '@types/retry@0.12.0':
     resolution: {integrity: sha512-wWKOClTTiizcZhXnPY4wikVAwmdYHp8q6DmC+EJUzAMsycb7HB32Kh9RN4+0gExjmPmZSAQjgURXIGATPegAvA==}
 
+  '@types/semver@7.7.1':
+    resolution: {integrity: sha512-FmgJfu+MOcQ370SD0ev7EI8TlCAfKYU+B4m5T3yXc1CiRN94g/SZPtsCkk506aUDtlMnFZvasDwHHUcZUEaYuA==}
+
   '@types/send@0.17.6':
     resolution: {integrity: sha512-Uqt8rPBE8SY0RK8JB1EzVOIZ32uqy8HwdxCnoCOsYrvnswqmFZ/k+9Ikidlk/ImhsdvBsloHbAlewb2IEBV/Og==}
 
@@ -3757,6 +3778,9 @@ packages:
 
   '@types/ws@8.18.1':
     resolution: {integrity: sha512-ThVF6DCVhA8kUGy+aazFQ4kXQ7E1Ty7A3ypFOe0IcJV8O/M511G99AW24irKrW56Wt44yG9+ij8FaqoBGkuBXg==}
+
+  '@types/yauzl@3.4.0':
+    resolution: {integrity: sha512-NRPn5w6h8dhcnmx3YIRQcqMywY/+nND/uOkJessedcrowO3C0AssHp3tMJpxKAwOhFOo0OV1y9VtsC5hbKKBAw==}
 
   '@typescript-eslint/eslint-plugin@8.57.2':
     resolution: {integrity: sha512-NZZgp0Fm2IkD+La5PR81sd+g+8oS6JwJje+aRWsDocxHkjyRw0J5L5ZTlN3LI1LlOcGL7ph3eaIUmTXMIjLk0w==}
@@ -5812,6 +5836,9 @@ packages:
     resolution: {integrity: sha512-vg8Pw1x+AFKy4AMDvhuWl5cOYV8d698UoEANoFFhc79hqXDnZQqnOXoxw3HG907WHOg1JYOvLhP756boddFxpA==}
     engines: {node: '>=22.13.0 || >=24'}
 
+  pend@1.2.0:
+    resolution: {integrity: sha512-F3asv42UuXchdzt+xXqfW1OGlVBe+mxa2mqI0pg5yAHZPvFmY3Y6drSf/GQ1A86WgWEN9Kzh/WrgKa6iGcHXLg==}
+
   perfect-debounce@1.0.0:
     resolution: {integrity: sha512-xCy9V055GLEqoFaHoC1SoLIaLmWctgCUaBaWxDZ7/Zx4CTyX7cJQLJOok/orfjZAh9kEYpjJa4d0KcJmCbctZA==}
 
@@ -6735,6 +6762,10 @@ packages:
     resolution: {integrity: sha512-7dSzzRQ++CKnNI/krKnYRV7JKKPUXMEh61soaHKg9mrWEhzFWhFnxPxGl+69cD1Ou63C13NUPCnmIcrvqCuM6w==}
     engines: {node: '>=12'}
 
+  yauzl@3.4.0:
+    resolution: {integrity: sha512-jIH9yLR9wqr0wOS0TpBvo/g/2UgZH5qePVbjgRliiF0BYvOZyaBknKsF+x9Iht0O6sqgnB93rCICdOZFecJuDw==}
+    engines: {node: '>=12'}
+
   yocto-queue@0.1.0:
     resolution: {integrity: sha512-rVksvsnNCdJ/ohGc6xgPwyN8eheCxsiLM8mxuE/t/mOVqJewPuO1miLpTHQiRgTKCLexL4MeAFVagts7HmNZ2Q==}
     engines: {node: '>=10'}
@@ -7173,7 +7204,7 @@ snapshots:
 
   '@cherrystudio/provider-registry@0.8.4(zod@4.6.6)':
     dependencies:
-      semver: 7.8.5
+      semver: 7.7.4
       zod: 4.6.6
 
   '@chevrotain/cst-dts-gen@11.1.2':
@@ -9626,6 +9657,8 @@ snapshots:
 
   '@types/retry@0.12.0': {}
 
+  '@types/semver@7.7.1': {}
+
   '@types/send@0.17.6':
     dependencies:
       '@types/mime': 1.3.5
@@ -9655,6 +9688,10 @@ snapshots:
   '@types/whatwg-mimetype@3.0.2': {}
 
   '@types/ws@8.18.1':
+    dependencies:
+      '@types/node': 22.19.15
+
+  '@types/yauzl@3.4.0':
     dependencies:
       '@types/node': 22.19.15
 
@@ -9726,7 +9763,7 @@ snapshots:
       '@typescript-eslint/visitor-keys': 8.57.2
       debug: 4.4.3
       minimatch: 10.2.6
-      semver: 7.8.5
+      semver: 7.7.4
       tinyglobby: 0.2.15
       ts-api-utils: 2.5.0(typescript@5.9.3)
       typescript: 5.9.3
@@ -10710,7 +10747,7 @@ snapshots:
       '@one-ini/wasm': 0.2.1
       commander: 14.0.3
       minimatch: 10.2.6
-      semver: 7.8.5
+      semver: 7.7.4
 
   ee-first@1.1.1: {}
 
@@ -11958,6 +11995,8 @@ snapshots:
     optionalDependencies:
       '@napi-rs/canvas': 1.2.1
 
+  pend@1.2.0: {}
+
   perfect-debounce@1.0.0: {}
 
   perfect-debounce@2.1.0: {}
@@ -12953,6 +12992,10 @@ snapshots:
       string-width: 4.2.3
       y18n: 5.0.8
       yargs-parser: 21.1.1
+
+  yauzl@3.4.0:
+    dependencies:
+      pend: 1.2.0
 
   yocto-queue@0.1.0: {}
 

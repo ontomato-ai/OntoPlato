@@ -45,6 +45,11 @@ export function registerComponent(componentId: string, component: Component): vo
   fetched.set(componentId, component);
 }
 
+/** Looks up the catalogue entry of one component of this version without throwing when absent. */
+export function findComponentMeta(componentId: string): ComponentMetadata | undefined {
+  return META.get(componentId);
+}
+
 /** The catalogue entry of one component of this version. */
 export function componentMeta(componentId: string): ComponentMetadata {
   const found = META.get(componentId);

@@ -60,17 +60,10 @@ public class PresetAgentInitializer {
             int updated = 0;
             for (var preset : presets) {
                 var rows = existing.get(preset.kind());
-                var definition = preset.definition();
-                if ("gewu-modeling".equals(preset.kind())) {
-                    if (rows != null) continue; // Never move an existing agent across applications.
-                    var app = store.modelingApplication(domainId);
-                    if (app == null) continue;
-                    definition = ((com.fasterxml.jackson.databind.node.ObjectNode) definition).deepCopy().put("applicationId", app);
-                }
                 if (rows == null) {
                     var id = preset.id() != null ? preset.id() : UUID.randomUUID().toString();
                     var key = new Key(domainId, Kind.AGENT, id);
-                    store.insert(key, null, preset.name(), "ACTIVE", 1, definition.toString(), null, null, false);
+                    store.insert(key, null, preset.name(), "ACTIVE", 1, preset.definition().toString(), null, null, false);
                     store.insertReferences(key, preset.references());
                     insertedIds.add(id);
                 } else if (updateExistingPlacement) {

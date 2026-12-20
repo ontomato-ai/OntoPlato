@@ -10,16 +10,19 @@ colons or control characters. The platform reserves `query_runtime.py`,
 as the `_uploads/` directory prefix used for runtime-staged Action file inputs.
 The bundle can contain up to 64 files and 1 MiB of UTF-8 content in total.
 Action write functions may declare `TYPE_FILE` parameters (disallowed on read
-Functions and MetricViews); uploaded files are placed under
-`_uploads/<paramName>/<sanitizedName>` for that execution only.
+Functions and MetricViews); uploaded files default to 500 MiB per file
+(configurable via `ACTION_FILE_MAX_MIB` / `ACTION_FILES_TOTAL_MAX_MIB`) and are
+streamed to `_uploads/<paramName>/<sanitizedName>` for that execution only
+(prefer chunked reads for large files to stay within sandbox memory limits).
 Functions and Actions run inside a network-isolated sandbox: any external or
 private-network HTTP/HTTPS call must honor the injected `HTTP_PROXY` /
 `HTTPS_PROXY` environment variables (never disable proxies via
 `urllib.request.ProxyHandler({})`, `requests` `trust_env=False`, or
-`proxies={}`), and must be permitted by Sandbox egress policy (private IPs
-require `allowPrivateNetworks` at deployment level; rules without HTTP method
-restrictions forward HTTPS verbatim over `CONNECT`, preserving custom private
-CA verification).
+`proxies={}`), and must be permitted by Sandbox egress policy (private IPs outside the
+deployment's own container subnets require `allowPrivateNetworks` at deployment
+level, while the deployment's own container subnets remain permanently blocked;
+rules without HTTP method restrictions forward HTTPS verbatim over `CONNECT`,
+preserving custom private CA verification).
 
 For a parameterless DSL query, submit a single `.json` file with one DSL object
 and a nonempty `answer.steps` array. Java stores it as `query.json` and adds
@@ -50,6 +53,78 @@ supplies the caller's authority and evaluates query input and row permissions.
 Java uses the accepted column source graph to mask the final output and checks
 that the output column keys match. Query truncation is recorded through the
 runtime so the caller can report a partial result.
+
+## Interface action dispatch
+
+An Interface declares Action contracts in `actionDefs`; each implementing class
+maps those contracts to concrete Action IDs in its `actions` mapping. An Action
+calls the contract with `query_runtime.callInterface` only from an Action
+execution context (not from a MetricView or read Function):
+
+```python
+from query_runtime import callInterface, parameters
+
+result = callInterface(
+    "Facility",
+    "ensureAlert",
+    "airport",
+    object_key=None,
+    arguments={"severity": parameters["severity"]},
+)
+answer = result.get("answer")
+```
+
+- `interface_key`, `action_key`, and `class_name` are required nonempty names.
+  `object_key` is either a string or `None`; whether a null key is valid is
+  decided by the mapped Action's Python logic.
+- `arguments` is a dict containing every remaining contract parameter except
+  `objectKey`. Parameter names, types, and order must match the mapped Action's
+  signature exactly. Values may be `None` when the mapped Action accepts null.
+  Never put `objectKey` inside `arguments`.
+- The mapped Action must be a write Action in the same domain with automatic
+  approval mode, no `TYPE_FILE` parameter, and exact parameter compatibility.
+  Live dispatch requires the mapped Action to be published.
+- The platform resolves `interface_key + action_key + class_name` to the mapped
+  Action and runs it through the normal Action execution path. The nested Action
+  keeps its own execution permission, publication state, preconditions, frozen
+  write scope, sandbox/trial target, timeout, and audit; the outer Action cannot
+  inherit its write permission.
+- The runtime callback bridge preserves the host-bound caller credential
+  (interactive login token or background API key) for the nested Action's
+  Praxis calls without exposing the credential to Action Python code. Do not
+  read, print, or forward `ONTOMATO_CALLER_TK` or caller credential headers
+  manually; `callInterface` handles this on the host side.
+- Interface Action calls do not share a database transaction. If a later step
+  fails, the whole Action returns failure, but external writes already committed
+  by an earlier step or nested Action are not rolled back. Make creation flows
+  idempotent in the concrete Action.
+- Direct recursion is rejected and nested Interface Action depth is capped at
+  8 calls. Generated code explanations use segment kind `CALL_INTERFACE` with
+  `interfaceKey`, `actionKey`, and optional `className`. Do not attribute the
+  nested Action's concrete write classes to the outer Action's write scope.
+
+The helper returns the nested Action's execution data: `result` (the original
+JSON string), `affects`, and `spendTime`; when `result` is a JSON object with an
+`answer`, that parsed value is also exposed as `answer`.
+
+## Read an existing attachment
+
+Use `query_runtime.readVectorFile(className, attrName, objectId, fileId)` in a
+Python Function or Action to get the original bytes of an attached file. Choose
+the entry from the object's vector attribute and pass its stored path's last
+segment, including the original suffix. All four arguments are required.
+
+```python
+from query_runtime import readVectorFile
+
+file_id = selected["path"].rsplit("/", 1)[-1]
+data = readVectorFile("Document", "files", document_id, file_id)
+```
+
+The execution must be able to read the row and the attribute in detail. The file
+must still belong to that object in the current domain or trial sandbox. The
+helper uses an internal callback, so it needs no site address, browser token or
+sandbox egress rule. The bytes must fit in the execution's memory.
 
 ## Testing, delivery and explanation
 

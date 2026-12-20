@@ -17,8 +17,9 @@ import {
   requestOwnerPost, valuesForTarget,
 } from "./data-query-operations";
 import { COMMON_PANEL_ERROR_KEYS, type AffectedIdentity, type BoundOperation, type DeclaredOperation, type OperationOwner, type OwnerReadRequest } from "./owner-operation";
+import { httpRefusal } from "./local-operations";
 import { readyPayload } from "./registered-data-read";
-import type { PanelUploadedFile } from "./upload-store";
+import { panelUploadedBlob, type PanelUploadedFile } from "./upload-store";
 import type {
   PanelBatchCalls, PanelImpactInspector, PanelOperationAvailability, PanelOperationHost, PanelOperationInputForm, PanelOperationTarget,
   PanelReadServerOperation, PanelRecordTarget, PanelServerOperation, SinglePanelOperationOutcome,
@@ -238,7 +239,11 @@ function success(operation: BoundOperation, host: PanelOperationHost, context: R
 
 export type DeclaredWriteOutcome = Extract<SinglePanelOperationOutcome, { kind: "success" | "refusal" | "failure" }>;
 
-function multipartBody(body: Record<string, unknown>, declaration: NonNullable<NonNullable<BoundOperation["request"]>["multipart"]>) {
+async function multipartBody(
+  body: Record<string, unknown>,
+  declaration: NonNullable<NonNullable<BoundOperation["request"]>["multipart"]>,
+  locale?: string,
+) {
   const { [declaration.field]: files, ...values } = body;
   for (const field of declaration.jsonFields) {
     const raw = values[field];
@@ -253,31 +258,45 @@ function multipartBody(body: Record<string, unknown>, declaration: NonNullable<N
     if (!runtimeJsonObjectSchema.safeParse(values[field]).success) return undefined;
   }
   const staged = Object.entries((files ?? {}) as Record<string, PanelUploadedFile | PanelFileInput | null>)
-    .filter((entry): entry is [string, PanelUploadedFile] => entry[1] !== null && "bytes" in entry[1]);
+    .filter((entry): entry is [string, PanelUploadedFile] =>
+      entry[1] !== null && ("path" in entry[1] || "bytes" in entry[1]),
+    );
   if (staged.length === 0) return values;
   const form = new FormData();
   for (const [key, value] of Object.entries(values)) {
     form.set(key, typeof value === "string" ? value : JSON.stringify(value));
   }
-  const fileMap = Object.fromEntries(staged.map(([name, file], index) => {
-    form.append(declaration.part, new Blob([new Uint8Array(file.bytes)], { type: file.mime }), file.name);
-    return [name, index];
-  }));
+  const fileMap: Record<string, number> = {};
+  for (let index = 0; index < staged.length; index++) {
+    const [name, file] = staged[index]!;
+    form.append(declaration.part, await panelUploadedBlob(file, locale), file.name);
+    fileMap[name] = index;
+  }
   form.set(declaration.map, JSON.stringify(fileMap));
   return form;
 }
 
 async function postDeclaredEnvelope(
   operation: BoundOperation, host: PanelOperationHost, body: Record<string, unknown> | FormData, intentId?: string,
-) {
+): Promise<{ envelope: z.infer<typeof ownerEnvelopeSchema>; httpError?: BackendResponseError }> {
   const request = operation.request!;
   const headers = intentId ? { "Idempotency-Key": intentId } : undefined;
-  if (!(body instanceof FormData)) return ownerPost(host, request.path, body, ownerEnvelopeSchema, request.authErrors, headers);
+  if (!(body instanceof FormData)) {
+    return { envelope: await ownerPost(host, request.path, body, ownerEnvelopeSchema, request.authErrors, headers) };
+  }
   const response = await host.request(`${DATA_QUERY_GATEWAY}${request.path}`, { method: "POST", headers, body });
   if (!response.ok && response.status !== 403 && response.status !== 422) {
     throw new HttpError(response.status, `Owner request failed: ${request.path}`, "OWNER_UNAVAILABLE");
   }
-  return ownerEnvelopeSchema.parse(await response.json());
+  if (response.status === 403) {
+    const raw = await response.text();
+    const httpError = new BackendResponseError(response.status, raw, response.headers);
+    if (!httpError.problem) throw httpError;
+    const parsed = ownerEnvelopeSchema.safeParse(JSON.parse(raw));
+    if (!parsed.success || parsed.data.success) throw httpError;
+    return { envelope: { ...parsed.data, code: parsed.data.code ?? httpError.explicitCode }, httpError };
+  }
+  return { envelope: ownerEnvelopeSchema.parse(await response.json()) };
 }
 
 function declaredGroupedWrite(operation: BoundOperation, resultSchema: z.ZodTypeAny) {
@@ -301,7 +320,7 @@ function declaredGroupedWrite(operation: BoundOperation, resultSchema: z.ZodType
     | { whole: Exclude<SinglePanelOperationOutcome, { kind: "success" }> };
   async function send(host: PanelOperationHost, input: Record<string, unknown>, ids: string[]): Promise<GroupAnswer> {
     const values = typeof groupBy === "string" ? { [groupBy]: input[groupBy] } : input;
-    const envelope = await postDeclaredEnvelope(operation, host, { ...values, [idsField]: ids });
+    const { envelope } = await postDeclaredEnvelope(operation, host, { ...values, [idsField]: ids });
     if (!envelope.success) return {
       whole: ownerWriteFailure(envelope, request.failureCode!, operation.text(host.locale, request.failureKey!)),
     };
@@ -378,14 +397,14 @@ export async function executeDeclaredWrite(operation: BoundOperation, host: Pane
       if (!response.ok) throw new HttpError(response.status, "An unsuccessful owner response carried a success receipt", "OWNER_UNAVAILABLE");
       ({ data, message, tone } = receipt);
     } else {
-      const transport = request.multipart ? multipartBody(body, request.multipart) : body;
+      const transport = request.multipart ? await multipartBody(body, request.multipart, host.locale) : body;
       if (transport === undefined) {
         const { code, messageKey } = request.multipart!.invalidJson;
         return { outcome: { kind: "refusal", code, message: operation.text(host.locale, messageKey) } };
       }
-      const envelope = await postDeclaredEnvelope(operation, host, transport, intentId);
+      const { envelope, httpError } = await postDeclaredEnvelope(operation, host, transport, intentId);
       if (!envelope.success) return {
-        outcome: ownerWriteFailure(envelope, request.failureCode!, operation.text(host.locale, request.failureKey!)),
+        outcome: ownerWriteFailure(envelope, request.failureCode!, operation.text(host.locale, request.failureKey!), httpError),
         ownerStatus: envelope.status,
       };
       message = envelope.message || undefined;
@@ -404,9 +423,11 @@ export async function executeDeclaredWrite(operation: BoundOperation, host: Pane
     }
   } catch (error) {
     if (!(error instanceof HttpError) || error.status < 400 || error.status >= 500) throw error;
-    if (error.status === 403 && error.code === "MANAGEMENT_FORBIDDEN") return {
-      outcome: { kind: "refusal", code: error.code, message: error.message },
-    };
+    if (error.status === 403) {
+      const code = error.code === "MANAGEMENT_FORBIDDEN" ? error.code
+        : operation.request!.multipart && error instanceof BackendResponseError ? error.explicitCode : undefined;
+      if (code) return { outcome: httpRefusal(error, code) };
+    }
     throw error;
   }
   const outcome = success(operation, host, { target, input, data });
@@ -420,7 +441,9 @@ export async function executeDeclaredWrite(operation: BoundOperation, host: Pane
   };
 }
 
-const ownerInputFormSchema = panelOwnerOperationDescriptorSchema.pick({ inputSchema: true, uploads: true }).strict();
+const ownerInputFormSchema = panelOwnerOperationDescriptorSchema.pick({
+  inputSchema: true, uploads: true, uploadMaxTotalBytes: true,
+}).strict();
 
 function declaredInputForm(operation: BoundOperation): PanelOperationInputForm {
   const { scope, read: name } = operation.inputForm!;
@@ -434,6 +457,7 @@ function declaredInputForm(operation: BoundOperation): PanelOperationInputForm {
     }),
     schema: results => projection(results).inputSchema,
     uploads: results => projection(results).uploads,
+    uploadMaxTotalBytes: results => projection(results).uploadMaxTotalBytes,
   };
 }
 

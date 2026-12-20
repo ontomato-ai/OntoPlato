@@ -1,12 +1,12 @@
 import { z } from "zod";
-import { createPlatformErrorBody, type PlatformErrorBody } from "@ontomato/contracts/error-body";
+import { createPlatformErrorBody, defaultPlatformErrorCodeForStatus, type PlatformErrorBody } from "@ontomato/contracts/error-body";
 import type { PanelFormSaveInput } from "@ontomato/contracts/panel-projection";
 import { APPLICATION, APPLICATION_PUBLISH_BUILDER_SOURCE } from "@ontomato/contracts/platform-object-types";
 import { workspaceCommitSchema, workspaceIdSchema, workspaceRestoreSchema } from "@ontomato/contracts/workspaces";
-import { normalizeErrorBody } from "../../utils/error-normalizer";
 import { HttpError } from "../../utils/errors";
 import { zodIssuesToFieldErrors } from "../../utils/zod-field-errors";
 import type { JavaPanelReadResult } from "../product-panels/java-panel-reads";
+import { httpRefusal, refusalProblem } from "../product-panels/local-operations";
 import { formatApplicationOpeningAccess } from "../product-panels/application-catalogue";
 import type { PanelOwnerReceipt } from "../product-panels/owner-operation";
 import type {
@@ -26,7 +26,7 @@ import {
   readBuilderSourceReleases, restoreApplicationSourceCommit, rollbackApplicationBuilderRelease, syncApplicationBuilderSource,
   updateBuilderProjectMeta, uploadBuilderAsset, type AuthorizedProjectContext,
 } from "./project-service";
-import type { PanelUploadedFile } from "../product-panels/upload-store";
+import { readPanelUploadedBytes, type PanelUploadedFile } from "../product-panels/upload-store";
 
 export const releaseInput = z.object({ releaseId: workspaceIdSchema }).strict();
 const appRef = (primaryKey: string) => ({ objectType: APPLICATION, primaryKey });
@@ -196,79 +196,33 @@ export function builderOperationRefusal(
     return { kind: "refusal" as const, code: error.code!, message: builderText(locale, blockKey) };
   }
 
-  const source = error.source ?? "workbench";
-  if (error.problem) {
-    const normalized = normalizeErrorBody(error.problem, { status: error.status, source });
-    if (isOwnerLocalizedProblem(error, normalized)) {
-      return {
-        kind: "refusal" as const,
-        code: normalized.code,
-        message: normalized.message!,
-        ...(normalized.detail ? { error: normalized } : {}),
-      };
-    }
-    const code = normalized.code === "BAD_REQUEST" ? fallbackCode : normalized.code;
-    const tier3 = createPlatformErrorBody({
-      code,
-      correlationId: normalized.correlationId,
-      detail: normalized.detail ?? normalized.message ?? error.technicalDetail ?? error.message,
-    });
+  const normalized = refusalProblem(error);
+  if (normalized && isOwnerLocalizedProblem(error, normalized)) {
     return {
-      kind: "refusal" as const,
-      code: tier3.code,
-      message: builderText(locale, "requestFailed"),
-      error: tier3,
+      kind: "refusal",
+      code: error.problem ? normalized.code : error.code ?? fallbackCode,
+      message: normalized.message!,
+      ...(normalized.detail || normalized.params || normalized.correlationId || normalized.fieldErrors
+        ? { error: normalized } : {}),
     };
   }
+  if (error.localized && !normalized) return httpRefusal(error, error.code ?? fallbackCode);
 
-  if (error.localized) {
-    const code = error.code ?? fallbackCode;
-    if (error.technicalDetail) {
-      const problem = createPlatformErrorBody({
-        code,
-        message: error.message,
-        ...(error.params ? { params: error.params } : {}),
-        ...(error.fieldErrors?.length ? { fieldErrors: [...error.fieldErrors] } : {}),
-        detail: error.technicalDetail,
-      });
-      return { kind: "refusal" as const, code, message: error.message, error: problem };
-    }
-    return { kind: "refusal" as const, code, message: error.message };
-  }
+  const reason = normalized?.code ?? error.code ?? defaultPlatformErrorCodeForStatus(error.status);
+  const code = reason === "BAD_REQUEST" ? fallbackCode : reason;
+  if (!normalized) return { kind: "refusal", code, message: builderText(locale, "requestFailed") };
 
-  const normalized = normalizeErrorBody(error, { status: error.status, source, treatAsTechnical: true });
-  const code = normalized.code === "BAD_REQUEST" ? fallbackCode : normalized.code;
+  const { message, detail, ...fields } = normalized;
   const tier3 = createPlatformErrorBody({
+    ...fields,
     code,
-    correlationId: normalized.correlationId,
-    detail: normalized.detail ?? error.technicalDetail ?? error.message,
+    detail: detail ?? (error.status === 403 ? undefined : message),
   });
-  return {
-    kind: "refusal" as const,
-    code: tier3.code,
-    message: builderText(locale, "requestFailed"),
-    error: tier3,
-  };
-}
-
-export function normalizeBuilderImpactError(error: unknown, locale: string | undefined, fallbackCode: string): never {
-  if (!(error instanceof HttpError)) throw error;
-  const refusal = builderOperationRefusal(error, locale, fallbackCode);
-  if (refusal.error) {
-    throw new HttpError(error.status, refusal.message, refusal.code, undefined, { problem: refusal.error });
-  }
-  throw new HttpError(error.status, refusal.message, refusal.code, undefined, {
-    localized: true,
-    problem: createPlatformErrorBody({ code: refusal.code, message: refusal.message }),
-  });
+  return { kind: "refusal", code, message: builderText(locale, "requestFailed"), error: tier3 };
 }
 
 export function publishRefusal(error: HttpError, host: PanelOperationHost) {
   return builderOperationRefusal(error, host.locale ?? host.executor.credentials.locale, "PUBLISH_REFUSED");
-}
-
-export function importPackageRefusal(error: HttpError, host: PanelOperationHost) {
-  return builderOperationRefusal(error, host.locale ?? host.executor.credentials.locale, "APPLICATION_PACKAGE_INVALID");
 }
 
 export function uploadAssetRefusal(error: HttpError, host: PanelOperationHost) {
@@ -309,8 +263,14 @@ export const builderWrites = {
     deleteApplicationBuilderDraft(executor.owner, executor.credentials, target.primaryKey),
   rollback: ({ executor }: PanelOperationHost, target: PanelRecordTarget, input: z.infer<typeof releaseInput>) =>
     rollbackApplicationBuilderRelease(executor.owner, executor.credentials, target.primaryKey, input.releaseId),
-  uploadAsset: ({ executor, locale }: PanelOperationHost, target: PanelRecordTarget, file: PanelUploadedFile) =>
-    uploadBuilderAsset(executor.owner, executor.credentials, target.primaryKey, file, locale),
+  uploadAsset: async ({ executor, locale }: PanelOperationHost, target: PanelRecordTarget, file: PanelUploadedFile) =>
+    uploadBuilderAsset(
+      executor.owner,
+      executor.credentials,
+      target.primaryKey,
+      { name: file.name, mime: file.mime, bytes: await readPanelUploadedBytes(file, locale) },
+      locale,
+    ),
 };
 
 export async function builderApplicationLabel({ initiator }: PanelOperationHost, target: PanelRecordTarget) {
@@ -416,7 +376,7 @@ export const builderPublishHooks: Pick<Extract<PanelWriteServerOperation, { kind
     if (commit) {
       frozenCommit = workspaceCommitSchema.parse(commit);
     } else {
-      const status = await getBuilderProjectStatus(executor.owner, executor.credentials, appId);
+      const status = await getBuilderProjectStatus(executor.owner, executor.credentials, appId, { localWrite: true });
       if (!status.materialized || !status.headCommit) {
         throw new HttpError(409, builderText(locale ?? executor.credentials.locale, "notMaterialized"), "SOURCE_NOT_MATERIALIZED");
       }

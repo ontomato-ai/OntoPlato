@@ -50,7 +50,7 @@ beforeEach(() => {
     if (mockErrorResponse && path.includes(mockErrorResponse.path)) {
       return { ok: false, status: mockErrorResponse.status, json: async () => mockErrorResponse!.body };
     }
-    const value = path.endsWith("/agent-options") ? mockAgentOptions : path.endsWith("/spaces") ? mockSpaces
+    const value = path.endsWith("/access") ? { installed: true, canManage: true, actions: Object.fromEntries(["register", "save-space", "save-term", "publish", "update-document", "offline", "move-document", "save-document-relation", "review"].map(key => [key, key])) } : path.endsWith("/agent-options") ? mockAgentOptions : path.endsWith("/spaces") ? mockSpaces
       : path.includes("/recycle-bin?") ? mockRecycle
       : path.endsWith("/deletion-preview") ? mockDeletionPreview
       : path.includes("/ingestions?") ? mockIngestions
@@ -75,6 +75,38 @@ async function render(path = "/episteme?view=documents", locale = "en") {
 function button(label: string) { return wrapper!.findAll("button").find(item => item.text().trim() === label)!; }
 
 describe("Episteme user workflows", () => {
+  it("hides write actions in a shared read-only space and document", async () => {
+    mockSpaces = [{ id: "space-1", title: "Shared", scope_type: "personal", access_role: "reader" }];
+    const router = await render("/episteme?view=documents&spaceId=space-1", "zh-CN");
+    expect(button("上传文档")).toBeUndefined();
+    await router.push("/episteme?view=terms&spaceId=space-1"); await flushPromises();
+    expect(button("添加术语")).toBeUndefined();
+    await router.push("/episteme?view=documents&spaceId=space-1&documentId=doc-1"); await flushPromises();
+    const actions = wrapper!.getComponent(PlatformPageHeader).props();
+    expect((actions.actions ?? []).map((item: { id: string }) => item.id)).toEqual(["download"]);
+    expect((actions.more ?? []).map((item: { id: string }) => item.id)).not.toContain("version");
+    expect((actions.more ?? []).map((item: { id: string }) => item.id)).not.toContain("move");
+  });
+
+  it("does not offer installation after dismissing a forbidden initial read", async () => {
+    mockErrorResponse = { path: "/spaces", status: 403, body: { error: { message: "Access denied" } } };
+    await render("/episteme?view=documents", "zh-CN");
+    expect(wrapper!.text()).toContain("Access denied");
+    const close = wrapper!.find(".el-alert__close-btn");
+    if (close.exists()) await close.trigger("click");
+    expect(wrapper!.text()).not.toContain("安装基础包");
+  });
+
+  it("offers existing document types in the search filter", async () => {
+    await render("/episteme?view=search", "zh-CN");
+    const toggle = wrapper!.findAll("button").find(item => item.text().includes("筛选条件"));
+    expect(toggle).toBeDefined();
+    await toggle!.trigger("click"); await flushPromises();
+    const item = wrapper!.findAllComponents({ name: "ElFormItem" }).find(item => item.props("label") === "文档类型");
+    expect(item?.findComponent({ name: "ElSelect" }).exists()).toBe(true);
+    expect(item?.findComponent({ name: "ElInput" }).exists()).toBe(false);
+  });
+
   it("opens a versioned answer citation beside the conversation and preserves its draft through layout changes", async () => {
     const router = await render("/episteme?spaceId=space-1");
     const routeBefore = router.currentRoute.value.fullPath;

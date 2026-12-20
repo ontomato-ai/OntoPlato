@@ -186,7 +186,7 @@ public class OntologyRetrievalService {
     knowledgeSpaces.constrainToScopes(permission, access.user().getId(), access.user().getDomainId(), effective);
     return new QueryAccessService.Access(access.user(), permission, access.grant(),
         access.credential(), access.expiresAt(), access.classNames(), access.target(),
-        access.executionUserId(), access.initiatorUserId());
+        access.executionUserId(), access.initiatorUserId(), access.originSessionToken());
   }
 
   private static List<String> intersectKnowledgeSpaces(List<String> current, List<String> constraint) {
@@ -201,7 +201,8 @@ public class OntologyRetrievalService {
 
   private static QueryAccessService.Access withClasses(QueryAccessService.Access access, List<String> classes) {
     return new QueryAccessService.Access(access.user(), access.permission(), access.grant(),
-        access.credential(), access.expiresAt(), classes, access.target(), access.executionUserId(), access.initiatorUserId());
+        access.credential(), access.expiresAt(), classes, access.target(), access.executionUserId(), access.initiatorUserId(),
+        access.originSessionToken());
   }
 
   static JSONArray userQuotes(JSONArray messages,String inputId) {
@@ -751,7 +752,7 @@ public class OntologyRetrievalService {
         });
     // The recall path only offers published metrics; a direct id must not reach the creator's own candidate.
     var metric = ontology.metric(metricId, revision, executionAccess);
-    if (!io.ontomato.dataengine.bean.metricView.MetricView.STATUS_PUBLISHED.equals(metric.getStatus()))
+    if (!io.ontomato.dataengine.bean.metricView.MetricView.STATUS_PUBLISHED.equals(metric.getStatus()) || (metric.isPersonal() && !executionAccess.ownsPersonalResource(metric.getDomainId(), metric.getCreatedBy())))
       throw AgentHttpException.missing();
     JSONObject values = bindingId != null
         ? new JSONObject() : MetricViewBindings.values(metric.getFunction());

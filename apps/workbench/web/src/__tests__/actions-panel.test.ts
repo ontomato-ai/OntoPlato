@@ -1,3 +1,4 @@
+import { productProjectionSchema } from "@ontomato/contracts/product-panels";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as Vue from "vue";
 import { nextTick, ref } from "vue";
@@ -13,7 +14,7 @@ import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
 import { panelModuleSpecifiers } from "@ontomato/contracts/panel-module";
 import type { PanelFormDescription } from "@ontomato/contracts/panel-projection";
-import { ACTION, CHANGE_OBJECT_PERMISSION, CHECK_ACTION_SANDBOX_PERMISSION, DELETE_ACTION, PERMISSION_POLICY, RE_EXPLAIN_ACTION, SET_ACTION_STATUS, TRIAL_ACTION, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
+import { ACTION, CHANGE_OBJECT_PERMISSION, CHECK_ACTION_SANDBOX_PERMISSION, DELETE_ACTION, PERMISSION_POLICY, RE_EXPLAIN_ACTION, SET_ACTION_STATUS, TRIAL_ACTION, UPDATE_OBJECT_COAUTHORS, USER, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
 import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-table";
 import type { ProductProjection } from "@ontomato/contracts/product-panels";
 import { randomId } from "@ontomato/contracts/random-id";
@@ -109,6 +110,14 @@ const permissionPolicyTypeEntry = platformTypeTableEntrySchema.parse({
       inputSchema: { type: "object" },
       target: { source: "none" },
     },
+    {
+      id: UPDATE_OBJECT_COAUTHORS,
+      kind: "action",
+      effect: "write",
+      batch: false,
+      inputSchema: { type: "object" },
+      target: { source: "none" },
+    },
   ],
 });
 
@@ -130,10 +139,16 @@ function buildPanelFixture(rawManifest: unknown) {
       if (!("component" in definition)) throw new Error(`Expected an authored projection for ${name}`);
       const { projection, placement } = expandPanelAuthoringMember(name, definition, {
         state: authoringManifest.state,
-        typeTable: { objectTypes: { [ACTION]: actionTypeEntry, [PERMISSION_POLICY]: permissionPolicyTypeEntry } },
+        typeTable: {
+          objectTypes: {
+            [ACTION]: actionTypeEntry,
+            [PERMISSION_POLICY]: permissionPolicyTypeEntry,
+            [USER]: platformTypeTableEntrySchema.parse({ ...platformObjectTypes[USER], operations: [] }),
+          },
+        },
         components: catalogue,
       });
-      projections.set(definition.id!, {
+      projections.set(definition.id!, productProjectionSchema.parse({
         ...projection,
         id: definition.id!,
         name,
@@ -145,7 +160,7 @@ function buildPanelFixture(rawManifest: unknown) {
         revision: 1,
         createdAt: "2026-11-24T00:00:00Z",
         updatedAt: "2026-11-24T00:00:00Z",
-      });
+      }));
       return [name, { ...placement, target: { projectionId: definition.id! } }];
     }),
   );

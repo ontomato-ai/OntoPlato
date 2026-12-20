@@ -29,19 +29,6 @@ class PresetAgentInitializerTest {
     }
 
     @Test
-    void modelingRequiresAnExplicitPlacementAndNeverChangesTheSourcePreset() {
-        var definition = JSON.createObjectNode().put("kind", "gewu-modeling").put("applicationId", "gewu");
-        when(catalog.presets()).thenReturn(List.of(new PresetAgentCatalog.Preset(
-                "gewu-modeling", "Modeling", 6, "gewu", definition, List.of())));
-        assertEquals(new PresetAgentInitializer.Result(0, 0), initializer.reconcileDomain("unbound"));
-        when(store.modelingApplication("domain")).thenReturn("app-fixture");
-        assertEquals(new PresetAgentInitializer.Result(1, 0), initializer.reconcileDomain("domain"));
-        verify(store).insert(any(), isNull(), eq("Modeling"), eq("ACTIVE"), eq(1),
-                eq(definition.deepCopy().put("applicationId", "app-fixture").toString()), isNull(), isNull(), eq(false));
-        assertEquals("gewu", definition.get("applicationId").asText());
-    }
-
-    @Test
     void repairsPlacementAndGrantsOnlyNewPresetsBeforeCommitting() {
         var newDefinition = JSON.createObjectNode().put("kind", "regular");
         var edges = List.of(new Reference(TargetKind.SKILL, "example", "agent.skill"));

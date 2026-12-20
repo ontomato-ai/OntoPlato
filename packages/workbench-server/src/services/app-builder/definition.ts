@@ -1,7 +1,6 @@
 import type { AgentRef } from "@ontomato/contracts/agent-channel";
 import { platformSkillRef, type RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import { skillRegistryManager } from "../skills/registry-manager";
-import { GEWU_SKILLS } from "../gewu/agent";
 
 export const APP_BUILDER_KIND = "app-builder";
 export function isAppBuilderKind(kind: string) { return kind === APP_BUILDER_KIND; }
@@ -15,11 +14,9 @@ export const APP_BUILDER = {
 };
 
 /**
- * The app builder carries platform skills except the private modeling tools of the Gewu system agent.
- * What each skill may do is still decided by the initiator's permissions.
+ * The app builder carries every platform skill in the catalogue for the caller's language, so a platform skill added
+ * later comes with it. What each skill may do is still decided by the initiator's permissions.
  */
 export async function appBuilderSkills(locale?: string): Promise<RuntimeSkillRef[]> {
-  const reserved = new Set<string>(GEWU_SKILLS);
-  return (await skillRegistryManager.publicSkills(locale)).filter(meta => !reserved.has(meta.id))
-    .map(meta => platformSkillRef(meta.id));
+  return (await skillRegistryManager.publicSkills(locale)).map(meta => platformSkillRef(meta.id));
 }

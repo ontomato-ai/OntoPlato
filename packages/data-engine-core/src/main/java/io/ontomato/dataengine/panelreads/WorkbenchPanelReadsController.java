@@ -8,13 +8,13 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import io.ontomato.dataengine.applications.ApplicationCatalog.PanelReadRegistration;
+import io.ontomato.dataengine.applications.ApplicationShareLinks;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.logging.ServiceLogContext;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.QueryGrantService;
 import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
 import io.ontomato.dataengine.service.agent.AgentExecutionScope;
-import io.ontomato.dataengine.service.agent.OntologyAgentAccess;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.CredentialLimit;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.ObjectVisibilityRange;
@@ -63,24 +63,41 @@ public final class WorkbenchPanelReadsController {
     public enum ReadAction { @JsonProperty("append") APPEND, @JsonProperty("admit") ADMIT }
     public record Call(String type, String name, Map<String, Object> parameters, List<String> rowOperations,
                        ReadAction action, Object position) {}
+    public record PersonalPlacement(String panelId, String projectionId) {}
     public record ReadItem(Source source, Registration registration, List<Use> uses, List<VisibleKind> visibleKinds,
-                           Call call, Long timeoutMs) {}
+                           Call call, Long timeoutMs, PersonalPlacement personalPlacement) {
+        public ReadItem(Source source, Registration registration, List<Use> uses, List<VisibleKind> visibleKinds,
+                        Call call, Long timeoutMs) {
+            this(source, registration, uses, visibleKinds, call, timeoutMs, null);
+        }
+    }
 
     /** Workbench-owned reads use this identity, not a transferable authorization decision. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record Viewer(String userId, String domainId, String userName, Boolean interactiveLogin) {
+    public record Viewer(String userId, String domainId, String userName, Boolean interactiveLogin, String membershipId,
+                         Long membershipSeq) {
         public Viewer(String userId, String domainId, String userName) {
-            this(userId, domainId, userName, null);
+            this(userId, domainId, userName, null, null);
+        }
+
+        public Viewer(String userId, String domainId, String userName, Boolean interactiveLogin) {
+            this(userId, domainId, userName, interactiveLogin, null);
+        }
+
+        public Viewer(String userId, String domainId, String userName, Boolean interactiveLogin, String membershipId) {
+            this(userId, domainId, userName, interactiveLogin, membershipId, null);
         }
     }
     public record ViewerKey(String userId, String domainId) {}
     public record OpenResult(JSONObject entry, Map<Kind, Map<Verb, ObjectVisibilityRange>> visibility, Viewer viewer) {}
     public record LocateResult(Viewer viewer, List<LocatedEntry> entries) {}
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record LocatedEntry(String kind, PanelReadRegistration entry, Integer status, String code, String error) {}
+    public record LocatedEntry(String kind, PanelReadRegistration entry, Integer status, String code, String error,
+                               Map<String, Object> params) {}
     public record ReadResult(Viewer viewer, List<ItemResult> results) {}
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record AdmitEntryResult(Viewer viewer, Status status, String code, String reason) {}
+    public record AdmitEntryResult(Viewer viewer, Status status, String code, String reason,
+                                   Map<String, Object> params) {}
     public enum Status {
         @JsonProperty("ready") READY, @JsonProperty("empty") EMPTY,
         @JsonProperty("forbidden") FORBIDDEN, @JsonProperty("error") ERROR
@@ -89,7 +106,7 @@ public final class WorkbenchPanelReadsController {
     public record ItemResult(Status status, String code, String error, Object payload,
                              Map<Kind, Map<Verb, ObjectVisibilityRange>> visibility, Object rowOperations,
                              List<?> items, Object next, Object position, Boolean gap, Long readAfterMs,
-                             Integer rereadAfterMs, List<String> sourceObjectTypes) {
+                             Integer rereadAfterMs, List<String> sourceObjectTypes, Map<String, Object> params) {
         public ItemResult(Status status, String code, String error, Object payload,
                           Map<Kind, Map<Verb, ObjectVisibilityRange>> visibility) {
             this(status, code, error, payload, visibility, null);
@@ -97,7 +114,7 @@ public final class WorkbenchPanelReadsController {
 
         public ItemResult(Status status, String code, String error, Object payload,
                           Map<Kind, Map<Verb, ObjectVisibilityRange>> visibility, Object rowOperations) {
-            this(status, code, error, payload, visibility, rowOperations, null, null, null, null, null, null, null);
+            this(status, code, error, payload, visibility, rowOperations, null, null, null, null, null, null, null, null);
         }
     }
 
@@ -105,12 +122,15 @@ public final class WorkbenchPanelReadsController {
     private final SaTokenIdentityService identity;
     private final AuthorizationService authorization;
     private final WorkbenchPanelReads reads;
+    private final ApplicationShareLinks shares;
+
     WorkbenchPanelReadsController(WorkbenchServiceAuthentication workbench, SaTokenIdentityService identity,
-                                  AuthorizationService authorization, WorkbenchPanelReads reads) {
+                                  AuthorizationService authorization, WorkbenchPanelReads reads, ApplicationShareLinks shares) {
         this.workbench = workbench;
         this.identity = identity;
         this.authorization = authorization;
         this.reads = reads;
+        this.shares = shares;
     }
 
     @Owned
@@ -118,18 +138,30 @@ public final class WorkbenchPanelReadsController {
     public Object execute(HttpServletRequest servlet, @RequestBody Request request) {
         long start = System.nanoTime();
         workbench.authenticate(servlet);
-        var user = verifiedUser(servlet);
+        var share = servlet.getHeader(ApplicationShareLinks.HEADER) == null ? null : shares.resolve(servlet);
+        var user = share == null ? verifiedUser(servlet) : share.user();
         ServiceLogContext.user(user);
-        boolean interactiveLogin = servlet.getHeader(OntologyAgentAccess.AGENT_EXECUTION_HEADER) == null
-                && identity.isInteractiveLogin();
-        var viewer = new Viewer(identity.workbenchSubjectId(user), user.getDomainId(), user.getUserName(), interactiveLogin);
+        boolean interactiveLogin = share == null && identity.interactiveLogin(servlet, user);
+        var viewer = new Viewer(identity.workbenchSubjectId(user), user.getDomainId(), user.getUserName(),
+                interactiveLogin, share == null ? user.getMembershipId() : null,
+                share == null ? user.getMembershipSeq() : null);
         String caller = servlet.getHeader(AgentExecutionScope.CALLER_HEADER);
         if (caller != null && !(request instanceof Read))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Caller scope requires a panel read batch");
         return switch (request) {
-            case Locate locate -> reads.locate(locate, viewer);
-            case Open open -> reads.open(open, subject(viewer), viewer);
-            case AdmitEntry admit -> reads.admitEntry(admit, subject(viewer), viewer);
+            case Locate locate -> reads.locate(locate, viewer, share);
+            case Open open -> {
+                var result = reads.open(open, share == null ? subject(viewer) : share.subject(), viewer);
+                if (share != null) share.requireApplication(result.entry().getString("applicationId"));
+                yield result;
+            }
+            case AdmitEntry admit -> {
+                if (share != null) {
+                    share.requireApplication(admit.applicationId());
+                    if (admit.panelId() != null) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+                }
+                yield reads.admitEntry(admit, share == null ? subject(viewer) : share.subject(), viewer);
+            }
             case Read read -> {
                 if (read.viewer() == null || blank(read.viewer().userId()) || blank(read.viewer().domainId()))
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected viewer identity and domain are required");
@@ -139,7 +171,8 @@ public final class WorkbenchPanelReadsController {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A reads array is required");
                 if (read.reads().isEmpty())
                     yield new ReadResult(viewer, List.of());
-                var result = reads.read(read, subject(viewer).withJavaUserId(user.getId()), viewer, user, start, LocaleContextHolder.getLocale(),
+                var subject = share == null ? subject(viewer).withJavaUserId(user.getId()) : share.subject();
+                var result = reads.read(read, subject, viewer, user, share, start, LocaleContextHolder.getLocale(),
                     Objects.requireNonNullElse(servlet.getHeader("Accept-Language"), "en"),
                     caller);
                 if (successfulPositionedAppends(read.reads(), result.results()))

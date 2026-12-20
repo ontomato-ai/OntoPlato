@@ -1,0 +1,54 @@
+<style>
+  [v-cloak] { display: none; }
+  .sl-page {
+    min-width: 0;
+    background: var(--sdk-bg-color);
+  }
+  .sl-header-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    flex-wrap: wrap;
+  }
+  .sl-body {
+    min-width: 0;
+    padding: var(--spacing-md) var(--page-gutter) var(--page-content-gap);
+    box-sizing: border-box;
+  }
+  .sl-list-slot {
+    min-width: 0;
+    width: 100%;
+  }
+</style>
+
+<div id="app" v-cloak>
+  <section class="sl-page sdk-table-page">
+    <page-header :title="t('panel.name')" :description="t('panel.description')">
+      <template #actions>
+        <div class="sl-header-actions">
+          <segmented-control
+            v-if="canViewDomain"
+            :model-value="activeScope"
+            :options="scopeOptions"
+            :aria-label="t('scope.label')"
+            @update:model-value="setScope"
+          ></segmented-control>
+          <sdk-button @click="refresh">{{ t('action.refresh') }}</sdk-button>
+        </div>
+      </template>
+    </page-header>
+
+    <div class="sl-body sdk-table-page-body">
+      <projection
+        v-show="activeScope === 'mine'"
+        slot="mineLinks"
+        class="sl-list-slot sdk-table-page-slot"
+      ></projection>
+      <projection
+        v-show="canViewDomain && activeScope === 'domain'"
+        slot="domainLinks"
+        class="sl-list-slot sdk-table-page-slot"
+      ></projection>
+    </div>
+  </section>
+</div>

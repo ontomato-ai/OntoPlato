@@ -243,7 +243,7 @@
  * state, like that of text, link and dashed buttons, is Element Plus's own rule and ignores these variables. Dashed
  * buttons never fill and keep Element Plus's values.
  */
-.el-button.el-button--primary:not(.is-dashed) {
+.el-button.el-button--primary:not(.el-button--danger, .is-dashed) {
   --el-button-text-color: var(--on-primary);
   --el-button-hover-text-color: var(--on-primary);
   --el-button-active-text-color: var(--on-primary);
@@ -265,6 +265,44 @@
 
 .el-button.el-button--primary:is(.is-text, .is-link) {
   --el-button-text-color: var(--brand-link);
+}
+
+/* Destructive controls share a soft red surface, distinct border and readable red text. */
+.el-button.el-button--danger:not(.is-text, .is-link, .is-dashed) {
+  --el-button-text-color: var(--el-color-danger-text);
+  --el-button-bg-color: var(--el-color-danger-light-9);
+  --el-button-border-color: var(--el-color-danger-light-5);
+  --el-button-hover-text-color: var(--el-color-danger-text);
+  --el-button-hover-bg-color: var(--el-color-danger-light-8);
+  --el-button-hover-border-color: var(--el-color-danger);
+  --el-button-active-text-color: var(--el-color-danger-text);
+  --el-button-active-bg-color: var(--el-color-danger-light-8);
+  --el-button-active-border-color: var(--el-color-danger-text);
+  --el-button-disabled-text-color: var(--el-disabled-text-color);
+  --el-button-disabled-bg-color: var(--el-fill-color-light);
+  --el-button-disabled-border-color: var(--el-border-color-light);
+  --el-button-outline-color: var(--el-color-danger-light-5);
+}
+
+.el-button.el-button--danger.is-plain.is-disabled,
+.el-button.el-button--danger.is-plain.is-disabled:hover {
+  color: var(--el-disabled-text-color);
+  background-color: var(--el-fill-color-light);
+  border-color: var(--el-border-color-light);
+}
+
+.el-button.el-button--danger:is(.is-text, .is-link) {
+  --el-button-text-color: var(--el-color-danger-text);
+  --el-button-hover-link-text-color: var(--el-color-danger-text);
+  --el-button-active-color: var(--el-color-danger-text);
+}
+
+.el-button.el-button--danger.is-text:not(.is-disabled):hover {
+  background: var(--el-color-danger-light-9);
+}
+
+.el-button.el-button--danger.is-text:not(.is-disabled):active {
+  background: var(--el-color-danger-light-8);
 }
 
 /* Primary tags: link text; the light (default) tag sits on the primary tint. Dark (filled) tags keep Element Plus. */

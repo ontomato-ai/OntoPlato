@@ -2,6 +2,9 @@ import { workbenchManagement, workbenchRoutePath } from "@ontomato/contracts/wor
 import path from "node:path";
 import { NextFunction, Request, Response, Router } from "express";
 import multer from "multer";
+import { hasMarketManifest } from "../../services/market/manifest";
+import { marketInstaller } from "../../services/market/use-cases";
+import { importMarketSkillArchive } from "../../services/skills/market-owner";
 import { skillManager } from "../../services/skills/skill-manager";
 import { filterReadableAgentDefinitions } from "../../services/assistant/definitions";
 import { formatInvalidSkillPackageMessage } from "../../core/skills/error-message";
@@ -137,11 +140,26 @@ router.post(
       }
       const overwrite =
         req.query.overwrite === "true" || (req.body && (req.body as any).overwrite === "true");
+      const request = req as AuthenticatedRequest;
+      const credentials = credentialsFromRequest(request);
+      if (hasMarketManifest(req.file.buffer)) {
+        const imported = await importMarketSkillArchive(
+          marketInstaller, request.domainId!, request.userId, req.file.buffer, credentials, overwrite,
+        );
+        res.json({
+          success: true,
+          skill: imported.skill,
+          installation: imported.installation,
+          ...(imported.guidance && { guidance: imported.guidance }),
+        });
+        return;
+      }
       const skill = await skillManager.importSkill(
-        (req as AuthenticatedRequest).domainId!,
+        request.domainId!,
         req.file.buffer,
-        credentialsFromRequest(req as AuthenticatedRequest),
-        overwrite
+        credentials,
+        overwrite,
+        request.userId,
       );
       res.json({ success: true, skill });
     } catch (error: unknown) {

@@ -227,8 +227,6 @@ function buildFillFormBasis(page: TrackedPageSnapshot, input: FillFormRequest): 
   expectedFormInstanceId?: string;
   expectedTarget?: ExpectedPageTarget;
   expectedFormRevisions?: Record<string, string>;
-  expectedDashboardId?: string;
-  expectedCardId?: string;
 } {
   const matchedForm = findMatchingForm(page, input.member, input.memberPath);
   const expectedMemberInstanceId = resolveMemberInstanceId(
@@ -244,8 +242,6 @@ function buildFillFormBasis(page: TrackedPageSnapshot, input: FillFormRequest): 
     ...(expectedFormInstanceId ? { expectedFormInstanceId } : {}),
     ...(expectedTarget ? { expectedTarget } : {}),
     ...(page.formRevisions && Object.keys(page.formRevisions).length ? { expectedFormRevisions: { ...page.formRevisions } } : {}),
-    ...(page.dashboardId ? { expectedDashboardId: page.dashboardId } : {}),
-    ...(page.cardId ? { expectedCardId: page.cardId } : {}),
   };
 }
 
@@ -257,8 +253,6 @@ function buildPageActionBasis(page: TrackedPageSnapshot, input: PageActionReques
   expectedTarget?: ExpectedPageTarget;
   expectedFormRevisions?: Record<string, string>;
   expectedCheckedKeys?: string[];
-  expectedDashboardId?: string;
-  expectedCardId?: string;
 } {
   const prefix = input.memberPath?.length ? `${input.memberPath.join(".")}.` : "";
   const fullOp = prefix && !input.operation.startsWith(prefix)
@@ -307,8 +301,6 @@ function buildPageActionBasis(page: TrackedPageSnapshot, input: PageActionReques
     ...(expectedTarget ? { expectedTarget } : {}),
     ...(page.formRevisions && Object.keys(page.formRevisions).length ? { expectedFormRevisions: { ...page.formRevisions } } : {}),
     ...(expectedCheckedKeys ? { expectedCheckedKeys } : {}),
-    ...(page.dashboardId ? { expectedDashboardId: page.dashboardId } : {}),
-    ...(page.cardId ? { expectedCardId: page.cardId } : {}),
   };
 }
 

@@ -43,10 +43,10 @@
   margin-top: var(--conversation-block-gap);
 }
 /* A file link becomes a block card even when the model puts it in the same paragraph as its introduction. */
-.agent-shell .shell-markdown .artifact-card {
+.agent-shell .shell-markdown .artifact-card-group {
   margin-block: var(--conversation-process-gap) 0;
 }
-.agent-shell .shell-markdown p > .artifact-card:first-child {
+.agent-shell .shell-markdown p > .artifact-card-group:first-child {
   margin-top: 0;
 }
 .agent-shell .shell-markdown li > :is(p, ul, ol) {

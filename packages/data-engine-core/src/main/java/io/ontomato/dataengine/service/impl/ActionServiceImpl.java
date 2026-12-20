@@ -12,6 +12,7 @@ import io.ontomato.dataengine.service.authorization.AuthorizationService.Subject
 import io.ontomato.dataengine.service.authorization.AuthorizationService.WorkflowStep;
 import io.ontomato.dataengine.service.QueryAccessService;
 import io.ontomato.dataengine.service.OntologyQueryService;
+import io.ontomato.dataengine.service.OntologyInterfaceRegistry;
 import io.ontomato.dataengine.service.ExecutionTarget;
 import io.ontomato.dataengine.service.MetricViewBindings;
 import io.ontomato.dataengine.service.scheduling.OntologyScheduleReferences;
@@ -39,6 +40,7 @@ import io.ontomato.dataengine.dao.MetricViewDao;
 import io.ontomato.dataengine.dao.WorkflowDao;
 import io.ontomato.dataengine.schedules.ScheduleJson;
 import io.ontomato.dataengine.service.ABCProgramService;
+import io.ontomato.dataengine.service.ActionCallerCredential;
 import io.ontomato.dataengine.service.ActionExecutionFiles;
 import io.ontomato.dataengine.service.ActionForm;
 import io.ontomato.dataengine.service.ActionPreconditionService;
@@ -67,6 +69,7 @@ import io.ontomato.dataengine.service.agent.OntologyGenerationPrompts;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore;
 import io.ontomato.dataengine.service.agent.OntologyAgentStore.Owner;
 import io.ontomato.dataengine.service.agent.OntologyGenerationService;
+import io.ontomato.dataengine.service.authorization.DomainCoauthorValidator;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.util.DBSchemaUtil;
 import io.ontomato.dataengine.util.SystemUtils;
@@ -88,7 +91,7 @@ import org.springframework.stereotype.Service;
 
 @Slf4j
 @Service
-public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owner {
+public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.GrantAwareOwner {
 
   @Autowired private AdminService adminService;
 
@@ -116,6 +119,12 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
   @Autowired private CoreAssetProductReferences productReferences;
 
   @Autowired private ActionTrialStore actionTrials;
+
+  private final DomainCoauthorValidator coauthorValidator;
+
+  public ActionServiceImpl(DomainCoauthorValidator coauthorValidator) {
+    this.coauthorValidator = coauthorValidator;
+  }
 
   @Autowired private OntologyGenerationService generationService;
 
@@ -270,9 +279,6 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
         actionDao.lock(action.getId(), action.getDomainId());
         previous = requireOwnedAction(action.getId(), owner.domainId(), lang);
         authorization.requireSave(subject, previous);
-        if (action.getCoauthorIds() != null && !Objects.equals(action.getCoauthorIds(), previous.getCoauthorIds())
-            && !owner.userId().equals(previous.getCreatedBy()))
-          throw new ActionAuthorization.Denied("ACTION_COAUTHORS_FORBIDDEN", "Only the author can change coauthors.");
         if (scheduledReferences.referencesAction(action.getId())
             && !Objects.equals(previous.getFunction().getId(), action.getFunction().getId()))
           throw new OwnerRefusal("ACTION_REFERENCED", "A scheduled action must retain its referenced function");
@@ -287,6 +293,13 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
       }
       action.setDomainId(owner.domainId());
       action.setCreatedBy(previous == null ? owner.userId() : previous.getCreatedBy());
+      if (action.getCoauthorIds() != null) {
+        action.setCoauthorIds(coauthorValidator.normalizeAndValidate(
+            owner.domainId(),
+            action.getCreatedBy(),
+            previous == null ? List.of() : previous.getCoauthorIds(),
+            action.getCoauthorIds()));
+      }
       Function function = action.getFunction();
       function.setDomainId(action.getDomainId());
       function.setCreatedBy(previous != null && previous.getFunction() != null
@@ -511,6 +524,10 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
       authorization.requireEdit(subject, action);
       if (scheduledReferences.referencesAction(id))
         throw new OwnerRefusal("ACTION_REFERENCED", "Action is referenced by a scheduled task");
+      var interfaceRefs = interfaceActionReferences(domainId, id);
+      if (!interfaceRefs.isEmpty())
+        throw new OwnerRefusal("ACTION_REFERENCED",
+            "Action is mapped by Interface action contract: " + interfaceActionReferenceLabel(interfaceRefs.getFirst()));
       OwnerRefusal refusal = systemDeletionRefusal(action, lang);
       if (refusal != null) throw refusal;
       String productRefusal = productReferences.refusal(subject, Asset.ACTION, id, lang, false);
@@ -533,7 +550,8 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
           || Action.ORIGIN_SYSTEM.equals(action.getOrigin())
           || action.getModifyTimestamp() == null
           || now - action.getModifyTimestamp() <= timeoutTimeRange
-          || (scheduledReferences != null && scheduledReferences.referencesAction(id))) {
+          || (scheduledReferences != null && scheduledReferences.referencesAction(id))
+          || !interfaceActionReferences(domainId, id).isEmpty()) {
         return null;
       }
       if (productReferences.isReferenced(domainId, Asset.ACTION, id)) {
@@ -592,8 +610,25 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
     if (action == null || !subject.identity().domainId().equals(action.getDomainId()))
       throw new OwnerRefusal("ACTION_NOT_FOUND", langService.get(lang, "Action.notFound"));
     authorization.requireEdit(subject, action);
+    var interfaceRefs = interfaceActionReferences(subject.identity().domainId(), id);
+    if (!interfaceRefs.isEmpty()) {
+      return "Action is mapped by Interface action contract: " + interfaceActionReferenceLabel(interfaceRefs.getFirst());
+    }
     OwnerRefusal refusal = systemDeletionRefusal(action, lang);
     return refusal == null ? null : refusal.getMessage();
+  }
+
+  private List<OntologyInterfaceRegistry.ActionReference> interfaceActionReferences(String domainId, String actionId) {
+    if (adminService == null || domainId == null || domainId.isBlank()) return List.of();
+    try {
+      return OntologyInterfaceRegistry.actionReferences(adminService.getJSONRule(domainId), actionId);
+    } catch (RuntimeException missingModel) {
+      return List.of();
+    }
+  }
+
+  private static String interfaceActionReferenceLabel(OntologyInterfaceRegistry.ActionReference reference) {
+    return reference.interfaceName() + "." + reference.actionName() + " <- " + reference.className();
   }
 
   private OwnerRefusal systemDeletionRefusal(Action action, String lang) {
@@ -915,22 +950,39 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
 
   @Override
   public PythonExecuteResult execute(String id, JSONObject param, String lang, User user, UserDataPermission permission, int timeoutMinutes, ExecutionTarget target, ActionPath path) throws Exception {
-    return execute(id, param, lang, user, permission, timeoutMinutes, target, path, null);
+    return execute(id, param, lang, user, permission, timeoutMinutes, target, path, ActionCallerCredential.none());
   }
 
   @Override
   public PythonExecuteResult execute(String id, JSONObject param, String lang, User user, UserDataPermission permission,
-      int timeoutMinutes, ExecutionTarget target, ActionPath path, String callerToken) throws Exception {
-    return execute(id, param, lang, user, permission, timeoutMinutes, target, path, callerToken, List.of());
+      int timeoutMinutes, ExecutionTarget target, ActionPath path, ActionCallerCredential callerCredential) throws Exception {
+    return execute(id, param, lang, user, permission, timeoutMinutes, target, path, callerCredential, List.of());
   }
 
   @Override
   public PythonExecuteResult execute(String id, JSONObject param, String lang, User user, UserDataPermission permission,
-      int timeoutMinutes, ExecutionTarget target, ActionPath path, String callerToken,
+      int timeoutMinutes, ExecutionTarget target, ActionPath path, ActionCallerCredential callerCredential,
       List<ActionExecutionFiles.UploadedFile> uploadedFiles) throws Exception {
+    return executeWithChain(id, param, lang, user, permission, timeoutMinutes, target, path,
+        callerCredential, uploadedFiles, List.of());
+  }
+
+  @Override
+  public PythonExecuteResult executeNested(String id, JSONObject param, String lang, User user,
+      UserDataPermission permission, int timeoutMinutes, ExecutionTarget target, ActionPath path,
+      ActionCallerCredential callerCredential, List<String> callChain) throws Exception {
+    return executeWithChain(id, param, lang, user, permission, timeoutMinutes, target, path,
+        callerCredential, List.of(), callChain);
+  }
+
+  private PythonExecuteResult executeWithChain(String id, JSONObject param, String lang, User user,
+      UserDataPermission permission, int timeoutMinutes, ExecutionTarget target, ActionPath path,
+      ActionCallerCredential callerCredential, List<ActionExecutionFiles.UploadedFile> uploadedFiles,
+      List<String> callChain) throws Exception {
     Action action = queryById(id);
     requireExecutable(action, lang, user, target);
-    Object[] o = executeAction(action, param, lang, user, permission, timeoutMinutes, target, null, path, callerToken, uploadedFiles);
+    Object[] o = executeAction(action, param, lang, user, permission, timeoutMinutes, target, null, path,
+        callerCredential, uploadedFiles, callChain);
     PythonExecuteResult result = (PythonExecuteResult)o[1];
     if (result.getError() != null && !result.getError().isBlank()) { result.setResult(null); }
     else if (o[0] != null) {
@@ -952,7 +1004,7 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
     }
     try {
       return (PythonExecuteResult) executeAction(action, param, lang, creator, permission, timeoutMinutes,
-          ExecutionTarget.LIVE, runId, new Standalone(), null, List.of())[1];
+          ExecutionTarget.LIVE, runId, new Standalone(), ActionCallerCredential.none(), List.of(), List.of())[1];
     } catch (ActionAuthorization.Denied denied) {
       throw denied;
     } catch (OwnerRefusal refusal) {
@@ -963,8 +1015,9 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
   }
 
   private Object[] executeAction(Action action, JSONObject param, String lang, User user, UserDataPermission permission,
-      int timeoutMinutes, ExecutionTarget target, UUID runId, ActionPath path, String callerToken,
-      List<ActionExecutionFiles.UploadedFile> uploadedFiles) throws Exception {
+      int timeoutMinutes, ExecutionTarget target, UUID runId, ActionPath path,
+      ActionCallerCredential callerCredential,
+      List<ActionExecutionFiles.UploadedFile> uploadedFiles, List<String> callChain) throws Exception {
     requireActiveWorkflowStep(action, path, target);
     if (path instanceof WorkflowStep && Parameter.hasFileParameter(action.getFunction().getParameters()))
       throw new ActionAuthorization.Denied("WORKFLOW_STEP_FORBIDDEN", "Workflow steps do not support TYPE_FILE actions.");
@@ -975,7 +1028,7 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
     Function function = MetricViewBindings.executionWriteFunction(action.getFunction(), param);
     preconditions.requireCallerClasses(action, user.getDomainId(), target);
     checkExecutionTarget(action, param, lang, user, permission, target, admission, path);
-    var grant = ActionRuntimeGrant.capture(action, user, param, path);
+    var grant = ActionRuntimeGrant.capture(action, user, param, path, callChain);
     List<String> affectedTypes = ABCProgramServiceImpl.writeClassScope(action);
     for (var executor : nativeExecutors) {
       if (executor.supports(action)) {
@@ -987,7 +1040,8 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
       }
     }
     Object[] execution = abcProgramService.execute((runId == null ? UUID.randomUUID() : runId).toString(), function, user.getId(), permission, target.testing() ? target.sandboxId() : ServiceConst.NOT_SANDBOX, lang, timeoutMinutes, user.getDomainId(),
-        new ABCProgramService.ExecutionContext(runId, identitySnapshot(user, path), target, grant, callerToken, uploadedFiles));
+        new ABCProgramService.ExecutionContext(runId, identitySnapshot(user, path), target, grant,
+            callerCredential, uploadedFiles));
     PythonExecuteResult result = (PythonExecuteResult) execution[1];
     if (result.getError() == null || result.getError().isBlank()) {
       result.setAffects(affectedTypes == null ? List.of() : affectedTypes);
@@ -1004,6 +1058,11 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
 
   @Override
   public void requireCurrent(User user, ActionRuntimeGrant grant, ExecutionTarget execution) throws Exception {
+    requireCurrent(user, grant, execution, null);
+  }
+
+  @Override
+  public void requireCurrent(User user, ActionRuntimeGrant grant, ExecutionTarget execution, JSONObject queryGrant) throws Exception {
     var action = queryById(grant.actionId());
     requireExecutable(action, "en", user, execution);
     var path = grant.path();
@@ -1017,34 +1076,42 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
       throw new ActionAuthorization.Denied("ACTION_TARGET_CHANGED", "The action no longer targets this execution's object class.");
     if (row != null && (!execution.actionTrial() || !admission.unrestricted())) {
       var permission = dataPermissions.getDataPermission(user.getId(), user.getDomainId());
-      checkTargetScope(action, JSONObject.of(target.keyParameter(), row.key()), "en", user, permission, execution, admission, path);
+      checkTargetScope(action, JSONObject.of(target.keyParameter(), row.key()), "en", user, permission, execution, admission, path, queryGrant);
     }
   }
 
   private void checkExecutionTarget(Action action, JSONObject params, String lang, User user,
       UserDataPermission permission, ExecutionTarget target, MemberCapabilityGrantLookup.Admission admission,
       ActionPath path) {
-    checkTargetScope(action, params, lang, user, permission, target, admission, path);
-    checkPreconditions(action, params, lang, user, permission, target);
+    checkTargetScope(action, params, lang, user, permission, target, admission, path, null);
+    checkPreconditions(action, params, lang, user, permission, target, path);
   }
 
   private void checkTargetScope(Action action, JSONObject params, String lang, User user,
       UserDataPermission permission, ExecutionTarget target, MemberCapabilityGrantLookup.Admission admission,
-      ActionPath path) {
+      ActionPath path, JSONObject queryGrant) {
     if (action.getTarget() != null) {
       String key = action.getTarget().key(params);
       if (path instanceof WorkflowStep step
           && (!action.getTarget().className().equals(step.targetClass()) || !key.equals(step.targetKey())))
         throw new ActionAuthorization.Denied("WORKFLOW_STEP_FORBIDDEN", "The target differs from the workflow instance.");
-      var access = new QueryAccessService.Access(user, permission, null, null, null).withTarget(target);
+      String originSessionToken = (path instanceof WorkflowStep || queryGrant != null)
+          ? null
+          : io.ontomato.dataengine.util.SaTokenSession.currentInteractiveTokenFor(user.getId(), user.getDomainId());
+      Long expiresAt = queryGrant == null ? null : queryGrant.getLong("expiresAt");
+      var access = new QueryAccessService.Access(user, permission, queryGrant, null, expiresAt)
+          .withTarget(target)
+          .withOriginSessionToken(originSessionToken);
       if (!queries.actionTargetExists(action.getTarget(), key, admission, access))
         throw new ActionAuthorization.Denied("ACTION_TARGET_OUT_OF_SCOPE", langService.get(lang, "Action.targetOutsideScope"));
     }
   }
 
   private void checkPreconditions(Action action, JSONObject params, String lang, User user,
-      UserDataPermission permission, ExecutionTarget target) {
-    var verdict = preconditions.evaluate(action, params, user, permission, target);
+      UserDataPermission permission, ExecutionTarget target, ActionPath path) {
+    var verdict = path instanceof WorkflowStep
+        ? preconditions.evaluate(action, params, user, permission, target, false)
+        : preconditions.evaluate(action, params, user, permission, target);
     requirePreconditions(verdict, lang);
   }
 
@@ -1114,12 +1181,12 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
     form.put("values", values);
     if (submitted == null) {
       if (action.getTarget() != null && bound.get(action.getTarget().keyParameter()) != null)
-        checkTargetScope(action, bound, lang, user, permission, target, admission, path);
+        checkTargetScope(action, bound, lang, user, permission, target, admission, path, null);
       var criteria = action.getSubmissionCriteria();
       if (criteria != null && criteria.getJSONArray("conditions") != null
           && criteria.getJSONArray("conditions").toJavaList(JSONObject.class).stream()
               .allMatch(condition -> bound.get(condition.getString("objectParameter")) != null)) {
-        checkPreconditions(action, bound, lang, user, permission, target);
+        checkPreconditions(action, bound, lang, user, permission, target, path);
       }
       form.put("errors", ScheduleJson.array());
       form.put("parameters", null);

@@ -67,8 +67,6 @@ public final class ParameterForms {
           Parameter.TYPE_DATASET,
           Parameter.TYPE_FILE);
 
-  private static final long MAX_FILE_METADATA_BYTES = ActionExecutionFiles.MAX_FILE_BYTES;
-
   private static final ObjectReader JSON_VALUE =
       JSON.readerFor(Object.class)
           .with(
@@ -142,6 +140,8 @@ public final class ParameterForms {
       Collection<String> readOnly,
       String locale) {
     boolean zh = locale.startsWith("zh");
+    ActionFileLimits fileLimits = ActionFileLimits.current();
+    long totalFileBytes = 0L;
     var values = new JSONObject();
     var errors = array();
     for (var parameter : parameters) {
@@ -165,8 +165,30 @@ public final class ParameterForms {
           values.put(name, null);
         } else {
           Object value = json(text);
-          if (validFileMetadata(value)) values.put(name, value);
-          else errors.add(invalid(field, type, Context.INTERACTIVE, name, zh));
+          Long fileSize = parseFileMetadataSize(value);
+          if (fileSize == null) {
+            errors.add(invalid(field, type, Context.INTERACTIVE, name, zh));
+          } else if (fileSize > fileLimits.maxFileBytes()) {
+            errors.add(
+                FormFields.error(
+                    field,
+                    "file_too_large",
+                    zh
+                        ? "文件不能超过 " + fileLimits.maxFileMiB() + " MB"
+                        : "The file must be at most " + fileLimits.maxFileMiB() + " MB"));
+          } else if (totalFileBytes > Long.MAX_VALUE - fileSize
+              || totalFileBytes + fileSize > fileLimits.maxTotalBytes()) {
+            errors.add(
+                FormFields.error(
+                    field,
+                    "files_total_too_large",
+                    zh
+                        ? "上传文件总大小不能超过 " + fileLimits.maxTotalMiB() + " MB"
+                        : "Total uploaded files must be at most " + fileLimits.maxTotalMiB() + " MB"));
+          } else {
+            totalFileBytes += fileSize;
+            values.put(name, value);
+          }
         }
       } else {
         Object value = json(text);
@@ -269,17 +291,35 @@ public final class ParameterForms {
     return true;
   }
 
-  private static boolean validFileMetadata(Object value) {
-    if (!(value instanceof Map<?, ?> map)) return false;
+  private static Long parseFileMetadataSize(Object value) {
+    if (!(value instanceof Map<?, ?> map)) return null;
     Object name = map.get("name");
     Object size = map.get("size");
     Object mime = map.get("mime");
-    if (!(name instanceof String fileName) || fileName.isBlank()) return false;
-    if (!(size instanceof Number bytes) || !finite(bytes)) return false;
-    long length = bytes.longValue();
-    if (length <= 0 || length > MAX_FILE_METADATA_BYTES) return false;
-    if (mime != null && (!(mime instanceof String mimeText) || mimeText.isBlank())) return false;
-    return !map.containsKey("path") && !map.containsKey("uploadFilePath");
+    if (!(name instanceof String fileName) || fileName.isBlank()) return null;
+    if (!(size instanceof Number bytes) || !finite(bytes)) return null;
+    long length;
+    if (bytes instanceof BigDecimal decimal) {
+      try {
+        length = decimal.longValueExact();
+      } catch (ArithmeticException nonInteger) {
+        return null;
+      }
+    } else if (bytes instanceof BigInteger integer) {
+      try {
+        length = integer.longValueExact();
+      } catch (ArithmeticException overflow) {
+        return null;
+      }
+    } else {
+      double d = bytes.doubleValue();
+      if (!Double.isFinite(d) || d != Math.rint(d)) return null;
+      length = bytes.longValue();
+    }
+    if (length <= 0) return null;
+    if (mime != null && (!(mime instanceof String mimeText) || mimeText.isBlank())) return null;
+    if (map.containsKey("path") || map.containsKey("uploadFilePath")) return null;
+    return length;
   }
 
   private static String code(String type, Context context) {

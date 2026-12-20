@@ -555,7 +555,10 @@ it("ends all streaming members of an entry at the next heartbeat after entry acc
   ]));
   entryAllowed = false;
   await vi.advanceTimersByTimeAsync(heartbeatMs);
-  const refusal = { status: "forbidden", reason: "Entry access denied" };
+  const refusal = {
+    status: "forbidden", reason: "Entry access denied",
+    error: { code: "ENTRY_FORBIDDEN", message: "Entry access denied" },
+  };
   expect(workbench.close).toHaveBeenCalledOnce();
   expect(stream.frames()).toEqual(expect.arrayContaining([
     { kind: "status", index: 0, response: refusal },

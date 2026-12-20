@@ -15,7 +15,7 @@ const { values: args } = parseArgs({ options: {
   help: { type: 'boolean' }, 'prepare-only': { type: 'boolean' },
 } });
 if (args.help) {
-  console.log('node examples/manufacturing/install.mjs --url URL --state OUTSIDE_REPO/state.json --create-domain --db-container NAME [--approve-knowledge]\nRepeat without --create-domain to resume. Add --verify for read-only verification or --experience to generate real reports and dashboards with the configured model. Credentials: ONTOMATO_USERNAME / ONTOMATO_PASSWORD, or ONTOMATO_TK / ONTOMATO_API_KEY for an existing empty domain.');
+  console.log('node examples/manufacturing/install.mjs --url URL --state OUTSIDE_REPO/state.json --create-domain --db-container NAME [--approve-knowledge]\nRepeat without --create-domain to resume. Add --verify for read-only verification or --experience to generate real reports and pin them to personal boards with the configured model. Credentials: ONTOMATO_USERNAME / ONTOMATO_PASSWORD, or ONTOMATO_TK / ONTOMATO_API_KEY for an existing empty domain.');
   process.exit(0);
 }
 if (!args.url || !args.state) throw Error('--url and --state are required');
@@ -92,7 +92,7 @@ try {
       const schema = await client.api('/admin/getSchema');
       const metrics = await client.api('/metricView/queryList', {});
       const actions = await client.api('/action/queryList', {});
-      const boards = await client.request('/api/dashboards');
+      const { boards } = await client.request('/api/platform/home/boards');
       if ((schema.classDefs ?? schema.classList ?? []).length || metrics.length || actions.length || boards.length) throw Error('Install only into an empty, dedicated domain');
     });
     command('python3', [path.join(root, 'generate.py'), '--output', output]);
@@ -153,7 +153,7 @@ try {
       const list=Array.isArray(defs)?defs:defs.agents??defs.items??[];
       const found=list.find(a=>a.name==='Manufacturing Demo Assistant');
       if(found){state.agentId=found.id;return;}
-      const agent=await client.request('/api/assistant/agent-definitions',{name:'Manufacturing Demo Assistant',description:'Explore queries, analysis, presentations, dashboards, and controlled maintenance actions.',icon:null,enabled:true,systemPrompt:'You are the Manufacturing Demo Assistant. All data is fictional, as of 2026-12-06. This year means 2026; use January-November for full-month comparisons. Reuse published DEMO metrics first. Follow business knowledge and skills, distinguish customer region from plant region, and do not describe inventory demand gaps as confirmed stockouts. Do not execute write actions unless the user requests them. Respond in English.',modelSelection:{modelId:null},skills:['ontoplato-analyst','ontoplato-query','ontoplato-report','ontoplato-chart','ontoplato-dashboard'].map(name=>({namespace:{kind:'provider',provider:'platform'},name,...(name==='ontoplato-analyst'?{preload:true}:{})})),classNames:[],enabledMcpServiceIds:[],delegationTargets:null,sortOrder:3,executionUserId:null,publicationAccess:{kind:'domain'}},'POST',{'Idempotency-Key':crypto.randomUUID()});state.agentId=agent.id;
+      const agent=await client.request('/api/assistant/agent-definitions',{name:'Manufacturing Demo Assistant',description:'Explore queries, analysis, presentations, charts for personal boards, and controlled maintenance actions.',icon:null,enabled:true,systemPrompt:'You are the Manufacturing Demo Assistant. All data is fictional, as of 2026-12-06. This year means 2026; use January-November for full-month comparisons. Reuse published DEMO metrics first. Follow business knowledge and skills, distinguish customer region from plant region, and do not describe inventory demand gaps as confirmed stockouts. Do not execute write actions unless the user requests them. Respond in English.',modelSelection:{modelId:null},skills:['ontoplato-analyst','ontoplato-query','ontoplato-report','ontoplato-chart'].map(name=>({namespace:{kind:'provider',provider:'platform'},name,...(name==='ontoplato-analyst'?{preload:true}:{})})),classNames:[],enabledMcpServiceIds:[],delegationTargets:null,sortOrder:3,executionUserId:null,publicationAccess:{kind:'domain'}},'POST',{'Idempotency-Key':crypto.randomUUID()});state.agentId=agent.id;
     });
     await stage('schedules',async()=>{
       state.schedules??=[];state.scheduleKeys??={};save();
