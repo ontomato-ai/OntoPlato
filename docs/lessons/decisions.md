@@ -110,3 +110,5 @@
   class 名 / 构造内存 classDef，没有写 jsonRule。
 - 2026-12-20：MySQL 适配器显式写已在 10.203.1.175:23306 测试实例验证：batchUpsert 插入+更新回读 1:new/2:b、batchDelete 余 1；
   表名大小写敏感（p4m57_Customer），结束时已 drop 清理（空库 p4_sync_isolated 保留）。materializeSyncTarget 未实现。
+- 2026-12-20：补上 MySQL materializeSyncTarget（information_schema 判断建表/补缺失列/createEdgeType），重建 data-engine 镜像并在
+  测试 MySQL 实测 materialize1 建表、materialize2 幂等、upsert/delete 正常；已 drop 清理。MySQL 显式写四法齐全（关系走默认 createEdge）。

@@ -693,6 +693,17 @@
 - 未完成：MySQL `materializeSyncTarget`/`upsertRelations`（默认实现仅循环 createEdge）；未在 10.203.1.175:23306 测试库实测
   （需重建 data-engine 镜像或独立 probe）；无数据库测试。
 
+### MySQL materializeSyncTarget 实现与测试（2026-12-20，第 43 节之后）
+- `MysqlAdapter.materializeSyncTarget`: `information_schema.tables` 判断表存在；不存在 `create table if not exists`
+  （列名/类型用 quoteIdentifier/columnType）；存在则查 information_schema.columns，缺失列执行
+  `alter table ... add column ...`（仅增列）；edgeTypes 调 `createEdgeType`（junction `create table if not exists`）。
+  返回 `{createdTables,addedColumns,edgeTypes}`。
+- 本地 `./mvnw -q -pl packages/data-adapters/mysql -am -DskipTests compile` 通过；同步到 fix-src 重建 data-engine 镜像并重建
+  B data-engine 容器，`P4MysqlProbe` 在用户测试 MySQL `10.203.1.175:23306` 上实测：
+  materialize1 `createdTables:["Customer"]`、materialize2 `createdTables:[]`（幂等），随后 upsert1=2、upsert2=1（回读 1:new/2:b）、
+  delete=1、remaining=1；结束 drop 表 `p4m57_Customer` 清理。
+- MySQL 显式写方法现已全部实现（batchUpsert/batchDelete/materialize；upsertRelations 走默认循环 createEdge）。仍未覆盖 FK/并发/类型映射。
+
 ## 43. P4 第十六步：MySQL 显式写已在用户测试实例上真实验证（2026-12-20 下午）
 
 - 把 `MysqlAdapter.java` 同步到 fix-src 并重建 data-engine 镜像（stamp 20261220-182325），重建 B data-engine 容器。

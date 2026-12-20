@@ -933,6 +933,64 @@ public class MysqlAdapter extends SandboxDataAdapter {
 		return primaryKeys.size();
 	}
 
+	@Override
+	public JSONObject materializeSyncTarget(String namespace, List<Map<String, Object>> classes, List<String> edgeTypes)
+			throws Exception {
+		JSONArray createdTables = new JSONArray();
+		JSONArray addedColumns = new JSONArray();
+		JSONArray materializedEdges = new JSONArray();
+		try (java.sql.Connection conn = openConnection()) {
+			for (Map<String, Object> classDef : classes) {
+				String className = (String) classDef.get("className");
+				String rawTable = inSandbox(namespace) ? sandboxClassName(namespace, className) : className.trim();
+				String table = writeTable(rawTable);
+				boolean exists;
+				try (java.sql.PreparedStatement check = conn.prepareStatement(
+						"select count(*) from information_schema.tables where table_schema = database() and table_name = ?")) {
+					check.setString(1, rawTable);
+					try (java.sql.ResultSet rs = check.executeQuery()) { rs.next(); exists = rs.getInt(1) > 0; }
+				}
+				List<Map<String, Object>> attrs = (List<Map<String, Object>>) classDef.get("attrs");
+				List<Map<String, Object>> enabledAttrs = new ArrayList<Map<String, Object>>();
+				if (attrs != null) for (Map<String, Object> attr : attrs) {
+					if (attr.get("enable") == null || (Boolean) attr.get("enable")) enabledAttrs.add(attr);
+				}
+				if (!exists) {
+					StringBuilder sql = new StringBuilder("create table if not exists ").append(table).append(" (\n");
+					for (int i = 0; i < enabledAttrs.size(); i++) {
+						Map<String, Object> attr = enabledAttrs.get(i);
+						sql.append(" ").append(quoteIdentifier((String) attr.get("name"))).append(" ")
+								.append(columnType((String) attr.get("type"))).append(i == enabledAttrs.size() - 1 ? "" : ",").append("\n");
+					}
+					sql.append(" );");
+					try (java.sql.Statement st = conn.createStatement()) { st.execute(sql.toString()); }
+					createdTables.add(className);
+				} else {
+					Set<String> existing = new HashSet<String>();
+					try (java.sql.PreparedStatement check = conn.prepareStatement(
+							"select column_name from information_schema.columns where table_schema = database() and table_name = ?")) {
+						check.setString(1, rawTable);
+						try (java.sql.ResultSet rs = check.executeQuery()) { while (rs.next()) existing.add(rs.getString(1).toLowerCase()); }
+					}
+					for (Map<String, Object> attr : enabledAttrs) {
+						String field = (String) attr.get("name");
+						if (existing.contains(field.toLowerCase())) continue;
+						try (java.sql.Statement st = conn.createStatement()) {
+							st.execute("alter table " + table + " add column " + quoteIdentifier(field) + " " + columnType((String) attr.get("type")));
+						}
+						addedColumns.add(com.alibaba.fastjson2.JSONObject.of("className", className, "field", field));
+					}
+				}
+			}
+		}
+		if (edgeTypes != null) {
+			for (String edge : edgeTypes) { createEdgeType(namespace, edge); materializedEdges.add(edge); }
+		}
+		JSONObject summary = new JSONObject();
+		summary.put("createdTables", createdTables); summary.put("addedColumns", addedColumns); summary.put("edgeTypes", materializedEdges);
+		return summary;
+	}
+
 	private static String quoteIdentifier(String identifier) {
 		return "`" + identifier.replace("`", "``") + "`";
 	}
