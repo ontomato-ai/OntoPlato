@@ -1,0 +1,74 @@
+# 格物数据同步：按目标形态的完整实现计划
+
+2026-12-20。当前 B 分支 `feature/gewu-data-sync-b-fix` 已完成「原生面板外壳」：`datagov-data-sync` 面板 + 投影 `datagov-data-sync-state` + 域组件 `domain-component:32b5d889-...` + `datagov-workbench-native` 的 sync 槽位，复用原版同步 Vue 组件；但数据/操作仍走 `panel.mjs` 里的 `fetch` 会话桥（ops），不是目标形态「声明式投影 + 具名操作」。
+
+本文列出达成目标形态需要的完整工作项。平台核心原本属 A/平台，按用户「需要 A 配合的东西可以随时改」的授权，B 可以直接修改 `packages/` 的平台代码来补齐缺口（仍不绕过权限、不私接目标库、不覆盖既有行为）。
+
+## 1. 目标分层
+
+| 层 | 目标形态 | 现状 |
+| --- | --- | --- |
+| 读 | 面板投影 `data` 绑定平台对象类型/读法，组件通过 `useMemberData` 拿数据；无 `fetch('/api/...')` | 投影 data 为空；panel.mjs 用 ops fetch sync-engine/data-gov-api |
+| 写 | 面板投影 `operations` 绑定平台 `PlatformOperation`/`Action`；平台按调用人授权、校验确认；页面与智能体共用 | panel.mjs 用 fetch 写，只读闸门在浏览器层 |
+| 同步对象 | 平台有同步批次/目标/发布计划等对象类型与读法（list、record、progress、failures、preflight、eligibility 等） | 平台类型表 49 个类型中无任何同步读法 |
+| 目标写入 | `DataAdapter` 提供显式物化、按主键批量 upsert、关系边、批量删除 API；sync-engine 调用平台通道 | `DataAdapter.java` 只有读 DSL + 沙箱 Action；无上述写 API |
+| 调度 | 平台 Trigger/任务触发 + 登记执行身份；关闭页面仍运行 | 无同步调度适配器/执行身份 |
+| 权限/隔离 | 平台对象授权/行列策略、执行身份、审计 | 目前只有 data-gov-api 项目访问校验 + 旧治理权限 |
+
+## 2. 具体工作项
+
+### P1 平台同步读法（Java `data-engine-core`）
+
+新增平台对象类型（例如 `platform:SyncBatch`、`platform:SyncTarget`、`platform:SyncPlan`）及其读法：
+
+- 批次：`list`、`record`、`progress`、`tasks`、`rowProblems`、`identityConflicts`（调用 data-gov-api 的权威接口，使用服务间令牌+当前调用人身份/域）。
+- 目标：`list`、`structurePreflight`、`syncExecutionPolicy`。
+- 发布：`releaseVersions`（A 的已发布候选）、`publishDiff`、`preflight`（只读校验）。
+- 所有读法必须在平台内做域/项目授权与结果裁剪（不能把 data-gov-api 的管理员额度暴露给前端）；读法声明进入平台类型表，投影可绑定。
+
+### P2 平台具名操作（Action / PlatformOperation）
+
+登记并授权：
+
+- `sync.targets.create/update/test/remove`
+- `sync.releases.create/preflight/run/retry/cancel/pause/resume`
+- `sync.releases.deleteRecord`
+- `sync.schedules.list/create/enable/disable/runNow`
+- 每个写操作带目标授权、幂等键/确认要求、返回回执对象；页面投影 `operations` 引用它们，智能体走同一套操作。
+
+### P3 原版同步域组件改造成投影驱动
+
+- 原版同步 SPA 的 `api` / `request` 调用改成由投影的 `data` 读法/`operations` 驱动（可参考 `component-package/modeling` 的 adapter 方式：构建时把原 SFC 的 `@/api` 替换为 adapter，adapter 用 `useMemberData`/`useMemberOperation` 的注入）。
+- 不再 `provide('gewu.dataSync.ops.v1')`；删除 `panel.mjs` 的 fetch/session 逻辑与前端只读闸门（由平台权限/确认接管）。
+- 投影填上 `inputs`/`data`/`operations`/`outputs`；原版组件保持 CSS/交互/口径。
+
+### P4 平台 DataAdapter 写入与 sync-engine 切换
+
+- `DataAdapter` 扩展：`materialize`（幂等只增建表/列/中间表）、`batchUpsert`（按声明主键）、`upsertRelations`、`batchDelete`（显式授权/范围）。
+- 对应 REST/内部接口与权限；`sync-engine` 目标 sink 改为调用平台接口，移除目标库密码直连与自建 DDL。
+- 需要获批隔离目标以后才能做真实写入验收。
+
+### P5 平台调度与执行身份
+
+- 平台 Trigger 适配 sync 计划；登记执行身份、可关闭浏览器运行、撤权处理与审计。
+
+## 3. 验收与测试
+
+- P1/P2：Java/TS 单测 + 155 实页验证投影可读/可操作；权限拒绝路径（跨项目、无权限、未发布版本、目标 blocked）。
+- P3：投影 check 通过；前端 bundle 无 fetch/XHR/api 直连；`panel check` 无 `forbidden-direct-api`。
+- P4：隔离目标上验证幂等重复同步不重复写、失败恢复、回执/对账、源数据不变。
+- P5：停浏览器后定时触发成功、登记执行身份与审计可查。
+- 仍保留现有 `services` 契约/鉴权/回归测试（151 契约 + 4 鉴权 + 5 桥接单测基线）。
+
+## 4. 现有资产（继续复用）
+
+- `applications/data-governance/component-package/sync/`（原版同步前端 bundle + 构建）
+- `applications/data-governance/panels/datagov-data-sync/`、`projections/datagov-data-sync-state.json`
+- `services/data-gov-api` 的同源会话桥/代理、`plugin_api_proxy` 项目授权修复
+- `services/sync-engine` 的计划/执行/回执/失败记账与契约测试
+- 设计/证据：`docs/design/2026-12-20-datasync-fusion-fix-b.md`
+
+## 5. 当前立即下一步
+
+1. 在平台侧找到可复用的 read-owner 注册/执行框架（fix 分支基于 `9e73975b`，部分平台读法在 `WorkbenchPanelReads` 之类的后提交中，需对齐或补到本分支），确定新增 `platform:Sync*` 类型的最小改动面。
+2. 实现 P1 的只读部分并给投影接线，先把批次列表/详情换成投影读法；再依次做 P2/P3/P4/P5。
