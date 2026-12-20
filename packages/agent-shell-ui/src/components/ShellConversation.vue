@@ -572,18 +572,33 @@ async function send(text: string, skills?: RuntimeSkillRef[]) {
   align-items: center;
   gap: 2px;
   opacity: 0;
-  pointer-events: none;
+  pointer-events: auto;
   transition: opacity var(--transition-fast);
+}
+.prompt-actions::before {
+  content: "";
+  position: absolute;
+  inset: -6px 0 auto;
+  height: 6px;
+}
+.prompt-actions .prompt-action {
+  pointer-events: none;
 }
 .user-turn:hover .prompt-actions,
 .user-turn:focus-within .prompt-actions,
 .prompt-actions.feedback {
   opacity: 1;
+}
+.user-turn:hover .prompt-actions .prompt-action,
+.user-turn:focus-within .prompt-actions .prompt-action,
+.prompt-actions.feedback .prompt-action {
   pointer-events: auto;
 }
 @media (hover: none) {
   .prompt-actions {
     opacity: 1;
+  }
+  .prompt-actions .prompt-action {
     pointer-events: auto;
   }
 }
