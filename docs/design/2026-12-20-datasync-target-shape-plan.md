@@ -693,6 +693,17 @@
 - 未完成：MySQL `materializeSyncTarget`/`upsertRelations`（默认实现仅循环 createEdge）；未在 10.203.1.175:23306 测试库实测
   （需重建 data-engine 镜像或独立 probe）；无数据库测试。
 
+## 43. P4 第十六步：MySQL 显式写已在用户测试实例上真实验证（2026-12-20 下午）
+
+- 把 `MysqlAdapter.java` 同步到 fix-src 并重建 data-engine 镜像（stamp 20261220-182325），重建 B data-engine 容器。
+- 用本地编译的 `P4MysqlProbe` 在 `gewu-b-data-engine` 容器内直连用户提供的测试 MySQL `10.203.1.175:23306`（凭据仅运行时）：
+  - JDBC 先 `CREATE DATABASE IF NOT EXISTS p4_sync_isolated`；`MysqlAdapter.createClass("p4m57_", Customer)` 建表
+    `p4m57_Customer`（MySQL 表名区分大小写，查询需按实际大小写）。
+  - `batchUpsertObjects`：首次 2 行；第二次更新 `customer_id=1` 的 name → 1；回读 `1:new`、`2:b`。
+  - `batchDeleteObjects(["2"])` → 1；回读剩余 1 行。
+  - 测试结束 `DROP TABLE p4m57_Customer`（并在测试前清理该前缀遗留表）；未留表，保留空库 `p4_sync_isolated`。
+- 仍未实现 MySQL `materializeSyncTarget`；`upsertRelations` 走默认循环 createEdge；未测试 FK/并发等。
+
 ### jsonRule 写入方式注意（用户提醒，2026-12-20）
 - 最新 OntoPlato 的 jsonRule 写入必须走 `AdminServiceImpl.writeJSONRule`：`normalizeRuleAttributeTypes(jsonRule,true)` →
   `validateUniqueAttributeNames` → `validatePrimaryKey`（主键声明需唯一/启用/varchar，也允许隐式 key）→ `jsonRuleDao.save`。

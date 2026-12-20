@@ -108,3 +108,5 @@
   `validateUniqueAttributeNames`、`validatePrimaryKey`（声明主键必须唯一、启用且为 varchar，允许隐式 key），再 `jsonRuleDao.save`；
   adapter 读模型统一走 `jsonRuleDao.adapterView(domainId)`（内部 `DslUtil.adapterView`）。本次 P4 探针只读 json_rule 辅助定位
   class 名 / 构造内存 classDef，没有写 jsonRule。
+- 2026-12-20：MySQL 适配器显式写已在 10.203.1.175:23306 测试实例验证：batchUpsert 插入+更新回读 1:new/2:b、batchDelete 余 1；
+  表名大小写敏感（p4m57_Customer），结束时已 drop 清理（空库 p4_sync_isolated 保留）。materializeSyncTarget 未实现。
