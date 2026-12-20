@@ -844,3 +844,10 @@
   `object_source_missing` / `missing_identity_rule` / `invalid_platform_identity` / `object_source_scan_missing` 并跳过实例写入。
 - 因此需通过 data-gov 最新模型/身份规则/来源扫描配置 API 为 B project 的类写入 primary_source_table + identity 表达式，并确保来源表可扫描，
   再重跑 release batch；未直接改 DB 绕过。
+
+### 身份规则编辑尝试（2026-12-20）
+- 直接对 B project Customer 类调用 `PUT /v1/ontology/1/classes/Customer?project_id=1` 只带 `identity_rule`（datasource_id 1、
+  primary_source_table customer、source_key_fields ["customer_id"]、id_expression `{customer_id}`）→ 503：
+  `modeling_decision_unavailable`：`无法验证本次决定，请管理员配置建模决定签名密钥；本次未应用。`
+  即 data-gov 的建模身份编辑确认需要配置建模决定签名密钥；当前 155 B data-gov 未配置该密钥，API 不会应用身份改动（未绕过）。
+- 因此当前 orchestrator 写入被 data-gov 模型身份来源未配置 + 建模决定签名密钥未配置双重阻断；先解决平台配置/签名密钥后才可继续。

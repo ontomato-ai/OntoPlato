@@ -126,3 +126,5 @@
   连接测试从“url 非空”升级为 socket.create_connection(host,port,3s)。
 - 2026-12-20：data-gov target eligibility 白名单缺 platform → not_evaluated；在 plugin_runtime_context 加入 platform 并重建 data-gov-api 后，
   对 target 先 /test 成功再创建 release（batch id=9）→ /run → progress completed 100%，但测试 PgSQL 无表/无数据，需查 data_scope/是否 sink 被调用。
+- 2026-12-20：Customer identity 更新 PUT 503 modeling_decision_unavailable（建模决定签名密钥未配置）；无法通过 API 写入 identity_rule，
+  未绕过。orchestrator 写入需先补签名密钥或由平台提供已完成身份/来源配置的模型。
