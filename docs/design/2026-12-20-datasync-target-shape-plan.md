@@ -543,3 +543,17 @@
 - `DataAdapter` 新增 `materializeSyncTarget(namespace, classes, edgeTypes)` 默认抛 UnsupportedOperationException；
   PostgreSQL 的具体幂等物化（create table if not exists + 缺失列补齐 + junction 表）尚未实现。
 - 本地 `./mvnw -q -pl packages/data-engine-core,packages/data-adapters/postgresql -am -DskipTests compile` 退出码 0。
+
+## 33. P4 第十一步：155 data-engine 类覆盖尝试（2026-12-20 下午，未成功）
+
+- data-engine 镜像标准 buildx bake 失败（缺 docker secret `maven-settings`）。尝试用本地 mvnw 编译后的 class 覆盖到
+  独立 B data-engine 容器的 classpath 前部（`/patch` 经 entrypoint 覆盖 `-classpath "/patch:/deploy/conf:/app/lib/*:/opt/datarag/lib/*"`），
+  容器使用 A 的 `data-engine:deploy-amd64` 镜像 + 复制的 `/deploy` 数据，启动成功（RAGMain / 18087）。
+- 发现 Sa-Token 过滤器对未登录请求 302 到 `/#/login`；在仓库 `BaseConfiguration.setAuth` 补上 `DATA_ENGINE_SYNC_WRITE_TOKEN` /
+  `X-Data-Sync-Write-Token` 常量时间匹配即放行（仅这 4 个 controller 端点会用 body 的 sandbox/domain，见第 29 节），
+  覆盖 BaseConfiguration.class 后重试：过滤器通过、请求到达 endpoint，但抛
+  `NoSuchMethodError: JSONRuleDao.adapterView(String)` —— 旧镜像的 `JSONRuleDao` API 与当前分支源码不兼容，
+  单类覆盖会触发更多二进制不兼容（旧镜像核心类缺少新分支依赖）。已停止/删除 `gewu-b-data-engine` 容器，未改动 A 容器。
+- 结论：不能靠零散 class 热补丁部署 Java 改动；需要具备 maven-settings secret 的可复现 data-engine 镜像构建（CI/带仓库凭据环境），
+  或用完整当前分支 jar 替换 `/app/lib` 的整套依赖。BaseConfiguration 的 service-token 放行补丁保留在仓库（编译通过），
+  待正规构建后生效。

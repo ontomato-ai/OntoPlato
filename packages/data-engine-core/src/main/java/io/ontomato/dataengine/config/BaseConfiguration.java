@@ -153,6 +153,13 @@ public class BaseConfiguration implements WebMvcConfigurer {
 
                     // Platform service calls are authenticated by the platform; each endpoint decides what the service may do.
                     HttpServletRequest servletRequest = SpringMVCUtil.getRequest();
+                    // Synchronization service calls authenticate with their dedicated write token; the four explicit
+                    // write endpoints then take sandbox/domain context from the payload (see WriteFunctionOperationController).
+                    String syncWriteToken = System.getenv("DATA_ENGINE_SYNC_WRITE_TOKEN");
+                    String suppliedSyncWriteToken = servletRequest.getHeader("X-Data-Sync-Write-Token");
+                    if (syncWriteToken != null && !syncWriteToken.isBlank() && suppliedSyncWriteToken != null
+                            && java.security.MessageDigest.isEqual(syncWriteToken.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                                    suppliedSyncWriteToken.getBytes(java.nio.charset.StandardCharsets.UTF_8))) return;
                     if (workbench.authenticated(servletRequest)) return;
                     if (PraxisServiceAuthentication.allowsPath(requestPath)
                             && praxisAuth.authenticated(servletRequest)) return;

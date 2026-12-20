@@ -83,3 +83,6 @@
   registry 测试+platform sink/writer 测试共 10 passed；仍无目标列映射、结构预检，service_token 存储路径待对齐。
 - 2026-12-20：data-engine batchUpsert 增加 pipeline `object_id` → classDef 声明主键属性名的填充（缺失时），平台 sink payload
   可直接带 object_id；mvnw 编译通过。values 逻辑名→DataAdapter attrs 名/系统列映射仍未做。
+- 2026-12-20：155 data-engine 无法 buildx bake（缺 maven-settings secret）；零散 class 覆盖虽能启动，但遇 Sa-Token 过滤器需同时
+  覆盖 BaseConfiguration（已把 X-Data-Sync-Write-Token 放行加入仓库），随后旧镜像 JSONRuleDao.adapterView(String) 缺失导致
+  NoSuchMethodError——旧镜像与当前分支二进制不兼容，停止热补丁，需正规镜像构建（CI 或完整 jar 替换）。
