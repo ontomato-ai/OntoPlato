@@ -50,3 +50,6 @@
   向导第 2 步能正确显示 preflight 真实错误（目标连接失败），不再 ZodError。该补丁仅运行时旧镜像需要，仓库新源码已归一化。
 - 2026-12-20：TS 模块内的 `export const dataSyncOperations = [..., prepareSyncRebuildTargetOperation]` 若写在被引用 const 之前会 TDZ
   运行时报错；新增操作常量要放在数组声明之前（或数组移到最后）。
+- 2026-12-20：P4 DataAdapter 已有底层 `insertObjects/updateObjects/deleteObjects/createEdge/deleteEdge/createClass/createEdgeType`；
+  缺显式幂等 materialize/batchUpsert/关系边批量/批量删除契约。适配器经 `DataAdapterProvider`+`DataAdapterRegistry` 构造；
+  sync-engine 仍直连目标库（main.py 多处 psycopg/pymysql），需要改走平台内部写 API。

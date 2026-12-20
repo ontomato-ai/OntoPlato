@@ -327,3 +327,23 @@
   “目标系统连接测试未通过，无法继续同步：[Errno -2] Name or service not known”。
   尚未把本操作与 R17 的投影/组件改动重新注册进 DB（当前 DB 仍 pre-P3 以保 A 页面），待重建 web 后统一注册验证；
   完整回归需获批隔离目标与已发布版本。
+
+## 18. P4 起点调研：DataAdapter 现有写面（2026-12-20 下午）
+
+- `packages/data-engine-core/src/main/java/io/ontomato/dataengine/dataAdapter/DataAdapter.java` 已有底层写方法：
+  `createClass`、`createEdgeType`、`truncateNamespace`、`insertObjects(namespace, classDef, JSONArray)`、
+  `updateObjects(namespace, classDef, setValues, where)`、`deleteObjects(namespace, classDef, where)`、
+  `createEdge` / `deleteEdge`（第 160–176 行）；`supportsSandbox()`、`supportsWriteActions()`、`forSandbox(SandboxTarget)`、
+  `probeSandboxPermission` 等沙箱权限入口也在接口内。缺少目标形态要求的显式契约：幂等物化（只增表/列/中间表）、
+  按声明主键的批量 upsert、关系边批量 upsert、显式授权的批量删除。
+- 适配器由 `DataAdapterProvider`（`dataAdapter/DataAdapterProvider.java`）+ `DataAdapterRegistry`（按 type 注册/SPI 加载，
+  含 `MultiDataSourceAdapterProvider`）构造；平台内部同步写 API 应通过该 registry 拿到绑定目标的 DataAdapter，
+  而不是让 sync-engine 保存目标库密码。`BusinessConfigController`、`DataAdapterPanelOperations` 已有连接配置校验可复用。
+- sync-engine 仍直连目标库：`services/sync-engine/backend/app/main.py` 多处 `psycopg.connect` / `pymysql.connect`
+  （约 2220、4883 行）读取 `target.auth_config`；`release_pipeline.py` 的 `CollectingTargetSink` 是写通道抽象点。
+  P4 需要：① DataAdapter 新显式写方法 + JDBC/Postgres 实现与单测；② data-engine 暴露受平台认证/授权的内部写 API
+  （目标 id、幂等键、执行身份）；③ `CollectingTargetSink`/worker 改调该 API，去掉目标库凭据直连与自建 DDL；
+  ④ 与发布回执/平台 Operation 审计打通。155 夹具目标 `placeholder.example` 不可达，真实写入验收需获批隔离目标。
+- P5：sync-engine 仍独立运行（api/worker），平台 Trigger 适配/执行身份尚未设计落地；需在平台调度建立同步计划 Trigger
+  +服务身份（可撤权/审计）并关闭浏览器仍运行。
+- 本轮仅完成调研落档，尚未改 DataAdapter/sync-engine/data-engine（下一轮从 DataAdapter 显式写方法开始）。
