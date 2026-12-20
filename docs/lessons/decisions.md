@@ -89,3 +89,5 @@
 - 2026-12-20：更正：155 data-engine 镜像 buildx 其实可成功！根因是 `/data/gewu-b-fix-src` 从 Windows 带入 CRLF：
   Dockerfile heredoc 生成脚本带 CR → export-java.sh not found，mvnw 亦坏。将 fix-src 的 mvnw/*.sh/Dockerfile 转 LF 后
   buildx 用 ~/.m2/settings.xml 正常构建（stamp 20261220-174106）；新镜像上 service token 写端点实测返回 Unknown class/无 token 302。
+- 2026-12-20：sync-engine 镜像重建（stamp 20261220-174517）并 `deploy-b.sh` 重建 B 容器后，`platform_sink.py`/platform 插件清单
+  已在 gewu-b-sync-api 容器内存在且可 import；还没在 155 实跑 platform 目标写入。

@@ -574,3 +574,15 @@
   - 不带 token → 302 `/#/login`（Sa-Token 未登录重定向，未被绕过）
 - 下一步：用真实 domain/class/sandbox 做 materialize + upsert + relations + delete 的真实数据验证（需确定可用 sandbox/隔离目标）；
   同步上传最新 Python 文件重建 sync-engine 镜像并更新 B sync-api/worker 容器；在隔离目标上完整跑 platform target 写入回归。
+
+## 35. 155 sync-engine 镜像重建与 platform 插件部署（2026-12-20 下午）
+
+- 上传 `platform_writer.py`、`platform_sink.py`、`plugins/platform/plugin.json` 到 `/data/gewu-b-fix-src`（先 mkdir 插件目录），
+  用 `node services/sync-engine/build.mjs --arch amd64` 重建成功：
+  `ontoplato-sync-engine:5.1.0-dev-20261220-174517-gc7e907cde2fd-dirty-amd64` 并更新 `:deploy-amd64` tag。
+- 运行 `/root/agent-b/deploy-b.sh` 重建 B 容器：`gewu-b-sync-api`（healthy）、`gewu-b-sync-worker`、`gewu-b-datagov-api`、
+  B gateway 13080 均恢复；`gewu-b-data-engine` 仍为上一轮新镜像容器（Up）。
+- 在 `gewu-b-sync-api` 容器内确认新文件存在（`/app/app/targets/platform_sink.py`、`plugins/platform/plugin.json`）且
+  `import app.targets.platform_sink` 成功返回 `PlatformTargetSink`。platform 目标插件现已随新 sync-engine 镜像部署。
+- 尚未完成：在 155 创建 target_type=`platform` 的隔离目标并跑真实 materialize/upsert/relations/delete 与编排器回归；
+  A 的旧同步容器（`ontoplato-fusion-sync-engine-*`）未动，仅 B 镜像 tag 更新。
