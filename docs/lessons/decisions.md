@@ -48,3 +48,5 @@
   需给旧容器补 `presentationFailure`/refusal 归一化或读 handler 自己返回合法 shape。
 - 2026-12-20：已给 B 容器旧 registered-read-plan 打 `refusal()`/ZodError 分支归一化补丁（patch-rrp.py），
   向导第 2 步能正确显示 preflight 真实错误（目标连接失败），不再 ZodError。该补丁仅运行时旧镜像需要，仓库新源码已归一化。
+- 2026-12-20：TS 模块内的 `export const dataSyncOperations = [..., prepareSyncRebuildTargetOperation]` 若写在被引用 const 之前会 TDZ
+  运行时报错；新增操作常量要放在数组声明之前（或数组移到最后）。

@@ -143,6 +143,15 @@
       "target": {
         "input": "batchTarget"
       }
+    },
+    "prepareRebuildTarget": {
+      "operation": {
+        "kind": "PlatformOperation",
+        "id": "sync.releases.prepareRebuildTarget"
+      },
+      "target": {
+        "input": "target"
+      }
     }
   }
 }

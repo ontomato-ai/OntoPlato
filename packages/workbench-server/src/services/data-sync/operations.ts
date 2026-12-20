@@ -6,7 +6,7 @@
  */
 import { z } from "zod";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
-import { CANCEL_SYNC_RELEASE, CREATE_SYNC_RELEASE, DELETE_SYNC_BATCH, SYNC_BATCH, SYNC_TARGET } from "@ontomato/contracts/platform-object-types";
+import { CANCEL_SYNC_RELEASE, CREATE_SYNC_RELEASE, DELETE_SYNC_BATCH, PREPARE_SYNC_REBUILD_TARGET, SYNC_BATCH, SYNC_TARGET } from "@ontomato/contracts/platform-object-types";
 import { tForLocale } from "../../i18n";
 import { HttpError } from "../../utils/errors";
 import type { PanelOperationHost, PanelRecordTarget, PanelWriteServerOperation } from "../product-panels/server-operations";
@@ -25,6 +25,7 @@ const targetTargetSchema = z.object({
   primaryKey: z.string().min(1),
 }).strict();
 const createRequestSchema = z.object({ request: z.record(z.string(), z.unknown()) }).strict();
+const prepareRebuildInputSchema = z.object({ releaseCandidateId: z.number().int().positive() }).strict();
 const looseObjectSchema = z.record(z.string(), z.unknown());
 
 interface SyncBatchSummary {
@@ -180,6 +181,55 @@ export const cancelSyncReleaseOperation: PanelWriteServerOperation = {
   },
 };
 
+export const prepareSyncRebuildTargetOperation: PanelWriteServerOperation = {
+  handlerRef: PREPARE_SYNC_REBUILD_TARGET,
+  binding: { kind: "PlatformOperation", id: PREPARE_SYNC_REBUILD_TARGET },
+  labelKey: "panels.dataSync.operations.prepareRebuildTarget",
+  kind: "action",
+  effect: "write",
+  batch: false,
+  targetType: SYNC_TARGET,
+  targetInput: "target",
+  targetSchema: targetTargetSchema,
+  targetLabel: async (host, target) => targetLabelText(host, "panels.dataSync.targetLabel", (target as PanelRecordTarget).primaryKey),
+  inspectImpact: {
+    handlerRef: `${PREPARE_SYNC_REBUILD_TARGET}.inspect-impact`,
+    inspect: async (host, [call]) => {
+      const target = call!.target as PanelRecordTarget;
+      const language = host.locale ?? host.initiator.credentials.locale;
+      return {
+        summary: tForLocale(language, "panels.dataSync.impact.prepareRebuildTarget"),
+        total: 1,
+        objects: [{
+          target: { objectType: SYNC_TARGET, primaryKey: target.primaryKey },
+          label: `${tForLocale(language, "panels.dataSync.targetLabel")} #${target.primaryKey}`,
+        }],
+      };
+    },
+  },
+  inputSchema: prepareRebuildInputSchema,
+  resultSchema: looseObjectSchema,
+  async execute({ locale, executor }, target, input) {
+    const { releaseCandidateId } = prepareRebuildInputSchema.parse(input);
+    const primaryKey = (target as PanelRecordTarget).primaryKey;
+    if (!/^[1-9]\d*$/.test(primaryKey)) throw new HttpError(400, "Invalid synchronization target", "SYNC_TARGET_REQUIRED");
+    const prepared = await governanceApi(executor.owner, "POST", `/application/targets/${primaryKey}/prepare-rebuild`, {
+      query: { release_candidate_id: String(releaseCandidateId) },
+    });
+    if (!prepared || typeof prepared !== "object" || Array.isArray(prepared)) {
+      throw new HttpError(502, "The governance backend returned an unexpected rebuild response", "SYNC_REBUILD_RESPONSE_INVALID");
+    }
+    const language = locale ?? executor.credentials.locale;
+    return {
+      kind: "success",
+      data: prepared as Record<string, RuntimeJsonValue>,
+      message: tForLocale(language, "panels.dataSync.messages.rebuildPrepared"),
+      affected: { objects: [{ objectType: SYNC_TARGET, primaryKey }], objectTypes: [SYNC_TARGET] },
+    };
+  },
+};
+
 export const dataSyncOperations: readonly PanelWriteServerOperation[] = [
-  deleteSyncBatchOperation, createSyncReleaseOperation, cancelSyncReleaseOperation,
+  deleteSyncBatchOperation, createSyncReleaseOperation, cancelSyncReleaseOperation, prepareSyncRebuildTargetOperation,
 ];
+

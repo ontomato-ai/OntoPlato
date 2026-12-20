@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CANCEL_SYNC_RELEASE, CREATE_SYNC_RELEASE, DELETE_SYNC_BATCH, SYNC_BATCH, SYNC_MODEL, SYNC_TARGET } from "../platform-object-identifiers";
+import { CANCEL_SYNC_RELEASE, CREATE_SYNC_RELEASE, DELETE_SYNC_BATCH, PREPARE_SYNC_REBUILD_TARGET, SYNC_BATCH, SYNC_MODEL, SYNC_TARGET } from "../platform-object-identifiers";
 import { describeType, type OwnerObjectDeclaration } from "../platform-read-declarations";
 
 /**
@@ -132,7 +132,7 @@ export const dataSyncTypes: Readonly<Record<string, OwnerObjectDeclaration>> = {
   },
   [SYNC_TARGET]: {
     ...describeType("syncTarget", "capability"),
-    operations: [CREATE_SYNC_RELEASE],
+    operations: [CREATE_SYNC_RELEASE, PREPARE_SYNC_REBUILD_TARGET],
     reads: {
       list: {
         source: "type",

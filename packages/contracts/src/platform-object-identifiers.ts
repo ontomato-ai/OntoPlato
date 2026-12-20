@@ -195,3 +195,4 @@ export const DELETE_SYNC_BATCH = "sync.batches.deleteRecord";
 export const SYNC_MODEL = "platform:SyncModel";
 export const CREATE_SYNC_RELEASE = "sync.releases.create";
 export const CANCEL_SYNC_RELEASE = "sync.releases.cancel";
+export const PREPARE_SYNC_REBUILD_TARGET = "sync.releases.prepareRebuildTarget";

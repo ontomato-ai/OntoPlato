@@ -310,3 +310,16 @@
 - 验证后再次按三步回退 155 DB 定义到 pre-P3，A 的 3000 页面不受影响；B workbench 保留新 web + 归一化补丁 + 全部新读法/操作。
 - 剩余：治理数据缺已发布候选/可达目标，向导无法在现有夹具下走到创建/取消；要完整验证 create/cancel 需要在获批隔离目标
   上发布版本后回归。`prepareRebuildTarget` 未实现；P4 DataAdapter 写 / P5 调度身份未开始。
+
+## 17. 准备目标重建具名操作（2026-12-20 代码完成，待部署验证）
+
+- 新增操作 ID `sync.releases.prepareRebuildTarget`，挂在 `platform:SyncTarget.operations`。
+- `operations.ts` 增加 `prepareSyncRebuildTargetOperation`：target `platform:SyncTarget`（targetInput `target`），
+  input `{releaseCandidateId: positive int}`，`execute` → `POST /api/v1/application/targets/{targetId}/prepare-rebuild
+  ?project_id=…&release_candidate_id=…`（读者会话+域项目），返回治理后端的准备结果对象；含 impact 确认摘要与成功消息。
+- `entry.js` 桥：`POST /v1/application/targets/{id}/prepare-rebuild` → 设置 target member input →
+  `prepareRebuildTarget.run({releaseCandidateId})` → `writeResultData`。投影 operations 增加 `prepareRebuildTarget`。
+- 8 locale + platform-ontology-en 增加 `panels.dataSync.operations.prepareRebuildTarget` / `impact...` / `messages.rebuildPrepared`。
+- 测试：data-sync 22 + locale parity 28 passed；workbench-server tsc 0。
+- 待办：本操作尚未部署到 155 B workbench（需同步 identifiers 追加、contracts read-owner、operations.ts、容器 locale 三键与组件/投影重建），
+  且当前治理数据无已发布候选，实机调用预期返回治理后端 4xx；完整回归需获批隔离目标与已发布版本。

@@ -74,6 +74,7 @@ export default defineComponent({
     const deleteRecord = useMemberOperation('deleteRecord')
     const createRecord = useMemberOperation('createRecord')
     const cancelRecord = useMemberOperation('cancelRecord')
+    const prepareRebuildTarget = useMemberOperation('prepareRebuildTarget')
     let inner = null
     let activeBridge = null
     let router = null
@@ -162,6 +163,15 @@ export default defineComponent({
           await waitOperation(createRecord, '创建同步任务')
           const result = await createRecord.run({ request: body })
           return writeResultData(result, '创建同步任务')
+        }
+        match = path.match(/^\/v1\/application\/targets\/(\d+)\/prepare-rebuild$/)
+        if (method === 'POST' && match) {
+          const releaseCandidateId = Number(params?.release_candidate_id || 0)
+          if (!releaseCandidateId) throw new Error('缺少候选版本，无法准备目标重建')
+          await applyParam(targetParam, targetRef(match[1]))
+          await waitOperation(prepareRebuildTarget, '准备目标重建')
+          const result = await prepareRebuildTarget.run({ releaseCandidateId })
+          return writeResultData(result, '准备目标重建')
         }
         if (method === 'POST' && (match = path.match(/^\/v1\/application\/onn-sync-runs\/(\d+)\/cancel$/))) {
           await applyParam(batchTarget, batchRef(match[1]))
