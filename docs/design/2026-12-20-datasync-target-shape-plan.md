@@ -680,3 +680,15 @@
   materialize1 建表、materialize2 幂等、batchUpsert 两行→第二次更新 1 行（回读 1:new/2:b）、batchDelete 删除 1 行后剩余 1；
   测试结束已 drop `p4r16_customer`。确认 DataAdapter 显式写在用户提供的真实测试库上工作。
 - 用户另提供 MySQL 测试实例（10.203.1.175:23306）；尚未使用，MySQL 适配器暂无显式写实现（待补）。
+
+## 42. P4 第十五步：MySQL 适配器显式 batch upsert / batch delete（2026-12-20 下午）
+
+- `MysqlAdapter` 新增覆盖：
+  - `batchUpsertObjects(namespace, classDef, objs)`：按 classDef primaryKey 逐对象生成
+    `update <table> set <non-pk>=literal where \`pk\`=…` + `insert into <table>(cols) select literals from dual where not exists (...)`，
+    与 PostgreSQL 实现同样不依赖唯一约束、可重复执行；空批返回 0，缺主键/主键值抛错。
+  - `batchDeleteObjects(namespace, classDef, primaryKeys)`：按主键值列表生成 `delete from <table> where \`pk\`=…`；空批返回 0。
+  - 表名沿用 `writeTable(fullClassName)`、标识符 `quoteIdentifier`、字面量 `toSqlValue`（与既有 insertObjects 一致）。
+- 本地 `./mvnw -q -pl packages/data-adapters/mysql -am -DskipTests compile` 退出码 0。
+- 未完成：MySQL `materializeSyncTarget`/`upsertRelations`（默认实现仅循环 createEdge）；未在 10.203.1.175:23306 测试库实测
+  （需重建 data-engine 镜像或独立 probe）；无数据库测试。

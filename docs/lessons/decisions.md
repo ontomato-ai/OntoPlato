@@ -101,3 +101,5 @@
   junction 行数=1 幂等）；已清理测试表。FK 型关系/真实 pipeline edge key 对应仍未验证。
 - 2026-12-20：用户提供独立测试 PgSQL/MySQL 实例；在测试 PgSQL 上用唯一前缀 `p4r16_` 复验 materialize/upsert/update/delete 通过
   并 drop 清理。凭据仅运行时使用不写仓库；MySQL 侧尚未实现显式写。
+- 2026-12-20：MysqlAdapter 增加显式 batchUpsertObjects（update + insert from dual where not exists，不依赖唯一键）与
+  batchDeleteObjects（按主键 delete 列表），mvnw 编译通过；未实测 MySQL 实例、未实现 materializeSyncTarget。

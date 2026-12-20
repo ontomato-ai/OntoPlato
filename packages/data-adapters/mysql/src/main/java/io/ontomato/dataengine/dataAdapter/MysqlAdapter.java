@@ -24,6 +24,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
@@ -843,6 +844,93 @@ public class MysqlAdapter extends SandboxDataAdapter {
 			keys.add(column + ("desc".equals(order.getString("order")) ? " desc" : ""));
 		}
 		return sql + "\norder by\n    " + String.join(",", keys);
+	}
+
+	@Override
+	public int batchUpsertObjects(String namespace, Map<String, Object> classDef, JSONArray objs) throws Exception {
+		if (objs == null || objs.isEmpty()) return 0;
+		SimpleDateFormat ymd = new SimpleDateFormat("yyyy-MM-dd");
+		SimpleDateFormat ymdhms = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+		boolean inSandbox = inSandbox(namespace);
+		String fullClassName = inSandbox ? sandboxClassName(namespace, (String) classDef.get("className")) : (String) classDef.get("className");
+		int idIndex = -1;
+		List<String> fields = new ArrayList<String>();
+		Map<String, String> attrTypeMap = new HashMap<String, String>();
+		if (classDef.get("attrs") != null) {
+			List<Map<String, Object>> attrDefs = (List<Map<String, Object>>) classDef.get("attrs");
+			for (Map<String, Object> attrDef : attrDefs) {
+				if (attrDef.get("enable") == null || (Boolean) attrDef.get("enable")) {
+					if (attrDef.get("primaryKey") != null && (Boolean) attrDef.get("primaryKey")) idIndex = fields.size();
+					fields.add((String) attrDef.get("name"));
+					attrTypeMap.put((String) attrDef.get("name"), (String) attrDef.get("type"));
+				}
+			}
+		}
+		if (idIndex < 0) throw new Exception("The upsert statement must contain the primary key field");
+		String pk = fields.get(idIndex);
+		String table = writeTable(fullClassName);
+		List<String> sqls = new ArrayList<String>();
+		for (int i = 0; i < objs.size(); i++) {
+			JSONObject obj = objs.getJSONObject(i);
+			if (obj.get(pk) == null || "".equals(obj.getString(pk).trim())) {
+				throw new Exception("The upsert statement must contain the primary key [" + pk + "] field");
+			}
+			List<String> literals = new ArrayList<String>();
+			for (int j = 0; j < fields.size(); j++) {
+				String type = attrTypeMap.get(fields.get(j));
+				Object value = obj.get(fields.get(j));
+				literals.add(value != null ? toSqlValue(type, value, ymd, ymdhms) : "null");
+			}
+			String wherePk = quoteIdentifier(pk) + " = " + literals.get(idIndex);
+			StringBuilder update = new StringBuilder("update ").append(table).append(" set ");
+			boolean firstSet = true;
+			for (int j = 0; j < fields.size(); j++) {
+				String field = fields.get(j);
+				if (field.equals(pk)) continue;
+				if (!firstSet) update.append(",");
+				firstSet = false;
+				update.append(quoteIdentifier(field)).append("=").append(literals.get(j));
+			}
+			if (!firstSet) sqls.add(update.append(" where ").append(wherePk).toString());
+			String insert = "insert into " + table + "(" + fields.stream().map(MysqlAdapter::quoteIdentifier).collect(Collectors.joining(","))
+					+ ") select " + String.join(",", literals) + " from dual where not exists (select 1 from " + table + " where " + wherePk + ")";
+			sqls.add(insert);
+		}
+		executeUpdate(sqls);
+		return objs.size();
+	}
+
+	@Override
+	public int batchDeleteObjects(String namespace, Map<String, Object> classDef, JSONArray primaryKeys) throws Exception {
+		if (primaryKeys == null || primaryKeys.isEmpty()) return 0;
+		SimpleDateFormat ymd = new SimpleDateFormat("yyyy-MM-dd");
+		SimpleDateFormat ymdhms = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+		boolean inSandbox = inSandbox(namespace);
+		String fullClassName = inSandbox ? sandboxClassName(namespace, (String) classDef.get("className")) : (String) classDef.get("className");
+		String pk = null;
+		String pkType = "varchar";
+		if (classDef.get("attrs") != null) {
+			List<Map<String, Object>> attrDefs = (List<Map<String, Object>>) classDef.get("attrs");
+			for (Map<String, Object> attrDef : attrDefs) {
+				if (attrDef.get("primaryKey") != null && (Boolean) attrDef.get("primaryKey")) {
+					pk = (String) attrDef.get("name");
+					pkType = (String) attrDef.get("type");
+					break;
+				}
+			}
+		}
+		if (pk == null) throw new Exception("The delete statement must contain the primary key field");
+		String table = writeTable(fullClassName);
+		List<String> sqls = new ArrayList<String>();
+		for (int i = 0; i < primaryKeys.size(); i++) {
+			Object value = primaryKeys.get(i);
+			if (value == null || "".equals(String.valueOf(value).trim())) {
+				throw new Exception("The delete statement must contain the primary key [" + pk + "] value");
+			}
+			sqls.add("delete from " + table + " where " + quoteIdentifier(pk) + " = " + toSqlValue(pkType, value, ymd, ymdhms));
+		}
+		executeUpdate(sqls);
+		return primaryKeys.size();
 	}
 
 	private static String quoteIdentifier(String identifier) {
