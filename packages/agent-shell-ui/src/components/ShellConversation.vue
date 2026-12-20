@@ -565,7 +565,7 @@ async function send(text: string, skills?: RuntimeSkillRef[]) {
 }
 .prompt-actions {
   position: absolute;
-  top: calc(100% - 4px);
+  top: calc(100% + 6px);
   inset-inline-end: 0;
   z-index: 2;
   display: flex;
