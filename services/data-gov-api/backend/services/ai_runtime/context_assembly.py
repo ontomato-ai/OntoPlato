@@ -322,42 +322,85 @@ class HarnessContextAssembler:
             )
 
     async def assemble(self, entry: EntryEvent) -> HarnessSessionContext:
+        def timed_sync(stage: str, operation):
+            started_at = time.perf_counter()
+            value = operation()
+            logger.info(
+                "[HarnessPerf] context.%s_ms conversation=%s ms=%.1f",
+                stage,
+                entry.conversation_id,
+                (time.perf_counter() - started_at) * 1000,
+            )
+            return value
+
+        async def timed_async(stage: str, operation):
+            started_at = time.perf_counter()
+            value = await operation
+            logger.info(
+                "[HarnessPerf] context.%s_ms conversation=%s ms=%.1f",
+                stage,
+                entry.conversation_id,
+                (time.perf_counter() - started_at) * 1000,
+            )
+            return value
+
         asset_snapshot = self.asset_registry.snapshot_for_run(entry.project_id)
         run_skill_resolver = asset_snapshot.skill_resolver()
-        conversation = await self._load_conversation(entry.conversation_id)
-        profile = await self._resolve_agent_profile(entry, conversation)
-        conversation_pack = await self._build_conversation_pack(conversation)
-        page_context_pack = await self._build_page_context_pack(conversation, entry)
-        skill_pack = await self._build_skill_pack(
-            entry,
-            profile,
-            conversation_pack=conversation_pack,
-            resolver=run_skill_resolver,
-            prompt_snapshot=asset_snapshot.prompt_snapshot,
+        conversation = await timed_async(
+            "load_conversation", self._load_conversation(entry.conversation_id)
+        )
+        profile = await timed_async(
+            "resolve_profile", self._resolve_agent_profile(entry, conversation)
+        )
+        conversation_pack = await timed_async(
+            "conversation_pack", self._build_conversation_pack(conversation)
+        )
+        page_context_pack = await timed_async(
+            "page_context_pack", self._build_page_context_pack(conversation, entry)
+        )
+        skill_pack = await timed_async(
+            "skill_pack",
+            self._build_skill_pack(
+                entry,
+                profile,
+                conversation_pack=conversation_pack,
+                resolver=run_skill_resolver,
+                prompt_snapshot=asset_snapshot.prompt_snapshot,
+            ),
         )
         skill_pack = self._apply_agent_skill_scope(skill_pack, profile)
         skill_pack["asset_snapshot_revision"] = asset_snapshot.revision
         skill_pack["skill_snapshot_revision"] = asset_snapshot.skill_revision
-        connector_context = await self._connector_capability_context(
-            entry,
-            page_context_pack=page_context_pack,
+        connector_context = await timed_async(
+            "connector_context",
+            self._connector_capability_context(
+                entry,
+                page_context_pack=page_context_pack,
+            ),
         )
-        authorization_pack = self._build_authorization_pack(
-            entry,
-            conversation,
-            skill_pack=skill_pack,
+        authorization_pack = timed_sync(
+            "authorization_pack",
+            lambda: self._build_authorization_pack(
+                entry,
+                conversation,
+                skill_pack=skill_pack,
+            ),
         )
-        tool_authorization = await self._resolve_entry_tool_authorization(
-            entry, conversation
+        tool_authorization = await timed_async(
+            "tool_authorization",
+            self._resolve_entry_tool_authorization(entry, conversation),
         )
-        tool_pack = self._build_tool_pack(
-            entry,
-            profile,
-            skill_pack,
-            connector_context=connector_context,
-            resolver=run_skill_resolver,
-            authorization_pack=authorization_pack,
-            **tool_authorization,
+        tool_pack = timed_sync(
+            "tool_pack",
+            lambda: self._build_tool_pack(
+                entry,
+                profile,
+                skill_pack,
+                connector_context=connector_context,
+                resolver=run_skill_resolver,
+                authorization_pack=authorization_pack,
+                **tool_authorization,
+            ),
         )
         runtime_quality_policy = compile_runtime_quality_policy(
             entry=entry,
@@ -377,31 +420,48 @@ class HarnessContextAssembler:
             }
         )
         skill_pack["quality_policy"] = quality_policy
-        prompt_pack = self._build_prompt_pack(
-            entry,
-            profile,
-            skill_pack,
-            asset_snapshot=asset_snapshot,
+        prompt_pack = timed_sync(
+            "prompt_pack",
+            lambda: self._build_prompt_pack(
+                entry,
+                profile,
+                skill_pack,
+                asset_snapshot=asset_snapshot,
+            ),
         )
-        file_pack = await self._build_file_pack(conversation, entry)
-        artifact_pack = await self._build_artifact_pack(entry)
-        workspace_pack = await self._build_workspace_pack(entry)
-        rule_pack = self._build_rule_pack(entry, skill_pack)
-        memory_pack = await self._build_memory_pack(
-            entry, conversation_pack, skill_pack
+        file_pack = await timed_async(
+            "file_pack", self._build_file_pack(conversation, entry)
         )
-        goal_pack = await self._build_goal_pack(entry)
-        context_summary = self._build_context_summary(
-            entry,
-            page_context_pack,
-            conversation_pack=conversation_pack,
-            file_pack=file_pack,
-            artifact_pack=artifact_pack,
-            workspace_pack=workspace_pack,
-            skill_pack=skill_pack,
-            tool_pack=tool_pack,
-            rule_pack=rule_pack,
-            memory_pack=memory_pack,
+        artifact_pack = await timed_async(
+            "artifact_pack", self._build_artifact_pack(entry)
+        )
+        workspace_pack = await timed_async(
+            "workspace_pack", self._build_workspace_pack(entry)
+        )
+        rule_pack = timed_sync(
+            "rule_pack", lambda: self._build_rule_pack(entry, skill_pack)
+        )
+        memory_pack = await timed_async(
+            "memory_pack",
+            self._build_memory_pack(entry, conversation_pack, skill_pack),
+        )
+        goal_pack = await timed_async(
+            "goal_pack", self._build_goal_pack(entry)
+        )
+        context_summary = timed_sync(
+            "context_summary",
+            lambda: self._build_context_summary(
+                entry,
+                page_context_pack,
+                conversation_pack=conversation_pack,
+                file_pack=file_pack,
+                artifact_pack=artifact_pack,
+                workspace_pack=workspace_pack,
+                skill_pack=skill_pack,
+                tool_pack=tool_pack,
+                rule_pack=rule_pack,
+                memory_pack=memory_pack,
+            ),
         )
         context_summary["asset_snapshot"] = asset_snapshot.audit_record()
         checkpoint_thread_id = self._checkpoint_thread_id(entry, conversation=conversation)
@@ -434,8 +494,8 @@ class HarnessContextAssembler:
             context_summary=context_summary,
         )
         self.db.add(snapshot)
-        await self.db.commit()
-        await self.db.refresh(snapshot)
+        await timed_async("snapshot_commit", self.db.commit())
+        await timed_async("snapshot_refresh", self.db.refresh(snapshot))
 
         return HarnessSessionContext(
             entry=entry,
@@ -734,7 +794,12 @@ class HarnessContextAssembler:
                 llm_reranker=llm_reranker,
             )
         skill_keys: list[str] = []
-        selected = await retriever.aretrieve(entry, limit=8, min_score=8.0)
+        selected = await retriever.aretrieve(
+            entry,
+            limit=8,
+            min_score=8.0,
+            allow_llm_rerank=self._allow_llm_skill_rerank(entry),
+        )
         selected_keys = self._scope_selected_skill_keys(entry, selected)
         action = str(
             entry.action or (entry.structured_input or {}).get("action") or ""
@@ -886,6 +951,7 @@ class HarnessContextAssembler:
             for layer, keys in selected_primary_policy.items()
             if keys
         }
+
         active_supporting_skill_keys = self._active_supporting_skill_keys(
             entry,
             packages,
@@ -1024,6 +1090,19 @@ class HarnessContextAssembler:
             # 能看到可用 Skill 目录 + 自主加载，不依赖「按 entry 路由」决定。
             "skill_catalog": self._build_skill_catalog(resolver),
         }
+
+    @staticmethod
+    def _allow_llm_skill_rerank(entry: EntryEvent) -> bool:
+        setting = os.getenv("AI_RUNTIME_DEEP_SKILL_LLM_RERANK", "").strip().lower()
+        if setting:
+            return setting not in {"0", "false", "no", "off"}
+        action = str(
+            entry.action or (entry.structured_input or {}).get("action") or ""
+        ).strip()
+        return bool(
+            action
+            or HarnessContextAssembler._has_unregistered_tabular_attachment(entry)
+        )
 
     @staticmethod
     def _apply_agent_skill_scope(
