@@ -1,8 +1,10 @@
 import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SYNC_BATCH, SYNC_TARGET, platformObjectTypes, platformReadResultShapes } from "@ontomato/contracts/platform-object-types";
+import { DELETE_SYNC_BATCH, SYNC_BATCH, SYNC_TARGET, platformObjectTypes, platformReadResultShapes } from "@ontomato/contracts/platform-object-types";
 import type { RegisteredDataReadContext, RegisteredDataReadRegistration } from "../../product-panels/registered-data-read";
+import type { PanelOperationHost } from "../../product-panels/server-operations";
 import { clearGovernanceSessionCache, dataSyncDataReadRegistrations } from "../panel-reads";
+import { dataSyncOperations } from "../operations";
 
 const registration = (typeId: string, method: string): RegisteredDataReadRegistration =>
   dataSyncDataReadRegistrations.find(read => read.typeId === typeId && read.method === method)!;
@@ -187,5 +189,72 @@ describe("data-sync platform read registrations", () => {
     const plan = await registration(SYNC_BATCH, "list").plan(ctx);
     await expect(plan.present([], ctx)).rejects.toMatchObject({ status: 409, code: "DATA_SYNC_PROJECT_UNRESOLVED" });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("data-sync platform named operations", () => {
+  const operation = dataSyncOperations.find(item => item.handlerRef === DELETE_SYNC_BATCH)!;
+  const actor = { owner: { domainId: "domain-1", userId: "user-1" }, credentials: { token: "ticket-1", locale: "zh-CN" } };
+  const host = {
+    initiator: actor, executor: actor, locale: "zh-CN", requestWorkbench: vi.fn(), request: vi.fn(),
+  } as unknown as PanelOperationHost & { initiator: typeof actor; executor: typeof actor };
+  const target = { kind: "object", objectType: SYNC_BATCH, primaryKey: "6" };
+  const inspect = operation.inspectImpact!.inspect as unknown as (
+    host: PanelOperationHost, calls: readonly { target: typeof target }[],
+  ) => Promise<{ summary: string; total: number; objects: { target: unknown; label: string }[] }>;
+  const execute = operation.execute as unknown as (
+    host: PanelOperationHost, selected: { kind: string; objectType: string; primaryKey: string }, input: Record<string, unknown>, intentId: string,
+  ) => Promise<Record<string, unknown>>;
+
+  it("is registered on the platform type and its declaration targets a sync batch", async () => {
+    expect(platformObjectTypes[SYNC_BATCH]?.operations).toContain(DELETE_SYNC_BATCH);
+    expect(operation).toMatchObject({
+      handlerRef: DELETE_SYNC_BATCH,
+      binding: { kind: "PlatformOperation", id: DELETE_SYNC_BATCH },
+      kind: "action", effect: "write", batch: false, targetType: SYNC_BATCH, targetInput: "batch",
+    });
+    expect(operation.targetSchema.safeParse(target).success).toBe(true);
+    expect(operation.targetSchema.safeParse({ ...target, objectType: SYNC_TARGET }).success).toBe(false);
+    const { registeredPanelOperation } = await import("../../product-panels/server-operations");
+    expect(registeredPanelOperation(DELETE_SYNC_BATCH)?.handler).toBe(operation);
+  });
+
+  it("describes the delete impact with the batch's current name", async () => {
+    mockSessions();
+    fetchMock.mockResolvedValueOnce(jsonResponse({ code: 200, success: true, data: { id: 6, name: "客户对象同步", status: "completed" } }));
+    const impact = await inspect(host, [{ target }]);
+    expect(impact).toMatchObject({
+      summary: expect.stringContaining("客户对象同步"),
+      total: 1,
+      objects: [{ target: { objectType: SYNC_BATCH, primaryKey: "6" }, label: "客户对象同步" }],
+    });
+    expect(String(fetchMock.mock.calls[2]![0])).toBe("http://governance.example/api/v1/application/releases/6?project_id=7");
+  });
+
+  it("executes the delete through the reader's governance session and reports the removed record", async () => {
+    mockSessions();
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ code: 200, success: true, data: { id: 6, batch_code: "B-FIXTURE-0003" } }))
+      .mockResolvedValueOnce(jsonResponse({ code: 200, success: true, data: { id: 6, deleted: true } }));
+    const outcome = await execute(host, target, {}, "intent-1");
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(fetchMock.mock.calls[3]![1]).toMatchObject({ method: "DELETE", headers: expect.objectContaining({ Authorization: "Bearer governance-token" }) });
+    expect(String(fetchMock.mock.calls[3]![0])).toBe("http://governance.example/api/v1/application/releases/6?project_id=7");
+    expect(outcome).toMatchObject({
+      kind: "success",
+      data: { id: 6 },
+      message: expect.stringContaining("B-FIXTURE-0003"),
+      affected: {
+        objects: [{ objectType: SYNC_BATCH, primaryKey: "6" }],
+        objectTypes: [SYNC_BATCH],
+        removed: [{ objectType: SYNC_BATCH, primaryKey: "6" }],
+      },
+    });
+  });
+
+  it("refuses an invalid primary key without contacting the backend", async () => {
+    await expect(execute(host, { ...target, primaryKey: "abc" }, {}, "intent-1"))
+      .rejects.toMatchObject({ status: 400, code: "SYNC_BATCH_REQUIRED" });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

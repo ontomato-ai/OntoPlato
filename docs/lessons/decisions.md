@@ -22,3 +22,5 @@
 - 该镜像的 `/api/datagov-session` 不回 `projectId`；workbench-server 内直接用 `DATAGOV_ASSERTION_SECRET`
   自签 `domainId:userId` 断言打治理后端 `/api/v1/platform/session`（不带 project_id 解析域项目、再带 project_id 登记成员），
   比依赖该路由的响应稳定（见 `packages/workbench-server/src/services/data-sync/panel-reads.ts`）。
+- 155 旧 workbench 镜像还没有 `local-operations.ts`、`environment.workbenchInternalUrl`、新版 `server-operations` 注册名；
+  给两边都能跑的同步操作/读法要少依赖新 helper（内联 inspectImpact/targetSchema、自己读 env），部署时对旧镜像做文本增量 patch（apply-p2.py）。

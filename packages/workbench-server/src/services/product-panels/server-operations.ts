@@ -37,6 +37,7 @@ import { caseSetOperations } from "../ops-diagnosis/case-sets-panel";
 import { builderProjectOperations } from "../app-builder/project-operations";
 import { dashboardOperations } from "../dashboard/panel-operations";
 import { skillOperations } from "../skills/panel-operation-owner";
+import { dataSyncOperations } from "../data-sync/operations";
 import { productCatalogOperations } from "./product-catalog-operation-owner";
 import { HttpError } from "../../utils/errors";
 import { cachedZodToJsonSchema, cachedZodToRuntimeJsonSchema, deepFreeze } from "../../utils/zod-json-schema";
@@ -280,6 +281,7 @@ const registrations: readonly PanelServerOperation[] = [
   ...externalMcpOperations,
   ...sandboxEgressOperations,
   ...skillOperations,
+  ...dataSyncOperations,
 ];
 const jsonSchema = (schema: z.ZodTypeAny) => cachedZodToJsonSchema(schema, { effectStrategy: "input" });
 const runtimeJsonSchema = (schema: z.ZodTypeAny) => cachedZodToRuntimeJsonSchema(schema, { effectStrategy: "input" });

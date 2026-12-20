@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { SYNC_BATCH, SYNC_TARGET } from "../platform-object-identifiers";
+import { DELETE_SYNC_BATCH, SYNC_BATCH, SYNC_TARGET } from "../platform-object-identifiers";
 import { describeType, type OwnerObjectDeclaration } from "../platform-read-declarations";
 
 /**
@@ -54,6 +54,7 @@ export const syncTargetListShape = {
 export const dataSyncTypes: Readonly<Record<string, OwnerObjectDeclaration>> = {
   [SYNC_BATCH]: {
     ...describeType("syncBatch", "capability"),
+    operations: [DELETE_SYNC_BATCH],
     reads: {
       list: {
         source: "type",

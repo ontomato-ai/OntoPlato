@@ -121,3 +121,28 @@
   伪造域 `999999999999999` 被 403 `DATA_SYNC_SESSION_REFUSED` 拒绝。
 - 尚未做：投影 `datagov-data-sync-state` 的 `data` 尚未引用这些读法（等组件改造成 `useMemberData` 时一起填）；
   P2 具名操作、P3 组件投影化、P4 DataAdapter 写、P5 调度身份未开始。
+
+## 9. P2 第一片：同步批次具名删除操作（2026-12-20 下午已实现并 155 验证）
+
+- `packages/contracts/src/platform-object-identifiers.ts` 新增 `DELETE_SYNC_BATCH = "sync.batches.deleteRecord"`；
+  `platform:SyncBatch.operations` 声明该操作，类型表的 `operations` 随 `registeredPanelOperation` 带出完整声明
+  （`target: {source:"input", input:"batch"}`、`kind:"action"`、`effect:"write"`、空对象 inputSchema）。
+- `packages/workbench-server/src/services/data-sync/operations.ts` 注册 `deleteSyncBatchOperation`：
+  - `targetType: platform:SyncBatch`、`targetInput: "batch"`、`targetSchema` 仅接受 `{kind:"object",objectType:"platform:SyncBatch",primaryKey}`
+  - `inspectImpact` 读当前批次名称并返回确认影响（`summary` 含批次名、1 个对象），平台按正常写操作确认流程呈现；
+  - `execute` 先用读者会话读名称，再 `DELETE /api/v1/application/releases/{id}?project_id={域项目}`，成功返回
+    `{kind:"success", data:{id}, message, affected:{objects,objectTypes,removed}}`，错误状态 `data-gov-api` 原样映射。
+  - 兼容性：为能同时跑在 155 旧 workbench 镜像（无 `local-operations.ts`、execute 少 basis/option 参数）与本分支上，
+    `inspectImpact` 与 `targetSchema` 用本文件内联对象/ zod schema 定义，不依赖新 helper。
+- 会话与请求工具从 `panel-reads.ts` 抽到 `governance-session.ts`（`governanceSession(owner)`、`governanceApi(owner, method, path, options)`、
+  `clearGovernanceSessionCache`），读法与操作共用；不再依赖 `environment.workbenchInternalUrl`（旧镜像无此函数）。
+- `server-operations.ts` 的 `registrations` 追加 `...dataSyncOperations`；8 个 locale + platform-ontology-en 新增
+  `panels.dataSync.*` 标签/确认/成功文案。
+- 测试：data-sync `panel-reads.test.ts` 16 passed（新增 4 个操作测试：注册与目标类型约束、影响摘要、执行 DELETE 并返回移除对象、
+  非法主键 400 不发请求）；`locale-key-parity` 28 passed；`server-operations.test.ts` 4 passed；contracts/workbench-server `tsc --noEmit` 0。
+- 155 部署与实测：`deploy-p2.sh` + `apply-p2.py` 在 B workbench 容器内做最小 patch（旧镜像没有 `dataSyncOperations` 注册、
+  旧 locale 没有本次 key）。`GET /api/app-builder/type-table` 中 `platform:SyncBatch.operations` 已出现
+  `sync.batches.deleteRecord`；用 SQL 插入临时夹具 `B-P2-PROBE-0001`（id 7）→ 真实调用 `inspectImpact` 输出确认摘要 →
+  `execute` 成功返回 `{id:7}` 和 removed 对象 → 再列批次只剩 3 条夹具，临时记录已消失（非破坏性验证）。
+- 尚未做：投影 `datagov-data-sync-state` 仍未绑定这些 data/operations（P3 一起做：组件改 `useMemberData`/`useMemberOperation`
+  或新原生投影组件，删除只读闸门 + panel.mjs ops fetch）；其余同步写操作（预检/创建批次/取消/重试/目标 CRUD）与 P4/P5 未开始。

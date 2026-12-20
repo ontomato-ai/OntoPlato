@@ -191,3 +191,4 @@ export const DELETE_PERMISSION_ATTRIBUTE = "permissionAttributes.delete";
 /** Data-governance synchronization: batches observed from the sync engine and their publish targets. */
 export const SYNC_BATCH = "platform:SyncBatch";
 export const SYNC_TARGET = "platform:SyncTarget";
+export const DELETE_SYNC_BATCH = "sync.batches.deleteRecord";
