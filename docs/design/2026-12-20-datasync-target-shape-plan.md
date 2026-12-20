@@ -359,3 +359,17 @@
 - 编译：本地 `./mvnw -q -pl packages/data-engine-core,packages/data-adapters/postgresql -am -DskipTests compile` 退出码 0。
 - 未完成/下一步：`materializeSyncTarget`（幂等只增表/列/中间表）、`upsertRelations`、显式授权 `batchDeleteObjects`；
   MySQL/其他适配器实现；data-engine 受权内部写 API；sync-engine `CollectingTargetSink` 切换；真实隔离目标写入回归。
+
+## 20. P4 第二步：显式批量删除与关系边批量 upsert（2026-12-20 下午）
+
+- `DataAdapter` 新增：
+  - `int batchDeleteObjects(namespace, classDef, JSONArray primaryKeys)`：只按主键值删除；空集合返回 0（绝不表示删全部）；
+    默认抛 UnsupportedOperationException。
+  - `int upsertRelations(namespace, JSONArray edges)`：默认遍历 edges 调现有 `createEdge`（依赖各适配器 createEdge 幂等），
+    返回边数；edge 字段 `relationName/sourceClassName/sourceObjId/targetClassName/targetObjId`。
+- `PostgreAdapter` 覆盖 `batchDeleteObjects`：解析 classDef primaryKey 与类型，生成 `delete from <class> where "<pk>" = <literal>`
+  列表批量 executeSql，缺主键属性/空主键值抛错；`upsertRelations` 走默认循环 `createEdge`（junction 表 `insertJunctionRow`
+  已是 `where not exists` 幂等写，FK 边为同值 update）。
+- 本地 `./mvnw -q -pl packages/data-engine-core,packages/data-adapters/postgresql -am -DskipTests compile` 退出码 0。
+- 仍未完成：`materializeSyncTarget`（只增表/列/中间表的幂等物化）、MySQL 等适配器实现、Java 单测/数据库测试、
+  data-engine 受权内部写 API、sync-engine sink 切换、真实隔离目标写入回归；P5 未开始。

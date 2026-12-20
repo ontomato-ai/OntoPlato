@@ -179,6 +179,31 @@ public interface DataAdapter {
 	default int batchUpsertObjects(String namespace, Map<String, Object> classDef, JSONArray objs) throws Exception {
 		throw new UnsupportedOperationException("This data adapter does not support explicit batch upsert");
 	}
+
+	/**
+	 * Delete objects by declared primary key values only. Adapters must never interpret an empty collection
+	 * as "delete everything"; the explicit key list is the entire deletion scope.
+	 *
+	 * @return the number of key values accepted for deletion
+	 */
+	default int batchDeleteObjects(String namespace, Map<String, Object> classDef, JSONArray primaryKeys) throws Exception {
+		throw new UnsupportedOperationException("This data adapter does not support explicit batch delete");
+	}
+
+	/**
+	 * Upsert relationship edges. Each edge carries {@code relationName}, {@code sourceClassName},
+	 * {@code sourceObjId}, {@code targetClassName} and {@code targetObjId}; the default delegates each edge
+	 * to the adapter's existing {@link #createEdge} (which is expected to be idempotent).
+	 */
+	default int upsertRelations(String namespace, JSONArray edges) throws Exception {
+		if (edges == null) return 0;
+		for (int i = 0; i < edges.size(); i++) {
+			JSONObject edge = edges.getJSONObject(i);
+			createEdge(namespace, edge.getString("relationName"), edge.getString("sourceClassName"),
+					edge.getString("sourceObjId"), edge.getString("targetClassName"), edge.getString("targetObjId"));
+		}
+		return edges.size();
+	}
 	
 	public void updateObjects(String namespace, Map<String, Object> classDef, JSONObject setValues, JSONObject where) throws Exception;
 	

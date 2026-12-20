@@ -1295,6 +1295,38 @@ public class PostgreAdapter extends SandboxDataAdapter {
 	}
 
 	@Override
+	public int batchDeleteObjects(String namespace, Map<String, Object> classDef, JSONArray primaryKeys) throws Exception {
+		if (primaryKeys == null || primaryKeys.isEmpty()) return 0;
+		SimpleDateFormat ymd = new SimpleDateFormat("yyyy-MM-dd");
+		SimpleDateFormat ymdhms = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+		String fullClassName = classIdentifier(namespace, (String) classDef.get("className"));
+		String pk = null;
+		String pkType = "varchar";
+		if (classDef.get("attrs") != null) {
+			List<Map<String, Object>> attrDefs = (List<Map<String, Object>>) classDef.get("attrs");
+			for (Map<String, Object> attrDef : attrDefs) {
+				if (attrDef.get("primaryKey") != null && (Boolean) attrDef.get("primaryKey")) {
+					pk = (String) attrDef.get("name");
+					pkType = (String) attrDef.get("type");
+					break;
+				}
+			}
+		}
+		if (pk == null) throw new Exception("The delete statement must contain the primary key field");
+		List<String> sqls = new ArrayList<String>();
+		for (int i = 0; i < primaryKeys.size(); i++) {
+			Object value = primaryKeys.get(i);
+			if (value == null || "".equals(String.valueOf(value).trim())) {
+				throw new Exception("The delete statement must contain the primary key [" + pk + "] value");
+			}
+			sqls.add("delete from " + fullClassName + " where " + physicalIdentifier(pk) + " = "
+					+ toSqlValue(pkType, value, ymd, ymdhms));
+		}
+		executeSql(sqls);
+		return primaryKeys.size();
+	}
+
+	@Override
 	public void createEdge(String namespace, String relationName, String sourceClassName, String sourceObjId,
 			String targetClassName, String targetObjId) throws Exception {
 		List<Map<String, Object>> classDefs = (List<Map<String, Object>>)jsonRule.get("classDef");

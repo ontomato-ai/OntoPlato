@@ -55,3 +55,5 @@
   sync-engine 仍直连目标库（main.py 多处 psycopg/pymysql），需要改走平台内部写 API。
 - 2026-12-20：DataAdapter 新增 `batchUpsertObjects` 默认拒绝、PostgreAdapter 以 `INSERT ... ON CONFLICT (pk) DO UPDATE` 实现；
   本地 mvnw 编译 data-engine-core + postgresql 适配器通过（无 Java 单测执行）。
+- 2026-12-20：继续新增 `batchDeleteObjects`（显式主键列表、空集合不删全部、PostgreSQL 生成按 pk 的 delete 列表）与
+  `upsertRelations`（默认循环 createEdge；PostgreSQL junction 已 not exists 幂等）；mvnw 编译通过。仍缺 materialize 与平台写 API。
