@@ -837,3 +837,10 @@
   `write_outcome:"completed_with_skips"`；`/artifacts` 有 publication_plan_snapshot；`/affected-classes` 空。
 - 结论：orchestrator **已选到并执行了 platform_sync 任务**（platform 目标进入编排），但 DataGov 模型未声明主来源表导致实例写入全部跳过；
   需在 B data-gov 模型/映射中为参与同步的类配置可物化来源，才能继续验证真实 orchestrator → sink → HTTP 写入。
+
+### object_source_missing 的精确条件（2026-12-20）
+- `services/sync-engine/backend/app/publication/quality.py`：依次要求每个 class 的 identity 中 `primary_source_table` 非空、
+  `id_expression` 非空（platform 表达式可解析），且 full scope 下主来源表有可读扫描 `primary_scans.get(name)`；否则
+  `object_source_missing` / `missing_identity_rule` / `invalid_platform_identity` / `object_source_scan_missing` 并跳过实例写入。
+- 因此需通过 data-gov 最新模型/身份规则/来源扫描配置 API 为 B project 的类写入 primary_source_table + identity 表达式，并确保来源表可扫描，
+  再重跑 release batch；未直接改 DB 绕过。
