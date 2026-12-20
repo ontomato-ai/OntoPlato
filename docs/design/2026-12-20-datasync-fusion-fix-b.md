@@ -55,12 +55,14 @@ SyncRunsV2 / StartSyncV2 / SyncWizardV2 (原版 Vue，域组件内嵌)
 
 - B 自有源目录 `/data/gewu-b-fix-src`（clean fix 基线 + B 提交）、独立库 `datagov_b` / `datagov_sync_b`、独立容器 `gewu-b-datagov-api`/`gewu-b-sync-api`/`gewu-b-sync-worker`/`gewu-b-gateway`（host 13080）。A 的 `/data/ontoplato-fusion` 与 `ontoplato-fusion-*` 未改。
 - 155 产品库登记：`datagov-data-sync` 面板由占位 r14 更新为 **r15**（原生组件面板，投影 `datagov-data-sync-state` r1）；给管理员策略补 `datagov-data-sync` / `datagov-data-sync-state` / 域组件 USE；把 B 联调应用 `app-gewu-data-sync` 的入口 panelId 指向 `datagov-data-sync`（入口 id 仍 `gewu-data-sync`，ENTRY 授权不变）。A 的 `app-28a3cd57-...`、`gewu-modeling` 及其投影/域组件未改。
+- **原生工作台联调**（已获用户授权可改 A 配合项）：在 155 登记了 fix 分支的 `datagov-workbench-native` 面板及此前 155 缺少的 `datagov-ontology-catalog`、`datagov-ontology-relation-graph` 投影，给管理员策略补了 `datagov-*` 面板/投影的 USE；把 B 联调应用 `app-gewu-data-sync` 的入口改指向 `datagov-workbench-native`（路径 `/applications/app-gewu-data-sync`）。均未覆盖 A 的 `app-28a3...` 与其 `gewu-modeling` 资源。实测打开该联调应用即渲染原生格物工作台（左导航：格物 / 本体模型 / 平台本体 / 数据源 / 问数语义 / 数据同步 …、中栏会话、右栏资源区），点击左导航「数据同步」后右栏出现的是 **B 的新 `datagov-data-sync` 原生面板**（原版同步任务列表、夹具批次、无 iframe），证明 sync 槽位→`datagov-data-sync`→`datagov-data-sync-state` 投影→域组件→原版 Vue 组件整条链在固定分支上跑通。
+- 155 上重建的 fix 分支 B 镜像（data-gov-api / sync-engine）已核对：`151 passed`（契约 4 文件）、代理鉴权 `4 passed`、B 单测 `5 passed`，`data-gov-api` 全量仍为 25 passed / 5 既有环境失败。API 复测：跨项目 404、无令牌 401、自有项目 200。
 - 仍只有 **只读夹具**：`B-FIXTURE-0001..0003`（明确标注夹具、无 `release_jobs` 不触发 Worker），目标为不可达的 `placeholder.example` 占位；**未做真实发布或真实目标写入**。
 
 ## 6. 待补：后续 B 工作顺序
 
 1. 在 155 用 B 隔离栈跑契约/单测：4 个契约测试文件（151 passed 基线）、B 单测 5、代理鉴权 4；重建 fix 分支的 B 镜像后复跑。
-2. 把原生 `datagov-workbench-native`（A 的重启面板）在 155 的 B 联调应用里完整注册，验证「格物工作台左导航 → 数据同步 → 我们的 datagov-data-sync 面板」；需要时按用户授权可改 A 配合资源，但不覆盖 A 正在迭代的 `gewu-modeling`/app-28a3...。
+2. ~~把原生 `datagov-workbench-native` 在 155 的 B 联调应用里完整注册~~（已完成，见第 5、8 节）；后续可由 A 把该注册结果收进正式格物应用，并处理 `datagov-ontology:ProjectionCanvas/RelationGraph` 组件包等依赖的长期登记脚本。
 3. S2 正向：等 A 交付 `published` 版本 + 可信回执/语义快照；用真实 `release_candidate_id` 走 `SyncWizardV2` 的目标资格、范围/影响、确认；无资格继续明确阻断。
 4. S3：等平台补 `DataAdapter` 显式物化/批量 upsert/关系边/批量删除 API 与获批隔离目标；sync-engine 目标写入切平台通道；验证幂等、回执、取消/重试/续跑、对账。
 5. S4：平台调度适配器与登记执行身份；脱离浏览器运行。
@@ -81,8 +83,10 @@ SyncRunsV2 / StartSyncV2 / SyncWizardV2 (原版 Vue，域组件内嵌)
 | 验证 | 结果 |
 | --- | --- |
 | B 端口 `datagov-data-sync` 注册 | r14 → **r15** 原生面板；投影 `datagov-data-sync-state` r1 创建；管理员（策略 014）补 USE |
-| 155 实页（B 联调应用，已切到新面板） | 打开 `#/applications/app-gewu-data-sync/data-sync` 显示原版「同步任务」UI（非 iframe；无 `<iframe>`）：3 条夹具、状态/空态、详情抽屉、发起同步/向导预检 409 阻断均与旧版一致 |
+| 155 实页（B 联调应用，已切到原生 `datagov-workbench-native`） | 打开 `#/applications/app-gewu-data-sync` 渲染格物原生工作台；点击左导航「数据同步」后右栏显示我们的 `datagov-data-sync` 原版同步 UI（非 iframe；无 `<iframe>`）：3 条夹具、状态/空态、详情抽屉、发起同步/向导预检 409 阻断均与旧版一致 |
 | B 单测（本地及 155 node:18） | 5 passed（含「datagov-data-sync 面板不再 iframe」断言） |
 | repo-layout | 5 passed |
 | 代理越权修复 | 4 个新回归测试通过（随后 fix 分支 B 镜像复跑） |
-| 待运行 | fix 分支镜像重建后的契约 4 文件基线 151 passed 需复跑（`/data/gewu-b-build3.log`） |
+| 契约测试（fix 分支 B 镜像） | 151 passed（4 个文件，1.39s） |
+| 代理鉴权测试（fix 分支 B 镜像） | 4 passed；`data-gov-api` 全量 25 passed / 5 既有环境失败 |
+| B 单测（155 node:18） | 5 passed |
