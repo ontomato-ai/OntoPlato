@@ -59,3 +59,5 @@
   `upsertRelations`（默认循环 createEdge；PostgreSQL junction 已 not exists 幂等）；mvnw 编译通过。仍缺 materialize 与平台写 API。
 - 2026-12-20：PostgreSQL 沙箱 `createClass` 不创建 PRIMARY KEY/UNIQUE，`ON CONFLICT (pk)` 会失败；batchUpsert 已改为
   update-then-`insert ... where not exists` 幂等流程。materialize 仅新增默认拒绝契约，PostgreSQL 实现待补。
+- 2026-12-20：PostgreAdapter.materializeSyncTarget 已实现（to_regclass 判断建表、JDBC 列元数据补缺失列、createEdgeType 幂等关系载体）；
+  mvnw 编译通过，未跑真实库数据测试。列元数据按当前 catalog 物理名查；建表仍未加唯一约束（并发 upsert 保护待补）。

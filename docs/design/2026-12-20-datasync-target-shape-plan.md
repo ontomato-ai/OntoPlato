@@ -371,6 +371,19 @@
   列表批量 executeSql，缺主键属性/空主键值抛错；`upsertRelations` 走默认循环 `createEdge`（junction 表 `insertJunctionRow`
   已是 `where not exists` 幂等写，FK 边为同值 update）。
 - 本地 `./mvnw -q -pl packages/data-engine-core,packages/data-adapters/postgresql -am -DskipTests compile` 退出码 0。
+
+## 22. P4 第三步：PostgreSQL 幂等物化 materializeSyncTarget（2026-12-20 下午）
+
+- `PostgreAdapter.materializeSyncTarget(namespace, classes, edgeTypes)` 实现：
+  - 用 `select to_regclass(?) is not null` 判断类表是否存在；不存在则按 classDef 的启用属性建表（与 createClass 相同列类型，
+    不删除、不改窄已有表）；存在则读取 JDBC 列元数据，对缺失的启用属性执行
+    `alter table <class> add column if not exists <physical> <type>`，只增列。
+  - 每个 edgeType 调现有幂等 `createEdgeType`（junction 表 `create table if not exists`）。
+  - 返回摘要 JSON `{createdTables:[className], addedColumns:[{className,field}], edgeTypes:[name]}`。
+- 本地 `./mvnw -q -pl packages/data-engine-core,packages/data-adapters/postgresql -am -DskipTests compile` 退出码 0。
+- 限制/待办：建表未加 PRIMARY KEY/UNIQUE 约束（batchUpsert 已避开 ON CONFLICT，但并发重复插入仍可能）；
+  元数据查询使用当前 catalog 的物理表名，未覆盖特殊 schema 场景；尚未对真实隔离目标执行数据库中测试；
+  MySQL 等适配器未实现；data-engine 受权内部写 API 与 sync-engine sink 切换仍未开始。
 - 仍未完成：`materializeSyncTarget`（只增表/列/中间表的幂等物化）、MySQL 等适配器实现、Java 单测/数据库测试、
   data-engine 受权内部写 API、sync-engine sink 切换、真实隔离目标写入回归；P5 未开始。
 

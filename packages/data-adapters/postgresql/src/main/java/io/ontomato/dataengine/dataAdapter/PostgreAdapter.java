@@ -1012,6 +1012,78 @@ public class PostgreAdapter extends SandboxDataAdapter {
 	}
 
 	@Override
+	public JSONObject materializeSyncTarget(String namespace, List<Map<String, Object>> classes, List<String> edgeTypes)
+			throws Exception {
+		JSONArray createdTables = new JSONArray();
+		JSONArray addedColumns = new JSONArray();
+		JSONArray materializedEdges = new JSONArray();
+		try (Connection conn = openConnection()) {
+			for (Map<String, Object> classDef : classes) {
+				String className = (String) classDef.get("className");
+				String fullClassName = classIdentifier(namespace, className);
+				boolean exists;
+				try (PreparedStatement check = conn.prepareStatement("select to_regclass(?) is not null")) {
+					check.setString(1, fullClassName);
+					try (ResultSet rs = check.executeQuery()) {
+						rs.next();
+						exists = rs.getBoolean(1);
+					}
+				}
+				List<Map<String, Object>> attrs = (List<Map<String, Object>>) classDef.get("attrs");
+				List<Map<String, Object>> enabledAttrs = new ArrayList<Map<String, Object>>();
+				if (attrs != null) {
+					for (Map<String, Object> attr : attrs) {
+						if (attr.get("enable") == null || (Boolean) attr.get("enable")) enabledAttrs.add(attr);
+					}
+				}
+				if (!exists) {
+					List<String> columns = new ArrayList<String>();
+					for (Map<String, Object> attr : enabledAttrs) {
+						columns.add(physicalIdentifier((String) attr.get("name")) + " " + columnType((String) attr.get("type")));
+					}
+					StringBuilder sql = new StringBuilder("create table ").append(fullClassName).append(" (\n");
+					for (int i = 0; i < columns.size(); i++) {
+						sql.append(" ").append(columns.get(i)).append(i == columns.size() - 1 ? "" : ",").append("\n");
+					}
+					sql.append(" );");
+					try (Statement st = conn.createStatement()) {
+						st.execute(sql.toString());
+					}
+					createdTables.add(className);
+				} else {
+					Set<String> existing = new HashSet<String>();
+					String physicalTable = physicalName(sandboxClassName(namespace, className));
+					try (ResultSet rs = conn.getMetaData().getColumns(null, null, physicalTable, null)) {
+						while (rs.next()) existing.add(rs.getString("COLUMN_NAME"));
+					}
+					for (Map<String, Object> attr : enabledAttrs) {
+						String field = (String) attr.get("name");
+						String physical = physicalName(field);
+						if (existing.contains(physical)) continue;
+						String sql = "alter table " + fullClassName + " add column if not exists "
+								+ physicalIdentifier(field) + " " + columnType((String) attr.get("type"));
+						try (Statement st = conn.createStatement()) {
+							st.execute(sql);
+						}
+						addedColumns.add(JSONObject.of("className", className, "field", field));
+					}
+				}
+			}
+		}
+		if (edgeTypes != null) {
+			for (String edge : edgeTypes) {
+				createEdgeType(namespace, edge);
+				materializedEdges.add(edge);
+			}
+		}
+		JSONObject summary = new JSONObject();
+		summary.put("createdTables", createdTables);
+		summary.put("addedColumns", addedColumns);
+		summary.put("edgeTypes", materializedEdges);
+		return summary;
+	}
+
+	@Override
 	public int batchUpsertObjects(String namespace, Map<String, Object> classDef, JSONArray objs) throws Exception {
 		if (objs == null || objs.isEmpty()) return 0;
 		SimpleDateFormat ymd = new SimpleDateFormat("yyyy-MM-dd");
@@ -1612,3 +1684,4 @@ public class PostgreAdapter extends SandboxDataAdapter {
 
 
 }
+
