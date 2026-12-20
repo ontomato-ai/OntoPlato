@@ -321,5 +321,9 @@
   `prepareRebuildTarget.run({releaseCandidateId})` → `writeResultData`。投影 operations 增加 `prepareRebuildTarget`。
 - 8 locale + platform-ontology-en 增加 `panels.dataSync.operations.prepareRebuildTarget` / `impact...` / `messages.rebuildPrepared`。
 - 测试：data-sync 22 + locale parity 28 passed；workbench-server tsc 0。
-- 待办：本操作尚未部署到 155 B workbench（需同步 identifiers 追加、contracts read-owner、operations.ts、容器 locale 三键与组件/投影重建），
-  且当前治理数据无已发布候选，实机调用预期返回治理后端 4xx；完整回归需获批隔离目标与已发布版本。
+- 已增量部署到 155 B workbench（identifiers 追加 PREPARE 常量、contracts read-owner + operations.ts、容器 locale 三键，重启 health 200）。
+  容器内直连：`dataSyncOperations = deleteRecord, create, cancel, prepareRebuildTarget`；对 target 1 / candidate 1 的
+  `inspectImpact` 摘要 normal、total=1；`execute` 返回 409 `DATA_SYNC_REQUEST_FAILED`，message 为治理后端真实原因
+  “目标系统连接测试未通过，无法继续同步：[Errno -2] Name or service not known”。
+  尚未把本操作与 R17 的投影/组件改动重新注册进 DB（当前 DB 仍 pre-P3 以保 A 页面），待重建 web 后统一注册验证；
+  完整回归需获批隔离目标与已发布版本。
