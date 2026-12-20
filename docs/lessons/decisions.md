@@ -91,3 +91,5 @@
   buildx 用 ~/.m2/settings.xml 正常构建（stamp 20261220-174106）；新镜像上 service token 写端点实测返回 Unknown class/无 token 302。
 - 2026-12-20：sync-engine 镜像重建（stamp 20261220-174517）并 `deploy-b.sh` 重建 B 容器后，`platform_sink.py`/platform 插件清单
   已在 gewu-b-sync-api 容器内存在且可 import；还没在 155 实跑 platform 目标写入。
+- 2026-12-20：新 data-engine 连共享 `ontoplato_engine` 会跑新迁移，旧 A data-engine 随即 `bad SQL grammar`/认证 502；用新镜像
+  `docker compose up -d --no-build data-engine` 重建 A 容器即恢复（A session 200）。A/B 新 data-engine 可同时运行。

@@ -586,3 +586,16 @@
   `import app.targets.platform_sink` 成功返回 `PlatformTargetSink`。platform 目标插件现已随新 sync-engine 镜像部署。
 - 尚未完成：在 155 创建 target_type=`platform` 的隔离目标并跑真实 materialize/upsert/relations/delete 与编排器回归；
   A 的旧同步容器（`ontoplato-fusion-sync-engine-*`）未动，仅 B 镜像 tag 更新。
+
+## 36. 155 data-engine 升级导致旧 A 引擎不兼容并已恢复（2026-12-20 下午）
+
+- 新 data-engine 在共享 `ontoplato_engine` DB 启动后执行了新版本迁移；随后 A 的旧 image 容器 `ontoplato-fusion-data-engine-1`
+  查询报 `bad SQL grammar [SELECT id,user_id AS userId,domain_id …]`，workbench 认证报 `DataRAG identity verification unreachable`，
+  A `/api/datagov-session` 变 502。
+- 修复：在 `/data/ontoplato-fusion/deploy` 执行 `docker compose up -d --no-build data-engine`，用新构建的
+  `data-engine:deploy-amd64` 重建 A 容器（healthy）；随后 A `/api/datagov-session` 恢复 200。
+- 之后 B 的 `gewu-b-data-engine` 也可同时运行（同镜像同 schema），复测 write endpoints：
+  materialize/batchUpsert(未知 class) → 200 `{"success":false,"message":"Unknown class: [__no_such_class__]"}`；无 token → 302 `/#/login`；
+  A session 仍 200。
+- 结论/注意：共享 DB 上新旧 data-engine 不可同时运行（新迁移会破坏旧版 SQL）；升级或实验 data-engine 时应同步重建 A 容器，
+  或使用隔离 DB。当前 A/B 都是新镜像（A 没有 B env 的 DATA_ENGINE_SYNC_WRITE_TOKEN；B 有），A 服务已恢复。
