@@ -48993,7 +48993,12 @@ const l7 = Ce({
         if (h = m.match(/^\/v1\/application\/releases\/(\d+)\/progress$/), y === "GET" && h) return await c("syncBatchProgress", {}, { batchTarget: f(h[1]) });
         if (h = m.match(/^\/v1\/application\/releases\/(\d+)$/), y === "DELETE" && h) {
           const x = r.set(f(h[1]));
-          return x && typeof x.then == "function" && await x, await St(), await a.run({}), { id: Number(h[1]) };
+          x && typeof x.then == "function" && await x, await St();
+          let S = a.state.value;
+          for (let _ = 0; S.status !== "ready" && _ < 80; _ += 1)
+            await new Promise((C) => setTimeout(C, 50)), S = a.state.value;
+          if (S.status !== "ready") throw new Error("删除操作尚未就绪，请稍后重试");
+          return await a.run({}), { id: Number(h[1]) };
         }
         throw new Error(`该同步操作尚未迁移到平台投影读法：${y} ${m}`);
       }

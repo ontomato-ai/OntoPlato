@@ -112,6 +112,13 @@ export default defineComponent({
           const applied = batchTarget.set(batchRef(match[1]))
           if (applied && typeof applied.then === 'function') await applied
           await nextTick()
+          // The operation descriptor is re-admitted for the new target; wait until its availability read settles.
+          let operation = deleteRecord.state.value
+          for (let attempt = 0; operation.status !== 'ready' && attempt < 80; attempt += 1) {
+            await new Promise(resolve => setTimeout(resolve, 50))
+            operation = deleteRecord.state.value
+          }
+          if (operation.status !== 'ready') throw new Error('删除操作尚未就绪，请稍后重试')
           await deleteRecord.run({})
           return { id: Number(match[1]) }
         }

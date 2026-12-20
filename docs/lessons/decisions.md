@@ -29,3 +29,8 @@
   data 时必须重建/替换前端 web 产物（不只重建 workbench-server 源）；否则先把 DB 定义回退，别把 A 的页面留在报错状态。
 - 新增 panel member 输入映射（`members.<slot>.inputs`）与投影 `inputs`/`operations` 同时引入时，PUT 有顺序依赖：
   projection 先只加 inputs/data（不要 operations）→ panel 加 state+inputs → projection 再加 operations；回退倒序。
+- 2026-12-20（P3 实机通过）：只重建 workbench web（`apps/workbench` 的 `vite build --config web/vite.config.ts`）并替换 B 容器的
+  `/app/dist/web` 就解决了 `Read is not registered for the declared source`；B 网关可用 A gateway 配置把 `$workbench/$web`
+  换成 `gewu-b-workbench:3000`（13082）。验证完仍把共享 DB 的产品定义回退给 A 的旧前端，避免 A 页面报错。
+- `useMemberOperation(name)` 在操作目标输入（如 `batchTarget`）刚 set 后描述符会短暂 loading，`run({})` 需等
+  `state.value.status === 'ready'`；实机已确认平台影响确认弹框与 `/api/panel-operations/intents` + `/dispatch` 生效。

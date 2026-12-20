@@ -175,3 +175,28 @@
   ③ projection 再加 operations。回退同样分三步（先删 operations → panel 回旧 → projection 回旧 → component 回旧，`revert-p3.py`）。
   未迁移项：`syncRuns/syncTargets/...` 之外的 URL（流程 overview、API 源派发、发起同步向导的 targets/preflight/create run 等）
   目前会抛“尚未迁移到平台投影读法”的错误。
+
+## 11. P3 第一片 155 实机验证（前端 web 重建后通过）
+
+- 本地用当前分支源码重编前端：`apps/workbench` 下 `node node_modules/vite/bin/vite.js build --config web/vite.config.ts`
+  → `dist/web`（约 19.5 MB，47s，214 static items）。旧 web 产物在 155 备份为 `/data/gewu-b-web-old`，
+  新的只替换进 B workbench 容器 `/app/dist/web`（A 容器未动）。
+- B 侧新增测试网关 `gewu-b-wb-gateway`（宿主 13082→80），配置直接复制 A gateway 的 nginx 配置，仅把
+  `$workbench` / `$web` 上游改成 `gewu-b-workbench:3000`；A gateway（3000）保持不变。
+- 用 `register-p3.py` + `finish-p3.py` 三步注册（投影先 inputs+data → panel 加 state+inputs → 投影加 operations），
+  然后用 Playwright 打 `http://10.203.1.155:13082/#/applications/app-gewu-data-sync` 验证：
+  - 点击左 nav “数据同步”后主列表渲染 3 条夹具；网络抓到 `POST /api/product-panels/read-batch` 的
+    `dataName: "syncRuns"`（source registered，inputs `{batchTarget:null}`），不再出现旧 `ops.apiRequest` 直连治理 API；
+  - 点第一条“详情”打开“同步详情”抽屉；抓到 `dataName: "syncBatch"` 的读，inputs 为
+    `batchTarget: {className:"platform:SyncBatch", primaryKey:"6"}`（进度读同理 `syncBatchProgress`）；
+  - 插入临时夹具 `B-P2-PROBE-0001`（id 8）后：行内“删除”→ 原版 Popconfirm“删除这条同步记录？”→ 平台确认弹框
+    “删除同步记录 / 确定删除同步记录「B P2 临时探测记录」吗？…共影响 1 项 / 取消 / 删除同步记录”（来自
+    `inspectImpact` 的确认摘要）→ 点“删除同步记录”→ `POST /api/panel-operations/intents` 与 `/dispatch` 均 200 →
+    行从列表消失、重新读回只剩 3 条夹具。截图 `ui-p3-platform-confirm.png`、`ui-p3-delete-after.png` 在 155 运行机本地。
+  - 授权：没有 `gewu.dataSync.writes` localStorage 开关也走通了平台确认流程；只读闸门已不在 panel.mjs。
+- 修复：`useMemberOperation` 的描述符在 `batchTarget` 改变后会先进入 loading；桥里等待 `deleteRecord.state.value.status === 'ready'`
+  （最多 4s）再 `run({})`，否则报 `Operation 'deleteRecord' is not ready yet.`。
+- 验证完成后按前述三步把 155 DB 的组件/投影/panel 回退到 pre-P3，A 的 3000 页面继续使用 P2 的 ops 桥（已复测正常）。
+  B workbench 保留新 web 构建与 P3 代码待后续切换/灰度；仓库代码已提交 `98e9dbcc` + 本次 entry.js 就绪等待修复。
+- 仍待迁移：发起同步向导（需要候选版本/对象模型/目标预检等更多平台读法与操作）、API 源派发、流程执行概览；
+  P4 DataAdapter 写/P5 调度身份未开始。
