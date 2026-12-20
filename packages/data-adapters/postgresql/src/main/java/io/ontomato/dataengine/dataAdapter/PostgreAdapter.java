@@ -1032,35 +1032,36 @@ public class PostgreAdapter extends SandboxDataAdapter {
 		}
 		if (idIndex < 0) throw new Exception("The upsert statement must contain the primary key field");
 		String pk = fields.get(idIndex);
-		List<String> sqls = new ArrayList<String>();
 		for (int i = 0; i < objs.size(); i++) {
 			JSONObject obj = objs.getJSONObject(i);
 			if (obj.get(pk) == null || "".equals(obj.getString(pk).trim())) {
 				throw new Exception("The upsert statement must contain the primary key [" + pk + "] field");
 			}
-			StringBuilder sql = new StringBuilder();
-			sql.append("insert into ").append(fullClassName).append("(");
-			sql.append(fields.stream().map(PostgreAdapter::physicalIdentifier).collect(Collectors.joining(",")));
-			sql.append(") values(");
+			List<String> literals = new ArrayList<String>();
 			for (int j = 0; j < fields.size(); j++) {
-				if (j > 0) sql.append(",");
 				String type = attrTypeMap.get(fields.get(j));
 				Object value = obj.get(fields.get(j));
-				sql.append(value != null ? toSqlValue(type, value, ymd, ymdhms) : "null");
+				literals.add(value != null ? toSqlValue(type, value, ymd, ymdhms) : "null");
 			}
-			sql.append(") on conflict (").append(physicalIdentifier(pk)).append(") do update set ");
+			String pkLiteral = literals.get(idIndex);
+			String wherePk = physicalIdentifier(pk) + " = " + pkLiteral;
+			StringBuilder update = new StringBuilder("update ").append(fullClassName).append(" set ");
 			boolean firstSet = true;
-			for (String field : fields) {
+			for (int j = 0; j < fields.size(); j++) {
+				String field = fields.get(j);
 				if (field.equals(pk)) continue;
-				if (!firstSet) sql.append(",");
+				if (!firstSet) update.append(",");
 				firstSet = false;
-				String quoted = physicalIdentifier(field);
-				sql.append(quoted).append("=excluded.").append(quoted);
+				update.append(physicalIdentifier(field)).append("=").append(literals.get(j));
 			}
-			if (firstSet) sql.append(physicalIdentifier(pk)).append("=excluded.").append(physicalIdentifier(pk));
-			sqls.add(sql.toString());
+			// Sandbox class tables have no unique constraint on the declared primary key, so ON CONFLICT is not
+			// available; update-then-conditional-insert is repeatable on the tables this adapter creates.
+			if (!firstSet) executeSql(update.append(" where ").append(wherePk).toString());
+			String insert = "insert into " + fullClassName + "("
+					+ fields.stream().map(PostgreAdapter::physicalIdentifier).collect(Collectors.joining(",")) + ") select "
+					+ String.join(",", literals) + " where not exists (select 1 from " + fullClassName + " where " + wherePk + ")";
+			executeSql(insert);
 		}
-		executeSql(sqls);
 		return objs.size();
 	}
 

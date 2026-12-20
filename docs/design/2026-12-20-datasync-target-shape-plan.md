@@ -373,3 +373,13 @@
 - 本地 `./mvnw -q -pl packages/data-engine-core,packages/data-adapters/postgresql -am -DskipTests compile` 退出码 0。
 - 仍未完成：`materializeSyncTarget`（只增表/列/中间表的幂等物化）、MySQL 等适配器实现、Java 单测/数据库测试、
   data-engine 受权内部写 API、sync-engine sink 切换、真实隔离目标写入回归；P5 未开始。
+
+## 21. P4 修正：upsert 不依赖 ON CONFLICT；materialize 契约（2026-12-20 下午）
+
+- 发现 `PostgreAdapter.createClass` 建表时不带 PRIMARY KEY/UNIQUE 约束，因此 `INSERT ... ON CONFLICT (pk)` 在这类表上会
+  报 “no unique or exclusion constraint matching the ON CONFLICT specification”。已把 `batchUpsertObjects` 改为
+  **逐对象 update → `insert ... select ... where not exists (select 1 from table where pk=…)`**（先更新非主键列；不存在再插），
+  对现有沙箱表结构幂等，不依赖唯一约束；仍缺并发重复插入的唯一索引保护（后续物化应补唯一约束或使用 advisory lock/事务）。
+- `DataAdapter` 新增 `materializeSyncTarget(namespace, classes, edgeTypes)` 默认抛 UnsupportedOperationException；
+  PostgreSQL 的具体幂等物化（create table if not exists + 缺失列补齐 + junction 表）尚未实现。
+- 本地 `./mvnw -q -pl packages/data-engine-core,packages/data-adapters/postgresql -am -DskipTests compile` 退出码 0。

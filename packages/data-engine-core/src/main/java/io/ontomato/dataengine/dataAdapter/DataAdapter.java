@@ -204,6 +204,14 @@ public interface DataAdapter {
 		}
 		return edges.size();
 	}
+
+	/**
+	 * Idempotently materialize the sync target's declared classes and relationship carriers: create only
+	 * missing tables/columns/junction tables, never drop or narrow existing storage.
+	 */
+	default JSONObject materializeSyncTarget(String namespace, List<Map<String, Object>> classes, List<String> edgeTypes) throws Exception {
+		throw new UnsupportedOperationException("This data adapter does not support explicit sync materialization");
+	}
 	
 	public void updateObjects(String namespace, Map<String, Object> classDef, JSONObject setValues, JSONObject where) throws Exception;
 	

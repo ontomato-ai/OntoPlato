@@ -57,3 +57,5 @@
   本地 mvnw 编译 data-engine-core + postgresql 适配器通过（无 Java 单测执行）。
 - 2026-12-20：继续新增 `batchDeleteObjects`（显式主键列表、空集合不删全部、PostgreSQL 生成按 pk 的 delete 列表）与
   `upsertRelations`（默认循环 createEdge；PostgreSQL junction 已 not exists 幂等）；mvnw 编译通过。仍缺 materialize 与平台写 API。
+- 2026-12-20：PostgreSQL 沙箱 `createClass` 不创建 PRIMARY KEY/UNIQUE，`ON CONFLICT (pk)` 会失败；batchUpsert 已改为
+  update-then-`insert ... where not exists` 幂等流程。materialize 仅新增默认拒绝契约，PostgreSQL 实现待补。
