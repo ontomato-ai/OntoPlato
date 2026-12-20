@@ -1,4 +1,4 @@
-import { agentSessionHistoryShape, agentSessionReplyItemShape, agentSessionRunArtifactsShape, agentSessionTaskProcessItemShape } from "../agent-session-read-values";
+import { agentSessionHistoryShape, agentSessionModelingDraftShape, agentSessionReplyItemShape, agentSessionRunArtifactsShape, agentSessionTaskProcessItemShape } from "../agent-session-read-values";
 import { agentSessionTaskSnapshotShape } from "../agent-session-task-snapshot";
 import { objectPermissionDetailShape } from "../object-policy-access";
 import { sdkGenericPanelReadResultShapes as sdkResults } from "../panel-operations";
@@ -92,6 +92,9 @@ export const agentSessionTypes: Readonly<Record<string, OwnerObjectDeclaration>>
         params: {},
         delivery: "value",
         result: agentSessionTaskSnapshotShape,
+      },
+      modelingDraft: {
+        source: "object", parameterMode: "fixed", params: {}, result: agentSessionModelingDraftShape,
       },
       runArtifacts: {
         source: "object",

@@ -303,7 +303,7 @@ function handleLayoutChanged(data) {
   }, 800)
 }
 onBeforeUnmount(() => { clearTimeout(autoSaveTimer); autoSaveTimer = null })
-function triggerAIModeling() { emit('trigger-modeling') }
+function triggerAIModeling() { emit('modeling-action', 'one-click') }
 function handleAIRecognizeEntities() { emit('ai-recognize-entities') }
 function handleRelationshipModeling() { emit('relationship-modeling') }
 function handleDomainModeling() { emit('domain-modeling') }

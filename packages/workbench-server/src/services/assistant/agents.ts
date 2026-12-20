@@ -7,6 +7,7 @@ import type { DefinitionVisibilityRange } from "../product-panels/access";
 import type { RegisteredDataReadContext } from "../product-panels/registered-data-read";
 import { agentInVisibilityRange, allowedAgents } from "./authorization";
 import { assistantStore, type AgentRow, type AssistantOwner } from "./store";
+import { GEWU_KIND } from "../gewu/definition";
 import { isPresetAgentKind } from "./preset-definitions";
 import { assistantDescription, assistantName } from "./labels";
 import { skillRegistryManager } from "../skills/registry-manager";
@@ -75,7 +76,7 @@ async function readAssistantAgents(
     return {
       id: agent.id, name: assistantName(agent, credentials.locale), description: assistantDescription(agent, credentials.locale),
       icon: agent.icon, enabled: agent.enabled, applicationId: agent.application_id,
-      ...(isPresetAgentKind(agent.kind) || isOpsDiagnosisKind(agent.kind) || isAppBuilderKind(agent.kind) ? { kind: agent.kind } : {}),
+      ...(agent.kind === GEWU_KIND || isPresetAgentKind(agent.kind) || isOpsDiagnosisKind(agent.kind) || isAppBuilderKind(agent.kind) ? { kind: agent.kind } : {}),
       ...(isAppBuilderKind(agent.kind) && { workspaceBound: true }),
       // Every workbench agent runs in a runtime session sandbox, so each has a workspace to receive files in.
       attachments: { files: true, images: vision.has(agent.model_selection.modelId ?? options.defaultModel ?? "") },
@@ -111,7 +112,7 @@ async function readAssistantAgents(
       : undefined;
 
   const presetAgentIds = Object.fromEntries(candidates
-    .filter(agent => isPresetAgentKind(agent.kind))
+    .filter(agent => isPresetAgentKind(agent.kind) || agent.kind === GEWU_KIND)
     .map(agent => [agent.kind, agent.id]));
   return assistantAgentListSchema.parse({
     agents: candidates.map(summary),

@@ -81,6 +81,21 @@ class GovernedProductStore {
                 """, Boolean.class, domain, componentId));
     }
 
+    // An optional product is not a global assistant. Bind only a unique, explicitly opted-in entry.
+    String modelingApplication(String domainId) {
+        var ids = db.queryForList("""
+                SELECT a.id FROM sys_application a
+                CROSS JOIN LATERAL jsonb_array_elements(a.panel_uses::jsonb) AS entry
+                WHERE a.kind IS NOT NULL AND entry->'defaultAgent'->>'kind'='preset'
+                  AND entry->'defaultAgent'->>'agentKind'='gewu-modeling'
+                  AND ((a.domain_id IS NULL AND a.id='gewu' AND entry->>'id'='gewu-modeling'
+                        AND entry->>'panelId'='builtin-product-gewu-modeling')
+                    OR (a.domain_id=? AND entry->>'id'='gewu-ontology' AND entry->>'panelId'='gewu-modeling'))
+                LIMIT 2
+                """, String.class, domainId);
+        return ids.size() == 1 ? ids.get(0) : null;
+    }
+
     StoredRecord find(Key key, boolean definition, boolean references) {
         return DataAccessUtils.singleResult(sql.query(select(definition, references) + "WHERE " + KEY,
                 params(key), mapper(definition, references)));

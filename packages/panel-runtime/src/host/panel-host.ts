@@ -2,6 +2,7 @@ import { loadDomainComponent } from "./domain-component";
 import { fetchRegisteredAssetManifest, resolvePanelAssets, type NestedPanelAssetMount, type PanelAssetLocator } from "./application-assets";
 import { scanPanelContentAssetReferences } from "@ontomato/contracts/application-assets";
 import { ApiRequestError, nodeApiRequest } from "@ontomato/platform-core";
+import { gewuEntry } from "./gewu-entry";
 import {
   applicationEntryResolutionQuerySchema, applicationOpenResponseSchema, productPanelResponseSchema,
   isApplicationPanelUse,
@@ -1367,6 +1368,11 @@ async function mountCoded(
       provideGlobalConfig(Vue.computed(() => ({ locale: language.elementLocale(global.locale.value) })), app, true);
       app.provide(servePageComposerKey, serveComposer);
       app.provide(panelChatHostKey, chatHost);
+      if (options.pageSkill && options.use && !options.operationSource && !options.use.root
+          && options.use.applicationId === options.pageSkill.applicationId && options.use.useId === options.pageSkill.useId) {
+        const entry = gewuEntry(options.pageSkill, json);
+        if (entry) app.provide("gewu.entry.v1", entry);
+      }
       if (feed?.stream) app.provide(pageSessionStream, feed.stream);
       if (feed) app.provide(sessionRunNotices, feed.notices);
       app.provide(panelPreviewHostKey, createPanelPreviewHost());

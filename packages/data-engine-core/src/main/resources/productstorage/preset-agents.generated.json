@@ -349,6 +349,82 @@
         "executionUserId": null
       },
       "references": []
+    },
+    {
+      "kind": "gewu-modeling",
+      "name": "格物 · 本体建模",
+      "sortOrder": 6,
+      "applicationId": "gewu",
+      "builtInSkills": [
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
+          "name": "ontoplato-page-operator"
+        },
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
+          "name": "gewu-ontology-modeling",
+          "preload": true
+        },
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
+          "name": "gewu-ontology-direct-mapping",
+          "preload": false
+        },
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
+          "name": "gewu-ontology-incremental-modeling",
+          "preload": false
+        },
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
+          "name": "gewu-mapping-rule-design",
+          "preload": false
+        },
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
+          "name": "gewu-ontology-modeling-report",
+          "preload": false
+        }
+      ],
+      "definition": {
+        "kind": "gewu-modeling",
+        "name": "格物 · 本体建模",
+        "description": "数据源建模、字段映射与本体建模报告",
+        "icon": null,
+        "enabled": true,
+        "systemPrompt": null,
+        "engine": null,
+        "modelSelection": {
+          "modelId": null
+        },
+        "skills": [],
+        "classNames": [],
+        "enabledMcpServiceIds": [],
+        "delegationTargets": [],
+        "starterPrompts": [],
+        "sortOrder": 6,
+        "applicationId": "gewu",
+        "executionUserId": null
+      },
+      "references": []
     }
   ]
 }

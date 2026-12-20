@@ -644,6 +644,8 @@ app.include_router(plugin_ui_proxy_router, prefix=settings.API_V1_PREFIX)
 app.include_router(plugin_runtime_context_router, prefix=settings.API_V1_PREFIX)
 app.include_router(sso_router, prefix=settings.API_V1_PREFIX)
 app.include_router(platform_bridge_router, prefix=settings.API_V1_PREFIX + "/platform")
+from app.api.gewu_modeling import router as gewu_modeling_router
+app.include_router(gewu_modeling_router, prefix=settings.API_V1_PREFIX + "/platform/gewu")
 app.include_router(sso_ontology_modeling_router, prefix=settings.API_V1_PREFIX)
 app.include_router(smartqa_integration_router, prefix=settings.API_V1_PREFIX)
 app.include_router(data_sync_runs_router, prefix=settings.API_V1_PREFIX)

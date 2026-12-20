@@ -1,3 +1,5 @@
+import { GEWU_KIND } from "../gewu/definition";
+import { GEWU_AGENT } from "../gewu/agent";
 import fs from "node:fs";
 import path from "node:path";
 import { configuredAssistantSkills } from "./skill-selection";
@@ -213,7 +215,7 @@ export function effectiveAssistantSkills(
   view?: Pick<AssistantSkillView, "hasSkill" | "isSkillSelectable">,
 ): RuntimeSkillRef[] {
   const extra = view ? agent.skills.filter(view.isSkillSelectable) : agent.skills;
-  const builtIn = isOpsDiagnosisKind(agent.kind)
+  const builtIn = agent.kind === GEWU_KIND ? GEWU_AGENT.builtInSkills : isOpsDiagnosisKind(agent.kind)
     ? OPS_DIAGNOSIS.skills
     : isRetrievalKind(agent.kind)
       ? RETRIEVAL_BUILT_IN_SKILLS
@@ -301,6 +303,10 @@ async function validateCurrentPage(owner: AssistantOwner, credentials: Assistant
 export async function prepareAssistantSkills(domainId: string, agent: { kind: string; skills: readonly RuntimeSkillRef[] },
   initiatorCredentials: AssistantCredentials, pageSkillContext?: CurrentPageContext, userId?: string,
 ) {
+  if (agent.kind === GEWU_KIND) {
+    return prepareSystemAgentSkills(domainId, GEWU_AGENT.builtInSkills, agent.skills,
+      initiatorCredentials, pageSkillContext, userId);
+  }
   const owner = { domainId, userId: userId ?? "" };
   const currentPage = await validateCurrentPage(owner, initiatorCredentials, pageSkillContext);
   const view = await readAssistantSkillView(domainId, initiatorCredentials, userId);

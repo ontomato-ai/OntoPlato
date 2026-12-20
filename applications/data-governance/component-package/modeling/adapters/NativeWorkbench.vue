@@ -100,6 +100,7 @@
           @select-relation="emit('select-relation', $event)"
           @open-detail="emit('open-detail', $event)"
           @toggle-maximize="toggleGraphMaximize"
+          @modeling-action="emit('modeling-action', $event)"
           @open-modeling-canvas="emit('open-modeling-canvas', $event)"
           @open-modeling-report="emit('open-modeling-report', $event)"
           @open-data-preview="emit('open-data-preview', $event)"

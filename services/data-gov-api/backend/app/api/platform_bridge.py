@@ -118,7 +118,7 @@ async def _role_for(db: AsyncSession, claims: dict) -> Role:
     return role
 
 
-async def _assert_platform_member(domain_id: str, user_id: str, login: str = "") -> None:
+async def _assert_platform_member(domain_id: str, user_id: str, login: str = "", *, exact_id: bool = False) -> None:
     """每次换会话都向平台确认一次成员资格。
 
     平台是成员关系的唯一来源：把读者移出域之后，下一次换会话必须立刻失效，
@@ -151,7 +151,8 @@ async def _assert_platform_member(domain_id: str, user_id: str, login: str = "")
     # 平台侧的 sub 可能带数字用户 id，也可能只有登录名；两者都算成员。
     wanted = {value for value in (user_id, login) if value}
     if not any(
-        wanted & {str(item.get("userId") or ""), str(item.get("loginCode") or ""), str(item.get("userName") or "")}
+        (user_id == str(item.get("userId") or "") if exact_id else
+         wanted & {str(item.get("userId") or ""), str(item.get("loginCode") or ""), str(item.get("userName") or "")})
         and item.get("active", True)
         for item in members
     ):

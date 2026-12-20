@@ -14,6 +14,7 @@ export function manualOperations(bridge,initial) {
   // The original confirmation dialog supplies the exact preview digest. Never
   // downgrade to an unreviewed commit or to another project's active ontology.
   async function apply(data,shared){
+    if(initial.sessionDraft)throw Error('会话草稿尚未写入工作稿，不能提交正式变更')
     const ticket=preview
     preview=null
     if(!ticket?.effect||data.expectedEffect!==ticket.effect||
@@ -56,8 +57,9 @@ export function manualOperations(bridge,initial) {
     ontology:{
       async listModels(pid){check(pid);return ontology?[{id:ontology}]:[]},
       ensureWorkspace:unavailable('自动新建正式本体'),
-      getModel:bound(oid=>bridge.readOntologyModel(oid)),
+      getModel:bound(async oid=>initial.sessionDraft?{id:oid,project_id:project,model_json:initial.sessionDraft.graph}:bridge.readOntologyModel(oid)),
       getMappingDefinitions:bound(async oid=>{
+        if(initial.sessionDraft)return {mapping_definitions:initial.sessionDraft.definitions}
         const response=await bridge.readMappings(oid)
         const data=response.data??response
         const rows=Array.isArray(data)?data:data.mapping_definitions??data.definitions
@@ -67,11 +69,13 @@ export function manualOperations(bridge,initial) {
       getCompositionDrafts:bound(oid=>bridge.readCompositionDrafts(oid)),
       getLayout:bound((oid,params)=>bridge.readLayout(oid,params.view_key)),
       saveLayout:bound((oid,data,key)=>{
+        if(initial.sessionDraft)throw Error('会话草稿不覆盖工作稿布局')
         if(!key?.startsWith('manual-union-v1-'))throw Error('无法确认合并草稿的对象范围')
         return bridge.saveLayout(oid,data,key)
       }),
       readModelingDraft:bound((oid,opts)=>bridge.readModelingDraft(oid,draft(oid,opts))),
       saveModelingDraft:bound(async(oid,opts)=>{
+        if(initial.sessionDraft)throw Error('不能将会话草稿写入共享重映射草稿')
         const revision=Number(opts.expectedRevision)
         if(opts.draftKey!=='remapping'||!(revision>0)||!preview?.effect||preview.changes!==JSON.stringify(opts.payload?.remapping))
           throw Error('缺少已读取的草稿修订或本次预览。')

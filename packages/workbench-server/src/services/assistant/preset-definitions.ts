@@ -10,6 +10,7 @@ import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
 import { APP_BUILDER, APP_BUILDER_KIND } from "../app-builder/definition";
 import { OPS_DIAGNOSIS, OPS_DIAGNOSIS_KIND } from "../ops-diagnosis/definition";
 import { GOVERNANCE_KIND, GOVERNANCE_SKILLS } from "./governance-definition";
+import { GEWU_AGENT } from "../gewu/agent";
 
 export const RETRIEVAL_KIND = "retrieval";
 export const RETRIEVAL_SUPPORTED_CALLBACKS: readonly OntoplatoSkillCallback[] = ["retrieval", "retrieval-session"];
@@ -104,6 +105,7 @@ export const presetAgents: readonly PresetAgent[] = [
   { ...APP_BUILDER, kind: APP_BUILDER_KIND, skills: [] },
   { ...OPS_DIAGNOSIS, kind: OPS_DIAGNOSIS_KIND, skills: [], builtInSkills: OPS_DIAGNOSIS.skills },
   { ...RETRIEVAL_AGENT, skills: [], builtInSkills: RETRIEVAL_BUILT_IN_SKILLS },
+  GEWU_AGENT,
 ];
 
 export const presetAgentsByKind: ReadonlyMap<string, PresetAgent> = new Map(

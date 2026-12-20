@@ -13,6 +13,18 @@ vi.mock("../../agent-runtime/skills", () => ({
 const { loadablePlatformSkills, publishPlatformSkillsForLocale } = await import("../skills");
 const { appBuilderSkills } = await import("../../app-builder/definition");
 
+it.each(["zh-CN", "en"])("preloads the product skills only for a Gewu run (%s)", async locale => {
+  const { prepareAssistantSkills } = await import("../skills");
+  const { GEWU_AGENT, GEWU_SKILLS } = await import("../../gewu/agent");
+  const builder = (await appBuilderSkills(locale)).map(item => item.name);
+  for (const name of GEWU_SKILLS) expect(builder).not.toContain(name);
+  const run = await prepareAssistantSkills("test", GEWU_AGENT, { locale });
+  expect(run.skills.map(item => item.skill.name)).toEqual(["ontoplato-page-operator", ...GEWU_SKILLS]);
+  expect(run.skills.filter(item => item.preload).map(item => item.skill.name)).toEqual(["gewu-ontology-modeling"]);
+  expect(run.pageControl).toBe(true);
+  expect(run.callbacks.has("retrieval")).toBe(false);
+});
+
 it("leaves out a skill whose declared callback the run cannot provide, and says so in the log", async () => {
   const catalogue = await appBuilderSkills("en");
   const published = await publishPlatformSkillsForLocale(catalogue, "en");
@@ -21,7 +33,7 @@ it("leaves out a skill whose declared callback the run cannot provide, and says 
   const loaded = published.skills.map(({ skill }) => skill.name);
   expect(loaded).not.toContain("ontoplato-data-retrieval");
   expect(loaded).toEqual(catalogue.map(ref => ref.name).filter(name => name !== "ontoplato-data-retrieval"));
-  expect(loaded).toHaveLength(22);
+  expect(loaded).toHaveLength(27);
   expect(published.callbacks).not.toContain("retrieval-session");
   expect(mocks.info).toHaveBeenCalledWith(
     "Skill ontoplato-data-retrieval not loaded: the run cannot provide its callback retrieval-session");
