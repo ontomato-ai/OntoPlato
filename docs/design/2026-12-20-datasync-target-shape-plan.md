@@ -476,6 +476,18 @@
   → 3 passed。
 - 仍未完成：未在 targets/registry.py 注册/未选择 target 类型；未做目标表模型列映射（当前直接透传 values，未处理 system_values/
   FK 跳过/类型转换/stable_uuid 等，见第 27 节）；未与编排器/校验/结构预检集成；未做 155 集成测试。
+
+## 29. P4 第八步：sync 写端点 service token 通道（2026-12-20 下午）
+
+- `WriteFunctionOperationController` 为本轮新增的 4 个显式写端点（batchUpsert/batchDelete/upsertRelations/materializeSyncTarget）
+  增加 service-token 通道：请求头 `X-Data-Sync-Write-Token` 与环境变量 `DATA_ENGINE_SYNC_WRITE_TOKEN` 常量时间比较；
+  匹配时 `syncWriteContext(param, classes...)` 从 body 取 `sandboxId`/`domainId`，跳过 previewRefusal/checkClasses（无用户 grant）；
+  否则仍走原有 previewRefusal + checkClasses + grant() 的 sandboxId/domainId。现有其他写函数端点不受影响。
+- `PlatformWriteClient` 构造参数新增 `service_token`，设置 `X-Data-Sync-Write-Token` 请求头；其余（base_url/headers/sender）不变。
+- 验证：本地 `./mvnw -q -pl packages/data-engine-core -am -DskipTests compile` 退出码 0；
+  `python -m pytest tests/test_platform_writer.py tests/test_platform_sink.py -q` → 3 passed。
+- 说明/限制：这是共享 service token（不是按目标绑定的短期执行身份）；service 路径信任 body 的 sandboxId/domainId，
+  尚未校验目标归属/操作审计；需在后续 P5/授权层收敛为按目标/调用身份签发。未做 Java 集成测试与 155 实机部署。
 - 仍未完成：`materializeSyncTarget`（只增表/列/中间表的幂等物化）、MySQL 等适配器实现、Java 单测/数据库测试、
   data-engine 受权内部写 API、sync-engine sink 切换、真实隔离目标写入回归；P5 未开始。
 

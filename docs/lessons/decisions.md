@@ -74,3 +74,6 @@
   `_object_parts` 还会按目标表模型 bind_object_values/system_values 并排除关系 FK 列，platform sink 不能简单透传 values。
 - 2026-12-20：新增未注册的 `targets/platform_sink.py`（TargetSink 形状，经 PlatformWriteClient 写平台端点），
   `tests/test_platform_sink.py` + writer 测试 3 passed；当前透传 values，目标列模型映射/注册/集成未做。
+- 2026-12-20：data-engine 4 个显式写端点新增 service token 通道 `X-Data-Sync-Write-Token`==`DATA_ENGINE_SYNC_WRITE_TOKEN`
+  （匹配时从 body 取 sandboxId/domainId 并跳过用户 grant/previewRefusal/checkClasses）；PlatformWriteClient 支持 service_token。
+  mvnw 编译 + pytest 3 passed。共享 token 非按目标绑定身份，审计/目标归属校验待补。

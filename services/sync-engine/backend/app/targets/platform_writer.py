@@ -48,6 +48,7 @@ class PlatformWriteClient:
         base_url: str,
         *,
         headers: Mapping[str, str] | None = None,
+        service_token: str | None = None,
         sender: Sender | None = None,
         timeout: float = 120.0,
     ) -> None:
@@ -57,6 +58,8 @@ class PlatformWriteClient:
             "Content-Type": "application/json",
             **(dict(headers) if headers else {}),
         }
+        if service_token:
+            self._headers["X-Data-Sync-Write-Token"] = service_token
         self._sender = sender or _post_json
         self._timeout = float(timeout)
 

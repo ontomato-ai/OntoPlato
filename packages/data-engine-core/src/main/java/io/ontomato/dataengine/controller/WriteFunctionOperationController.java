@@ -91,6 +91,24 @@ public class WriteFunctionOperationController {
 	@Autowired
 	private WriteFunctionOperationService writeFunctionOperationService;
 
+	private boolean syncWriteService() {
+		String expected = System.getenv("DATA_ENGINE_SYNC_WRITE_TOKEN");
+		String provided = current().getHeader("X-Data-Sync-Write-Token");
+		if (expected == null || expected.isBlank() || provided == null) return false;
+		return java.security.MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), provided.getBytes(StandardCharsets.UTF_8));
+	}
+
+	/** Returns {sandboxId, domainId}: service-token callers carry them in the payload; readers keep their query grant. */
+	private String[] syncWriteContext(JSONObject param, String... classes) throws Exception {
+		if (syncWriteService()) {
+			return new String[] { requiredText(param, "sandboxId"), requiredText(param, "domainId") };
+		}
+		previewRefusal();
+		checkClasses(classes);
+		JSONObject live = grant();
+		return new String[] { live.getString("sandboxId"), live.getString("domainId") };
+	}
+
 	@PostMapping("/writeFunctionOperation/insert")
     @ResponseBody
     public JSONObject insert(@RequestBody JSONObject param) throws Exception {
@@ -116,13 +134,12 @@ public class WriteFunctionOperationController {
 	@PostMapping("/writeFunctionOperation/batchUpsert")
     @ResponseBody
     public JSONObject batchUpsert(@RequestBody JSONObject param) throws Exception {
-		previewRefusal();
 		JSONObject ret = new JSONObject();
 		try {
 			String className = requiredText(param, "className");
-			checkClasses(className);
-			String sandboxId = grant().getString("sandboxId");
-			String domainId = grant().getString("domainId");
+			String[] context = syncWriteContext(param, className);
+			String sandboxId = context[0];
+			String domainId = context[1];
 			JSONArray objs = param.getJSONArray("objs");
 			ret.put("count", writeFunctionOperationService.batchUpsert(className, objs, sandboxId, domainId));
 			ret.put("success", true);
@@ -137,13 +154,12 @@ public class WriteFunctionOperationController {
 	@PostMapping("/writeFunctionOperation/batchDelete")
     @ResponseBody
     public JSONObject batchDelete(@RequestBody JSONObject param) throws Exception {
-		previewRefusal();
 		JSONObject ret = new JSONObject();
 		try {
 			String className = requiredText(param, "className");
-			checkClasses(className);
-			String sandboxId = grant().getString("sandboxId");
-			String domainId = grant().getString("domainId");
+			String[] context = syncWriteContext(param, className);
+			String sandboxId = context[0];
+			String domainId = context[1];
 			JSONArray primaryKeys = param.getJSONArray("primaryKeys");
 			ret.put("count", writeFunctionOperationService.batchDelete(className, primaryKeys, sandboxId, domainId));
 			ret.put("success", true);
@@ -158,7 +174,6 @@ public class WriteFunctionOperationController {
 	@PostMapping("/writeFunctionOperation/upsertRelations")
     @ResponseBody
     public JSONObject upsertRelations(@RequestBody JSONObject param) throws Exception {
-		previewRefusal();
 		JSONObject ret = new JSONObject();
 		try {
 			JSONArray edges = param.getJSONArray("edges");
@@ -169,9 +184,9 @@ public class WriteFunctionOperationController {
 				classes.add(requiredText(edge, "sourceClassName"));
 				classes.add(requiredText(edge, "targetClassName"));
 			}
-			checkClasses(classes.toArray(new String[0]));
-			String sandboxId = grant().getString("sandboxId");
-			String domainId = grant().getString("domainId");
+			String[] context = syncWriteContext(param, classes.toArray(new String[0]));
+			String sandboxId = context[0];
+			String domainId = context[1];
 			ret.put("count", writeFunctionOperationService.upsertRelations(edges, sandboxId, domainId));
 			ret.put("success", true);
 		} catch (Exception e) {
@@ -185,16 +200,15 @@ public class WriteFunctionOperationController {
 	@PostMapping("/writeFunctionOperation/materializeSyncTarget")
     @ResponseBody
     public JSONObject materializeSyncTarget(@RequestBody JSONObject param) throws Exception {
-		previewRefusal();
 		JSONObject ret = new JSONObject();
 		try {
 			JSONArray classNames = param.getJSONArray("classNames");
 			if (classNames == null || classNames.isEmpty()) throw new IllegalArgumentException("classNames: expected a nonempty array");
 			java.util.List<String> names = new java.util.ArrayList<String>();
 			for (int i = 0; i < classNames.size(); i++) names.add(classNames.getString(i));
-			checkClasses(names.toArray(new String[0]));
-			String sandboxId = grant().getString("sandboxId");
-			String domainId = grant().getString("domainId");
+			String[] context = syncWriteContext(param, names.toArray(new String[0]));
+			String sandboxId = context[0];
+			String domainId = context[1];
 			JSONObject summary = writeFunctionOperationService.materializeSyncTarget(classNames, param.getJSONArray("edgeTypes"), sandboxId, domainId);
 			ret.putAll(summary);
 			ret.put("success", true);
