@@ -114,3 +114,5 @@
   测试 MySQL 实测 materialize1 建表、materialize2 幂等、upsert/delete 正常；已 drop 清理。MySQL 显式写四法齐全（关系走默认 createEdge）。
 - 2026-12-20：MySQL junction relation probe 实测通过（owns Customer↔Order，materialize 建 junction、upsertRelations 两次→junction=1），
   测试表已 drop。
+- 2026-12-20：在 gewu-b-sync-api 容器内实测 PlatformWriteClient → gewu-b-data-engine:18087 materialize：带 token 得到
+  PlatformWriteError(200, "Unknown class: [...]")；无 token 得到 PlatformWriteError(302, "platform write refused (HTTP 302)")。

@@ -710,6 +710,14 @@
   upsertRelations 连续两次均返回 1；`p4m57r_customer_order` junction count = 1（幂等）。结束后 drop junction 与 class 表（已清理）。
 - MySQL 侧显式写契约（batchUpsert/batchDelete/materialize/upsertRelations）已真实测试；FK 关系、并发、类型映射仍未覆盖。
 
+### sync-engine PlatformWriteClient 对 B data-engine 实时联调（2026-12-20）
+- 在 `gewu-b-sync-api` 容器内（PYTHONPATH=/app）用 `PlatformWriteClient('http://gewu-b-data-engine:18087', service_token=…)`
+  调 `materialize(class_names=["__no_such_class__"], sandbox_id="probe", domain_id="705322286250000")`：
+  - 带 token → 服务器 200 `{"success":false,"message":"Unknown class: [__no_such_class__]"}` → 客户端抛
+    `PlatformWriteError(200, "Unknown class: [__no_such_class__]")`（错误解码正确）
+  - 无 token → HTTP 302 → 客户端抛 `PlatformWriteError(302, "platform write refused (HTTP 302)")`
+- 这验证了 sync-engine 新镜像内的 PlatformWriteClient 能跨容器到达 B data-engine service-token 写通道并正确处理失败。
+
 ## 43. P4 第十六步：MySQL 显式写已在用户测试实例上真实验证（2026-12-20 下午）
 
 - 把 `MysqlAdapter.java` 同步到 fix-src 并重建 data-engine 镜像（stamp 20261220-182325），重建 B data-engine 容器。
