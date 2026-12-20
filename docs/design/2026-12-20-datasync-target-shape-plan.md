@@ -692,3 +692,10 @@
 - 本地 `./mvnw -q -pl packages/data-adapters/mysql -am -DskipTests compile` 退出码 0。
 - 未完成：MySQL `materializeSyncTarget`/`upsertRelations`（默认实现仅循环 createEdge）；未在 10.203.1.175:23306 测试库实测
   （需重建 data-engine 镜像或独立 probe）；无数据库测试。
+
+### jsonRule 写入方式注意（用户提醒，2026-12-20）
+- 最新 OntoPlato 的 jsonRule 写入必须走 `AdminServiceImpl.writeJSONRule`：`normalizeRuleAttributeTypes(jsonRule,true)` →
+  `validateUniqueAttributeNames` → `validatePrimaryKey`（主键声明需唯一/启用/varchar，也允许隐式 key）→ `jsonRuleDao.save`。
+  不可直接改 `json_rule.content` 或再拼旧版裸 JSON。读取模型用 `jsonRuleDao.adapterView(domainId)`（经 `DslUtil.adapterView` 归一化）。
+- 本分支 P4 的所有 probe 没有写 jsonRule：仅从 `json_rule` 读取 class 名辅助定位，DataAdapter probe 使用内存 classDef；
+  若下一步要用测试 DB 建独立 domain / jsonRule，应通过平台 AdminService/ontology API 走上述最新路径。

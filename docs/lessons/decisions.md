@@ -103,3 +103,8 @@
   并 drop 清理。凭据仅运行时使用不写仓库；MySQL 侧尚未实现显式写。
 - 2026-12-20：MysqlAdapter 增加显式 batchUpsertObjects（update + insert from dual where not exists，不依赖唯一键）与
   batchDeleteObjects（按主键 delete 列表），mvnw 编译通过；未实测 MySQL 实例、未实现 materializeSyncTarget。
+- 2026-12-20（用户提醒）：写 jsonRule 不能直接改 json_rule 表/拼旧格式。最新实现是
+  `AdminServiceImpl.writeJSONRule(jsonRule, domainId)`：先 `OntologyModelService.normalizeRuleAttributeTypes(jsonRule,true)`、
+  `validateUniqueAttributeNames`、`validatePrimaryKey`（声明主键必须唯一、启用且为 varchar，允许隐式 key），再 `jsonRuleDao.save`；
+  adapter 读模型统一走 `jsonRuleDao.adapterView(domainId)`（内部 `DslUtil.adapterView`）。本次 P4 探针只读 json_rule 辅助定位
+  class 名 / 构造内存 classDef，没有写 jsonRule。
