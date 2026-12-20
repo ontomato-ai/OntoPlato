@@ -899,3 +899,8 @@
 ### 重复全量同步幂等回归（2026-12-20，batch 15）
 - 同 target/同源数据再次创建并运行 release batch 15：status completed、100%、progress 日志 SalesOrder 待写 4/已处理 4/目标已同步 4/失败 0。
 - 再次回读测试 PgSQL：customer 3 行、salesorder 4 行、inboundorder 3 行——与 batch 13 后完全一致（无重复行），验证 orchestrator → platform upsert 的重复运行幂等。
+
+### 关系数为 0 的模型事实（2026-12-20）
+- GET `/v1/ontology/1?project_id=1` 返回的 model_json：relationships 0、actions 0、functions 0、constraints 0；
+  因此 batch 13/15 的 `relations_written=0` 与模型无关系一致，不能据此判断关系写入链路有问题。
+- 要实际验证 platform 目标的关系边写入，需要先在 data-gov 模型声明至少一条关系（并同步到隔离域 relationshipDefs），再重新发布并运行 release。
