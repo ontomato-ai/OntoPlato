@@ -1,19 +1,29 @@
 {
   "name": "数据同步",
-  "description": "格物数据同步工作区面板：沿用原数据治理数据同步子应用，在同一面板内提供概览、API 源、同步任务、同步编排与数据工具，并由平台会话令牌换取治理会话。",
+  "description": "格物原生数据同步面板：复用原版数据同步 Vue 组件，经平台投影读法读取同步批次、详情、目标、模型与预检，通过具名平台操作删除批次、创建与取消同步运行。",
   "visibility": "domain",
   "manifest": {
-    "state": {},
-    "members": {}
-  },
-  "content": {
-    "messages": {
-      "zh-CN": {
-        "panel.name": "数据同步",
-        "dgov.sync.frameTitle": "数据同步工作区",
-        "dgov.sync.loading": "正在打开数据同步工作区…",
-        "dgov.sync.noToken": "平台登录凭据不可用，无法打开数据同步工作区",
-        "dgov.sync.noSession": "无法换取数据治理会话，无法打开数据同步工作区"
+    "state": {
+      "batchTarget": {
+        "type": { "kind": "object", "objectType": "platform:SyncBatch" },
+        "external": true,
+        "deepLink": false
+      },
+      "target": {
+        "type": { "kind": "object", "objectType": "platform:SyncTarget" },
+        "external": true,
+        "deepLink": false
+      }
+    },
+    "members": {
+      "sync": {
+        "inputs": {
+          "batchTarget": { "state": "batchTarget" },
+          "target": { "state": "target" }
+        },
+        "target": {
+          "projectionId": "datagov-data-sync-state"
+        }
       }
     }
   }

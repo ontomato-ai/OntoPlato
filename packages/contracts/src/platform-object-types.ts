@@ -35,6 +35,7 @@ import { productCatalogueTypes } from "./read-owners/products";
 import { agentDefinitionTypes, agentSessionTypes } from "./read-owners/assistant";
 import { feedbackRecordTypes, diagnosisTypes } from "./read-owners/diagnosis";
 import { workspaceTypes } from "./read-owners/workspace";
+import { dataSyncTypes } from "./read-owners/data-sync";
 export * from "./platform-object-identifiers";
 export type { PanelReadParameterId, PanelReadResultId, PanelReadOutputType, PlatformReadDeclaration, PlatformObjectTypeDeclaration } from "./platform-read-declarations";
 
@@ -101,6 +102,7 @@ const ownerTypes: Readonly<Record<string, OwnerObjectDeclaration>> = {
   ...dataAdapterConfigTypes,
   ...workspaceTypes,
   ...agentSessionTypes,
+  ...dataSyncTypes,
 };
 
 export const { readOwnerDeclaration, platformObjectTypes, customerOntologyReads, customerRelationReads, platformReadResultShapes, platformOperationOwners } =

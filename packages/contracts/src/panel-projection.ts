@@ -416,6 +416,7 @@ export const panelReadParameterSchemas = {
   metricViewStatus: z.enum(["PENDING_REVIEW", "PUBLISHED", "UNUSED"]),
   metricViewOrigin: z.enum(["USER", "SYSTEM"]),
   workflowRevision: z.string().regex(/^(draft|published)$/),
+  syncRefresh: z.boolean(),
 };
 
 export type ServiceLogSourceRole = z.infer<typeof panelReadParameterSchemas.logSource>;
@@ -493,6 +494,7 @@ export function panelReadInputMatches(parameter: PanelReadParameterId, input: Re
     case "productTemplate":
     case "productProjectionStandalone":
     case "favoritesOnly":
+    case "syncRefresh":
       return input?.kind === "scalar" && input.type === "boolean";
     case "size":
     case "offset":
