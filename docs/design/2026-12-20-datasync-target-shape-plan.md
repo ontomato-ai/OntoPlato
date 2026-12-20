@@ -791,6 +791,12 @@
   `sink_factory = lambda: target_plugin_registry.build_sink(target)`（platform 插件满足 publishable，可构造成 PlatformTargetSink），
   没有仅限 postgresql/mysql 的上游白名单；`reconcile_target_relations` 等只有 postgresql 专属配置，platform 走通用路径。
 - 仍需实际构造 frozen release plan + release batch 运行一次完整编排（缺 published release candidate / 真实 plan），未完成。
+
+### 发布候选创建（2026-12-20，后续轮）
+- 通过 B data-gov API：`POST /v1/ontology/1/release-candidates?project_id=1&version=p4-iso-test&description=…` → 202，candidate id=1
+  （status validating → pending_confirmation）。
+- `POST /v1/ontology/release-candidates/1/confirm-and-publish?project_id=1`（无 binding，服务端取 active validation snapshot）→ 200
+  `"本体版本已发布"`，status published、version p4-iso-test。B project 1 现已有已发布候选，可继续尝试 orchestrator 的 preflight/release。
 - 结构预检探测：对自建域的 platform 目标调
   `GET /v1/application/targets/{id}/structure-preflight?project_id=1&refresh=1` → 200
   `{"status":"unsupported","hint":"该类型目标暂未开放结构预检（当前支持 PostgreSQL / MySQL）"}`。
