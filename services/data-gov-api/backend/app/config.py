@@ -66,12 +66,11 @@ class Settings(BaseSettings):
     # Per-process limiter for local execution. Celery deployment capacity is
     # CELERY_WORKER_CONCURRENCY multiplied by the number of worker replicas.
     AI_RUNTIME_MAX_CONCURRENT_EXECUTIONS: int = 20
-    # 合并模型增量后再落时间线，减少高并发场景下每轮的数据库往返次数。
-    # 片段仍按字符上限及时刷新，避免前端长时间没有可见文本。
-    AI_RUNTIME_STREAM_DELTA_MAX_CHARS: int = 128
-    # 连续的模型增量事件合并为一个时间线写入批次；工具/终态事件仍即时落库。
-    AI_RUNTIME_STREAM_EVENT_BATCH_SIZE: int = 4
-    # 流式运行中从数据库轮询停止/注入信号的最小间隔；本地停止集合仍即时生效。
+    # Coalesce modest text fragments to retain responsive first-text delivery.
+    AI_RUNTIME_STREAM_DELTA_MAX_CHARS: int = 24
+    # Persist each coalesced fragment by default; larger batches need latency validation.
+    AI_RUNTIME_STREAM_EVENT_BATCH_SIZE: int = 1
+    # Minimum database polling interval for stop/injection signals during streaming.
     AI_RUNTIME_STREAM_CONTROL_POLL_INTERVAL_SECONDS: float = 0.1
     # 默认走 Celery 后台 worker（ai-worker，datagov-heavy 队列），避免长耗时
     # Harness 回合占住 API 进程；仅当部署显式置为 local 时才回退进程内执行。
