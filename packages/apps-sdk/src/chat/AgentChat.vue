@@ -744,7 +744,6 @@ if (hasReads && panel && member && !member.scoped) {
       : undefined;
     return result => {
       if (scope !== draftScopeRevision.value || sessionId !== currentSessionId.value) return;
-      chat?.settleObservedSend();
       if (result.kind === "threw") chat?.recordSendFailure(result.reason);
       else {
         const failure = failedInvocation(result.value);
@@ -752,6 +751,7 @@ if (hasReads && panel && member && !member.scoped) {
       }
       const accepted = result.kind === "returned" ? successfulInvocation(result.value) : null;
       if (!accepted) {
+        chat?.settleObservedSend();
         restore?.();
       } else if (accepted.sessionId === sessionId) {
         const delivery = accepted.delivery;
@@ -759,7 +759,15 @@ if (hasReads && panel && member && !member.scoped) {
         if (target !== null && delivery && typeof delivery === "object" && "messageId" in delivery && typeof delivery.messageId === "string") {
           acceptedContext.value = { messageId: delivery.messageId, target };
         }
-        if (result.kind === "returned") void chat?.refreshTail(result.value as PanelWriteResult);
+        if (result.kind === "returned") {
+          // Keep the optimistic user turn visible until the authoritative history includes it. Clearing it first
+          // leaves a blank frame between the operation receipt and the history refresh.
+          void chat?.refreshTail(result.value as PanelWriteResult).finally(() => chat?.settleObservedSend());
+        } else {
+          chat?.settleObservedSend();
+        }
+      } else {
+        chat?.settleObservedSend();
       }
     };
   });
