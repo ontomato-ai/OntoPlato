@@ -103,3 +103,31 @@ class PlatformTargetSink:
 
     async def abort(self, error: BaseException) -> None:
         return None
+
+
+def build_platform_sink(target: dict[str, Any], **kwargs: Any) -> PlatformTargetSink:
+    config = dict(target.get("config") or {})
+    auth = dict(target.get("auth_config") or {})
+    base_url = str(config.get("platform_base_url") or "").strip()
+    if not base_url:
+        raise ValueError("platform target requires config.platform_base_url")
+    token = str(auth.get("service_token") or "").strip()
+    sandbox_id = str(config.get("sandbox_id") or "").strip()
+    domain_id = str(config.get("domain_id") or "").strip()
+    if not sandbox_id or not domain_id:
+        raise ValueError("platform target requires config.sandbox_id and config.domain_id")
+    class_names = list(config.get("class_names") or config.get("selected_classes") or [])
+    edge_types = list(config.get("edge_types") or [])
+    return PlatformTargetSink(
+        target_key=str(target.get("target_key") or "platform"),
+        client=PlatformWriteClient(base_url, service_token=token or None),
+        sandbox_id=sandbox_id, domain_id=domain_id,
+        class_names=class_names, edge_types=edge_types, **kwargs,
+    )
+
+
+def test_platform_connection(target: dict[str, Any]) -> dict[str, Any]:
+    config = dict(target.get("config") or {})
+    if not str(config.get("platform_base_url") or "").strip():
+        return {"status": "failed", "target_type": "platform", "message": "platform_base_url is required"}
+    return {"status": "success", "target_type": "platform"}

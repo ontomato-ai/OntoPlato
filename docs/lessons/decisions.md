@@ -79,3 +79,5 @@
   mvnw 编译 + pytest 3 passed。共享 token 非按目标绑定身份，审计/目标归属校验待补。
 - 2026-12-20：P5 起点：workbench-server `services/scheduling/` 主要是触发器读法/客户端与 schedule-applications 路由；
   同步计划触发适配器/执行身份/审计尚未设计实现。
+- 2026-12-20：新增 `targets/plugins/platform/plugin.json` 与 build_platform_sink/test_platform_connection（target_type=platform），
+  registry 测试+platform sink/writer 测试共 10 passed；仍无目标列映射、结构预检，service_token 存储路径待对齐。

@@ -499,6 +499,20 @@
   P5 需要：登记同步计划执行器/适配器（按 trigger 调 sync-engine 创建运行并回写状态），明确执行身份（平台服务身份而非
   用户浏览器会话，可撤权，审计），并让无浏览器时定时触发继续运行；还需把多轮预检/运行状态与平台 Trigger 生命周期对齐。
 - 本轮仅完成初步定位；P5 未改任何代码。
+
+## 31. P4 第九步：platform sink 工厂与目标插件注册（2026-12-20 下午）
+
+- `platform_sink.py` 新增 `build_platform_sink(target, **kwargs)`：从 target.config 读取 `platform_base_url`、
+  `sandbox_id`、`domain_id`、`class_names`/`selected_classes`、`edge_types`，从 target.auth_config 读取
+  `service_token`，构造 `PlatformWriteClient(..., service_token=...)` 与 `PlatformTargetSink`；缺 base_url/sandbox/domain 抛错。
+- 新增 `test_platform_connection(target)`：缺 platform_base_url 返回 failed，否则 success（实际连通/结构由 materialize 负责）。
+- 新增目标插件 `app/targets/plugins/platform/plugin.json`：target_type `platform`、target_label 平台写通道、factory/connection_test
+  指向上述函数、config_schema（platform_base_url/sandbox_id/domain_id/class_names/edge_types/service_token）、capabilities 与
+  mysql 对齐（checkpoint false）、enabled true。
+- 验证：本地 `python -m pytest tests/test_target_plugin_registry.py tests/test_platform_sink.py tests/test_platform_writer.py -q`
+  → 10 passed（registry 可加载 platform 插件）。
+- 限制：secret `service_token` 在 config_schema 与 auth_config 读取路径待与 target secrets 存储对齐；plugin 已可被选择，
+  但目标表模型列映射、结构预检/驱动测试、真实写入与 155 集成均未验证；共享 service token 非目标绑定身份。
 - 仍未完成：`materializeSyncTarget`（只增表/列/中间表的幂等物化）、MySQL 等适配器实现、Java 单测/数据库测试、
   data-engine 受权内部写 API、sync-engine sink 切换、真实隔离目标写入回归；P5 未开始。
 
