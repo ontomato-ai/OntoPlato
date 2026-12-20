@@ -39,6 +39,7 @@ import type {
 } from "@ontomato/contracts/agent-runtime-events";
 import { AgentRuntime } from "./runtime";
 import { RuntimeError } from "./errors";
+import { EMBEDDING_MAX_BATCH_SIZE } from "./gateway-client";
 import { chatModelSelectionCheckRequestSchema, reasoningSelectionSchema } from "@ontomato/contracts/model-settings";
 import { runtimeEmbeddingsRequestSchema } from "@ontomato/contracts/runtime-embeddings";
 import { litellmEntry } from "./model";
@@ -709,19 +710,66 @@ export function createRuntimeHttp(runtime: AgentRuntime) {
     });
     const lease = await runtime.gateway.lease({ [model.name]: litellmEntry(model) });
     try {
-      let upstream: globalThis.Response;
+      let upstream: globalThis.Response | undefined;
       try {
-        upstream = await runtime.gateway.rawCall(
-          lease,
-          path,
-          { ...payload, model: model.name },
-          reqCorrelationId,
-          controller.signal,
-        );
+        const input = payload.input;
+        const batches = path === "/v1/embeddings" && Array.isArray(input) && input.length > EMBEDDING_MAX_BATCH_SIZE
+          ? Array.from({ length: Math.ceil(input.length / EMBEDDING_MAX_BATCH_SIZE) }, (_, index) =>
+            input.slice(index * EMBEDDING_MAX_BATCH_SIZE, (index + 1) * EMBEDDING_MAX_BATCH_SIZE))
+          : [input];
+        if (batches.length === 1) {
+          upstream = await runtime.gateway.rawCall(
+            lease,
+            path,
+            { ...payload, model: model.name },
+            reqCorrelationId,
+            controller.signal,
+          );
+        } else {
+          const responses: { body: Record<string, unknown>; response: globalThis.Response; offset: number }[] = [];
+          for (let index = 0; index < batches.length; index += 1) {
+            const response = await runtime.gateway.rawCall(
+              lease,
+              path,
+              { ...payload, input: batches[index], model: model.name },
+              reqCorrelationId,
+              controller.signal,
+            );
+            if (!response.ok) {
+              upstream = response;
+              break;
+            }
+            const contentType = response.headers.get("content-type") || "application/json";
+            if (!contentType.toLowerCase().includes("application/json")) {
+              upstream = response;
+              break;
+            }
+            responses.push({
+              body: await response.json() as Record<string, unknown>,
+              response,
+              offset: index * EMBEDDING_MAX_BATCH_SIZE,
+            });
+          }
+          if (responses.length === batches.length) {
+            const first = responses[0]!;
+            const data = responses.flatMap(({ body, offset }) =>
+              Array.isArray(body.data)
+                ? body.data.map((row) => ({ ...(row as Record<string, unknown>),
+                  index: typeof (row as Record<string, unknown>).index === "number"
+                    ? (row as Record<string, unknown>).index as number + offset
+                    : (row as Record<string, unknown>).index }))
+                : []);
+            upstream = new Response(JSON.stringify({ ...first.body, data }), {
+              status: first.response.status,
+              headers: first.response.headers,
+            });
+          }
+        }
       } catch (error) {
         if (controller.signal.aborted) return;
         throw error;
       }
+      if (!upstream) throw new RuntimeError(502, "MODEL_GATEWAY_FAILED", "Model gateway returned no response");
       const status = upstream.status === 401 || upstream.status === 403 ? 502 : upstream.status;
       const contentType = upstream.headers.get("content-type") || "application/json";
       if (!upstream.ok) {

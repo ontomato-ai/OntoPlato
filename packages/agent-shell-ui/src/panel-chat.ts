@@ -3,12 +3,14 @@ import type { ShellContext } from "./context";
 import type { ConversationDisplay } from "./conversation-display";
 import { inject, type Component, type InjectionKey } from "vue";
 import type { DefaultAgent } from "@ontomato/contracts/default-agent";
-import type { RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
+import type { AgentReferencedSkills, RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import type { ArtifactActionsSlotScope, ArtifactRendererOverride, ConversationArtifacts, ShellFeedbackPort, ShellPanelOperationsPort } from "./types";
 
 export interface PanelChatSendErrorOwner {
   clear(): void;
   fail(reason: unknown, fallbackCode?: string): void;
+  /** Starts the optimistic turn before a host intercepts and dispatches its panel operation. */
+  beginSend?(text: string, referencedSkills?: AgentReferencedSkills): void;
   /** Retires the optimistic input when a host-side send failed before its operation could observe the outcome. */
   settleSend?(): void;
   /**

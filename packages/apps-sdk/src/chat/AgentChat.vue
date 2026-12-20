@@ -476,10 +476,10 @@ watch(status, value => {
 
 let preserveObservedDraftDepth = 0;
 const releaseComposerClaim = chat ? chatHost?.claimComposer?.() : undefined;
-const releaseSendErrorOwner = chat
-  ? chatHost?.registerSendErrorOwner?.({
+const sendStateOwner = chat ? {
     clear: () => chat.clearSendError(),
-    fail: (reason, fallbackCode) => chat.recordSendFailure(reason, fallbackCode),
+    fail: (reason: unknown, fallbackCode?: string) => chat.recordSendFailure(reason, fallbackCode),
+    beginSend: (text: string, skills?: AgentReferencedSkills) => chat.noteObservedSend(writtenText(text, contextPrompts()), skills),
     settleSend: () => chat.settleObservedSend(),
     preserveDraftOnNextSend: () => {
       preserveObservedDraftDepth++;
@@ -490,7 +490,9 @@ const releaseSendErrorOwner = chat
         preserveObservedDraftDepth = Math.max(0, preserveObservedDraftDepth - 1);
       };
     },
-  })
+  } : null;
+const releaseSendErrorOwner = sendStateOwner
+  ? chatHost?.registerSendErrorOwner?.(sendStateOwner)
   : undefined;
 onBeforeUnmount(() => {
   releaseComposerClaim?.();
@@ -617,13 +619,19 @@ if (chat) useMemberOutput("contextSuffix", () => chat.accessDenied.value ? null 
 async function send(text: string, attachments?: AttachmentTray, skills?: RuntimeSkillRef[], programmatic = false) {
   entry.value = null;
   if (!text.trim()) return currentSessionId.value;
+  let takeOverObservedSend = false;
   const sentSkills = programmatic ? undefined : skills?.length
     ? displayRuntimeSkillRefs(skills, availableSkills.value, composerReferencedSkills.value)
     : undefined;
   if (!programmatic && chatHost?.interceptSend) {
+    sendStateOwner?.beginSend?.(text, sentSkills);
     interceptingSend.value = true;
     try {
       if ((await chatHost.interceptSend(text, attachments, skills)) === "handled") return currentSessionId.value;
+      takeOverObservedSend = true;
+    } catch (reason) {
+      sendStateOwner?.settleSend?.();
+      throw reason;
     } finally {
       interceptingSend.value = false;
     }
@@ -639,7 +647,7 @@ async function send(text: string, attachments?: AttachmentTray, skills?: Runtime
   const attach = submittedIds
     ? (sessionId: string) => attachments!.upload((file, name) => artifactPort!.uploadInput(sessionId, file, name), sessionId, submittedIds)
     : undefined;
-  const delivery = await chat?.deliver(context?.line ? `${text}\n\n${context.line}` : text, undefined, attach, sentSkills);
+  const delivery = await chat?.deliver(context?.line ? `${text}\n\n${context.line}` : text, undefined, attach, sentSkills, takeOverObservedSend);
   if (!delivery) {
     restore?.();
     // A programmatic send's text never was the reader's edit: a recorded failure means the composer still shows
@@ -744,7 +752,6 @@ if (hasReads && panel && member && !member.scoped) {
       : undefined;
     return result => {
       if (scope !== draftScopeRevision.value || sessionId !== currentSessionId.value) return;
-      chat?.settleObservedSend();
       if (result.kind === "threw") chat?.recordSendFailure(result.reason);
       else {
         const failure = failedInvocation(result.value);
@@ -752,6 +759,7 @@ if (hasReads && panel && member && !member.scoped) {
       }
       const accepted = result.kind === "returned" ? successfulInvocation(result.value) : null;
       if (!accepted) {
+        chat?.settleObservedSend();
         restore?.();
       } else if (accepted.sessionId === sessionId) {
         const delivery = accepted.delivery;
@@ -759,7 +767,15 @@ if (hasReads && panel && member && !member.scoped) {
         if (target !== null && delivery && typeof delivery === "object" && "messageId" in delivery && typeof delivery.messageId === "string") {
           acceptedContext.value = { messageId: delivery.messageId, target };
         }
-        if (result.kind === "returned") void chat?.refreshTail(result.value as PanelWriteResult);
+        if (result.kind === "returned") {
+          // Keep the optimistic user turn visible until the authoritative history includes it. Clearing it first
+          // leaves a blank frame between the operation receipt and the history refresh.
+          void chat?.refreshTail(result.value as PanelWriteResult).finally(() => chat?.settleObservedSend());
+        } else {
+          chat?.settleObservedSend();
+        }
+      } else {
+        chat?.settleObservedSend();
       }
     };
   });
