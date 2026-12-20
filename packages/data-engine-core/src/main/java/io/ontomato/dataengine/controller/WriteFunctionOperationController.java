@@ -113,6 +113,48 @@ public class WriteFunctionOperationController {
 		return ret;
     }
 	
+	@PostMapping("/writeFunctionOperation/batchUpsert")
+    @ResponseBody
+    public JSONObject batchUpsert(@RequestBody JSONObject param) throws Exception {
+		previewRefusal();
+		JSONObject ret = new JSONObject();
+		try {
+			String className = requiredText(param, "className");
+			checkClasses(className);
+			String sandboxId = grant().getString("sandboxId");
+			String domainId = grant().getString("domainId");
+			JSONArray objs = param.getJSONArray("objs");
+			ret.put("count", writeFunctionOperationService.batchUpsert(className, objs, sandboxId, domainId));
+			ret.put("success", true);
+		} catch (Exception e) {
+			log.error(e.getMessage(), e);
+			ret.put("success", false);
+			ret.put("message", errorMessage(e));
+		}
+		return ret;
+    }
+
+	@PostMapping("/writeFunctionOperation/batchDelete")
+    @ResponseBody
+    public JSONObject batchDelete(@RequestBody JSONObject param) throws Exception {
+		previewRefusal();
+		JSONObject ret = new JSONObject();
+		try {
+			String className = requiredText(param, "className");
+			checkClasses(className);
+			String sandboxId = grant().getString("sandboxId");
+			String domainId = grant().getString("domainId");
+			JSONArray primaryKeys = param.getJSONArray("primaryKeys");
+			ret.put("count", writeFunctionOperationService.batchDelete(className, primaryKeys, sandboxId, domainId));
+			ret.put("success", true);
+		} catch (Exception e) {
+			log.error(e.getMessage(), e);
+			ret.put("success", false);
+			ret.put("message", errorMessage(e));
+		}
+		return ret;
+    }
+
 	@PostMapping("/writeFunctionOperation/update")
     @ResponseBody
     public JSONObject update(@RequestBody JSONObject param) throws Exception {

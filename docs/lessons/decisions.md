@@ -61,3 +61,5 @@
   update-then-`insert ... where not exists` 幂等流程。materialize 仅新增默认拒绝契约，PostgreSQL 实现待补。
 - 2026-12-20：PostgreAdapter.materializeSyncTarget 已实现（to_regclass 判断建表、JDBC 列元数据补缺失列、createEdgeType 幂等关系载体）；
   mvnw 编译通过，未跑真实库数据测试。列元数据按当前 catalog 物理名查；建表仍未加唯一约束（并发 upsert 保护待补）。
+- 2026-12-20：data-engine 显式写入口加在 WriteFunctionOperationService/Controller：batchUpsert、batchDelete，沿用
+  previewRefusal + checkClasses(QueryGrant write classes) + grant() sandboxId/domainId；mvnw 编译通过。仍非 sync-engine 专用身份 API。

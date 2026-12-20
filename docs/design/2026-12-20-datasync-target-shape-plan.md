@@ -384,6 +384,20 @@
 - 限制/待办：建表未加 PRIMARY KEY/UNIQUE 约束（batchUpsert 已避开 ON CONFLICT，但并发重复插入仍可能）；
   元数据查询使用当前 catalog 的物理表名，未覆盖特殊 schema 场景；尚未对真实隔离目标执行数据库中测试；
   MySQL 等适配器未实现；data-engine 受权内部写 API 与 sync-engine sink 切换仍未开始。
+
+## 23. P4 第四步：data-engine 显式批量写服务与 HTTP 入口（2026-12-20 下午）
+
+- `WriteFunctionOperationService` 新增 `batchUpsert(className, JSONArray objs, sandboxId, domainId)` 与
+  `batchDelete(className, JSONArray primaryKeys, sandboxId, domainId)`；实现里沿用 `getClassDefByClassName` +
+  `getDataAdapter(domainId,sandboxId)`，校验 class 存在与批次非空后调用 DataAdapter 的 `batchUpsertObjects` /
+  `batchDeleteObjects`，返回处理数量。
+- `WriteFunctionOperationController` 新增 `POST /writeFunctionOperation/batchUpsert`（body `{className, objs}`）与
+  `POST /writeFunctionOperation/batchDelete`（body `{className, primaryKeys}`）；鉴权沿用现有写函数入口：
+  `previewRefusal()` + `checkClasses(className)`（QueryGrantService 的 write classes 授权）+ `grant()` 的 sandboxId/domainId；
+  响应 `{success, count}` 或 `{success:false, message}`。
+- 本地 `./mvnw -q -pl packages/data-engine-core -am -DskipTests compile` 退出码 0。
+- 限制/待办：仍是既有 WriteFunctionOperation 的 sandbox/domain 授权模型，不是面向 sync-engine 的专用服务身份/目标绑定 API；
+  `upsertRelations`/`materializeSyncTarget` 尚未暴露 HTTP 入口；sync-engine 仍直连目标库；无集成/数据库测试；P5 未开始。
 - 仍未完成：`materializeSyncTarget`（只增表/列/中间表的幂等物化）、MySQL 等适配器实现、Java 单测/数据库测试、
   data-engine 受权内部写 API、sync-engine sink 切换、真实隔离目标写入回归；P5 未开始。
 

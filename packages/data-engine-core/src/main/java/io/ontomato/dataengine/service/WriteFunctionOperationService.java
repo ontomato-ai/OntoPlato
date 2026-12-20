@@ -13,6 +13,12 @@ public interface WriteFunctionOperationService {
 
 
 	public void insert(String className, JSONArray objs, String sandboxId, String domainId) throws Exception;
+
+	/** Insert or update objects by their declared primary key in one batch. */
+	public int batchUpsert(String className, JSONArray objs, String sandboxId, String domainId) throws Exception;
+
+	/** Delete objects by an explicit list of primary key values. */
+	public int batchDelete(String className, JSONArray primaryKeys, String sandboxId, String domainId) throws Exception;
 	
 	public void update(String className, JSONObject setValues, JSONObject where, String sandboxId, String domainId) throws Exception;
 	

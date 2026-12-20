@@ -64,6 +64,24 @@ public class WriteFunctionOperationServiceImpl implements WriteFunctionOperation
 			throw new Exception(langService.get(businessConfigService.get(domainId).getLang(), "WriteFunctionOperation.classNotExist") + "[" + className + "]");
 		}
 	}
+
+	@Override
+	public int batchUpsert(String className, JSONArray objs, String sandboxId, String domainId) throws Exception {
+		Map<String, Object> classDef = getClassDefByClassName(className, domainId);
+		if (classDef == null) throw new Exception("Unknown class: [" + className + "]");
+		if (objs == null || objs.isEmpty()) throw new IllegalArgumentException("objs: expected a nonempty array of object dictionaries");
+		DataAdapter adapter = getDataAdapter(domainId, sandboxId);
+		return adapter.batchUpsertObjects(sandboxId, classDef, objs);
+	}
+
+	@Override
+	public int batchDelete(String className, JSONArray primaryKeys, String sandboxId, String domainId) throws Exception {
+		Map<String, Object> classDef = getClassDefByClassName(className, domainId);
+		if (classDef == null) throw new Exception("Unknown class: [" + className + "]");
+		if (primaryKeys == null || primaryKeys.isEmpty()) throw new IllegalArgumentException("primaryKeys: expected a nonempty array");
+		DataAdapter adapter = getDataAdapter(domainId, sandboxId);
+		return adapter.batchDeleteObjects(sandboxId, classDef, primaryKeys);
+	}
 	
 	private Map<String, Object> getClassDefByClassName(String className, String domainId) {
 		Map<String, Object> jsonRule = jsonRuleDao.adapterView(domainId);
