@@ -86,3 +86,6 @@
 - 2026-12-20：155 data-engine 无法 buildx bake（缺 maven-settings secret）；零散 class 覆盖虽能启动，但遇 Sa-Token 过滤器需同时
   覆盖 BaseConfiguration（已把 X-Data-Sync-Write-Token 放行加入仓库），随后旧镜像 JSONRuleDao.adapterView(String) 缺失导致
   NoSuchMethodError——旧镜像与当前分支二进制不兼容，停止热补丁，需正规镜像构建（CI 或完整 jar 替换）。
+- 2026-12-20：更正：155 data-engine 镜像 buildx 其实可成功！根因是 `/data/gewu-b-fix-src` 从 Windows 带入 CRLF：
+  Dockerfile heredoc 生成脚本带 CR → export-java.sh not found，mvnw 亦坏。将 fix-src 的 mvnw/*.sh/Dockerfile 转 LF 后
+  buildx 用 ~/.m2/settings.xml 正常构建（stamp 20261220-174106）；新镜像上 service token 写端点实测返回 Unknown class/无 token 302。

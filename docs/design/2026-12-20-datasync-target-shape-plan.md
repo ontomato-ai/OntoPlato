@@ -557,3 +557,20 @@
 - 结论：不能靠零散 class 热补丁部署 Java 改动；需要具备 maven-settings secret 的可复现 data-engine 镜像构建（CI/带仓库凭据环境），
   或用完整当前分支 jar 替换 `/app/lib` 的整套依赖。BaseConfiguration 的 service-token 放行补丁保留在仓库（编译通过），
   待正规构建后生效。
+
+## 34. 155 data-engine 镜像重建成功并验证写通道鉴权（2026-12-20 下午）
+
+- 重新检查 buildx 失败日志：不是缺 maven-settings，而是 **/data/gewu-b-fix-src 由 Windows 解包带 CRLF** ——
+  Dockerfile heredoc 生成的 export-java.sh 首行带 CR，报 `/usr/local/bin/export-java.sh: not found`；修成 LF 后
+  又遇 `mvnw: /bin/sh^M: bad interpreter`。已把 fix-src 下 `mvnw` / `*.sh` / `Dockerfile` 全部转 LF，`~/.m2/settings.xml`
+  实际存在，构建成功：`data-engine:deploy-amd64`（stamp `20261220-174106`）。
+- 把本轮 Java 源码同步到 fix-src 后重建（增量约 70s）并启动隔离 B 容器 `gewu-b-data-engine`（新镜像、复刻 env、
+  `DATA_ENGINE_SYNC_WRITE_TOKEN` 共享 token、独立 `/data/gewu-b-de-backend_data` 挂载）。A 的运行中容器未被替换
+  （但 `data-engine:deploy-amd64` tag 现指向新构建）。
+- 从 `gewu-b-datagov-api` 容器内打 `http://gewu-b-data-engine:18087/writeFunctionOperation/*` 实测：
+  - 带 `X-Data-Sync-Write-Token` 的 `materializeSyncTarget` / `batchUpsert`（未知 class）→ HTTP 200
+    `{"success":false,"message":"Unknown class: [__no_such_class__]"}`（service token 过滤器 + controller 路径生效，
+    body 的 sandbox/domain 被采用，JSONRuleDao 正常，无 NoSuchMethodError）
+  - 不带 token → 302 `/#/login`（Sa-Token 未登录重定向，未被绕过）
+- 下一步：用真实 domain/class/sandbox 做 materialize + upsert + relations + delete 的真实数据验证（需确定可用 sandbox/隔离目标）；
+  同步上传最新 Python 文件重建 sync-engine 镜像并更新 B sync-api/worker 容器；在隔离目标上完整跑 platform target 写入回归。
