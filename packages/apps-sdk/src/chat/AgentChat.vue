@@ -619,6 +619,7 @@ if (chat) useMemberOutput("contextSuffix", () => chat.accessDenied.value ? null 
 async function send(text: string, attachments?: AttachmentTray, skills?: RuntimeSkillRef[], programmatic = false) {
   entry.value = null;
   if (!text.trim()) return currentSessionId.value;
+  let takeOverObservedSend = false;
   const sentSkills = programmatic ? undefined : skills?.length
     ? displayRuntimeSkillRefs(skills, availableSkills.value, composerReferencedSkills.value)
     : undefined;
@@ -627,7 +628,7 @@ async function send(text: string, attachments?: AttachmentTray, skills?: Runtime
     interceptingSend.value = true;
     try {
       if ((await chatHost.interceptSend(text, attachments, skills)) === "handled") return currentSessionId.value;
-      sendStateOwner?.settleSend?.();
+      takeOverObservedSend = true;
     } catch (reason) {
       sendStateOwner?.settleSend?.();
       throw reason;
@@ -646,7 +647,7 @@ async function send(text: string, attachments?: AttachmentTray, skills?: Runtime
   const attach = submittedIds
     ? (sessionId: string) => attachments!.upload((file, name) => artifactPort!.uploadInput(sessionId, file, name), sessionId, submittedIds)
     : undefined;
-  const delivery = await chat?.deliver(context?.line ? `${text}\n\n${context.line}` : text, undefined, attach, sentSkills);
+  const delivery = await chat?.deliver(context?.line ? `${text}\n\n${context.line}` : text, undefined, attach, sentSkills, takeOverObservedSend);
   if (!delivery) {
     restore?.();
     // A programmatic send's text never was the reader's edit: a recorded failure means the composer still shows

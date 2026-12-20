@@ -319,6 +319,7 @@ async function mountRegisteredChat(options: {
   history?: (sessionId: string, before?: unknown) => AgentSessionHistoryValue | Promise<AgentSessionHistoryValue>;
   tasks?: (sessionId: string) => AgentSessionTaskSnapshot;
   invoke?: (name: OperationKey, call: RegisteredCall) => PanelOperationOutcome | Promise<PanelOperationOutcome>;
+  interceptSend?: PanelChatHost["interceptSend"];
   cancelConfirmation?: (name: OperationKey) => boolean;
   artifacts?: (runId: unknown) => ProductPanelReadResponse | Promise<ProductPanelReadResponse>;
   explicitFeedback?: ShellFeedbackPort;
@@ -370,6 +371,7 @@ async function mountRegisteredChat(options: {
       app.use(i18n);
       const host = { claimComposer, artifacts: artifactPort, feedback: options.feedback, defaultAgent: options.defaultAgent, display: options.display,
         artifactActions: options.artifactActions,
+        interceptSend: options.interceptSend,
         ...(options.showStarterPrompts ? { showStarterPrompts: options.showStarterPrompts } : {}),
         client: () => { throw new Error("A registered AgentChat must use member data and operations"); },
       };
@@ -485,6 +487,35 @@ function deferred<T>() {
 }
 
 describe("AgentChat registered member", () => {
+  it("keeps the first optimistic user turn visible while a passed host interception hands off to session creation", async () => {
+    const intercept = deferred<"handled" | "pass">();
+    const creation = deferred<PanelOperationOutcome>();
+    const chat = await mountRegisteredChat({
+      interceptSend: () => intercept.promise,
+      invoke: name => name === "createSession" ? creation.promise : sent(),
+    });
+    await vi.waitFor(() => expect(chat.member().textContent).toContain(DEPT_AGENT.name));
+
+    const textarea = chat.composer();
+    textarea.focus();
+    textarea.value = "First question";
+    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    await flushPromises();
+    textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    await flushPromises();
+
+    expect(chat.member().querySelector(".empty")).toBeNull();
+    expect(chat.member().querySelector(".user-turn")?.textContent).toContain("First question");
+    intercept.resolve("pass");
+    await vi.waitFor(() => expect(chat.calls.map(({ name }) => name)).toEqual(["createSession"]));
+
+    expect(chat.member().querySelector(".empty")).toBeNull();
+    expect(chat.member().querySelector(".user-turn")?.textContent).toContain("First question");
+    creation.resolve({ kind: "success", data: { sessionId: registeredSession } });
+    await vi.waitFor(() => expect(chat.calls.map(({ name }) => name)).toEqual(["createSession", "send"]));
+    chat.cleanup();
+  });
+
   it("loads available skills, sends stripped runtime references, and shows the optimistic chip", async () => {
     const skill = {
       skill: { namespace: { kind: "provider", provider: "platform" }, name: "report-writer" },

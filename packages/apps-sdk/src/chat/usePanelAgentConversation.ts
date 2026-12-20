@@ -395,11 +395,21 @@ export function usePanelAgentConversation(options: ConversationOptions) {
     attach?: (sessionId: string) => Promise<UserAttachment[]>,
     /** Display details of the skills this input references; a question answer never carries them. */
     skills?: AgentReferencedSkills,
+    /** Takes over the optimistic input established before a host send interceptor returned `pass`. */
+    takeOverObservedSend = false,
   ) {
-    if (!text.trim() || sending.value || accessDenied.value) return null;
+    const observedSend = takeOverObservedSend && observedExternalSend;
+    if (!text.trim() || (sending.value && !observedSend) || accessDenied.value) {
+      if (observedSend) settleObservedSend();
+      return null;
+    }
     const selectedAgent = options.agentId();
     let id = sessionId.value;
-    if (!id && (reply || !selectedAgent)) return null;
+    if (!id && (reply || !selectedAgent)) {
+      if (observedSend) settleObservedSend();
+      return null;
+    }
+    if (observedSend) observedExternalSend = false;
     const sequence = ++sendSequence;
     pendingCreationAgentId = id ? null : selectedAgent;
     let opened: Selection | null = null;
