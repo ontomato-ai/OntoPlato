@@ -187,3 +187,7 @@ export const REMOVE_ORG_MEMBERSHIP = "orgMemberships.remove";
 export const DELETE_ORG_POSITION = "orgPositions.delete";
 export const DELETE_ORG_GRANT = "orgGrants.delete";
 export const DELETE_PERMISSION_ATTRIBUTE = "permissionAttributes.delete";
+
+/** Data-governance synchronization: batches observed from the sync engine and their publish targets. */
+export const SYNC_BATCH = "platform:SyncBatch";
+export const SYNC_TARGET = "platform:SyncTarget";

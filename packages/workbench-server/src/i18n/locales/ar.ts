@@ -58,6 +58,8 @@ export const ar = {
   "platformOntology.types.workflow": "سير عمل",
   "platformOntology.types.trigger": "مشغّل المهام",
   "platformOntology.types.skill": "مهارة",
+  "platformOntology.types.syncBatch": "دفعة مزامنة",
+  "platformOntology.types.syncTarget": "هدف مزامنة",
   "platformOntology.types.businessKnowledge": "معرفة أعمال",
   "platformOntology.types.definition": "تعريف",
   "platformOntology.types.user": "مستخدم",

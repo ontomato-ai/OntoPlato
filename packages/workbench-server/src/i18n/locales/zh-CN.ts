@@ -111,6 +111,8 @@ export const zhCN = {
   "platformOntology.types.workflow": "流程",
   "platformOntology.types.trigger": "任务触发",
   "platformOntology.types.skill": "技能",
+  "platformOntology.types.syncBatch": "同步批次",
+  "platformOntology.types.syncTarget": "同步目标",
   "platformOntology.types.businessKnowledge": "业务知识",
   "platformOntology.types.definition": "业务定义",
   "platformOntology.types.user": "用户",

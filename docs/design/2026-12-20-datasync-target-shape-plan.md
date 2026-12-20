@@ -86,3 +86,38 @@
 - 因此最小切片的声明可写成 ead-owners/ 新文件 dataSyncTypes（或加入既有 products/governance 文件）并在 platform-object-types.ts 的 ownerTypes 中展开：platform:SyncBatch 的 list（source:"type", params: { project_id, status?, page?, page_size? }, result: sdkResults.panelRecordQuery 或 panelRecordList）、ecord（source:"object"）。
 - 需同时把新参数名（project_id 等）注册到读取参数定义（见 platform-read-declarations.ts 的 eferenceReads / params 类型），并在 packages/workbench-server/src/services/product-panels/server-operations.ts 注册读 handler（按 eadOwner/operation 映射，execute 用 viewer 凭证调 data-gov-api）；最后把 datagov-data-sync-state 投影 data 与域组件改为使用该读法。
 - 本轮仅完成声明格式/接入点核对，未改平台代码；下一轮按此实现 platform:SyncBatch.list 并跑 contracts + workbench-server 相关单测。
+
+## 8. P1 第一片：同步批次/目标读法（2026-12-20 下午已实现并 155 验证）
+
+- `packages/contracts/src/read-owners/data-sync.ts` 新增两个平台类型：
+  - `platform:SyncBatch`：`list`（type，`status→keyword`、`limit→limit`，结果 `platform:SyncBatch/Runs`）、
+    `record`（object，结果 `platform:SyncBatch/Detail`）、`progress`（object，结果 `platform:SyncBatch/Progress`）；
+  - `platform:SyncTarget`：`list`（type，结果 `platform:SyncTarget/List`）。
+  - 四个结果形状用 passthrough 保留同步引擎的完整负载（`items[].id`、`batch_id` 等身份字段仍被校验），
+    因此原版 UI 可继续读取自身口径的字段；`platform-object-types.ts` 已并入 `ownerTypes`，并在 8 个 locale 补齐 `syncBatch`/`syncTarget` 标签。
+- `packages/workbench-server/src/services/data-sync/panel-reads.ts` 注册 4 个读法，`registered-data-reads.ts` 已挂载：
+  - 服务端用 `DATAGOV_ASSERTION_SECRET` 为 `owner.domainId:owner.userId` 签 300 秒断言，POST
+    `${DATAGOV_API_URL}/api/v1/platform/session` 解析域绑定的治理项目，再带 `project_id` 换一次会话登记成员关系；
+    之后调用 `GET /api/v1/data-sync/runs`、`/api/v1/application/releases/{id}`、`/releases/{id}/progress`、`/api/v1/application/targets`，
+    都带 `project_id` 和读者自己的 Bearer；解包 `{code,success,data}` 后返回。
+  - 会话按 `domainId:userId` 缓存 300 秒；无域成员身份会被治理后端拒绝（实测 403），前端无法传入别的 project_id。
+  - 读 handler 不访问 `credentials.token`，身份完全来自平台认证后的 `owner`，也不做任何写入。
+- 单测：`packages/workbench-server/src/services/data-sync/__tests__/panel-reads.test.ts` 12 passed（断言签名可验、
+  只读本域项目、limit 上限、record/progress 主键校验、无项目 409、会话拒绝 401/403、治理 404 透传），
+  workbench-server `tsc --noEmit` 0、contracts `tsc --noEmit` 0、locale-key-parity 28 passed。
+- 155 部署（不动 A 的容器/源码）：`workbench:deploy-amd64` 同一镜像另起 `gewu-b-workbench`（端口 13081，
+  env 来自 A 容器，仅把 `DATAGOV_API_URL` 指向 `gewu-b-datagov-api:8080`，文件 `/root/agent-b/workbench.env`），
+  再用 `docker cp` 仅覆盖本片新增/修改文件（`deploy-b-workbench.sh` + `patch-wb.py`）。
+  - **重要**：155 的 workbench 运行镜像是 2e42bec 的 dirty 构建，包含 A 未推送到 origin 的改动
+    （`services/product-panels/datagov-sync-read.ts`、`/api/datagov-sync`、`agentDefinitionGrantReadRegistrations` 等），
+    且缺少本分支较新的 locale（如 `sandbox-egress`）。因此不能整目录覆盖镜像源码，只能按文件增量 patch；
+    先前整目录覆盖导致启动报 `Cannot find module .../sandbox-egress`，已改回最小 patch 并恢复。
+  - 该镜像的 `/api/datagov-session` 旧版不回传 `projectId`，所以读 handler 不依赖该路由，改为自己签断言并直连治理后端
+    `/api/v1/platform/session`（新版工作台该路由会回传 `projectId`，但自签方案对两边都成立）。
+- 155 实测：`GET http://127.0.0.1:13081/api/app-builder/type-table`（tk）返回 51 个类型，其中
+  `platform:SyncBatch`（list/record/progress）与 `platform:SyncTarget`（list）及 4 个结果 schema 均在列；
+  容器内 `p1-live-read.mts` 用真实 admin ticket 域/用户（705322286250000/705322286250004）跑出 3 条夹具
+  （6 partially_completed / 2 failed / 1 completed）、record 6、progress batch_id 6 / 78%、targets 1 条，四形状 parse ok；
+  伪造域 `999999999999999` 被 403 `DATA_SYNC_SESSION_REFUSED` 拒绝。
+- 尚未做：投影 `datagov-data-sync-state` 的 `data` 尚未引用这些读法（等组件改造成 `useMemberData` 时一起填）；
+  P2 具名操作、P3 组件投影化、P4 DataAdapter 写、P5 调度身份未开始。

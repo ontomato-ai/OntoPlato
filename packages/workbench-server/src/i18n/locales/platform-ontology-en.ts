@@ -29,6 +29,8 @@ export const platformOntologyEn = {
   "platformOntology.types.workflow": "Workflow",
   "platformOntology.types.trigger": "Task trigger",
   "platformOntology.types.skill": "Skill",
+  "platformOntology.types.syncBatch": "Sync batch",
+  "platformOntology.types.syncTarget": "Sync target",
   "platformOntology.types.businessKnowledge": "Business knowledge",
   "platformOntology.types.definition": "Definition",
   "platformOntology.types.user": "User",

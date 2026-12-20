@@ -24,6 +24,7 @@ import { skillDataReadRegistrations } from "../skills/registered-library-reads";
 import { workflowDataReadRegistrations } from "../workflow/panel-reads";
 import { agentDefinitionDataReadRegistrations } from "./agent-definition-directory";
 import { agentSessionDataReadRegistrations } from "./agent-session-panel";
+import { dataSyncDataReadRegistrations } from "../data-sync/panel-reads";
 import { applicationGalleryDataReadRegistration } from "../applications/gallery";
 import {
   railDefaultCandidatesDataReadRegistration, railDefaultsDataReadRegistration,
@@ -78,4 +79,5 @@ export const registeredDataReads: readonly RegisteredDataReadRegistration[] = [
   ...autotestCaseSetDataReadRegistrations,
   ...sdkComponentDataReadRegistrations,
   ...agentSessionDataReadRegistrations,
+  ...dataSyncDataReadRegistrations,
 ];

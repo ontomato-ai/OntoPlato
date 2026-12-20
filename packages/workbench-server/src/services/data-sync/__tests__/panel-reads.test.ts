@@ -1,0 +1,191 @@
+import { createHmac } from "node:crypto";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SYNC_BATCH, SYNC_TARGET, platformObjectTypes, platformReadResultShapes } from "@ontomato/contracts/platform-object-types";
+import type { RegisteredDataReadContext, RegisteredDataReadRegistration } from "../../product-panels/registered-data-read";
+import { clearGovernanceSessionCache, dataSyncDataReadRegistrations } from "../panel-reads";
+
+const registration = (typeId: string, method: string): RegisteredDataReadRegistration =>
+  dataSyncDataReadRegistrations.find(read => read.typeId === typeId && read.method === method)!;
+
+function context(overrides: Partial<RegisteredDataReadContext> = {}): RegisteredDataReadContext {
+  return {
+    owner: { domainId: "domain-1", userId: "user-1" },
+    credentials: { token: "ticket-1", locale: "zh-CN" },
+    selection: { kind: "platform", typeId: SYNC_BATCH, method: "list" },
+    params: {},
+    inputs: {},
+    projection: {} as RegisteredDataReadContext["projection"],
+    cache: { read: (_key, load) => load() },
+    ...overrides,
+  };
+}
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+}
+
+const SECRET = "unit-test-assertion-secret";
+const resolved = { access_token: "governance-token", project_id: 7, role_code: "viewer", username: "plat_user" };
+
+let fetchMock: ReturnType<typeof vi.fn>;
+
+/** The two platform session exchanges: resolve the domain project, then confirm the reader's membership there. */
+function mockSessions() {
+  fetchMock
+    .mockResolvedValueOnce(jsonResponse(resolved))
+    .mockResolvedValueOnce(jsonResponse({ ...resolved, project_id: 7 }));
+}
+
+beforeEach(() => {
+  fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  process.env.DATAGOV_API_URL = "http://governance.example";
+  process.env.DATAGOV_ASSERTION_SECRET = SECRET;
+  clearGovernanceSessionCache();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  delete process.env.DATAGOV_API_URL;
+  delete process.env.DATAGOV_ASSERTION_SECRET;
+});
+
+describe("data-sync platform read registrations", () => {
+  it("declares the sync types and their reads on the platform type table", () => {
+    expect(platformObjectTypes[SYNC_BATCH]?.reads).toMatchObject({
+      list: { source: "type", result: "platform:SyncBatch/Runs" },
+      record: { source: "object", result: "platform:SyncBatch/Detail" },
+      progress: { source: "object", result: "platform:SyncBatch/Progress" },
+    });
+    expect(platformObjectTypes[SYNC_TARGET]?.reads?.list).toMatchObject({ source: "type", result: "platform:SyncTarget/List" });
+  });
+
+  it("keeps the owner's batch, progress and target payload fields readable", () => {
+    const runs = platformReadResultShapes.get("platform:SyncBatch/Runs")!;
+    expect(runs.schema.parse({ items: [{ id: 6, status: "partially_completed", target_summary: [] }], active_count: 1 }))
+      .toMatchObject({ items: [{ id: 6, status: "partially_completed" }] });
+    const detail = platformReadResultShapes.get("platform:SyncBatch/Detail")!;
+    expect(detail.schema.parse({ id: 6, status: "completed", progress_stage: { key: "write" } })).toMatchObject({ id: 6 });
+    const progress = platformReadResultShapes.get("platform:SyncBatch/Progress")!;
+    expect(progress.schema.parse({ batch_id: 6, status: "partially_completed", progress_percent: 78, logs: [] }))
+      .toMatchObject({ batch_id: 6, progress_percent: 78 });
+    const targets = platformReadResultShapes.get("platform:SyncTarget/List")!;
+    expect(targets.schema.parse({ items: [{ id: 1, name: "isolated target", target_type: "postgresql" }] }))
+      .toMatchObject({ items: [{ id: 1 }] });
+  });
+
+  it("signs the reader's domain subject, resolves its governance project and lists only that project", async () => {
+    mockSessions();
+    fetchMock.mockResolvedValueOnce(jsonResponse({ code: 200, success: true, data: { items: [{ id: 6, status: "completed" }], active_count: 0 } }));
+    const ctx = context({ params: { status: "failed", limit: 12 } });
+    const plan = await registration(SYNC_BATCH, "list").plan(ctx);
+    expect(plan.reads).toEqual([]);
+    const value = await plan.present([], ctx);
+
+    expect(value).toEqual({ items: [{ id: 6, status: "completed" }], active_count: 0 });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    const [sessionUrl, sessionInit] = fetchMock.mock.calls[0]!;
+    expect(String(sessionUrl)).toBe("http://governance.example/api/v1/platform/session");
+    const firstBody = JSON.parse(String(sessionInit.body));
+    expect(firstBody).toMatchObject({ project_id: null, domain_id: "domain-1" });
+    const [payload, expires, signature] = String(firstBody.assertion).split(".");
+    expect(createHmac("sha256", SECRET).update(`${payload}.${expires}`).digest("hex")).toBe(signature);
+    expect(JSON.parse(Buffer.from(payload!, "base64url").toString("utf8"))).toMatchObject({
+      sub: "domain-1:user-1", domainId: "domain-1", platformAdmin: false,
+    });
+    expect(Number(expires)).toBeGreaterThan(Math.floor(Date.now() / 1000));
+    expect(JSON.parse(String(fetchMock.mock.calls[1]![1].body))).toMatchObject({ project_id: 7 });
+
+    const [url, init] = fetchMock.mock.calls[2]!;
+    const parsed = new URL(String(url));
+    expect(`${parsed.origin}${parsed.pathname}`).toBe("http://governance.example/api/v1/data-sync/runs");
+    expect(Object.fromEntries(parsed.searchParams)).toEqual({
+      project_id: "7",
+      limit: "12",
+      include_source_tables: "false",
+      status: "failed",
+    });
+    expect(init).toMatchObject({ method: "GET", headers: expect.objectContaining({ Authorization: "Bearer governance-token" }) });
+  });
+
+  it("caps the list limit and ignores a non-numeric limit", async () => {
+    mockSessions();
+    fetchMock.mockResolvedValueOnce(jsonResponse({ code: 200, data: { items: [] } }));
+    const ctx = context({ params: { limit: 500 } });
+    const plan = await registration(SYNC_BATCH, "list").plan(ctx);
+    await plan.present([], ctx);
+    expect(new URL(String(fetchMock.mock.calls[2]![0])).searchParams.get("limit")).toBe("20");
+  });
+
+  it("reads one batch record and its progress by primary key, reusing the reader's session", async () => {
+    mockSessions();
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ code: 200, success: true, data: { id: 6, status: "partially_completed", tasks: [] } }))
+      .mockResolvedValueOnce(jsonResponse({ code: 200, success: true, data: { id: 6, progress_percent: 35 } }));
+    const recordCtx = context({ selection: { kind: "platform", typeId: SYNC_BATCH, method: "record", primaryKey: "6" } });
+    const record = await registration(SYNC_BATCH, "record").plan(recordCtx);
+    expect(await record.present([], recordCtx)).toMatchObject({ id: 6, status: "partially_completed" });
+    const progressCtx = context({ selection: { kind: "platform", typeId: SYNC_BATCH, method: "progress", primaryKey: "6" } });
+    const progress = await registration(SYNC_BATCH, "progress").plan(progressCtx);
+    expect(await progress.present([], progressCtx)).toMatchObject({ id: 6, progress_percent: 35 });
+    expect(String(fetchMock.mock.calls[2]![0])).toBe("http://governance.example/api/v1/application/releases/6?project_id=7");
+    expect(String(fetchMock.mock.calls[3]![0])).toBe("http://governance.example/api/v1/application/releases/6/progress?project_id=7");
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it("refuses an object read without a numeric batch primary key before calling the backend", async () => {
+    const ctx = context({ selection: { kind: "platform", typeId: SYNC_BATCH, method: "record", primaryKey: "../licenses" } });
+    const plan = await registration(SYNC_BATCH, "record").plan(ctx);
+    await expect(plan.present([], ctx)).rejects.toMatchObject({ status: 400, code: "SYNC_BATCH_REQUIRED" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("lists the project's publish targets", async () => {
+    mockSessions();
+    fetchMock.mockResolvedValueOnce(jsonResponse({ code: 200, success: true, data: { items: [{ id: 1, name: "isolated target" }] } }));
+    const ctx = context({ selection: { kind: "platform", typeId: SYNC_TARGET, method: "list" } });
+    const plan = await registration(SYNC_TARGET, "list").plan(ctx);
+    expect(await plan.present([], ctx)).toEqual({ items: [{ id: 1, name: "isolated target" }] });
+    expect(String(fetchMock.mock.calls[2]![0])).toBe("http://governance.example/api/v1/application/targets?project_id=7");
+  });
+
+  it("requires an authenticated reader before contacting the governance backend", async () => {
+    const ctx = context({ owner: { domainId: "", userId: "" } });
+    const plan = await registration(SYNC_BATCH, "list").plan(ctx);
+    await expect(plan.present([], ctx)).rejects.toMatchObject({ status: 401, code: "DATA_SYNC_SESSION_UNAVAILABLE" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("requires the platform assertion secret before contacting the governance backend", async () => {
+    delete process.env.DATAGOV_ASSERTION_SECRET;
+    const ctx = context();
+    const plan = await registration(SYNC_BATCH, "list").plan(ctx);
+    await expect(plan.present([], ctx)).rejects.toMatchObject({ status: 503, code: "DATA_SYNC_SESSION_UNCONFIGURED" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("surfaces the governance backend's refusal status and message", async () => {
+    mockSessions();
+    fetchMock.mockResolvedValueOnce(jsonResponse({ code: 404, success: false, message: "Project with id 7 not found" }, 404));
+    const ctx = context({ selection: { kind: "platform", typeId: SYNC_BATCH, method: "record", primaryKey: "6" } });
+    const plan = await registration(SYNC_BATCH, "record").plan(ctx);
+    await expect(plan.present([], ctx)).rejects.toMatchObject({ status: 404, code: "DATA_SYNC_NOT_FOUND", message: "Project with id 7 not found" });
+  });
+
+  it("refuses a rejected platform session instead of continuing anonymously", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ code: 401, message: "unauthorized" }, 401));
+    const ctx = context();
+    const plan = await registration(SYNC_BATCH, "list").plan(ctx);
+    await expect(plan.present([], ctx)).rejects.toMatchObject({ status: 401, code: "DATA_SYNC_SESSION_REFUSED" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses a reader whose domain resolves to no governance project", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ ...resolved, project_id: null }));
+    const ctx = context();
+    const plan = await registration(SYNC_BATCH, "list").plan(ctx);
+    await expect(plan.present([], ctx)).rejects.toMatchObject({ status: 409, code: "DATA_SYNC_PROJECT_UNRESOLVED" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});

@@ -58,6 +58,8 @@ export const de = {
   "platformOntology.types.workflow": "Workflow",
   "platformOntology.types.trigger": "Aufgabenauslöser",
   "platformOntology.types.skill": "Skill",
+  "platformOntology.types.syncBatch": "Synchronisierungsstapel",
+  "platformOntology.types.syncTarget": "Synchronisierungsziel",
   "platformOntology.types.businessKnowledge": "Geschäftswissen",
   "platformOntology.types.definition": "Definition",
   "platformOntology.types.user": "Benutzer",

@@ -58,6 +58,8 @@ export const ja = {
   "platformOntology.types.workflow": "ワークフロー",
   "platformOntology.types.trigger": "タスクトリガー",
   "platformOntology.types.skill": "スキル",
+  "platformOntology.types.syncBatch": "同期バッチ",
+  "platformOntology.types.syncTarget": "同期ターゲット",
   "platformOntology.types.businessKnowledge": "業務ナレッジ",
   "platformOntology.types.definition": "定義",
   "platformOntology.types.user": "ユーザー",

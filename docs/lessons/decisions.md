@@ -11,3 +11,14 @@
 ## 2026-12-20 · 数据同步平台读法不要等外部指定（用户纠偏）
 - 平台无法指定读法；OntoPlato 与格物是同一代码仓库、同一数据库，B 可以直接扩展 contracts read-owners / workbench-server handler / data-engine-core 与 DataAdapter，并可直接读取同一库的数据表；不再以「需平台属主指定读法/接口」为阻塞。
 - 后续按 docs/design/2026-12-20-datasync-target-shape-plan.md 的 P1→P5 直接实施：先 platform:SyncBatch 等同步对象读法 + 具名操作 + 投影接线，再 DataAdapter 批量写与调度身份。
+
+## 2026-12-20 · 155 的 workbench 运行镜像 ≠ origin 分支源码
+
+- 155 上 A 的 workbench 容器跑的是 `workbench:deploy-amd64`（2e42bec 的 dirty 构建），含 A 未提交的
+  `datagov-sync-read.ts` / `/api/datagov-sync` / `agentDefinitionGrantReadRegistrations`，且缺较新的 locale 文件；
+  `/data/ontoplato-fusion` 只有 A 的旧提交 + 脏工作树改动。
+- 给 B 做隔离 workbench 时，从同一镜像另起容器（13081、独立 env 副本、DATAGOV_API_URL 指向 B 的 data-gov-api），
+  仅 `docker cp` 本次新增/改动的文件；**不要整目录覆盖 `/app/packages`**，也不要在 A 源码目录 git checkout。
+- 该镜像的 `/api/datagov-session` 不回 `projectId`；workbench-server 内直接用 `DATAGOV_ASSERTION_SECRET`
+  自签 `domainId:userId` 断言打治理后端 `/api/v1/platform/session`（不带 project_id 解析域项目、再带 project_id 登记成员），
+  比依赖该路由的响应稳定（见 `packages/workbench-server/src/services/data-sync/panel-reads.ts`）。

@@ -108,6 +108,8 @@ export const zhTW = {
   "platformOntology.types.workflow": "流程",
   "platformOntology.types.trigger": "任務觸發",
   "platformOntology.types.skill": "技能",
+  "platformOntology.types.syncBatch": "同步批次",
+  "platformOntology.types.syncTarget": "同步目標",
   "platformOntology.types.businessKnowledge": "業務知識",
   "platformOntology.types.definition": "業務定義",
   "platformOntology.types.user": "使用者",
