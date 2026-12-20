@@ -639,3 +639,22 @@
 - `upsertRelations("p4_", [owns c1→o9])` 连续调用两次均返回 1；回读 `p4_customer_order` junction 行数 = 1（重复调用幂等，not exists 生效）。
 - 结束后 drop `p4_customer_order` / `p4_customer` / `p4_order`；未留表。未覆盖：FK 型关系、真实 pipeline edge_name→relationship_rule key 对应、
   多批/并发、跨库目标/凭据安全、HTTP 层完整端到端。
+
+## 40. P4 阶段回归与当前能力快照（2026-12-20 下午）
+
+- 回归：本地 `python -m pytest tests/test_target_plugin_registry.py tests/test_release_pipeline_targets.py
+  tests/test_release_progress_waiting_target.py tests/test_platform_sink.py tests/test_platform_writer.py -q` → **46 passed**。
+- 已具备（代码 + 单测/隔离验证）：
+  - DataAdapter 显式写契约 `batchUpsertObjects/batchDeleteObjects/upsertRelations/materializeSyncTarget`；PostgreSQL 实现；
+    隔离 Postgres 真实验证 materialize/upsert/delete/junction upsert。
+  - data-engine WriteFunctionOperation 服务与 4 个 HTTP 端点 + 用户 grant 与 `X-Data-Sync-Write-Token` service token 双路径；
+    155 新 data-engine 镜像上未知 class 返回 200 `Unknown class`、无 token 302。
+  - sync-engine `PlatformWriteClient`、`PlatformTargetSink`、`targets/plugins/platform` 插件（HTTP target-plugins 可见）；
+    platform 目标可创建/列出/删除（155 实测）。
+- 仍然缺口（按优先级）：
+  1. 获批隔离目标上的真实、完整、端到端回归：platform target → release pipeline → materialize/HTTP 写 → 回执/结构预检/回读。
+  2. 目标表模型映射：pipeline values 逻辑属性名 → DataAdapter classDef attrs、system_values/stable_uuid/FK 跳过/类型转换。
+  3. FK 关系 upsert 真实测试；多次/并发 upsert 的唯一约束或锁保护；重试/断点恢复。
+  4. 目标绑定短期身份（替代共享 service token）、目标归属授权校验、审计。
+  5. MySQL 等其他适配器实现；Java 集成/数据库测试入 CI。
+  6. P5 平台 Trigger 适配、执行身份、撤权与审计、无浏览器运行。
