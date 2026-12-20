@@ -53,3 +53,5 @@
 - 2026-12-20：P4 DataAdapter 已有底层 `insertObjects/updateObjects/deleteObjects/createEdge/deleteEdge/createClass/createEdgeType`；
   缺显式幂等 materialize/batchUpsert/关系边批量/批量删除契约。适配器经 `DataAdapterProvider`+`DataAdapterRegistry` 构造；
   sync-engine 仍直连目标库（main.py 多处 psycopg/pymysql），需要改走平台内部写 API。
+- 2026-12-20：DataAdapter 新增 `batchUpsertObjects` 默认拒绝、PostgreAdapter 以 `INSERT ... ON CONFLICT (pk) DO UPDATE` 实现；
+  本地 mvnw 编译 data-engine-core + postgresql 适配器通过（无 Java 单测执行）。

@@ -1012,6 +1012,59 @@ public class PostgreAdapter extends SandboxDataAdapter {
 	}
 
 	@Override
+	public int batchUpsertObjects(String namespace, Map<String, Object> classDef, JSONArray objs) throws Exception {
+		if (objs == null || objs.isEmpty()) return 0;
+		SimpleDateFormat ymd = new SimpleDateFormat("yyyy-MM-dd");
+		SimpleDateFormat ymdhms = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+		String fullClassName = classIdentifier(namespace, (String) classDef.get("className"));
+		int idIndex = -1;
+		List<String> fields = new ArrayList<String>();
+		Map<String, String> attrTypeMap = new HashMap<String, String>();
+		if (classDef.get("attrs") != null) {
+			List<Map<String, Object>> attrDefs = (List<Map<String, Object>>) classDef.get("attrs");
+			for (Map<String, Object> attrDef : attrDefs) {
+				if (attrDef.get("enable") == null || (Boolean) attrDef.get("enable")) {
+					if (attrDef.get("primaryKey") != null && (Boolean) attrDef.get("primaryKey")) idIndex = fields.size();
+					fields.add((String) attrDef.get("name"));
+					attrTypeMap.put((String) attrDef.get("name"), (String) attrDef.get("type"));
+				}
+			}
+		}
+		if (idIndex < 0) throw new Exception("The upsert statement must contain the primary key field");
+		String pk = fields.get(idIndex);
+		List<String> sqls = new ArrayList<String>();
+		for (int i = 0; i < objs.size(); i++) {
+			JSONObject obj = objs.getJSONObject(i);
+			if (obj.get(pk) == null || "".equals(obj.getString(pk).trim())) {
+				throw new Exception("The upsert statement must contain the primary key [" + pk + "] field");
+			}
+			StringBuilder sql = new StringBuilder();
+			sql.append("insert into ").append(fullClassName).append("(");
+			sql.append(fields.stream().map(PostgreAdapter::physicalIdentifier).collect(Collectors.joining(",")));
+			sql.append(") values(");
+			for (int j = 0; j < fields.size(); j++) {
+				if (j > 0) sql.append(",");
+				String type = attrTypeMap.get(fields.get(j));
+				Object value = obj.get(fields.get(j));
+				sql.append(value != null ? toSqlValue(type, value, ymd, ymdhms) : "null");
+			}
+			sql.append(") on conflict (").append(physicalIdentifier(pk)).append(") do update set ");
+			boolean firstSet = true;
+			for (String field : fields) {
+				if (field.equals(pk)) continue;
+				if (!firstSet) sql.append(",");
+				firstSet = false;
+				String quoted = physicalIdentifier(field);
+				sql.append(quoted).append("=excluded.").append(quoted);
+			}
+			if (firstSet) sql.append(physicalIdentifier(pk)).append("=excluded.").append(physicalIdentifier(pk));
+			sqls.add(sql.toString());
+		}
+		executeSql(sqls);
+		return objs.size();
+	}
+
+	@Override
 	public void updateObjects(String namespace, Map<String, Object> classDef, JSONObject setValues, JSONObject where)
 			throws Exception {
 		SimpleDateFormat ymd = new SimpleDateFormat("yyyy-MM-dd");

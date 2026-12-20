@@ -166,6 +166,19 @@ public interface DataAdapter {
 	public void createEdgeType(String namespace, String edgeName);
 	
 	public void insertObjects(String namespace, Map<String, Object> classDef, JSONArray objs) throws Exception;
+
+	/**
+	 * Insert or update rows by the class's declared primary key in one batch.
+	 *
+	 * <p>Adapters that support explicit synchronization writes override this with an idempotent upsert
+	 * (for example PostgreSQL {@code INSERT ... ON CONFLICT DO UPDATE}). The default refuses the call so a
+	 * synchronization sink never silently degrades to plain inserts that fail on a repeated run.</p>
+	 *
+	 * @return the number of input objects accepted for upsert
+	 */
+	default int batchUpsertObjects(String namespace, Map<String, Object> classDef, JSONArray objs) throws Exception {
+		throw new UnsupportedOperationException("This data adapter does not support explicit batch upsert");
+	}
 	
 	public void updateObjects(String namespace, Map<String, Object> classDef, JSONObject setValues, JSONObject where) throws Exception;
 	

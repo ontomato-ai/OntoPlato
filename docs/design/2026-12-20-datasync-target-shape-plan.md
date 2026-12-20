@@ -347,3 +347,15 @@
 - P5：sync-engine 仍独立运行（api/worker），平台 Trigger 适配/执行身份尚未设计落地；需在平台调度建立同步计划 Trigger
   +服务身份（可撤权/审计）并关闭浏览器仍运行。
 - 本轮仅完成调研落档，尚未改 DataAdapter/sync-engine/data-engine（下一轮从 DataAdapter 显式写方法开始）。
+
+## 19. P4 第一步：显式批量 upsert 契约与 PostgreSQL 实现（2026-12-20 下午）
+
+- `DataAdapter.java` 新增默认方法 `int batchUpsertObjects(String namespace, Map<String,Object> classDef, JSONArray objs)`：
+  语义为按 classDef 声明的 primaryKey 幂等插入/更新一批对象；默认抛 UnsupportedOperationException，避免同步 sink
+  在适配器不支持时静默降级为普通 insert。
+- `PostgreAdapter.java` 覆盖实现：复用现有字段/属性类型解析与 SQL 字面量构造，生成
+  `insert into <class>(cols) values(...) on conflict (<pk>) do update set <non-pk col>=excluded.<col>`，批量 `executeSql`，
+  返回提交对象数；空批次返回 0；缺少主键属性/主键值抛错。
+- 编译：本地 `./mvnw -q -pl packages/data-engine-core,packages/data-adapters/postgresql -am -DskipTests compile` 退出码 0。
+- 未完成/下一步：`materializeSyncTarget`（幂等只增表/列/中间表）、`upsertRelations`、显式授权 `batchDeleteObjects`；
+  MySQL/其他适配器实现；data-engine 受权内部写 API；sync-engine `CollectingTargetSink` 切换；真实隔离目标写入回归。
