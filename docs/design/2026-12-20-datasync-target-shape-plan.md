@@ -615,3 +615,17 @@
   - GET targets 列表包含该目标（200）；DELETE target id 2 → 200（已清理探测目标）。
 - 说明：auth_config 在响应中隐藏（为空对象），配置可正常保存。尚未用该目标真正执行 release/sync（会触发 materialize/write 到
   sandbox `gewu_demo`，需先确认隔离目标/数据，当前不做真实写入）。下一步：在隔离验收目标上跑真实写入与回读回归。
+
+## 38. P4 第十三步：隔离 Postgres 上真实验证 DataAdapter 显式写（2026-12-20 下午）
+
+- 在 155 Postgres 实例新建独立数据库 `p4_sync_isolated`（不影响任何 A/B 业务库），用本地编译的 `P4WriteProbe`
+  直接实例化 `PostgreAdapter`（连接 `jdbc:postgresql://postgres:5432/p4_sync_isolated`，jsonRule 含 classDef Customer：
+  customer_id int primaryKey、customer_name varchar），在 `gewu-b-data-engine` 容器内运行：
+  - `materializeSyncTarget("p4_", classDefs, [])` 第一次 → `{"createdTables":["Customer"],"addedColumns":[],"edgeTypes":[]}`；
+    第二次 → `createdTables:[]`（幂等）
+  - `batchUpsertObjects` 首次 2 行（含 `object_id` 映射到主键的语义由 service 层负责，这里直接传 customer_id）→ 2；
+    第二次对 customer_id=1 更新 name → 1；回读 `1:new`、`2:b`（插入+更新均正确）
+  - `batchDeleteObjects([... "2"])` → 1；回读剩余 1 行
+  - 测试结束 `drop table if exists p4_customer`；独立库 `p4_sync_isolated` 保留（空）
+- 这验证了 DataAdapter 四个显式写方法中 materialize/batchUpsert/batchDelete 的真实 SQL 行为；`upsertRelations`/`batchDelete` 的
+  外键/junction、逻辑属性名→attrs 映射、system_values、并发唯一性仍未覆盖；HTTP 端点→服务层→DataAdapter 的完整链路也尚未对真实类验证。
