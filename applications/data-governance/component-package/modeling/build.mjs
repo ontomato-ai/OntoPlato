@@ -17,6 +17,30 @@ const ui = createRequire(file('../../ui/package.json'));
 const {parse} = ui('@vue/compiler-sfc');
 const src=file('../../ui/src/');
 const root=file('../modeling-candidate/');
+const ontologyGraphAdapterScript=readFileSync(file('adapters/ontology-graph-adapter.mjs'),'utf8');
+const ontologyGraphPath=(src+'views/project-workbench/WorkbenchOntologyGraph.vue').replaceAll('\\','/');
+const nativeWorkbenchPath=file('adapters/NativeWorkbench.vue');
+const originalProjectPath=(src+'views/project-workbench/ProjectWorkbench.vue').replaceAll('\\','/');
+const originalProjectStyles=parse(readFileSync(originalProjectPath,'utf8'),{filename:originalProjectPath}).descriptor.styles.filter(style=>style.scoped).map(style=>`<style scoped>${style.content}</style>`).join('\n');
+const nativeAdaptersPlugin={name:'gewu-native-adapters',enforce:'pre',transform(code,id){
+ const normalized=id.replaceAll('\\','/').split('?')[0];
+ if(normalized===ontologyGraphPath&&!id.includes('?')){
+  const {descriptor}=parse(code,{filename:ontologyGraphPath});
+  const classNames=node=>String(node?.props?.find(prop=>prop.type===6&&prop.name==='class')?.value?.content||'').split(/\s+/);
+  const rootEl=descriptor.template.ast.children.find(node=>node.type===1&&node.tag==='div'&&classNames(node).includes('workbench-ontology-graph'));
+  if(!rootEl)throw new Error('Original WorkbenchOntologyGraph root was not found');
+  const stage=rootEl.children.find(node=>node.type===1&&node.tag==='div'&&classNames(node).includes('graph-stage'));
+  if(!stage)throw new Error('Original WorkbenchOntologyGraph graph-stage branch was not found');
+  const open=code.slice(rootEl.loc.start.offset,stage.loc.start.offset);
+  const stageSource=code.slice(stage.loc.start.offset,stage.loc.end.offset);
+  const close=code.slice(rootEl.loc.end.offset-6,rootEl.loc.end.offset);
+  const template='<template>\n'+open+stageSource+close+'\n</template>';
+  const styles=descriptor.styles.map(style=>`<style${style.scoped?' scoped':''}>${style.content}</style>`).join('\n');
+  return {code:template+'\n<script setup>\n'+ontologyGraphAdapterScript+'\n</script>\n'+styles,map:null};
+ }
+ if(normalized===nativeWorkbenchPath&&!id.includes('?'))return {code:code+'\n'+originalProjectStyles,map:null};
+ return null;
+}};
 const originals={};
 function source(name, path) {
   const raw=read('../../ui/src/'+path+'.vue').replaceAll('\r','');
@@ -35,23 +59,35 @@ const canvas=source('canvas','views/project-workbench/WorkbenchOntologyGraph');
 const detail=source('detail','views/project-workbench/WorkbenchResourceDetailPanel');
 const inspector=source('inspector','views/project-workbench/WorkbenchInspectorPanel');
 const styles = name => originals[name].descriptor.styles.map(x=>`<style${x.scoped?' scoped':''}>${x.content}</style>`).join('\n');
-const moduleId=root+'Modeling155.vue';
-const manual=source('manual','views/project-workbench/manual-canvas/ManualCanvasPage');
+const moduleId=root+'ModelingWorkspace.vue';
+import {manualSections} from './adapters/manual-sections.mjs'
+const sections=manualSections({src,ui})
+const manualOpsPath=file('adapters/manual-operations.mjs')
+const chatContextPath=file('adapters/source-context.mjs')
 const layout=`<script setup>
-import ProjectionCanvas from '@/views/project-workbench/manual-canvas/ProjectionCanvas.vue'
-import MultiMappingCanvas from '@/views/project-workbench/manual-canvas/MultiMappingCanvas.vue'
+import ManualWorkspace from 'gewu-manual-workspace'
+import {createUuid} from '@/utils/uuid.js'
+import {sourceContext,modelGraph,proposalGraph,proposalsFor,adoptProposal,suggestedLabels,proposalConflicts} from '${chatContextPath}'
+import { TableOutlined } from '@ant-design/icons-vue'
 import AModal from 'ant-design-vue/es/modal'
 import AInput from 'ant-design-vue/es/input'
 import ASelect from 'ant-design-vue/es/select'
 import AButton from 'ant-design-vue/es/button'
+import { message as antMessage } from 'ant-design-vue'
 import {createModelEditor, modelSnapshot, resourceList, mentions, manualProjection} from './model-editor.mjs'
-import {rulesFromDefinitions} from '@/views/project-workbench/manual-canvas/canvasRules.js'
-import {computed,ref,reactive,watch,nextTick,onBeforeUnmount} from 'vue'
+import {rulesFromDefinitions,buildRuleIndex,fieldStatus,attributeStatus,tableStats,objectStats,ruleIssues,preferredInspectorRule,nextLocalRuleId,typeCompatibility,detectTextStructure} from '@/views/project-workbench/manual-canvas/canvasRules.js'
+const sourceFieldLabel=(source,fieldIndex)=>{const k=source?.key||'';const f=fieldIndex?.get?.(k)?.field;return String(f?.alias||f?.comment||f?.name||source?.fieldName||'').trim()}
+import {computed,ref,reactive,watch,nextTick,onBeforeUnmount,onMounted} from 'vue'
 import {inject} from 'vue'
 import {useMember,useMemberParam,useMemberOutput} from '@ontomato/sdk/panel'
 import {t as $t} from '@/i18n'
-import {CopyOutlined,CloseOutlined,FullscreenOutlined,FullscreenExitOutlined} from '@ant-design/icons-vue'
+import {CopyOutlined,CloseOutlined,FullscreenOutlined,FullscreenExitOutlined,EditOutlined,DeleteOutlined} from '@ant-design/icons-vue'
 import ATooltip from 'ant-design-vue/es/tooltip'
+import ASpace from 'ant-design-vue/es/space'
+import APopover from 'ant-design-vue/es/popover'
+import ADropdown from 'ant-design-vue/es/dropdown'
+import AMenu from 'ant-design-vue/es/menu'
+import {MenuItem as AMenuItem} from 'ant-design-vue/es/menu'
 import PanelToggleIcon from '@/components/app-shell/PanelToggleIcon.vue'
 import WorkbenchWindowHost from '@/components/workbench/WorkbenchWindowHost.vue'
 import ChatComposer from '@/components/ai/ChatComposer.vue'
@@ -60,60 +96,620 @@ import WorkbenchRelationGraph from '@/views/project-workbench/WorkbenchRelationG
 import WorkbenchProcessGraph from '@/views/project-workbench/WorkbenchProcessGraph.vue'
 import OntologyModelTree from '@/views/project-workbench/components/OntologyModelTree.vue'
 import WorkbenchModelingReportModal from '@/views/project-workbench/WorkbenchModelingReportModal.vue'
+import WorkbenchGovernanceTodoCenter from '@/views/project-workbench/WorkbenchGovernanceTodoCenter.vue'
+import WorkbenchGovernanceModal from '@/views/project-workbench/WorkbenchGovernanceModal.vue'
+import WorkbenchFirstPublishModal from '@/views/project-workbench/WorkbenchFirstPublishModal.vue'
+import WorkbenchReleaseWaiverModal from '@/views/project-workbench/WorkbenchReleaseWaiverModal.vue'
+import WorkbenchVersionDiffCanvas from '@/views/project-workbench/WorkbenchVersionDiffCanvas.vue'
+import {governanceModalTabs} from '@/views/project-workbench/workbenchConfig.js'
+import CanvasAttributeRows from '@/views/project-workbench/manual-canvas/CanvasAttributeRows.vue'
+import CanvasInstanceDataset from '@/views/project-workbench/manual-canvas/CanvasInstanceDataset.vue'
+import CanvasCompositionDataset from '@/views/project-workbench/manual-canvas/CanvasCompositionDataset.vue'
+import RowUnionEditor from '@/views/project-workbench/manual-canvas/RowUnionEditor.vue'
+import JoinEditor from '@/views/project-workbench/manual-canvas/JoinEditor.vue'
+import CanvasJointExtraction from '@/views/project-workbench/manual-canvas/CanvasJointExtraction.vue'
 import {buildWorkbenchModelingReportPanelData} from '@/views/project-workbench/workbenchModelingReportBuilder.js'
-import {zeroSampleRelationshipKeys,relationshipSampleMatchedCount,relationshipValidationKeys} from '@/views/project-workbench/workbenchRelationshipDiagnostics.js'
-import {graphSubset,ontologyTree} from './graph-data.mjs'
+import {zeroSampleRelationshipKeys,relationshipSampleMatchedCount,relationshipValidationKeys,relationshipDiagnosticOutcome} from '@/views/project-workbench/workbenchRelationshipDiagnostics.js'
+import {graphSubset} from './graph-data.mjs'
+import {buildOntologyObjectTree,buildOntologyAttributeNodes} from '@/views/project-workbench/workbenchTreeBuilders.js'
 import WorkbenchDomainRail from '@/views/project-workbench/components/WorkbenchDomainRail.vue'
 import OntologyModelingToolbar from '@/views/ontology-modeling/components/OntologyModelingToolbar.vue'
 import WorkbenchSourceDataPreviewDrawer from '@/views/project-workbench/WorkbenchSourceDataPreviewDrawer.vue'
+import WorkbenchOntologyLockModal from '@/views/project-workbench/WorkbenchOntologyLockModal.vue'
+import {buildOntologyLockRows,collectOntologyLockTargetsByKeys,resolveOntologyLockTarget} from '@/views/project-workbench/workbenchOntologyLocks.js'
 import {graphSnapshot} from './graph-data.mjs'
+import NativeWorkbench from '../modeling/adapters/NativeWorkbench.vue'
 import {conversation, visibleRefs, sessionRow} from './modeling-session.mjs'
 import {provide} from 'vue'
 const member=useMember()
 const archiveTarget=useMemberParam('archiveTarget')
 const bridge=inject('gewu.modeling.ops.v1',null)
+const canvasSession=ref(null)
 function requireBridge(){if(!bridge)throw new Error('请从格物本体建模面板打开会话');return bridge}
 const host={refreshObjects:()=>requireBridge().refresh(),instance:{
   memberPathOf:key=>key===member.key?[{slot:key}]:[],
   operationIdOf:(key,name)=>{if(key!==member.key||!Object.hasOwn(member.projection.operations||{},name))throw new Error('操作未声明');return name},
-  writeOperation:(name,{call})=>requireBridge().run(name,call)
+  writeOperation:(name,{call})=>{
+    if(!isPlatform.value&&/^(new|edit|delete)(ObjectType|Relationship|Attribute)$/.test(name))throw Error('仅平台模型可执行平台结构操作')
+    return requireBridge().run(name,call)
+  }
 }}
 const agent=useMemberParam('agentTarget'), session=useMemberParam('sessionTarget')
 const nodes=member.data.use('nodes'), edges=member.data.use('edges'), candidates=member.data.use('candidates')
 const attributes=member.data.use('attributes')
-const graph=computed(()=>modelSnapshot(nodes.value,edges.value,attributes.value))
-const selected=ref(null), resources=computed(()=>resourceList(graph.value))
-const graphRef=ref(null),manualOpen=ref(false),mentionKey=ref(''),graphSavedPositions=ref({})
-const manualTables=ref([]),manualRules=ref([]),manualLoadError=ref(''),manualMappingError=ref(''),manualMode=ref('proj'),manualSourceSearch=ref(''),manualSelectedTableKey=ref(''),manualFocusClass=ref(''),manualExpandedKey=ref(''),manualProjectId=ref(0),manualOntologyId=ref(0),manualSamplesOpen=ref(false),manualSampleTable=ref(null),manualCollapsedSources=ref(new Set()),manualExpandedSourceTables=ref(new Set()),manualCollapsedDomains=ref(new Set()),manualExpandedObjects=ref(new Set())
-const projectionModel=computed(()=>manualProjection(graph.value,manualTables.value,manualRules.value))
-const manualSelectedTable=computed(()=>manualTables.value.find(table=>table.key===manualSelectedTableKey.value)||null)
-const manualProjectionFields=computed(()=>manualSelectedTable.value?.fields.map(field=>({...field,status:'un',target:''}))||[])
-const manualVisibleTables=computed(()=>manualTables.value.filter(table=>!manualSourceSearch.value||[table.tableName,table.tableAlias,table.datasourceName,...table.fields.map(field=>field.name),...table.fields.map(field=>field.alias)].some(value=>String(value||'').toLowerCase().includes(manualSourceSearch.value.toLowerCase()))))
-const manualSourceGroups=computed(()=>{const groups=new Map();for(const table of manualVisibleTables.value){const key=table.datasourceId;if(!groups.has(key))groups.set(key,{key,name:table.datasourceName||'数据源',tables:[],fieldCount:0});const group=groups.get(key);group.tables.push(table);group.fieldCount+=table.fields.length}return [...groups.values()]})
-const manualDomainGroups=computed(()=>{const groups=new Map();for(const c of graph.value.classes){const key=c.domain||'__unassigned__';if(!groups.has(key))groups.set(key,{key,name:graph.value.domains.find(d=>d.id===key)?.name|| (key==='__unassigned__'?'未分组':key),color:graph.value.domains.find(d=>d.id===key)?.color||'#64748b',objects:[]});groups.get(key).objects.push(c)}return [...groups.values()]})
-const manualLineageClasses=computed(()=>graph.value.classes.map(c=>({className:c.class_name,alias:c.class_alias,domain:c.domain,color:domainColor(c.domain),attributes:(c.attributes||[]).map(a=>({...a,key:a.key,name:a.name,alias:a.alias,type:a.type,isPrimaryKey:a.isKey}))})))
-function normalizeManualTables(payload){const sources=payload?.sources||payload?.data?.sources||[];return sources.flatMap(source=>(source.tables||[]).map(table=>{const tableName=String(table.table_name||table.tableName||table.name||'').trim();if(!tableName)return null;const datasourceId=String(source.id);const fields=(table.columns||table.fields||[]).map((field,index)=>{const name=String(field.name||field.field_name||field.column_name||'').trim();if(!name)return null;return {key:datasourceId+"::"+tableName+"::"+name,name,alias:String(field.display_name||field.semantic_name||field.comment||field.alias||name),type:String(field.type||field.data_type||field.column_type||''),isPrimaryKey:Boolean(field.primary_key||field.is_primary_key),index}}).filter(Boolean);return {key:datasourceId+"::"+tableName,tableName,tableAlias:String(table.table_comment||table.comment||''),datasourceId,datasourceName:String(source.name||''),schemaName:String(table.schema_name||source.config?.schema||'public'),fields}}).filter(Boolean))}
-async function openManualCanvas(){
- manualOpen.value=true;manualMode.value='proj';manualLoadError.value='';manualMappingError.value='';manualRules.value=[]
- let payload
- try{payload=await requireBridge().readDataSources();manualProjectId.value=Number(payload?.projectId||0);manualOntologyId.value=Number(payload?.ontologyId||0);manualTables.value=normalizeManualTables(payload);if(!manualSelectedTableKey.value||!manualTables.value.some(t=>t.key===manualSelectedTableKey.value))manualSelectedTableKey.value=manualTables.value[0]?.key||''}
- catch(error){manualLoadError.value=error?.message||'数据源读取失败';manualTables.value=[];return}
- try{if(!payload?.ontologyId)throw Error('当前项目未找到本体模型');const result=await requireBridge().readMappings(payload.ontologyId);manualRules.value=rulesFromDefinitions(result?.mapping_definitions||result?.data?.mapping_definitions||[])}
- catch(error){manualMappingError.value=error?.message||'本体映射读取失败';manualRules.value=[]}
+// Preview only one source at a time. Identical entity keys in two sources
+// are not evidence that the two business objects are identical.
+const graphMode=ref('working'), proposals=ref([]), proposalOwner=ref(''), reviewing=ref(false)
+const isPlatform=computed(()=>graphMode.value==='platform')
+const activeProposal=computed(()=>proposals.value.find(p=>graphMode.value==='source:'+p.datasource_id))
+const aiLabels=computed(()=>{
+ const p=activeProposal.value
+ if(!p||!proposalOwner.value||proposalOwner.value!==id.value||busy.value)return new Map()
+ const history=items.value||[]
+ const at=history.findLastIndex(turn=>turn.role==='user'&&turn.sourceIds?.includes(p.datasource_id))
+ if(at<0)return new Map()
+ const reply=history.slice(at+1).find(turn=>turn.role==='user'||turn.role==='assistant')
+ return suggestedLabels(reply?.role==='assistant'?reply.content:'',p)
+})
+const conflicts=computed(()=>proposalConflicts(activeProposal.value,nativeOntologyModel.value?.graph))
+function inspectExisting(){
+ directMappingOpen.value=false;changeGraphMode('working')
+ void openManualCanvas()
 }
-function selectManualTable(key){manualSelectedTableKey.value=String(key||'');if(manualMode.value==='lineage')manualFocusClass.value=''}
+const checkedLabels=ref(new Map())
+const workingGraph=computed(()=>modelGraph(nativeOntologyModel.value?.graph))
+const platformGraph=computed(()=>modelSnapshot(nodes.value,edges.value,attributes.value))
+const graph=computed(()=>isPlatform.value?platformGraph.value:activeProposal.value?proposalGraph({...activeProposal.value,entities:activeProposal.value.entities.map(e=>aiLabels.value.has(e.table_name)?{...e,name_zh:aiLabels.value.get(e.table_name)}:e)}):workingGraph.value)
+const graphOptions=computed(()=>[
+ {label:'本体工作稿 · '+workingGraph.value.classes.length+' 对象',value:'working'},
+ ...proposals.value.map(p=>({label:(p===activeProposal.value&&aiLabels.value.size?'AI 建议 · 待采纳 · ':'待采纳 · ')+(p.table||p.datasource_name)+' · '+p.entities.length+' 对象 / '+p.relationships.length+' 关系',value:'source:'+p.datasource_id})),
+ {label:'平台模型 · 独立编辑',value:'platform'}])
+const selected=ref(null), resources=computed(()=>resourceList(graph.value).map(r=>isPlatform.value?r:{...r,ref:{className:activeProposal.value?'proposal':'working',primaryKey:r.id}}))
+const graphKey=computed(()=>graphMode.value+':'+(activeProposal.value?.scope_hash||'')+':'+(nativeOntologyModel.value?.updated_at||''))
+let previewSequence=0
+function changeGraphMode(mode){
+ if(!graphOptions.value.some(item=>item.value===mode)||reviewing.value)return
+ previewSequence++
+ graphMode.value=mode
+ selected.value=null;detailKey.value='';relationDomainFilter.value='';treeExpanded.value=[]
+ graphViewMode.value='semantic';domainFrames.value=true;objectMenu.value=null
+}
+function clearProposals(){
+ previewSequence++;proposals.value=[];proposalOwner.value=''
+ if(graphMode.value.startsWith('source:')){reviewing.value=false;changeGraphMode('working')}
+ directMappingOpen.value=false;directMappingProposal.value=null
+}
+function showProposals(batch,owner){
+ if(!batch?.length||manualOpen.value||reviewing.value||governanceTodoCenterOpen.value)return
+ if(batch.some(p=>p.project_id!==nativeModelContext.value.projectId||p.ontology_id!==nativeModelContext.value.ontologyId))throw Error('建模上下文已变更，请刷新。')
+ proposals.value=batch;proposalOwner.value=owner
+ handleSelectPanel('ontology.model')
+ changeGraphMode('source:'+batch[0].datasource_id)
+ notice.value='右侧为来源提案，未写入工作稿。'+(batch.length>1?'可切换 '+batch.length+' 个来源逐项核对。':'')+'请核对后采纳，再手动调整或发布。'
+}
+async function previewSources(ids,table='',owner=''){
+ const stamp=++previewSequence,bridge=requireBridge()
+ try{
+  const scope=await bridge.readDataSources()
+  const rows=await proposalsFor(bridge,scope,ids,table)
+  if(stamp!==previewSequence||owner&&id.value!==owner)return
+  showProposals(rows,owner)
+ }catch(e){if(stamp===previewSequence)notice.value=e.message}
+}
+function reviewPreview(){
+ const p=activeProposal.value
+ if(!p)return
+ directMappingError.value='';directMappingResult.value=null
+ directMappingSources.value=proposals.value.map(x=>({id:x.datasource_id,name:x.datasource_name,tables:x.entities}))
+ checkedLabels.value=new Map();directMappingDatasourceId.value=p.datasource_id;directMappingProposal.value=p;directMappingOpen.value=true
+}
+async function syncWorking(){
+ releaseLifecycleSummary.value=null
+ await loadNativeModelContext()
+ if(!nativeOntologyModel.value)throw Error(nativeModelContext.value.error||'工作稿回读失败，请刷新核实。')
+ await loadReleaseChainState()
+}
+async function openDirectMappingModal(){
+ directMappingError.value='';directMappingResult.value=null;directMappingProposal.value=null
+ directMappingDatasourceId.value=null;directMappingSources.value=[];directMappingOpen.value=true
+ try{const data=await requireBridge().readDataSources()
+ directMappingSources.value=data.sources.filter(s=>s.tables?.length)
+ if(directMappingSources.value.length===1)directMappingDatasourceId.value=Number(directMappingSources.value[0].id)
+ if(!directMappingSources.value.length)throw Error('请先接入数据源并读取表结构。')
+ }catch(e){directMappingError.value=e.message}
+}
+async function runDirectMappingProposal(){
+ const sid=directMappingDatasourceId.value
+ if(!sid||directMappingLoading.value)return
+ directMappingLoading.value=true;directMappingError.value='';directMappingProposal.value=null
+ const stamp=++previewSequence
+ try{const b=requireBridge(),scope=await b.readDataSources(),rows=await proposalsFor(b,scope,[sid])
+ if(!directMappingOpen.value||stamp!==previewSequence||sid!==directMappingDatasourceId.value)return
+ showProposals(rows,'');directMappingProposal.value=rows[0];directMappingOpen.value=false
+ }catch(e){directMappingError.value=e.message}finally{directMappingLoading.value=false}
+}
+async function commitDirectMappingProposal(){
+ const p=directMappingProposal.value
+ if(conflicts.value.length||busy.value||!p||directMappingLoading.value||reviewing.value||p!==activeProposal.value||p.datasource_id!==directMappingDatasourceId.value)return
+ reviewing.value=true;directMappingLoading.value=true;directMappingError.value=''
+ try{
+  const ok=await new Promise(resolve=>AModal.confirm({title:'确认写入本体工作稿 #'+p.ontology_id+'？',
+    content:p.datasource_name+'：将写入或复用 '+p.entities.length+' 个对象、'+p.relationships.length+' 条关系、'+p.domains.length+' 个业务域及字段映射。已勾选 '+checkedLabels.value.size+' 个 AI 名称。不会发布本体版本。',okText:'确认写入工作稿',okType:'danger',cancelText:'取消',onOk(){resolve(true)},onCancel(){resolve(false)}}))
+  if(!ok||!directMappingOpen.value||p!==activeProposal.value)return
+  await adoptProposal(requireBridge(),p,new Map(checkedLabels.value))
+  clearProposals()
+  try{await syncWorking()
+    if(!p.entities.every(e=>workingGraph.value.classes.some(c=>c.class_name===e.class_name)))throw Error('对象未完整回读')
+    notice.value='已回读本体工作稿，请核对字段与关系；可继续手动建模或发布检查。'
+  }catch(e){notice.value='已收到写入回执，请勿重复提交：'+e.message}
+ }catch(e){directMappingError.value=e.message}finally{reviewing.value=false;directMappingLoading.value=false}
+}
+function openWorkingChecks(){
+ if(activeProposal.value){notice.value='当前候选尚未采纳。请先审阅，或切回本体工作稿再检查已有模型。';antMessage.warning(notice.value);return}
+ changeGraphMode('working');handleSelectPanel('ontology.model')
+ governanceCenterTab.value='check';governanceTodoCenterOpen.value=true
+ void syncWorking().catch(e=>{notice.value=e.message})
+}
+const graphRef=ref(null),manualOpen=ref(false),mentionKey=ref(''),graphSavedPositions=ref({})
+const manualMountKey=ref(0)
+const manualTables=ref([]),manualRules=ref([]),manualBaseRules=ref([]),manualLoadError=ref(''),manualMappingError=ref(''),manualMode=ref('proj'),manualSourceSearch=ref(''),manualTreeSearch=ref(''),manualSelectedTableKey=ref(''),manualFocusClass=ref(''),manualFocusMode=ref('table'),manualExpandedKey=ref(''),manualProjectId=ref(0),manualOntologyId=ref(0),manualSamplesOpen=ref(false),manualSampleTable=ref(null),manualCollapsedSources=ref(new Set()),manualExpandedSourceTables=ref(new Set()),manualCollapsedDomains=ref(new Set()),manualExpandedObjects=ref(new Set()),manualDomainOverrides=ref({}),manualBaseDomainOverrides=ref({}),manualSavedDraftRevision=ref(0),manualSavedDraftKey=ref(''),manualNotice=ref('')
+const manualFocusFieldKey=ref(''),manualFocusAttributeKey=ref(''),manualFocusRuleId=ref(''),manualAddTargetRuleId=ref('')
+const manualInspector=reactive({open:false,kind:'field',fieldKey:'',attributeKey:'',ruleId:'',anchor:{x:24,y:120},maxHeight:720})
+const manualHostBounds=reactive({left:0})
+const manualCanvasViewportWidth=ref(640)
+function manualMeasureCanvasViewport(){const el=document.querySelector('.mcv-main');const w=el?el.clientWidth:0;if(w>0)manualCanvasViewportWidth.value=w}
+const manualHostRootStyle=ref({})
+let manualObserver
+function attachCanvasHost(){
+ const center=document.querySelector('.shell-center')
+ const rails=[...document.querySelectorAll('.platform-rail-slot,.platform-rail')]
+ const host=center?.closest('.platform-app-body')||center?.closest('.project-layout')
+ const measure=()=>{
+   const box=host?.getBoundingClientRect()
+   const framed=rails.length && box?.width>0 && box?.height>0
+   const left=Math.max(framed?box.left:0,...rails.map(el=>el.getBoundingClientRect().right))
+   manualHostBounds.left=left
+   manualHostRootStyle.value={left:left+'px',top:(framed?box.top:0)+'px',right:(framed?Math.max(0,innerWidth-box.right):0)+'px',bottom:(framed?Math.max(0,innerHeight-box.bottom):0)+'px'}
+ }
+ manualObserver=new ResizeObserver(measure)
+ for(const el of [...rails,host].filter(Boolean))manualObserver.observe(el)
+ measure()
+}
+watch(manualOpen,open=>{manualObserver?.disconnect();if(open)attachCanvasHost()},{flush:'sync'})
+onBeforeUnmount(()=>manualObserver?.disconnect())
+const manualPreviewCache=new Map()
+let manualSampleRequestSeq=0
+const manualPinnedTables=ref([]),manualPinnedObjects=ref([]),manualCardImport=ref(null)
+const manualRowOrders=ref({}),manualRowOrderEpoch=ref(0),manualDoneTables=ref([]),manualCardPositions=ref({})
+const manualEditableCanvasRef=ref(null),manualCanvasWorldRef=ref(null),manualWire=ref(null),manualWireGhostPath=ref(''),manualDropAttrKey=ref(''),manualDropFieldKey=ref(''),manualWires=ref([])
+const manualSamplePanelOpen=ref(false),manualSamplePanelTableKey=ref(''),manualCanvasSampleLoading=ref(false),manualCanvasSampleColumns=ref([]),manualCanvasSampleRows=ref([]),manualCanvasSampleError=ref('')
+const manualAttributeEditorRef=ref(null),manualSaving=ref(false)
+const nativeLocks=ref([]),nativeModelData=ref(null),nativeOntologyModel=ref(null)
+const governanceTodoState=ref({loaded:false,loading:false,error:'',items:[],count:0,blockingCount:0,ignoredCount:0,publishSteps:[],counts:{},qualityFindingItems:[],stats:null})
+const governanceTodoCenterOpen=ref(false),governanceCenterTab=ref('check'),governanceCheckState=ref(null),governanceCheckPending=ref(false),workbenchCoverageSummary=ref({})
+const governanceVersionTab=ref('working')
+const releaseLifecycleSummary=ref(null),releaseCandidates=ref([]),releaseVersions=ref([]),releaseRollbacks=ref([]),releaseNextVersion=ref(''),releaseLoading=ref(false),releaseError=ref('')
+const releaseSelectedCandidate=ref(null),releaseActiveSnapshot=ref(null),releaseFindings=ref([]),releaseWaiverOpen=ref(false),releaseWaiverSubmitting=ref(false)
+const releaseFirstPublishOpen=ref(false),releaseFirstPublishSubmitting=ref(false),releaseFirstPublishPreparing=ref(false),releaseFirstPublishError=ref(''),releaseFirstPublishBlockedHint=ref(''),releaseFirstPublishBlockedKind=ref('waiver'),releaseFirstPublishVersion=ref(''),releaseFirstPublishPublishedVersion=ref(''),releasePublishedDelivery=ref(null)
+const releaseDiffOpen=ref(false),releaseDiffLoading=ref(false),releaseDiffData=ref({diff:null,draftGraph:{},targetGraph:{},targetLabel:''})
+const manualZoom=ref(1),panState=reactive({active:false,x:0,y:0,startX:0,startY:0,originX:0,originY:0})
+const manualSelectionMode=ref(false),manualSelectedFields=ref([]),manualSelectedAttributes=ref([]),manualPickMode=ref(''),manualPickRuleId=ref('')
+const manualOnlyUnresolved=ref(false),manualShowTip=ref(false)
+const manualInstanceDatasetOpen=ref(false),manualCompositionOpen=ref(false),manualCompositionEditorOpen=ref(false),manualCompositionTables=ref([]),manualCompositionSelection=ref([]),manualCompositionPlan=ref(null),manualJointTableKey=ref('')
+const manualPreviewEpoch=ref(0),manualFieldStatusFilter=ref(''),manualAttributeStatusFilter=ref('')
+const ontologyLockModal=reactive({open:false,mode:'lock',targets:[]}),ontologyLockSaving=ref(false)
+const nativeModelContext=ref({loaded:false,error:'',projectId:0,ontologyId:0,canEditStructure:false,canCreateObject:false,canPublish:false,canConfirm:false,canEdit:false,modelingScopeCanEdit:false,relationEditingSupported:false,mappingDefinitions:[]})
+function normalizeStoredLayoutNodes(raw){if(Array.isArray(raw)){return Object.fromEntries(raw.filter(item=>item&&item.id&&Number.isFinite(Number(item.x))&&Number.isFinite(Number(item.y))).map(item=>[String(item.id),{x:Number(item.x),y:Number(item.y)}]))}if(raw&&typeof raw==='object'){return Object.fromEntries(Object.entries(raw).filter(([,point])=>point&&Number.isFinite(Number(point.x))&&Number.isFinite(Number(point.y))).map(([id,point])=>[String(id),{x:Number(point.x),y:Number(point.y)}]))}return {}}
+let contextEpoch=0
+async function loadNativeModelContext(){
+ const epoch=++contextEpoch
+ try{
+  const activeBridge=requireBridge()
+  if(typeof activeBridge.readPermissionSnapshot!=='function')throw Error('当前格物面板不支持读取权限快照')
+  const [scope,permissionPayload]=await Promise.all([activeBridge.readDataSources(),activeBridge.readPermissionSnapshot()])
+  const projectId=Number(scope?.projectId||0),ontologyId=Number(scope?.ontologyId||0)
+  const snapshot=permissionPayload?.data||permissionPayload||{}
+  if(!projectId||!ontologyId)throw Error('当前项目未返回有效的项目或本体上下文')
+  const projectPermissions=snapshot.project_permissions?.[String(projectId)]
+  const permissionCodes=Array.isArray(projectPermissions)?projectPermissions:(Array.isArray(projectPermissions?.permissions)?projectPermissions.permissions:[])
+  const isSuperuser=snapshot.current_user?.is_superuser===true
+  const operationIds=new Set(Object.values(member.projection?.operations||{}).map(item=>item?.operation?.id).filter(Boolean))
+  const relationEditingSupported=['platform:ObjectType.save','platform:Relationship.save','objectTypes.delete','relationships.delete'].every(id=>operationIds.has(id))
+  let mappingDefinitions=[]
+  try{const mappingPayload=await activeBridge.readMappings(ontologyId);mappingDefinitions=Array.isArray(mappingPayload)?mappingPayload:(Array.isArray(mappingPayload?.mapping_definitions)?mappingPayload.mapping_definitions:(Array.isArray(mappingPayload?.data?.mapping_definitions)?mappingPayload.data.mapping_definitions:(Array.isArray(mappingPayload?.data)?mappingPayload.data:[])))}catch{}
+  const tables=normalizeManualTables(scope)
+  const safeRead=(fn,...args)=>typeof fn==='function'?Promise.resolve().then(()=>fn.apply(activeBridge,args)).catch(()=>null):Promise.resolve(null)
+  const [layoutPayload,lockPayload,modelPayload,governancePayload,coveragePayload,checkPayload]=await Promise.all([
+   safeRead(activeBridge.readLayout,ontologyId,isPlatform.value?'default':'gewu-working'),
+   safeRead(activeBridge.readLocks,ontologyId),
+   safeRead(activeBridge.readOntologyModel,ontologyId),
+   safeRead(activeBridge.readGovernanceTodos,ontologyId,true),
+   safeRead(activeBridge.readWorkbenchCoverage,ontologyId),
+   safeRead(activeBridge.readWorkbenchChecks,ontologyId,true),
+  ])
+  if(epoch!==contextEpoch)return
+  manualTables.value=tables
+  if(nativeModelContext.value.loaded&&(nativeModelContext.value.ontologyId!==ontologyId||nativeModelContext.value.projectId!==projectId))clearProposals()
+  const layoutRoot=layoutPayload?.data??layoutPayload??null
+  graphSavedPositions.value=normalizeStoredLayoutNodes(layoutRoot?.nodes)
+  const locksRoot=lockPayload?.data??lockPayload??{}
+  nativeLocks.value=Array.isArray(locksRoot?.locks)?locksRoot.locks:[]
+  const modelRoot=modelPayload?.data??modelPayload??null
+  let parsedModel=modelRoot?.model_json??modelRoot
+  try{if(typeof parsedModel==='string')parsedModel=JSON.parse(parsedModel)}catch{parsedModel=null}
+  const modelShape=parsedModel&&typeof parsedModel==='object'?parsedModel:null
+  if(Number(modelRoot?.project_id)!==projectId||Number(modelRoot?.id)!==ontologyId||!Array.isArray(modelShape?.classes))throw Error('未能核对工作稿与项目，未加载模型。')
+  nativeModelData.value=modelShape
+  const realModelId=Number(modelRoot?.id||modelShape?.id||0)
+  nativeOntologyModel.value=modelShape&&realModelId>0&&realModelId===ontologyId?{...modelRoot,id:realModelId,graph:modelShape}:null
+  const checks=checkPayload?.data??checkPayload
+  const governanceRoot=checks?.check_state?.status==='current'&&Array.isArray(checks.governance?.items)?checks.governance:governancePayload?.data??governancePayload??null
+  governanceTodoState.value=Array.isArray(governanceRoot?.items)?{loaded:true,loading:false,error:'',items:governanceRoot.items,count:Number(governanceRoot.count||governanceRoot.items.length||0),blockingCount:Number(governanceRoot.blocking_count||0),ignoredCount:Number(governanceRoot.ignored_count||0),publishSteps:Array.isArray(governanceRoot.publish_steps)?governanceRoot.publish_steps:[],counts:governanceRoot.counts||{},qualityFindingItems:Array.isArray(governanceRoot.quality_finding_items)?governanceRoot.quality_finding_items:[],stats:governanceRoot.stats||null}:{loaded:false,loading:false,error:'治理待办读取失败',items:[],count:0,blockingCount:0,ignoredCount:0,publishSteps:[],counts:{},qualityFindingItems:[],stats:null}
+  const coverageRoot=coveragePayload?.data??coveragePayload??null
+  workbenchCoverageSummary.value=coverageRoot&&typeof coverageRoot==='object'?coverageRoot:{}
+  const checkRoot=checkPayload?.data??checkPayload??null
+  governanceCheckState.value=checkRoot?.check_state||null
+  nativeModelContext.value={loaded:true,error:'',projectId,ontologyId,canEditStructure:isSuperuser||permissionCodes.includes('ontology.edit'),canCreateObject:isSuperuser||permissionCodes.includes('ontology.model.edit'),canPublish:isSuperuser||permissionCodes.includes('ontology.publish'),canConfirm:isSuperuser||permissionCodes.includes('ontology.version.confirm'),canEdit:isSuperuser||permissionCodes.includes('ontology.model.edit'),modelingScopeCanEdit:scope?.modelingScope?.loaded===true&&scope.modelingScope.can_edit===true,relationEditingSupported,mappingDefinitions}
+ }catch(error){if(epoch!==contextEpoch)return;clearProposals();nativeModelContext.value={loaded:false,error:error?.message||'无法读取当前模型上下文和权限',projectId:0,ontologyId:0,canEditStructure:false,canCreateObject:false,canPublish:false,canConfirm:false,canEdit:false,modelingScopeCanEdit:false,relationEditingSupported:false,mappingDefinitions:[]};nativeLocks.value=[];nativeModelData.value=null;nativeOntologyModel.value=null;governanceTodoState.value={loaded:false,loading:false,error:'',items:[],count:0,blockingCount:0,ignoredCount:0,publishSteps:[],counts:{},qualityFindingItems:[],stats:null};workbenchCoverageSummary.value={};governanceCheckState.value=null}
+}
+function manualAttributeKey(className,attributeName){return String(className||'').trim()+'::'+String(attributeName||'').trim()}
+function cloneManualRules(rows){return (rows||[]).map(rule=>({...rule,sources:(rule.sources||[]).map(source=>({...source})),targets:(rule.targets||[]).map(target=>({...target})),params:JSON.parse(JSON.stringify(rule.params||{}))}))}
+function manualRuleIsDraft(rule){return Boolean(rule&&rule.dirty)}
+function manualRemappingSource(source){const datasourceId=Number(source?.datasourceId);if(!datasourceId||!source?.tableName||!source?.fieldName)return null;return {datasource_id:datasourceId,table_name:String(source.tableName),field_name:String(source.fieldName),...(source.fieldType?{field_type:String(source.fieldType)}:{})}}
+function manualRemappingDraftPayload(){const field_mappings=[],remove_mapping_keys=[];for(const rule of manualRules.value||[]){if(!(rule.dirty||rule.origin==='local'||rule.removed))continue;if(rule.removed){const key=String(rule.mappingId||'').trim();if(key&&!key.startsWith('local_'))remove_mapping_keys.push(key);continue}if(String(rule.mode||'').includes('ignore'))continue;const sources=(rule.sources||[]).map(manualRemappingSource).filter(Boolean);const targets=(rule.targets||[]).filter(target=>target&&target.className&&target.attributeName);if(!sources.length||!targets.length)continue;const baseId=String(rule.mappingId||rule.id||('local_'+String(field_mappings.length+1))).trim();targets.forEach((target,targetIndex)=>{const id=targets.length>1?baseId+'::'+String(target.attributeName||targetIndex):baseId;field_mappings.push({id,source:sources[0],source_fields:sources,target:{entity_key:String(target.className),class_name:String(target.className),...(target.classAlias?{class_alias:String(target.classAlias)}:{}),attribute_name:String(target.attributeName),...(target.attributeAlias?{attribute_alias:String(target.attributeAlias)}:{})},semantic_mapping:{mapping_type:String(rule.mode||'direct'),confidence:1,is_manual:true,...(rule.note?{reasoning_summary:String(rule.note)}:{})}})})}return {field_mappings,remove_mapping_keys:[...new Set(remove_mapping_keys)]}}
+function normalizeManualDomainKey(value){const raw=String(value||'').trim();return raw.startsWith('domain:')?raw.slice(7):raw}
+const manualGraph=computed(()=>{
+ const overrides=manualDomainOverrides.value
+ return {...graph.value,classes:(graph.value.classes||[]).map(cls=>({...cls,domain:overrides[cls.class_name]!==undefined?overrides[cls.class_name]:(cls.domain||'__unassigned__')}))}
+})
+function manualDomainInfo(key){const raw=String(key||'');const found=(graph.value.domains||[]).find(item=>[item.id,item.key,item.domain_key,item.name,item.name_zh].some(value=>String(value||'')===raw)||String(item.id||'')==='domain:'+raw);return {name:found?.name||found?.name_zh||found?.domain_name||(raw==='__unassigned__'?'未分组':raw),color:found?.color||'#64748b'}}
+const manualFieldIndex=computed(()=>{const map=new Map();for(const table of manualTables.value){for(const field of table.fields||[]){map.set(field.key,{field,table,datasource:{id:table.datasourceId,name:table.datasourceName||'',schemaName:table.schemaName||''}})}}return map})
+function manualFieldDisplayName(table,field){if(!table||!field)return '';const label=sourceFieldLabel({key:field.key,datasourceId:table.datasourceId,tableName:table.tableName,fieldName:field.name},manualFieldIndex.value);return String(label||field.alias||field.comment||field.name||'').trim()}
+function manualFieldAliasText(table,field){const display=manualFieldDisplayName(table,field);const raw=String(field?.name||'').trim();return raw&&raw!==display?raw:''}
+const manualAttributeIndex=computed(()=>{const map=new Map();for(const cls of manualGraph.value.classes||[]){for(const attr of cls.attributes||[]){const name=String(attr.name||attr.attr_key||'').trim();if(!name)continue;const key=manualAttributeKey(cls.class_name,name);map.set(key,{...attr,key,className:cls.class_name,classAlias:cls.class_alias||cls.class_name,name,alias:attr.alias||attr.name_zh||name,type:attr.type||attr.data_type||'',data_type:attr.type||attr.data_type||'',is_primary_key:Boolean(attr.isKey||attr.isPrimaryKey||attr.is_primary_key||String(attr.primaryKey)==='true'),nullable:attr.nullable})}}return map})
+const manualRuleIndex=computed(()=>buildRuleIndex(manualRules.value))
+const manualCanvasContext=computed(()=>({fieldIndex:manualFieldIndex.value,attributeIndex:manualAttributeIndex.value,sampleIndex:new Map(),byAttribute:manualRuleIndex.value.byAttribute,composition:manualCompositionContext.value}))
+const manualTableStats=computed(()=>{const out={};for(const table of manualTables.value)out[table.key]=tableStats(table,manualRuleIndex.value,manualCanvasContext.value);return out})
+const manualObjectStats=computed(()=>{const out={};for(const cls of manualGraph.value.classes||[])out[cls.class_name]=objectStats(cls.class_name,cls.attributes||[],manualRuleIndex.value,manualCanvasContext.value);return out})
+function manualFieldStatus(key){return fieldStatus(key,manualRuleIndex.value,manualCanvasContext.value)}
+function manualAttributeStatus(key){return attributeStatus(key,manualRuleIndex.value,manualCanvasContext.value)}
+function manualTargetText(fieldKey){const names=[];const rows=(manualRuleIndex.value.byField.get(fieldKey)||[]).filter(rule=>!rule.removed&&rule.mode!=='field_ignore');for(const rule of rows){for(const target of rule.targets||[]){const attr=manualAttributeIndex.value.get(target.attrKey);const text=target.attributeAlias||attr?.alias||target.attributeName||attr?.name||'';if(text&&!names.includes(text))names.push(text)}}return names.join('、')}
+const manualSelectedTable=computed(()=>manualTables.value.find(table=>table.key===manualSelectedTableKey.value)||null)
+const manualProjectionFields=computed(()=>manualSelectedTable.value?(manualSelectedTable.value.fields||[]).map(field=>({...field,status:manualFieldStatus(field.key),target:manualTargetText(field.key)})):[])
+const manualVisibleTables=computed(()=>{const query=String(manualSourceSearch.value||'').trim().toLowerCase();return manualTables.value.filter(table=>!query||[table.tableName,table.tableAlias,table.datasourceName,...(table.fields||[]).flatMap(field=>[field.name,field.alias])].some(value=>String(value||'').toLowerCase().includes(query)))})
+const manualSourceGroups=computed(()=>{const groups=new Map();for(const table of manualVisibleTables.value){const key=table.datasourceId;if(!groups.has(key))groups.set(key,{key,name:table.datasourceName||'数据源',tables:[],fieldCount:0});const group=groups.get(key);group.tables.push(table);group.fieldCount+=table.fields.length}return [...groups.values()]})
+const manualDomainGroups=computed(()=>{const query=String(manualTreeSearch.value||'').trim().toLowerCase();const groups=new Map();for(const cls of manualGraph.value.classes||[]){const haystack=[cls.class_name,cls.class_alias,...(cls.attributes||[]).flatMap(attr=>[attr.name,attr.alias])];if(query&&!haystack.some(value=>String(value||'').toLowerCase().includes(query)))continue;const key=cls.domain||'__unassigned__';if(!groups.has(key)){const info=manualDomainInfo(key);groups.set(key,{key,name:info.name,color:info.color,objects:[]})}groups.get(key).objects.push(cls)}return [...groups.values()]})
+const manualLineageClasses=computed(()=>(manualGraph.value.classes||[]).map(cls=>{const domain=cls.domain||'__unassigned__';const info=manualDomainInfo(domain);return {className:cls.class_name,alias:cls.class_alias||cls.class_name,domain,color:info.color,attributes:(cls.attributes||[]).map(attr=>{const name=String(attr.name||attr.attr_key||'').trim();return {...attr,key:manualAttributeKey(cls.class_name,name),attr_key:name,name,alias:attr.alias||attr.name_zh||name,type:attr.type||attr.data_type||'',isPrimaryKey:Boolean(attr.isKey||attr.isPrimaryKey||attr.is_primary_key||String(attr.primaryKey)==='true'),isIdentity:Boolean(attr.isKey||attr.isPrimaryKey||attr.is_primary_key||String(attr.primaryKey)==='true')}})}}))
+const manualObjectGroups=computed(()=>manualLineageClasses.value.map(cls=>({className:cls.className,classAlias:cls.alias,attributes:(cls.attributes||[]).map(attr=>({key:attr.key,name:attr.name,alias:attr.alias,type:attr.type}))})))
+const manualProjectionModel=computed(()=>{
+ const base=manualProjection(manualGraph.value,manualTables.value,manualRules.value)
+ const tables=(base.tables||[]).map(item=>{const table=manualTables.value.find(row=>row.key===item.key);const stats=manualTableStats.value[item.key]||{ok:0,dr:0,un:0,cf:0,ig:0};return {...item,fields:table?.fields?.length||0,ok:stats.ok,dr:stats.dr||0,un:stats.un,cf:stats.cf,ig:stats.ig}})
+ const objects=(base.objects||[]).map(item=>{const cls=(manualGraph.value.classes||[]).find(row=>row.class_name===item.className);const stats=manualObjectStats.value[item.className]||{ok:0,dr:0,un:0,cf:0};return {...item,attrs:cls?.attributes?.length||0,ok:stats.ok,dr:stats.dr||0,un:stats.un,cf:stats.cf}})
+ const edges=(base.edges||[]).map(edge=>{const tableKey=String(edge.from||'').replace(/^t:/,'');const className=String(edge.to||'').replace(/^o:/,'');const table=manualTables.value.find(row=>row.key===tableKey);const related=manualRules.value.filter(rule=>!rule.removed&&(rule.targets||[]).some(target=>target.className===className)&&(rule.sources||[]).some(source=>table&&String(source.datasourceId)===String(table.datasourceId)&&String(source.tableName||'').toLowerCase()===String(table.tableName||'').toLowerCase()));const issues=related.flatMap(rule=>ruleIssues(rule,manualCanvasContext.value));return {...edge,kind:issues.some(issue=>issue.level==='error')?'cf':'ok',draft:related.some(manualRuleIsDraft)}})
+ return {...base,tables,objects,edges}
+})
+const manualFocusCanvasKey=computed(()=>manualFocusMode.value==='object'?manualFocusClass.value:manualSelectedTableKey.value)
+const manualActiveObjectName=computed(()=>{
+ const classes=manualLineageClasses.value||[]
+ const valid=name=>classes.some(cls=>cls.className===name)
+ if(manualFocusMode.value==='object'&&manualFocusClass.value&&valid(manualFocusClass.value))return manualFocusClass.value
+ if(manualFocusMode.value==='table'){
+  const table=manualSelectedTable.value
+  if(table){const rule=manualRules.value.find(row=>!row.removed&&(row.sources||[]).some(source=>String(source.datasourceId)===String(table.datasourceId)&&String(source.tableName||'').toLowerCase()===String(table.tableName||'').toLowerCase())&&(row.targets||[])[0]?.className&&valid(row.targets[0].className));if(rule)return rule.targets[0].className}
+  return ''
+ }
+ return manualFocusClass.value&&valid(manualFocusClass.value)?manualFocusClass.value:''
+})
+const manualEditableTables=computed(()=>{
+ const keys=new Set()
+ if(manualFocusMode.value==='table'&&manualSelectedTableKey.value)keys.add(manualSelectedTableKey.value)
+ if(manualFocusMode.value==='object'&&manualActiveObjectName.value){for(const rule of manualRules.value){if(rule.removed||!(rule.targets||[]).some(target=>target.className===manualActiveObjectName.value))continue;for(const source of rule.sources||[]){const table=manualTables.value.find(item=>String(item.datasourceId)===String(source.datasourceId)&&String(item.tableName||'').toLowerCase()===String(source.tableName||'').toLowerCase());if(table)keys.add(table.key)}}}
+ for(const key of manualPinnedTables.value)keys.add(key)
+ return manualTables.value.filter(table=>keys.has(table.key))
+})
+const manualEditableObjects=computed(()=>{const names=new Set();if(manualActiveObjectName.value)names.add(manualActiveObjectName.value);for(const name of manualPinnedObjects.value)names.add(name);return manualLineageClasses.value.filter(cls=>names.has(cls.className))})
+const manualCanvasWorldWidth=960
+const manualCanvasWorldHeight=computed(()=>{const base=Math.max(620,160+Math.max(manualEditableTables.value.length,manualEditableObjects.value.length)*310);const extra=Object.values(manualCardPositions.value||{}).reduce((m,p)=>Math.max(m,Number(p?.top||0)+420),0);return Math.max(base,extra)})
+function manualCanvasDefaultCardPosition(kind,key){const vw=Math.max(360,Number(manualCanvasViewportWidth.value)||640);const tableW=276,gap=16,pad=8;const objW=Math.max(220,Math.min(300,vw-tableW-gap-pad*2));if(kind==='table'){const index=Math.max(0,manualEditableTables.value.findIndex(table=>table.key===key));return {left:pad,top:92+index*310,width:tableW}}const index=Math.max(0,manualEditableObjects.value.findIndex(cls=>cls.className===key));return {left:pad+tableW+gap,top:92+index*310,width:objW}}
+const manualUnionNodeStyle=computed(()=>{const plan=manualCompositionPlan.value;if(!plan)return {};const srcKey=(plan.sources||[])[0];const src=manualTables.value.find(t=>t.key===srcKey);const pos=src?manualCanvasCardStyle('table',src.key):{left:'12px',top:'92px'};const fields=(src?.fields||[]).length;return {left:((parseFloat(pos.left)||12))+'px',top:((parseFloat(pos.top)||92)+108+fields*26+70)+'px',width:'230px'}})
+function manualCanvasCardStyle(kind,key){const id=kind+':'+key;const base=manualCanvasDefaultCardPosition(kind,key);const saved=manualCardPositions.value[id];const left=Number.isFinite(Number(saved?.left))?Number(saved.left):base.left;const top=Number.isFinite(Number(saved?.top))?Number(saved.top):base.top;return {left:left+'px',top:top+'px',width:base.width+'px'}}
+const manualDirtyRules=computed(()=>manualRules.value.filter(manualRuleIsDraft))
+const manualDirtyDomainOverrideCount=computed(()=>{let count=0;const base=manualBaseDomainOverrides.value||{};for(const [key,value] of Object.entries(manualDomainOverrides.value||{})){if(String(value??'')!==String(base[key]??''))count+=1}return count})
+const manualDraftDirtyCount=computed(()=>manualDirtyRules.value.length+manualDirtyDomainOverrideCount.value)
+const manualInspectorRule=computed(()=>manualRules.value.find(rule=>rule.id===manualInspector.ruleId)||null)
+const manualInspectorFieldKey=computed(()=>manualInspector.fieldKey||manualInspectorRule.value?.sources?.[0]?.key||manualFocusFieldKey.value||'')
+const manualInspectorAttributeKey=computed(()=>manualInspector.attributeKey||manualInspectorRule.value?.targets?.[0]?.attrKey||manualFocusAttributeKey.value||'')
+const manualInspectorField=computed(()=>manualFieldIndex.value.get(manualInspectorFieldKey.value)?.field||null)
+const manualInspectorAttribute=computed(()=>manualAttributeIndex.value.get(manualInspectorAttributeKey.value)||null)
+const manualInspectorIssues=computed(()=>manualInspectorRule.value?ruleIssues(manualInspectorRule.value,manualCanvasContext.value):[])
+const manualInspectorRuleDirty=computed(()=>manualRuleIsDraft(manualInspectorRule.value))
+const manualFocusFieldLabel=computed(()=>{const field=manualInspectorField.value,table=field?manualFieldIndex.value.get(field.key)?.table:null;return field&&table?sourceFieldLabel({key:field.key,datasourceId:table.datasourceId,tableName:table.tableName,fieldName:field.name},manualFieldIndex.value)||field.name:''})
+const manualFocusMappingStatus=computed(()=>manualInspector.kind==='field'?manualFieldStatus(manualInspectorFieldKey.value):manualAttributeStatus(manualInspectorAttributeKey.value))
+const manualFocusCompositionPaths=computed(()=>manualCompositionPaths.value.filter(path=>path.key===manualInspectorFieldKey.value))
+const manualFocusStructureHint=computed(()=>manualStructureHintOf(manualInspectorFieldKey.value))
+function normalizeManualTables(payload){
+ const sources=payload?.sources||payload?.data?.sources||[]
+ return sources.flatMap(source=>{
+  const datasourceId=String(source?.id??'').trim()
+  if(!datasourceId)return []
+  return (source.tables||[]).map(table=>{
+   const tableName=String(table.table_name||table.tableName||table.name||'').trim()
+   if(!tableName)return null
+   const tableKey=datasourceId+'::'+tableName.toLowerCase()
+   const fields=(table.columns||table.fields||[]).map((field,index)=>{
+    const name=String(field.name||field.field_name||field.column_name||'').trim()
+    if(!name)return null
+    return {key:tableKey+'::'+name.toLowerCase(),name,alias:String(field.display_name||field.semantic_name||field.comment||field.alias||name),type:String(field.type||field.data_type||field.column_type||''),isPrimaryKey:Boolean(field.primary_key||field.is_primary_key),index}
+   }).filter(Boolean)
+   const rawDatasourceType=String(source.type||source.datasource_type||source.connector_type||'').toLowerCase();return {key:tableKey,tableName,tableRef:String(table.table_ref||table.tableRef||''),tableAlias:String(table.table_comment||table.comment||table.table_alias||''),alias:String(table.table_comment||table.comment||table.table_alias||''),datasourceType:rawDatasourceType==='postgres'?'postgresql':rawDatasourceType,rowCount:Number(table.row_count??table.rowCount??0)||0,datasourceId,datasourceName:String(source.name||''),schemaName:String(table.schema_name||source.config?.schema||''),fields}
+  }).filter(Boolean)
+ })
+}
+function manualUpdateRule(ruleId,mutator){
+ const rows=cloneManualRules(manualRules.value)
+ const index=rows.findIndex(rule=>rule.id===ruleId)
+ if(index<0)return null
+ const next=mutator(rows[index])||rows[index]
+ next.dirty=true
+ rows[index]=next
+ manualRules.value=rows
+ return next
+}
+function manualSourceField(fieldKey){
+ const hit=manualFieldIndex.value.get(String(fieldKey||''))
+ if(!hit)return null
+ return {table:hit.table,field:hit.field,source:{key:hit.field.key,datasourceId:Number(hit.table.datasourceId)||hit.table.datasourceId,tableName:hit.table.tableName,fieldName:hit.field.name,fieldType:hit.field.type||''}}
+}
+function manualEnsureRuleForField(fieldKey){
+ const hit=manualSourceField(fieldKey)
+ if(!hit)return null
+ const found=manualRules.value.find(rule=>!rule.removed&&rule.origin==='local'&&(rule.sources||[]).length===1&&rule.sources[0].key===hit.field.key&&!(rule.targets||[]).length)
+ if(found)return found
+ const rule={id:nextLocalRuleId(),mappingId:'',mode:'direct',sources:[hit.source],targets:[],params:{},note:'',ruleSummary:'',hasExecutableRule:false,ruleCanvasStatus:'',origin:'local',dirty:true,removed:false}
+ manualRules.value=[...manualRules.value,rule]
+ return rule
+}
+function manualInspectorAnchorFromEvent(event,kind){const canvas=document.querySelector('.mcv-canvas');const r=canvas?.getBoundingClientRect();const hostLeft=Number(manualHostBounds.left)||0;const minX=Math.max(8,(r?r.left:hostLeft)-hostLeft+8),maxX=Math.max(minX,(r?r.right:window.innerWidth)-hostLeft-326),minY=(r?r.top:72)+8,maxY=Math.max(minY,window.innerHeight-240);const rawX=Number(event?.clientX||window.innerWidth-430),rawY=Number(event?.clientY||170);const wanted=(kind==='attribute'?rawX-334:rawX+14)-hostLeft;return {x:Math.max(minX,Math.min(maxX,wanted)),y:Math.max(minY,Math.min(maxY,rawY+10))}}
+function manualNormalizePreviewPayload(response){
+ const root=response?.data??response??{}
+ const payload=root?.data??root??{}
+ const rawRows=Array.isArray(payload)?payload:(Array.isArray(payload?.rows)?payload.rows:(Array.isArray(root?.rows)?root.rows:[]))
+ const columns=Array.isArray(payload?.columns)?payload.columns:(Array.isArray(root?.columns)?root.columns:[])
+ return {rows:rawRows,columns}
+}
+function manualSamplesForField(entry,table,field){
+ const target=String(field?.name||'').trim().toLowerCase()
+ const columns=entry?.columns||[]
+ const columnNames=columns.length?columns.map(col=>typeof col==='string'?col:String(col?.name||col?.field_name||col?.column_name||col?.key||'')):(table?.fields||[]).map(item=>String(item.name||''))
+ const columnIndex=columnNames.findIndex(name=>String(name||'').trim().toLowerCase()===target)
+ const rows=(entry?.rows||[]).slice(0,8)
+ const values=rows.map(row=>{
+  if(Array.isArray(row))return columnIndex>=0?row[columnIndex]:undefined
+  if(row&&typeof row==='object'){const key=Object.keys(row).find(name=>name.toLowerCase()===target);return key!==undefined?row[key]:undefined}
+  return undefined
+ })
+ const blank=value=>value===null||value===undefined||(typeof value==='string'&&value.trim()==='')
+ const nullCount=values.filter(blank).length
+ const samples=values.map(value=>blank(value)?null:(typeof value==='object'?JSON.stringify(value):value))
+ return {samples,nullRate:values.length?Math.round(nullCount/values.length*1000)/10:0}
+}
+async function manualLoadPreviewEntry(table){
+ if(!table?.datasourceId||!table?.tableName)return {rows:[],columns:[]}
+ if(manualPreviewCache.has(table.key))return manualPreviewCache.get(table.key)
+ const response=await requireBridge().previewSource({sourceId:table.datasourceId,tableName:table.tableName,schemaName:table.schemaName||'public',tableRef:table.tableRef||undefined})
+ const entry=manualNormalizePreviewPayload(response)
+ manualPreviewCache.set(table.key,entry);manualPreviewEpoch.value+=1
+ return entry
+}
+async function loadManualInspectorSamples(fieldKey){
+ const request=++manualSampleRequestSeq
+ manualInspectorSamples.value=[];manualInspectorNullRate.value=0
+ const hit=manualFieldIndex.value.get(String(fieldKey||''))
+ if(!hit||!hit.table?.datasourceId||!hit.table?.tableName)return
+ try{
+  const entry=await manualLoadPreviewEntry(hit.table)
+  if(request!==manualSampleRequestSeq||!manualInspector.open)return
+  const result=manualSamplesForField(entry,hit.table,hit.field)
+  manualInspectorSamples.value=result.samples
+  manualInspectorNullRate.value=result.nullRate
+ }catch(error){
+  if(request!==manualSampleRequestSeq||!manualInspector.open)return
+  manualInspectorSamples.value=[];manualInspectorNullRate.value=0
+  manualNotice.value='字段样本读取失败，保持空样本：'+(error?.message||String(error))
+ }
+}
+const manualSamplePanelTable=computed(()=>manualTables.value.find(table=>table.key===manualSamplePanelTableKey.value)||null)
+const manualSampleFieldMeta=computed(()=>{const meta={};const table=manualSamplePanelTable.value;if(!table)return meta;const labels={ok:'已映射',un:'未映射',cf:'冲突',ig:'已忽略'};const colors={ok:'#10b981',un:'#b45309',cf:'#f43f5e',ig:'#cbd5e1'};for(const field of table.fields||[]){const status=manualFieldStatus(field.key);meta[field.name]={label:labels[status]||status,color:colors[status]||'#64748b'}}return meta})
+async function manualLoadCanvasSamples(tableKey){
+ const key=String(tableKey||manualSelectedTableKey.value||'');const table=manualTables.value.find(row=>row.key===key);if(!table){manualCanvasSampleError.value='未找到要查看样本的数据表';return}
+ manualSamplePanelTableKey.value=key;manualSamplePanelOpen.value=true;manualCanvasSampleLoading.value=true;manualCanvasSampleError.value='';manualCanvasSampleColumns.value=[];manualCanvasSampleRows.value=[]
+ try{const entry=await manualLoadPreviewEntry(table);if(manualSamplePanelTableKey.value!==key)return;let columns=(entry.columns||[]).map(col=>typeof col==='string'?col:String(col?.name||col?.field_name||col?.column_name||col?.key||'')).filter(Boolean);if(!columns.length)columns=(table.fields||[]).map(field=>field.name);manualCanvasSampleColumns.value=columns;manualCanvasSampleRows.value=(entry.rows||[]).slice(0,8).map(row=>{if(Array.isArray(row)){const item={};columns.forEach((column,index)=>item[column]=row[index]);return item}return row&&typeof row==='object'?{...row}:{}})}
+ catch(error){if(manualSamplePanelTableKey.value===key){manualCanvasSampleColumns.value=[];manualCanvasSampleRows.value=[];manualCanvasSampleError.value='样本读取失败：'+(error?.message||String(error));manualNotice.value=manualCanvasSampleError.value}}
+ finally{if(manualSamplePanelTableKey.value===key)manualCanvasSampleLoading.value=false}
+}
+function toggleManualCanvasSamples(tableKey){const key=String(tableKey||manualSelectedTableKey.value||'');if(!key)return;if(manualSamplePanelOpen.value&&manualSamplePanelTableKey.value===key){manualSamplePanelOpen.value=false;return}void manualLoadCanvasSamples(key)}
+function manualFocusSampleField(fieldName){const table=manualSamplePanelTable.value;const field=table?.fields?.find(item=>item.name===fieldName);if(table&&field)manualSelectField({tableKey:table.key,fieldKey:field.key});}
+let manualWireRefreshFrame=0
+function manualScheduleWireRefresh(){if(typeof window==='undefined')return;if(manualWireRefreshFrame)window.cancelAnimationFrame(manualWireRefreshFrame);manualWireRefreshFrame=window.requestAnimationFrame(()=>{manualWireRefreshFrame=0;refreshManualWires()})}
+function manualFindElementByAttr(root,attr,value){if(!root)return null;return [...root.querySelectorAll('['+attr+']')].find(el=>el.getAttribute(attr)===value)||null}
+function manualCurvePath(x1,y1,x2,y2){const bend=Math.max(30,Math.min(140,Math.abs(x2-x1)*0.45));return 'M '+x1+' '+y1+' C '+(x1+bend)+' '+y1+', '+(x2-bend)+' '+y2+', '+x2+' '+y2}
+function refreshManualWires(){
+ if(manualMode.value!=='lineage'){manualWires.value=[];return}
+ const world=manualCanvasWorldRef.value;if(!world){manualWires.value=[];return}
+ const worldRect=world.getBoundingClientRect();const scale=Number(manualZoom.value)||1;const tableKeys=new Set(manualEditableTables.value.map(table=>table.key));const objectNames=new Set(manualEditableObjects.value.map(cls=>cls.className));const wires=[]
+ for(const rule of manualRules.value){if(rule.removed||!(rule.sources||[]).length||!(rule.targets||[]).length)continue
+  let issues=null
+  for(const source of rule.sources||[]){const table=manualTables.value.find(item=>String(item.datasourceId)===String(source.datasourceId)&&String(item.tableName||'').toLowerCase()===String(source.tableName||'').toLowerCase());if(!table||!tableKeys.has(table.key))continue;const port=manualFindElementByAttr(world,'data-port','field:'+source.key);if(!port)continue;const sourceRect=port.getBoundingClientRect();const x1=(sourceRect.left+sourceRect.width/2-worldRect.left)/scale;const y1=(sourceRect.top+sourceRect.height/2-worldRect.top)/scale
+   for(const target of rule.targets||[]){if(!objectNames.has(target.className))continue;const row=manualFindElementByAttr(world,'data-attr-key',target.attrKey);if(!row)continue;const targetRect=row.getBoundingClientRect();const x2=(targetRect.left-worldRect.left)/scale;const y2=(targetRect.top+targetRect.height/2-worldRect.top)/scale;if(!issues)issues=ruleIssues(rule,manualCanvasContext.value);const conflict=issues.some(issue=>issue.level==='error');const ignored=rule.mode==='field_ignore';const selected=rule.id===manualFocusRuleId.value;wires.push({id:rule.id+':'+source.key+':'+target.attrKey,ruleId:rule.id,rule,d:manualCurvePath(x1,y1,x2,y2),color:ignored?'#cbd5e1':conflict?'#f43f5e':manualRuleIsDraft(rule)?'#6366f1':'#a5b4fc',width:selected?2.8:1.6,dash:ignored?'4 4':'',opacity:selected?1:0.85})}
+  }
+ }
+ manualWires.value=wires
+}
+function startWire(field,event){if(event.button!==0)return;event.preventDefault?.();closeManualInspector();const world=manualCanvasWorldRef.value;if(!world)return;const portRect=event.currentTarget.getBoundingClientRect();const worldRect=world.getBoundingClientRect();manualWire.value={fieldKey:field.key,field,startX:event.clientX,startY:event.clientY,x:(portRect.left+portRect.width/2-worldRect.left)/(Number(manualZoom.value)||1),y:(portRect.top+portRect.height/2-worldRect.top)/(Number(manualZoom.value)||1),moved:false};manualWireGhostPath.value='';window.addEventListener('mousemove',onWireMove);window.addEventListener('mouseup',onWireEnd)}
+function startWireFromAttribute(attribute,event){if(event?.button!==0)return;event.preventDefault?.();event.stopPropagation?.();closeManualInspector();const world=manualCanvasWorldRef.value;if(!world||!attribute?.key)return;const portRect=event.currentTarget.getBoundingClientRect();const worldRect=world.getBoundingClientRect();const scale=Number(manualZoom.value)||1;manualWire.value={direction:'attr',attrKey:String(attribute.key),attribute,fieldKey:'',startX:event.clientX,startY:event.clientY,x:(portRect.left+portRect.width/2-worldRect.left)/scale,y:(portRect.top+portRect.height/2-worldRect.top)/scale,moved:false};manualWireGhostPath.value='';window.addEventListener('mousemove',onWireMove);window.addEventListener('mouseup',onWireEnd)}
+function onWireMove(event){const current=manualWire.value;if(!current)return;if(Math.abs(event.clientX-current.startX)+Math.abs(event.clientY-current.startY)>4)current.moved=true;if(!current.moved)return;const world=manualCanvasWorldRef.value;if(!world)return;const worldRect=world.getBoundingClientRect();manualWireGhostPath.value=manualCurvePath(current.x,current.y,(event.clientX-worldRect.left)/(Number(manualZoom.value)||1),(event.clientY-worldRect.top)/(Number(manualZoom.value)||1));if(current.direction==='attr'){const frow=document.elementFromPoint(event.clientX,event.clientY)?.closest('[data-field-key]');manualDropFieldKey.value=frow?.getAttribute('data-field-key')||'';manualDropAttrKey.value='';return}const target=document.elementFromPoint(event.clientX,event.clientY)?.closest('[data-attr-key],[data-attr-new]');if(target?.hasAttribute('data-attr-new'))manualDropAttrKey.value='new:'+target.getAttribute('data-attr-new');else manualDropAttrKey.value=target?.getAttribute('data-attr-key')||''}
+function onWireEnd(event){const current=manualWire.value;window.removeEventListener('mousemove',onWireMove);window.removeEventListener('mouseup',onWireEnd);manualWire.value=null;manualWireGhostPath.value='';if(current&&current.direction==='attr'){const frow=document.elementFromPoint(event.clientX,event.clientY)?.closest('[data-field-key]');const fkey=frow?.getAttribute('data-field-key')||'';manualDropFieldKey.value='';if(current.moved&&fkey)manualConnectFieldToAttribute(fkey,current.attrKey);return}const target=document.elementFromPoint(event.clientX,event.clientY)?.closest('[data-attr-key],[data-attr-new]');const attrKey=target?.getAttribute('data-attr-key')||'';const isNew=Boolean(target?.hasAttribute('data-attr-new'));const newClass=target?.getAttribute('data-attr-new')||'';manualDropAttrKey.value='';if(!current?.moved)return;if(isNew&&newClass){manualCreateAttributeFromWire(current.field,newClass);return}if(attrKey)manualConnectFieldToAttribute(current.fieldKey,attrKey)}
+function manualConnectFieldToAttribute(fieldKey,attrKey){const entry=manualFieldIndex.value.get(String(fieldKey||'')),attr=manualAttributeIndex.value.get(String(attrKey||''));if(!entry||!attr){manualNotice.value='拖线目标不在当前映射范围，未创建草稿。';return}const verdict=typeCompatibility(entry.field.type||'',attr.type||'',[]);const mode=verdict==='ok'?'direct':'type_cast';const rows=cloneManualRules(manualRules.value);let rule=rows.find(row=>!row.removed&&row.mode!=='field_ignore'&&row.mode!=='identity'&&(row.sources||[]).length===1&&row.sources[0].key===entry.field.key&&(row.targets||[]).length===1&&row.targets[0].className===attr.className)||null;const target=manualTargetFromAttribute(attr.className,attr);if(rule){rule.targets=[target];rule.dirty=true;if(verdict!=='ok'&&rule.mode==='direct')rule.mode='type_cast'}else{rule={id:nextLocalRuleId(),mappingId:'',mode,sources:[{key:entry.field.key,datasourceId:Number(entry.table.datasourceId)||entry.table.datasourceId,tableName:entry.table.tableName,fieldName:entry.field.name,fieldType:entry.field.type||''}],targets:[target],params:{},note:'',ruleSummary:'',hasExecutableRule:false,ruleCanvasStatus:'',origin:'local',dirty:true,removed:false};rows.push(rule)}for(const row of rows){if(row.mode==='field_ignore'&&!row.removed&&(row.sources||[]).some(source=>source.key===entry.field.key)){row.removed=true;row.dirty=true}}manualRules.value=rows;manualFocusFieldKey.value=entry.field.key;manualFocusAttributeKey.value=attrKey;manualFocusRuleId.value=rule.id;manualFocusClass.value=attr.className;manualFocusMode.value='table';openManualInspector({kind:'field',fieldKey:entry.field.key,attributeKey:attrKey,ruleId:rule.id,event:{clientX:window.innerWidth-450,clientY:180}});manualNotice.value='已通过拖线建立本地映射草稿（未写入正式表）。';manualScheduleWireRefresh()}
+function manualCreateAttributeFromWire(field,className){const cls=manualLineageClasses.value.find(item=>item.className===className);if(!cls){manualNotice.value='没有可新建属性的目标对象';return}manualFocusMode.value='object';manualFocusClass.value=className;openManualAttributeEditor(cls,null);manualNotice.value='已打开原版 CanvasAttributeEditor 新建属性入口；正式属性保存需显式确认，本次未自动写入。'}
+function startCanvasCardImport(kind,key,event){manualCardImport.value={kind:String(kind),key:String(key)};if(event?.dataTransfer){try{event.dataTransfer.effectAllowed='copy';event.dataTransfer.setData('text/plain',String(kind)+':'+String(key))}catch{}}}
+function dropCanvasCard(event){const item=manualCardImport.value;if(!item)return;event?.preventDefault?.();if(item.kind==='table'){if(!manualPinnedTables.value.includes(item.key))manualPinnedTables.value=[...manualPinnedTables.value,item.key];if(!manualSelectedTableKey.value){manualSelectedTableKey.value=item.key;manualFocusMode.value='table'}}else{if(!manualPinnedObjects.value.includes(item.key))manualPinnedObjects.value=[...manualPinnedObjects.value,item.key];if(!manualFocusMode.value)manualFocusMode.value='object'}manualCardImport.value=null;manualNotice.value='已把'+(item.kind==='table'?'表':'对象')+'卡片加入血缘画布（本地视图）。';manualScheduleWireRefresh()}
+function toggleManualCanvasCard(kind,key){if(kind==='table'){manualPinnedTables.value=manualPinnedTables.value.includes(key)?manualPinnedTables.value.filter(item=>item!==key):[...manualPinnedTables.value,key]}else{manualPinnedObjects.value=manualPinnedObjects.value.includes(key)?manualPinnedObjects.value.filter(item=>item!==key):[...manualPinnedObjects.value,key]}manualScheduleWireRefresh()}
+function setManualFocusMode(mode){manualFocusMode.value=mode==='object'?'object':'table';closeManualInspector();manualNotice.value='';if(manualFocusMode.value==='object'&&!manualFocusClass.value)manualFocusClass.value=manualLineageClasses.value[0]?.className||'';manualScheduleWireRefresh()}
+function openManualAttributeEditor(object,attribute=null){const target=typeof object==='string'?manualLineageClasses.value.find(item=>item.className===object):object;if(!target){manualNotice.value='未找到要编辑的本体对象。';return}if(!manualAttributeEditorRef.value){manualNotice.value='原版 CanvasAttributeEditor 尚未就绪';return}const className=String(target.className||target.class_name||'');const alias=String(target.alias||target.class_alias||className);if(!className){manualNotice.value='缺少对象标识，无法打开属性编辑器。';return}manualAttributeEditorRef.value.open({className,alias},attribute||null,{});manualNotice.value='已打开原版 CanvasAttributeEditor；正式属性保存需显式确认，本次未自动写入。'}
+function handleManualAttributeEditorChanged(){manualPreviewCache.clear();manualNotice.value='属性编辑器已触发变更回调；请刷新画布核实，当前未写入正式映射。'}
+function manualOpenObjectEditor(className){const row=findNativeNodeResource(className);if(row){void openEditor('node',{},row)}else manualNotice.value='未找到要打开的本体对象。'}
+function openManualInspector(payload={}){
+ manualInspector.open=true;manualInspector.kind=payload.kind==='attribute'?'attribute':'field';manualInspector.fieldKey=String(payload.fieldKey||'');manualInspector.attributeKey=String(payload.attributeKey||'');manualInspector.ruleId=String(payload.ruleId||'');manualInspector.anchor=manualInspectorAnchorFromEvent(payload.event,payload.kind==='attribute'?'attribute':'field');manualInspector.maxHeight=Math.max(320,Math.min(720,window.innerHeight-120))
+ const rule=manualRules.value.find(item=>item.id===String(payload.ruleId||''))
+ void loadManualInspectorSamples(String(payload.fieldKey||rule?.sources?.[0]?.key||''))
+}
+function closeManualInspector(){manualSampleRequestSeq+=1;manualInspectorSamples.value=[];manualInspectorNullRate.value=0;manualInspector.open=false;manualAddTargetRuleId.value=''}
+function clearManualDraftState(){manualRules.value=cloneManualRules(manualBaseRules.value);manualDomainOverrides.value={...manualBaseDomainOverrides.value};manualFocusFieldKey.value='';manualFocusAttributeKey.value='';manualFocusRuleId.value='';manualAddTargetRuleId.value='';closeManualInspector()}
+function discardManualDrafts(silent=false){const count=manualDraftDirtyCount.value;clearManualDraftState();if(!silent&&count)manualNotice.value=manualSavedDraftRevision.value?'已放弃 '+count+' 项未保存本地改动；已保存的隔离草稿 revision '+manualSavedDraftRevision.value+' 仍保留在服务器，未写正式表。':'已放弃 '+count+' 项本地草稿，恢复到服务器读取状态。';return count}
+function confirmManualLeave(actionLabel='离开画布'){
+ if(!manualDraftDirtyCount.value)return Promise.resolve(true)
+ const count=manualDraftDirtyCount.value
+ const savedHint=manualSavedDraftRevision.value?'已保存的隔离草稿 revision '+manualSavedDraftRevision.value+' 会保留在服务器；':''
+ return new Promise(resolve=>{AModal.confirm({title:'还有未保存的本地草稿',content:count+' 项未保存本地改动，'+actionLabel+'会放弃这些未保存改动；'+savedHint+'本阶段不会写入正式映射或正式业务域。',okText:'放弃并离开',okType:'danger',cancelText:'继续编辑',onOk(){discardManualDrafts(true);resolve(true)},onCancel(){resolve(false)}})})}
+function handleManualBeforeUnload(event){if(manualOpen.value&&manualDraftDirtyCount.value>0){event.preventDefault();event.returnValue='';return ''}return undefined}
+onMounted(()=>window.addEventListener('beforeunload',handleManualBeforeUnload))
+onBeforeUnmount(()=>window.removeEventListener('beforeunload',handleManualBeforeUnload))
+async function openManualCanvas(options={}){
+ let payload=null
+ try{payload=await requireBridge().readDataSources()}catch(error){notice.value='读取数据源上下文失败：'+(error?.message||String(error));return}
+ const bridge=requireBridge();const projectId=Number(payload?.projectId||0),ontologyId=Number(payload?.ontologyId||0)
+ if(!ontologyId||projectId!==nativeModelContext.value.projectId||ontologyId!==nativeModelContext.value.ontologyId){notice.value='工作稿已变化，请刷新模型。';return}
+ if(activeProposal.value){reviewPreview();antMessage.info('候选尚未写入。请先采纳，或切回本体工作稿调整现有对象。');return}
+ if(isPlatform.value)changeGraphMode('working')
+ if(options?.tableName&&!options.sourceId&&manualTables.value.filter(t=>t.tableName===options.tableName).length!==1){notice.value='同名来源表不唯一，请从数据源重新定位。';return}
+ const chosen=current.value
+ const refs=chosen?.record?.source_field_refs||chosen?.record?.attributes?.flatMap(a=>a.source_field_refs||[])||[]
+ const links=new Map((Array.isArray(refs)?refs:[]).filter(r=>r.datasource_id&&r.table_name).map(r=>[r.datasource_id+':'+r.table_name,r]))
+ const target=links.size===1?[...links.values()][0]:null
+ canvasSession.value={...payload,query:{source:options?.sourceId||target?.datasource_id,table:options?.tableName||target?.table_name||'',field:options?.fieldName||(chosen?.type==='ontology_attribute'?target?.field_name:'')}}
+ manualMountKey.value+=1;manualOpen.value=true
+}
+function setManualMode(mode){manualMode.value=mode==='lineage'?'lineage':'proj';closeManualInspector();manualNotice.value='';if(manualMode.value==='lineage'){if(!manualFocusClass.value)manualFocusMode.value='table';if(!manualSamplePanelTableKey.value)manualSamplePanelTableKey.value=manualSelectedTableKey.value;nextTick(()=>manualApplyCanvasTransform());manualScheduleWireRefresh();if(manualSamplePanelOpen.value&&manualSelectedTableKey.value)void manualLoadCanvasSamples(manualSelectedTableKey.value)}}
+function selectManualTable(key){manualSelectedTableKey.value=String(key||'');manualFocusMode.value='table';manualFocusClass.value='';manualFocusFieldKey.value='';manualFocusAttributeKey.value='';manualFocusRuleId.value='';manualAddTargetRuleId.value='';manualInspector.open=false;if(manualMode.value==='lineage'){manualSamplePanelTableKey.value=manualSelectedTableKey.value;manualScheduleWireRefresh();if(manualSamplePanelOpen.value)void manualLoadCanvasSamples(manualSelectedTableKey.value)}}
 function toggleManualSource(key){const next=new Set(manualCollapsedSources.value);next.has(key)?next.delete(key):next.add(key);manualCollapsedSources.value=next}
 function toggleManualSourceTable(key){selectManualTable(key);const next=new Set(manualExpandedSourceTables.value);next.has(key)?next.delete(key):next.add(key);manualExpandedSourceTables.value=next}
 function toggleManualDomain(key){const next=new Set(manualCollapsedDomains.value);next.has(key)?next.delete(key):next.add(key);manualCollapsedDomains.value=next}
 function toggleManualObject(key){selectManualObject(key);const next=new Set(manualExpandedObjects.value);next.has(key)?next.delete(key):next.add(key);manualExpandedObjects.value=next}
-function selectManualObject(className){manualFocusClass.value=String(className||'');choose('node',className)}
-function manualReadOnlyNotice(){notice.value='当前没有可验证的字段映射记录；本次拖放仅定位表和对象，不会伪造连线或提交映射。'}
+function selectManualObject(className){const name=String(className||'');manualFocusClass.value=name;manualFocusMode.value='object';manualFocusFieldKey.value='';manualFocusAttributeKey.value='';manualFocusRuleId.value='';manualInspector.open=false;if(name)choose('node',name);manualScheduleWireRefresh()}
+function manualReadOnlyNotice(){manualNotice.value='正式字段映射草稿隔离列尚未提供：当前连线、规则与域移动只保留在本地草稿，不写入正式 ontology_id='+String(manualOntologyId.value||0)+'。';notice.value=manualNotice.value}
+function manualMappingStatusNotice(){const totals=Object.values(manualTableStats.value).reduce((sum,row)=>({ok:sum.ok+(row.ok||0),dr:sum.dr+(row.dr||0),un:sum.un+(row.un||0),cf:sum.cf+(row.cf||0),ig:sum.ig+(row.ig||0)}),{ok:0,dr:0,un:0,cf:0,ig:0});manualNotice.value='映射状态：已映射 '+totals.ok+'，中间表草稿 '+totals.dr+'，未映射 '+totals.un+'，冲突 '+totals.cf+'，已忽略 '+totals.ig+'；本地草稿 '+manualDraftDirtyCount.value+' 项。正式保存阻塞：ontology_field_mappings 缺草稿隔离列，未写入正式表。';notice.value=manualNotice.value}
+function manualOpenInstanceDatasetBlocked(){manualNotice.value='生成实例数据集依赖正式数据集写入能力；当前阶段未执行，也未写入正式表。';notice.value=manualNotice.value}
+const manualDomainEditorOpen=ref(false),manualDomainEditorSaving=ref(false),manualDomainEditorMode=ref('create'),manualDomainEditorTarget=ref(''),manualDomainEditorForm=reactive({name:'',domain_key:'',description:''})
+function manualCreateDomainDraftBlocked(){openManualDomainEditor(null)}
+function openManualDomainEditor(target=null){const info=target&&typeof target==='object'?target:(target?{domain_key:String(target),name:manualDomainInfo(String(target)).name}:null);if(!nativeModelContext.value.canEditStructure){manualNotice.value='当前角色没有编辑业务域的权限。';return}if(!manualOntologyId.value){manualNotice.value='当前没有可写入业务域的本体上下文。';return}manualDomainEditorMode.value=info&&(info.domain_key||info.key)?'edit':'create';manualDomainEditorTarget.value=info?(info.domain_key||info.key||''):'';manualDomainEditorForm.name=(info&&(info.name||info.domain_name))||'';manualDomainEditorForm.domain_key=(info&&(info.domain_key||info.key))||'';manualDomainEditorForm.description=(info&&info.description)||'';manualDomainEditorOpen.value=true}
+async function saveManualDomainFromEditor(){if(manualDomainEditorSaving.value)return;const name=String(manualDomainEditorForm.name||'').trim();if(!name){manualNotice.value='请填写业务域名称。';return}manualDomainEditorSaving.value=true;try{const bridge=requireBridge(),oid=Number(manualOntologyId.value||nativeModelContext.value.ontologyId||0);let response;if(manualDomainEditorMode.value==='edit'&&manualDomainEditorTarget.value){response=await bridge.saveDomain(oid,manualDomainEditorTarget.value,{name,description:manualDomainEditorForm.description||undefined})}else{response=await bridge.createDomain(oid,{name,domain_key:String(manualDomainEditorForm.domain_key||'').trim()||undefined,description:manualDomainEditorForm.description||undefined})}manualDomainEditorOpen.value=false;manualNotice.value='业务域「'+name+'」已保存到正式本体（project/ontology '+oid+'）。';notice.value=manualNotice.value;void loadReleaseChainState?.();if(typeof bridge.refresh==='function')void bridge.refresh?.()}catch(error){manualNotice.value='保存业务域失败：'+(error?.message||String(error));notice.value=manualNotice.value}finally{manualDomainEditorSaving.value=false}}
+async function deleteManualDomain(target){const id=String(target?.domain_key||target?.key||target||'');if(!id){manualNotice.value='未找到要删除的业务域标识。';return}const oid=Number(manualOntologyId.value||nativeModelContext.value.ontologyId||0);const ok=await new Promise(resolve=>AModal.confirm({title:'确认删除业务域',content:'将从当前本体删除业务域「'+id+'」，此操作写入正式模型。',okText:'确认删除',okType:'danger',cancelText:'取消',onOk(){resolve(true)},onCancel(){resolve(false)}}));if(!ok)return;try{await requireBridge().deleteDomain(oid,id);manualNotice.value='业务域「'+id+'」已从当前本体删除。';notice.value=manualNotice.value}catch(error){manualNotice.value='删除业务域失败：'+(error?.message||String(error));notice.value=manualNotice.value}}
+async function manualReloadCanvas(){if(manualSaving.value)return;if(manualOpen.value&&manualDraftDirtyCount.value>0){if(!await confirmManualLeave('刷新画布'))return;await openManualCanvas({discard:true});return}const hadSaved=Number(manualSavedDraftRevision.value||0)>0;await openManualCanvas({discard:true});if(hadSaved)await manualLoadRemappingDraft()}
+async function manualSaveDraft(){
+ if(manualSaving.value||!manualDraftDirtyCount.value)return
+ if(!manualOntologyId.value){manualNotice.value='当前没有可保存草稿的本体上下文';return}
+ manualSaving.value=true
+ try{
+  const bridge=requireBridge();if(typeof bridge.saveModelingDraft!=='function')throw Error('当前格物面板未接入建模草稿保存接口')
+  const remapping=manualRemappingDraftPayload()
+  const savedRules=cloneManualRules(manualRules.value).map(rule=>({...rule,dirty:false}))
+  const savedDomains={...manualDomainOverrides.value}
+  const payload={project_id:manualProjectId.value,ontology_id:manualOntologyId.value,draft_key:'manual_canvas',title:'格物手动建模画布草稿',payload:{manual_canvas:{rules:savedRules,domain_overrides:savedDomains,row_orders:JSON.parse(JSON.stringify(manualRowOrders.value||{})),done_tables:[...manualDoneTables.value],composition:manualCompositionPlan.value?JSON.parse(JSON.stringify({plan:manualCompositionPlan.value,tableKeys:manualCompositionTables.value.map(t=>t.key)})):null},remapping},merge:false,replace:true}
+  const result=await bridge.saveModelingDraft(manualOntologyId.value,payload)
+  const draft=result?.draft||result?.data?.draft||result||{}
+  manualBaseRules.value=cloneManualRules(savedRules);manualRules.value=cloneManualRules(savedRules)
+  manualBaseDomainOverrides.value={...savedDomains};manualDomainOverrides.value={...savedDomains}
+  manualSavedDraftRevision.value=Number(draft.revision||0);manualSavedDraftKey.value='manual_canvas'
+  manualNotice.value='已将本地草稿保存到隔离建模草稿（manual_canvas · revision '+String(draft.revision||'?')+'）；本地脏计数已清零，尚未写入正式映射或正式业务域。';notice.value=manualNotice.value
+ }catch(error){manualNotice.value='保存建模草稿失败：'+(error?.message||String(error));notice.value=manualNotice.value}finally{manualSaving.value=false}}
+async function manualLoadRemappingDraft(){
+ if(manualDraftDirtyCount.value){manualNotice.value='当前存在未保存的本地改动，请先放弃或保存后再读取服务器隔离草稿。';return}
+ if(!manualOntologyId.value){manualNotice.value='当前没有本体上下文，无法读取隔离草稿';return}
+ try{
+  const bridge=requireBridge();if(typeof bridge.readModelingDraft!=='function')throw Error('当前格物面板未接入建模草稿读取接口')
+  const readKey=async key=>{try{const result=await bridge.readModelingDraft(manualOntologyId.value,{project_id:manualProjectId.value,ontology_id:manualOntologyId.value,draft_key:key});const draft=result?.draft||result?.data?.draft||result||null;return draft&&Number(draft.revision||0)>0?draft:null}catch{return null}}
+  let key='manual_canvas',draft=await readKey(key)
+  if(!draft){key='remapping';draft=await readKey(key)}
+  if(!draft){manualNotice.value='未找到可读取的隔离草稿（已尝试 manual_canvas 与 remapping）';return}
+  const payload=draft.payload?.manual_canvas||draft.payload?.remapping||{}
+  const rawRows=Array.isArray(payload.rules)?payload.rules:(Array.isArray(payload)?payload:(Array.isArray(payload.field_mappings)?rulesFromDefinitions(payload.field_mappings):null))
+  if(!rawRows){manualNotice.value='已读取 '+key+' revision '+String(draft.revision||'?')+'，但载荷不包含可编辑的映射规则，未应用。';return}
+  const loadedRules=cloneManualRules(rawRows).map(rule=>({...rule,dirty:false}))
+  const loadedDomains=payload.domain_overrides&&typeof payload.domain_overrides==='object'?{...payload.domain_overrides}:{}
+  manualBaseRules.value=cloneManualRules(loadedRules);manualRules.value=cloneManualRules(loadedRules)
+  manualBaseDomainOverrides.value={...loadedDomains};manualDomainOverrides.value={...loadedDomains}
+  const mc=draft.payload?.manual_canvas||{}
+  if(mc.row_orders&&typeof mc.row_orders==='object'){manualRowOrders.value=JSON.parse(JSON.stringify(mc.row_orders));try{for(const [k,v] of Object.entries(mc.row_orders))localStorage.setItem(k,JSON.stringify(v))}catch{}manualRowOrderEpoch.value+=1}
+  manualDoneTables.value=Array.isArray(mc.done_tables)?[...mc.done_tables]:[]
+  const comp=payload.composition||null;if(comp&&comp.plan){manualCompositionPlan.value=JSON.parse(JSON.stringify(comp.plan));manualCompositionTables.value=(comp.tableKeys||[]).map(key=>manualTables.value.find(t=>t.key===key)).filter(Boolean)}else{manualCompositionPlan.value=null;manualCompositionTables.value=[]}
+  manualSavedDraftRevision.value=Number(draft.revision||0);manualSavedDraftKey.value=key
+  manualNotice.value='已读取隔离草稿 '+(key+' · revision '+String(draft.revision||'?'))+'，已同步为本地已保存基线，当前无未保存改动；未写正式映射。';notice.value=manualNotice.value
+ }catch(error){manualNotice.value='读取隔离草稿失败：'+(error?.message||String(error))}}
+function manualIgnoreTableDraft(tableKey){const table=manualTables.value.find(item=>item.key===String(tableKey||''));if(!table)return;AModal.confirm({title:'整表字段标成本地忽略草稿',content:'将为「'+table.tableName+'」的 '+table.fields.length+' 个字段生成本地忽略草稿，不会写入正式 ontology_field_mappings。',okText:'生成本地草稿',cancelText:'取消',onOk(){const rows=cloneManualRules(manualRules.value);let count=0;for(const field of table.fields||[]){const existing=rows.filter(row=>!row.removed&&(row.sources||[]).some(source=>source.key===field.key));if(existing.length){for(const row of existing){row.mode='field_ignore';row.dirty=true}count+=1}else{rows.push({id:nextLocalRuleId(),mappingId:'',mode:'field_ignore',sources:[{key:field.key,datasourceId:Number(table.datasourceId)||table.datasourceId,tableName:table.tableName,fieldName:field.name,fieldType:field.type||''}],targets:[],params:{},note:'整表忽略草稿',origin:'local',dirty:true,removed:false});count+=1}}manualRules.value=rows;manualNotice.value='已为「'+table.tableName+'」生成 '+count+' 项本地忽略草稿（未写入正式表）。';manualScheduleWireRefresh()}})}
 function manualExpandTable(payload){manualExpandedKey.value=String(payload?.tableKey||'');if(manualExpandedKey.value)selectManualTable(manualExpandedKey.value)}
-function manualDrill(payload){if(payload?.type==='table'){selectManualTable(payload.key);manualMode.value='lineage';return}if(payload?.type==='object'){manualFocusClass.value=String(payload.key||'');choose('node',payload.key);manualMode.value='lineage'}}
-function manualMap(payload){selectManualTable(payload?.tableKey);selectManualObject(payload?.className);manualReadOnlyNotice()}
-function manualCreateFromTable(payload){const table=manualTables.value.find(row=>row.key===payload?.tableKey);if(!table)return;selectManualTable(table.key);void openEditor('node',{className:table.tableName})}
-function manualMapField(payload){selectManualTable(payload?.tableKey);selectManualObject(payload?.className);manualReadOnlyNotice()}
-function openManualSamples(key){const table=manualTables.value.find(row=>row.key===key);if(!table)return;selectManualTable(key);manualSampleTable.value=table;manualSamplesOpen.value=true}
+function manualDrill(payload={}){if(payload?.type==='table'){selectManualTable(payload.key);manualMode.value='lineage';manualFocusMode.value='table';return}if(payload?.type==='object'){selectManualObject(payload.key);manualMode.value='lineage';manualFocusMode.value='object'}}
+function manualFieldSelection(payload={}){const key=String(payload.fieldKey||payload.field?.key||'');const table=payload.table||manualTables.value.find(row=>row.key===String(payload.tableKey||payload.table?.key||''))||manualFieldIndex.value.get(key)?.table||null;const field=payload.field||manualFieldIndex.value.get(key)?.field||(table?.fields||[]).find(row=>String(row.name||'').toLowerCase()===String(payload.fieldName||'').toLowerCase())||null;return {table,field}}
+function manualTargetFromAttribute(className,attribute){const name=String(attribute?.name||attribute?.attr_key||'').trim();const key=manualAttributeKey(className,name);return {attrKey:key,className:String(className||''),attributeName:name,attributeAlias:attribute?.alias||attribute?.name_zh||name}}
+function manualMapField(payload={}){
+ const {table,field}=manualFieldSelection(payload)
+ if(!table||!field){manualNotice.value='无法定位要映射的来源字段，未创建草稿。';return}
+ const className=String(payload.className||manualFocusClass.value||'')
+ const cls=(manualGraph.value.classes||[]).find(item=>item.class_name===className)
+ selectManualTable(table.key);manualFocusFieldKey.value=field.key;manualFocusAttributeKey.value=''
+ const source={key:field.key,datasourceId:Number(table.datasourceId)||table.datasourceId,tableName:table.tableName,fieldName:field.name,fieldType:field.type||''}
+ let target=null
+ if(cls){const attr=(cls.attributes||[]).find(item=>String(item.name||'').toLowerCase()===String(field.name||'').toLowerCase())||(cls.attributes||[]).find(item=>String(item.alias||'').toLowerCase()===String(field.alias||'').toLowerCase());if(attr)target=manualTargetFromAttribute(cls.class_name,attr)}
+ let rule=manualRules.value.find(item=>!item.removed&&(item.sources||[]).length===1&&item.sources[0].key===source.key&&target&&(item.targets||[]).length===1&&item.targets[0].attrKey===target.attrKey)||null
+ if(!rule){rule={id:nextLocalRuleId(),mappingId:'',mode:'direct',sources:[source],targets:target?[target]:[],params:{},note:'',ruleSummary:'',hasExecutableRule:false,ruleCanvasStatus:'',origin:'local',dirty:true,removed:false};manualRules.value=[...manualRules.value,rule]}
+ manualFocusRuleId.value=rule.id;manualFocusAttributeKey.value=target?.attrKey||'';manualInspector.open=true;manualInspector.kind='field';manualInspector.fieldKey=field.key;manualInspector.attributeKey=manualFocusAttributeKey.value;manualInspector.ruleId=rule.id;manualInspector.anchor=manualInspectorAnchorFromEvent(payload.event);manualInspector.maxHeight=Math.max(320,Math.min(720,window.innerHeight-120));void loadManualInspectorSamples(field.key)
+ manualNotice.value=target?'已定位或创建本地映射草稿（未写入正式表）':'已选择来源字段，请在检查器选择目标属性（仅本地草稿）'
+}
+function manualMap(payload={}){const table=manualTables.value.find(row=>row.key===String(payload.tableKey||''));const cls=(manualGraph.value.classes||[]).find(item=>item.class_name===String(payload.className||''));if(!table){manualNotice.value='未找到可映射的来源表';return}const fields=table.fields||[];const field=fields.find(item=>cls&&(cls.attributes||[]).some(attr=>String(attr.name||'').toLowerCase()===String(item.name||'').toLowerCase()))||fields.find(item=>item.isPrimaryKey)||fields[0];if(!field){manualNotice.value='来源表没有可映射字段';return}manualMapField({tableKey:table.key,fieldKey:field.key,className:cls?.class_name||'',event:payload.event})}
+function manualCreateFromTable(payload={}){const table=manualTables.value.find(row=>row.key===payload?.tableKey);if(!table)return;manualSelectedTableKey.value=table.key;manualNotice.value='新建对象属于正式模型写操作，请在确认框核实后再提交；本次不创建映射。';void openEditor('node',{className:table.tableName})}
+function manualMoveDomain(payload={}){const cls=(manualGraph.value.classes||[]).find(item=>item.class_name===String(payload.className||''));const domainKey=normalizeManualDomainKey(payload.domainKey);if(!cls||!domainKey){manualNotice.value='无法识别要移动的对象或目标业务域';return}const before=manualDomainOverrides.value[cls.class_name]!==undefined?manualDomainOverrides.value[cls.class_name]:(cls.domain||'__unassigned__');const info=manualDomainInfo(domainKey);if(String(before)===String(domainKey)){manualNotice.value='对象「'+(payload.label||cls.class_alias||cls.class_name)+'」已经在业务域「'+info.name+'」中，无需修改。';return}manualDomainOverrides.value={...manualDomainOverrides.value,[cls.class_name]:domainKey};manualFocusClass.value=cls.class_name;manualNotice.value='已将「'+(payload.label||cls.class_alias||cls.class_name)+'」移动到业务域「'+info.name+'」记入本地域草稿（未写入正式业务域）'}
+function manualCreateInDomainBlocked(payload={}){const info=manualDomainInfo(payload.domainKey);manualNotice.value='已打开对象编辑器；保存会写入工作稿，非发布版本'+(info.name?'（目标域：'+info.name+'）':'')+'。';openEditor('node')}
+function manualDomainNewWithObjectBlocked(payload={}){openManualDomainEditor(null)}
+function manualSelectField(payload={}){const {table,field}=manualFieldSelection(payload);if(!table||!field){manualNotice.value='无法定位所选字段';return}if(manualSelectionMode.value){manualToggleFieldSelection(field.key);manualSelectedTableKey.value=table.key;manualFocusFieldKey.value=field.key;return}manualSelectedTableKey.value=table.key;manualFocusMode.value='table';manualFocusAttributeKey.value='';manualFocusFieldKey.value=field.key;const rules=manualRuleIndex.value.byField.get(field.key)||[];const rule=preferredInspectorRule(rules,manualCanvasContext.value);manualFocusRuleId.value=rule?.id||'';manualInspector.ruleId=rule?.id||'';openManualInspector({kind:'field',fieldKey:field.key,attributeKey:rule?.targets?.[0]?.attrKey||'',ruleId:rule?.id||'',event:payload.event});manualNotice.value=''}
+function manualSelectAttribute(className,attribute,event){const name=String(attribute?.name||attribute?.attr_key||'');const key=manualAttributeKey(className,name);if(manualSelectionMode.value&&!manualAddTargetRuleId.value){manualToggleAttributeSelection(key);return}if(manualAddTargetRuleId.value){const ruleId=manualAddTargetRuleId.value;manualAddTargetRuleId.value='';const target=manualTargetFromAttribute(className,attribute);const updated=manualUpdateRule(ruleId,rule=>{if(!(rule.targets||[]).some(item=>item.attrKey===target.attrKey))rule.targets=[...(rule.targets||[]),target];rule.dirty=true;return rule});if(updated){manualFocusAttributeKey.value=key;manualFocusRuleId.value=ruleId;manualInspector.kind='field';manualInspector.attributeKey=key;manualInspector.ruleId=ruleId;manualNotice.value='已追加目标属性到本地映射草稿（未写入正式表）'}else manualNotice.value='未找到要追加目标的本地规则';return}manualFocusClass.value=String(className||'');manualFocusMode.value='object';manualFocusAttributeKey.value=key;manualFocusFieldKey.value='';if(className)choose('node',className);const rules=manualRuleIndex.value.byAttribute.get(key)||[];const rule=preferredInspectorRule(rules,manualCanvasContext.value);manualFocusRuleId.value=rule?.id||'';openManualInspector({kind:'attribute',fieldKey:rule?.sources?.[0]?.key||'',attributeKey:key,ruleId:rule?.id||'',event});manualNotice.value=''}
+function manualSelectRule(rule){if(!rule)return;if(manualPickMode.value){manualPickRuleId.value=rule.id;manualNotice.value='已选择'+(manualPickMode.value==='split'?'拆分':'合并')+'主规则 '+rule.id+'，请点击提示条上的确定或取消。';return}const source=rule.sources?.[0]?.key||'';const target=rule.targets?.[0]?.attrKey||'';if(source)manualFocusFieldKey.value=source;if(target)manualFocusAttributeKey.value=target;manualFocusRuleId.value=rule.id;openManualInspector({kind:'field',fieldKey:source,attributeKey:target,ruleId:rule.id,event:{clientX:window.innerWidth-450,clientY:170}});manualNotice.value=''}
+function manualProcessField(payload={}){manualSelectField(payload);manualNotice.value='已打开字段规则检查器；映射方式与参数修改仅记录在本地草稿。'}
+function manualEditTable(key){selectManualTable(key);const table=manualSelectedTable.value;const field=table?.fields?.[0];if(field)manualSelectField({tableKey:key,fieldKey:field.key})}
+function manualEditObject(className){selectManualObject(className);const cls=(manualLineageClasses.value||[]).find(item=>item.className===className);const attr=cls?.attributes?.[0];if(attr)manualSelectAttribute(className,attr)}
+function openManualSamples(key){const table=manualTables.value.find(row=>row.key===String(key||''));if(!table)return;manualSelectedTableKey.value=table.key;manualSampleTable.value=table;manualSamplesOpen.value=true}
+function handleManualInspectorAction(action={}){
+ const type=String(action?.type||''),rule=manualInspectorRule.value,ruleId=String(manualInspector.ruleId||'')
+ if(type==='close'){closeManualInspector();return}
+ if(type==='save'){const msg='保存正式映射阻塞：ontology_field_mappings 没有草稿隔离列，本次未写入正式 ontology_id='+String(manualOntologyId.value||0)+'；当前 '+manualDraftDirtyCount.value+' 项仅保留在本地草稿中。';manualNotice.value=msg;notice.value=msg;return}
+ if(['run-rule-check','read-rule-check','compare-rule-check'].includes(type)){manualNotice.value='规则试跑需要已保存映射和正式规则服务；本地草稿未执行试跑，也未写入正式表。';return}
+ if(['advice-generate','advice-apply','edit-identity'].includes(type)){manualNotice.value='该动作需要正式模型或平台具名能力，本地草稿阶段未执行。';return}
+ if(type==='revert-rule'){const base=manualBaseRules.value.find(row=>row.id===ruleId)||(rule?.mappingId?manualBaseRules.value.find(row=>row.mappingId===rule.mappingId):null);if(base){const rows=cloneManualRules(manualRules.value);const index=rows.findIndex(row=>row.id===ruleId);if(index>=0)rows[index]=cloneManualRules([base])[0];manualRules.value=rows;manualNotice.value='已撤销该条本地修改。'}else{manualRules.value=manualRules.value.filter(row=>row.id!==ruleId);manualNotice.value='已移除本地新建规则。'}closeManualInspector();return}
+ if(type==='open-samples'){const hit=manualFieldIndex.value.get(manualInspectorFieldKey.value);if(hit)openManualSamples(hit.table.key);else manualNotice.value='当前属性没有可打开的来源表样本。';return}
+ if(type==='focus-target'){manualInspector.kind='attribute';manualInspector.attributeKey=String(action.attrKey||'');manualFocusAttributeKey.value=String(action.attrKey||'');return}
+ if(type==='focus-field'){manualInspector.kind='field';manualInspector.fieldKey=String(action.fieldKey||'');manualInspector.attributeKey='';manualFocusFieldKey.value=String(action.fieldKey||'');return}
+ if(type==='add-target'){if(!rule){manualNotice.value='请先选择或创建一个本地草稿规则。';return}manualAddTargetRuleId.value=ruleId;manualNotice.value='请在右侧本体树点击要追加的属性；该操作只修改本地草稿。';return}
+ if(type==='map'||type==='ignore'){
+  if(!rule){const created=manualEnsureRuleForField(manualInspectorFieldKey.value);if(!created){manualNotice.value='请先选择来源字段。';return}manualInspector.ruleId=created.id;manualFocusRuleId.value=created.id}
+  const currentId=String(manualInspector.ruleId||ruleId)
+  if(type==='ignore'){manualUpdateRule(currentId,row=>{row.mode='field_ignore';row.dirty=true;return row});manualNotice.value='已将该来源字段在本地草稿中标记为忽略（未写入正式表）。';return}
+  const attrKey=String(action.attrKey||'');if(!attrKey){const current=manualRules.value.find(row=>row.id===currentId);if((current?.targets||[]).length>1&&manualInspectorAttributeKey.value){manualUpdateRule(currentId,row=>{row.targets=(row.targets||[]).filter(target=>target.attrKey!==manualInspectorAttributeKey.value);row.dirty=true;return row});manualNotice.value='已从本地草稿移除该目标属性。'}else{manualUpdateRule(currentId,row=>{row.removed=true;row.dirty=true;return row});manualNotice.value='已将该条映射记入本地删除草稿（未写入正式表）。'}closeManualInspector();return}
+  if(attrKey==='__new'||attrKey==='__ignore'){manualNotice.value='本地草稿不创建正式属性；请先在模型内创建属性后重试。';return}
+  const attr=manualAttributeIndex.value.get(attrKey);if(!attr){manualNotice.value='目标属性不在当前平台图谱中，未修改草稿。';return}
+  const target=manualTargetFromAttribute(attr.className,attr);manualUpdateRule(currentId,row=>{row.mode=row.mode==='field_ignore'?'direct':row.mode;row.targets=[target];row.dirty=true;return row});manualFocusAttributeKey.value=attrKey;manualInspector.attributeKey=attrKey;manualFocusRuleId.value=currentId;manualNotice.value='已更新本地映射草稿目标（未写入正式表）。';return
+ }
+ if(type==='map-new'){manualNotice.value='新建属性属于正式模型写操作，本地草稿阶段未执行。';return}
+ if(type==='unmap'){if(!rule){manualNotice.value='当前没有可断开的本地或服务器映射。';return}if((rule.targets||[]).length>1&&manualInspectorAttributeKey.value){manualUpdateRule(ruleId,row=>{row.targets=(row.targets||[]).filter(target=>target.attrKey!==manualInspectorAttributeKey.value);row.dirty=true;return row});manualNotice.value='已从本地草稿移除该目标属性。'}else{manualUpdateRule(ruleId,row=>{row.removed=true;row.dirty=true;return row});manualNotice.value='已将该条映射记入本地删除草稿（未写入正式表）。'}closeManualInspector();return}
+ if(type==='mode'||type==='fix'){
+  if(!rule){manualNotice.value='当前没有可修改的规则，请先选择目标属性。';return}
+  const mode=String(type==='fix'?(action.issue?.fix==='type_cast'?'type_cast':''):(action.mode||''));if(!mode){manualNotice.value='该修复动作没有对应的本地草稿处理方式。';return}manualUpdateRule(ruleId,row=>{row.mode=mode;row.dirty=true;return row});manualNotice.value='已将映射方式改为「'+mode+'」并记入本地草稿（未写入正式表）。';return
+ }
+ if(type==='param'){if(!rule){manualNotice.value='当前没有可修改参数的规则。';return}const key=String(action.key||'');if(!key)return;manualUpdateRule(ruleId,row=>{row.params={...(row.params||{}),[key]:action.value};row.dirty=true;return row});manualNotice.value='已修改规则参数「'+key+'」，仅保存在本地草稿。';return}
+ if(type==='compound-steps'){if(!rule){manualNotice.value='当前没有可配置多步处理的规则。';return}manualUpdateRule(ruleId,row=>{row.mode='compound';row.params={...(row.params||{}),steps:JSON.parse(JSON.stringify(action.steps||[])),compound_outputs:JSON.parse(JSON.stringify(action.outputs||[]))};row.dirty=true;return row});manualNotice.value='已更新多步处理步骤到本地草稿（未写入正式表）。';return}
+ manualNotice.value='动作「'+type+'」在本地草稿模式未接入，未写入正式表。'
+}
+watch(()=>[manualMode.value,manualFocusMode.value,manualFocusClass.value,manualSelectedTableKey.value,manualPinnedTables.value.join(','),manualPinnedObjects.value.join(',')],()=>{if(manualMode.value==='lineage')manualScheduleWireRefresh()})
+watch(manualRules,()=>{if(manualMode.value==='lineage')manualScheduleWireRefresh()},{deep:true})
+onMounted(()=>window.addEventListener('resize',manualScheduleWireRefresh))
+onBeforeUnmount(()=>window.removeEventListener('resize',manualScheduleWireRefresh))
 const targets={node:useMemberParam('nodeTarget'),attr:useMemberParam('attrTarget'),edge:useMemberParam('edgeTarget')}
 const current=computed(()=>resources.value.find(x=>x.key===selected.value))
 watch(graph,g=>{if(g.blocked&&g.message?.includes('权限')||!g.blocked&&!current.value)selected.value=null})
@@ -133,7 +729,7 @@ function choose(kind,key){selected.value=key?kind+':'+key:null}
 function domainName(id){return graph.value.domains.find(d=>d.id===id)?.name||id}
 function domainColor(id){return graph.value.domains.find(d=>d.id===id)?.color||WorkbenchRelationGraph.props.getDomainColor.default(id)}
 host.upload=(key,file)=>requireBridge().upload(key,file)
-const {input,items,notice,loading,busy,send,stop,title,id,question,clear,refreshHistory,uploads,addFiles,removeUpload,archive,download}=conversation({member,host,agent,session,candidates,resources,current})
+const {input,items,notice,loading,busy,send,stop,title,id,question,clear,refreshHistory,uploads,addFiles,removeUpload,archive,download}=conversation({member,host,agent,session,candidates,resources,current,sourceContext:text=>sourceContext(requireBridge(),text),onProposal:(rows,key)=>{previewSequence++;showProposals(rows,key)}})
 provide('gewu.files.download',download)
 const scrollRef=ref(null),surface='side-panel',primaryConversation=true,compactAi=false,aiPanelPosition='right',aiCollapsed=false
 const activeConversationTitle=title,editingTitle=false,hasPersistedConversationId=computed(()=>!!id.value)
@@ -154,7 +750,7 @@ const shellMenuAnchor=item=>item.key
 const railShortLabel=item=>Array.from(item.label).slice(0,2).join('')
 const isConnected=item=>['ontology.model','ontology.data'].includes(item.panelKey)
 const shellMenuCount=item=>isConnected(item)?'':t('待接入')
-const rightMaximized=ref(false),shellLayout=reactive({leftWidth:210,leftVisible:true,rightVisible:true,openPanels:['ontology.model'],rightWidth:650,centerWidth:940})
+const rightMaximized=ref(false),shellLayout=reactive({leftWidth:210,leftVisible:true,rightVisible:true,openPanels:['ontology.model'],rightWidth:720,centerWidth:940})
 const selectedKey=computed(()=>shellLayout.rightVisible?(rightActivePanel.value==='ontology.data'?'workbench-data':'workbench-ontology'):null)
 const showFullRail=computed(()=>shellLayout.leftVisible)
 const SHELL_LEFT_COLLAPSED=60
@@ -174,7 +770,6 @@ const stage=ref(null),availableWidth=ref(0),stageHeight=ref(null)
 const railWidth=computed(()=>showFullRail.value?shellLayout.leftWidth:SHELL_LEFT_COLLAPSED)
 const workWidth=computed(()=>Math.max(0,availableWidth.value-railWidth.value-12))
 const effectiveRight=computed(()=>Math.min(shellLayout.rightWidth, Math.max(workWidth.value/2,workWidth.value-340)))
-import {onMounted} from 'vue'
 let observer,release=()=>{}
 function measure(){
  const el=stage.value
@@ -187,6 +782,7 @@ function measure(){
  stageHeight.value=top<80?viewport:Math.min(viewport,Math.max(420,parent?.clientHeight||0))
 }
 onMounted(()=>{
+ void loadNativeModelContext()
  measure()
  if(typeof ResizeObserver!=='undefined'){
   observer=new ResizeObserver(measure);observer.observe(stage.value)
@@ -217,24 +813,52 @@ const activeGraphView='relation',graphViewMode=ref('semantic'),relationDomainFil
 const refs=computed(()=>mentions(input.value,resources.value))
 const {form,saving,opening,error:formError,open:openEditor,save:saveEditor,attrs,options,change,label}=createModelEditor({graph,member,host,targets,focus:locate,notice,refresh:()=>host.refreshObjects()})
 const activeObject=computed(()=>graph.value.classes.find(c=>c.class_name===current.value?.focus))
-const commands=[${manual(1594,1595,'relation.create')}
+function manualProjectionNotice(message){manualNotice.value=message;notice.value=message}
+const commands=[
+ {id:'object.create',label:'新建对象',kinds:['blank']},
+ {id:'relation.create',label:'新建关系',kinds:['blank','object']},
+ {id:'domain.create',label:'新建业务域',kinds:['blank']},
+ {id:'source.attach',label:'接入数据源',kinds:['blank']},
+ {id:'object.fromTable',label:'按这张表新建对象并接入',kinds:['table']},
+ {id:'table.scope',label:'建模范围（接入 / 排除）',kinds:['table']},
+ {id:'table.ignoreAll',label:'整表字段标成忽略',kinds:['table'],danger:true},
+ {id:'object.edit',label:'对象设置（业务域 / 身份）',kinds:['object']},
+ {id:'object.delete',label:'删除对象',kinds:['object'],danger:true},
  {id:'attr.create',label:'新建属性',kinds:['object']},
- {id:'edit',label:'编辑',kinds:['object','relation']},
- {id:'reference',label:'引用到会话',kinds:['object','relation']}]
+ {id:'relation.edit',label:'编辑关系',kinds:['relation']},
+ {id:'relation.delete',label:'删除关系',kinds:['relation'],danger:true},
+ {id:'reference',label:'引用到会话',kinds:['object','relation']},
+ {id:'domain.newObject',label:'在这个域里新建对象',kinds:['domain']},
+ {id:'domain.edit',label:'编辑业务域',kinds:['domain']},
+ {id:'domain.delete',label:'删除业务域',kinds:['domain'],danger:true},
+ {id:'source.scope',label:'数据源建模范围',kinds:['source']},
+ {id:'source.delete',label:'删除数据源',kinds:['source'],danger:true}
+]
 function command({id:cmd,target}){
- const item=resources.value.find(x=>x.key===(target.kind==='object'?'node:'+target.className:'edge:'+target.key))
- if(item)choose(target.kind==='object'?'node':'edge',item.id)
+ const kind=String(target?.kind||'')
+ const item=kind==='object'?resources.value.find(row=>row.key==='node:'+String(target?.className||target?.label||'')):kind==='relation'?resources.value.find(row=>row.key==='edge:'+String(target?.key||'')):null
+ if(item)choose(kind==='object'?'node':'edge',item.id)
  if(cmd==='object.create')return openEditor('node')
- if(cmd==='relation.create')return openEditor('edge',{fromclass:target.className||''})
- if(!item)return
- if(cmd==='attr.create')return openEditor('attr',{className:item.id})
- if(cmd==='edit')return editItem(item)
- if(cmd==='reference')return reference(item)
+ if(cmd==='relation.create')return openEditor('edge',{fromclass:target?.className||''})
+ if(cmd==='domain.create')return openManualDomainEditor(null)
+ if(cmd==='source.attach')return manualProjectionNotice('接入数据源请从左侧数据源菜单进入；本次未打开或写入数据源。')
+ if(cmd==='object.fromTable'){const table=manualTables.value.find(row=>row.key===String(target?.tableKey||target?.key||''));if(!table)return manualProjectionNotice('未找到要新建对象的来源表');return manualCreateFromTable({tableKey:table.key})}
+ if(cmd==='table.scope')return manualProjectionNotice('建模范围（接入 / 排除）属于正式范围写操作，本次未修改；请在数据源菜单的建模范围入口确认。')
+ if(cmd==='table.ignoreAll')return manualIgnoreTableDraft(String(target?.tableKey||target?.key||''))
+ if(cmd==='object.edit'||cmd==='edit'||cmd==='attr.create'){if(!item)return manualProjectionNotice('未找到当前平台对象');if(!nativeModelContext.value.canEditStructure)return manualProjectionNotice('当前角色没有编辑本体结构的权限');if(cmd==='attr.create')return openEditor('attr',{className:item.id});return openEditor('node',{},item)}
+ if(cmd==='object.delete'){if(!item)return manualProjectionNotice('未找到当前平台对象');return handleNativeDeleteObject(item.record||{class_name:item.id,class_alias:item.label})}
+ if(cmd==='relation.edit'){if(!item)return manualProjectionNotice('未找到当前平台关系');if(!nativeModelContext.value.canEditStructure)return manualProjectionNotice('当前角色没有编辑本体关系的权限');return openEditor('edge',{},item)}
+ if(cmd==='relation.delete'){if(!item)return manualProjectionNotice('未找到当前平台关系');return deleteNativeTarget('edge',item.id,item.key,item.label)}
+ if(cmd==='reference'){return reference(item)}
+ if(cmd==='domain.newObject')return manualCreateInDomainBlocked({domainKey:target?.domainKey||target?.key||''})
+ if(cmd==='domain.edit')return openManualDomainEditor(target);if(cmd==='domain.delete')return deleteManualDomain(target)
+ if(cmd==='source.scope')return manualProjectionNotice('数据源建模范围请从数据源菜单处理；本次未修改正式范围。')
+ if(cmd==='source.delete')return manualProjectionNotice('删除数据源属于高风险正式数据操作，本次未执行。')
 }
 function editItem(item){if(item)return openEditor(item.key.split(':')[0],{},item)}
-function reference(item){if(!item)return;manualOpen.value=false;rightMaximized.value=false;if(!refs.value.some(x=>x.key===item.key))input.value+=(input.value?' ':'')+'@'+item.label+' ';addMention(item)}
+async function reference(item){if(!item)return;if(manualOpen.value&&manualDraftDirtyCount.value>0){if(!await confirmManualLeave('引用到会话'))return}manualOpen.value=false;rightMaximized.value=false;if(!refs.value.some(x=>x.key===item.key))input.value+=(input.value?' ':'')+'@'+item.label+' ';addMention(item)}
 function openCreateObject(){void openEditor('node')}
-function backToWorkbench(){if(!saving.value&&!form.value){manualOpen.value=false;if(current.value)void locate(current.value)}}
+async function backToWorkbench(){if(saving.value||form.value)return;if(manualOpen.value&&manualDraftDirtyCount.value>0){if(!await confirmManualLeave('返回工作台'))return}manualOpen.value=false;if(current.value)void locate(current.value)}
 function onEscape(){if(!form.value)backToWorkbench()}
 function drillFromProjection({type,key}){if(type==='object'){choose('node',key);backToWorkbench()}}
 function pickerOptions(key){if(key==='type')return form.value.types;if(key==='fromField'||key==='toField')return attrs(form.value.values[key.slice(0,-5)+'class']);return options.value}
@@ -313,7 +937,7 @@ const domainFrames=ref(true)
 const layoutScope=computed(()=>{
  const g=visibleGraph.value
  if(!g?.classes.length||g.blocked)return ''
- const shape=JSON.stringify([relationDomainFilter.value,domainFrames.value,g.classes.map(c=>[c.class_name,c.domain]).sort(),g.relationships.map(r=>[r.relationship_key,r.from_class,r.to_class]).sort()])
+ const shape=JSON.stringify([graphMode.value,relationDomainFilter.value,domainFrames.value,g.classes.map(c=>[c.class_name,c.domain]).sort(),g.relationships.map(r=>[r.relationship_key,r.from_class,r.to_class]).sort()])
  let stamp=2166136261
  for(let i=0;i<shape.length;i++)stamp=Math.imul(stamp^shape.charCodeAt(i),16777619)
  return 'gewu:relation-layout:v2:'+stamp.toString(36)
@@ -323,33 +947,104 @@ function toLayoutMap(coords){
  const ids=layoutIds();if(!Array.isArray(coords)||coords.length!==ids.length||!ids.length||!coords.every(p=>Number.isFinite(p?.x)&&Number.isFinite(p?.y)))return null
  return Object.fromEntries(ids.map((id,i)=>[id,{x:coords[i].x,y:coords[i].y}]))
 }
-function loadGraphLayout(key){
- graphSavedPositions.value={};if(!key)return
- try{graphSavedPositions.value=toLayoutMap(JSON.parse(sessionStorage.getItem(key)||'null'))||{}}catch{}
+async function loadGraphLayoutFromBackend(){
+ const view=isPlatform.value?'default':'gewu-working'
+ const ontologyId=Number(nativeModelContext.value.ontologyId||0)
+ if(activeProposal.value||!ontologyId){graphSavedPositions.value={};return}
+ try{const bridge=requireBridge();if(typeof bridge.readLayout!=='function')throw Error('当前格物面板不支持布局读取');const payload=await bridge.readLayout(ontologyId,view);if(activeProposal.value||view!==(isPlatform.value?'default':'gewu-working')||ontologyId!==Number(nativeModelContext.value.ontologyId||0))return;const root=payload?.data??payload??{};graphSavedPositions.value=normalizeStoredLayoutNodes(root?.nodes)}catch(error){graphSavedPositions.value={};notice.value='布局读取失败：'+(error?.message||String(error))}
 }
-function handleGraphSaveLayout(payload){
- const key=layoutScope.value,byId=new Map((payload?.nodes||[]).map(n=>[n.id,n]))
- const coords=layoutIds().map(id=>({x:byId.get(id)?.x,y:byId.get(id)?.y})),positions=toLayoutMap(coords)
- if(!key||!positions||payload.domain_frames!==domainFrames.value){notice.value='节点或分域模式已变化，未保存布局。';return}
- try{const data=JSON.stringify(coords);sessionStorage.setItem(key,data);if(sessionStorage.getItem(key)!==data)throw Error('readback');graphSavedPositions.value=positions;notice.value='已保存当前标签页的节点位置，刷新可恢复；未修改共享模型。'}catch{notice.value='当前标签页无法保存布局，请检查存储设置。'}
+async function handleGraphSaveLayout(payload){
+ if(activeProposal.value){antMessage.info('候选预览不保存工作稿布局。');return}
+ const ontologyId=Number(nativeModelContext.value.ontologyId||0)
+ if(!ontologyId){notice.value='当前没有可保存布局的本体上下文';return}
+ if(!payload||typeof payload!=='object'){notice.value='当前没有可保存的布局';return}
+ const view=isPlatform.value?'default':'gewu-working'
+ const sent=normalizeStoredLayoutNodes(payload.nodes),ids=Object.keys(sent)
+ if(!ids.length){notice.value='当前没有可保存的节点布局';return}
+ try{const bridge=requireBridge();if(typeof bridge.saveLayout!=='function'||typeof bridge.readLayout!=='function')throw Error('当前格物面板不支持布局持久化');await bridge.saveLayout(ontologyId,payload,view);const readback=await bridge.readLayout(ontologyId,view);const root=readback?.data??readback??{};const saved=normalizeStoredLayoutNodes(root.nodes);if(ids.some(id=>!saved[id]||Math.abs(saved[id].x-sent[id].x)>0.01||Math.abs(saved[id].y-sent[id].y)>0.01))throw Error('后台回读布局与写入不一致');graphSavedPositions.value=saved;notice.value='布局已保存到服务器并回读一致';antMessage.success('布局已保存到服务器并回读一致')}catch(error){notice.value='布局保存失败：'+(error?.message||String(error));antMessage.error(notice.value)}
 }
-function openGraphDataPreview(){const cls=graph.value.classes.find(item=>item.class_name===current.value?.focus);const sourceRef=String(cls?.sourceTable??cls?.source_table??cls?.tableName??'').trim();const matches=sourceRef?manualTables.value.filter(table=>table.tableName===sourceRef||table.key===sourceRef):[];if(matches.length!==1){notice.value='当前所选对象没有唯一、已确认的来源表映射；为避免展示无关数据，未打开预览。';return}manualSampleTable.value=matches[0];manualSamplesOpen.value=true}
-const visibleGraph=computed(()=>graphSubset(graph.value,relationDomainFilter.value))
-watch(layoutScope,loadGraphLayout,{immediate:true})
+const nativePreviewSources=computed(()=>{
+ const index=new Map(),model=graph.value
+ const addTable=(set,raw)=>{const value=typeof raw==='string'?raw:String(raw?.table_name||raw?.tableName||raw?.name||'').trim();if(value)set.add(value)}
+ for(const cls of model.classes||[]){
+  const className=String(cls.class_name||cls.name||'').trim();if(!className)continue
+  const classTables=new Set(),attrs=new Map()
+  for(const item of [...(Array.isArray(cls.source_tables)?cls.source_tables:[]),cls.source_table,cls.source_table_ref])addTable(classTables,item)
+  for(const attr of cls.attributes||[]){
+   const attrName=String(attr.attr_key||attr.attribute_name||attr.name||'').trim();if(!attrName)continue
+   const tables=new Set()
+   for(const ref of attr.source_field_refs||[])addTable(tables,ref)
+   addTable(tables,attr.source_table)
+   const sourceField=String(attr.source_field||'').trim()
+   if(sourceField.includes('.'))tables.add(sourceField.split('.')[0])
+   if(!tables.size)classTables.forEach(table=>tables.add(table))
+   attrs.set(attrName,[...tables])
+   tables.forEach(table=>classTables.add(table))
+  }
+  index.set(className,{tables:[...classTables],attrs})
+ }
+ return index
+})
+function openGraphDataPreview(){
+ const item=current.value,cls=graph.value.classes.find(row=>row.class_name===item?.focus)
+ if(!item||!cls){notice.value='请先选择本体对象或属性，再打开数据预览。';return}
+ const binding=nativePreviewSources.value.get(cls.class_name)
+ if(!binding){notice.value='当前对象未在真实本体模型中找到同名来源定义，未打开预览。';return}
+ const tableNames=item.type==='ontology_attribute'?(binding.attrs.get(String(item.record?.name||''))||[]):binding.tables
+ if(!tableNames.length){notice.value='当前所选内容没有来源表映射，未打开预览。';return}
+ const matches=manualTables.value.filter(table=>tableNames.includes(table.tableName)&&(!activeProposal.value||String(table.datasourceId)===String(activeProposal.value.datasource_id)))
+ if(matches.length!==1){notice.value=matches.length>1?'当前所选内容对应多张来源表，存在歧义，未打开预览。':'来源表不在当前授权数据源范围内，未打开预览。';return}
+ manualSampleTable.value=matches[0];manualSamplesOpen.value=true
+}
+const visibleGraph=computed(()=>{const filter=relationDomainFilter.value,key=filter==='未分组'||filter==='__ungrouped__'?'__unassigned__':filter;return graphSubset(graph.value,key)})
+watch([layoutScope,()=>nativeModelContext.value.ontologyId],()=>{void loadGraphLayoutFromBackend()},{immediate:true})
 const objectMenu=ref(null),objectMenuRef=ref(null),detailKey=ref(''),inspectorScrollBodyRef=ref(null)
 ${canvas(1080,1099,'runRelationObjectAction')}
 ${inspector(938,956,'toggleInfoChips')}
 const detailObject=computed(()=>visibleGraph.value.classes.find(c=>c.class_name===detailKey.value))
+const detailRelation=computed(()=>{const key=String(detailKey.value||'');return key?visibleGraph.value.relationships.find(r=>String(r.relationship_key||r.relation_key||r.id||'')===key)||null:null})
 const safeSections=computed(()=>{
- const c=detailObject.value;if(!c)return []
+ const c=detailObject.value,rel=detailRelation.value
  const info=(title,items)=>({title,type:'info',items})
- const related=graph.value.relationships.filter(r=>r.from_class===c.class_name||r.to_class===c.class_name)
+ const canEdit=Boolean(isPlatform.value&&nativeModelContext.value.loaded&&nativeModelContext.value.canEditStructure)
+ if(rel){
+  const from=String(rel.from_class||rel.fromClass||rel.fromclass||''),to=String(rel.to_class||rel.toClass||rel.toclass||''),label=String(rel.edge_alias||rel.relation_name||rel.showName||rel.desc||rel.relationship_key||''),key=String(rel.relationship_key||rel.relation_key||rel.id||'')
+  return [info('基本信息',[{label:'关系标识',value:key},{label:'关系名称',value:label||'—'},{label:'方向',value:(from||'—')+' → '+(to||'—'),wide:true},{label:'说明',value:rel.desc||rel.description||'—',wide:true}]),info('连接与基数',[{label:'起点属性',value:rel.fromField||rel.from_field||'—'},{label:'终点属性',value:rel.toField||rel.to_field||'—'},{label:'基数',value:rel.cardinality||rel.relation_cardinality||'平台未返回'}]),{title:'关系操作',type:'actions',actions:[{key:'edit_ontology_relation',label:'编辑关系',type:'primary',disabled:!canEdit},{key:'delete_ontology_relation',label:'删除关系',danger:true,disabled:!canEdit}]}]
+ }
+ if(!c)return []
+ const related=graph.value.relationships.filter(r=>(r.from_class||r.fromclass)===c.class_name||(r.to_class||r.toclass)===c.class_name)
  return [info('基本信息',[{label:'对象标识',value:c.class_name},{label:'业务域',value:domainName(c.domain)||'未分组'},{label:'说明',value:c.classDesc||'—',wide:true}]),
  info('属性',!graph.value.fieldsReady?[{label:'属性信息',value:'暂不可读'}]:c.attributes.length?c.attributes.map(a=>({label:a.name,value:[a.alias!==a.name?a.alias:'',a.type,a.isKey?'主键':''].filter(Boolean).join(' · ')||'—'})):[{label:'当前可见属性',value:'无'}]),
- info('关系',related.length?related.map(r=>({label:r.relationship_key,value:r.from_class+' → '+r.edge_alias+' → '+r.to_class,wide:true})):[{label:'当前可见关系',value:'无'}])]
+ info('关系',related.length?related.map(r=>({label:r.relationship_key,value:r.from_class+' → '+r.edge_alias+' → '+r.to_class,wide:true})):[{label:'当前可见关系',value:'无'}]),
+ {title:'对象操作',type:'actions',actions:[{key:'edit_ontology_object',label:'编辑对象',type:'primary',disabled:!canEdit},{key:'delete_ontology_object',label:'删除对象',danger:true,disabled:!canEdit}]}]
 })
+const nativeDetailNode=computed(()=>{const c=detailObject.value;if(c)return{nodeType:'ontology-object',type:'ontology-object',title:c.class_alias||c.class_name,class_name:c.class_name,class_alias:c.class_alias,dataRef:c};const r=detailRelation.value;if(r)return{nodeType:'ontology-relation',type:'ontology-relation',title:r.edge_alias||r.relation_name||r.relationship_key,relationship_key:r.relationship_key,dataRef:r};return null})
 function openRelationObjectDetail(node){const key=node?.class_name||node?.className;if(!key||!visibleGraph.value.classes.some(c=>c.class_name===key))return;objectMenu.value=null;choose('node',key);detailKey.value=key}
-function openEditObject(node){const row=resources.value.find(r=>r.key==='node:'+node.class_name);if(row&&graph.value.fieldsReady)void openEditor('node',{},row)}
+function nativeNodeData(payload={}){return payload?.node?.dataRef||payload?.node||payload||{}}
+function nativeNodeClassName(payload={}){const data=nativeNodeData(payload),inner=data.payload||data;return String(data.className||data.class_name||inner.className||inner.class_name||inner.entity_key||String(data.key||'').replace(/^node:/,'')||'').trim()}
+function nativeNodeAttributeName(payload={}){const data=nativeNodeData(payload),inner=data.payload||data;return String(data.attributeName||data.attr_key||inner.attr_key||inner.attribute_name||inner.name||'').trim()}
+function findNativeNodeResource(className){return resources.value.find(row=>row.key==='node:'+className)||null}
+function findNativeAttributeResource(className,attributeName){return resources.value.find(row=>row.type==='ontology_attribute'&&String(row.focus)===String(className)&&String(row.record?.name)===String(attributeName))||null}
+function openEditObject(node){const row=findNativeNodeResource(node?.class_name||node?.className);if(row&&graph.value.fieldsReady)void openEditor('node',{},row)}
+function handleNativeSelectNode(node){if(!node){selected.value=null;detailKey.value='';return}const className=node.class_name||node.className||node.payload?.class_name||node.id;selected.value=className?'node:'+className:null;if(detailKey.value)detailKey.value=String(className||'')}
+function handleNativeSelectRelation(relation){if(!relation){selected.value=null;if(detailRelation.value)detailKey.value='';return}const key=relation.relationship_key||relation.relation_key||relation.id||relation.edge_name;selected.value=key?'edge:'+key:null;if(key)detailKey.value=String(key)}
+function handleNativeOpenDetail(payload){const node=payload?.payload||payload;const key=node?.class_name||node?.className||payload?.key;if(!key)return;selected.value='node:'+key;detailKey.value=key}
+function handleNativeCreateObject(){if(!isPlatform.value){antMessage.info('此操作仅用于平台模型，工作稿请使用手动建模。');return}
+if(!nativeModelContext.value.canEditStructure||!nativeModelContext.value.canCreateObject){notice.value='当前角色没有新建本体模型的权限';return}void openEditor('node')}
+function handleNativeCreateRelation(payload={}){if(!isPlatform.value){antMessage.info('此操作仅用于平台模型，工作稿请使用手动建模。');return}
+if(!nativeModelContext.value.canEditStructure){notice.value='当前角色没有编辑本体关系的权限';return}void openEditor('edge',{fromclass:String(payload.fromclass||''),toclass:String(payload.toclass||'')})}
+function handleNativeEditObject(node){if(!isPlatform.value){antMessage.info('此操作仅用于平台模型，工作稿请使用手动建模。');return}
+const row=findNativeNodeResource(node?.class_name||node?.className);if(!row){notice.value='未找到要编辑的对象';return}if(!nativeModelContext.value.canEditStructure){notice.value='当前角色没有编辑本体结构的权限';return}void openEditor('node',{},row)}
+function handleNativeDeleteObject(node){if(!isPlatform.value){antMessage.info('此操作仅用于平台模型，工作稿请使用手动建模。');return}
+if(!nativeModelContext.value.canEditStructure){notice.value='当前角色没有删除本体结构的权限';return}const className=String(node?.class_name||node?.className||node?.class_name||'');if(!className)return;void deleteNativeTarget('node',className,'node:'+className,node?.class_alias||className)}
+function handleNativeDetailAction(action={}){if(!isPlatform.value){antMessage.info('此操作仅用于平台模型，工作稿请使用手动建模。');return}
+const key=String(action?.key||'');if(!nativeModelContext.value.canEditStructure){notice.value='当前角色没有编辑或删除本体结构的权限';return}
+ if(key==='edit_ontology_object'){const c=detailObject.value,row=c&&findNativeNodeResource(c.class_name);if(row)void openEditor('node',{},row);else notice.value='未找到可编辑的本体对象';return}
+ if(key==='delete_ontology_object'){const c=detailObject.value;if(c)void deleteNativeTarget('node',c.class_name,'node:'+c.class_name,c.class_alias||c.class_name);return}
+ if(key==='edit_ontology_relation'){const r=detailRelation.value,id=r&&String(r.relationship_key||r.relation_key||r.id||''),row=id&&resources.value.find(item=>item.key==='edge:'+id);if(row)void openEditor('edge',{},row);else notice.value='未找到可编辑的本体关系';return}
+ if(key==='delete_ontology_relation'){const r=detailRelation.value,id=r&&String(r.relationship_key||r.relation_key||r.id||'');if(id)void deleteNativeTarget('edge',id,'edge:'+id,r.edge_alias||r.relation_name||id);return}
+}
+function handleNativeOntologyRowAction(payload={}){if(!isPlatform.value&&payload.action!=='view'){antMessage.info('请在工作稿的手动建模画布中调整，平台结构操作不适用于工作稿。');return}void runNativeRowAction(payload)}
 function toggleGraphItem(kind,key){objectMenu.value=null;detailKey.value='';choose(kind,selected.value===kind+':'+key?null:key)}
 function dismissGraphMenu(e){if(e.type==='keydown'){if(e.key!=='Escape')return;if(!objectMenu.value)detailKey.value=''}else if(objectMenuRef.value?.contains(e.target))return;objectMenu.value=null}
 onMounted(()=>{document.addEventListener('pointerdown',dismissGraphMenu,true);document.addEventListener('keydown',dismissGraphMenu)})
@@ -357,21 +1052,199 @@ onBeforeUnmount(()=>{document.removeEventListener('pointerdown',dismissGraphMenu
 watch([visibleGraph,graphViewMode,rightActivePanel,()=>shellLayout.rightVisible],()=>{objectMenu.value=null;detailKey.value=''})
 watch(detailKey,()=>{expandedInfoChips.value=new Set()})
 const graphQuery=ref(''),treeExpanded=ref([]),reportOpen=ref(false),highlightZero=ref(false)
-const graphTree=computed(()=>ontologyTree(manualDomainGroups.value,graphQuery.value))
-watch([graphTree,graphQuery],([tree,q])=>{
- const keys=tree.flatMap(d=>[d.key,...d.children.map(c=>c.key)])
- treeExpanded.value=q.trim()?keys:tree.map(d=>d.key)
+const ONTOLOGY_TREE_LAZY_ATTRIBUTE_THRESHOLD=300
+function nativeAttributeName(attr={},index=0){return String(attr.attr_key||attr.attribute_name||attr.attributeName||attr.name||('attr_'+(index+1))).trim()}
+function nativeOntologyAttribute(attr={},index=0){
+ const name=nativeAttributeName(attr,index)
+ const primary=Boolean(attr.is_primary_key??attr.primary_key??attr.isKey??attr.outputs?.isPrimaryKey)
+ return {...attr,key:name,attr_key:name,attribute_name:name,name,alias:attr.alias||attr.name_zh||attr.display_name||name,type:attr.type||attr.data_type||attr.value_type||'',data_type:attr.data_type||attr.type||attr.value_type||'',is_primary_key:primary,primary_key:primary}
+}
+const nativeOntologyClasses=computed(()=>(graph.value.classes||[]).map(cls=>{
+ const className=String(cls.class_name||cls.className||'').trim()
+ return {...cls,class_name:className,class_alias:cls.class_alias||cls.alias||cls.showName||className,entity_key:cls.entity_key||cls.entityKey||className,attributes:(cls.attributes||[]).map(nativeOntologyAttribute)}
+}))
+const nativeOntologyModelJson=computed(()=>({domains:graph.value.domains||[]}))
+function hydrateNativeOntologyObjectAttributes(object,mappingDefinitions=[]){
+ if(!object?.attributesLazy)return false
+ const {nodes,objectSummary}=buildOntologyAttributeNodes(object.payload,mappingDefinitions,{domainKey:object.domainKey,domainColor:object.domainColor})
+ object.children=nodes;object.attributesLazy=false;object.attributeCount=nodes.length
+ object.summary=objectSummary?$t('{0} 个属性 · {1}',[nodes.length,objectSummary]):$t('{0} 个属性',[nodes.length])
+ return true
+}
+const graphTree=computed(()=>{
+ const classes=nativeOntologyClasses.value
+ const definitions=graphMode.value==='working'?nativeModelContext.value.mappingDefinitions||[]:[]
+ const total=classes.reduce((sum,cls)=>sum+(cls.attributes?.length||0),0)
+ const lazy=total>ONTOLOGY_TREE_LAZY_ATTRIBUTE_THRESHOLD
+ const tree=buildOntologyObjectTree(nativeOntologyModelJson.value,classes,definitions,{lazyAttributes:lazy})
+ if(lazy){const expanded=new Set((treeExpanded.value||[]).map(String));for(const domain of tree){for(const object of domain.children||[]){if(object.attributesLazy&&expanded.has(String(object.key)))hydrateNativeOntologyObjectAttributes(object,definitions)}}}
+ return tree
+})
+watch(graphTree,tree=>{
+ const domains=tree.map(d=>d.key)
+ const next=[...new Set([...domains,...(treeExpanded.value||[])])]
+ if(next.length!==treeExpanded.value.length||next.some((key,index)=>String(key)!==String(treeExpanded.value[index])))treeExpanded.value=next
 },{immediate:true})
-watch(manualDomainGroups,groups=>{if(!groups.some(d=>d.key===relationDomainFilter.value))relationDomainFilter.value=''})
+watch(manualDomainGroups,groups=>{const current=relationDomainFilter.value;if(current&&!groups.some(d=>d.key===current||((current==='未分组'||current==='__ungrouped__')&&d.key==='__unassigned__')))relationDomainFilter.value=''})
+function findNativeTreeNode(nodes=[],key=''){
+ for(const node of nodes||[]){if(String(node?.key)===String(key))return node;const child=findNativeTreeNode(node?.children||[],key);if(child)return child}
+ return null
+}
+const nativeTreeSelectedKeys=computed(()=>{
+ const resource=resources.value.find(row=>row.key===selected.value)
+ if(!resource||!['ontology_object','ontology_attribute'].includes(resource.type))return []
+ let found=''
+ const visit=nodes=>{for(const node of nodes||[]){if(found)return;if(resource.type==='ontology_object'&&node.nodeType==='ontology-object'&&String(node.className)===String(resource.focus)){found=node.key;return}if(resource.type==='ontology_attribute'&&node.nodeType==='ontology-attribute'&&String(node.className)===String(resource.focus)&&String(node.attributeName)===String(resource.record?.name)){found=node.key;return}visit(node.children)}}
+ visit(graphTree.value)
+ return found?[found]:[]
+})
 function expandTree({domain,keys}){
  const scoped=new Set([domain.key,...domain.children.map(c=>c.key)])
  treeExpanded.value=[...treeExpanded.value.filter(k=>!scoped.has(k)),...keys.filter(k=>scoped.has(k))]
 }
 function selectTree([key]){
  if(!key){selected.value=null;return}
- if(key.startsWith('domain:')){relationDomainFilter.value=key.slice(7);return}
- void locate(resources.value.find(r=>r.key===key))
+ const node=findNativeTreeNode(graphTree.value,key)
+ if(!node){
+  if(String(key).startsWith('domain:')){const raw=String(key).slice(7);relationDomainFilter.value=raw==='__unassigned__'?'未分组':raw;return}
+  void locate(resources.value.find(r=>r.key===key));return
+ }
+ if(node.nodeType==='ontology-domain'){
+  const raw=String(node.domainKey||'')
+  relationDomainFilter.value=raw==='ungrouped'?'未分组':raw
+  return
+ }
+ if(node.nodeType==='ontology-object'){
+  void locate(resources.value.find(r=>r.key==='node:'+node.className));return
+ }
+ if(node.nodeType==='ontology-attribute'){
+  void locate(resources.value.find(r=>r.type==='ontology_attribute'&&String(r.focus)===String(node.className)&&String(r.record?.name)===String(node.attributeName)));return
+ }
 }
+
+const nativeLockRows=computed(()=>buildOntologyLockRows(nativeLocks.value,graphTree.value||[]))
+async function refreshNativeLocks(){
+ const ontologyId=Number(nativeModelContext.value.ontologyId||0)
+ if(!ontologyId)return[]
+ try{const bridge=requireBridge();if(typeof bridge.readLocks!=='function')return nativeLocks.value;const payload=await bridge.readLocks(ontologyId);const root=payload?.data??payload??{};nativeLocks.value=Array.isArray(root?.locks)?root.locks:[];return nativeLocks.value}catch(error){notice.value='锁定清单刷新失败：'+(error?.message||String(error));return nativeLocks.value}
+}
+function openNativeLockModal(mode='lock',targetsList=[]){
+ ontologyLockModal.mode=mode==='list'?'list':'lock'
+ ontologyLockModal.targets=Array.isArray(targetsList)?targetsList:[]
+ ontologyLockModal.open=true
+}
+function nativeLockTargetsFromSelection(items=[]){
+ return (items||[]).map(raw=>resolveOntologyLockTarget({nodeType:'ontology-object',className:raw?.class_name||raw?.className||raw?.entity_key,payload:raw||{}})).filter(Boolean)
+}
+function handleNativeOntologyLockBatch(payload={}){if(!isPlatform.value){antMessage.info('此操作仅用于平台模型，工作稿请使用手动建模。');return}
+
+ if(!nativeModelContext.value.canEditStructure){notice.value='当前角色没有锁定或解锁本体内容的权限';return}
+ const targetsList=Array.isArray(payload?.targets)?payload.targets:[]
+ if(!targetsList.length){notice.value='请先勾选要锁定的本体内容';return}
+ if(payload.action==='unlock'){void submitNativeUnlock(targetsList);return}
+ openNativeLockModal('lock',targetsList)
+}
+function handleNativeOntologyLockManage(){if(!isPlatform.value){antMessage.info('此操作仅用于平台模型，工作稿请使用手动建模。');return}
+
+ if(!nativeModelContext.value.canEditStructure){notice.value='当前角色没有管理本体锁定的权限';return}
+ void refreshNativeLocks();openNativeLockModal('list',[])
+}
+function handleNativeOntologyLockSelection(payload={}){if(!isPlatform.value){antMessage.info('此操作仅用于平台模型，工作稿请使用手动建模。');return}
+
+ if(!nativeModelContext.value.canEditStructure){notice.value='当前角色没有锁定或解锁本体内容的权限';return}
+ const targetsList=nativeLockTargetsFromSelection(payload.items||[])
+ if(!targetsList.length){notice.value='选中的节点里没有可锁定的本体对象';return}
+ if(payload.action==='unlock'){void submitNativeUnlock(targetsList);return}
+ openNativeLockModal('lock',targetsList)
+}
+async function submitNativeLock(payload={}){
+ const ontologyId=Number(nativeModelContext.value.ontologyId||0),targetsList=payload.targets||[]
+ if(!ontologyId||!targetsList.length){notice.value='请先选择要锁定的本体内容';return}
+ if(!nativeModelContext.value.canEditStructure){notice.value='当前角色没有锁定本体内容的权限';return}
+ ontologyLockSaving.value=true
+ try{const bridge=requireBridge();if(typeof bridge.lockTargets!=='function')throw Error('当前格物面板不支持本体锁定');const response=await bridge.lockTargets(ontologyId,{targets:targetsList.map(item=>({target_type:String(item.target_type||''),target_key:String(item.target_key||'')})).filter(item=>item.target_type&&item.target_key),reason:String(payload.reason||'').trim()||null,cascade:payload.cascade!==false,allow_extend:Boolean(payload.allow_extend)});await refreshNativeLocks();ontologyLockModal.open=false;notice.value=response?.message||('已锁定 '+targetsList.length+' 项')}catch(error){notice.value='锁定失败：'+(error?.message||String(error))}finally{ontologyLockSaving.value=false}
+}
+async function submitNativeUnlock(targetsList=[]){
+ const ontologyId=Number(nativeModelContext.value.ontologyId||0),list=(targetsList||[]).map(item=>({target_type:String(item.target_type||''),target_key:String(item.target_key||'')})).filter(item=>item.target_type&&item.target_key)
+ if(!ontologyId||!list.length){notice.value='请先选择要解锁的本体内容';return}
+ if(!nativeModelContext.value.canEditStructure){notice.value='当前角色没有解锁本体内容的权限';return}
+ ontologyLockSaving.value=true
+ try{const bridge=requireBridge();if(typeof bridge.unlockTargets!=='function')throw Error('当前格物面板不支持本体解锁');const response=await bridge.unlockTargets(ontologyId,{targets:list});await refreshNativeLocks();const blocked=response?.blocked||response?.data?.blocked||[];notice.value=blocked.length?(response?.message||(blocked.length+' 项因上级仍处于锁定状态未解锁')):(response?.message||('已解锁 '+list.length+' 项'))}catch(error){notice.value='解锁失败：'+(error?.message||String(error))}finally{ontologyLockSaving.value=false}
+}
+async function validateNativeRelations(keys=null){
+ if(!nativeModelContext.value.canEditStructure){notice.value='当前角色没有执行关系校验的权限';return}
+ const ontologyId=Number(nativeModelContext.value.ontologyId||0),wanted=Array.isArray(keys)?new Set(keys.map(String)):null,rows=(graph.value.relationships||[]).filter(rel=>!wanted||!wanted.size||wanted.has(String(rel.relationship_key)))
+ if(!ontologyId||!rows.length){notice.value='当前没有可校验的本体关系';return}
+ const bridge=requireBridge();if(typeof bridge.validateRelation!=='function'){notice.value='当前格物面板未接入关系试连校验';return}
+ const governanceRelations=new Map((nativeModelData.value?.relationships||[]).map(row=>[String(row.relationship_key||row.relation_key||''),row]))
+ const results=[]
+ for(const rel of rows){const key=String(rel.relationship_key||'');if(!governanceRelations.has(key)){results.push({key,unassessed:true});continue}try{const result=await bridge.validateRelation(ontologyId,key,'sample');results.push({key,outcome:relationshipDiagnosticOutcome(result?.data??result??{})})}catch(error){results.push({key,error:error?.message||String(error)})}}
+ const missing=results.filter(row=>row.unassessed).length,measured=results.filter(row=>!row.unassessed)
+ notice.value=(missing?'未评估 '+missing+' 条（治理工作稿中未找到对应关系，不能判定样本匹配为 0）。':'')+(measured.length?'关系试连校验完成：'+measured.map(row=>row.error?(row.key+' 失败（'+row.error+'）'):(row.key+' '+(({verified:'已验证',dataCondition:'数据条件未满足',failed:'失败',pending:'待确认'})[row.outcome]||row.outcome))).join('；'):'')
+}
+async function deleteNativeTarget(kind,primaryKey,expectedKey,label){
+ if(!nativeModelContext.value.loaded||!nativeModelContext.value.canEditStructure){notice.value='当前角色没有编辑或删除本体结构的权限';return false}
+ const spec={node:['deleteObjectType','platform:ObjectType'],attr:['deleteAttribute','platform:Attribute'],edge:['deleteRelationship','platform:Relationship']}[kind]
+ const targetState=targets[kind]
+ if(!spec||!targetState||!primaryKey){notice.value='缺少可删除的本体目标';return false}
+ const [operationName,objectType]=spec
+ try{
+  if(!await targetState.set({className:objectType,primaryKey:String(primaryKey)}))throw Error('无法选择删除目标')
+  await nextTick();if(targetState.value.value?.primaryKey!==String(primaryKey))throw Error('删除目标已变化，请刷新后重试')
+  const receipt=await host.instance.writeOperation(operationName,{call:{target:{kind:'object',objectType,primaryKey:String(primaryKey)},input:{}}})
+  if(receipt?.decision==='cancel'){notice.value='已取消删除';return false}
+  const outcome=receipt?.response?.outcome
+  if(outcome?.kind!=='success')throw Error(outcome?.errors?.map(item=>item.message).join('；')||outcome?.message||receipt?.response?.message||'平台未确认删除，请刷新核实')
+  await host.refreshObjects();await nextTick()
+  if(expectedKey&&resources.value.some(row=>row.key===expectedKey))throw Error('删除后回读仍存在目标')
+  notice.value='已删除并回读：'+(label||primaryKey);return true
+ }catch(error){notice.value='删除失败：'+(error?.message||String(error));return false}
+}
+async function runNativeRowAction(payload={}){
+ const action=String(payload.action||''),node=nativeNodeData(payload),inner=node.payload||node
+ const className=nativeNodeClassName(payload),attrName=nativeNodeAttributeName(payload),nodeType=String(node.nodeType||inner.nodeType||'')
+ if(action==='create'){handleNativeCreateObject();return}
+ if(action==='create-attribute'){if(!nativeModelContext.value.canEditStructure){notice.value='当前角色没有编辑本体结构的权限';return}void openEditor('attr',{className});return}
+ if(action==='view'){handleNativeOpenDetail(payload.node);return}
+ if(action==='edit'){const row=findNativeNodeResource(className);if(!row){notice.value='未找到要编辑的对象';return}if(!nativeModelContext.value.canEditStructure){notice.value='当前角色没有编辑本体结构的权限';return}void openEditor('node',{},row);return}
+ if(action==='edit-attribute'){const row=findNativeAttributeResource(className,attrName);if(!row){notice.value='未找到要编辑的属性';return}if(!nativeModelContext.value.canEditStructure){notice.value='当前角色没有编辑本体属性的权限';return}void openEditor('attr',{},row);return}
+ if(action==='delete'){if(!nativeModelContext.value.canEditStructure){notice.value='当前角色没有删除本体结构的权限';return}void deleteNativeTarget('node',className,'node:'+className,node.title||node.class_alias||className);return}
+ if(action==='delete-attribute'){const row=findNativeAttributeResource(className,attrName);if(!row){notice.value='未找到要删除的属性';return}if(!nativeModelContext.value.canEditStructure){notice.value='当前角色没有删除本体属性的权限';return}void deleteNativeTarget('attr',row.id,row.key,row.label);return}
+ if(action==='lock'||action==='unlock'){
+  if(!nativeModelContext.value.canEditStructure){notice.value='当前角色没有锁定或解锁本体内容的权限';return}
+  const target=resolveOntologyLockTarget(node);if(!target){notice.value='该节点没有可锁定的标识';return}
+  if(action==='unlock')void submitNativeUnlock([target]);else openNativeLockModal('lock',[target]);return
+ }
+ if(action==='batch-validate-relations'){void validateNativeRelations();return}
+ if(action==='lock-batch'){handleNativeOntologyLockBatch(payload.payload||payload);return}
+ if(action==='lock-manage'){handleNativeOntologyLockManage();return}
+ if(action==='create-domain'){openManualDomainEditor(null);return}if(action==='edit-domain'){openManualDomainEditor(payload?.payload||payload?.target||payload);return}if(action==='delete-domain'){deleteManualDomain(payload?.payload||payload?.target||payload);return}
+ if(['batch-delete-all','delete-ontology-model'].includes(action)){notice.value='批量删除和删除整个本体属于高风险操作，当前未执行。';return}
+}
+async function handleNativeDeleteGraphTarget(payload={}){if(!isPlatform.value){antMessage.info('此操作仅用于平台模型，工作稿请使用手动建模。');return}
+
+ const type=String(payload.type||''),target=payload.target||{}
+ if(type==='node'){const className=String(target.class_name||target.className||target.entity_key||target.id||'');if(className)await deleteNativeTarget('node',className,'node:'+className,target.class_alias||target.label||className);return}
+ if(type==='link'||type==='edge'){const key=String(target.relationship_key||target.relation_key||target.id||'');if(key)await deleteNativeTarget('edge',key,'edge:'+key,target.edge_alias||target.label||key);return}
+ notice.value='未识别的删除目标'
+}
+function handleNativeReloadLayout(){void loadGraphLayoutFromBackend()}
+function handleNativeTreeAction(action){const key=String(action||'');if(key==='manual-modeling'){void openManualCanvas();return}const prompts={'ai-build-ontology':'请基于当前项目的数据源、知识资产和业务问题，先只读梳理对象、属性、关系和业务域候选，并给出增量完善计划；未经我确认不要写入正式模型。','ai-direct-mapping-modeling':'请按当前数据源的表、字段和外键做 1:1 直映候选分析，列出来源表、对象、属性和关系以及缺失项；未经我确认不要写入。','ai-no-data-modeling':'请基于当前项目知识和业务问题，先给出无数据本体建模草稿建议，区分假设与依据；未经我确认不要写入。'};if(prompts[key]){prefillAiSuggestion(prompts[key],'AI 建模指令');return}notice.value='未识别的建模入口：'+key}
+function handleNativeModuleAction(action){const key=String(action||'');if(key==='publish-version'){handleNativePublishVersion();return}if(key==='batch-delete-all'||key==='delete-ontology-model'){notice.value='批量删除和删除整个本体属于高风险操作，当前未执行。';return}notice.value='未识别的本体模块操作：'+key}
+function handleNativePublishVersion(){openWorkingChecks()}
+function openProjectGovernanceTodos(){openWorkingChecks()}
+let restoredTurn=''
+watch(id,()=>{restoredTurn='';clearProposals()},{flush:'sync'})
+watch([items,()=>nativeModelContext.value.loaded],([messages,ready])=>{
+ if(!ready||!id.value)return
+ const turn=[...messages].reverse().find(x=>x.role==='user'&&x.sourceIds?.length)
+ if(!turn||restoredTurn===turn.id)return
+ restoredTurn=turn.id
+ if(proposalOwner.value!==id.value)void previewSources(turn.sourceIds,'',id.value)
+})
+function openReportCoverage(label){if(!reportData.value){notice.value=graph.value.message||'属性信息不可用，暂不能生成报告。';return}rightMaximized.value=false;shellLayout.rightVisible=true;reportOpen.value=true;notice.value=label+'：已打开实时建模报告，请切换到对应页签查看真实数据。'}
+function handleNativeStructureUpdated(){void host.refreshObjects()}
+async function handleNativeExternalSync(){try{await host.refreshObjects();await loadNativeModelContext();notice.value='已刷新平台本体、布局、权限和治理检查状态'}catch(error){notice.value='刷新失败：'+(error?.message||String(error))}}
 const zeroIds=computed(()=>[...zeroSampleRelationshipKeys(visibleGraph.value.relationships)])
 watch(zeroIds,ids=>{if(!ids.length)highlightZero.value=false})
 function handleGraphDiagnostics(){
@@ -381,33 +1254,341 @@ function handleGraphDiagnostics(){
  notice.value=!measured?'当前可见关系没有可用的样本试连证据，无法判断是否为 0。':
   '有试连证据 '+measured+' 条，匹配为 0 的关系 '+zeroIds.value.length+' 条，未评估 '+(eligible.size-measured)+' 条。'+(zeroIds.value.length?(highlightZero.value?'已高亮。':'已关闭高亮。'):'')
 }
+function nativeBusinessQuestionStats(metadata={}){const total=Number(metadata.business_question_count??metadata.total_business_questions??metadata.question_count??metadata.total_questions??0),verified=Number(metadata.verifiable_question_count??metadata.answerable_question_count??metadata.verified_question_count??metadata.validated_question_count??0);return{total:Number.isFinite(total)?total:0,verified:Number.isFinite(verified)?Math.min(verified,Number.isFinite(total)&&total>0?total:verified):0}}
+const nativeReportSourceTables=computed(()=>manualTables.value.map(table=>({...table,fields:(table.fields||[]).map(field=>({...field,mappingCount:Number(field.mappingCount||0)}))})))
+const governanceAttributeCoverage=computed(()=>workbenchCoverageSummary.value?.attribute_coverage||{})
+const governanceRates=computed(()=>{const sc=workbenchCoverageSummary.value?.source_coverage||{},ac=governanceAttributeCoverage.value,total=Number(sc.total_field_count||0),mapped=Number(sc.modeled_field_count??sc.mapped_field_count??0),aTotal=Number(ac.total_attribute_count||0),aMapped=Number(ac.mapped_attribute_count||0);return{fieldCoverageRate:total>0?Math.round(mapped/total*1000)/10:null,attributeMappingRate:aTotal>0?Math.round(aMapped/aTotal*1000)/10:null,sourceDispositionRate:total>0?Math.round(Number(sc.handled_field_count??mapped)/total*1000)/10:null,unhandledCount:Number(sc.unhandled_field_count??Math.max(total-mapped,0))}})
 const reportData=computed(()=>{
- const g=graph.value
+ const g=workingGraph.value
  if(g.blocked||!g.fieldsReady||!g.classes.length)return null
- const attributes=g.classes.flatMap(c=>c.attributes)
- const report=buildWorkbenchModelingReportPanelData({ontologyClasses:g.classes,ontologyAttributes:attributes,ontologyRelationships:g.relationships})
- report.summary='当前授权范围：'+g.classes.length+' 个对象、'+attributes.length+' 个属性、'+g.relationships.length+' 条关系。仅为实时结构概览；未读取来源覆盖、正式评分和发布检查。'
- // Builder fallbacks are suggestions, not verified governance tasks or question counts.
- report.overviewActions=[];report.nextActions=[]
- for(const dimension of report.healthDimensions){if(dimension.key==='question_support')dimension.detail='尚未读取业务问题验证结果'}
- report.metrics[1].hint='来源映射未读取'
- report.metrics[5]={...report.metrics[5],value:'—',hint:'未读取'}
+ const attributes=g.classes.flatMap(c=>c.attributes||[])
+ const governance=governanceTodoState.value
+ const backendReport=nativeModelData.value?.metadata?.modeling_report||null
+ const report=buildWorkbenchModelingReportPanelData({
+  currentModelingReport:backendReport,
+  ontologyClasses:g.classes,ontologyAttributes:attributes,ontologyRelationships:g.relationships||[],
+  sourceSchemaTables:nativeReportSourceTables.value,workbenchCoverageSummary:workbenchCoverageSummary.value,
+  businessQuestionStats:nativeBusinessQuestionStats(nativeModelData.value?.metadata||{}),
+  governanceTodoItems:governance.items||[],governanceTodoLoaded:Boolean(governance.loaded),
+ })
+ const stats=governance.stats||{}
+ const mismatch=Boolean(governance.loaded&&stats.object_count!=null&&(Number(stats.object_count)!==g.classes.length||Number(stats.attribute_count||0)!==attributes.length||Number(stats.relationship_count||0)!==(g.relationships||[]).length))
+ const scope='当前平台授权图谱：'+g.classes.length+' 个对象、'+attributes.length+' 个属性、'+(g.relationships||[]).length+' 条关系。'
+ const check=governance.loaded&&stats.object_count!=null?'DataGov 治理工作稿检查：'+Number(stats.object_count||0)+' 个对象、'+Number(stats.attribute_count||0)+' 个属性、'+Number(stats.relationship_count||0)+' 条关系。':''
+ report.summary=backendReport?'已读取服务器保存的建模报告。':scope+(check?' '+check:'')+(mismatch?' 两者统计口径不一致，待办仅作为治理工作稿依据展示，不并入平台模型统计。':' 当前为实时概览，未执行正式报告评分。')
+ if(!governance.loaded){report.overviewActions=[];report.nextActions=[]}
+ if(!backendReport){
+  report.evidence.items=[...(report.evidence.items||[]),{label:'治理待办',value:governance.loaded?governance.count+' 项':'未读取'}]
+  const sc=workbenchCoverageSummary.value?.source_coverage||{}
+  if(sc.total_field_count!=null)report.evidence.items.push({label:'源字段范围',value:(sc.modeled_field_count??sc.mapped_field_count??0)+'/'+sc.total_field_count+' 已建模'})
+ }
  return report
 })
 watch(reportData,data=>{if(!data)reportOpen.value=false})
-function openModelReport(){if(!reportData.value){notice.value=graph.value.message||'属性信息不可用，暂不能生成概览。';return}reportOpen.value=true}
-function handleModelReportAction(){notice.value='当前面板仅展示实时本体结构概览；正式本体建模报告尚未接入。本次操作没有生成报告或评分。'}
+function openModelReport(){if(activeProposal.value){antMessage.info('提案未采纳，请回工作稿查看建模报告。');return}if(!reportData.value){notice.value=graph.value.message||'属性信息不可用，暂不能生成概览。';return}rightMaximized.value=false;shellLayout.rightVisible=true;reportOpen.value=true}
+async function prefillAiSuggestion(prompt,label='AI 建议'){
+ if(manualOpen.value&&manualDraftDirtyCount.value>0){if(!await confirmManualLeave(label))return}
+ reportOpen.value=false;governanceTodoCenterOpen.value=false;manualOpen.value=false;rightMaximized.value=false;shellLayout.rightVisible=true
+ if(busy.value||loading.value||switching.value){notice.value='当前会话正在处理，请完成后再获取'+label;return}
+ input.value=String(prompt||'').trim();notice.value=label+'已填入输入框，请确认后发送'
+ nextTick(()=>{const box=document.querySelector('.c-input-editor');box?.focus?.()})
+}
+function reportAiPrompt(action={}){
+ if(action.key==='generate_modeling_report')return ['请基于当前项目的结构化本体事实源生成建模报告。','请读取当前对象、属性、关系、业务域、字段覆盖、质量发现、业务问题验证和变更历史。','不要只根据聊天摘要生成报告；请明确区分已验证结果、未验证项和仍需人工处理的风险。'].join('\\n')
+ if(action.key==='quick_repair_modeling_all'){const rows=(action.items||[]).map((item,index)=>(index+1)+'. '+(item.title||'')+(item.detail?'：'+item.detail:'')).join('\\n');return '请逐项分析以下本体建模待办并给出可审阅的修复建议，写入前逐项确认：\\n'+(rows||'请先读取当前本体治理待办。')}
+ const title=action.issue?.title||action.dimension?.title||action.label||'当前建模问题';const detail=action.issue?.detail||action.issue?.explanation||action.dimension?.summary||action.dimension?.detail||'';return '请优化建模报告中的「'+title+'」。'+(detail?'\\n依据：'+detail:'')+'\\n请先解释原因与影响，再给出可审阅的修改建议；未经确认不得写入正式模型。'
+}
+function governanceTodoAiPrompt(item={}){return ['请分析当前本体治理待办并给出可审阅的处理建议：'+(item.title||'待处理问题'),'问题类型：'+(item.issue_kind||item.kind||'未分类'),'详情：'+(item.detail||item.suggestion||'暂无更多详情'),'目标：'+(item.target_text||(item.targets||[]).join('、')||'未指定'),'请说明证据、影响范围和建议处理步骤；未经确认不要写入正式模型。'].join('\\n')}
+function handleModelReportAction(action={}){const key=String(action?.key||'');if(key==='open-governance-todo-center'){reportOpen.value=false;governanceCenterTab.value='check';governanceTodoCenterOpen.value=true;return}if(key==='generate_modeling_report'){prefillAiSuggestion(reportAiPrompt(action),'建模报告 AI 指令');return}if(['quick_repair_modeling_all','quick_repair_modeling_dimension','quick_repair_modeling_principle'].includes(key)){prefillAiSuggestion(reportAiPrompt(action),'AI 优化建议');return}notice.value='未识别的报告动作，未执行写入。'}
+function applyGovernancePayload(root){const gov=root?.governance||root;if(!gov||!Array.isArray(gov.items))return false;governanceTodoState.value={loaded:true,loading:false,error:'',items:gov.items,count:Number(gov.count||gov.items.length||0),blockingCount:Number(gov.blocking_count||gov.blockingCount||0),ignoredCount:Number(gov.ignored_count||gov.ignoredCount||0),publishSteps:Array.isArray(gov.publish_steps)?gov.publish_steps:[],counts:gov.counts||{},qualityFindingItems:Array.isArray(gov.quality_finding_items)?gov.quality_finding_items:[],stats:gov.stats||governanceTodoState.value.stats};return true}
+async function refreshGovernanceState(usePost=false){const ontologyId=Number(nativeModelContext.value.ontologyId||0);if(!ontologyId)return false;const b=requireBridge();if(typeof b.readGovernanceTodos!=='function'){governanceTodoState.value={...governanceTodoState.value,loaded:false,error:'当前格物面板不支持读取治理待办'};return false}
+ governanceCheckPending.value=true;governanceTodoState.value={...governanceTodoState.value,loading:true,error:''}
+ try{
+  if(usePost){if(typeof b.startWorkbenchCheck!=='function')throw Error('当前格物面板不支持运行发布检查');let response=await b.startWorkbenchCheck(ontologyId,false),root=response?.data??response??{},state=root.check_state||response?.check_state||null,tries=0
+   while(state&&['queued','refreshing','running'].includes(String(state.status||''))&&tries<30){await new Promise(resolve=>setTimeout(resolve,2000));response=await b.readWorkbenchChecks(ontologyId,true);root=response?.data??response??{};state=root.check_state||null;tries+=1}
+   governanceCheckState.value=state||governanceCheckState.value;if(applyGovernancePayload(root)){notice.value='发布检查已刷新，读取到 '+governanceTodoState.value.count+' 项待办';return true}
+  }
+  const [govPayload,covPayload,checkPayload]=await Promise.all([b.readGovernanceTodos(ontologyId,true),typeof b.readWorkbenchCoverage==='function'?b.readWorkbenchCoverage(ontologyId):null,typeof b.readWorkbenchChecks==='function'?b.readWorkbenchChecks(ontologyId,true):null])
+  const govRoot=govPayload?.data??govPayload??{};applyGovernancePayload(govRoot);workbenchCoverageSummary.value=covPayload?.data??covPayload??workbenchCoverageSummary.value;governanceCheckState.value=(checkPayload?.data??checkPayload)?.check_state||governanceCheckState.value;return true
+ }catch(error){governanceTodoState.value={...governanceTodoState.value,loading:false,loaded:false,error:error?.message||String(error)};notice.value='治理待办刷新失败：'+(error?.message||String(error));return false}finally{governanceCheckPending.value=false;if(governanceTodoState.value.loading)governanceTodoState.value={...governanceTodoState.value,loading:false}}
+}
+function runGovernanceCheck(){return refreshGovernanceState(true).then(result=>{void loadReleaseChainState();return result})}
+function prefillGovernanceBatchAi(items=[]){const rows=(items||[]).slice(0,20).map((item,index)=>(index+1)+'. '+(item.title||'待处理问题')+(item.detail?'：'+item.detail:'')).join('\\n');prefillAiSuggestion('请逐项分析以下本体治理待办并给出可审阅的处理建议，写入前逐项确认：\\n'+(rows||'请先读取当前本体治理待办。'),'批量治理 AI 指令')}
+function governanceTodoLocatorText(item={}){return [item.target_text,...(Array.isArray(item.targets)?item.targets:[]),item.title,item.detail].filter(Boolean).join(' ')}
+function governanceTargetClass(item={},targetKey=''){const loc=item.locator||{},text=governanceTodoLocatorText(item);const raw=String(targetKey||loc.ontology_object_key||'').replace(/^object:/,'').trim();return graph.value.classes.find(row=>raw&&(String(row.class_name)===raw||String(row.entity_key||'')===raw||String(row.class_alias)===raw))||graph.value.classes.find(row=>text&&(text.includes(row.class_name)||text.includes(row.class_alias)))||null}
+async function saveNativeTodoDisposition(locator={},status='ignored'){const ontologyId=Number(nativeModelContext.value.ontologyId||0),b=requireBridge();if(status==='acknowledged'){notice.value='质量发现标记需要在对应质量阶段处理，本次未修改。';return false}if(typeof b.setWorkbenchIssueDisposition!=='function'){notice.value='当前格物面板不支持治理待办处置写入，本次未修改。';return false}if(String(locator.type||'')!=='ontology_issue'||!locator.issue_key){notice.value='该待办没有可持久化的问题标识，本次未修改。';return false}try{await b.setWorkbenchIssueDisposition(ontologyId,{issue_key:String(locator.issue_key),status});await refreshGovernanceState(false);notice.value=status==='ignored'?'问题已忽略，可随时重新打开':'问题已重新打开';return true}catch(error){notice.value='待办处置失败：'+(error?.message||String(error));return false}}
+async function handleGovernanceTodoAction(payload={}){
+ const action=String(payload.action||''),item=payload.item||{},locator=item.locator||{},detailAction=String(payload.detailAction||'')
+ if(action==='ai'){prefillAiSuggestion(governanceTodoAiPrompt(item),'治理待办 AI 建议');return}
+ if(action==='batch-ai'){prefillGovernanceBatchAi(payload.items||[]);return}
+ if(action==='preview'){const tables=manualTables.value.filter(row=>String(row.tableName)===String(locator.table_name||'')&&(!locator.datasource_id||String(row.datasourceId)===String(locator.datasource_id)));if(tables.length===1){const table=tables[0];manualSampleTable.value=table;manualSamplesOpen.value=true;return}notice.value='该待办没有可定位到当前授权范围的来源表';return}
+ if(action==='ignore'||action==='reopen'||action==='mark'){void saveNativeTodoDisposition(locator,action==='ignore'?'ignored':action==='reopen'?'open':'acknowledged');return}
+ if(action==='edit-object'){
+  const className=String(payload.targetKey||locator.ontology_object_key||'').trim();const cls=governanceTargetClass(item,className)
+  if(!cls){notice.value='治理工作稿对象'+(className?'「'+className+'」':'')+'不在当前工作稿中，未打开编辑。';return}
+  governanceTodoCenterOpen.value=false;const row=findNativeNodeResource(cls.class_name);if(row){await locate(row);await openManualCanvas()}else notice.value=nativeModelContext.value.canEditStructure?'当前对象没有可用的编辑入口':'当前角色没有编辑本体结构的权限';return
+ }
+ if(action==='edit-attribute'){
+  const className=String(payload.targetKey||locator.ontology_object_key||'').trim(),attrName=String(payload.attributeKey||locator.attribute_key||'').trim(),cls=governanceTargetClass(item,className)
+  const attr=cls?.attributes?.find(row=>String(row.name)===attrName||String(row.attr_key||'')===attrName||String(row.alias)===attrName)
+  if(!cls||!attr){notice.value='治理工作稿属性'+(attrName?'「'+attrName+'」':'')+'不在当前工作稿中，未打开编辑。';return}
+  governanceTodoCenterOpen.value=false;const row=findNativeAttributeResource(cls.class_name,attr.name);if(row){await locate(row);await openManualCanvas()}else notice.value=nativeModelContext.value.canEditStructure?'当前属性没有可用的编辑入口':'当前角色没有编辑本体结构的权限';return
+ }
+ if(action==='detail'&&detailAction==='locate_object'){const cls=governanceTargetClass(item,payload.targetKey);if(cls){governanceTodoCenterOpen.value=false;void locate(findNativeNodeResource(cls.class_name));return}notice.value='未在当前平台图谱中找到该待办对应对象';return}
+ if(action==='detail'&&detailAction==='locate_mapping'){governanceTodoCenterOpen.value=false;void openManualCanvas();notice.value='已打开手动建模画布查看映射';return}
+ if(action==='detail'&&['edit_relationship','adjust_scope','remove_attribute','remove_relationship','recompile_rules'].includes(detailAction)){notice.value='该建模范围冲突处置尚未接入当前平台具名操作，本次未修改。';return}
+ if(action==='handle'||action==='locate'||action==='open-source-tables'){
+  const cls=governanceTargetClass(item,payload.targetKey);if(cls){governanceTodoCenterOpen.value=false;void locate(findNativeNodeResource(cls.class_name));return}
+  if(locator.table_name){governanceTodoCenterOpen.value=false;handleSelectPanel('ontology.data');sourceVisited.value=true;notice.value='已切换到数据源，请定位表 '+locator.table_name+(locator.field_name?' 字段 '+locator.field_name:'');return}
+  notice.value='该待办目标不在当前平台图谱或授权数据源范围，未定位。';return
+ }
+ if(action==='detail'||action==='open-source-identity'){notice.value='已选中检查项；详细证据见右侧检查内容。';return}
+ notice.value='该检查项操作将在对应治理阶段处理，本次未写入。'
+}
+const releaseCanPublish=computed(()=>{
+ if(governanceCheckState.value?.active_ai||!nativeModelContext.value.canPublish||graphMode.value!=='working'||!nativeOntologyModel.value||releaseLoading.value||governanceCheckPending.value)return false
+ if(governanceCheckState.value?.status!=='current'||!governanceTodoState.value.loaded||Number(governanceTodoState.value.blockingCount||0)>0)return false
+ const lifecycle=releaseLifecycleSummary.value
+ if(!lifecycle)return false
+ const state=String(lifecycle.primary_state||'').toLowerCase()
+ if(state==='working_copy')return true
+ return ['pending_confirmation','pending_review','approved','validating'].includes(state)
+})
+const releasePendingCandidate=computed(()=>releaseCandidates.value.find(item=>['validating','pending_confirmation','pending_review','rejected','approved'].includes(String(item.status||'').toLowerCase())&&item.working_copy_alignment?.matches_working_copy!==false)||null)
+const releasePendingCandidateVersion=computed(()=>String(releasePendingCandidate.value?.version||''))
+const releasePendingCandidatePhase=computed(()=>{const s=String(releasePendingCandidate.value?.status||'').toLowerCase();return s==='approved'?'passed':s==='pending_review'?'pending_review':s==='rejected'?'blocked':s==='validating'?'running':s||''})
+const releasePendingCandidateReady=computed(()=>{const c=releasePendingCandidate.value;return Boolean(c&&['pending_confirmation','approved'].includes(String(c.status||'').toLowerCase())&&String(c.validation_status||'')==='completed')})
+const releaseLatestPublishedVersion=computed(()=>String(releaseLifecycleSummary.value?.latest_published_version?.version||releaseVersions.value[0]?.version||''))
+const releaseOntologyVersionLabel=computed(()=>releaseLatestPublishedVersion.value||'未发布')
+const releaseOntologyDraftStateLabel=computed(()=>{const s=String(releaseLifecycleSummary.value?.primary_state||'working_copy');const v=String(releaseLifecycleSummary.value?.primary_version||'');if(s==='pending_confirmation')return '待确认 '+v;if(s==='pending_review')return '已确认 '+v;if(s==='approved')return '可提交 '+v;return releaseLifecycleSummary.value?.working_copy?.changed_since_published?'草稿有未提交修改':(releaseLatestPublishedVersion.value?'草稿与 '+releaseLatestPublishedVersion.value+' 一致':'尚未提交的草稿')})
+const releaseOntologyVersionHint=computed(()=>releaseLatestPublishedVersion.value?'当前画布是可编辑草稿；'+releaseLatestPublishedVersion.value+' 是最近一份已固化版本。':'当前画布是尚未提交的草稿。提交发布后会形成可回溯的已固化版本，后续修改仍从草稿开始。')
+const releaseProjectId=computed(()=>Number(nativeModelContext.value.projectId||0))
+const releaseOntologyId=computed(()=>Number(nativeModelContext.value.ontologyId||0))
+const releaseModalTabs=computed(()=>governanceModalTabs)
+const releaseVersionTabBadge=key=>key==='working'?(releaseLifecycleSummary.value?'active':0):key==='candidates'?releaseCandidates.value.length:releaseVersions.value.length
+function releaseStatusLabel(status){return ({validating:'检查中',pending_confirmation:'待确认',pending_review:'待审核',approved:'可提交',published:'已固化',cancelled:'已取消',rejected:'需修复',superseded:'已被取代'})[String(status||'').toLowerCase()]||String(status||'未知')}
+function releaseCandidateRow(item,index=0){
+ const status=String(item.status||'').toLowerCase()
+ const aligned=item.working_copy_alignment?.matches_working_copy!==false
+ const lifecycle=aligned&&['validating','pending_confirmation','pending_review','rejected','approved'].includes(status)?'active':(status==='cancelled'?'cancelled':'stale')
+ const actions=[]
+ if(lifecycle==='active'&&nativeModelContext.value.canConfirm&&['pending_confirmation','rejected'].includes(status))actions.push({key:'confirm-release-candidate',label:'确认通过',type:'primary'})
+ if(lifecycle==='active'&&nativeModelContext.value.canPublish&&status==='approved')actions.push({key:'publish-release-candidate',label:'发布版本',type:'primary',danger:true})
+ actions.push({key:'view-validation',label:'查看检查 / 豁免'})
+ actions.push({key:'view-diff',label:'对比当前草稿'})
+ return {key:'candidate-'+String(item.id||index),candidateId:item.id,rowType:'release-candidate',lifecycleGroup:lifecycle==='active'?'pending':'inactive',lifecycleStatus:lifecycle,version:String(item.version||'待提交版本'),status:releaseStatusLabel(status),statusShort:releaseStatusLabel(status),summary:String(item.description||'已从草稿保存的隔离候选版本'),description:String(item.description||'已从草稿保存的隔离候选版本'),createdAt:String(item.created_at||''),createdBy:String(item.created_by||''),facts:[{label:'检查',value:String(item.validation_status||'未检查')}],workingCopyChanged:item.working_copy_alignment?.matches_working_copy===false,validationStatus:String(item.validation_status||'not_evaluated'),validationDetailsReady:false,validationProblems:[],validationError:'',releaseQualityStatus:String(item.release_quality_status||''),releaseQualityLabel:releaseStatusLabel(status),actions}
+}
+function releasePublishedRow(item,index=0){const id=item.id||item.version_id||item.version||index+1;return {key:'published-'+String(id),versionId:id,rowType:'published-version',version:String(item.version||item.model_version||'v?'),status:'已固化',statusShort:'已固化',summary:String(item.description||item.summary||'已固化版本'),description:String(item.description||item.summary||'已固化版本'),createdAt:String(item.published_at||item.created_at||''),createdBy:String(item.created_by||''),facts:[{label:'发布',value:String(item.version||'')}],lifecycleStatus:'published',currentEligibility:'ready',actions:[{key:'compare-published-version',label:'对比当前草稿'},{key:'restore-published-version',label:'恢复为草稿',danger:true}]}}
+const releaseCandidateRows=computed(()=>releaseCandidates.value.map(releaseCandidateRow))
+const releasePublishedRows=computed(()=>releaseVersions.value.map(releasePublishedRow))
+const releaseGovernanceSections=computed(()=>{
+ const tab=String(governanceVersionTab.value||'working')
+ if(tab==='working'){
+  const lc=releaseLifecycleSummary.value||{},wc=lc.working_copy||{},diff={...(wc.diff_from_published||{})}
+  const first=!releaseLatestPublishedVersion.value
+  if(first){
+    diff.added_class_count=workingGraph.value.classes.length
+    diff.added_attribute_count=workingGraph.value.classes.reduce((n,c)=>n+c.attributes.length,0)
+    diff.added_relationship_count=workingGraph.value.relationships.length
+  }
+  const changed=Boolean(wc.changed_since_published||first)
+  return [
+   {type:'info',title:'草稿状态',description:'来自后端 lifecycle-summary 的只读状态',actions:nativeModelContext.value.canEdit?[{key:'create-release-candidate',label:'创建待提交版本',type:'primary'}]:[],items:[{label:'当前阶段',value:releaseOntologyDraftStateLabel.value},{label:'最近已固化',value:releaseOntologyVersionLabel.value},{label:'与待提交版本相比',value:lc.latest_candidate?.working_copy_alignment?.matches_working_copy===false?'内容有变化':lc.latest_candidate?'内容一致':'暂无可比版本'},{label:'发布阻断',value:governanceCheckState.value?.status==='current'?String(governanceTodoState.value.blockingCount||0)+' 项':'请先运行发布检查',tone:governanceTodoState.value.blockingCount?'changed':'clean'},{label:'发布权限',value:nativeModelContext.value.canPublish?'有':'无',tone:nativeModelContext.value.canPublish?'clean':'changed'}]},
+   {type:'change-summary',title:'变更内容',description:first?'首次发布 · 当前工作稿':'与最近已固化版本相比',hasChanges:changed,emptyText:'草稿与已固化版本一致，暂无变更',items:[{key:'classes',label:'对象',value:String(Number(diff.added_class_count||0)+Number(diff.removed_class_count||0)+Number(diff.modified_class_count||0)),tone:Number(diff.added_class_count||0)+Number(diff.removed_class_count||0)+Number(diff.modified_class_count||0)?'changed':'none'},{key:'attributes',label:'属性',value:String(Number(diff.added_attribute_count||0)+Number(diff.removed_attribute_count||0)+Number(diff.attribute_type_changed_count||0)),tone:Number(diff.added_attribute_count||0)+Number(diff.removed_attribute_count||0)+Number(diff.attribute_type_changed_count||0)?'changed':'none'},{key:'relationships',label:'关系',value:String(Number(diff.added_relationship_count||0)+Number(diff.removed_relationship_count||0)+Number(diff.modified_relationship_count||0)),tone:Number(diff.added_relationship_count||0)+Number(diff.removed_relationship_count||0)+Number(diff.modified_relationship_count||0)?'changed':'none'},{key:'mapping',label:'字段映射',value:first?nativeModelContext.value.mappingDefinitions.length+' 条':wc.mapping_changed_since_published?'有修改':'没有修改',tone:wc.mapping_changed_since_published?'changed':'none'}]}
+  ]
+ }
+ const candidates=tab==='candidates'
+ return [{type:'version-history',title:candidates?'待提交版本':'已固化版本',description:candidates?'已保存的候选版本，检查与确认后仍需显式发布。':'已固化版本不会被直接修改，可对比或恢复为草稿。',emptyText:candidates?'当前没有待提交版本。可创建隔离候选版本，正式写入前仍需二次确认。':'当前没有已固化版本。',activeCandidateCount:releaseCandidateRows.value.filter(r=>r.lifecycleGroup==='pending').length,inactiveCandidateCount:releaseCandidateRows.value.filter(r=>r.lifecycleGroup==='inactive').length,actions:[...(candidates&&nativeModelContext.value.canEdit?[{key:'create-release-candidate',label:'创建待提交版本',type:'primary'}]:[]),{key:'open-release-waiver',label:'风险豁免'},{key:'open-release-diff',label:'版本差异'}],rows:candidates?releaseCandidateRows.value:releasePublishedRows.value}]
+})
+async function loadReleaseChainState(){
+ if(releaseLoading.value)return
+ const bridge=requireBridge(),pid=Number(nativeModelContext.value.projectId||0),oid=Number(nativeModelContext.value.ontologyId||0)
+ if(!pid||!oid)return
+ releaseLoading.value=true;releaseError.value=''
+ const safe=(fn,...args)=>typeof fn==='function'?Promise.resolve().then(()=>fn.apply(bridge,args)).catch(()=>null):Promise.resolve(null)
+ try{
+  const [lifecycle,candidatesPayload,versionsPayload,rollbacks,nextVersion]=await Promise.all([safe(bridge.readLifecycleSummary,oid),safe(bridge.listReleaseCandidates,oid),safe(bridge.readVersions,oid,{}),safe(bridge.readRollbackRecords,oid),safe(bridge.getNextReleaseVersion,oid)])
+  const lifecycleRoot=lifecycle?.data||lifecycle||null
+  releaseLifecycleSummary.value=lifecycleRoot&&typeof lifecycleRoot==='object'?lifecycleRoot:null
+  const candidateList=candidatesPayload?.data?.release_candidates||candidatesPayload?.data?.candidates||candidatesPayload?.release_candidates||candidatesPayload?.candidates||candidatesPayload?.items||(Array.isArray(candidatesPayload)?candidatesPayload:[])
+  releaseCandidates.value=Array.isArray(candidateList)?candidateList:[]
+  const versionList=versionsPayload?.data?.versions||versionsPayload?.versions||versionsPayload?.items||(Array.isArray(versionsPayload)?versionsPayload:[])
+  releaseVersions.value=Array.isArray(versionList)?versionList:[]
+  const rollbackList=rollbacks?.data?.items||rollbacks?.items||(Array.isArray(rollbacks)?rollbacks:[])
+  releaseRollbacks.value=Array.isArray(rollbackList)?rollbackList:[]
+  releaseNextVersion.value=String(nextVersion?.data?.version||nextVersion?.version||lifecycleRoot?.suggested_next_version||'')
+ }catch(error){releaseError.value=error?.message||'版本与发布只读数据读取失败'}finally{releaseLoading.value=false}
+}
+function openGovernanceVersionTab(tab='working'){governanceTodoCenterOpen.value=true;governanceCenterTab.value='version';governanceVersionTab.value=tab;void loadReleaseChainState()}
+function changeGovernanceTopTab(tab){governanceCenterTab.value=tab==='version'?'version':'check';if(governanceCenterTab.value==='version')void loadReleaseChainState()}
+function closeFirstPublishModal(){releaseFirstPublishOpen.value=false}
+function goToGovernanceFromFirstPublish(){releaseFirstPublishOpen.value=false;openGovernanceVersionTab('candidates')}
+let firstPublishRequest=null
+const releaseReviewStamp=ref(null)
+function workingStamp(){
+ const wc=releaseLifecycleSummary.value?.working_copy
+ if(!nativeOntologyModel.value?.updated_at||!wc?.semantic_hash)return null
+ return JSON.stringify([nativeOntologyModel.value.updated_at,wc.semantic_hash,wc.mapping_rule_version_ids,governanceCheckState.value?.current_fingerprint])
+}
+function openReleasePublishModal(){releaseReviewStamp.value=workingStamp();const c=releasePendingCandidate.value;releaseFirstPublishVersion.value=String(c?.version||releaseNextVersion.value||releaseLifecycleSummary.value?.suggested_next_version||'');releaseFirstPublishPublishedVersion.value='';releaseFirstPublishBlockedHint.value='';releaseFirstPublishBlockedKind.value='waiver';releaseFirstPublishError.value='';releaseFirstPublishOpen.value=true}
+async function confirmReleaseWrite(title,content,run){
+ const ok=await new Promise(resolve=>{AModal.confirm({title,content,okText:'确认执行',okType:'danger',cancelText:'取消',onOk(){resolve(true)},onCancel(){resolve(false)}})})
+ if(!ok)return false
+ await run();return true
+}
+async function confirmFirstPublish(payload={}){if(releaseFirstPublishSubmitting.value||releaseFirstPublishPreparing.value)return;const pid=Number(nativeModelContext.value.projectId||0),oid=Number(nativeModelContext.value.ontologyId||0),version=releaseFirstPublishVersion.value,description=String(payload.description||'').trim();if(!pid||!oid||!version||!description)return
+ if(!nativeModelContext.value.canPublish||graphMode.value!=='working'||(!payload.saveForLater&&!releaseCanPublish.value)){
+   releaseFirstPublishError.value='当前无发布权限或发布检查未通过，请刷新检查。'
+   return
+ }
+ const pending=payload.saveForLater===true
+ await confirmReleaseWrite(pending?'确认创建待提交版本':'确认正式发布本体',pending?'保存待提交版本，暂不发布。':'确认后会发布正式本体版本 '+version+'。',async()=>{
+ if(releaseFirstPublishSubmitting.value)return
+ releaseFirstPublishSubmitting.value=true
+ try{
+ const bridge=requireBridge()
+ const revision=releaseReviewStamp.value
+ await syncWorking()
+ if(version!==String(releasePendingCandidate.value?.version||releaseNextVersion.value||releaseLifecycleSummary.value?.suggested_next_version||'')||!revision||workingStamp()!==revision||releaseOntologyId.value!==oid||releaseProjectId.value!==pid||graphMode.value!=='working'||!nativeModelContext.value.canPublish||(!pending&&!releaseCanPublish.value))throw Error('工作稿、权限或检查状态已变化，请重新核对。')
+ if(pending){
+   await bridge.createReleaseCandidate(oid,{version,description})
+   await loadReleaseChainState()
+   if(!releaseCandidates.value.some(c=>c.version===version))throw Error('尚未回读到待提交版本，请核对记录。')
+   releaseFirstPublishOpen.value=false
+   return
+ }else {
+ const key=JSON.stringify([pid,oid,revision,version,description])
+ if(firstPublishRequest?.key!==key) firstPublishRequest={key,request_id:createUuid()}
+ const receipt=await bridge.publishCurrent(oid,{version,description,request_id:firstPublishRequest.request_id})
+ if(!receipt||receipt.success===false)throw Error('未取得发布回执，请核对版本。')
+ await loadReleaseChainState()
+ if(releaseLatestPublishedVersion.value!==version)throw Error('未回读到目标版本，请先核对版本记录，不要重复提交。')
+ firstPublishRequest=null
+}releaseFirstPublishPublishedVersion.value=version;await loadReleaseChainState()}catch(error){releaseFirstPublishError.value=error?.message||'发布失败'}finally{releaseFirstPublishSubmitting.value=false}})}
+async function submitReleaseWaiver(payload={}){const c=releaseSelectedCandidate.value;if(!c?.id)return;await confirmReleaseWrite('确认记录风险豁免','风险豁免会进入正式版本治理记录，请确认是否继续。',async()=>{releaseWaiverSubmitting.value=true;try{await requireBridge().createReleaseWaiver(c.id,payload);releaseWaiverOpen.value=false;await loadReleaseChainState()}catch(error){notice.value=error?.message||'风险豁免提交失败'}finally{releaseWaiverSubmitting.value=false}})}
+async function loadCandidateValidation(candidateId){const cid=Number(candidateId||0);if(!cid)return;const bridge=requireBridge(),oid=releaseOntologyId.value;releaseSelectedCandidate.value=releaseCandidates.value.find(item=>Number(item.id)===cid)||{id:cid,candidate_id:cid};try{const snapshotsPayload=await bridge.listValidationSnapshots(cid);const snapshots=Array.isArray(snapshotsPayload)?snapshotsPayload:(snapshotsPayload?.snapshots||snapshotsPayload?.items||[]);const snapshot=snapshots[0]||null;releaseActiveSnapshot.value=snapshot;if(snapshot?.id){const findingsPayload=await bridge.listValidationFindings(snapshot.id,{});const findings=Array.isArray(findingsPayload)?findingsPayload:(findingsPayload?.findings||findingsPayload?.items||[]);releaseFindings.value=Array.isArray(findings)?findings:[]}else releaseFindings.value=[]}catch{releaseActiveSnapshot.value=null;releaseFindings.value=[]}
+void oid
+}
+async function openReleaseValidatorForRow(row){if(row?.candidateId)await loadCandidateValidation(row.candidateId);releaseWaiverOpen.value=true}
+async function openReleaseDiff(row=null){releaseDiffOpen.value=true;releaseDiffLoading.value=true;releaseDiffData.value={diff:null,draftGraph:workingGraph.value||{},targetGraph:{},sourceLabel:'当前草稿',targetLabel:String(row?.version||releaseLatestPublishedVersion.value||'最近已固化版本（暂无）')};const bridge=requireBridge(),oid=releaseOntologyId.value,versionId=row?.versionId||releaseVersions.value[0]?.id;const version=String(row?.version||releaseVersions.value[0]?.version||releaseLatestPublishedVersion.value||'');try{if(oid&&version){const [diff,snapshot]=await Promise.all([bridge.diffOntology(oid,{compare_version:version,...(versionId?{compare_version_id:versionId}:{})}),versionId?bridge.getVersionDetail(oid,versionId):Promise.resolve(null)]);const snap=snapshot?.snapshot||snapshot?.data?.snapshot||snapshot?.data||snapshot||{};releaseDiffData.value={diff:diff?.data||diff||null,draftGraph:workingGraph.value||{},targetGraph:snap||{},sourceLabel:'当前草稿',targetLabel:version||'已固化版本'}}}catch(error){releaseDiffData.value={diff:null,draftGraph:workingGraph.value||{},targetGraph:{},sourceLabel:'当前草稿',targetLabel:version||'最近已固化版本（暂无）'};notice.value='版本差异读取失败：'+(error?.message||String(error))}finally{releaseDiffLoading.value=false}}
+async function confirmReleaseRollback(row){if(!row?.versionId)return;await confirmReleaseWrite('确认回滚到已固化版本','回滚会改写工作稿并重建映射规则版本，请确认是否继续。',async()=>{await requireBridge().rollbackOntology(releaseOntologyId.value,{target_version:row.version,target_version_id:row.versionId});await loadReleaseChainState()})}
+async function handleReleaseSectionAction(action){const key=String(action?.key||'');if(key==='create-release-candidate')return openReleasePublishModal();if(key==='open-release-waiver'){if(!releaseSelectedCandidate.value&&releasePendingCandidate.value)releaseSelectedCandidate.value=releasePendingCandidate.value;return openReleaseValidatorForRow(releaseSelectedCandidate.value||releasePendingCandidate.value)}if(key==='open-release-diff')return openReleaseDiff()}
+async function handleReleaseRowAction(section,action,row){const key=String(action?.key||'');if(key==='compare-published-version'||key==='view-diff')return openReleaseDiff(row);if(key==='restore-published-version')return confirmReleaseRollback(row);if(key==='view-validation')return openReleaseValidatorForRow(row);if(key==='confirm-release-candidate'){const c=releaseCandidates.value.find(item=>Number(item.id)===Number(row?.candidateId));return confirmReleaseWrite('确认发布候选版本','确认后候选版本进入可发布状态，请确认是否继续。',async()=>{await requireBridge().confirmReleaseCandidate(c.id,{});await loadReleaseChainState()})}if(key==='publish-release-candidate'){const c=releaseCandidates.value.find(item=>Number(item.id)===Number(row?.candidateId));return confirmReleaseWrite('确认发布正式版本','发布后生成正式固化版本，请确认是否继续。',async()=>{await requireBridge().publishReleaseCandidate(c.id,{});await loadReleaseChainState()})}}
+async function initializeReleaseTarget(item){if(!item?.target_id||!releasePublishedDelivery.value?.id)return;await confirmReleaseWrite('确认初始化发布目标','初始化会把发布版本投递到目标环境，请确认是否继续。',async()=>{await requireBridge().initializeDestination(releasePublishedDelivery.value.id,item.target_id,{fingerprint:item.fingerprint})})}
+const manualOverallStats=computed(()=>Object.values(manualTableStats.value||{}).reduce((sum,row)=>{sum.ok+=Number(row.ok||0);sum.dr+=Number(row.dr||0);sum.un+=Number(row.un||0);sum.cf+=Number(row.cf||0);sum.ig+=Number(row.ig||0);return sum},{ok:0,dr:0,un:0,cf:0,ig:0}))
+const manualUnresolvedFieldKeys=computed(()=>{const keys=[];for(const table of manualTables.value){for(const field of table.fields||[]){if(manualFieldStatus(field.key)==='un'&&!manualTargetText(field.key))keys.push(field.key)}}return keys})
+function manualToggleFieldStatusFilter(status){manualFieldStatusFilter.value=manualFieldStatusFilter.value===status?'':status}
+function manualToggleAttributeStatusFilter(status){manualAttributeStatusFilter.value=manualAttributeStatusFilter.value===status?'':status}
+function manualVisibleFields(table){let fields=table?.fields||[];if(manualFieldStatusFilter.value)fields=fields.filter(field=>manualFieldStatus(field.key)===manualFieldStatusFilter.value);if(manualOnlyUnresolved.value){const set=new Set(manualUnresolvedFieldKeys.value);fields=fields.filter(field=>set.has(field.key))}return fields}
+function manualVisibleAttributes(object){let attrs=object?.attributes||[];if(manualAttributeStatusFilter.value)attrs=attrs.filter(attr=>manualAttributeStatus(attr.key)===manualAttributeStatusFilter.value);return attrs}
+const manualStructureHints=computed(()=>{manualPreviewEpoch.value;const map=new Map();for(const table of manualTables.value){const entry=manualPreviewCache.get(table.key);for(const field of table.fields||[]){let hint=null;if(entry){const samples=manualSamplesForField(entry,table,field).samples;hint=detectTextStructure(field,samples)}const name=String(field.name||'').toLowerCase(),type=String(field.type||'').toLowerCase(),textish=!type||/(char|text|string|clob|json)/.test(type);if(!hint&&textish){if(/amount|price/.test(name))hint={kind:'unit',mode:'type_cast',label:'数值文本',reason:'金额/价格以文本存储，映射到数值属性需显式类型转换'};else if(/(status|_code)$/.test(name))hint={kind:'split',mode:'enum_map',label:'枚举码',reason:'离散码值建议配置枚举映射'};else if(/(shipped_at|ship|date|time)/.test(name))hint={kind:'date',mode:'date_format',label:'日期文本',reason:'日期以文本存储，建议日期格式化'};else if(/json|payload|spec|tags|ext/.test(name)||/json/.test(type))hint={kind:'json',mode:'json_extract',label:'JSON',reason:'JSON/数组字段建议先抽取结构再映射'};else if(/profile|summary|desc/.test(name))hint={kind:'split',mode:'split',label:'可拆分',reason:'结构化文本可按分隔符拆分到多个属性'}}if(hint)map.set(field.key,hint)}}return map})
+function manualStructureHintOf(fieldKey){return manualStructureHints.value.get(String(fieldKey||''))||null}
+function manualShowStructureTag(fieldKey){const hint=manualStructureHintOf(fieldKey);if(!hint)return false;if(manualFieldStatus(fieldKey)!=='ok')return true;const rule=(manualRuleIndex.value.byField.get(fieldKey)||[]).find(item=>!item.removed&&item.mode!=='field_ignore');return !rule||rule.mode==='direct'||rule.mode==='type_cast'}
+function manualParseQueueField(table,field){if(!table||!field)return;const hint=manualStructureHintOf(field.key);if(!hint){manualNotice.value='当前字段没有结构化解析建议。';return}selectManualTable(table.key);const rule=manualEnsureRuleForField(field.key);if(rule)manualUpdateRule(rule.id,row=>{row.mode=hint.mode;row.dirty=true;return row});manualFocusFieldKey.value=field.key;manualFocusRuleId.value=rule?.id||'';openManualInspector({kind:'field',fieldKey:field.key,attributeKey:rule?.targets?.[0]?.attrKey||'',ruleId:rule?.id||'',event:{clientX:window.innerWidth-450,clientY:170}});manualNotice.value='已按结构建议「'+hint.label+'」（'+hint.mode+'）打开处理节点（仅本地草稿）。';manualScheduleWireRefresh()}
+function manualAutoMatchTable(table,mode='all'){if(!table)return;selectManualTable(table.key);const classes=manualGraph.value.classes||[],cls=manualContextObject.value||manualFocusClass.value&&classes.find(item=>item.class_name===manualFocusClass.value)||classes[0];if(!cls){manualNotice.value='当前没有可用于映射的本体对象。';return}manualFocusClass.value=cls.class_name;manualFocusMode.value='object';const rows=cloneManualRules(manualRules.value);let matched=0,pending=0;for(const field of table.fields||[]){const attr=(cls.attributes||[]).find(item=>String(item.name||item.attr_key||'').toLowerCase()===String(field.name||'').toLowerCase()||String(item.alias||'').toLowerCase()===String(field.alias||'').toLowerCase());if(!attr){if(mode==='all'){const exists=rows.some(row=>!row.removed&&row.origin==='local'&&(row.sources||[]).length===1&&row.sources[0].key===field.key&&!(row.targets||[]).length);if(!exists)rows.push({id:nextLocalRuleId(),mappingId:'',mode:'direct',sources:[{key:field.key,datasourceId:Number(table.datasourceId)||table.datasourceId,tableName:table.tableName,fieldName:field.name,fieldType:field.type||''}],targets:[],params:{},note:'整表映射待新建属性',origin:'local',dirty:true,removed:false});pending+=1}continue}const target=manualTargetFromAttribute(cls.class_name,attr);let rule=rows.find(row=>!row.removed&&(row.sources||[]).length===1&&row.sources[0].key===field.key&&(row.targets||[])[0]?.attrKey===target.attrKey);if(rule){rule.mode=(rule.mode==='field_ignore')?'direct':rule.mode;rule.dirty=true}else{rows.push({id:nextLocalRuleId(),mappingId:'',mode:'direct',sources:[{key:field.key,datasourceId:Number(table.datasourceId)||table.datasourceId,tableName:table.tableName,fieldName:field.name,fieldType:field.type||''}],targets:[target],params:{},note:'整表映射',origin:'local',dirty:true,removed:false})}matched+=1}manualRules.value=rows;manualNotice.value='已对「'+(table.tableAlias||table.tableName)+'」生成同名属性草稿 '+matched+' 条'+(pending?'；另有 '+pending+' 个字段需新建属性（正式新建阻塞）':'')+'，未写入正式表。';manualScheduleWireRefresh()}
+function manualAutoMatchMenu(table,info){const key=typeof info==='string'?info:String(info?.key||'');manualAutoMatchTable(table,key==='existing'?'same':'all')}
+function manualDeleteCanvasAttribute(object,attribute){if(!nativeModelContext.value.canEditStructure){manualNotice.value='当前角色没有删除本体属性的权限。';return}const row=findNativeAttributeResource(object?.class_name||object?.className,attribute?.name||attribute?.attr_key);if(!row){manualNotice.value='未在当前平台图谱中找到要删除的属性。';return}manualNotice.value='删除属性将通过平台具名操作和确认门禁执行。';void deleteNativeTarget('attr',row.id,row.key,row.label)}
+const manualTablePosition=computed(()=>Math.max(0,manualTables.value.findIndex(table=>table.key===manualSelectedTableKey.value)))
+const manualContextObject=computed(()=>{const graphClasses=manualGraph.value.classes||[];const focused=graphClasses.find(cls=>cls.class_name===manualFocusClass.value);if(focused)return focused;const tableKey=manualSelectedTableKey.value;const names=new Set();for(const rule of manualRules.value){if(rule.removed||!rule.sources?.some(source=>String(source.datasourceId)===String(manualSelectedTable?.value?.datasourceId)&&String(source.tableName||'').toLowerCase()===String(manualSelectedTable?.value?.tableName||'').toLowerCase()))continue;for(const target of rule.targets||[])if(target.className)names.add(target.className)}return names.size===1?graphClasses.find(cls=>cls.class_name===[...names][0])||null:null})
+const manualCompositionPaths=computed(()=>{
+ const plan=manualCompositionPlan.value
+ if(!plan)return []
+ const tables=(plan.sources||[]).map((key,index)=>manualCompositionTables.value[index]||manualTables.value.find(table=>table.key===key)).filter(Boolean)
+ if(tables.length<2)return []
+ const cls=manualContextObject.value||manualLineageClasses.value[0]||null
+ const className=cls?.class_name||cls?.className||''
+ const clsAttrs=cls?.attributes||[]
+ const paths=[]
+ for(const column of plan.columns||[]){
+  const colName=String(column.name||column.target||'').trim();if(!colName)continue
+  const attr=clsAttrs.find(item=>String(item.name||item.attr_key||'').toLowerCase()===colName.toLowerCase()||String(item.alias||'').toLowerCase()===String(column.alias||colName).toLowerCase())||null
+  const attrName=String(attr?.name||attr?.attr_key||colName),attrKey=className&&attr?manualAttributeKey(className,attrName):''
+  const targetLabel=(cls?.alias||cls?.class_alias||className||'未选对象')+'.'+(attr?.alias||column.alias||colName)
+  ;(column.inputs||[]).forEach((fieldName,branch)=>{
+   if(!fieldName)return
+   const table=tables[branch];const field=(table?.fields||[]).find(item=>String(item.name||'').toLowerCase()===String(fieldName).toLowerCase())
+   if(!table||!field)return
+   paths.push({key:field.key,tableKey:table.key,datasourceId:table.datasourceId,tableName:table.tableName,fieldName:field.name,branch,className,attributeName:attrName,attrKey,columnName:colName,sourceLabel:field.alias||field.comment||field.name,targetLabel,editable:true})
+  })
+  if(column.projection?.field){const branch=(plan.sources||[]).indexOf(column.projection.table),table=tables[branch]||manualTables.value.find(item=>item.key===column.projection.table),field=(table?.fields||[]).find(item=>item.name===column.projection.field);if(table&&field)paths.push({key:field.key,tableKey:table.key,datasourceId:table.datasourceId,tableName:table.tableName,fieldName:field.name,branch,className,attributeName:attrName,attrKey,columnName:colName,sourceLabel:field.alias||field.comment||field.name,targetLabel,editable:true})}
+ }
+ return paths
+})
+const manualCompositionContext=computed(()=>{const byField=new Map(),byAttribute=new Map();for(const path of manualCompositionPaths.value){const fields=byField.get(path.key)||[];fields.push(path);byField.set(path.key,fields);if(path.attrKey){const attrs=byAttribute.get(path.attrKey)||[];attrs.push(path);byAttribute.set(path.attrKey,attrs)}}return {byField,byAttribute,paths:manualCompositionPaths.value}})
+const manualContextStats=computed(()=>{const s=manualTableStats.value[manualSelectedTableKey.value]||{ok:0,dr:0,un:0,cf:0,ig:0,total:0};return {...s,total:s.total||(manualSelectedTable.value?.fields?.length||0)}})
+const manualRelationAnchorMap=computed(()=>{const map=new Map();const rels=manualRelatedNodes.value;if(!rels.length)return map;const cls=manualContextObject.value;const attrs=cls?.attributes||[];const anchors=attrs.filter(attr=>attr.isKey||attr.isPrimaryKey||/^customer_id$/i.test(String(attr.name||attr.attr_key||'')));for(const attr of (anchors.length?anchors:attrs.slice(0,1)))map.set(manualAttributeKey(cls.class_name,attr.name||attr.attr_key),rels);return map})
+const manualCanvasObjectAnchor=computed(()=>{const obj=manualEditableObjects.value[0];if(!obj)return {left:332,top:300};const pos=manualCanvasCardStyle('object',obj.className);const rows=(obj.attributes||[]).length;return {left:parseFloat(pos.left)||332,top:(parseFloat(pos.top)||92)+108+rows*26+70}})
+const manualOperationNodes=computed(()=>{const base=manualCanvasObjectAnchor.value;return manualRules.value.filter(rule=>!rule.removed&&rule.mode&&!['direct','field_ignore','identity'].includes(String(rule.mode))).slice(0,6).map((rule,index)=>({id:rule.id,rule,index,left:base.left,top:base.top+index*72,name:({type_cast:'类型转换',compound:'多步处理',split:'拆分',merge:'合并',split_multi:'拆分',merge_multi:'合并'})[rule.mode]||String(rule.mode),note:(rule.sources||[]).map(source=>source.fieldName).join(' / ')+' → '+((rule.targets||[]).map(target=>target.className+'.'+target.attributeName).join(' / ')||'未选目标')+' · 本地草稿'}))})
+const manualRelatedNodes=computed(()=>{const focus=manualFocusClass.value;if(!focus)return [];const classes=new Map((manualGraph.value.classes||[]).map(cls=>[cls.class_name,cls.class_alias||cls.class_name]));const relations=manualGraph.value.relationships||[];return relations.filter(rel=>{const from=String(rel.fromclass||rel.from_class||rel.source||'');const to=String(rel.toclass||rel.to_class||rel.target||'');return from===focus||to===focus}).slice(0,4).map((rel,index)=>{const from=String(rel.fromclass||rel.from_class||rel.source||'');const to=String(rel.toclass||rel.to_class||rel.target||'');const base=manualCanvasObjectAnchor.value,opCount=manualOperationNodes.value.length;return {id:rel.id||rel.relationship_key||index,index,left:base.left,top:base.top+opCount*72+index*64,type:'对象关系',name:(classes.get(from)||from)+' — '+(rel.label||rel.predicate_zh||rel.name||rel.predicate_en||'关联')+' → '+(classes.get(to)||to),hint:String(rel.relationship_key||rel.relation_key||'')}})})
+const manualCanvasWorldStyle=computed(()=>({width:manualCanvasWorldWidth+'px',height:manualCanvasWorldHeight.value+'px',transform:'translate('+panState.x+'px,'+panState.y+'px) scale('+manualZoom.value+')'}))
+function manualRowOrderScope(kind,key){return 'gewu-manual:'+manualProjectId.value+':'+manualOntologyId.value+':'+kind+':'+key}
+function manualCaptureAttributeRowOrder(scope){try{const raw=localStorage.getItem(scope);if(raw){const parsed=JSON.parse(raw);if(Array.isArray(parsed))manualRowOrders.value={...manualRowOrders.value,[scope]:parsed}}}catch{}}
+function manualApplyCanvasTransform(){const world=manualCanvasWorldRef.value;if(world)world.style.transform='translate('+panState.x+'px,'+panState.y+'px) scale('+manualZoom.value+')'}
+function manualClampZoom(value){return Math.max(0.4,Math.min(2.5,Number(value)||1))}
+function manualZoomBy(factor){manualZoom.value=manualClampZoom((Number(manualZoom.value)||1)*factor);manualApplyCanvasTransform();manualScheduleWireRefresh()}
+function manualFitView(){manualZoom.value=1;panState.x=0;panState.y=0;const viewport=manualEditableCanvasRef.value;if(viewport){viewport.scrollLeft=0;viewport.scrollTop=0}manualApplyCanvasTransform();nextTick(()=>manualScheduleWireRefresh())}
+function onCanvasWheel(event){if(event.target?.closest?.('.mcv-card-body'))return;event.preventDefault?.();manualZoomBy(event.deltaY<0?1.1:1/1.1)}
+function onCanvasMouseDown(event){if(event.button!==0&&event.button!==1)return;if(event.target?.closest?.('.mcv-card,.mcv-tools,.mcv-legend,.mcv-zoom,.mcv-ctx,.mcv-pickbar,.mcv-selbar,.mcv-op,.mcv-related,.nav,.mcv-sidecar'))return;panState.active=true;panState.startX=event.clientX;panState.startY=event.clientY;panState.originX=panState.x;panState.originY=panState.y;if(event.button===1)event.preventDefault?.();window.addEventListener('mousemove',onCanvasMouseMove);window.addEventListener('mouseup',onCanvasMouseUp)}
+function onCanvasMouseMove(event){if(!panState.active)return;panState.x=panState.originX+(event.clientX-panState.startX);panState.y=panState.originY+(event.clientY-panState.startY);manualApplyCanvasTransform()}
+function onCanvasMouseUp(){if(!panState.active)return;panState.active=false;window.removeEventListener('mousemove',onCanvasMouseMove);window.removeEventListener('mouseup',onCanvasMouseUp)}
+let manualCardDrag=null
+function startCardDrag(cardKey,event){if(event?.button!==0)return;if(event?.target?.closest?.('button,input,textarea,select,a,.mcv-split,.mcv-icon-btn,.mcv-port,.mcv-split-main,.mcv-split-caret'))return;const id=String(cardKey||'');if(!id)return;const kind=id.startsWith('t:')?'table':'object';const base=manualCanvasCardStyle(kind,id.slice(2));manualCardDrag={id,startX:event.clientX,startY:event.clientY,originLeft:parseFloat(base.left)||0,originTop:parseFloat(base.top)||0};event.preventDefault?.();window.addEventListener('mousemove',onCardDragMove);window.addEventListener('mouseup',onCardDragEnd)}
+function onCardDragMove(event){if(!manualCardDrag)return;const scale=Number(manualZoom.value)||1;const dx=(event.clientX-manualCardDrag.startX)/scale,dy=(event.clientY-manualCardDrag.startY)/scale;const left=Math.max(0,Math.round(manualCardDrag.originLeft+dx)),top=Math.max(0,Math.round(manualCardDrag.originTop+dy));manualCardPositions.value={...manualCardPositions.value,[manualCardDrag.id]:{left,top}};manualScheduleWireRefresh()}
+function onCardDragEnd(){if(!manualCardDrag)return;window.removeEventListener('mousemove',onCardDragMove);window.removeEventListener('mouseup',onCardDragEnd);manualCardDrag=null}
+function manualClearSelection(){manualSelectedFields.value=[];manualSelectedAttributes.value=[]}
+function manualToggleSelectionMode(){manualSelectionMode.value=!manualSelectionMode.value;if(!manualSelectionMode.value)manualClearSelection()}
+function manualToggleFieldSelection(key){const k=String(key||'');if(!k)return;const set=new Set(manualSelectedFields.value);set.has(k)?set.delete(k):set.add(k);manualSelectedFields.value=[...set]}
+function manualToggleAttributeSelection(key){const k=String(key||'');if(!k)return;const set=new Set(manualSelectedAttributes.value);set.has(k)?set.delete(k):set.add(k);manualSelectedAttributes.value=[...set]}
+function manualBulkIgnoreSelected(){const selected=new Set(manualSelectedFields.value);if(!selected.size){manualNotice.value='请先进入多选并选择字段。';return}const rows=cloneManualRules(manualRules.value);let count=0;for(const key of selected){const hit=manualFieldIndex.value.get(key);if(!hit)continue;const existing=rows.filter(row=>!row.removed&&(row.sources||[]).some(source=>source.key===key));if(existing.length){for(const row of existing){row.mode='field_ignore';row.dirty=true}count+=existing.length}else{rows.push({id:nextLocalRuleId(),mappingId:'',mode:'field_ignore',sources:[{key,datasourceId:Number(hit.table.datasourceId)||hit.table.datasourceId,tableName:hit.table.tableName,fieldName:hit.field.name,fieldType:hit.field.type||''}],targets:[],params:{},note:'多选忽略草稿',origin:'local',dirty:true,removed:false});count+=1}}manualRules.value=rows;manualNotice.value='已为 '+count+' 条映射写入本地忽略草稿（未写正式表）。';manualScheduleWireRefresh()}
+function manualBulkDisconnectSelected(){const selected=new Set(manualSelectedFields.value);if(!selected.size){manualNotice.value='请先进入多选并选择字段。';return}const rows=cloneManualRules(manualRules.value);let count=0;for(const row of rows){if(row.removed||!row.sources?.some(source=>selected.has(source.key)))continue;row.removed=true;row.dirty=true;count+=1}manualRules.value=rows;manualNotice.value='已将 '+count+' 条字段映射记入本地断开草稿（未写正式表）。';manualScheduleWireRefresh()}
+function manualBulkDisconnectAttributes(){const selected=new Set(manualSelectedAttributes.value);if(!selected.size){manualNotice.value='请先进入多选并选择属性。';return}const rows=cloneManualRules(manualRules.value);let count=0;for(const row of rows){if(row.removed||!row.targets?.some(target=>selected.has(target.attrKey)))continue;if((row.targets||[]).length>1){row.targets=row.targets.filter(target=>!selected.has(target.attrKey));row.dirty=true}else{row.removed=true;row.dirty=true}count+=1}manualRules.value=rows;manualNotice.value='已断开 '+count+' 个属性的本地来源草稿（未写正式表）。';manualScheduleWireRefresh()}
+function manualBatchTypeCastDraft(){let keys=manualSelectedFields.value.slice();if(!keys.length){keys=manualTables.value.flatMap(table=>(table.fields||[]).filter(field=>manualFieldStatus(field.key)==='cf').map(field=>field.key))}if(!keys.length){manualNotice.value='请先进入多选选择字段，或先定位到存在冲突的表。';return}const wanted=new Set(keys);const rows=cloneManualRules(manualRules.value);let count=0;for(const row of rows){if(row.removed||!row.sources?.some(source=>wanted.has(source.key)))continue;if(!(row.targets||[]).length)continue;row.mode='type_cast';row.dirty=true;count+=1}manualRules.value=rows;manualNotice.value=count?'已将 '+count+' 条映射改为「类型转换」本地草稿（未写正式表）。':'所选字段没有可应用类型转换的目标映射，未修改。';manualScheduleWireRefresh()}
+function manualToggleUnresolved(){if(!manualUnresolvedFieldKeys.value.length){manualNotice.value='当前没有待定字段。';return}manualOnlyUnresolved.value=!manualOnlyUnresolved.value;manualNotice.value=manualOnlyUnresolved.value?'已开启待定字段筛选（'+manualUnresolvedFieldKeys.value.length+' 项）。':'已退出待定字段筛选。'}
+function manualToggleDoneTable(){const key=manualSelectedTableKey.value;if(!key)return;const set=new Set(manualDoneTables.value);set.has(key)?set.delete(key):set.add(key);manualDoneTables.value=[...set];manualNotice.value=set.has(key)?'已将当前表标记为完成（仅本地/草稿状态）。':'已取消当前表的完成标记。'}
+function manualStartPickMode(kind='merge'){manualPickMode.value=kind==='split'?'split':'merge';manualPickRuleId.value='';manualShowTip.value=false;manualNotice.value='正在选择'+(manualPickMode.value==='merge'?'合并':'拆分')+'主规则：点击一条连线或规则后显示本地提示。'}
+function manualConfirmPickMode(){if(!manualPickRuleId.value){manualNotice.value='尚未选择规则，无法确认合并/拆分主规则。';return}const label=manualPickMode.value==='split'?'拆分':'合并';const id=manualPickRuleId.value;manualPickMode.value='';manualNotice.value='已选择'+label+'主规则 '+id+'；合并/拆分选点仅在本地草稿呈现，正式映射未修改。'}
+function manualCancelPickMode(){manualPickMode.value='';manualPickRuleId.value='';manualNotice.value='已取消合并/拆分选点。'}
+function manualFocusFirstConflict(){const row=manualTables.value.find(table=>Number(manualTableStats.value[table.key]?.cf||0)>0);if(!row){manualNotice.value='当前没有冲突字段。';return}selectManualTable(row.key);manualMode.value='lineage';manualFocusMode.value='table';manualNotice.value='已定位到首个冲突表「'+(row.tableAlias||row.tableName)+'」；请逐字段处理本地草稿。';nextTick(()=>manualScheduleWireRefresh())}
+function manualGoTable(delta){const list=manualTables.value;if(!list.length)return;const next=Math.max(0,Math.min(list.length-1,manualTablePosition.value+delta));selectManualTable(list[next].key);manualNotice.value='已切换到数据表「'+(list[next].tableAlias||list[next].tableName)+'」。'}
+function manualResolveCompositionTables(tableKeys=[]){const byKey=key=>manualTables.value.find(table=>table.key===key);const list=(tableKeys||[]).map(byKey).filter(table=>table&&(table.fields||[]).length);if(list.length>=2)return list.slice(0,8);const add=table=>{if(table&&(table.fields||[]).length&&!list.some(item=>item.key===table.key))list.push(table)};if(tableKeys&&tableKeys.length){for(const key of tableKeys)add(byKey(key))}add(manualSelectedTable.value);for(const key of manualPinnedTables.value)add(byKey(key));for(const table of manualEditableTables.value)add(table);if(list.length<2){for(const table of manualTables.value){add(table);if(list.length>=2&&manualSelectedTable.value&&list.some(item=>item.key===manualSelectedTable.value.key))break}}return list.slice(0,8)}
+function manualBuildCompositionPlan(kind='union',tableKeys=[]){const tables=manualResolveCompositionTables(tableKeys);if(tables.length<2){manualNotice.value='组合草稿至少需要两张有字段结构的数据表。';return null}manualCompositionTables.value=tables;const common=[];for(const field of tables[0].fields||[]){const other=(tables[1].fields||[]).find(item=>String(item.name||'').toLowerCase()===String(field.name||'').toLowerCase());if(other)common.push({name:field.name,leftName:field.name,rightName:other.name,alias:field.alias||other.alias||field.name,type:field.type||'string'})}if(kind==='union'){const columns=(common.length?common:(tables[0].fields||[]).slice(0,1).map(field=>({name:field.name,leftName:field.name,rightName:null,alias:field.alias||field.name,type:field.type||'string'}))).slice(0,12).map(column=>({name:column.name,alias:column.alias,type:column.type,target:column.name,inputs:[column.leftName,column.rightName],inputRules:tables.map(()=>null)}));return {kind:'union',sources:tables.map(table=>table.key),columns,constants:{}}}const leftFields=tables[0].fields||[],rightFields=tables[1].fields||[];let leftField=common.length?leftFields.find(field=>String(field.name||'').toLowerCase()===common[0].name.toLowerCase()):leftFields[0],rightField=common.length?rightFields.find(field=>String(field.name||'').toLowerCase()===common[0].name.toLowerCase()):rightFields[0];const leftName=String(tables[0].tableName||'').toLowerCase(),rightName=String(tables[1].tableName||'').toLowerCase();if((leftName.includes('sales_order')&&rightName.includes('channel_lookup'))||(rightName.includes('sales_order')&&leftName.includes('channel_lookup'))){leftField=leftFields.find(field=>/sales_channel_id|channel_id/i.test(field.name))||leftField;rightField=rightFields.find(field=>/channel_id|sales_channel_id/i.test(field.name))||rightField}const columns=[];tables.forEach((table,index)=>{for(const field of (table.fields||[]).slice(0,6)){columns.push({name:index===0?field.name:table.tableName+'_'+field.name,alias:field.alias||field.name,type:field.type||'string',target:field.name,projection:{table:table.key,field:field.name},inputs:tables.map((_,branch)=>branch===index?field.name:undefined),inputRules:tables.map(()=>null)})}});return {kind:'join',sources:tables.map(table=>table.key),joins:[{type:'left',leftTable:tables[0].key,leftField:leftField?.name||'',rightField:rightField?.name||'',conditions:[]}],columns}}
+function manualOpenComposition(kind='union',tableKeys=[]){const plan=manualBuildCompositionPlan(kind,tableKeys);if(!plan)return;manualCompositionPlan.value=plan;manualCompositionSelection.value=manualCompositionTables.value.map(table=>table.key);manualCompositionEditorOpen.value=kind==='join';manualCompositionOpen.value=kind==='union';manualNotice.value='已生成 '+(kind==='union'?'按行合并 Union':'按字段连接 Join')+'本地草稿；预览只读，生成正式数据集需显式确认。'}
+function manualRemoveComposition(){manualCompositionPlan.value=null;manualCompositionTables.value=[];manualCompositionEditorOpen.value=false;manualCompositionOpen.value=false;manualNotice.value='已移除本对象的合并草稿（未创建正式数据集）。'}
+function manualSwitchCompositionKind(kind){manualOpenComposition(kind,manualCompositionTables.value.map(table=>table.key))}
+const manualCompositionFieldGrid=computed(()=>{const tables=manualCompositionTables.value||[];if(!tables.length)return [];const base=tables[0]?.fields||[];return base.map(field=>({name:field.name,label:field.alias||field.name,type:field.type||'',cells:tables.map(table=>{const hit=(table.fields||[]).find(item=>String(item.name||'').toLowerCase()===String(field.name||'').toLowerCase());if(!hit)return '—';const label=hit.alias&&hit.alias!==hit.name?hit.alias+' ('+hit.name+')':hit.name;return label+' · '+(hit.type||'')})}))})
+function manualCompositionApplySelection(){const keys=(manualCompositionSelection.value||[]).filter(Boolean);if(keys.length<2){manualNotice.value='请至少选择两张来源表再生成对齐网格。';return}manualOpenComposition(manualCompositionPlan.value?.kind||'union',keys)}
+function manualSaveCompositionPlan(plan){manualCompositionPlan.value=JSON.parse(JSON.stringify(plan||{}));manualCompositionEditorOpen.value=false;manualCompositionOpen.value=false;manualNotice.value='组合中间表草稿已更新到本地状态（未创建正式数据集）。'}
+function manualCompositionCreated(){manualNotice.value='已收到组合数据集创建回执，请核对数据源。';manualCompositionEditorOpen.value=false;manualCompositionOpen.value=false}
+function manualMergeDroppedTable(targetKey,kind='union'){const source=manualCardImport.value;if(!source||source.kind!=='table'||source.key===targetKey){manualNotice.value='请从左侧拖入另一张表到目标表卡的合并区域。';return}const pair=[String(targetKey),String(source.key)];manualPinnedTables.value=[...new Set([...manualPinnedTables.value,...pair])];manualCardImport.value=null;const plan=manualBuildCompositionPlan(kind==='join'?'join':'union',pair);if(!plan)return;manualCompositionPlan.value=plan;manualCompositionSelection.value=pair;if(kind==='join'){manualCompositionEditorOpen.value=true;manualCompositionOpen.value=false;manualNotice.value='已按原版拖入流程打开按关联字段连接编辑器（本地草稿，未创建正式数据集）。'}else{manualCompositionEditorOpen.value=false;manualCompositionOpen.value=true;manualNotice.value='已按原版拖入流程生成按行合并中间表草稿（本地画布，未创建正式数据集）。'}}
+function manualJointCreated(){manualNotice.value='联合抽取组件已返回回执（仅隔离/夹具路径）。';manualJointTableKey.value=''}
+function manualOpenInstanceDataset(){if(!manualTables.value.length){manualNotice.value='当前没有可用于实例数据集草稿的数据表。';return}manualInstanceDatasetOpen.value=true}
+const directMappingOpen=ref(false),directMappingLoading=ref(false),directMappingDatasourceId=ref(null),directMappingSources=ref([]),directMappingProposal=ref(null),directMappingError=ref(''),directMappingResult=ref(null);
+const directMappingSourceOptions=computed(()=>directMappingSources.value.map(source=>({value:Number(source.id),label:(source.name||('数据源 '+source.id))+' · '+(source.tables||[]).length+' 张表'})));
+const directMappingSummary=computed(()=>{const p=directMappingProposal.value;if(!p)return null;const entities=Array.isArray(p.entities)?p.entities:[],relationships=Array.isArray(p.relationships)?p.relationships:[],domains=Array.isArray(p.domains)?p.domains:[];return{entities:entities.length,relationships:relationships.length,domains:domains.length,names:entities.slice(0,16).map(item=>item.name_zh||item.name_en||item.table_name||item.class_name||''),scopeHash:p.scope_hash||''}});
+
 function manualAction(action){
  rightMaximized.value=false;shellLayout.rightVisible=true
  if(action==='manual-modeling-canvas'){void openManualCanvas();return}notice.value='按数据源铺本体尚未接入。'
 }
-async function changeGraphView(mode){if(mode!=='process'){graphViewMode.value=mode;return}if(manualProjectId.value&&manualOntologyId.value){graphViewMode.value=mode;return}try{const scope=await requireBridge().readDataSources();const projectId=Number(scope?.projectId||scope?.data?.projectId||0),ontologyId=Number(scope?.ontologyId||scope?.data?.ontologyId||0);if(!projectId||!ontologyId)throw Error('当前项目未返回有效的项目/本体标识');manualProjectId.value=projectId;manualOntologyId.value=ontologyId;graphViewMode.value=mode}catch(error){notice.value='无法读取当前项目和本体范围，未打开业务流程视图：'+(error?.message||'读取失败')}}
+async function changeGraphView(mode){if(activeProposal.value&&mode==='process'){antMessage.info('待采纳的来源提案不包含工作稿流程。');return}if(mode!=='process'){graphViewMode.value=mode;return}const projectId=Number(nativeModelContext.value.projectId||manualProjectId.value||0),ontologyId=Number(nativeModelContext.value.ontologyId||manualOntologyId.value||0);if(!projectId||!ontologyId){notice.value='当前项目或本体上下文尚未就绪，未打开业务流程视图。';return}manualProjectId.value=projectId;manualOntologyId.value=ontologyId;graphViewMode.value=mode}
 function submitChat(text){if(busy.value||loading.value||switching.value){notice.value='请稍后再发送，草稿已保留';return}input.value=text;void send()}
 </script>
 <template>
 ${shell(2191,2191,'project-layout').replace('class=', 'ref="stage" :style="{height:stageHeight==null?\'100%\':stageHeight+\'px\',minHeight:0}" class=')}
 ${shell(2194,2206,'fusion-rail-title').replace('<h1 ', '<h1 v-show="showFullRail" ')}
 ${shell(2477,2531,'shell-menu-item-icon').replace("'is-disabled': projectless","'is-disabled': !isConnected(item)").replace(':title="showFullRail ? \'\' : item.label"',':title="!isConnected(item) ? item.label + \' · 待接入\' : showFullRail ? \'\' : item.label"').replace('class="shell-menu-item"','class="shell-menu-item" :disabled="!isConnected(item)" :aria-current="selectedKey === item.key ? \'page\' : undefined"')}
+            <span v-if="(item.trailing || []).includes('governance')" class="shell-menu-chips">
+              <a-tooltip :title="governanceCheckPending ? $t('正在读取发布检查') : $t('本体发布检查')">
+                <span>
+                  <button class="shell-menu-chip shell-menu-chip--governance" type="button" @click.stop="openProjectGovernanceTodos">
+                    {{ $t('发布检查') }}
+                    <span v-if="!activeProposal && governanceTodoState.loaded && governanceTodoState.blockingCount > 0" class="shell-menu-chip-badge is-danger">{{ governanceTodoState.blockingCount > 99 ? '99+' : governanceTodoState.blockingCount }}</span>
+                    <span v-else-if="activeProposal" class="shell-menu-chip-badge">待采纳</span>
+                    <span v-else-if="governanceTodoState.loaded && nativeModelContext.canPublish" class="shell-menu-chip-badge">{{ $t('检查') }}</span>
+                  </button>
+                </span>
+              </a-tooltip>
+            </span>
 </div></nav>
 <ProjectConversationRail :collapsed="!showFullRail" :conversations="conversationList" :archived-conversations="archivedList" :active-id="id" :loading="listLoading" @archive="moveConversation($event,true)" @restore="moveConversation($event,false)" @create="changeSession(null)" @select="changeSession" />
 ${shell(2968,2975,'shell-resizer')}
@@ -433,116 +1614,126 @@ ${shell(3030,3035,'shell-resizer')}
 ${shell(3038,3052,'WorkbenchWindowHost')}
 ${shell(3056,3072,'toggleRightMaximized')}
 ${shell(3075,3079,'shell-right-route').replace(/:key="[^"]+"/,'').replace('rightShowsRoutePanel','true')}
-<div class="workbench-ontology-graph" style="display:flex;flex-direction:column;min-height:0">
-<OntologyModelingToolbar :model="manualOntologyId?{id:manualOntologyId}:null" :can-create-object="graph.fieldsReady" :can-edit-structure="graph.fieldsReady" :can-trigger-modeling="false" :visible="true" :view-mode="graphViewMode" workbench-mode @update:view-mode="changeGraphView" @open-modeling-report="openModelReport" @preview-data="openGraphDataPreview" />
-<WorkbenchModelingReportModal v-if="reportOpen&&reportData" v-model:open="reportOpen" :report="reportData" @report-action="handleModelReportAction" />
-<div class="mcv-ontology-view" style="position:relative;container-type:inline-size">
- <aside class="mcv-tree mcv-graph-resource-tree">
-  <div class="mcv-tree-head"><div class="mcv-pane-title">本体模型</div><span v-if="!graph.blocked" class="mcv-tree-meta">{{visibleGraph.domains.length}} 域 · {{visibleGraph.classes.length}} 对象</span></div>
-  <div class="mcv-search"><AInput v-model:value="graphQuery" allow-clear placeholder="搜索对象 / 属性" /></div>
-  <div class="mcv-tree-body">
-   <OntologyModelTree :domains="graphTree" :expanded-keys="treeExpanded" :selected-keys="selected?[selected]:[]" @expand="expandTree" @select="selectTree" />
-   <div v-if="!graphTree.length&&!graph.message" class="empty-hint" role="status">没有匹配的对象或属性</div>
-  </div>
- </aside>
- <div class="mcv-graph-content">
-  <div class="mcv-graph-stage">
-   <WorkbenchRelationGraph v-if="graphViewMode==='semantic'&&!graph.message" ref="graphRef" :graph-data="visibleGraph" :domains="visibleGraph.domains" :get-domain-name="domainName" :get-domain-color="domainColor" :zero-sample-relation-ids="highlightZero?zeroIds:[]" :zero-sample-relation-count="zeroIds.length" :zero-sample-relations-highlighted="highlightZero" :saved-positions="graphSavedPositions" relation-layout-mode="semantic" :initial-domain-frames="domainFrames" @domain-frames-change="domainFrames=$event" :can-edit="false" :auto-save="false" :show-commands="true" :highlighted-node-id="current?.focus||''" :highlighted-relation-id="current?.ref.className==='platform:Relationship'?current.ref.primaryKey:''" object-context-actions @node-click="toggleGraphItem('node',$event.class_name)" @node-double-click="openRelationObjectDetail" @node-contextmenu="openRelationObjectMenu" @relation-click="toggleGraphItem('edge',$event.relationship_key)" @canvas-empty-click="toggleGraphItem('node',null)" @relayout-request="handleGraphRelayout" @save-layout-request="handleGraphSaveLayout" @toggle-zero-sample-relations="handleGraphDiagnostics" />
-   <WorkbenchProcessGraph v-else-if="graphViewMode==='process'&&!graph.message" :graph-data="visibleGraph" :project-id="manualProjectId" :ontology-id="manualOntologyId" :get-domain-color="domainColor" :get-domain-name="domainName" :selected-class-name="current?.focus||''" @select-node="payload=>choose('node',payload?.className||payload?.class_name||'')" @open-detail="openRelationObjectDetail" />
-   <div v-else class="mcv-fatal" role="status">{{graph.message}}</div>
-  </div>
-  ${canvas(2205,2219,'relation-object-menu').replace("relationViewMode === 'semantic'", "graphViewMode === 'semantic'").replaceAll('v-if="canEditOntologyStructure"','v-if="graph.fieldsReady"').replace('@click="runRelationObjectAction(deleteObjectFromTree)"','disabled title="未绑定平台删除操作"')}
-  <WorkbenchDomainRail v-if="graphViewMode==='semantic'&&manualDomainGroups.length" :title="'业务域'" :all-label="'全部'" :all-count="graph.classes.length" :all-active="!relationDomainFilter" :items="manualDomainGroups.map(d=>({key:d.key,label:d.name,count:d.objects.length}))" :active-key="relationDomainFilter" side="right" @select-all="relationDomainFilter=''" @select="toggleRelationDomain" />
+<div class="gewu-source-panel-slot" v-if="sourceVisited" v-show="rightActivePanel==='ontology.data'">
+ <ModelingSource :active="rightActivePanel==='ontology.data'" ref="sourcePage" :member="member" :bridge="bridge" :resources="resources" @model="fromTable" @locate="locate" @action="handleSourceAiAction"/>
+</div>
+<div class="gewu-source-panel-slot" style="flex-direction:column" v-show="rightActivePanel==='ontology.model'">
+ <div class="gewu-dm-row" style="flex:none">
+  <ASelect aria-label="图谱数据范围" style="min-width:0;flex:1" :value="graphMode" :options="graphOptions" :disabled="reviewing" @change="changeGraphMode" />
+  <AButton v-if="activeProposal" type="primary" @click="reviewPreview">审阅提案</AButton>
+  <AButton v-if="graphMode!=='working'" @click="changeGraphMode('working')">回工作稿</AButton>
  </div>
-</div>
-<template v-if="detailObject">
-${detail(2,37,'resource-detail-panel').replace('resourceTypeKey',"'ontology-object'").replace('{ \'is-compact\': compact }',"{ 'is-compact': true }").replaceAll('resourceTypeLabel',"'本体对象'").replace('selectedDrawerTypeLabel',"'对象详情'").replaceAll('selectedNode.title','detailObject.class_alias').replace(" && selectedNodeType !== 'business-question'",'').replace("emit('close')","detailKey=''")}
-${inspector(2,2,'right-context-body')}
-${inspector(27,38,'inspector-section-head')}
-</div>
-${inspector(139,175,'inspector-info-list').replace('v-else-if=', 'v-if=')}
-${inspector(841,843,'</div>')}
-${detail(53,53,'</div>')}
-${detail(117,117,'</aside>')}
-</template>
+ <div v-if="nativeModelContext.error&&!isPlatform" role="alert">{{nativeModelContext.error}}</div>
+ <NativeWorkbench :key="graphKey"
+  ref="graphRef"
+  :graph="graph"
+  :graph-tree="graphTree"
+  :expanded-keys="treeExpanded"
+  :selected-keys="nativeTreeSelectedKeys"
+  :view-mode="graphViewMode"
+  :relation-domain-filter="relationDomainFilter"
+  :saved-positions="activeProposal?{}:graphSavedPositions"
+  :domain-frames="domainFrames"
+  :selected-object-name="current?.focus||''"
+  :selected-relation-key="current?.ref?.className==='platform:Relationship'?current.ref.primaryKey:''"
+  :selected-relation-group-key="''"
+  :relation-neighborhood-depth="0"
+  :governance-issue-flags="{}"
+  :ontology-locks="activeProposal?[]:nativeLocks"
+  :affected-class-names="[]"
+  :ontology-id="!activeProposal && nativeModelContext.loaded ? nativeModelContext.ontologyId : 0"
+  :ontology-model="activeProposal?null:nativeOntologyModel"
+  :detail-open="Boolean(nativeDetailNode)"
+  :detail-node="nativeDetailNode"
+  :detail-sections="safeSections"
+  :detail-title="nativeDetailNode?.title||''"
+  :can-edit-structure="isPlatform && nativeModelContext.loaded && nativeModelContext.canEditStructure"
+  :can-create-object="nativeModelContext.loaded && nativeModelContext.canCreateObject"
+  :relation-editing-supported="isPlatform && nativeModelContext.relationEditingSupported"
+  :modeling-scope-can-edit="isPlatform && nativeModelContext.modelingScopeCanEdit"
+  :project-id="nativeModelContext.loaded ? nativeModelContext.projectId : 0"
+  @tree-expand="treeExpanded=$event"
+  @tree-select="selectTree"
+  @update:view-mode="changeGraphView"
+  @update:relation-domain-filter="relationDomainFilter=$event"
+  @update:domain-frames="domainFrames=$event"
+  @select-node="handleNativeSelectNode"
+  @select-relation="handleNativeSelectRelation"
+  @open-detail="handleNativeOpenDetail"
+  @open-modeling-canvas="manualAction('manual-modeling-canvas')"
+  @open-modeling-report="openModelReport"
+  @open-data-preview="openGraphDataPreview"
+  @open-business-questions="openReportCoverage('问答支撑')"
+  @external-ontology-sync="handleNativeExternalSync"
+  @save-layout-request="handleGraphSaveLayout"
+  @open-field-coverage="openReportCoverage('字段覆盖')"
+  @open-mapping-coverage="openReportCoverage('映射覆盖')"
+  @ontology-row-action="handleNativeOntologyRowAction"
+  @modeling-action="manualAction"
+  @tree-action="handleNativeTreeAction"
+  @module-action="handleNativeModuleAction"
+  @publish-version="handleNativePublishVersion"
+  @create-object="handleNativeCreateObject"
+  @create-relation="handleNativeCreateRelation"
+  @delete-graph-target="handleNativeDeleteGraphTarget"
+  @reload-layout="handleNativeReloadLayout"
+  @ontology-lock-selection="handleNativeOntologyLockSelection"
+  @ontology-lock-batch="handleNativeOntologyLockBatch"
+  @ontology-lock-manage="handleNativeOntologyLockManage"
+  @ontology-structure-updated="handleNativeStructureUpdated"
+  @open-edit-object="handleNativeEditObject"
+  @edit-object="handleNativeEditObject"
+  @delete-object="handleNativeDeleteObject"
+  @detail-action="handleNativeDetailAction"
+  @close-detail="detailKey='';selected=null"
+ />
+ <WorkbenchModelingReportModal v-if="reportOpen&&reportData" v-model:open="reportOpen" :report="reportData" @report-action="handleModelReportAction" />
+ <WorkbenchGovernanceTodoCenter :open="governanceTodoCenterOpen" :active-top-tab="governanceCenterTab" :items="governanceTodoState.items" :blocking-count="governanceTodoState.blockingCount" :ignored-count="governanceTodoState.ignoredCount" :loading="governanceCheckPending" :active-ai="governanceCheckState?.active_ai===true" :check-state="governanceCheckState" :stats="governanceTodoState.stats" :can-publish="releaseCanPublish" :publish-steps="governanceTodoState.publishSteps" :pending-candidate-version="releasePendingCandidateVersion" :pending-candidate-phase="releasePendingCandidatePhase" :pending-candidate-ready="releasePendingCandidateReady" :latest-published-version="releaseLatestPublishedVersion" :field-coverage-rate="governanceRates.fieldCoverageRate" :attribute-mapping-rate="governanceRates.attributeMappingRate" :source-disposition-rate="governanceRates.sourceDispositionRate" :source-disposition-unhandled-count="governanceRates.unhandledCount" :attribute-coverage="governanceAttributeCoverage" @update:open="governanceTodoCenterOpen=$event" @update:active-top-tab="changeGovernanceTopTab" @refresh="runGovernanceCheck" @action="handleGovernanceTodoAction" @batch-ai="prefillGovernanceBatchAi" @publish="openReleasePublishModal" @view-candidate="openGovernanceVersionTab('candidates')">
+  <template #version-panel>
+   <WorkbenchGovernanceModal embedded :open="governanceCenterTab==='version'" :project-id="releaseProjectId" :ontology-version-label="releaseOntologyVersionLabel" :ontology-draft-state-label="releaseOntologyDraftStateLabel" :ontology-version-hint="releaseOntologyVersionHint" :tabs="releaseModalTabs" :active-tab="governanceVersionTab" :sections="releaseGovernanceSections" :get-tab-badge="releaseVersionTabBadge" :loading="releaseLoading" :error="releaseError" :publish-ready="releaseCanPublish" :publish-blocking-count="governanceTodoState.blockingCount" :publish-candidate-phase="releasePendingCandidatePhase" :publish-pending-version="releasePendingCandidateVersion" @update:open="governanceTodoCenterOpen=$event" @open-tab="openGovernanceVersionTab" @retry="loadReleaseChainState" @section-action="handleReleaseSectionAction" @row-action="handleReleaseRowAction" @open-todos="changeGovernanceTopTab('check')" @go-to-publish-check="changeGovernanceTopTab('check')" @view-candidate-check="loadCandidateValidation" />
+  </template>
+ </WorkbenchGovernanceTodoCenter>
+ <WorkbenchFirstPublishModal v-model:open="releaseFirstPublishOpen" :version="releaseFirstPublishVersion" :submitting="releaseFirstPublishSubmitting" :preparing="releaseFirstPublishPreparing" :prepare-error="releaseFirstPublishError" :first-publish="!releaseLatestPublishedVersion" :published-version="releaseFirstPublishPublishedVersion" :blocked-hint="releaseFirstPublishBlockedHint" :blocked-kind="releaseFirstPublishBlockedKind" :delivery="releasePublishedDelivery" @confirm="confirmFirstPublish" @retry="openReleasePublishModal" @go-to-sync="closeFirstPublishModal" @go-to-governance="goToGovernanceFromFirstPublish" @initialize-target="initializeReleaseTarget" />
+ <WorkbenchReleaseWaiverModal v-model:open="releaseWaiverOpen" :candidate="releaseSelectedCandidate" :snapshot="releaseActiveSnapshot" :findings="releaseFindings" :loading="releaseWaiverSubmitting" @submit="submitReleaseWaiver" />
+ <WorkbenchVersionDiffCanvas v-model:open="releaseDiffOpen" :loading="releaseDiffLoading" :draft-graph="releaseDiffData.draftGraph" :target-graph="releaseDiffData.targetGraph" :source-label="releaseDiffData.sourceLabel||'当前草稿'" :target-label="releaseDiffData.targetLabel" :diff="releaseDiffData.diff" />
+ <WorkbenchOntologyLockModal :open="ontologyLockModal.open" :mode="ontologyLockModal.mode" :targets="ontologyLockModal.targets" :locks="nativeLockRows" :loading="ontologyLockSaving" :can-edit="nativeModelContext.canEditStructure" @update:open="ontologyLockModal.open=$event" @submit-lock="submitNativeLock" @submit-unlock="submitNativeUnlock" />
 </div></div></WorkbenchWindowHost></section></div></div>
-<Teleport v-if="manualOpen" to="body">
-${manual(3,13,'手动建模画布').replace(/<em>.*<\/em>/,'<em>格物 · 本体模型</em>')}
- <div class="mcv-stats">{{manualTables.length}} 张表 · {{manualTables.reduce((n,t)=>n+t.fields.length,0)}} 字段 → {{graph.classes.length}} 对象 · {{graph.fieldsReady?graph.classes.reduce((n,c)=>n+c.attributes.length,0):'—'}} 属性</div></div>
- <div class="mcv-head-right"><button type="button" class="mcv-btn is-primary" @click="openEditor('node')">＋ 新建对象</button><button type="button" class="mcv-btn" :disabled="!manualFocusClass&&!activeObject?.class_name" @click="openEditor('attr',{className:manualFocusClass||activeObject?.class_name})">＋ 属性</button><button type="button" class="mcv-btn" @click="openEditor('edge')">＋ 新建关系</button><button type="button" class="mcv-btn" @click="openManualCanvas">刷新</button><button type="button" class="mcv-btn" @click="manualReadOnlyNotice">映射状态</button></div></header>
- <div class="mcv-body">
-  <aside class="mcv-queue">
-   <div class="mcv-queue-head"><div class="mcv-pane-title">数据源</div><span class="mcv-queue-progress">{{manualVisibleTables.length}} 张表</span></div>
-   <div class="mcv-search"><AInput v-model:value="manualSourceSearch" allow-clear placeholder="搜索表名 / 中文名" /></div>
-   <div v-if="manualLoadError" class="mcv-queue-empty" role="alert">{{manualLoadError}}</div>
-   <div v-else-if="!manualTables.length" class="mcv-queue-empty">{{graph.blocked?'':'当前数据源没有可显示的表结构'}}</div>
-   <div class="mcv-queue-list">
-    <section v-for="group in manualSourceGroups" :key="group.key" class="mcv-qgroup">
-     <div class="mcv-qgroup-head" role="button" tabindex="0" @click="toggleManualSource(group.key)" @keydown.enter="toggleManualSource(group.key)"><span class="mcv-chevron">{{manualCollapsedSources.has(group.key)?'▸':'▾'}}</span><span class="mcv-qgroup-dot"></span><span class="mcv-tree-node-text"><strong class="mcv-qgroup-name">{{group.name}}</strong><span class="mcv-tree-node-sub">{{group.tables.length}} 表 · {{group.fieldCount}} 字段</span></span></div>
-     <template v-if="!manualCollapsedSources.has(group.key)">
-      <div v-for="table in group.tables" :key="table.key" class="mcv-qtable">
-       <div class="mcv-queue-row" :class="{'is-active':table.key===manualSelectedTableKey}" role="button" tabindex="0" @click="toggleManualSourceTable(table.key)" @keydown.enter="toggleManualSourceTable(table.key)"><span class="mcv-chevron">{{manualExpandedSourceTables.has(table.key)?'▾':'▸'}}</span><span class="mcv-tree-node-text"><strong class="mcv-queue-name">{{table.tableAlias||table.tableName}}</strong><span class="mcv-tree-node-sub">{{table.tableName}}</span></span><span class="mcv-object-count">{{table.fields.length}}</span></div>
-       <div v-if="manualExpandedSourceTables.has(table.key)" class="mcv-qfields"><div v-for="field in table.fields" :key="field.key" class="mcv-qfield" role="button" tabindex="0" @click="selectManualTable(table.key)" @keydown.enter="selectManualTable(table.key)"><i class="mcv-qfield-dot" :class="{'is-pk':field.isPrimaryKey}"></i><span class="mcv-qfield-main"><strong>{{field.alias}}</strong><span class="mcv-qfield-alias">{{field.name}} · {{field.type||'未知类型'}}</span></span></div></div>
-      </div>
-     </template>
-    </section>
-   </div>
-  </aside>
-  <main class="mcv-main">
-   <div class="mcv-modebar"><div class="mcv-modes" role="tablist" aria-label="本体建模视图">
-    <button type="button" role="tab" class="mcv-mode" :class="{'is-on':manualMode==='proj'}" :aria-selected="manualMode==='proj'" @click="manualMode='proj'">投影</button>
-    <button type="button" role="tab" class="mcv-mode" :class="{'is-on':manualMode==='lineage'}" :aria-selected="manualMode==='lineage'" @click="manualMode='lineage'">血缘</button>
-   </div><span class="mcv-mode-hint">{{manualMode==='proj'?'全景查看来源数据与本体对象、关系':'逐表检查字段与本体属性的已登记映射'}}</span><button type="button" class="mcv-mode-back" @click="manualReadOnlyNotice">连线说明</button></div>
-   <div v-if="graph.blocked" class="mcv-fatal" role="status">{{graph.message}}</div><div v-else-if="manualMappingError && manualMode==='lineage'" class="mcv-fatal" role="alert">{{manualMappingError}} · 血缘视图不会绘制未经核验的连线</div>
-   <template v-else>
-    <ProjectionCanvas v-if="manualMode==='proj'" :model="projectionModel" :active-table-key="manualSelectedTableKey" :active-class-name="manualFocusClass||activeObject?.class_name||''" :expanded-key="manualExpandedKey" :fields="manualProjectionFields" :commands="commands" @command="command" @drill="manualDrill" @expand="manualExpandTable" @map="manualMap" @map-new="manualCreateFromTable" @map-new-in-domain="manualReadOnlyNotice" @move-domain="manualReadOnlyNotice" @domain-new-with-object="manualReadOnlyNotice" @map-field="manualMapField" @selection="selectKey" />
-    <MultiMappingCanvas v-else :tables="manualTables" :classes="manualLineageClasses" :rules="manualRules" focus-mode="table" :focus-key="manualSelectedTableKey" @focus-table="selectManualTable" @focus-object="selectManualObject" @edit-table="selectManualTable" @open-samples="openManualSamples" @select-field="payload=>{selectManualTable(payload.table?.key);manualReadOnlyNotice()}" @select-attribute="manualReadOnlyNotice" />
-   </template>
-   <div v-if="manualLoadError" class="mcv-fatal" role="alert">读取数据源失败：{{manualLoadError}}</div>
-  </main>
-  <aside class="mcv-tree">
-   <div class="mcv-tree-head"><div class="mcv-pane-title">本体模型</div><span class="mcv-tree-meta">{{graph.domains.length}} 域 · {{graph.classes.length}} 对象 · {{graph.fieldsReady?graph.classes.reduce((n,c)=>n+c.attributes.length,0):'—'}} 属性</span></div>
-   <div class="mcv-tree-actions"><button type="button" class="mcv-btn is-primary" @click="openEditor('node')">＋ 新建对象</button></div>
-   <div class="mcv-search"><AInput v-model:value="manualSourceSearch" allow-clear placeholder="搜索对象 / 属性" /></div>
-   <div class="mcv-tree-body">
-    <section v-for="domain in manualDomainGroups" :key="domain.key" class="mcv-domain">
-     <div class="mcv-domain-toolbar" role="button" tabindex="0" @click="toggleManualDomain(domain.key)" @keydown.enter="toggleManualDomain(domain.key)"><div class="mcv-domain-head"><span class="mcv-chevron">{{manualCollapsedDomains.has(domain.key)?'▸':'▾'}}</span><span class="mcv-domain-dot" :style="{background:domain.color}"></span><span class="mcv-tree-node-text"><strong class="mcv-domain-name">{{domain.name}}</strong><span class="mcv-tree-node-sub">{{domain.objects.length}} 对象</span></span></div></div>
-     <template v-if="!manualCollapsedDomains.has(domain.key)">
-      <div v-for="object in domain.objects.filter(c=>!manualSourceSearch||[c.class_name,c.class_alias,...c.attributes.map(a=>a.name),...c.attributes.map(a=>a.alias)].some(v=>String(v||'').toLowerCase().includes(manualSourceSearch.toLowerCase())))" :key="object.class_name" class="mcv-object">
-       <button type="button" class="mcv-object-row" :class="{'is-current':object.class_name===manualFocusClass||object.class_name===current?.focus}" @click="toggleManualObject(object.class_name)"><span class="mcv-chevron">{{manualExpandedObjects.has(object.class_name)?'▾':'▸'}}</span><span class="mcv-tree-node-text"><span class="mcv-object-name">{{object.class_alias||object.class_name}}</span><span class="mcv-tree-node-sub">{{object.class_name}}</span></span><span class="mcv-object-count">{{object.attributes.length}} 属性</span></button>
-       <template v-if="manualExpandedObjects.has(object.class_name)"><div v-for="attribute in object.attributes" :key="attribute.key" class="mcv-tattr" role="button" tabindex="0" @click="selectManualObject(object.class_name)" @keydown.enter="selectManualObject(object.class_name)"><i class="mcv-tattr-dot" :class="{'is-un':!attribute.isKey}"></i><span class="mcv-tattr-main"><span class="mcv-tattr-name">{{attribute.alias||attribute.name}} <em v-if="attribute.isKey" class="mcv-tattr-pk">PK</em></span><span class="mcv-tattr-sub">{{attribute.name}} · {{attribute.type||'未知类型'}}</span></span></div></template>
-      </div>
-     </template>
-    </section>
-    <div v-if="!graph.classes.length" class="mcv-object-empty"><strong>当前没有可见本体对象</strong><p>平台权限和本体读取状态会在本体图谱中显示。</p></div>
-   </div>
-  </aside>
- </div>
-</div></Teleport>
+<ManualWorkspace v-if="manualOpen" :key="manualMountKey" :session="canvasSession" :bounds="manualHostRootStyle" @leave="manualOpen=false;canvasSession=null;syncWorking().catch(e=>notice=e.message)" @sources="manualOpen=false;canvasSession=null;handleSelectPanel('ontology.data')" />
 <AModal v-if="form" :open="true" :title="form.title" :confirm-loading="saving" :mask-closable="false" :closable="!saving" :cancel-button-props="{disabled:saving}" ok-text="确认采纳到正式模型" cancel-text="取消" @cancel="!saving&&(form=null)" @ok="saveEditor">
  <p v-if="form.original">{{form.original.label}} · {{form.original.id}}</p>
  <p v-for="key in form.keys" :key="key"><label>{{label[key]}}
  <ASelect v-if="['fromclass','toclass','fromField','toField'].includes(key)||key==='className'&&form.kind==='attr'||key==='type'&&form.types.length" style="width:100%" :aria-label="label[key]" show-search option-filter-prop="label" :disabled="saving" :options="pickerOptions(key)" :value="form.values[key]||undefined" @change="change(key,$event)" />
+ <input v-else-if="['enable','businessKey','primaryKey'].includes(key)" type="checkbox" :checked="Boolean(form.values[key])" :aria-label="label[key]" :disabled="saving" @change="change(key,$event.target.checked)" />
  <AInput v-else v-model:value="form.values[key]" :aria-label="label[key]" :disabled="saving" /></label></p>
  <p>确认后更新平台正式模型，不执行数据同步。</p><p v-if="formError" role="alert">{{formError}}</p>
 </AModal>
 <WorkbenchSourceDataPreviewDrawer v-model:open="manualSamplesOpen" :project-id="manualProjectId" :table="manualSampleTable" :tables="manualTables" />
+<AModal :open="directMappingOpen" title="按数据源铺本体（直映建模提案）" :footer="null" width="720px" @cancel="directMappingOpen=false">
+ <div class="gewu-dm">
+  <p>以 DataGov 数据源为单一事实源生成 1:1 直映建模提案；先生成只读提案，确认后才写入工作稿，非发布版本。</p>
+  <div class="gewu-dm-row"><span>数据源</span><ASelect v-model:value="directMappingDatasourceId" :disabled="directMappingLoading||!!directMappingSummary" :options="directMappingSourceOptions" style="flex:1 1 auto" placeholder="选择数据源" /></div>
+  <div class="gewu-dm-actions"><a-button v-if="!directMappingSummary" type="primary" :loading="directMappingLoading" :disabled="!directMappingDatasourceId" @click="runDirectMappingProposal">生成提案（只读）</a-button><a-button v-if="directMappingSummary" :disabled="conflicts.length>0||busy||!nativeModelContext.canEdit||!directMappingProposal.scope_hash" type="primary" danger :loading="directMappingLoading" @click="commitDirectMappingProposal">采纳到本体工作稿</a-button></div>
+  <div v-if="directMappingError" role="alert" class="gewu-dm-error">{{directMappingError}}</div>
+  <div v-if="directMappingSummary" class="gewu-dm-summary"><b>提案摘要</b><span>对象 {{directMappingSummary.entities}} · 关系 {{directMappingSummary.relationships}} · 业务域 {{directMappingSummary.domains}}</span><span v-if="directMappingSummary.scopeHash" class="gewu-dm-mono">scope {{directMappingSummary.scopeHash.slice(0,16)}}…</span><div class="gewu-dm-names"><span v-for="name in directMappingSummary.names" :key="name">{{name}}</span></div></div>
+  <div v-if="directMappingSummary">
+   <p v-if="!nativeModelContext.canEdit||!directMappingProposal.scope_hash" role="alert">缺少编辑权限或建模范围凭据，仅供预览。</p>
+   <p v-if="conflicts.length" role="alert">来源或标识与工作稿重叠：{{conflicts.join('、')}}。不能按新对象重复写入。<AButton @click="inspectExisting">核对已有映射</AButton></p>
+   <p v-for="[table,label] in aiLabels" :key="table"><label><input type="checkbox" :disabled="reviewing" :checked="checkedLabels.has(table)" @change="$event.target.checked?checkedLabels.set(table,label):checkedLabels.delete(table)" /> 使用 AI 建议名：{{table}} → {{label}}</label></p>
+   <details v-for="e in directMappingProposal.entities" :key="e.candidate_key"><summary>{{e.table_name}} → {{e.class_name}} · {{e.existing?'复用':'新建'}} · {{e.attributes.length}} 字段</summary>
+    <div v-for="a in e.attributes" :key="a.candidate_key">{{a.name_en}} → {{a.name_zh}} · {{a.raw_type}} → {{a.governance_type}} {{a.is_identity?'· 标识':''}}</div>
+   </details>
+   <p v-for="r in directMappingProposal.relationships" :key="r.candidate_key">{{r.source_table}}.{{r.source_field}} → {{r.target_table}}.{{r.target_field}}</p>
+  </div>
+  <div v-if="directMappingResult" class="gewu-dm-result">写入回执：{{JSON.stringify(directMappingResult).slice(0,400)}}</div>
+ </div>
+</AModal>
+<AModal :open="manualDomainEditorOpen" :title="manualDomainEditorMode==='edit'?'编辑业务域':'新建业务域'" :confirm-loading="manualDomainEditorSaving" ok-text="保存到本体" cancel-text="取消" @ok="saveManualDomainFromEditor" @cancel="manualDomainEditorOpen=false">
+ <div class="gewu-domain-form"><label>业务域名称<AInput v-model:value="manualDomainEditorForm.name" placeholder="例如：销售域" /></label><label>业务域标识（可选）<AInput v-model:value="manualDomainEditorForm.domain_key" placeholder="例如：sales" :disabled="manualDomainEditorMode==='edit'" /></label><label>说明（可选）<AInput v-model:value="manualDomainEditorForm.description" placeholder="业务域用途说明" /></label></div>
+</AModal>
 </template>
-${['shell','head','view','canvas','manual','modeToolbar','detail','inspector'].map(styles).join('\n')}\n<style>${graphTabsStyle}</style>
-<style scoped>
-.mcv-graph-content {container-type:inline-size}
-@container (max-width: 520px){
- .mcv-graph-content :deep(.wb-domain-rail.is-right){top:auto;bottom:54px;max-height:30%;transform:none;overflow:auto}
- .mcv-ontology-view>.mcv-graph-resource-tree{flex:0 0 37%;min-width:116px;max-width:180px}
-}
-@container (max-width: 385px){
- .mcv-ontology-view>.mcv-graph-resource-tree{flex:0 0 122px;min-width:0;overflow:auto}
- .mcv-ontology-view>.mcv-graph-resource-tree .mcv-tree-head{flex-wrap:wrap}
- .mcv-ontology-view>.mcv-graph-content{min-width:245px}
-}
-.mcv-ontology-view:has(>.mcv-graph-resource-tree){overflow-x:auto}
-</style>\n<style>.mcv-graph-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid #e2e8f0;background:#fff}.mcv-graph-actions>.mcv-btn{min-height:32px;padding:0 12px;border:1px solid #d9e0ea;border-radius:6px;background:#fff;color:#334155;font:inherit;font-size:13px;line-height:1.4;white-space:nowrap;cursor:pointer;transition:background .15s,border-color .15s,color .15s}.mcv-graph-actions>.mcv-btn:hover:not(:disabled){border-color:#93b4ff;background:#f5f8ff;color:#2458c6}.mcv-graph-actions>.mcv-btn:disabled{opacity:.5;cursor:not-allowed}.mcv-graph-actions>.mcv-btn.is-primary{border-color:#1677ff;background:#1677ff;color:#fff}.mcv-graph-actions>.mcv-btn.is-primary:hover:not(:disabled){border-color:#4096ff;background:#4096ff;color:#fff}.mcv-graph-resource-tree .mcv-domain-toolbar{padding:8px 10px;border-bottom:1px solid #edf0f5}.mcv-graph-resource-tree .mcv-domain-head{display:flex;align-items:center;gap:8px}.mcv-graph-resource-tree .mcv-domain-dot{width:9px;height:9px;flex:none;border-radius:50%}.mcv-graph-resource-tree .mcv-domain-name{display:block;color:#334155;font-size:13px;font-weight:600}.mcv-graph-resource-tree .mcv-object-row{display:flex;width:100%;align-items:center;gap:8px;padding:7px 12px 7px 25px;border:0;border-bottom:1px solid #f1f3f6;background:#fff;color:#334155;text-align:left;font:inherit;cursor:pointer}.mcv-graph-resource-tree .mcv-object-row:hover{background:#f5f7fb}.mcv-graph-resource-tree .mcv-object-row.is-current{background:#eff4ff;color:#1d4ed8}.mcv-graph-resource-tree .mcv-object-row .mcv-tree-node-text{flex:1;min-width:0}.mcv-graph-resource-tree .mcv-object-name{display:block;overflow:hidden;color:inherit;font-size:13px;text-overflow:ellipsis;white-space:nowrap}.mcv-graph-resource-tree .mcv-tree-node-sub{display:block;overflow:hidden;color:#94a3b8;font-size:11px;text-overflow:ellipsis;white-space:nowrap}.mcv-graph-resource-tree .mcv-object-count{flex:none;color:#94a3b8;font-size:11px}.mcv-ontology-view{display:flex;flex:1 1 auto;min-width:0;min-height:0;overflow:hidden}.mcv-graph-resource-tree{flex:0 0 250px;width:250px;border-left:0;border-right:1px solid #e2e8f0}.mcv-graph-content{position:relative;display:flex;flex:1 1 auto;flex-direction:column;min-width:0;min-height:0;overflow:hidden}.mcv-graph-tabs{display:flex;align-items:center;gap:2px;flex:none;min-height:36px;padding:3px 10px;border-bottom:1px solid #e2e8f0;background:#fff}.mcv-graph-count{margin-left:auto;color:#94a3b8;font-size:11px}.mcv-graph-stage{position:relative;display:flex;flex:1 1 auto;min-width:0;min-height:0;overflow:hidden}.mcv-graph-stage>.workbench-relation-graph,.mcv-graph-stage>.process-flow{flex:1 1 auto;min-width:0;min-height:0}.mcv-graph-stage>.wb-domain-rail{position:absolute}</style>`;
-const bind={name:'original-sfc-sections',enforce:'pre',resolveId(id){if(id.replaceAll('\\','/').endsWith('/Modeling155.vue'))return moduleId},load(id){if(id===moduleId)return layout.replace("import ChatComposer from '@/components/ai/ChatComposer.vue'", "import ChatView from '@/components/ai/ChatView.vue'").replace("import ChatMessage from '@/components/ai/ChatMessage.vue'", "import ProjectConversationRail from '@/components/app-shell/ProjectConversationRail.vue'")},transform(code,id){
+${['shell','head','view','canvas','modeToolbar','detail','inspector'].map(styles).join('\n')}\n<style>${graphTabsStyle}</style><style>.gewu-dm{display:grid;gap:10px;font-size:13px;color:#334155}.gewu-dm p{margin:0;color:#64748b}.gewu-dm-row{display:flex;align-items:center;gap:8px}.gewu-dm-actions{display:flex;gap:8px}.gewu-dm-error{color:#b91c1c}.gewu-dm-summary{display:grid;gap:6px;padding:10px;border:1px solid #e2e8f0;border-radius:8px;background:#f8fafc}.gewu-dm-mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#64748b;font-size:12px}.gewu-dm-names{display:flex;flex-wrap:wrap;gap:4px}.gewu-dm-names span{padding:1px 6px;border-radius:4px;background:#eef2ff;color:#3730a3;font-size:12px}.gewu-dm-result{padding:8px;border-radius:6px;background:#ecfdf5;color:#047857;word-break:break-all}.gewu-domain-form{display:grid;gap:10px}.gewu-domain-form label{display:grid;gap:4px;font-size:12px;color:#475569}</style>
+`;
+const bind={name:'original-sfc-sections',enforce:'pre',resolveId(id){if(id.replaceAll('\\','/').endsWith('/ModelingWorkspace.vue'))return moduleId},load(id){if(id===moduleId)return layout.replace("import ChatComposer from '@/components/ai/ChatComposer.vue'", "import ChatView from '@/components/ai/ChatView.vue'").replace("import ChatMessage from '@/components/ai/ChatMessage.vue'", "import ProjectConversationRail from '@/components/app-shell/ProjectConversationRail.vue'")},transform(code,id){
 if(id.includes('/ChatView.vue?')&&id.includes('type=script')){
   // Some plugin-vue versions load lang.ts as a separate module. Always compile the adapted SFC.
   const adapted=bind.transform(originals.view.raw,src+'components/ai/ChatView.vue').code;
@@ -555,8 +1746,8 @@ if(id.includes('/ChatView.vue?')&&id.includes('type=script')){
 if(id===moduleId){
  code=code.replace(/function manualAction\(action\)\{[\s\S]*?\n\}/,`function manualAction(action){
   rightMaximized.value=false;shellLayout.rightVisible=true
-  if(action==='manual-modeling-canvas'){manualOpen.value=true;notice.value='';return}
-  if(action==='direct-mapping-modeling'){handleSelectPanel('ontology.data');sourceVisited.value=true;notice.value='请选择数据源或表，再使用「按数据源铺本体」生成候选对象、属性和关系。';return}
+  if(action==='manual-modeling-canvas'){void openManualCanvas();return}
+  if(action==='direct-mapping-modeling'){void openDirectMappingModal();return}
   notice.value='当前模型尚未绑定数据源映射。'
  }`).replace(':mention-resource-suggestions="resources"',':mention-resource-suggestions="resources" @add-context-ref="addMention" @remove-context-ref="removeMention"')
  .replace('<div v-if="current" class="composer-suggestions">',`<div v-if="historyLinks.length" class="composer-suggestions"><button v-for="r in historyLinks" :key="r.key" class="next-question-chip" type="button" title="定位历史引用" @click="locate(r)">{{r.label}}</button></div>
@@ -565,8 +1756,12 @@ if(id===moduleId){
  return {code,map:null};
 }
 if(id.endsWith('/modeling-session.mjs')){
- const next=code.replace(/const chosen=current\.value, selectedRefs=[^\n]+/,`const chosen=current.value, selectedRefs=[...new Set([...mentions(text,resources.value),...(chosen?[chosen]:[])])];`);
- assert.notEqual(next,code);return {code:`import {mentions} from './model-editor.mjs';\n`+next,map:null};
+ const next=code.replace('resources,current})','resources,current,sourceContext,onProposal})')
+ .replace('const message=text+', "const contextBatch=reply?null:await sourceContext(text);if(disposed||stamp!==generation||key!==id.value)return;const message=text+(contextBatch?.prompt||'')+")
+ .replace("if(input.value===draft)input.value='';","if(input.value===draft)input.value='';if(contextBatch&&key===id.value)onProposal(contextBatch.proposals,key);")
+ .replace('const at=content.lastIndexOf(marker);','const at=content.lastIndexOf(marker);const meta=content.lastIndexOf("\\n\\n【格物建模上下文】");if(meta>=0 && content.includes("当前应用已从 DataGov 读取授权范围内",meta))return {...splitFiles(at>meta?content.slice(0,meta)+content.slice(at):content.slice(0,meta)),sourceIds:historySources(content)};')
+ .replace(/const chosen=current\.value, selectedRefs=[^\n]+/,`const chosen=current.value, selectedRefs=[...new Set([...mentions(text,resources.value),...(chosen?[chosen]:[])])].filter(r=>r.ref?.className?.startsWith('platform:'));`);
+ assert.notEqual(next,code);assert(next.includes('await sourceContext(text)')&&next.includes('resources,current,sourceContext,onProposal}'));return {code:`import {historySources} from '${chatContextPath}';import {mentions} from './model-editor.mjs';\n`+next,map:null};
 }
 if(id.endsWith('/OntologyModelTree.vue')){
  code=code.replace('<script setup>',`<script setup>\nimport ATree from 'ant-design-vue/es/tree'`)
@@ -574,29 +1769,70 @@ if(id.endsWith('/OntologyModelTree.vue')){
  code=code.replace(", onClick: () => emit('select', [nodeKey(node)])",'')
 }
 if(id.endsWith('/WorkbenchModelingReportPanel.vue')){
- // Only the platform snapshot is available. Do not simulate a scored report, AI repair, or publication.
- code=code.replace('当前待办 {0} 项；待办数量不是失败维度数。','当前未读取治理待办。').replace("count: props.report.overviewActions?.length || 0",'count: null')
- code=code.replaceAll('重新生成建模报告','刷新实时概览').replace(/<a-button\b[^>]*?@click="\$emit\('(?:report-action|generate-report)',[^\"]*\)"/g,tag=>tag.includes('generate_modeling_report')?tag:tag.replace('<a-button','<a-button disabled title="当前仅提供模型概览，未绑定发布检查或 AI 修订操作"'))
- assert(code.includes('刷新实时概览')&&code.split('当前仅提供模型概览').length===5,'Confirm original report action contract')
+ // Keep the original report panel controls; report actions are bound to real governance reads and AI draft confirmation.
+ assert(code.includes('重新生成建模报告')&&code.includes("emit('report-action', { key: 'open-governance-todo-center'"),'Confirm original report action contract')
+}
+if(id.endsWith('/WorkbenchGovernanceTodoCenter.vue')){
+ code=code.replaceAll("t('当前账号没有发布权限')","t('请检查发布权限、最新检查状态和阻断项')")
+  .replace("t('当前账号没有发布权限，请联系项目管理员授权。')","t('请运行发布检查，核对权限与阻断项后再提交。')")
+  .replace("t('暂无发布权限')","t('发布条件未满足')")
+}
+if(id.endsWith('/WorkbenchGovernanceModal.vue')){
+ code=code.replace('<script setup>',"<script setup>\nimport { Tabs as ATabs, TabPane as ATabPane, Badge as ABadge } from 'ant-design-vue'");
+ assert(code.includes('ATabs')&&code.includes('ATabPane'),'Governance modal tabs must resolve locally');
 }
 if(id.endsWith('/WorkbenchProcessGraph.vue')){
- code=code.replace("import api from '@/api'","const api={ontology:{getLayout:async()=>({data:null}),saveLayout:async()=>{throw new Error('流程布局持久化未接入平台操作')},validateClassIdentityRule:async()=>({data:{issues:[]}})}}");
+ code=code.replace("import api from '@/api'","import {inject as injectBridge} from 'vue';const bridge=injectBridge('gewu.modeling.ops.v1',null);const api={ontology:{getLayout:(projectId,ontologyId,params={})=>bridge.readLayout(Number(ontologyId||0),String(params?.view_key||'process')),saveLayout:(projectId,ontologyId,data,viewKey='process')=>bridge.saveLayout(Number(ontologyId||0),data,String(viewKey||'process'))}}");
  assert(!code.includes("from '@/api'"),'process graph must not call the legacy API');
 }
-if(id.endsWith('/canvasRules.js')){
- code=code.replace("import { attributeKeyOf } from './manualCanvasData'","const attributeKeyOf=(className,attributeName)=>String(className||'').trim()+'::'+String(attributeName||'').trim()");
- assert(!code.includes('manualCanvasData'),'lineage rules must not import legacy data client');
+if(id.endsWith('/manualCanvasData.js')){
+ code=code.replace("import api from '@/api'",'')
+ for(const fn of ['reloadModel','loadCanvasDataset','fetchTableSamples'])code=code.replace('function '+fn+'(','function '+fn+'(api, ')
 }
-if(!id.endsWith('.vue'))return;if(id.endsWith('/MultiMappingCanvas.vue')){
- code=code.replace("import { attributeTypeOf } from './manualCanvasData.js'","const attributeTypeOf = attribute => { const raw=String(attribute?.data_type||attribute?.type||attribute?.attribute_type||'').toLowerCase(); if(!raw)return '—'; if(/^(int|bigint|smallint|tinyint|integer|serial|bigserial)\\b/.test(raw))return '整数'; if(/^(decimal|double|float|numeric|number)\\b/.test(raw))return '小数'; if(/^(varchar|string|text|char|nvarchar|clob)\\b/.test(raw))return '文本'; if(/^(timestamp|datetime)\\b/.test(raw))return '时间'; if(raw==='date')return '日期'; if(/^(bool|boolean|bit)\\b/.test(raw))return '布尔'; if(/^(json|jsonb|object)\\b/.test(raw))return 'JSON'; return raw; }");
- assert(!code.includes('manualCanvasData.js'),'lineage renderer must not import legacy data client');
+if(id.endsWith('/utils/browserDiagnostics.js')){code=code.replace("import { systemSettings as settings } from '@/api'","const settings={reportBrowserError:async()=>{}}");assert(!code.includes("@/api"),'browserDiagnostics api shim failed')}
+if(!id.endsWith('.vue'))return {code,map:null};
+if(id.endsWith('/RowUnionEditor.vue')){
+ code=code.replace("import { fetchTableSamples }", "import {inject as injectSampleOps} from 'vue';const sampleOps=injectSampleOps('gewu.canvas.ops');import { fetchTableSamples }")
+   .replace("await fetchTableSamples(table,", "await fetchTableSamples(sampleOps,table,")
+ assert(code.includes("fetchTableSamples(sampleOps,table,"),'Union sample adapter failed')
 }
-if(id.endsWith('/ProjectionCanvas.vue')){
- code=code.replace("defineEmits(['drill'","defineEmits(['selection','drill'")
- .replace("const sel = ref(null)",`const sel = ref(null)
- watch(sel,s=>emit('selection',s?.scope==='node'&&s.key.startsWith('o:')?'node:'+s.key.slice(2):s?.scope==='relation'?'edge:'+s.key:null))`)
- .replace('在血缘视图里查看该对象','在本体图谱中定位');
- assert(code.includes("emit('selection'"));
+if(id.endsWith('/CanvasInstanceDataset.vue')){
+ const shim=`import {inject as __injectApi} from 'vue';
+import __AModal from 'ant-design-vue/es/modal';
+const __bridgeApi=__injectApi('gewu.modeling.ops.v1',null);
+const __confirmDataset=()=>new Promise(resolve=>__AModal.confirm({title:'确认生成正式实例数据集',content:'该动作会调用正式 SQL 数据集创建接口，请确认是否继续。',okText:'确认创建',cancelText:'取消',okType:'danger',onOk(){resolve(true)},onCancel(){resolve(false)}}));
+const api={dataAccess:{listInstanceExtractionVersions:(pid,ds,t)=>__bridgeApi.listInstanceExtractionVersions(ds,t),createSqlDataset:async(pid,body)=>{if(body?.preview){if(typeof __bridgeApi.previewInstanceDataset!=='function')throw Error('当前未接入实例数据集只读预览桥接');return __bridgeApi.previewInstanceDataset(body)}const ok=await __confirmDataset();if(!ok)throw Error('已取消创建实例数据集');return __bridgeApi.createSqlDataset({...body,project_id:pid})}}};`;
+ code=code.replace("import api from '@/api'",shim);
+ assert(!code.includes("from '@/api'"),'CanvasInstanceDataset must not call the legacy API');
+}
+if(id.endsWith('/CanvasCompositionDataset.vue')){
+ const shim=`import {inject as __injectApi} from 'vue';
+import __AModal from 'ant-design-vue/es/modal';
+const __bridgeApi=__injectApi('gewu.modeling.ops.v1',null);
+const __confirmComposition=()=>new Promise(resolve=>__AModal.confirm({title:'确认生成正式合并表',content:'该动作会调用正式组合数据集创建接口，请确认是否继续。',okText:'确认创建',cancelText:'取消',okType:'danger',onOk(){resolve(true)},onCancel(){resolve(false)}}));
+const api={dataAccess:{previewCanvasCompositionDataset:(pid,body)=>__bridgeApi.previewCanvasCompositionDataset(body),createCanvasCompositionDataset:async(pid,body,expected)=>{const ok=await __confirmComposition();if(!ok)throw Error('已取消创建合并表');return __bridgeApi.createCanvasCompositionDataset(body,expected)}}};`;
+ code=code.replace("import api from '@/api'",shim);
+ assert(!code.includes("from '@/api'"),'CanvasCompositionDataset must not call the legacy API');
+}
+if(id.endsWith('/CanvasJointExtraction.vue')){
+ const shim=`import {inject as __injectApi} from 'vue';
+import __AModal from 'ant-design-vue/es/modal';
+const __bridgeApi=__injectApi('gewu.modeling.ops.v1',null);
+const __confirmJointWrite=()=>new Promise(resolve=>__AModal.confirm({title:'确认启动联合抽取作业',content:'该动作会在数据源侧启动联合抽取准备作业并保存数据集定义，请确认。',okText:'确认启动',cancelText:'取消',onOk(){resolve(true)},onCancel(){resolve(false)}}));
+const api={ontology:{readModelingDraft:(pid,oid,opts={})=>__bridgeApi.readModelingDraft(Number(oid),{project_id:Number(pid),ontology_id:Number(oid),draft_key:opts.draftKey||opts.draft_key||'joint'}),saveModelingDraft:(pid,oid,opts={})=>__bridgeApi.saveModelingDraft(Number(oid),{project_id:Number(pid),ontology_id:Number(oid),draft_key:opts.draftKey||opts.draft_key||'joint',title:opts.title||'',payload:opts.payload||{},expected_revision:Number(opts.expectedRevision||0)})},dataAccess:{previewData:(sourceId,params)=>__bridgeApi.previewData(sourceId,params||{}),extractionDependencies:(pid,ds,table,offset,limit)=>__bridgeApi.extractionDependencies(ds,table,offset,limit),createSqlDataset:async(pid,body)=>{if(body?.preview){if(typeof __bridgeApi.previewInstanceDataset!=='function')throw Error('当前未接入联合抽取只读预览桥接');return __bridgeApi.previewInstanceDataset(body)}const ok=await __confirmJointWrite();if(!ok)throw Error('已取消联合抽取写入');return __bridgeApi.createSqlDataset({...body,project_id:pid})},inspectJointPreparation:(pid,body)=>__bridgeApi.jointInspect(body||{}),startJointPreparation:(pid,body)=>__bridgeApi.jointStart(body||{}),jointPreparationStatus:(pid,runId)=>__bridgeApi.jointStatus(runId),retryJointPreparation:(pid,runId)=>__bridgeApi.jointRetry(runId,{})}};`;
+ code=code.replace("import api from '@/api'",shim);
+ assert(!code.includes("from '@/api'"),'CanvasJointExtraction must not call the legacy API');
+}
+if(id.endsWith('/CanvasAttributeEditor.vue')||id.endsWith('/WorkbenchAttributeEditModal.vue')){
+ code=code.replace("import api from '@/api'","import {inject as __injectAttrApi} from 'vue';const __attrBridge=__injectAttrApi('gewu.modeling.ops.v1',null);const api={ontology:{createAttribute:(pid,oid,className,payload)=>__attrBridge.createAttribute(Number(oid),className,payload||{}),updateAttribute:(pid,oid,className,name,payload)=>__attrBridge.updateAttribute(Number(oid),className,name,payload||{}),saveMappingDefinitions:(pid,oid,payload)=>__attrBridge.saveMapping(Number(oid),payload||{}),fetchAttributeTypeOptions:(pid,oid,attributeId)=>__attrBridge.fetchAttributeTypeOptions(Number(oid),attributeId),mappingTransformAdvice:(pid,oid,payload)=>__attrBridge.mappingTransformAdvice(Number(oid),payload||{})}}")
+ assert(!code.includes("from '@/api'"),'Attribute editor must not call the legacy API')
+}
+if(id.endsWith('/WorkbenchAttributeKeyedLookup.vue')){
+ code=code.replace("import api from '@/api'","const api={ontology:{previewAttributeKeyedLookup:async()=>{throw new Error('按键查找试跑尚未接入当前格物草稿确认流程，未执行')},applyAttributeKeyedLookup:async()=>{throw new Error('按键查找写入尚未接入当前格物草稿确认流程，未执行')}}}")
+ assert(!code.includes("from '@/api'"),'Keyed lookup must not call the legacy API')
+}
+if(id.endsWith('/CanvasInspector.vue')){
+ code=code.replace("import api from '@/api'","import {inject as injectInspector} from 'vue';const api={ontology:{previewCompoundMapping:injectInspector('gewu.modeling.ops.v1').previewCompoundMapping}}")
 }
 if(id.endsWith('/ProjectConversationRail.vue')){
  // Keep the entire left-rail template and styles. The host supplies scoped sessions instead of the legacy router/store.
@@ -638,25 +1874,199 @@ if(id.endsWith('/ChatView.vue')){
    // Platform history here is deliberately text only; remove the unbound protected-file dependency.
    code=code.replace(/import \{ downloadProtectedFile \} from [^\n]+/,"import {inject as injectDownload} from 'vue'; const downloadProtectedFile=injectDownload('gewu.files.download')");
  }
+ if(id.endsWith('/manual-canvas/ManualWorkspace.vue')){
+  code=code.replace("import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'",`
+import {inject as injectCanvasOps, provide as provideCanvasOps} from 'vue'
+import {manualOperations} from '${manualOpsPath}'
+const hostCanvas=defineProps({session:{type:Object,required:true},bounds:Object})
+const leaveCanvas=defineEmits(['leave','sources'])
+const api=manualOperations(injectCanvasOps('gewu.modeling.ops.v1'),hostCanvas.session)
+provideCanvasOps('gewu.canvas.ops',api)
+const useRoute=()=>({params:{projectId:hostCanvas.session.projectId},query:hostCanvas.session.query})
+const useRouter=()=>({push:target=>leaveCanvas(target.path?.endsWith('/data-access')?'sources':'leave')})
+`).replace("import api from '@/api'",'')
+    .replace("import { useDataAccessStore } from '@/stores/data-access'", "const useDataAccessStore=()=>({createDataSource:async()=>{throw Error('请在数据源菜单接入数据源')},deleteDataSource:async()=>{throw Error('请在数据源菜单管理数据源')}})")
+    .replace(/onBeforeRouteLeave\(async \(\) => \{[\s\S]*?\n\}\)/,'')
+    .replace('class="mcv" @keydown','class="mcv" :style="hostCanvas.bounds" @keydown')
+    .replace('item => item.tableName.toLowerCase() === queryTable.toLowerCase()', 'item => (!route.query.source || String(item.datasourceId)===String(route.query.source)) && item.tableName.toLowerCase() === queryTable.toLowerCase()')
+    .replace("title: '应用画布改动？'", "title: '确认将以下映射、属性和关系变更写入本体工作稿？'")
+    .replace('await loadCanvasDataset(projectId.value','await loadCanvasDataset(api,projectId.value')
+    .replace('await fetchTableSamples(table,','await fetchTableSamples(api,table,')
+    .replace(/async function autoDeleteCompositionConflicts\(\)[\s\S]*?function onCompositionDatasetCreated/,'function onCompositionDatasetCreated')
+    .replace('await api.ontology.saveLayout(project,ontology,{nodes:{union:reconciled.plan}},unionLayoutKey(name))','// Reconcile in memory until the user explicitly edits the plan.')
+    .replace('return compositionObjectForTable(composition.value, activeTableKey.value)?.className || \'\'',"return compositionObjectForTable(composition.value, activeTableKey.value)?.className || objectCard.value?.className || ''")
+    .replace('canvasPins(kind).has(key)',"isPinned(kind,key)")
+    .replace('pinnedTables.has(item.table.key)',"isPinned('table',item.table.key)")
+    .replace('pinnedObjects.has(object.className)',"isPinned('object',object.className)")
+    .replace('function toggleCanvasCard(kind, key) {\n  if (canvasPins(kind).delete(key)) {',`
+function isPinned(kind,key){return canvasPins(kind).has(key)||(kind==='table'?droppedTables:droppedObjects).has(key)}
+function toggleCanvasCard(kind,key){
+  if(isPinned(kind,key)){
+    canvasPins(kind).delete(key)
+    ;(kind==='table'?droppedTables:droppedObjects).delete(key)
+    manualCardPositions.delete((kind==='table'?'t:':'o:')+key)
+    if(kind==='table' && compositionPinnedTables.has(key))message.info('该表仍由合并草稿引用，取消固定不会移除草稿')
+`)
+
+    .replace('class="mcv-card-title">\n                  <strong>{{ table.tableName }}', 'class="mcv-card-title" :title="[table.tableName, table.alias].filter(Boolean).join(\' · \')">\n                  <strong>{{ table.tableName }}')
+    .replace('function moveCard(event) {',`
+function cancelCanvasGesture(){
+  if(cardDrag?.moved)manualCardPositions.set(cardDrag.key,cardDrag.origin)
+  canvasCardImport.value=null
+  stopCard()
+  window.removeEventListener('mousemove',onWireMove)
+  window.removeEventListener('mouseup',onWireEnd)
+  wire.value=null
+  wireGhostPath.value=''
+  dropFieldKey.value=''
+  dropAttrKey.value=''
+  measure()
+}
+function escapeGesture(event){
+  if(event.key==='Escape' && (cardDrag || wire.value || canvasCardImport.value))cancelCanvasGesture()
+}
+onMounted(()=>{
+  window.addEventListener('keydown',escapeGesture)
+  window.addEventListener('blur',cancelCanvasGesture)
+})
+onBeforeUnmount(()=>{
+  window.removeEventListener('keydown',escapeGesture)
+  window.removeEventListener('blur',cancelCanvasGesture)
+})
+function moveCard(event) {`)
+    .replace('cardDrag.moved = true',`cardDrag.moved = true
+  if(key.startsWith('t:') && unionLoaded.value && !canvasCardImport.value){
+    canvasCardImport.value={kind:'table',key:key.slice(2),moving:true}
+  }`)
+    .replace('function stopCard() {\n  cardDrag = null',`function stopCard(event) {
+  const moving=canvasCardImport.value?.moving
+  const zone=moving && event?.type==='mouseup' && document.elementsFromPoint(event.clientX,event.clientY).find(el=>el.matches('.mcv-merge-zones button'))
+  if(zone && cardDrag){
+    const target=zone.closest('[data-canvas-card]').dataset.canvasCard.slice(2)
+    const table=editableTables.value.find(t=>t.key===target)
+    manualCardPositions.set(cardDrag.key,cardDrag.origin)
+    if(table && canDropUnion(table))dropUnion(table,zone.dataset.merge)
+    measure()
+  }
+  if(moving)canvasCardImport.value=null
+  cardDrag = null`)
+    .replace('class="mcv-card is-table" :style="cardStyle(\'table\', table.key)"',`class="mcv-card is-table" :style="[cardStyle('table', table.key),canvasCardImport?.moving && canvasCardImport.key===table.key?{pointerEvents:'none',opacity:0.55}:null]"`)
+    .replace('@drop.prevent.stop="dropUnion(table,\'union\')"','data-merge="union" @drop.prevent.stop="dropUnion(table,\'union\')"')
+    .replace('@drop.prevent.stop="dropUnion(table,\'join\')"','data-merge="join" @drop.prevent.stop="dropUnion(table,\'join\')"')
+    .replace('const point = canvasPointFromClient(event.clientX, event.clientY, world.getBoundingClientRect(), view.zoom)',`
+  if(item.kind==='table' && event.target.closest('.mcv-card.is-table') && !unionLoaded.value){
+    if(!objectCard.value && dataset.value.classes.length)objPickerOpen.value=true
+    message.info(objectCard.value?'合并草稿尚未加载完毕，请稍后再试':'请先选择目标对象，再拖入表进行合并')
+    return
+  }
+  const point = canvasPointFromClient(event.clientX, event.clientY, world.getBoundingClientRect(), view.zoom)`)
+    .replace('can_edit: payload.can_edit !== false','can_edit: payload.can_edit === true')
+
+  assert(code.includes('data-merge="join"')&&code.includes('zone.dataset.merge')&&code.includes('function isPinned(')&&!code.includes('autoDeleteCompositionConflicts()'),'native card/safety adaptation failed')
+  {
+   const attrPort='                      :data-port="`attr:${attribute.key}`"\n                      :data-attr-key="attribute.key"\n                    ></span>';
+   assert(code.includes(attrPort),'reverse wire attr port anchor missing');
+   code=code.replace(attrPort,'                      :data-port="`attr:${attribute.key}`"\n                      :data-attr-key="attribute.key"\n                      @mousedown.stop="startWireFromAttribute(attribute, $event)"\n                      @click.stop\n                    ></span>');
+   const fieldCls="'is-focus': field.key === focusFieldKey,";
+   assert(code.includes(fieldCls),'reverse wire field class anchor missing');
+   code=code.replace(fieldCls,"'is-drop': dropFieldKey === field.key,\n                    'is-focus': field.key === focusFieldKey,");
+   const wireRef='const wireGhostPath = ref(\'\')';
+   assert(code.includes(wireRef),'reverse wire ref anchor missing');
+   code=code.replace(wireRef,wireRef+"\nconst dropFieldKey = ref('')");
+   const wireFnEnd='\n}\n\nfunction onWireMove(event) {';
+   assert(code.includes(wireFnEnd),'reverse wire startWire anchor missing');
+   code=code.replace(wireFnEnd,"\n}\n\nfunction startWireFromAttribute(attribute, event) {\n  if (event.button !== 0 || !attribute?.key) return\n  event.preventDefault()\n  event.stopPropagation()\n  closeInspector()\n  const port = event.currentTarget.getBoundingClientRect()\n  const world = worldRef.value.getBoundingClientRect()\n  const x = (port.left + port.width / 2 - world.left) / view.zoom\n  const y = (port.top + port.height / 2 - world.top) / view.zoom\n  wire.value = { x, y, attrKey: attribute.key, attribute, direction: 'attr', startX: event.clientX, startY: event.clientY, moved: false }\n  window.addEventListener('mousemove', onWireMove)\n  window.addEventListener('mouseup', onWireEnd)\n}\n\nfunction onWireMove(event) {");
+   const moveAnchor='  wireGhostPath.value = curve(current.x, current.y, x2, y2)\n';
+   assert(code.includes(moveAnchor),'reverse wire onWireMove anchor missing');
+   code=code.replace(moveAnchor,moveAnchor+"  if (current.direction === 'attr') {\n    const frow = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-field-key]')\n    dropFieldKey.value = frow ? (frow.getAttribute('data-field-key') || '') : ''\n    dropAttrKey.value = ''\n    return\n  }\n");
+   const endAnchor='  if (!current?.moved) return\n  if (unionSaving.value';
+   assert(code.includes(endAnchor),'reverse wire onWireEnd anchor missing');
+   code=code.replace(endAnchor,"  dropFieldKey.value = ''\n  if (!current?.moved) return\n  if (current.direction === 'attr') {\n    const frow = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-field-key]')\n    const fieldKey = frow ? (frow.getAttribute('data-field-key') || '') : ''\n    if (!unionSaving.value && fieldKey && current.attrKey) mapFieldToAttribute(fieldKey, current.attrKey)\n    return\n  }\n"+endAnchor.slice(endAnchor.indexOf("  if (unionSaving")));
+  }
+  assert(!code.includes("from '@/api'")&&!code.includes("from 'vue-router'")&&!code.includes("@/stores/data-access"),'original ManualCanvasPage host shim failed');
+ }
+ if(id.endsWith('.vue')&&code.includes("import api from '@/api'")){
+  code=code.replace("import api from '@/api'","const api=new Proxy({}, {get:(_,ns)=>new Proxy({}, {get:(_,fn)=>async()=>{throw new Error('当前未开放 '+String(ns)+'.'+String(fn)+' 接口，未写入正式数据')}})});");
+ }
  const imports=[];
  if(code.includes('$t('))imports.push("import {t as $t} from '@/i18n'");
- for(const name of ['button','tooltip','dropdown','menu','input','select','pagination','modal','tag','popover','drawer','checkbox','table','alert','segmented'])if(code.includes('<a-'+name))imports.push(`import A${name[0].toUpperCase()+name.slice(1)} from 'ant-design-vue/es/${name}'`);
- if(code.includes('<a-menu-item'))imports.push("import {MenuItem as AMenuItem} from 'ant-design-vue/es/menu'");
- return {code:code.replace(/<script setup[^>]*>/,s=>s+'\n'+imports.join('\n')+'\n'),map:null};
+ const antMap={
+  'a-button':['AButton',"import AButton from 'ant-design-vue/es/button'"],
+  'a-button-group':['AButtonGroup',"import {ButtonGroup as AButtonGroup} from 'ant-design-vue/es/button'"],
+  'a-tooltip':['ATooltip',"import ATooltip from 'ant-design-vue/es/tooltip'"],
+  'a-dropdown':['ADropdown',"import ADropdown from 'ant-design-vue/es/dropdown'"],
+  'a-menu':['AMenu',"import AMenu from 'ant-design-vue/es/menu'"],
+  'a-menu-item':['AMenuItem',"import {MenuItem as AMenuItem} from 'ant-design-vue/es/menu'"],
+  'a-menu-divider':['AMenuDivider',"import {MenuDivider as AMenuDivider} from 'ant-design-vue/es/menu'"],
+  'a-menu-item-group':['AMenuItemGroup',"import {MenuItemGroup as AMenuItemGroup} from 'ant-design-vue/es/menu'"],
+  'a-input':['AInput',"import AInput from 'ant-design-vue/es/input'"],
+  'a-input-search':['AInputSearch',"import {InputSearch as AInputSearch} from 'ant-design-vue/es/input'"],
+  'a-input-password':['AInputPassword',"import {InputPassword as AInputPassword} from 'ant-design-vue/es/input'"],
+  'a-textarea':['ATextarea',"import {Textarea as ATextarea} from 'ant-design-vue/es/input'"],
+  'a-input-number':['AInputNumber',"import AInputNumber from 'ant-design-vue/es/input-number'"],
+  'a-select':['ASelect',"import ASelect from 'ant-design-vue/es/select'"],
+  'a-select-option':['ASelectOption',"import {SelectOption as ASelectOption} from 'ant-design-vue/es/select'"],
+  'a-pagination':['APagination',"import APagination from 'ant-design-vue/es/pagination'"],
+  'a-modal':['AModal',"import AModal from 'ant-design-vue/es/modal'"],
+  'a-tag':['ATag',"import ATag from 'ant-design-vue/es/tag'"],
+  'a-popover':['APopover',"import APopover from 'ant-design-vue/es/popover'"],
+  'a-popconfirm':['APopconfirm',"import APopconfirm from 'ant-design-vue/es/popconfirm'"],
+  'a-drawer':['ADrawer',"import ADrawer from 'ant-design-vue/es/drawer'"],
+  'a-checkbox':['ACheckbox',"import ACheckbox from 'ant-design-vue/es/checkbox'"],
+  'a-checkbox-group':['ACheckboxGroup',"import {CheckboxGroup as ACheckboxGroup} from 'ant-design-vue/es/checkbox'"],
+  'a-table':['ATable',"import ATable from 'ant-design-vue/es/table'"],
+  'a-table-column':['ATableColumn',"import {TableColumn as ATableColumn} from 'ant-design-vue/es/table'"],
+  'a-alert':['AAlert',"import AAlert from 'ant-design-vue/es/alert'"],
+  'a-segmented':['ASegmented',"import ASegmented from 'ant-design-vue/es/segmented'"],
+  'a-form':['AForm',"import AForm from 'ant-design-vue/es/form'"],
+  'a-form-item':['AFormItem',"import {FormItem as AFormItem} from 'ant-design-vue/es/form'"],
+  'a-radio':['ARadio',"import ARadio from 'ant-design-vue/es/radio'"],
+  'a-radio-group':['ARadioGroup',"import {RadioGroup as ARadioGroup} from 'ant-design-vue/es/radio'"],
+  'a-radio-button':['ARadioButton',"import {RadioButton as ARadioButton} from 'ant-design-vue/es/radio'"],
+  'a-space':['ASpace',"import ASpace from 'ant-design-vue/es/space'"],
+  'a-switch':['ASwitch',"import ASwitch from 'ant-design-vue/es/switch'"],
+  'a-spin':['ASpin',"import ASpin from 'ant-design-vue/es/spin'"],
+  'a-empty':['AEmpty',"import AEmpty from 'ant-design-vue/es/empty'"],
+  'a-divider':['ADivider',"import ADivider from 'ant-design-vue/es/divider'"],
+  'a-progress':['AProgress',"import AProgress from 'ant-design-vue/es/progress'"],
+  'a-slider':['ASlider',"import ASlider from 'ant-design-vue/es/slider'"],
+  'a-steps':['ASteps',"import ASteps from 'ant-design-vue/es/steps'"],
+  'a-step':['AStep',"import {Step as AStep} from 'ant-design-vue/es/steps'"],
+  'a-upload':['AUpload',"import AUpload from 'ant-design-vue/es/upload'"],
+  'a-upload-dragger':['AUploadDragger',"import {UploadDragger as AUploadDragger} from 'ant-design-vue/es/upload'"],
+  'a-row':['ARow',"import {Row as ARow} from 'ant-design-vue/es/grid'"],
+  'a-col':['ACol',"import {Col as ACol} from 'ant-design-vue/es/grid'"],
+  'a-collapse':['ACollapse',"import ACollapse from 'ant-design-vue/es/collapse'"],
+  'a-collapse-panel':['ACollapsePanel',"import {CollapsePanel as ACollapsePanel} from 'ant-design-vue/es/collapse'"],
+  'a-descriptions':['ADescriptions',"import ADescriptions from 'ant-design-vue/es/descriptions'"],
+  'a-descriptions-item':['ADescriptionsItem',"import {DescriptionsItem as ADescriptionsItem} from 'ant-design-vue/es/descriptions'"],
+  'a-tabs':['ATabs',"import ATabs from 'ant-design-vue/es/tabs'"],
+  'a-tab-pane':['ATabPane',"import {TabPane as ATabPane} from 'ant-design-vue/es/tabs'"],
+  'a-badge':['ABadge',"import ABadge from 'ant-design-vue/es/badge'"],
+  'a-card':['ACard',"import ACard from 'ant-design-vue/es/card'"],
+  'a-auto-complete':['AAutoComplete',"import AAutoComplete from 'ant-design-vue/es/auto-complete'"],
+  'a-cascader':['ACascader',"import ACascader from 'ant-design-vue/es/cascader'"],
+  'a-config-provider':['AConfigProvider',"import AConfigProvider from 'ant-design-vue/es/config-provider'"],
+  'a-date-picker':['ADatePicker',"import ADatePicker from 'ant-design-vue/es/date-picker'"],
+  'a-range-picker':['ARangePicker',"import {RangePicker as ARangePicker} from 'ant-design-vue/es/date-picker'"],
+  'a-time-picker':['ATimePicker',"import ATimePicker from 'ant-design-vue/es/time-picker'"],
+  'a-result':['AResult',"import AResult from 'ant-design-vue/es/result'"],
+  'a-skeleton':['ASkeleton',"import ASkeleton from 'ant-design-vue/es/skeleton'"],
+  'a-timeline':['ATimeline',"import ATimeline from 'ant-design-vue/es/timeline'"],
+  'a-timeline-item':['ATimelineItem',"import {TimelineItem as ATimelineItem} from 'ant-design-vue/es/timeline'"],
+  'a-tree':['ATree',"import ATree from 'ant-design-vue/es/tree'"],
+  'a-tree-select':['ATreeSelect',"import ATreeSelect from 'ant-design-vue/es/tree-select'"]
+ };
+ const scriptEnd=code.indexOf('</script>');const scriptHead=scriptEnd>0?code.slice(0,scriptEnd):code;
+ for(const [tag,pair] of Object.entries(antMap)){if(!new RegExp('<'+tag+'(?=[\\s>/])').test(code))continue;if(new RegExp('\\b'+pair[0]+'\\b').test(scriptHead))continue;imports.push(pair[1])}
+ code=code.replace(/<script setup[^>]*>/,s=>s+'\n'+imports.join('\n')+'\n')
+ if(id.endsWith('/manual-canvas/ManualWorkspace.vue'))code=sections.split(code)
+ return {code,map:null};
 }};
 // For SFCs outside Vite's virtual root, the style loader can parse the original
 // file again without the adapter's imports. Use the id on the compiled SFC request.
 const scopeIds=new Map();
 const vuePlugin=vue({features:{componentIdGenerator:filename=>createHash('sha256').update(filename.replaceAll('\\','/')).digest('hex').slice(0,8)}});
-// The original .graph-stage--relation > .workbench-relation-graph-wrap is a flex item.
-// Keep the direct child and wrap the toolbar when the right rail is narrow.
-const loadOriginal=bind.load;
-bind.load=function(id){
- const sfc=loadOriginal.call(this,id);if(id!==moduleId||!sfc)return sfc;
- const adapted=sfc.replaceAll('class="mcv-modebar"','class="mcv-modebar" style="flex-wrap:wrap;min-width:0"')
-  .replace('<WorkbenchRelationGraph v-if="graphViewMode===\'semantic\'&&!graph.message"','<WorkbenchRelationGraph v-if="graphViewMode===\'semantic\'&&!graph.message" style="flex:1 1 0;min-height:220px;min-width:0;position:relative;inset:auto"');
- assert(adapted.includes('flex:1 1 0;min-height:220px')&&adapted.includes('graphViewMode'));return adapted;
-};
 // Bind the styling pass to the render pass even on plugin-vue 5.x without the generator option.
 const transformVue=typeof vuePlugin.transform==='function'?vuePlugin.transform:vuePlugin.transform.handler;
 async function transformSfc(code,id,...args){
@@ -686,23 +2096,25 @@ import WorkbenchSourceStructureGraph from '@/views/project-workbench/WorkbenchSo
 import WorkbenchSourceDataPreviewDrawer from '@/views/project-workbench/WorkbenchSourceDataPreviewDrawer.vue'
 import WorkbenchModelingScopeQuickEdit from '@/views/project-workbench/WorkbenchModelingScopeQuickEdit.vue'
 import WorkbenchDatasourceModal from '@/views/project-workbench/WorkbenchDatasourceModal.vue'
+import WorkbenchSqlDatasetModal from '@/views/project-workbench/WorkbenchSqlDatasetModal.vue'
 import {buildDatasourceResourceActions,datasourceActionTooltip} from '@/views/project-workbench/datasourceActionRegistry'
 import {buildSourceFieldKey} from '@/views/project-workbench/workbenchUtils.js'
 import {t as $t} from '@/i18n'
 import {RightOutlined,DatabaseOutlined,TableOutlined,FileTextOutlined} from '@ant-design/icons-vue'
 import GovernanceResourceSearch from '@/views/project-workbench/components/GovernanceResourceSearch.vue'
 import AButton from 'ant-design-vue/es/button'
+import { message as antMessage } from 'ant-design-vue'
 import AModal from 'ant-design-vue/es/modal'
 import {parsePg,pgConnection} from './postgres-form.mjs'
 const props=defineProps(['member','bridge','resources','active'])
 const emit=defineEmits(['model','locate','action'])
 const activeRailTab='data'
 const pending=ref(false),status=ref(''),sources=ref([]),selectedKey=ref(''),expandedKeys=ref([]),connectors=ref([]),fileUploadInput=ref(null)
-const previewOpen=ref(false),previewTable=ref(null),modalOpen=ref(false),modalMode=ref('create')
+const previewOpen=ref(false),previewTable=ref(null),modalOpen=ref(false),modalMode=ref('create'),sqlDatasetOpen=ref(false)
 const previewTableIndex=ref(-1),sourceChangeFocus=null
 const datasourceProjectId=ref(0)
 const sourceTableSelectionKeys=ref([])
-const modelingScopePayload=ref({revision:0,scope_hash:'',items:[],can_edit:true,inline_preview:true,loaded:true})
+const modelingScopePayload=ref({revision:0,scope_hash:'',items:[],can_edit:false,inline_preview:false,loaded:false})
 const modelingScopeQuickOpen=ref(false),modelingScopeQuickNode=ref(null),modelingScopeQuickAnchor=ref({x:0,y:0})
 const noop=()=>{}
 const emptyObject=()=>({})
@@ -748,11 +2160,11 @@ function normalizeTable(table,source,index){
  const factRelations=(source.relationshipFacts||[]).filter(fact=>String(fact?.source_table_name||fact?.source?.table_name||fact?.table_name||'')===tableName).map(fact=>({target_table:fact?.target_table_name||fact?.target?.table_name||fact?.target_table||'',source_column:fact?.source_field_name||fact?.source?.field_name||fact?.source_column||'',target_column:fact?.target_field_name||fact?.target?.field_name||fact?.target_column||'',relation_type:'source_fact',origin:fact?.origin||'fact',editable:true,relationship_key:fact?.relationship_key,semantic_reason:fact?.semantic_reason||fact?.reason||''})).filter(item=>item.target_table&&item.source_column)
  const relations=[...ddlRelations,...factRelations]
  const key=String(source.id)+'::'+tableName
- return {key,title:tableName,tableName,tableRef:table?.table_ref||table?.tableRef||'',tableAlias:table?.table_comment||table?.comment||'',tableComment:table?.table_comment||table?.comment||'',schemaName:table?.schema_name||table?.schemaName||source.config?.schema||'public',nodeType:'table',tableSchemaId:tableId,datasourceId:Number(source.id),datasourceName:source.name||'',datasourceType:source.type||source.datasourceType||'postgresql',rowCount:table?.row_count??null,rowCountLabel:table?.row_count==null?'':String(table.row_count)+' 行',fields,children:fields,raw:table,relations,modelingScope:{},mappingTargets:[],mappingSummary:'',structureChange:null,primaryKeyName:fields.find(field=>field.primaryKey)?.name||''}
+ return {key,title:tableName,tableName,tableRef:table?.table_ref||table?.tableRef||'',tableAlias:table?.table_comment||table?.comment||'',tableComment:table?.table_comment||table?.comment||'',schemaName:table?.schema_name||table?.schemaName||source.config?.schema||'',nodeType:'table',tableSchemaId:tableId,datasourceId:Number(source.id),datasourceName:source.name||'',datasourceType:source.type||source.datasource_type||source.datasourceType||'未知类型',rowCount:table?.row_count??null,rowCountLabel:table?.row_count==null?'':String(table.row_count)+' 行',fields,children:fields,raw:table,relations,modelingScope:{},mappingTargets:[],mappingSummary:'',structureChange:null,primaryKeyName:fields.find(field=>field.primaryKey)?.name||''}
 }
 function normalizeSource(source){
  const tables=(source?.tables||[]).map((table,index)=>normalizeTable(table,source,index)).filter(Boolean)
- const node={...source,id:String(source.id),key:'source:'+source.id,title:source.name||('数据源 '+source.id),type:source.type||source.datasourceType||'postgresql',subtitle:source.type||source.datasourceType||'postgresql',datasourceType:source.type||source.datasourceType||'postgresql',nodeType:'datasource',verified:true,children:tables,rawSource:source,modelingScope:{},structureChange:null}
+ const node={...source,id:String(source.id),key:'source:'+source.id,title:source.name||('数据源 '+source.id),type:source.type||source.datasource_type||source.datasourceType||'未知类型',subtitle:source.type||source.datasource_type||source.datasourceType||'未知类型',datasourceType:source.type||source.datasource_type||source.datasourceType||'未知类型',nodeType:'datasource',verified:true,children:tables,rawSource:source,modelingScope:{},structureChange:null}
  node.detail={...(source.detail||{}),actions:buildDatasourceResourceActions(node,{canManage:true})}
  return node
 }
@@ -833,14 +2245,20 @@ function handleDatasourceAction(action,node){
   AModal.confirm({title:'删除数据源',content:'确认删除数据源「'+node.title+'」？',okText:'确认删除',okType:'danger',cancelText:'取消',async onOk(){try{await props.bridge.sourceAction(action,node.rawSource||node);await refresh()}catch(error){message.error(error?.message||String(error))}}})
   return
  }
- if(action==='direct_mapping_quick_modeling'&&selectedSourceTable.value){emit('model',{table:selectedSourceTable.value.tableName,source:node.id,primaryKeyName:selectedSourceTable.value.primaryKeyName||'',fields:selectedSourceTable.value.fields.map(field=>field.name).filter(Boolean)});return}
- if(['semantic_recognition','extract_knowledge','assess_quality'].includes(action)){emit('action',{key:action,sourceNode:node,sourceId:node.id});return}
+ if(action==='direct_mapping_quick_modeling'){emit('model',{source:node.datasourceId||node.id});return}
+ if(action==='batch_delete_datasource'){status.value='批量删除需要先勾选数据源并二次确认；当前未执行删除';message.info(status.value);return}
+ if(['semantic_recognition','extract_knowledge'].includes(action)){emit('action',{key:action,sourceNode:node,sourceId:node.id});return}
+ if(action==='assess_quality'){void showQualitySummary();return}
  void runSourceAction(action,node)
 }
 async function runSourceAction(action,node){pending.value=true;status.value='';try{await props.bridge.sourceAction(action,node.rawSource||node);status.value='操作完成，目录已刷新';await refresh(node.key)}catch(error){status.value=(error?.message||String(error));message.error(status.value)}finally{pending.value=false}}
-function handleTableAction(action,node){if(action==='preview-data'){openPreview(node);return}if(action==='map-to-ontology'||action==='quick-map-source-table'){emit('model',{table:node.tableName,source:node.datasourceId,primaryKeyName:node.primaryKeyName||'',fields:(node.fields||node.children||[]).map(field=>field.name).filter(Boolean)});return}status.value='该表操作已转交数据源模块'}
+function handleTableAction(action,node){if(action==='preview-data'){openPreview(node);return}if(action==='map-to-ontology'||action==='quick-map-source-table'){
+ const table=node.tableName||node.table_name,source=node.datasourceId||node.datasource_id
+ if(!table||!source){message.warning('请从数据源目录选择具体的表。');return}
+ emit('model',{table,source});return}status.value='该表操作已转交数据源模块'}
 function openPreview(node){const table=selectedTableFromAny(node);if(!table)return;selectedKey.value=table.key;previewTable.value=table;previewTableIndex.value=Math.max(0,sourceSchemaTables.value.findIndex(item=>item.key===table.key));previewOpen.value=true}
 function closePreview(){previewOpen.value=false}
+async function handleSqlDatasetSaved(){status.value='只读 SQL 数据集已保存，正在刷新目录';await refresh()}
 function handleGraphSelectTable(table){handleTreeTitleClick(table)}
 function handleGraphSelectField(payload){const field=payload?.field||payload;const table=payload?.table||sourceSchemaTables.value.find(item=>(item.fields||[]).some(x=>x.name===field?.name));if(field&&table){const node=(table.fields||[]).find(item=>item.name===field.name)||field;handleTreeTitleClick(node)}}
 function handleGraphEvent(event,node){if(event==='preview')openPreview(node);else if(event==='quick-map')handleTableAction('map-to-ontology',node);else if(event==='detail')handleTreeTitleClick(node);else if(event==='edit')status.value='编辑表信息暂沿用原数据源工作台入口';else if(event==='remove')handleTableAction('remove-table',node)}
@@ -849,7 +2267,7 @@ async function refresh(keepKey=''){
  if(pending.value)return
  pending.value=true;status.value=''
  try{
-  const payload=await props.bridge.readDataSources();datasourceProjectId.value=Number(payload?.projectId||payload?.data?.projectId||0);connectors.value=await props.bridge.readConnectors().catch(()=>[]);const list=payload?.sources||payload?.data?.sources||[];modelingScopePayload.value={...(payload?.modelingScope||{}),loaded:true,can_edit:payload?.modelingScope?.can_edit!==false,inline_preview:payload?.modelingScope?.inline_preview!==false};sources.value=applyModelingScope(list.map(normalizeSource),modelingScopePayload.value)
+  const payload=await props.bridge.readDataSources();datasourceProjectId.value=Number(payload?.projectId||payload?.data?.projectId||0);connectors.value=await props.bridge.readConnectors().catch(()=>[]);const list=payload?.sources||payload?.data?.sources||[];modelingScopePayload.value=(()=>{const scope=payload?.modelingScope||{};return {...scope,loaded:scope.loaded===true,can_edit:scope.loaded===true&&scope.can_edit===true,inline_preview:scope.loaded===true&&scope.inline_preview===true}})();sources.value=applyModelingScope(list.map(normalizeSource),modelingScopePayload.value)
   const wanted=keepKey||selectedKey.value||'';const next=sources.value.flatMap(source=>[source,...(source.children||[])])
   const found=next.find(node=>node.key===wanted)||sourceSchemaTables.value[0]||sources.value[0]||null
   selectedKey.value=found?.key||''
@@ -862,7 +2280,11 @@ function openEdit(node){selectedKey.value=node?.key||selectedKey.value;modalMode
 async function handleModalCreate(payload){pending.value=true;try{await props.bridge.saveDatasource(payload?.datasourcePayload||payload);modalOpen.value=false;status.value='数据源已创建，正在读取结构';await refresh()}catch(error){message.error(error?.message||String(error))}finally{pending.value=false}}
 async function handleModalUpdate(payload){pending.value=true;try{const node=selectedNode.value;const id=Number(node?.id||node?.rawSource?.id||0);if(!id)throw Error('未找到要更新的数据源');await props.bridge.saveDatasource(payload?.updatePayload||payload?.datasourcePayload||payload,id);modalOpen.value=false;status.value='数据源已更新，目录已刷新';await refresh(selectedKey.value)}catch(error){message.error(error?.message||String(error))}finally{pending.value=false}}
 function handlePreviewFromSidebar(table){openPreview(table)}
-function handleModuleAction(action){if(action==='create-datasource')openCreate();else if(action==='upload-file-datasource')fileUploadInput.value?.click();else if(action==='modeling-scope')openModelingScope(selectedNode.value);else if(action==='configure-project-change-policy'){status.value='变更策略：请在数据源菜单中选择具体数据源的「更多操作 → 变更策略」进行配置';message.info(status.value)}else if(action==='source-change-records'){status.value='变更记录：当前格物工作区已接入结构变更刷新，详细待办沿用数据源的「扫描结构变更」入口';message.info(status.value)}else if(action==='quality-assessment'){status.value='质量评估：当前格物工作区保留数据源治理入口，具体评估任务请从「更多操作 → 质量评估」打开';message.info(status.value)}}
+function currentDatasourceNode(){const n=selectedNode.value||null;if(n?.rawSource)return n;const sid=Number(n?.datasourceId||n?.id||0);return (sid&&sources.value.find(x=>Number(x.id)===sid))||sources.value[0]||null}
+async function showChangePolicySummary(){const node=currentDatasourceNode();if(!node){status.value='当前没有可读取的数据源';return}pending.value=true;try{const raw=await props.bridge.sourceAction('configure_source_change_policy',node.rawSource||node);const policy=raw?.policy||raw?.source_change_policy||raw?.data?.policy||raw||{};const schema=policy.schema||{},data=policy.data||{};status.value='变更策略（只读摘要）：'+(policy.enabled===false?'已停用':'已启用')+'；结构监测 '+(schema.mode||schema.enabled||'未配置')+'；数据监测 '+(data.mode||data.enabled||'未配置');message.info(status.value)}catch(error){status.value='变更策略读取失败：'+(error?.message||String(error));message.error(status.value)}finally{pending.value=false}}
+async function showChangeRecordsSummary(){const node=currentDatasourceNode();if(!node){status.value='当前没有可读取的数据源';return}pending.value=true;try{const raw=await props.bridge.readSourceChanges(Number(node.id));const changes=raw?.changes||raw?.data?.changes||[];const dataChanges=raw?.data_changes||raw?.dataChanges||raw?.data?.data_changes||[];status.value='变更记录（只读摘要）：结构变更 '+changes.length+' 条，数据变更 '+dataChanges.length+' 条';message.info(status.value)}catch(error){status.value='变更记录读取失败：'+(error?.message||String(error));message.error(status.value)}finally{pending.value=false}}
+async function showQualitySummary(){const node=currentDatasourceNode();if(!node){status.value='当前没有可读取的数据源';return}pending.value=true;try{const raw=await props.bridge.readLatestQualityReport(Number(node.id));const report=raw?.report||raw?.data?.report||raw||{};const id=report.id||report.run_id||report.quality_run_id||'';const statusText=report.status||report.run_status||'';const score=report.score??report.overall_score??report.quality_score;status.value=id||score!=null||statusText?'质量报告（只读摘要）：'+(id?('报告 '+id+'；'):'')+(statusText?('状态 '+statusText+'；'):'')+(score!=null?('得分 '+score):'无得分'):'尚未生成质量报告';message.info(status.value)}catch(error){status.value='尚未生成质量报告或当前不可读';message.info(status.value)}finally{pending.value=false}}
+function handleModuleAction(action){if(action==='create-datasource')openCreate();else if(action==='upload-file-datasource')fileUploadInput.value?.click();else if(action==='create-sql-dataset'||action==='open-sql-dataset')sqlDatasetOpen.value=true;else if(action==='modeling-scope')openModelingScope(selectedNode.value);else if(action==='configure-project-change-policy'||action==='change-policy')void showChangePolicySummary();else if(action==='source-change-records')void showChangeRecordsSummary();else if(action==='quality-assessment')void showQualitySummary();else status.value='未识别的数据源操作：'+String(action||'')}
 async function handleFileUpload(event){const file=event?.target?.files?.[0];if(event?.target)event.target.value='';if(!file)return;pending.value=true;status.value='';try{await props.bridge.uploadSourceFile(file);status.value='文件已上传，正在读取数据源目录';await refresh()}catch(error){status.value='文件上传失败：'+(error?.message||String(error));message.error(status.value)}finally{pending.value=false}}
 function relationCandidateKey(candidate){const s=candidate?.source||{},t=candidate?.target||{};return [s.datasource_id,s.table_name,s.field_name,t.datasource_id,t.table_name,t.field_name].join('|')}
 function inferRelationshipCandidates(){
@@ -926,8 +2348,8 @@ defineExpose({refresh})
       :get-tree-readiness-overflow-badges="getTreeReadinessOverflowBadges"
       :is-ontology-action-node="isOntologyActionNode"
       :ontology-locks="[]"
-      :modeling-scope-can-edit="modelingScopePayload.can_edit !== false"
-      :can-edit-ontology="true"
+      :modeling-scope-can-edit="modelingScopePayload.loaded && modelingScopePayload.can_edit"
+      :can-edit-ontology="false"
       @refresh="refresh"
       @tree-expand="handleTreeExpand"
       @tree-title-click="handleTreeTitleClick"
@@ -980,55 +2402,60 @@ defineExpose({refresh})
     :mode="modalMode"
     :datasource="selectedNode?.rawSource||null"
     :project-id="datasourceProjectId"
-    :allowed-types="['postgresql']"
+    :allowed-types="[]"
     :connectors="connectors"
     :show-file-upload-entry="true"
     @create="handleModalCreate"
     @update="handleModalUpdate"
     @open-file-upload="handleModuleAction('upload-file-datasource')"
+    @open-sql-dataset="modalOpen=false;sqlDatasetOpen=true"
   />
+  <WorkbenchSqlDatasetModal v-model:open="sqlDatasetOpen" :project-id="datasourceProjectId" :datasources="sources" @saved="handleSqlDatasetSaved" />
   <input ref="fileUploadInput" class="gewu-source-file-input" type="file" accept=".csv,.tsv,.xlsx,.xls,.json,.jsonl,.txt" @change="handleFileUpload" />
 </template>
 <style>
 .gewu-source-panel-slot{display:flex;flex:1 1 auto;min-width:0;min-height:0;width:100%;height:100%;overflow:hidden}
+.gewu-source-panel-slot>*{flex:1 1 auto;min-width:0}
 .gewu-source-workbench{display:flex;flex:1 1 auto;min-width:0;min-height:0;width:100%;height:100%;overflow:hidden;background:#fff}
 .gewu-source-workbench>.resource-shell{flex:0 0 286px;width:286px;min-width:240px;height:100%;border-right:1px solid #e2e8f0}
 .gewu-source-canvas{position:relative;display:flex;flex:1 1 auto;min-width:0;min-height:0;height:100%;overflow:hidden;background:#fff}
 .gewu-source-canvas>.source-structure-view{flex:1 1 auto;min-width:0;min-height:0;height:100%}
 .gewu-source-file-input{display:none}.gewu-source-status{position:absolute;left:16px;bottom:12px;z-index:20;max-width:calc(100% - 32px);margin:0;padding:6px 10px;border:1px solid #e2e8f0;border-radius:6px;background:rgba(255,255,255,.94);box-shadow:0 4px 14px rgba(15,23,42,.08);color:#475569;font-size:12px}
 </style>`;
-const dsId=root+'Source155.vue';
+const dsId=root+'ModelingSource.vue';
 const manualDataShim='gewu-manual-canvas-data-shim'
-const sourcePlugin={name:'gewu-source-binding',enforce:'pre',resolveId(id){const normalized=id.replaceAll('\\','/');if(normalized.endsWith('/Source155.vue'))return dsId;if(normalized.endsWith('/manualCanvasData.js')||normalized.endsWith('/manualCanvasData'))return manualDataShim},load(id){if(id===dsId)return sourceSfc;if(id===manualDataShim)return `export const attributeKeyOf=(className,attributeName)=>String(className||'').trim()+'::'+String(attributeName||'').trim();export const attributeTypeOf=attribute=>{const raw=String(attribute?.data_type||attribute?.type||attribute?.attribute_type||'').toLowerCase();if(!raw)return '—';if(/^(int|bigint|smallint|tinyint|integer|serial|bigserial)\\b/.test(raw))return '整数';if(/^(decimal|double|float|numeric|number)\\b/.test(raw))return '小数';if(/^(varchar|string|text|char|nvarchar|clob)\\b/.test(raw))return '文本';if(/^(timestamp|datetime)\\b/.test(raw))return '时间';if(raw==='date')return '日期';if(/^(bool|boolean|bit)\\b/.test(raw))return '布尔';if(/^(json|jsonb|object)\\b/.test(raw))return 'JSON';return raw}`}};
+const sourcePlugin={name:'gewu-source-binding',enforce:'pre',resolveId(id){const normalized=id.replaceAll('\\','/');if(normalized.endsWith('/ModelingSource.vue'))return dsId},load(id){if(id===dsId)return sourceSfc;if(id===manualDataShim)return `export const attributeKeyOf=(className,attributeName)=>String(className||'').trim()+'::'+String(attributeName||'').trim();export const attributeTypeOf=attribute=>{const raw=String(attribute?.data_type||attribute?.type||attribute?.attribute_type||'').toLowerCase();if(!raw)return '—';if(/^(int|bigint|smallint|tinyint|integer|serial|bigserial)\\b/.test(raw))return '整数';if(/^(decimal|double|float|numeric|number)\\b/.test(raw))return '小数';if(/^(varchar|string|text|char|nvarchar|clob)\\b/.test(raw))return '文本';if(/^(timestamp|datetime)\\b/.test(raw))return '时间';if(raw==='date')return '日期';if(/^(bool|boolean|bit)\\b/.test(raw))return '布尔';if(/^(json|jsonb|object)\\b/.test(raw))return 'JSON';return raw};export function sourceFieldLabel(source,fieldIndex){const sourceKey=source?.key||String(source?.datasourceId||'')+'::'+String(source?.tableName||'').trim().toLowerCase()+'::'+String(source?.fieldName||'').trim().toLowerCase();const field=fieldIndex?.get?.(sourceKey)?.field;return String(field?.alias||field?.comment||field?.name||source?.fieldName||'').trim()};export async function fetchTableSamples(table,projectId,limit=3){const b=globalThis.__gewuModelingBridge;if(!b||typeof b.previewSource!=='function')throw Error('当前无法读取样本：预览桥接尚未就绪');const response=await b.previewSource({sourceId:table.datasourceId,tableName:table.tableName,schemaName:table.schemaName||'public',tableRef:table.tableRef||undefined});const entry=response?.data||response||{};const columns=Array.isArray(entry.columns)?entry.columns.map(c=>typeof c==='string'?c:c?.name||c?.field_name||''):[];const rawRows=Array.isArray(entry.rows)?entry.rows:[];const rows=rawRows.slice(0,Number(limit)||3).map(row=>Array.isArray(row)?Object.fromEntries(columns.map((c,i)=>[c,row[i]])):row);return {rows,columns}}`}};
 const loadModel=bind.load;
 bind.load=function(id){const code=loadModel.call(this,id);if(id!==moduleId)return code;
  return code.replace('<script setup>',`<script setup>
-import Source155 from './Source155.vue'
+import ModelingSource from './ModelingSource.vue'
 const sourcePage=ref(null),sourceVisited=ref(false)
 function handleSelectPanel(key){if(!['ontology.model','ontology.data'].includes(key))return;if(!shellLayout.openPanels.includes(key))shellLayout.openPanels.push(key);rightActivePanel.value=key;shellLayout.rightVisible=true;if(key==='ontology.data')sourceVisited.value=true}
 function handleCloseOtherPanels(key){handleSelectPanel(key);shellLayout.openPanels=[key];if(key==='ontology.model')sourceVisited.value=false}
-async function fromTable({table,source,primaryKeyName,fields=[]}){if(graph.value.blocked||opening.value||saving.value)return;handleSelectPanel('ontology.model');await nextTick();const name=table.split('.').pop();const match=resources.value.find(x=>x.key.startsWith('node:')&&x.id.toLowerCase()===name.toLowerCase());if(match){await locate(match);notice.value='发现同名对象，请核对字段。尚未保存来源映射。';return}const candidateText=primaryKeyName?'候选主键：'+primaryKeyName+'；字段：'+fields.join('、'):'字段：'+fields.join('、');await openEditor('node',{className:/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)?name:'',showName:name,primaryKeyName:primaryKeyName||'',classDesc:'候选来源：'+source+' / '+table+'；'+candidateText});notice.value=primaryKeyName?'已带入候选主键，请核实主键和对象标识，采纳只保存模型定义。':'未发现主键候选，请补充并核实对象标识，采纳只保存模型定义。'}
-`).replace("item=>item.panelKey==='ontology.model'","item=>['ontology.model','ontology.data'].includes(item.panelKey)")
+async function fromTable({table,source}){if(!Number(source)){notice.value='无法确定来源，请重新选择';return}await previewSources([source],table||'')}
+function handleSourceAiAction(payload={}){const action=String(payload.key||''),name=String(payload.sourceNode?.title||payload.sourceNode?.name||'当前数据源');if(!['semantic_recognition','extract_knowledge'].includes(action))return;const prompt=action==='semantic_recognition'?'请只读分析数据源「'+name+'」的表结构与字段样本，给出中文语义、对象边界和关系候选建议；未经确认不要写入数据。':'请只读提取数据源「'+name+'」中的对象、关系、术语、规则和流程候选；区分已核验与推测内容，未经确认不要写入知识资产。';input.value=(payload.sourceId?'数据源编号 '+payload.sourceId+'：':'')+prompt;rightMaximized.value=false;shellLayout.rightVisible=true;notice.value=(action==='semantic_recognition'?'语义识别':'知识提取')+' AI 指令已填入输入框，请确认后发送'}`).replace("item=>item.panelKey==='ontology.model'","item=>['ontology.model','ontology.data'].includes(item.panelKey)")
  .replace("shellLayout.rightVisible?'workbench-ontology':null","shellLayout.rightVisible?(rightActivePanel.value==='ontology.data'?'workbench-data':'workbench-ontology'):null")
  .replace("const rightActivePanel='ontology.model'","const rightActivePanel=ref('ontology.model')")
  .replace('if(!isConnected(item))return','if(!isConnected(item))return;handleSelectPanel(item.panelKey)')
  .replace('shellLayout.rightVisible=true;selected.value=item.key;',"handleSelectPanel('ontology.model');selected.value=item.key;")
  .replace('function handleClosePanel(){if(shellLayout.rightVisible)layoutStore.toggleRight()}',`function handleClosePanel(key){if(!shellLayout.openPanels.includes(key))return;if(shellLayout.openPanels.length===1){layoutStore.toggleRight();if(key==='ontology.data')sourceVisited.value=false;shellLayout.openPanels=['ontology.model'];rightActivePanel.value='ontology.model';return}shellLayout.openPanels=shellLayout.openPanels.filter(x=>x!==key);if(key==='ontology.data')sourceVisited.value=false;handleSelectPanel(shellLayout.openPanels[0])}`)
  .replace('const handleCloseAllPanels=handleClosePanel',"function handleCloseAllPanels(){sourceVisited.value=false;shellLayout.openPanels=['ontology.model'];rightActivePanel.value='ontology.model';shellLayout.rightVisible=false;rightMaximized.value=false}")
- .replace('async function handleRefreshPanel(){try{',"async function handleRefreshPanel(key){if((key||rightActivePanel.value)==='ontology.data')return sourcePage.value?.refresh();try{")
- .replace('<div class="workbench-ontology-graph" style="display:flex;flex-direction:column;min-height:0">',`<div class="gewu-source-panel-slot" :style="{display:rightActivePanel==='ontology.data'?'flex':'none'}"><Source155 v-if="sourceVisited" :active="rightActivePanel==='ontology.data'" ref="sourcePage" :member="member" :bridge="bridge" :resources="resources" @model="fromTable" @locate="locate"/></div><div class="workbench-ontology-graph" :style="{display:rightActivePanel==='ontology.model'?'flex':'none'}">`)
+ .replace('async function handleRefreshPanel(){try{',"async function handleRefreshPanel(key){if((key||rightActivePanel.value)==='ontology.data')return sourcePage.value?.refresh();if(activeProposal.value)return previewSources([activeProposal.value.datasource_id],activeProposal.value.table);if(!isPlatform.value)return syncWorking().catch(e=>notice.value=e.message);try{")
+
 };
 const sourceTransform=bind.transform;
-bind.transform=function(code,id){if(id===dsId||id.endsWith('/GovernanceResourceSearch.vue'))return;const baseId=id.split('?')[0];if(baseId.endsWith('/WorkbenchRelationGraph.vue'))code=code.replace("$t('保存布局：立即把当前布局写入服务器')","$t('保存布局到当前标签页，刷新后可恢复')");if(baseId.endsWith('/WorkbenchSourceStructureGraph.vue'))code=code.replace("import api from '@/api'","import {inject as injectBridge} from 'vue';const bridge=injectBridge('gewu.modeling.ops.v1',null);const api={dataAccess:{updateRelationship:(projectId,data)=>bridge.updateRelationship(data),deleteRelationship:(projectId,payload)=>bridge.deleteRelationship(payload),confirmRelationships:(projectId,candidates)=>bridge.confirmRelationships(candidates)}}");if(baseId.endsWith('/WorkbenchDatasourceModal.vue'))code=code.replace("import api from '@/api'","import {inject as injectBridge} from 'vue';const bridge=injectBridge('gewu.modeling.ops.v1',null);const api={dataAccess:{testDatabaseConnection:payload=>bridge.testDatabaseConnection(payload),testApiSource:payload=>bridge.testApiSource(payload),discoverApiSourceResources:payload=>bridge.discoverApiSourceResources(payload),fetchApiSourceSchema:payload=>bridge.fetchApiSourceSchema(payload),previewApiSource:payload=>bridge.previewApiSource(payload)}}");if(baseId.endsWith('/WorkbenchApiProviderModal.vue'))code=code.replace("import api from '@/api'","const api={dataAccess:{createApiProviderDefinition:async()=>({}),updateApiProviderDefinition:async()=>({})}}");if(baseId.endsWith('/WorkbenchModelingScopeQuickEdit.vue')){code=code.replace(/<a-textarea/g,'<AInput.TextArea').replace(/<\/a-textarea>/g,'</AInput.TextArea>').replace('<script setup>','<script setup>\nimport {Input as AInput} from \'ant-design-vue\'')}if(baseId.endsWith('/WorkbenchSourceDataPreviewDrawer.vue'))code=code.replace("import api from '@/api'","import {inject as injectBridge} from 'vue';const bridge=injectBridge('gewu.modeling.ops.v1',null);const api={dataAccess:{previewData:async(datasourceId,params)=>bridge.previewSource({sourceId:datasourceId,tableName:params?.table_name,schemaName:params?.schema_name,tableRef:params?.table_ref})}}");if(baseId.endsWith('/WorkbenchSourceKeyLookup.vue'))code=code.replace("import api from '@/api'","const api={dataAccess:{lookupPreviewKeys:async()=>({data:{rows:[],columns:[]}})}}");if(baseId.endsWith('/WorkbenchManagedDataGrid.vue'))code=code.replace("import api from '@/api'","const api={dataAccess:{listManagedRows:async()=>({data:{rows:[],columns:[]}}),updateManagedRow:async()=>({}),createManagedRow:async()=>({}),deleteManagedRow:async()=>({}),previewManagedRowRevisionRepair:async()=>({}),applyManagedRowRevisionRepair:async()=>({})}}");const out=sourceTransform.call(this,code,id);if(id===moduleId){out.code=out.code.replace("notice.value='当前模型尚未绑定数据源映射。'","handleSelectPanel('ontology.data');notice.value='选择数据源并测试连接，再选择表生成对象草稿。'");assert(out.code.includes('Source155')&&out.code.includes('mcv-ontology-view'))}return out};
-const {output}=await build({root,configFile:false,plugins:[sourcePlugin,bind,vuePlugin],resolve:{alias:{'@':src,'ant-design-vue':file('../../ui/node_modules/ant-design-vue'),'@ant-design/icons-vue':file('../../ui/node_modules/@ant-design/icons-vue')}},define:{'process.env.NODE_ENV':'"production"'},build:{write:false,cssCodeSplit:false,lib:{entry:moduleId,formats:['es']},rollupOptions:{external:['vue','@ontomato/sdk/panel'],output:{inlineDynamicImports:true}}}}).then(o=>Array.isArray(o)?o[0]:o);
-const chunk=output.find(x=>x.type==='chunk'),css=output.find(x=>x.fileName.endsWith('.css')).source+'\n/* Keep the original domain rail clear of graph nodes at higher zoom levels. */\n.mcv-graph-stage{box-sizing:border-box;padding-right:88px}';
+bind.transform=function(code,id){if(typeof code==='string')code=code.replace(/\r\n/g,'\n');if(id===dsId||id.endsWith('/GovernanceResourceSearch.vue'))return;const baseId=id.split('?')[0];if(baseId.endsWith('/WorkbenchSourceStructureGraph.vue'))code=code.replace("import api from '@/api'","import {inject as injectBridge} from 'vue';const bridge=injectBridge('gewu.modeling.ops.v1',null);const api={dataAccess:{updateRelationship:(projectId,data)=>bridge.updateRelationship(data),deleteRelationship:(projectId,payload)=>bridge.deleteRelationship(payload),confirmRelationships:(projectId,candidates)=>bridge.confirmRelationships(candidates)}}");if(baseId.endsWith('/WorkbenchDatasourceModal.vue'))code=code.replace("import api from '@/api'","import {inject as injectBridge} from 'vue';const bridge=injectBridge('gewu.modeling.ops.v1',null);const api={dataAccess:{testDatabaseConnection:payload=>bridge.testDatabaseConnection(payload),testApiSource:payload=>bridge.testApiSource(payload),discoverApiSourceResources:payload=>bridge.discoverApiSourceResources(payload),fetchApiSourceSchema:payload=>bridge.fetchApiSourceSchema(payload),previewApiSource:payload=>bridge.previewApiSource(payload)}}");if(baseId.endsWith('/WorkbenchApiProviderModal.vue'))code=code.replace("import api from '@/api'","const api={dataAccess:{createApiProviderDefinition:async()=>({}),updateApiProviderDefinition:async()=>({})}}");if(baseId.endsWith('/WorkbenchModelingScopeQuickEdit.vue')){code=code.replace(/<a-textarea/g,'<AInput.TextArea').replace(/<\/a-textarea>/g,'</AInput.TextArea>').replace('<script setup>','<script setup>\nimport {Input as AInput} from \'ant-design-vue\'')}if(baseId.endsWith('/WorkbenchSqlDatasetModal.vue')){code=code.replace("import api from '@/api'","import {inject as injectBridge} from 'vue';const bridge=injectBridge('gewu.modeling.ops.v1',null);const api={dataAccess:{createSqlDataset:(projectId,data)=>bridge.createSqlDataset(data)}}");assert(!code.includes("from '@/api'"))}if(baseId.endsWith('/WorkbenchSourceDataPreviewDrawer.vue'))code=code.replace("import api from '@/api'","import {inject as injectBridge} from 'vue';const bridge=injectBridge('gewu.modeling.ops.v1',null);const api={dataAccess:{previewData:async(datasourceId,params)=>bridge.previewSource({sourceId:datasourceId,tableName:params?.table_name,schemaName:params?.schema_name,tableRef:params?.table_ref})}}");if(baseId.endsWith('/WorkbenchSourceKeyLookup.vue'))code=code.replace("import api from '@/api'","const api={dataAccess:{lookupPreviewKeys:async()=>({data:{rows:[],columns:[]}})}}");if(baseId.endsWith('/WorkbenchManagedDataGrid.vue'))code=code.replace("import api from '@/api'","const api={dataAccess:{listManagedRows:async()=>({data:{rows:[],columns:[]}}),updateManagedRow:async()=>({}),createManagedRow:async()=>({}),deleteManagedRow:async()=>({}),previewManagedRowRevisionRepair:async()=>({}),applyManagedRowRevisionRepair:async()=>({})}}");if(baseId.endsWith('/ActionProductPages.vue')){code=code.replace("import api from '@/api'","const api={ontology:{}}").replace("import { useAuthzStore } from '@/stores/authz'","const useAuthzStore=()=>({hasProjectPermission:()=>false})");assert(!code.includes("from '@/api'")&&!code.includes("from '@/stores/authz'"))}if(baseId.endsWith('/OntologyCapabilityEditorModal.vue')||baseId.endsWith('/FunctionCodeVersions.vue')){code=code.replace("import api from '@/api'","const api={ontology:{}}");assert(!code.includes("from '@/api'"))}if(baseId.endsWith('/WorkbenchInspectorPanel.vue')){code=code.replace("import { useArtifactPreviewStore } from '@/stores/artifact-preview.js'","const useArtifactPreviewStore=()=>({openArtifact:()=>{}})").replace("import { downloadProtectedFile } from '@/utils/protectedDownload'","const downloadProtectedFile=()=>{}");for(const name of ['WorkbenchAttributeList','BusinessQuestionEvidenceChain','WorkbenchOntologyCapabilities','WorkbenchEvidenceCards','WorkbenchInspectorHistory','WorkbenchKnowledgeFlowDiagram','WorkbenchKnowledgeRelationDiagram','WorkbenchMappingFlow','WorkbenchSectionTable','WorkbenchSourceFieldList','WorkbenchFieldModelingAdvice','WorkbenchSourceQualitySummary','OntologyBuildReportCard']){code=code.replace(new RegExp("import "+name+" from '[^']+'"),"const "+name+"={name:'"+name+"',render(){return null}}")}assert(!code.includes('@/stores/artifact-preview.js')&&!code.includes("import WorkbenchOntologyCapabilities"))}if(baseId.endsWith('/WorkbenchOntologyCapabilities.vue')){code=code.replace("import api from '@/api'","const api={ontology:{listActions:async()=>[],listFunctions:async()=>[],deleteAction:async()=>{},deleteFunction:async()=>{}}}");assert(!code.includes("from '@/api'"))}const out=sourceTransform.call(this,code,id);if(id===moduleId){out.code=out.code.replace("notice.value='当前模型尚未绑定数据源映射。'","handleSelectPanel('ontology.data');notice.value='选择数据源并测试连接，再选择表生成对象草稿。'");assert(out.code.includes('ModelingSource')&&out.code.includes('NativeWorkbench'))}return out};
+const {output}=await build({root,configFile:false,plugins:[sections.plugin,sourcePlugin,nativeAdaptersPlugin,bind,vuePlugin],resolve:{alias:{'@':src,'ant-design-vue':file('../../ui/node_modules/ant-design-vue'),'@ant-design/icons-vue':file('../../ui/node_modules/@ant-design/icons-vue')}},define:{'process.env.NODE_ENV':'"production"'},build:{write:false,cssCodeSplit:false,lib:{entry:moduleId,formats:['es']},rollupOptions:{external:['vue','@ontomato/sdk/panel'],output:{inlineDynamicImports:true}}}}).then(o=>Array.isArray(o)?o[0]:o);
+const chunk=output.find(x=>x.type==='chunk'),css=output.find(x=>x.fileName.endsWith('.css')).source;
 const mods=Object.keys(chunk.modules);
+assert(!mods.some(id=>id.endsWith('/ManualCanvasPage.vue')),'Do not mount the original page')
+assert.equal(mods.filter(id=>id.startsWith('gewu-native-Manual')).length,5)
 for(const scope of new Set(css.match(/data-v-[a-f0-9]{8}/g)||[])){if(scope==='data-v-c7912b3c')continue;const owner=mods.find(id=>id.includes('type=style')&&id.includes('scoped='+scope));const ownerPath=owner?.split('?')[0];const rendered=ownerPath&&mods.some(id=>id.startsWith(ownerPath+'?')&&!id.includes('type=style'));if(!rendered)continue;assert(chunk.code.includes(scope),'CSS scope missing from rendered SFC: '+scope)}
 assert.deepEqual(chunk.imports.sort(),['@ontomato/sdk/panel','vue']);
 const forbidden=mods.filter(x=>/\/src\/(api|stores)\//.test(x)&&!x.endsWith('/src/api/runtimeEventCatalog.js')&&!(/\/stores\/(ai-runtime-helpers\.ts|ai-workbench\/(runtimeLifecycle\.js|projection\.ts))$/.test(x)));
 assert(!forbidden.length,forbidden.join(','));
-for(const x of ['ChatView','AiWorkspaceEmptyState','AiQuickActions','ProjectConversationRail','ConversationList','WorkbenchWindowHost','WorkbenchRelationGraph','WorkbenchProcessGraph','WorkbenchDomainRail','OntologyModelTree','WorkbenchModelingReportModal','WorkbenchModelingReportPanel','MultiMappingCanvas','WorkbenchCanvasZoom','ChatComposer','ChatMessage','PanelToggleIcon'])assert(mods.some(m=>m.includes(x+'.vue')),x);
-for(const x of ['.shell-center','.shell-right','.ai-chat-body','.chat-panel','.window-tab','.workbench-ontology-graph','.wb-domain-rail','.ontology-domain-card','.modeling-report-panel','.resource-detail-panel','.inspector-info-list','.process-flow-canvas','.mmc-mapping'])assert(css.includes(x),x);
+for(const x of ['ChatView','AiWorkspaceEmptyState','AiQuickActions','ProjectConversationRail','ConversationList','WorkbenchWindowHost','WorkbenchResourceSidebar','OntologyModelingToolbar','WorkbenchRelationGraph','WorkbenchProcessGraph','WorkbenchDomainRail','OntologyModelTree','WorkbenchModelingReportModal','WorkbenchModelingReportPanel','WorkbenchGovernanceTodoCenter','WorkbenchGovernanceModal','WorkbenchFirstPublishModal','WorkbenchReleaseWaiverModal','WorkbenchVersionDiffCanvas','WorkbenchSqlDatasetModal','ProjectionCanvas','CanvasInspector','CanvasCardGrip','CanvasSamplePanel','CanvasAttributeEditor','CanvasAttributeRows','CanvasInstanceDataset','CanvasCompositionDataset','RowUnionEditor','JoinEditor','CanvasJointExtraction','WorkbenchCanvasZoom','ChatComposer','ChatMessage','PanelToggleIcon'])assert(mods.some(m=>m.includes(x+'.vue')),x);
+for(const x of ['.shell-center','.shell-right','.ai-chat-body','.chat-panel','.window-tab','.workbench-ontology-graph','.wb-domain-rail','.ontology-domain-card','.modeling-report-panel','.resource-detail-panel','.inspector-info-list','.process-flow-canvas','.mcv-canvas','.mcv-card','.mcv-port','.mcv-wires','.mcv-card-grip','.sp-head','.ci','.mcv-stats','.mcv-zoom','.mcv-legend','.mcv-nav','.mcv-ctx-chip','.mcv-tools','.mcv-selbar','.mcv-pickbar','.mcv-op','.mcv-related'])assert(css.includes(x),x);
 const esbuild=ui('esbuild');
 const packed=await esbuild.build({stdin:{contents:`import Original from 'gewu-sfc';export default {name:'GewuModeling',inheritAttrs:false,components:{Original},setup(){return {originalStyles:${JSON.stringify(css)}}}}`,resolveDir:root},plugins:[{name:'sfc',setup(ctx){ctx.onResolve({filter:/^gewu-sfc$/},()=>({path:'view',namespace:'sfc'}));ctx.onLoad({filter:/.*/,namespace:'sfc'},()=>({contents:chunk.code,resolveDir:root}))}}],write:false,bundle:true,format:'esm',minify:true,legalComments:'none',external:chunk.imports});
 const module=packed.outputFiles[0].text;
