@@ -319,6 +319,33 @@
       "target": {
         "input": "edgeTarget"
       }
+    },
+    "deleteObjectType": {
+      "operation": {
+        "kind": "PlatformOperation",
+        "id": "objectTypes.delete"
+      },
+      "target": {
+        "input": "nodeTarget"
+      }
+    },
+    "deleteAttribute": {
+      "operation": {
+        "kind": "PlatformOperation",
+        "id": "attributes.delete"
+      },
+      "target": {
+        "input": "attrTarget"
+      }
+    },
+    "deleteRelationship": {
+      "operation": {
+        "kind": "PlatformOperation",
+        "id": "relationships.delete"
+      },
+      "target": {
+        "input": "edgeTarget"
+      }
     }
   },
   "config": {},

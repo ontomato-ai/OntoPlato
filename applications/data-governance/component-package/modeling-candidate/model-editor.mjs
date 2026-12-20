@@ -52,13 +52,13 @@ export function manualProjection(g, sourceTables = [], rules = []){
 }
 const kinds={node:['对象','ObjectType'],attr:['属性','Attribute'],edge:['关系','Relationship']};
 const defaults={node:{className:'',primaryKeyName:'id',showName:'',classDesc:''},attr:{className:'',name:'',showName:'',type:'',attrDesc:'',enable:true,businessKey:false,primaryKey:false},edge:{relationship:'',fromclass:'',toclass:'',fromField:'',toField:'',desc:''}};
-const fields={node:['showName','classDesc'],attr:['showName','attrDesc'],edge:['fromField','toField','desc']};
-const label={className:'对象标识',primaryKeyName:'主键字段',showName:'显示名称',classDesc:'对象说明',name:'属性标识',type:'属性类型',attrDesc:'属性说明',relationship:'关系标识',fromclass:'起点对象',toclass:'终点对象',fromField:'起点属性',toField:'终点属性',desc:'关系说明'};
+const fields={node:['showName','classDesc'],attr:['type','showName','attrDesc','enable','businessKey','primaryKey'],edge:['fromField','toField','desc']};
+const label={className:'对象标识',primaryKeyName:'主键字段',showName:'显示名称',classDesc:'对象说明',name:'属性标识',type:'属性类型',attrDesc:'属性说明',enable:'启用',businessKey:'业务键',primaryKey:'主键',relationship:'关系标识',fromclass:'起点对象',toclass:'终点对象',fromField:'起点属性',toField:'终点属性',desc:'关系说明'};
 export function checkedValues(kind,v,g,original){
   if(g.blocked||!Object.hasOwn(defaults,kind))throw Error('当前模型不可用');
   const out={};
   for(const key of original?fields[kind]:Object.keys(defaults[kind])){
-    if(typeof defaults[kind][key]==='boolean'){out[key]=defaults[kind][key];continue}
+    if(typeof defaults[kind][key]==='boolean'){out[key]=Boolean(v[key]);continue}
     out[key]=String(v[key]??'').trim();
     if(!out[key]&&!['desc','attrDesc','classDesc','showName'].includes(key))throw Error('请填写'+label[key]);
   }
