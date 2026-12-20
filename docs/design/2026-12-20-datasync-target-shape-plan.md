@@ -448,6 +448,18 @@
   本地 `python -m pytest tests/test_platform_writer.py -q` → 2 passed。
 - 尚未接线：现有 sink（m3/mysql/dm）与注册表未改为使用该客户端；未提供平台 service 身份/target 绑定 token；
   未重新构建 sync-engine 镜像或做 155 集成测试。
+
+## 27. P4 记录契约调研：pipeline_objects / pipeline_relations 与目标列映射（2026-12-20 下午）
+
+- `pipeline_objects` 列：`run_id, class_name, object_id, values jsonb, status, conflict_fields, datasource_id,
+  table_name, first_row_index, last_row_index, row_state, created_at, updated_at`；编排器用
+  `repository.closed_object_batch(run_id,target_key,keys)` 按 class_name 取 `values`。
+- `pipeline_relations` 列：`run_id, relationship_key, identity_hash, edge_name, from_class, to_class, from_id, to_id,
+  datasource_id, table_name, row_index, created_at`。
+- 既有 SQL sink（如 mysql `_object_parts`）不是直接把 `record["values"]` 发走：它按目标表模型 `bind_object_values` +
+  `system_values`（stable_uuid 等写角色）算列，并跳过关系外键列；因此 platform sink 也必须拿到/构建同样的列模型
+  （object_id 主键、系统列、关系 FK/junction 端点）才能把记录映射成 DataAdapter `objs`/`edges` payload，
+  不能简单透传 values。下一步从 SQL sink 的目标表模型解析中抽共享映射，再实现 platform sink。
 - 仍未完成：`materializeSyncTarget`（只增表/列/中间表的幂等物化）、MySQL 等适配器实现、Java 单测/数据库测试、
   data-engine 受权内部写 API、sync-engine sink 切换、真实隔离目标写入回归；P5 未开始。
 

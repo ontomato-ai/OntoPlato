@@ -70,3 +70,5 @@
 - 2026-12-20：新增 sync-engine `app/targets/platform_writer.py`（stdlib urllib + 可注入 sender）与 2 个单测（本地 pytest 通过）；
   调用 data-engine 4 个 writeFunctionOperation 显式写端点，但尚无人调用（sink 未接线）；
   端点目前仍用用户 grant 的 sandbox/domain，service 身份/目标绑定 token 待设计。
+- 2026-12-20：pipeline_objects 有 object_id+values(jsonb)，pipeline_relations 有 from/to_class/id；SQL sink 的
+  `_object_parts` 还会按目标表模型 bind_object_values/system_values 并排除关系 FK 列，platform sink 不能简单透传 values。
