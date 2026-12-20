@@ -671,5 +671,12 @@
 - 用真实 domain `705322286250000` 的 json_rule（classDef Customer：attrs customer_id varchar primaryKey；Order 等）经
   `X-Data-Sync-Write-Token` 调 HTTP materialize/batchUpsert/batchDelete，sandboxId 试 `p4probe_` →
   4 个端点均返回 200 `{"success":false,"message":"SANDBOX_NOT_FOUND"}`。`WriteFunctionOperationServiceImpl.getDataAdapter`
-  要求 data-engine 的 `data_sandboxes` 中存在该 sandbox（当前表查询为 0 行）。因此 HTTP 层的真实类写入需要先通过正常平台流程
+要求 data-engine 的 `data_sandboxes` 中存在该 sandbox（当前表查询为 0 行）。因此 HTTP 层的真实类写入需要先通过正常平台流程
   创建 sandbox（或提供独立 domain/数据源）；不能随意传 namespace。直接 PostgreAdapter 的隔离 Postgres 验证仍有效（见第 38–39 节）。
+
+### 用户提供的测试 PgSQL 实测（2026-12-20）
+- 用用户提供的测试 PostgreSQL 实例（10.203.1.175:5432 的 postgres 库，凭据仅运行时使用、不写入仓库）跑 `P4RemoteProbe`
+  （PostgreAdapter + 唯一前缀 `p4r16_` 的 Customer 表）：
+  materialize1 建表、materialize2 幂等、batchUpsert 两行→第二次更新 1 行（回读 1:new/2:b）、batchDelete 删除 1 行后剩余 1；
+  测试结束已 drop `p4r16_customer`。确认 DataAdapter 显式写在用户提供的真实测试库上工作。
+- 用户另提供 MySQL 测试实例（10.203.1.175:23306）；尚未使用，MySQL 适配器暂无显式写实现（待补）。

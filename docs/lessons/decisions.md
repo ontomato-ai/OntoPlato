@@ -99,3 +99,5 @@
   batchUpsert 插入+更新（回读 1:new/2:b）、batchDelete 按主键删除；表已清理（运行时凭据只从部署 env 读取，不写入仓库）。
 - 2026-12-20：同库 probe 验证 n:n junction relation upsert（Customer↔Order owns：materialize 建 junction，upsertRelations 两次→1，
   junction 行数=1 幂等）；已清理测试表。FK 型关系/真实 pipeline edge key 对应仍未验证。
+- 2026-12-20：用户提供独立测试 PgSQL/MySQL 实例；在测试 PgSQL 上用唯一前缀 `p4r16_` 复验 materialize/upsert/update/delete 通过
+  并 drop 清理。凭据仅运行时使用不写仓库；MySQL 侧尚未实现显式写。
