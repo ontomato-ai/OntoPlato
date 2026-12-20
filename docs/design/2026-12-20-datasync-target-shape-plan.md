@@ -146,3 +146,32 @@
   `execute` 成功返回 `{id:7}` 和 removed 对象 → 再列批次只剩 3 条夹具，临时记录已消失（非破坏性验证）。
 - 尚未做：投影 `datagov-data-sync-state` 仍未绑定这些 data/operations（P3 一起做：组件改 `useMemberData`/`useMemberOperation`
   或新原生投影组件，删除只读闸门 + panel.mjs ops fetch）；其余同步写操作（预检/创建批次/取消/重试/目标 CRUD）与 P4/P5 未开始。
+
+## 10. P3 第一片：同步主列表/详情/删除改为投影驱动（2026-12-20 下午，代码完成、155 部署待前端构建）
+
+- 投影 `projections/datagov-data-sync-state.json` 现在声明：
+  - 输入 `batchTarget`（object `platform:SyncBatch`）；
+  - `data.syncRuns` → `platform:SyncBatch.list`；`data.syncTargets` → `platform:SyncTarget.list`；
+    `data.syncBatch` → `platform:SyncBatch.record`（source 取 `batchTarget`）；`data.syncBatchProgress` → `platform:SyncBatch.progress`；
+  - `operations.deleteRecord` → `PlatformOperation sync.batches.deleteRecord`，target `{input:"batchTarget"}`。
+- 域组件 `component-package/sync/src/entry.js` 改为在 setup 里 `useMember()` / `useMemberParam('batchTarget')` /
+  `useMemberOperation('deleteRecord')`：用 `member.data.read(name, params, {batchTarget})` 读列表/目标/批次详情/进度，
+  删除时 `batchTarget.set({className, primaryKey})` 后走 `deleteRecord.run({})`（平台正常确认）；请求桥 `request-bridge.js`
+  只把原始 axios 形 URL 映射到这些平台读/具名操作，未迁移的 URL 抛明确的中文错误（流程/API 源派发/发起同步向导仍是后续）。
+  `vite.config.mjs` 把 `@ontomato/sdk/panel` 设为 external；`component.json` 的 `inputs`/`data` 声明接受四个结果形状；
+  `panel.json` 增加 state `batchTarget` 与 `members.sync.inputs.batchTarget → state batchTarget`；
+  `panel.mjs` 现在只 `mountPanel({setup(){usePanelContext();return {}}})`，**删除**了全部 fetch/会话/只读闸门/localStorage 开关；
+  `scripts/gewu-data-sync-bridge.node-test.mjs` 5 passed（bundle 仍然无 fetch/XHR/EventSource/WebSocket/api 明文，imports 为 vue + @ontomato/sdk/panel；
+  断言投影绑定/无 iframe/面板无凭据）。
+- 组件在 155 用 `docker run --rm -v /data:/data node:18-alpine node build.mjs` 构建成功（vite 5.4.21，3203 modules，component.mjs 1,508,443 → 写入本地 1,523,770 bytes 带样式）。
+- **155 实机发现（关键）**：B workbench 后端已含新读法，类型表也正确；把新组件/投影/panel 注册进 DB 后浏览器仍报
+  `Read is not registered for the declared source`（四个 data）。原因是镜像里的 **前端 web 构建产物** 用的是旧 contracts
+  （不含 SyncBatch read declarations），`/api/product-panels/nested` 返回后由浏览器 `panel-projection.ts` 校验失败，
+  导致应用入口页显示错误 JSON。要实机启用 P3 必须先重建并替换 web 前端产物（或在 B workbench 镜像中整体用当前分支构建）。
+- 为避免影响 A 的 155 页面，已把 155 DB 的组件/投影/panel 恢复为 P3 前状态（面板 ops 桥 r15 内容 + 空 data 投影 r? + 组件 r3 声明/模块），
+  B workbench 与 A 的页面回到上一轮验证过的样子。仓库里的 P3 代码保留待前端构建就绪后再注册。
+- 注册 port 的坑（供下次）：panel 和 projection 的输入端口必须同时存在；单次 PUT 任一方向都会因旧定义不匹配被
+  400/409 拒绝。可行的三步（`finish-p3.py`）：① projection 先加 inputs+data、`operations:{}`；② panel 加 state 与 inputs 映射；
+  ③ projection 再加 operations。回退同样分三步（先删 operations → panel 回旧 → projection 回旧 → component 回旧，`revert-p3.py`）。
+  未迁移项：`syncRuns/syncTargets/...` 之外的 URL（流程 overview、API 源派发、发起同步向导的 targets/preflight/create run 等）
+  目前会抛“尚未迁移到平台投影读法”的错误。

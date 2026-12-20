@@ -6,9 +6,16 @@
     "role": "presentation",
     "meaning": "在格物应用内以原版数据同步组件展示同步任务列表与批次详情；数据和操作由面板上下文提供",
     "ports": { "props": [], "events": [], "slots": [] },
-    "inputs": {},
+    "inputs": {
+      "batchTarget": { "kind": "object", "objectType": "platform:SyncBatch" }
+    },
     "outputs": {},
-    "data": {},
+    "data": {
+      "syncRuns": { "results": ["platform:SyncBatch/Runs"], "required": false },
+      "syncTargets": { "results": ["platform:SyncTarget/List"], "required": false },
+      "syncBatch": { "results": ["platform:SyncBatch/Detail"], "required": false },
+      "syncBatchProgress": { "results": ["platform:SyncBatch/Progress"], "required": false }
+    },
     "config": [],
     "operations": []
   }

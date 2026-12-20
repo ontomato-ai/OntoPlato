@@ -1,7 +1,7 @@
 // Drop-in replacement for the sync frontend's axios request module when the
 // original Vue components run inside a platform domain component. Every call
 // is forwarded to the panel-provided ops object; no network API is called here.
-import { getSyncRequestOps } from './bridge.js'
+import { getSyncPlatformBridge } from './bridge.js'
 
 export function formatApiErrorDetail(detail, fallback = '请求失败') {
   if (typeof detail === 'string' && detail.trim()) return detail.trim()
@@ -40,13 +40,12 @@ export function buildQueryString(params) {
 }
 
 async function perform(config = {}) {
-  const ops = getSyncRequestOps()
   const method = String(config.method || 'GET').toUpperCase()
   const url = String(config.url || '')
-  const query = buildQueryString(config.params)
-  let payload
+  const bridge = getSyncPlatformBridge()
+  if (!bridge) throw new Error('数据同步平台上下文尚未就绪')
   try {
-    payload = await ops.apiRequest({ method, url, query, body: config.data })
+    return await bridge.request({ method, url, params: config.params, body: config.data })
   } catch (error) {
     const detail = error?.detail
     const wrapped = new Error(error?.message || formatApiErrorDetail(detail))
@@ -54,16 +53,6 @@ async function perform(config = {}) {
     wrapped.status = error?.status
     throw wrapped
   }
-  // Same envelope handling as the original axios response interceptor in
-  // services/sync-engine/frontend/src/utils/request.ts.
-  if (payload && typeof payload === 'object' && !Array.isArray(payload)
-      && (Object.prototype.hasOwnProperty.call(payload, 'code') || Object.prototype.hasOwnProperty.call(payload, 'success'))) {
-    if (payload.code !== 200 && payload.code !== 201 && payload.code !== 202 && payload.code !== 0 && payload.success !== true) {
-      throw new Error(payload.message || payload.msg || '请求失败')
-    }
-    if (Object.prototype.hasOwnProperty.call(payload, 'data')) return payload.data
-  }
-  return payload
 }
 
 export function request(config) {

@@ -24,3 +24,8 @@
   比依赖该路由的响应稳定（见 `packages/workbench-server/src/services/data-sync/panel-reads.ts`）。
 - 155 旧 workbench 镜像还没有 `local-operations.ts`、`environment.workbenchInternalUrl`、新版 `server-operations` 注册名；
   给两边都能跑的同步操作/读法要少依赖新 helper（内联 inspectImpact/targetSchema、自己读 env），部署时对旧镜像做文本增量 patch（apply-p2.py）。
+- 2026-12-20：同步投影改为绑定 `platform:SyncBatch` 等读法后，155 的 **前端 web 产物** 还是旧 contracts，浏览器会在
+  `/api/product-panels/nested` 响应后做 `Read is not registered for the declared source` 校验并阻断面板。改平台读法+投影
+  data 时必须重建/替换前端 web 产物（不只重建 workbench-server 源）；否则先把 DB 定义回退，别把 A 的页面留在报错状态。
+- 新增 panel member 输入映射（`members.<slot>.inputs`）与投影 `inputs`/`operations` 同时引入时，PUT 有顺序依赖：
+  projection 先只加 inputs/data（不要 operations）→ panel 加 state+inputs → projection 再加 operations；回退倒序。

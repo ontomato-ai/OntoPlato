@@ -1,11 +1,18 @@
 {
   "name": "数据同步",
-  "description": "格物原生数据同步面板：复用原版数据同步 Vue 组件（同步任务列表、批次详情与数据发布向导），经面板会话桥接读取治理 API；默认只读，写入需显式窗口与确认。",
+  "description": "格物原生数据同步面板：复用原版数据同步 Vue 组件，经平台投影读法读取同步批次、详情与目标，通过具名平台操作删除批次。",
   "visibility": "domain",
   "manifest": {
-    "state": {},
+    "state": {
+      "batchTarget": {
+        "type": { "kind": "object", "objectType": "platform:SyncBatch" },
+        "external": true,
+        "deepLink": false
+      }
+    },
     "members": {
       "sync": {
+        "inputs": { "batchTarget": { "state": "batchTarget" } },
         "target": {
           "projectionId": "datagov-data-sync-state"
         }

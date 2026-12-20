@@ -1,6 +1,7 @@
-import { createApp, defineComponent, h, inject, onBeforeUnmount, onMounted, ref } from 'vue'
+import { createApp, defineComponent, h, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { createPinia } from 'pinia'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
+import { useMember, useMemberOperation, useMemberParam } from '@ontomato/sdk/panel'
 import {
   Alert, Button, Collapse, CollapsePanel, Drawer, Empty, Input, InputSearch, Modal,
   Pagination, Popconfirm, Progress, Select, Spin, Table, TabPane, Tabs, Tag, Tooltip,
@@ -11,7 +12,7 @@ import SyncRunsV2 from '@/views/v2/SyncRunsV2.vue'
 import StartSyncV2 from '@/views/v2/StartSyncV2.vue'
 import SyncWizardV2 from '@/views/v2/SyncWizardV2.vue'
 import { useProjectStore } from '@/stores/project'
-import { clearSyncRequestOps, setSyncRequestOps } from './bridge.js'
+import { clearSyncPlatformBridge, setSyncPlatformBridge } from './bridge.js'
 
 // Replaced at build time with every CSS asset emitted by Vite (the original
 // scoped styles of the sync Vue components).
@@ -67,23 +68,61 @@ export default defineComponent({
     const host = ref(null)
     const error = ref('')
     const activePath = ref('/runs')
-    const ops = inject('gewu.dataSync.ops.v1', null)
+    const member = useMember()
+    const batchTarget = useMemberParam('batchTarget')
+    const deleteRecord = useMemberOperation('deleteRecord')
     let inner = null
-    let activeOps = null
+    let activeBridge = null
     let router = null
 
     function go(path) {
       if (router) router.push(path).catch(() => {})
     }
 
+    function stateError(state) {
+      if (state.status === 'error') return new Error(state.error?.message || state.error?.code || '数据同步读取失败')
+      if (state.status === 'forbidden') return new Error(state.reason || '没有权限读取这条同步数据')
+      if (state.status === 'empty') return new Error('没有符合条件的同步数据')
+      return new Error('数据同步读取失败')
+    }
+
+    async function readValue(name, params = {}, inputs = {}) {
+      const state = await member.data.read(name, params, inputs)
+      if (state.status === 'ready') return state.value
+      throw stateError(state)
+    }
+
+    function batchRef(primaryKey) {
+      return { className: 'platform:SyncBatch', primaryKey: String(primaryKey) }
+    }
+
+    // Route the original views' axios-shaped calls onto the member's platform reads and named operations.
+    // No synchronization request leaves the browser from this component.
+    const platformBridge = {
+      async request({ method, url }) {
+        const path = String(url || '').split('?')[0]
+        if (method === 'GET' && path === '/v1/data-sync/runs') return await readValue('syncRuns')
+        if (method === 'GET' && path === '/v1/application/targets') return await readValue('syncTargets')
+        let match = path.match(/^\/v1\/application\/releases\/(\d+)$/)
+        if (method === 'GET' && match) return await readValue('syncBatch', {}, { batchTarget: batchRef(match[1]) })
+        match = path.match(/^\/v1\/application\/releases\/(\d+)\/progress$/)
+        if (method === 'GET' && match) return await readValue('syncBatchProgress', {}, { batchTarget: batchRef(match[1]) })
+        match = path.match(/^\/v1\/application\/releases\/(\d+)$/)
+        if (method === 'DELETE' && match) {
+          const applied = batchTarget.set(batchRef(match[1]))
+          if (applied && typeof applied.then === 'function') await applied
+          await nextTick()
+          await deleteRecord.run({})
+          return { id: Number(match[1]) }
+        }
+        throw new Error(`该同步操作尚未迁移到平台投影读法：${method} ${path}`)
+      },
+    }
+
     onMounted(async () => {
       try {
-        if (!ops) throw new Error('缺少格物数据同步上下文')
-        await ops.ensure()
-        const projectId = Number(ops.projectId() || 0)
-        if (!projectId) throw new Error('当前账号没有可访问的数据治理项目')
-        activeOps = ops
-        setSyncRequestOps(ops)
+        activeBridge = platformBridge
+        setSyncPlatformBridge(platformBridge)
         const pinia = createPinia()
         router = createRouter({
           history: createMemoryHistory(),
@@ -101,7 +140,9 @@ export default defineComponent({
         inner.use(pinia)
         inner.use(router)
         installAntdComponents(inner)
-        useProjectStore(pinia).setCurrentProject(projectId)
+        // The platform read resolves the governance project from the reader's domain; the original store only
+        // needs a positive number so its watchers load the list.
+        useProjectStore(pinia).setCurrentProject(1)
         inner.mount(host.value)
       } catch (cause) {
         error.value = cause?.message || '数据同步加载失败'
@@ -114,8 +155,8 @@ export default defineComponent({
         inner = null
       }
       router = null
-      clearSyncRequestOps(activeOps)
-      activeOps = null
+      clearSyncPlatformBridge(activeBridge)
+      activeBridge = null
     })
 
     return {

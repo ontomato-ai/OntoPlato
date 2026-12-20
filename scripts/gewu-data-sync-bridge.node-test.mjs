@@ -38,7 +38,7 @@ test("data-sync domain component stays presentation-only: no direct network API 
     assert.equal(source.includes(forbidden), false, `built module must not contain ${forbidden}`);
   }
   const imports = [...source.matchAll(/^import\s[^;]*?from\s*["']([^"']+)["']/gm)].map(match => match[1]);
-  assert.deepEqual(imports, ["vue"]);
+  assert.deepEqual([...imports].sort(), ["@ontomato/sdk/panel", "vue"]);
   assert.match(source, /export\s*\{[\s\S]*?as default[\s\S]*?\};?\s*$/);
 });
 
@@ -54,18 +54,29 @@ test("fusion-fix data-sync component, projection, panel and workbench slot stay 
   assert.equal(panel.manifest.members.sync.target.projectionId, "datagov-data-sync-state");
   assert.equal(workbench.manifest.members.sync.target.panelId, "datagov-data-sync");
   assert.equal(component.declaration.role, "presentation");
-  assert.deepEqual(component.declaration.data, {});
+  assert.deepEqual(Object.keys(component.declaration.data).sort(), ["syncBatch", "syncBatchProgress", "syncRuns", "syncTargets"]);
+  assert.deepEqual(Object.keys(component.declaration.inputs), ["batchTarget"]);
+  assert.deepEqual(Object.keys(projection.data).sort(), ["syncBatch", "syncBatchProgress", "syncRuns", "syncTargets"]);
+  assert.equal(projection.data.syncRuns.read, "list");
+  assert.equal(projection.data.syncRuns.source.type.id, "platform:SyncBatch");
+  assert.equal(projection.data.syncTargets.source.type.id, "platform:SyncTarget");
+  assert.equal(projection.data.syncBatch.read, "record");
+  assert.equal(projection.data.syncBatchProgress.read, "progress");
+  assert.deepEqual(projection.operations.deleteRecord, {
+    operation: { kind: "PlatformOperation", id: "sync.batches.deleteRecord" },
+    target: { input: "batchTarget" },
+  });
+  assert.deepEqual(panel.manifest.members.sync.inputs, { batchTarget: { state: "batchTarget" } });
   assert.doesNotMatch(panelHtml, /<iframe/i, "the data-sync slot must not fall back to an iframe");
-  assert.match(panelModule, /provide\(['"]gewu\.dataSync\.ops\.v1['"], ops\)/);
   assert.match(panelModule, /mountPanel\(/);
-  assert.match(panelModule, /\/api\/datagov-session/);
+  assert.doesNotMatch(panelModule, /fetch\(|XMLHttpRequest|datagov-session|WRITES_KEY/);
 });
 
-test("data-sync panel stays read-only by default and allows only read-only preflight POSTs", () => {
+test("data-sync panel module no longer carries the frontend API bridge or the temporary read-only gate", () => {
   const panelModule = fs.readFileSync(path.join(governanceDir, "panels/datagov-data-sync/panel.mjs"), "utf8");
-  assert.match(panelModule, /const WRITES_KEY = 'gewu\.dataSync\.writes'/);
-  assert.match(panelModule, /function isReadOnlyRequest\(method, path\)/);
-  assert.match(panelModule, /READ_ONLY_POST_PATHS = \[/);
-  assert.match(panelModule, /当前处于只读联调窗口/);
-  assert.match(panelModule, /\\\/v1\\\/application\\\/onn-sync-runs\\\/preflight\$\//);
+  assert.equal(/getItem\(['"]data_agent_token['"]\)|getItem\(['"]gewu\.dataSync\.writes['"]\)/.test(panelModule), false);
+  assert.equal(/provide\(['"]gewu\.dataSync\.ops\.v1['"]/.test(panelModule), false);
+  assert.equal(/只读联调窗口/.test(panelModule), false);
+  assert.match(fs.readFileSync(path.join(componentDir, "src/entry.js"), "utf8"), /useMemberOperation\('deleteRecord'\)/);
+  assert.match(fs.readFileSync(path.join(componentDir, "src/entry.js"), "utf8"), /member\.data\.read\(/);
 });

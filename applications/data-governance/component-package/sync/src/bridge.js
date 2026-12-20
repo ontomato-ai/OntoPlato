@@ -15,3 +15,18 @@ export function getSyncRequestOps() {
   if (!requestOps) throw new Error('数据同步上下文尚未就绪')
   return requestOps
 }
+
+// The platform projection bridge: reads and named operations resolved by the panel runtime for this member.
+let platformBridge = null
+
+export function setSyncPlatformBridge(bridge) {
+  platformBridge = bridge
+}
+
+export function clearSyncPlatformBridge(bridge) {
+  if (!bridge || platformBridge === bridge) platformBridge = null
+}
+
+export function getSyncPlatformBridge() {
+  return platformBridge
+}

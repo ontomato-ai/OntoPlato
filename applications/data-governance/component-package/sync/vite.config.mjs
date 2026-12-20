@@ -36,7 +36,7 @@ export default defineConfig({
       fileName: () => 'gewu-data-sync.mjs',
     },
     rollupOptions: {
-      external: ['vue'],
+      external: ['vue', '@ontomato/sdk/panel'],
       output: {
         inlineDynamicImports: true,
         assetFileNames: 'gewu-data-sync.[ext]',
