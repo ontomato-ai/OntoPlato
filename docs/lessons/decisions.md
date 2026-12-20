@@ -122,3 +122,5 @@
   回读 `P4-1|new` 成功（已 drop 表）。该自建 domain 保留供后续端到端。
 - 2026-12-20：platform sink 允许 sandbox_id 空（真实域）后，在 sync-api 容器实跑 `PlatformTargetSink.open/write_objects/delete_objects/finish`
   对自建 domain 成功（objects_written=3, deleted=1）；测试 PgSQL 回读 `P4S-1|alpha2`，已 drop 表。全链路：sink→client→HTTP→data-engine→adapter。
+- 2026-12-20：通过 API 为自建域创建 platform 目标（sandbox_id 空），targets/{id}/test 真实 TCP probe 成功（latency 2ms），随后删除；
+  连接测试从“url 非空”升级为 socket.create_connection(host,port,3s)。

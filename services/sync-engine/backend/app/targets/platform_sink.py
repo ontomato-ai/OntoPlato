@@ -129,6 +129,19 @@ def build_platform_sink(target: dict[str, Any], **kwargs: Any) -> PlatformTarget
 
 def test_platform_connection(target: dict[str, Any]) -> dict[str, Any]:
     config = dict(target.get("config") or {})
-    if not str(config.get("platform_base_url") or "").strip():
+    base_url = str(config.get("platform_base_url") or "").strip()
+    if not base_url:
         return {"status": "failed", "target_type": "platform", "message": "platform_base_url is required"}
+    import socket
+    from urllib.parse import urlparse
+    parsed = urlparse(base_url)
+    host = parsed.hostname
+    if not host:
+        return {"status": "failed", "target_type": "platform", "message": "platform_base_url is not a valid URL"}
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    try:
+        with socket.create_connection((host, port), timeout=3):
+            pass
+    except OSError as error:
+        return {"status": "failed", "target_type": "platform", "message": f"platform_base_url unreachable: {error}"}
     return {"status": "success", "target_type": "platform"}

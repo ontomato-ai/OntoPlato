@@ -774,3 +774,14 @@
   - 测试 PgSQL 回读 `syncprobecustomer`: `P4S-1|alpha2`；随后 drop 表。
 - 这验证了 **PlatformTargetSink → PlatformWriteClient → HTTP 写端点(service token) → data-engine service → EpistemeRoutingAdapter → PostgreAdapter → 测试库**。
   仍未做：由 release pipeline/编排器实际驱动 target（当前是直接调用 sink）、结构预检/receipts、FK/类型映射、P5。
+
+## 47. P4 第十九步：隔离域 platform 目标 API 创建/连接测试 & 真实 TCP probe（2026-12-20）
+
+- 通过 B sync-engine API（B gateway + platform token）创建 target_type=platform 目标：
+  `target_key=b_p4_iso_platform`、endpoint `http://gewu-b-data-engine:18087`、`auth_type=token`、
+  `auth_config.service_token`、config `{platform_base_url, sandbox_id:"", domain_id:<sync_iso>, class_names:["SyncProbeCustomer"], edge_types:[]}`
+  → 201（id 3/4，每次探测后 DELETE 清理），GET targets 列表可见。
+- `POST /v1/application/targets/{id}/test?project_id=1` → 200 `"发布目标连接测试成功"`（data.status success, latency 2ms）。
+  同时把 `test_platform_connection` 从“仅检查 url 非空”加强为 TCP 连接 host:port（socket timeout 3s，不可达返回 failed）；
+  单测改为不可达端口断言，平台相关 12 passed。重建 sync-engine 镜像并 `deploy-b.sh` 后复测通过。
+- 仍未做：release pipeline/编排器自动调用该目标、结构预检/receipts。

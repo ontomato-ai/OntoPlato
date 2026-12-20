@@ -60,7 +60,7 @@ def test_build_platform_sink_reads_target_config_and_auth():
     assert sink._client._base_url == "http://data-engine.example"
     assert sink._client._headers["X-Data-Sync-Write-Token"] == "secret-token"
     assert sink._sandbox_id == "sb_" and sink._domain_id == "d1"
-    assert probe_platform_connection(target) == {"status": "success", "target_type": "platform"}
+    assert probe_platform_connection({"config": {"platform_base_url": "http://127.0.0.1:1/"}})["status"] == "failed"
     assert probe_platform_connection({"config": {}})["status"] == "failed"
     for missing in ("platform_base_url", "domain_id"):
         broken = {"config": {**target["config"]}, "auth_config": target["auth_config"]}
