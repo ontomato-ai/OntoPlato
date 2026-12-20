@@ -1,0 +1,47 @@
+import asyncio
+
+from app.targets.platform_sink import PlatformTargetSink
+
+
+class FakeClient:
+    def __init__(self):
+        self.calls = []
+
+    async def materialize(self, **kw):
+        self.calls.append(("materialize", kw)); return {"success": True}
+
+    async def batch_upsert(self, **kw):
+        self.calls.append(("batch_upsert", kw)); return len(kw["objects"])
+
+    async def upsert_relations(self, **kw):
+        self.calls.append(("upsert_relations", kw)); return len(kw["edges"])
+
+    async def batch_delete(self, **kw):
+        self.calls.append(("batch_delete", kw)); return len(kw["primary_keys"])
+
+
+def _sink():
+    client = FakeClient()
+    sink = PlatformTargetSink(target_key="platform", client=client, sandbox_id="sb_", domain_id="d1",
+                              class_names=["customer"], edge_types=["owns"])
+    return sink, client
+
+
+def test_platform_sink_materializes_and_maps_objects_relations_deletes():
+    sink, client = _sink()
+    asyncio.run(sink.open(None))
+    assert client.calls[0][0] == "materialize"
+    asyncio.run(sink.write_objects([
+        {"class_name": "customer", "object_id": "c1", "values": {"name": "甲"}},
+        {"class_name": "customer", "object_id": "c2", "values": {}},
+    ]))
+    kind, kw = client.calls[1]
+    assert kind == "batch_upsert" and kw["class_name"] == "customer"
+    assert kw["objects"] == [{"object_id": "c1", "name": "甲"}, {"object_id": "c2"}]
+    asyncio.run(sink.write_relations([{"relationship_key": "owns", "from_class": "customer", "from_id": "c1", "to_class": "order", "to_id": "o1"}]))
+    assert client.calls[2][1]["edges"] == [
+        {"relationName": "owns", "sourceClassName": "customer", "sourceObjId": "c1", "targetClassName": "order", "targetObjId": "o1"}
+    ]
+    asyncio.run(sink.tombstone_objects([{"class_name": "customer", "object_id": "c1"}]))
+    assert client.calls[3] == ("batch_delete", {"class_name": "customer", "primary_keys": ["c1"], "sandbox_id": "sb_", "domain_id": "d1"})
+    assert asyncio.run(sink.finish()) == {"objects_written": 2, "relations_written": 1, "objects_deleted": 1}

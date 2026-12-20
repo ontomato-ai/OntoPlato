@@ -72,3 +72,5 @@
   端点目前仍用用户 grant 的 sandbox/domain，service 身份/目标绑定 token 待设计。
 - 2026-12-20：pipeline_objects 有 object_id+values(jsonb)，pipeline_relations 有 from/to_class/id；SQL sink 的
   `_object_parts` 还会按目标表模型 bind_object_values/system_values 并排除关系 FK 列，platform sink 不能简单透传 values。
+- 2026-12-20：新增未注册的 `targets/platform_sink.py`（TargetSink 形状，经 PlatformWriteClient 写平台端点），
+  `tests/test_platform_sink.py` + writer 测试 3 passed；当前透传 values，目标列模型映射/注册/集成未做。

@@ -460,6 +460,22 @@
   `system_values`（stable_uuid 等写角色）算列，并跳过关系外键列；因此 platform sink 也必须拿到/构建同样的列模型
   （object_id 主键、系统列、关系 FK/junction 端点）才能把记录映射成 DataAdapter `objs`/`edges` payload，
   不能简单透传 values。下一步从 SQL sink 的目标表模型解析中抽共享映射，再实现 platform sink。
+
+## 28. P4 第七步：PlatformTargetSink 首版（2026-12-20 下午）
+
+- 新增 `services/sync-engine/backend/app/targets/platform_sink.py`：实现 `TargetSink` 形状（open/write_objects/
+  write_relations/delete_objects/tombstone_objects/finish/abort），不打开任何目标数据库连接，全部经
+  `PlatformWriteClient` 调 data-engine 显式写端点。
+  - open：调 materialize(class_names/edge_types/sandbox_id/domain_id)；write_objects 按 class_name 分组、payload =
+    `{object_id, **values}` 调 batch_upsert 累加 object_count；write_relations 把
+    `relationship_key/from_class/from_id/to_class/to_id` 映射为 relationName/sourceClassName/... 调 upsert_relations；
+    delete/tombstone 按 class 分组 object_id 调 batch_delete；finish 返回计数；abort 无操作。
+  - capabilities：incremental/upsert/delete/tombstone/idempotency/transactions true，ddl review，checkpoint false，
+    durable_across_process_restarts true（暂定）。
+- 新增 `tests/test_platform_sink.py`（FakeClient）：本地 `python -m pytest tests/test_platform_sink.py tests/test_platform_writer.py -q`
+  → 3 passed。
+- 仍未完成：未在 targets/registry.py 注册/未选择 target 类型；未做目标表模型列映射（当前直接透传 values，未处理 system_values/
+  FK 跳过/类型转换/stable_uuid 等，见第 27 节）；未与编排器/校验/结构预检集成；未做 155 集成测试。
 - 仍未完成：`materializeSyncTarget`（只增表/列/中间表的幂等物化）、MySQL 等适配器实现、Java 单测/数据库测试、
   data-engine 受权内部写 API、sync-engine sink 切换、真实隔离目标写入回归；P5 未开始。
 
