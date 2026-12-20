@@ -1688,9 +1688,7 @@ public class ApplicationCatalog {
      * favorites. The catalog reports this position, so every reader of the catalog places applications alike.
      */
     static String railPlacement(String kind, String rail) {
-        // Older workbench shells validate rails against top/apps/bottom. Keep the declared rail
-        // instead of rewriting every non-native application to the newer shortcuts group.
-        return rail;
+        return "native".equals(kind) ? rail : "shortcuts";
     }
 
     /** Whether the application exists in the domain and reaches the rail only through defaults or favorites. */
