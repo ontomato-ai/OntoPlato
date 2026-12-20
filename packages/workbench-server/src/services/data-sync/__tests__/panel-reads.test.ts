@@ -152,6 +152,40 @@ describe("data-sync platform read registrations", () => {
     expect(String(fetchMock.mock.calls[2]![0])).toBe("http://governance.example/api/v1/application/targets?project_id=7");
   });
 
+  it("reads a target's structure preflight report and forwards the refresh flag", async () => {
+    mockSessions();
+    fetchMock.mockResolvedValueOnce(jsonResponse({ code: 200, success: true, data: { status: "ready", hint: "ok" } }));
+    const ctx = context({
+      selection: { kind: "platform", typeId: SYNC_TARGET, method: "structurePreflight", primaryKey: "1" },
+      params: { refresh: true },
+    });
+    const plan = await registration(SYNC_TARGET, "structurePreflight").plan(ctx);
+    expect(await plan.present([], ctx)).toEqual({ status: "ready", hint: "ok" });
+    expect(String(fetchMock.mock.calls[2]![0]))
+      .toBe("http://governance.example/api/v1/application/targets/1/structure-preflight?project_id=7&refresh=1");
+    await expect((async () => {
+      const invalid = context({ selection: { kind: "platform", typeId: SYNC_TARGET, method: "structurePreflight", primaryKey: "x" } });
+      return (await registration(SYNC_TARGET, "structurePreflight").plan(invalid)).present([], invalid);
+    })()).rejects.toMatchObject({ status: 400, code: "SYNC_TARGET_REQUIRED" });
+  });
+
+  it("runs the read-only release preflight for a requested scope", async () => {
+    mockSessions();
+    fetchMock.mockResolvedValueOnce(jsonResponse({ code: 200, success: true, data: { blockers: [], scope: { selected_classes: ["customer"] } } }));
+    const request = { target_id: 1, selected_classes: ["customer"] };
+    const ctx = context({
+      selection: { kind: "platform", typeId: SYNC_BATCH, method: "preflight" },
+      params: { request },
+    });
+    const plan = await registration(SYNC_BATCH, "preflight").plan(ctx);
+    expect(await plan.present([], ctx)).toEqual({ blockers: [], scope: { selected_classes: ["customer"] } });
+    expect(String(fetchMock.mock.calls[2]![0])).toBe("http://governance.example/api/v1/application/onn-sync-runs/preflight?project_id=7");
+    expect(fetchMock.mock.calls[2]![1]).toMatchObject({ method: "POST", body: JSON.stringify(request) });
+    const missing = context({ selection: { kind: "platform", typeId: SYNC_BATCH, method: "preflight" }, params: {} });
+    await expect((async () => (await registration(SYNC_BATCH, "preflight").plan(missing)).present([], missing))())
+      .rejects.toMatchObject({ status: 400, code: "SYNC_PREFLIGHT_REQUEST_REQUIRED" });
+  });
+
   it("requires an authenticated reader before contacting the governance backend", async () => {
     const ctx = context({ owner: { domainId: "", userId: "" } });
     const plan = await registration(SYNC_BATCH, "list").plan(ctx);

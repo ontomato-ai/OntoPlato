@@ -26,6 +26,8 @@ const syncTargetListSchema = z.object({
   items: z.array(syncRecord),
 }).passthrough();
 
+const syncPreflightSchema = z.record(z.string(), z.unknown());
+
 export const syncBatchRunsShape = {
   id: "platform:SyncBatch/Runs",
   schema: syncBatchRunsSchema,
@@ -48,6 +50,18 @@ export const syncTargetListShape = {
   id: "platform:SyncTarget/List",
   schema: syncTargetListSchema,
   meaning: "Publish targets configured for the reader's governance project, as reported by the sync service.",
+} as const;
+
+export const syncTargetStructurePreflightShape = {
+  id: "platform:SyncTarget/StructurePreflight",
+  schema: syncPreflightSchema,
+  meaning: "The read-only target structure preflight report: readiness, upgrade hint and required changes for this target.",
+} as const;
+
+export const syncBatchPreflightShape = {
+  id: "platform:SyncBatch/Preflight",
+  schema: syncPreflightSchema,
+  meaning: "The read-only release preflight report for a requested synchronization scope: blockers, warnings and selection.",
 } as const;
 
 /** Synchronization reads are declared here so projections can bind them like any other platform object. */
@@ -74,6 +88,13 @@ export const dataSyncTypes: Readonly<Record<string, OwnerObjectDeclaration>> = {
         params: {},
         result: syncBatchProgressShape,
       },
+      preflight: {
+        source: "type",
+        parameterMode: "fixed",
+        params: { request: "ontologyParameter" },
+        requiredParams: ["request"],
+        result: syncBatchPreflightShape,
+      },
     },
   },
   [SYNC_TARGET]: {
@@ -84,6 +105,12 @@ export const dataSyncTypes: Readonly<Record<string, OwnerObjectDeclaration>> = {
         parameterMode: "fixed",
         params: {},
         result: syncTargetListShape,
+      },
+      structurePreflight: {
+        source: "object",
+        parameterMode: "fixed",
+        params: { refresh: "syncRefresh" },
+        result: syncTargetStructurePreflightShape,
       },
     },
   },

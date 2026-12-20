@@ -200,3 +200,26 @@
   B workbench 保留新 web 构建与 P3 代码待后续切换/灰度；仓库代码已提交 `98e9dbcc` + 本次 entry.js 就绪等待修复。
 - 仍待迁移：发起同步向导（需要候选版本/对象模型/目标预检等更多平台读法与操作）、API 源派发、流程执行概览；
   P4 DataAdapter 写/P5 调度身份未开始。
+
+## 12. 同步发布预检读法（2026-12-20 下午实现并 155 直连验证）
+
+- `platform:SyncTarget.structurePreflight`（object 读，params `{refresh:"syncRefresh"}`，结果
+  `platform:SyncTarget/StructurePreflight`）：handler `GET /api/v1/application/targets/{id}/structure-preflight`，
+  带 `project_id` 与 `refresh=0|1`；无合法主键 400 `SYNC_TARGET_REQUIRED`。
+- `platform:SyncBatch.preflight`（type 读，params `{request:"ontologyParameter"}` required，结果
+  `platform:SyncBatch/Preflight`）：handler 把 `params.request` 作为 JSON body POST
+  `/api/v1/application/onn-sync-runs/preflight`；缺 request 400 `SYNC_PREFLIGHT_REQUEST_REQUIRED`。这是只读校验，
+  不创建批次/不写目标。
+- 两个结果形状均为 passthrough 对象（预检报告字段由治理后端拥有）；`panel-projection.ts` 新增参数 schema
+  `syncRefresh: z.boolean()` 及 `panelReadInputMatches` 的 boolean 分组。
+- `governanceErrorMessage`（governance-session.ts）改为也读取 `msg` / `detail` 字符串 / `detail.message` /
+  `error.message`；实机预检报错因此能显示真实原因（如“本体结构与命名空间步骤仅支持 ONN/M3 目标…”）。
+- 测试：data-sync tests 18 passed（新增 structurePreflight 路径/刷新参数/非法主键、preflight POST body/缺 request）；
+  contracts 与 workbench-server `tsc --noEmit` 0。
+- 155 部署注意：误把本分支较新的整个 `panel-projection.ts` 覆盖进旧镜像 → 启动 `Cannot find module component-reference`；
+  已从镜像取回原文件，只用 sed 在 `favoritesOnly` 后插入 `syncRefresh`（schema 与 boolean case）后重启健康。
+  实机直连：structurePreflight 返回 `target_id,status,code,hint,auto,review,info,counts,checked_at`（占位目标 status unknown）；
+  用临时 scope 调 preflight 返回 400 且 message 为治理后端真实文案；缺 request 400。
+- 未接线：这两读法尚未写入投影 data/组件声明/gateway 桥；新增读法需要再重建一次 web 产物后才能通过前端 contracts 校验。
+  下一片：ontology 模型列表与 release candidates 读法、`sync.releases.create/cancel` 操作、`getOnnSyncRun` 执行的读法，
+  然后迁移向导 bridge；P4/P5 未开始。

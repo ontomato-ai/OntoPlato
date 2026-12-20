@@ -106,8 +106,11 @@ export function clearGovernanceSessionCache(): void {
 
 export function governanceErrorMessage(body: unknown): string | undefined {
   if (body && typeof body === "object") {
-    const message = (body as { message?: unknown }).message;
-    if (typeof message === "string" && message) return message;
+    const payload = body as { message?: unknown; msg?: unknown; detail?: unknown; error?: unknown };
+    for (const candidate of [payload.message, payload.msg, typeof payload.detail === "string" ? payload.detail : undefined,
+      (payload.detail as { message?: unknown } | undefined)?.message, (payload.error as { message?: unknown } | undefined)?.message]) {
+      if (typeof candidate === "string" && candidate.trim()) return candidate.trim();
+    }
   }
   return undefined;
 }

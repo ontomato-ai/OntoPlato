@@ -34,3 +34,6 @@
   换成 `gewu-b-workbench:3000`（13082）。验证完仍把共享 DB 的产品定义回退给 A 的旧前端，避免 A 页面报错。
 - `useMemberOperation(name)` 在操作目标输入（如 `batchTarget`）刚 set 后描述符会短暂 loading，`run({})` 需等
   `state.value.status === 'ready'`；实机已确认平台影响确认弹框与 `/api/panel-operations/intents` + `/dispatch` 生效。
+- 2026-12-20：给旧 workbench 镜像补新 read 参数（如 `syncRefresh`）不能整文件覆盖 `panel-projection.ts`（会用新分支
+  imports 导致 `component-reference` 找不到）；从镜像取原文件后只 sed 插入 schema/case。治理后端错误体常在
+  `detail.message`/`msg`，governanceErrorMessage 已兼容，否则只看到通用 "Data synchronization request failed"。

@@ -68,4 +68,33 @@ export const dataSyncDataReadRegistrations: readonly RegisteredDataReadRegistrat
       present: async () => governanceApi(context.owner, "GET", "/application/targets"),
     }),
   },
+  {
+    typeId: SYNC_TARGET,
+    method: "structurePreflight",
+    plan: context => ({
+      reads: [],
+      present: async () => {
+        const primaryKey = context.selection.primaryKey;
+        if (!primaryKey || !/^[1-9]\d*$/.test(primaryKey)) {
+          throw new HttpError(400, "Select a synchronization target before checking its structure", "SYNC_TARGET_REQUIRED");
+        }
+        return governanceApi(context.owner, "GET", `/application/targets/${primaryKey}/structure-preflight`, {
+          query: { refresh: context.params.refresh === true ? "1" : "0" },
+        });
+      },
+    }),
+  },
+  {
+    typeId: SYNC_BATCH,
+    method: "preflight",
+    plan: context => ({
+      reads: [],
+      present: async () => {
+        if (context.params.request === undefined) {
+          throw new HttpError(400, "A release preflight request is required", "SYNC_PREFLIGHT_REQUEST_REQUIRED");
+        }
+        return governanceApi(context.owner, "POST", "/application/onn-sync-runs/preflight", { body: context.params.request });
+      },
+    }),
+  },
 ];
