@@ -19,6 +19,12 @@ public interface WriteFunctionOperationService {
 
 	/** Delete objects by an explicit list of primary key values. */
 	public int batchDelete(String className, JSONArray primaryKeys, String sandboxId, String domainId) throws Exception;
+
+	/** Upsert relationship edges (relationName/sourceClassName/sourceObjId/targetClassName/targetObjId). */
+	public int upsertRelations(JSONArray edges, String sandboxId, String domainId) throws Exception;
+
+	/** Idempotently materialize the named classes and relationship carriers. */
+	public JSONObject materializeSyncTarget(JSONArray classNames, JSONArray edgeTypes, String sandboxId, String domainId) throws Exception;
 	
 	public void update(String className, JSONObject setValues, JSONObject where, String sandboxId, String domainId) throws Exception;
 	

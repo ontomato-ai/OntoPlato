@@ -155,6 +155,57 @@ public class WriteFunctionOperationController {
 		return ret;
     }
 
+	@PostMapping("/writeFunctionOperation/upsertRelations")
+    @ResponseBody
+    public JSONObject upsertRelations(@RequestBody JSONObject param) throws Exception {
+		previewRefusal();
+		JSONObject ret = new JSONObject();
+		try {
+			JSONArray edges = param.getJSONArray("edges");
+			if (edges == null || edges.isEmpty()) throw new IllegalArgumentException("edges: expected a nonempty array");
+			java.util.Set<String> classes = new java.util.LinkedHashSet<String>();
+			for (int i = 0; i < edges.size(); i++) {
+				JSONObject edge = edges.getJSONObject(i);
+				classes.add(requiredText(edge, "sourceClassName"));
+				classes.add(requiredText(edge, "targetClassName"));
+			}
+			checkClasses(classes.toArray(new String[0]));
+			String sandboxId = grant().getString("sandboxId");
+			String domainId = grant().getString("domainId");
+			ret.put("count", writeFunctionOperationService.upsertRelations(edges, sandboxId, domainId));
+			ret.put("success", true);
+		} catch (Exception e) {
+			log.error(e.getMessage(), e);
+			ret.put("success", false);
+			ret.put("message", errorMessage(e));
+		}
+		return ret;
+    }
+
+	@PostMapping("/writeFunctionOperation/materializeSyncTarget")
+    @ResponseBody
+    public JSONObject materializeSyncTarget(@RequestBody JSONObject param) throws Exception {
+		previewRefusal();
+		JSONObject ret = new JSONObject();
+		try {
+			JSONArray classNames = param.getJSONArray("classNames");
+			if (classNames == null || classNames.isEmpty()) throw new IllegalArgumentException("classNames: expected a nonempty array");
+			java.util.List<String> names = new java.util.ArrayList<String>();
+			for (int i = 0; i < classNames.size(); i++) names.add(classNames.getString(i));
+			checkClasses(names.toArray(new String[0]));
+			String sandboxId = grant().getString("sandboxId");
+			String domainId = grant().getString("domainId");
+			JSONObject summary = writeFunctionOperationService.materializeSyncTarget(classNames, param.getJSONArray("edgeTypes"), sandboxId, domainId);
+			ret.putAll(summary);
+			ret.put("success", true);
+		} catch (Exception e) {
+			log.error(e.getMessage(), e);
+			ret.put("success", false);
+			ret.put("message", errorMessage(e));
+		}
+		return ret;
+    }
+
 	@PostMapping("/writeFunctionOperation/update")
     @ResponseBody
     public JSONObject update(@RequestBody JSONObject param) throws Exception {

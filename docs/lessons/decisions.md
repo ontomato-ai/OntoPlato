@@ -63,3 +63,5 @@
   mvnw 编译通过，未跑真实库数据测试。列元数据按当前 catalog 物理名查；建表仍未加唯一约束（并发 upsert 保护待补）。
 - 2026-12-20：data-engine 显式写入口加在 WriteFunctionOperationService/Controller：batchUpsert、batchDelete，沿用
   previewRefusal + checkClasses(QueryGrant write classes) + grant() sandboxId/domainId；mvnw 编译通过。仍非 sync-engine 专用身份 API。
+- 2026-12-20：又补 `/writeFunctionOperation/upsertRelations`（checkClasses 取 edges 的 source/target 类）与
+  `/writeFunctionOperation/materializeSyncTarget`（classNames/edgeTypes），mvnw 编译通过；sync-engine 仍未切换调用。

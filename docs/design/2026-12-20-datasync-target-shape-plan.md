@@ -398,6 +398,21 @@
 - 本地 `./mvnw -q -pl packages/data-engine-core -am -DskipTests compile` 退出码 0。
 - 限制/待办：仍是既有 WriteFunctionOperation 的 sandbox/domain 授权模型，不是面向 sync-engine 的专用服务身份/目标绑定 API；
   `upsertRelations`/`materializeSyncTarget` 尚未暴露 HTTP 入口；sync-engine 仍直连目标库；无集成/数据库测试；P5 未开始。
+
+## 24. P4 第五步：关系边/物化的 HTTP 入口（2026-12-20 下午）
+
+- `WriteFunctionOperationService` 增加 `upsertRelations(edges, sandboxId, domainId)` 与
+  `materializeSyncTarget(classNames, edgeTypes, sandboxId, domainId)`；
+  后者从 `jsonRuleDao.adapterView(domainId)` 取 classDef，校验 classNames 非空且 class 存在，再调 DataAdapter 的
+  `materializeSyncTarget`。
+- `WriteFunctionOperationController` 增加：
+  - `POST /writeFunctionOperation/upsertRelations`，body `{edges:[{relationName,sourceClassName,sourceObjId,targetClassName,targetObjId}]}`：
+    对 edges 涉及的所有 source/target class 执行 `checkClasses`，再调服务，返回 `{success,count}`。
+  - `POST /writeFunctionOperation/materializeSyncTarget`，body `{classNames:[...], edgeTypes:[...]}`：checkClasses(classNames)，
+    返回摘要（createdTables/addedColumns/edgeTypes）+ `success`。
+- 本地 `./mvnw -q -pl packages/data-engine-core -am -DskipTests compile` 退出码 0。
+- 仍未完成：sync-engine sink 真正切换到这些平台接口（仍直连目标库）；这些端点沿用 sandbox/domain 授权模型，
+  尚未提供授权给 sync-engine worker 的 service/target-bound 凭据；无数据库/集成测试；P5 调度身份未开始。
 - 仍未完成：`materializeSyncTarget`（只增表/列/中间表的幂等物化）、MySQL 等适配器实现、Java 单测/数据库测试、
   data-engine 受权内部写 API、sync-engine sink 切换、真实隔离目标写入回归；P5 未开始。
 

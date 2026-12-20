@@ -82,6 +82,33 @@ public class WriteFunctionOperationServiceImpl implements WriteFunctionOperation
 		DataAdapter adapter = getDataAdapter(domainId, sandboxId);
 		return adapter.batchDeleteObjects(sandboxId, classDef, primaryKeys);
 	}
+
+	@Override
+	public int upsertRelations(JSONArray edges, String sandboxId, String domainId) throws Exception {
+		if (edges == null || edges.isEmpty()) throw new IllegalArgumentException("edges: expected a nonempty array");
+		DataAdapter adapter = getDataAdapter(domainId, sandboxId);
+		return adapter.upsertRelations(sandboxId, edges);
+	}
+
+	@Override
+	public JSONObject materializeSyncTarget(JSONArray classNames, JSONArray edgeTypes, String sandboxId, String domainId)
+			throws Exception {
+		Map<String, Object> jsonRule = jsonRuleDao.adapterView(domainId);
+		List<Map<String, Object>> all = (List<Map<String, Object>>) jsonRule.get("classDef");
+		List<Map<String, Object>> selected = new ArrayList<Map<String, Object>>();
+		if (classNames == null || classNames.isEmpty()) throw new IllegalArgumentException("classNames: expected a nonempty array");
+		for (int i = 0; i < classNames.size(); i++) {
+			String name = classNames.getString(i);
+			Map<String, Object> found = null;
+			if (all != null) for (Map<String, Object> cd : all) if (name.equals(cd.get("className"))) { found = cd; break; }
+			if (found == null) throw new Exception("Unknown class: [" + name + "]");
+			selected.add(found);
+		}
+		List<String> edges = new ArrayList<String>();
+		if (edgeTypes != null) for (int i = 0; i < edgeTypes.size(); i++) edges.add(edgeTypes.getString(i));
+		DataAdapter adapter = getDataAdapter(domainId, sandboxId);
+		return adapter.materializeSyncTarget(sandboxId, selected, edges);
+	}
 	
 	private Map<String, Object> getClassDefByClassName(String className, String domainId) {
 		Map<String, Object> jsonRule = jsonRuleDao.adapterView(domainId);
