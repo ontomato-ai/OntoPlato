@@ -72,3 +72,10 @@
 
 1. 在平台侧找到可复用的 read-owner 注册/执行框架（fix 分支基于 `9e73975b`，部分平台读法在 `WorkbenchPanelReads` 之类的后提交中，需对齐或补到本分支），确定新增 `platform:Sync*` 类型的最小改动面。
 2. 实现 P1 的只读部分并给投影接线，先把批次列表/详情换成投影读法；再依次做 P2/P3/P4/P5。
+
+## 6. 第一轮代码调研结论（2026-12-20 下午）
+
+- 平台面板类型表的真实组装入口在 **packages/workbench-server/src/services/product-panels/type-table.ts** 的 eadPanelTypeTable(owner, viewer)：platformTypeEntries() 从 @ontomato/contracts/platform-object-types 的 platformObjectTypes 生成；再追加业务对象类型（createOntologyModelReadAdapter）、域 Action（createActionReadAdapter 的 objectActions）以及结果形状 platformReadResultShapes。HTTP 入口为 packages/workbench-server/src/api/routes/app-builder.ts 的 GET /app-builder/type-table。
+- 因此新增同步读法的改动面为：在 packages/contracts/src/platform-object-types.ts 注册 platform:SyncBatch/platform:SyncTarget/platform:SyncPlan 及 reads（引用新的结果形状，或在 platformReadResultShapes 里声明），在 **packages/workbench-server/src/services/product-panels/server-operations.ts** 注册对应 server operation handler（读/写），把 handler 的数据访问放到新的 services/product-panels/data-sync-reads.ts（或复用 data-gov-api 的服务器间授权调用），并补 workbench-server 单测/集成测。
+- 现分支基于 9e73975b，没有后续 1b00dcc0 里的 WorkbenchPanelReads.java（Java 侧通用 read 注册器）；本分支的平台读法类型表在 TS（上述）定义与执行，Java 主要负责业务对象/动作/Function 的具体数据与能力接口。B 应先在 TS 层补同步读法/操作类型，handler 通过 data-gov-api 现有 HTTP 契约取数据（服务间令牌 + 当前 viewer 身份），避免改 Java 数据引擎。
+- 下一步首个小切片：注册 platform:SyncBatch 的 list 读法（参数 project_id/status/page/page_size，结果形状 SyncBatchList，handler 调 data-gov-api 的 /api/v1/data-sync/runs 或 /api/v1/application/releases 当前 viewer 授权会话），把 datagov-data-sync-state 投影的 data 加上该读法并在域组件里用它取列表；跑通后再扩到 record/progress/preflight 与操作。
