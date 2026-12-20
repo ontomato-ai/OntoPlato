@@ -599,3 +599,6 @@
   A session 仍 200。
 - 结论/注意：共享 DB 上新旧 data-engine 不可同时运行（新迁移会破坏旧版 SQL）；升级或实验 data-engine 时应同步重建 A 容器，
   或使用隔离 DB。当前 A/B 都是新镜像（A 没有 B env 的 DATA_ENGINE_SYNC_WRITE_TOKEN；B 有），A 服务已恢复。
+- 恢复后 HTTP 复测：经 A workbench `/api/datagov-session`（tk）换 token → B gateway
+  `GET /gewu-b/v1/application/target-plugins?project_id=1` 返回 200，插件列表包含 `builtin.platform_target`
+  （target_type platform / target_label 平台写通道 / config_schema 完整），HTTP 层确认新 sync-engine 镜像生效。
