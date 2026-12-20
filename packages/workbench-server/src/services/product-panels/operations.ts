@@ -722,7 +722,7 @@ export async function prepareHumanPanelOperation(owner: AssistantOwner, credenti
         questionId,
         ...(preview && { executionKind: "preview" as const }),
       },
-      initiator: owner,
+      initiator: { domainId: owner.domainId, userId: owner.userId },
       ...location,
       projectionId: current.projection.id,
       binding: current.projection.binding,
@@ -770,7 +770,7 @@ export async function prepareHumanPanelOperation(owner: AssistantOwner, credenti
   const intent: PanelHumanOperationIntent = {
     intentId: randomUUID(),
     source: { kind: "human", ...(preview && { executionKind: "preview" as const }) },
-    initiator: owner,
+    initiator: { domainId: owner.domainId, userId: owner.userId },
     ...location,
     projectionId: current.projection.id,
     binding: current.projection.binding,
