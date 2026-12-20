@@ -228,11 +228,12 @@ describe("per-domain model inference routes", () => {
       rawCall: async (_lease, endpoint, body) => {
         seenBodies.push({ endpoint, body });
         if (endpoint === "/v1/embeddings") {
+          const input = Array.isArray(body.input) ? body.input : [body.input];
           return new Response(
             JSON.stringify({
               object: "list",
               model: body.model,
-              data: [{ object: "embedding", index: 0, embedding: [0.1, 0.2, 0.3] }],
+              data: input.map((_, index) => ({ object: "embedding", index, embedding: [0.1, 0.2, 0.3] })),
             }),
             { status: 200, headers: { "content-type": "application/json" } },
           );
@@ -327,6 +328,18 @@ describe("per-domain model inference routes", () => {
       data: [{ index: 0, embedding: [0.1, 0.2, 0.3] }],
     });
 
+    const embedBatch = await fetch(`${base}/v1/model-inference/domains/domain-a/v1/embeddings`, {
+      method: "POST",
+      headers: auth,
+      body: JSON.stringify({ input: Array.from({ length: 11 }, (_, index) => `text-${index}`) }),
+    });
+    expect(embedBatch.status).toBe(200);
+    const embedBatchBody = await embedBatch.json();
+    expect(embedBatchBody.data).toHaveLength(11);
+    expect(embedBatchBody.data.map((row: { index: number }) => row.index)).toEqual([...Array(11).keys()]);
+    expect(seenBodies.filter(({ endpoint }) => endpoint === "/v1/embeddings").map(({ body }) => (body.input as string[]).length))
+      .toEqual([1, 10, 1]);
+
     const embedB = await fetch(`${base}/v1/model-inference/domains/domain-b/v1/embeddings`, {
       method: "POST",
       headers: auth,
@@ -342,6 +355,7 @@ describe("per-domain model inference routes", () => {
       ["chat-a", "sk-secret-domain-a"],
       ["chat-b", "sk-secret-domain-b"],
       ["chat-a-v2", "sk-secret-domain-a"],
+      ["embed-a", "sk-secret-domain-a"],
       ["embed-a", "sk-secret-domain-a"],
     ]);
     expect(released).toEqual(leased.map((entry) => entry.leaseId));

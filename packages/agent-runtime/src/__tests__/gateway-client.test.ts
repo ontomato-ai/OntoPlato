@@ -61,7 +61,11 @@ const server = createServer(async (req, res) => {
   if (body?.model === "forbidden-model") return json(res, 403, { error: { message: "Access denied" } });
   if (req.url === "/v1/embeddings") {
     embeddings = body;
-    return json(res, 200, { data: [{ index: 1, embedding: [3, 4] }, { index: 0, embedding: [1, 2] }] });
+    const input = Array.isArray(body?.input) ? body.input : [body?.input];
+    const data = input.length === 2
+      ? [{ index: 1, embedding: [3, 4] }, { index: 0, embedding: [1, 2] }]
+      : input.map((_: unknown, index: number) => ({ index, embedding: [index, index + 1] }));
+    return json(res, 200, { data });
   }
   if (req.url === "/v1/rerank") {
     reranks = body;
@@ -127,6 +131,14 @@ it("tests a draft with one call and orders the batch's vectors by the input's ow
   expect(embeddings).toEqual({ model: "qwen-embed", input: ["first", "second"] });
   await expect(client().embeddings({ id: "l", token: "t", url: base }, "qwen-embed", ["first", "second"], 3,
     new AbortController().signal)).rejects.toMatchObject({ code: "MODEL_EMBEDDING_FAILED" });
+});
+
+it("splits embedding batches at the MaaS limit and restores the original order", async () => {
+  const texts = Array.from({ length: 11 }, (_, index) => `text-${index}`);
+  const vectors = await client().embeddings({ id: "l", token: "t", url: base }, "qwen-embed", texts, 2,
+    new AbortController().signal);
+  expect(vectors.vectors).toEqual([...texts.slice(0, 10).map((_, index) => [index, index + 1]), [0, 1]]);
+  expect(embeddings).toEqual({ model: "qwen-embed", input: ["text-10"] });
 });
 
 it("sends rerank candidates to the dedicated route and returns scores in relevance order", async () => {
