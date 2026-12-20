@@ -108,7 +108,7 @@
   `validateUniqueAttributeNames`、`validatePrimaryKey`（声明主键必须唯一、启用且为 varchar，允许隐式 key），再 `jsonRuleDao.save`；
   adapter 读模型统一走 `jsonRuleDao.adapterView(domainId)`（内部 `DslUtil.adapterView`）。本次 P4 探针只读 json_rule 辅助定位
   class 名 / 构造内存 classDef，没有写 jsonRule。
-- 2026-12-20：MySQL 适配器显式写已在 10.203.1.175:23306 测试实例验证：batchUpsert 插入+更新回读 1:new/2:b、batchDelete 余 1；
+- 2026-12-20：MySQL 适配器显式写已在 <TEST_DB_HOST>:23306 测试实例验证：batchUpsert 插入+更新回读 1:new/2:b、batchDelete 余 1；
   表名大小写敏感（p4m57_Customer），结束时已 drop 清理（空库 p4_sync_isolated 保留）。materializeSyncTarget 未实现。
 - 2026-12-20：补上 MySQL materializeSyncTarget（information_schema 判断建表/补缺失列/createEdgeType），重建 data-engine 镜像并在
   测试 MySQL 实测 materialize1 建表、materialize2 幂等、upsert/delete 正常；已 drop 清理。MySQL 显式写四法齐全（关系走默认 createEdge）。
@@ -116,3 +116,7 @@
   测试表已 drop。
 - 2026-12-20：在 gewu-b-sync-api 容器内实测 PlatformWriteClient → gewu-b-data-engine:18087 materialize：带 token 得到
   PlatformWriteError(200, "Unknown class: [...]")；无 token 得到 PlatformWriteError(302, "platform write refused (HTTP 302)")。
+- 2026-12-20：独立 domain 创建/配置：superAdmin doLogin 需 RSA(loginCode/password)；`domain/create` 的 adminPassword 需 RSA 加密；
+  `businessConfig/useDataAdapter` 配 postgresql；`admin/setSchema` 需 pretty 形状（classDefs，不是裸 classDef），经 writeJSONRule 写入。
+  service-token 写允许空 sandboxId（修 controller）；EpistemeRoutingAdapter 四个显式写方法委托 businessAdapter。真实 HTTP 写入在测试 PgSQL
+  回读 `P4-1|new` 成功（已 drop 表）。该自建 domain 保留供后续端到端。

@@ -101,7 +101,10 @@ public class WriteFunctionOperationController {
 	/** Returns {sandboxId, domainId}: service-token callers carry them in the payload; readers keep their query grant. */
 	private String[] syncWriteContext(JSONObject param, String... classes) throws Exception {
 		if (syncWriteService()) {
-			return new String[] { requiredText(param, "sandboxId"), requiredText(param, "domainId") };
+			// A platform write may target the domain's real business data source; only an explicitly supplied
+			// sandbox id selects the (validated) sandbox adapter, so an absent/empty sandbox is allowed here.
+			String sandboxId = param.getString("sandboxId");
+			return new String[] { sandboxId == null ? "" : sandboxId, requiredText(param, "domainId") };
 		}
 		previewRefusal();
 		checkClasses(classes);

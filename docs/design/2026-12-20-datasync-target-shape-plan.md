@@ -184,7 +184,7 @@
 - B 侧新增测试网关 `gewu-b-wb-gateway`（宿主 13082→80），配置直接复制 A gateway 的 nginx 配置，仅把
   `$workbench` / `$web` 上游改成 `gewu-b-workbench:3000`；A gateway（3000）保持不变。
 - 用 `register-p3.py` + `finish-p3.py` 三步注册（投影先 inputs+data → panel 加 state+inputs → 投影加 operations），
-  然后用 Playwright 打 `http://10.203.1.155:13082/#/applications/app-gewu-data-sync` 验证：
+  然后用 Playwright 打 `http://<DEPLOY_HOST>:13082/#/applications/app-gewu-data-sync` 验证：
   - 点击左 nav “数据同步”后主列表渲染 3 条夹具；网络抓到 `POST /api/product-panels/read-batch` 的
     `dataName: "syncRuns"`（source registered，inputs `{batchTarget:null}`），不再出现旧 `ops.apiRequest` 直连治理 API；
   - 点第一条“详情”打开“同步详情”抽屉；抓到 `dataName: "syncBatch"` 的读，inputs 为
@@ -675,11 +675,11 @@
   创建 sandbox（或提供独立 domain/数据源）；不能随意传 namespace。直接 PostgreAdapter 的隔离 Postgres 验证仍有效（见第 38–39 节）。
 
 ### 用户提供的测试 PgSQL 实测（2026-12-20）
-- 用用户提供的测试 PostgreSQL 实例（10.203.1.175:5432 的 postgres 库，凭据仅运行时使用、不写入仓库）跑 `P4RemoteProbe`
+- 用用户提供的测试 PostgreSQL 实例（<TEST_DB_HOST>:5432 的 postgres 库，凭据仅运行时使用、不写入仓库）跑 `P4RemoteProbe`
   （PostgreAdapter + 唯一前缀 `p4r16_` 的 Customer 表）：
   materialize1 建表、materialize2 幂等、batchUpsert 两行→第二次更新 1 行（回读 1:new/2:b）、batchDelete 删除 1 行后剩余 1；
   测试结束已 drop `p4r16_customer`。确认 DataAdapter 显式写在用户提供的真实测试库上工作。
-- 用户另提供 MySQL 测试实例（10.203.1.175:23306）；尚未使用，MySQL 适配器暂无显式写实现（待补）。
+- 用户另提供 MySQL 测试实例（<TEST_DB_HOST>:23306）；尚未使用，MySQL 适配器暂无显式写实现（待补）。
 
 ## 42. P4 第十五步：MySQL 适配器显式 batch upsert / batch delete（2026-12-20 下午）
 
@@ -690,7 +690,7 @@
   - `batchDeleteObjects(namespace, classDef, primaryKeys)`：按主键值列表生成 `delete from <table> where \`pk\`=…`；空批返回 0。
   - 表名沿用 `writeTable(fullClassName)`、标识符 `quoteIdentifier`、字面量 `toSqlValue`（与既有 insertObjects 一致）。
 - 本地 `./mvnw -q -pl packages/data-adapters/mysql -am -DskipTests compile` 退出码 0。
-- 未完成：MySQL `materializeSyncTarget`/`upsertRelations`（默认实现仅循环 createEdge）；未在 10.203.1.175:23306 测试库实测
+- 未完成：MySQL `materializeSyncTarget`/`upsertRelations`（默认实现仅循环 createEdge）；未在 <TEST_DB_HOST>:23306 测试库实测
   （需重建 data-engine 镜像或独立 probe）；无数据库测试。
 
 ### MySQL materializeSyncTarget 实现与测试（2026-12-20，第 43 节之后）
@@ -699,7 +699,7 @@
   `alter table ... add column ...`（仅增列）；edgeTypes 调 `createEdgeType`（junction `create table if not exists`）。
   返回 `{createdTables,addedColumns,edgeTypes}`。
 - 本地 `./mvnw -q -pl packages/data-adapters/mysql -am -DskipTests compile` 通过；同步到 fix-src 重建 data-engine 镜像并重建
-  B data-engine 容器，`P4MysqlProbe` 在用户测试 MySQL `10.203.1.175:23306` 上实测：
+  B data-engine 容器，`P4MysqlProbe` 在用户测试 MySQL `<TEST_DB_HOST>:23306` 上实测：
   materialize1 `createdTables:["Customer"]`、materialize2 `createdTables:[]`（幂等），随后 upsert1=2、upsert2=1（回读 1:new/2:b）、
   delete=1、remaining=1；结束 drop 表 `p4m57_Customer` 清理。
 - MySQL 显式写方法现已全部实现（batchUpsert/batchDelete/materialize；upsertRelations 走默认循环 createEdge）。仍未覆盖 FK/并发/类型映射。
@@ -721,7 +721,7 @@
 ## 43. P4 第十六步：MySQL 显式写已在用户测试实例上真实验证（2026-12-20 下午）
 
 - 把 `MysqlAdapter.java` 同步到 fix-src 并重建 data-engine 镜像（stamp 20261220-182325），重建 B data-engine 容器。
-- 用本地编译的 `P4MysqlProbe` 在 `gewu-b-data-engine` 容器内直连用户提供的测试 MySQL `10.203.1.175:23306`（凭据仅运行时）：
+- 用本地编译的 `P4MysqlProbe` 在 `gewu-b-data-engine` 容器内直连用户提供的测试 MySQL `<TEST_DB_HOST>:23306`（凭据仅运行时）：
   - JDBC 先 `CREATE DATABASE IF NOT EXISTS p4_sync_isolated`；`MysqlAdapter.createClass("p4m57_", Customer)` 建表
     `p4m57_Customer`（MySQL 表名区分大小写，查询需按实际大小写）。
   - `batchUpsertObjects`：首次 2 行；第二次更新 `customer_id=1` 的 name → 1；回读 `1:new`、`2:b`。
@@ -735,3 +735,27 @@
   不可直接改 `json_rule.content` 或再拼旧版裸 JSON。读取模型用 `jsonRuleDao.adapterView(domainId)`（经 `DslUtil.adapterView` 归一化）。
 - 本分支 P4 的所有 probe 没有写 jsonRule：仅从 `json_rule` 读取 class 名辅助定位，DataAdapter probe 使用内存 classDef；
   若下一步要用测试 DB 建独立 domain / jsonRule，应通过平台 AdminService/ontology API 走上述最新路径。
+
+## 45. P4 第十七步：自建独立 domain 并打通真实 HTTP 写入（2026-12-20）
+
+- 按最新平台实现，通过平台 API 建立独立测试域（不触碰 A 业务域）：
+  - data-engine superAdmin 使用 `ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD`（仅运行时读取）走 `/api/data-query/sso/publicKey` + RSA 加密
+    `loginCode`/`password` 的 `/sso/doLogin`；`POST /domain/create` 的 `adminPassword` 也需用当前 RSA 公钥加密；
+    新建 domain `sync_iso` 成功。
+  - 用该域管理员登录（`doLogin` 传 `domainId`），`POST /businessConfig/useDataAdapter`：
+    `{type:"postgresql", url:"jdbc:postgresql://<测试库>:5432/postgres", user, password}` → 200，sandboxCapability passed。
+  - 通过 `/admin/setSchema` 写模型：**必须用 pretty 形状**（`datasetDesc`、`classList`、`classDefs:[{name, attrs:[{name,type,enable,primaryKey}]}]`、
+    `relationshipDefs`）；直接传裸 `classDef` 会被忽略，getSchema 为空。写入经最新 `writeJSONRule`（类型归一化/校验）。
+    设置 `SyncProbeCustomer(customer_id varchar PK, customer_name varchar)` 后 getSchema 确认生效。
+- 发现并修复两处 P4 写通道缺口：
+  1. `WriteFunctionOperationController.syncWriteContext` 的 service-token 路径原先强制 `sandboxId` 非空；真实域目标可没有 sandbox，
+     改为允许缺省/空（`getDataAdapter` 的 `inSandbox` 对空值走业务 adapter）。
+  2. 新建 domain 的 BusinessConfig 带 episteme 配置，`DataAdapterRegistry.create` 返回 `EpistemeRoutingAdapter`（其默认显式写方法不支持）；
+     在 `EpistemeRoutingAdapter` 覆盖 4 个显式写方法委托 `businessAdapter()`。
+- 重建 data-engine 镜像并重建 B data-engine 容器后，经 `X-Data-Sync-Write-Token` 对新 domain 真实调用：
+  - `materializeSyncTarget` → `{createdTables:["SyncProbeCustomer"], success:true}`
+  - `batchUpsert`（object_id P4-1/P4-2 → 自动填声明主键）→ `{count:2,success:true}`；更新 P4-1 → `{count:1}`
+  - `batchDelete(["P4-2"])` → `{count:1}`
+  - 在测试 PgSQL 回读 `syncprobecustomer`: `P4-1|new`；随后 drop 表清理。
+- 已首次打通 **HTTP → Controller(service token) → WriteFunctionOperationServiceImpl → EpistemeRoutingAdapter → PostgreAdapter → 测试库** 真实链路。
+  仍未做：platform target → release pipeline 的编排器级端到端（含 receipts/预检）、FK/类型映射、P5。
