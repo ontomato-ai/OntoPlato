@@ -141,3 +141,5 @@
 - 2026-12-20：scope 选 Customer+SalesOrder；InboundOrder.external_id 缺可执行取值规则会被 postgresql sink preflight 拒绝（required_fields）。
 - 2026-12-20：按用户要求清理废弃 Java data-engine 写通道/DataAdapter 显式写、data-gov eligibility 白名单、sync-engine platform target 插件与测试，
   恢复到 A 基线；保留 P1–P3 平台投影/操作与 sync-engine README/test 小改。主路线仅 Python SQL sink（batch 19 已验证）。
+- 2026-12-20：补数据映射 inbound_order.external_id→InboundOrder.external_id（mapping-definitions PUT + batch-compile）并发 p4-iso-test5；
+  Python PostgreSQL sink 全 scope batch 20 completed，objects_written=10/relations_written=4，schema 回读 3/3/4。

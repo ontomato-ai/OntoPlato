@@ -931,3 +931,13 @@
 - 当前主路线：sync-engine 自带 Python PostgreSQL sink（batch 19：target id=8，`postgresql_sync`，objects_written=7, relations_written=4；
   隔离 schema 回读 customer 3/sales_order 4，scope Customer+SalesOrder，InboundOrder.external_id 缺映射）。
 - 清理后 sync-engine 相关 pytest（test_target_plugin_registry.py + test_record_progress.py）20 passed；Java data-engine 文件已与 A 基线一致，不再带本分支 P4 写通道改动。
+
+### 全量 Python SQL sink 回归（2026-12-20，batch 20）
+- 定位 InboundOrder.external_id 缺可执行映射：data-gov GET mapping-definitions 显示该属性无 mapping definition（不是字段来源缺失）。
+- 通过 PUT /v1/ontology/1/mapping-definitions 补 direct mapping `inbound_order::external_id`（source inbound_order.external_id → destination InboundOrder.external_id），
+  batch-compile 后匹配 8 条；发布 candidate p4-iso-test5（mapping_rule_version_ids 包含新的 11）。
+- 用已存在的 Python PostgreSQL sink 目标 id=8（target_key b_p4_py_pg）做全 scope release（selected_classes 不限定）：
+  batch 20 `SYNC-20261220-096F4EFC` → completed 100%，task_type postgresql_sync，target id=8。
+  record_counts {objects_written:10, relations_written:4, failure_count:0}；对象 Customer 3、InboundOrder 3、SalesOrder 4。
+  隔离 schema 回读 customer=3、inbound_order=3、sales_order=4。
+- 结论：Python sync-engine SQL sink 完整覆盖三类对象 + 关系，不依赖 Java data-engine。
