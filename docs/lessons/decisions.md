@@ -128,3 +128,6 @@
   对 target 先 /test 成功再创建 release（batch id=9）→ /run → progress completed 100%，但测试 PgSQL 无表/无数据，需查 data_scope/是否 sink 被调用。
 - 2026-12-20：Customer identity 更新 PUT 503 modeling_decision_unavailable（建模决定签名密钥未配置）；无法通过 API 写入 identity_rule，
   未绕过。orchestrator 写入需先补签名密钥或由平台提供已完成身份/来源配置的模型。
+- 2026-12-20：deploy-b.sh 中注入随机 ONTOLOGY_MODELING_DECISION_HMAC_KEY 并重建 datagov 后，PUT identity_rule→409 decision_ref→
+  带 identity_decision=draft_only + ref 提交→200；三类的 identity 已写入。发布 p4-iso-test2 后 preflight 报
+  identity_transition_required（需确认保留历史 ID 或全量重建）。

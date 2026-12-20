@@ -851,3 +851,14 @@
   `modeling_decision_unavailable`：`无法验证本次决定，请管理员配置建模决定签名密钥；本次未应用。`
   即 data-gov 的建模身份编辑确认需要配置建模决定签名密钥；当前 155 B data-gov 未配置该密钥，API 不会应用身份改动（未绕过）。
 - 因此当前 orchestrator 写入被 data-gov 模型身份来源未配置 + 建模决定签名密钥未配置双重阻断；先解决平台配置/签名密钥后才可继续。
+
+### 签名密钥配置与身份规则成功写入（2026-12-20）
+- 在 B data-gov 的 `/root/agent-b/deploy-b.sh` 中把随机 `ONTOLOGY_MODELING_DECISION_HMAC_KEY`（≥32）写入 datagov.env 生成段并重跑
+  `deploy-b.sh`；容器 env 确认存在。之后 PUT 返回 409 `identity_decision_required` 并带 `feedback.decision_ref`（预览决意引用）。
+- 成功流程：PUT 带 identity_rule → 409 detail.feedback.decision_ref → 同 body 追加 `identity_decision:"draft_only"` +
+  `identity_decision_ref` → 200。已为 Customer（customer/customer_id/{customer_id}）、SalesOrder（sales_order/order_id）、
+  InboundOrder（inbound_order/external_id）写入 identity_rule（datasource_id=1）。
+- 再次发布新候选 p4-iso-test2（candidate id=2，confirm-and-publish 200 published）。
+- 但随后 preflight / release 创建返回 409 `identity_transition_required`：baseline_version p4-iso-test，entities Customer/SalesOrder/InboundOrder，
+  提示“使用新身份写入目标或导出实例前，请先确认保留历史 ID 或全量重建”。需要按 data-gov 的 identity migration/transition 正规流程确认
+  （保留历史 ID 或全量重建）后才可继续 release；未绕过。
