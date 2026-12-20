@@ -413,6 +413,24 @@
 - 本地 `./mvnw -q -pl packages/data-engine-core -am -DskipTests compile` 退出码 0。
 - 仍未完成：sync-engine sink 真正切换到这些平台接口（仍直连目标库）；这些端点沿用 sandbox/domain 授权模型，
   尚未提供授权给 sync-engine worker 的 service/target-bound 凭据；无数据库/集成测试；P5 调度身份未开始。
+
+## 25. P4 写入侧调研：sync-engine 目标 sink 结构（2026-12-20 下午）
+
+- 真实目标写入不在 `release_pipeline.py` 的 `CollectingTargetSink`（那是只读影响预览）；实际 sink 在
+  `services/sync-engine/backend/app/targets/`：
+  - `targets/m3/sink.py`（约 42KB，M3 目标）
+  - `targets/plugins/mysql/sink.py`（约 32KB）与 `targets/plugins/dm/sink.py`（约 51KB，达梦）
+  - `targets/registry.py` 的 `TARGET_PLUGIN_ROOT` / `build_target_plugin_registry` / `load_target_plugin_state`
+    负责按 target_type 加载 sink；`targets/base.py` 定义 `PipelineRunContext`；`targets/destination.py`、`targets/http.py`、
+    `targets/structure_preflight.py` 等管理目标连接/结构预检。
+  - 后端进程仍有大量 `pymysql.connect` / `psycopg.connect` 直连（main.py 与各 sink）读取 `target.auth_config`。
+- 切换到平台写通道需要：为 PostgreSQL/MySQL 等目标实现一个走 data-engine 显式写 API 的 sink（或让现有 sink 委托给
+  platform writer），保留 `CollectingTargetSink` 只作预览；为 worker 提供受控 service/target 绑定身份（不能用用户 JWT 的
+  sandboxId/domainId 授权模型直接替代，当前 WriteFunctionOperation 控制器是从 `grant()` 领取 sandboxId/domainId）；
+  publish target 的凭据存储与 DataAdapter 连接解析需平台侧统一管理。
+- 本轮只完成调研；尚未新增 sync-engine platform writer、未改 sink/注册表、未跑回归。下一步优先：
+  ① data-engine 为 sync 写请求提供 service 身份/目标绑定 token（或 workbench-server 作为中介）；② 新增 targets/platform/sink.py
+  并注册；③ 逐目标替换后跑 sync-engine 契约/集成测试与获批隔离目标写入回归。
 - 仍未完成：`materializeSyncTarget`（只增表/列/中间表的幂等物化）、MySQL 等适配器实现、Java 单测/数据库测试、
   data-engine 受权内部写 API、sync-engine sink 切换、真实隔离目标写入回归；P5 未开始。
 
