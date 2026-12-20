@@ -862,3 +862,15 @@
 - 但随后 preflight / release 创建返回 409 `identity_transition_required`：baseline_version p4-iso-test，entities Customer/SalesOrder/InboundOrder，
   提示“使用新身份写入目标或导出实例前，请先确认保留历史 ID 或全量重建”。需要按 data-gov 的 identity migration/transition 正规流程确认
   （保留历史 ID 或全量重建）后才可继续 release；未绕过。
+
+### 全量重建接受与 platform 目标重建支持（2026-12-20）
+- 调 `/v1/ontology/1/identity-rebuild?project_id=1&candidate_id=2` GET 取 baseline_id/revision_hash；POST 同路径
+  `{baseline_id, revision_hash, confirmed:true, candidate_id:2}` → 200 `rebuild_approved`（strategy isolated_full_rebuild，namespace dg_rebuild_*）。
+- sync-engine `identity_rebuild.py` 的 `rebuild_destination` 增加 `platform` 分支：存在 generation 时 actual=generation
+  （platform 目标由自建独立写入空间承载，接受重建即授权该命名空间）；无非 generation 时退回 sandbox/domain。重建 sync-engine 镜像并部署。
+- 此后 preflight 200（reason_code identity_full_rebuild）→ release 创建成功 201：batch id=10（SYNC-20261220-1CAD7459）。
+  为本次测试把 sync_iso domain 的 schema 扩展为 Customer(customer_id,customer_name)、SalesOrder(order_id,customer_id)、
+  InboundOrder(external_id)（varchar pk 首个字段）。
+- `POST /releases/10/run` → 200；progress 处于 running 22%，task `platform_sync` status running，stage source_prepare，
+  “源表 customer · 本表已读取 0 行（计划读取 3 行）”，等待后仍停在 0 行（source_prepare/processed_rows 0，total 3）。
+  尚未到记录写入阶段；需要排查 source reader（B data-gov 源表读取）为何 0 行/卡住。
