@@ -5,7 +5,8 @@
  * applies its normal impact confirmation; the governance backend still checks the reader's project visibility.
  */
 import { z } from "zod";
-import { DELETE_SYNC_BATCH, SYNC_BATCH } from "@ontomato/contracts/platform-object-types";
+import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
+import { CANCEL_SYNC_RELEASE, CREATE_SYNC_RELEASE, DELETE_SYNC_BATCH, SYNC_BATCH, SYNC_TARGET } from "@ontomato/contracts/platform-object-types";
 import { tForLocale } from "../../i18n";
 import { HttpError } from "../../utils/errors";
 import type { PanelOperationHost, PanelRecordTarget, PanelWriteServerOperation } from "../product-panels/server-operations";
@@ -18,6 +19,13 @@ const batchTargetSchema = z.object({
   objectType: z.literal(SYNC_BATCH),
   primaryKey: z.string().min(1),
 }).strict();
+const targetTargetSchema = z.object({
+  kind: z.literal("object"),
+  objectType: z.literal(SYNC_TARGET),
+  primaryKey: z.string().min(1),
+}).strict();
+const createRequestSchema = z.object({ request: z.record(z.string(), z.unknown()) }).strict();
+const looseObjectSchema = z.record(z.string(), z.unknown());
 
 interface SyncBatchSummary {
   id: number;
@@ -81,4 +89,97 @@ export const deleteSyncBatchOperation: PanelWriteServerOperation = {
   },
 };
 
-export const dataSyncOperations: readonly PanelWriteServerOperation[] = [deleteSyncBatchOperation];
+function targetLabelText(host: PanelOperationHost, labelKey: string, primaryKey: string): string {
+  return `${tForLocale(host.locale, labelKey)} #${primaryKey}`;
+}
+
+export const createSyncReleaseOperation: PanelWriteServerOperation = {
+  handlerRef: CREATE_SYNC_RELEASE,
+  binding: { kind: "PlatformOperation", id: CREATE_SYNC_RELEASE },
+  labelKey: "panels.dataSync.operations.createRelease",
+  kind: "action",
+  effect: "write",
+  batch: false,
+  targetType: SYNC_TARGET,
+  targetInput: "target",
+  targetSchema: targetTargetSchema,
+  targetLabel: async (host, target) => targetLabelText(host, "panels.dataSync.targetLabel", (target as PanelRecordTarget).primaryKey),
+  inspectImpact: {
+    handlerRef: `${CREATE_SYNC_RELEASE}.inspect-impact`,
+    inspect: async (host, [call]) => {
+      const target = call!.target as PanelRecordTarget;
+      const language = host.locale ?? host.initiator.credentials.locale;
+      return {
+        summary: tForLocale(language, "panels.dataSync.impact.createRelease"),
+        total: 1,
+        objects: [{
+          target: { objectType: SYNC_TARGET, primaryKey: target.primaryKey },
+          label: `${tForLocale(language, "panels.dataSync.targetLabel")} #${target.primaryKey}`,
+        }],
+      };
+    },
+  },
+  inputSchema: createRequestSchema,
+  resultSchema: looseObjectSchema,
+  async execute({ locale, executor }, target, input) {
+    const { request } = createRequestSchema.parse(input);
+    const created = await governanceApi(executor.owner, "POST", "/application/onn-sync-runs", { body: request });
+    if (!created || typeof created !== "object" || Array.isArray(created)) {
+      throw new HttpError(502, "The governance backend returned an unexpected synchronization run", "SYNC_RUN_RESPONSE_INVALID");
+    }
+    const language = locale ?? executor.credentials.locale;
+    const object = { objectType: SYNC_TARGET, primaryKey: (target as PanelRecordTarget).primaryKey };
+    return {
+      kind: "success",
+      data: created as Record<string, RuntimeJsonValue>,
+      message: tForLocale(language, "panels.dataSync.messages.releaseStarted"),
+      affected: { objects: [object], objectTypes: [SYNC_TARGET] },
+    };
+  },
+};
+
+export const cancelSyncReleaseOperation: PanelWriteServerOperation = {
+  handlerRef: CANCEL_SYNC_RELEASE,
+  binding: { kind: "PlatformOperation", id: CANCEL_SYNC_RELEASE },
+  labelKey: "panels.dataSync.operations.cancelRelease",
+  kind: "action",
+  effect: "write",
+  batch: false,
+  targetType: SYNC_BATCH,
+  targetInput: "batchTarget",
+  targetSchema: batchTargetSchema,
+  targetLabel: async (host, target) => targetLabel(host, target as PanelRecordTarget),
+  inspectImpact: {
+    handlerRef: `${CANCEL_SYNC_RELEASE}.inspect-impact`,
+    inspect: async (host, [call]) => {
+      const target = call!.target as PanelRecordTarget;
+      const language = host.locale ?? host.initiator.credentials.locale;
+      const label = `${tForLocale(language, "panels.dataSync.batchLabel")} #${target.primaryKey}`;
+      return {
+        summary: tForLocale(language, "panels.dataSync.impact.cancelRelease", { name: label }),
+        total: 1,
+        objects: [{ target: { objectType: SYNC_BATCH, primaryKey: target.primaryKey }, label }],
+      };
+    },
+  },
+  inputSchema: emptyObjectSchema,
+  resultSchema: looseObjectSchema,
+  async execute({ locale, executor }, target) {
+    const { primaryKey } = target as PanelRecordTarget;
+    if (!/^[1-9]\d*$/.test(primaryKey)) throw new HttpError(400, "Invalid synchronization run", "SYNC_RUN_REQUIRED");
+    const cancelled = await governanceApi(executor.owner, "POST", `/application/onn-sync-runs/${primaryKey}/cancel`, { body: {} });
+    const language = locale ?? executor.credentials.locale;
+    const object = { objectType: SYNC_BATCH, primaryKey };
+    const data = cancelled && typeof cancelled === "object" && !Array.isArray(cancelled) ? cancelled as Record<string, RuntimeJsonValue> : {};
+    return {
+      kind: "success",
+      data,
+      message: tForLocale(language, "panels.dataSync.messages.runCancelled"),
+      affected: { objects: [object], objectTypes: [SYNC_BATCH] },
+    };
+  },
+};
+
+export const dataSyncOperations: readonly PanelWriteServerOperation[] = [
+  deleteSyncBatchOperation, createSyncReleaseOperation, cancelSyncReleaseOperation,
+];

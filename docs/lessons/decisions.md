@@ -40,3 +40,6 @@
 - 2026-12-20：给旧镜像补新平台类型（如 `platform:SyncModel`）时只改 `read-owners/data-sync.ts`（新文件）并在旧
   `platform-object-identifiers.ts` 末尾追加一个常量即可，`platform-object-types.ts` 的 `...dataSyncTypes` 已覆盖；
   不要覆盖旧镜像的 identifiers（A 的 dirty 版本有额外标识符）。模型 list 接口 data 是数组（不是 {items}）。
+- 2026-12-20：给旧镜像新增操作 label 时，容器 locale 文件与仓库文件结构不同（en.ts 只 spread platform-ontology-en，
+  无直接 key；不能按仓库文件列表循环复制 `en.ts`）；按容器 locale 文件在已有 `panels.dataSync.messages.recordDeleted`
+  行后插入新 key 即可（apply-r16.py）。`dataSyncOperations` 数组自动通过已注册的 `...dataSyncOperations` spread 生效。

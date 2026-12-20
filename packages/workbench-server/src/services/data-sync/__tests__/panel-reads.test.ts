@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DELETE_SYNC_BATCH, SYNC_BATCH, SYNC_MODEL, SYNC_TARGET, platformObjectTypes, platformReadResultShapes } from "@ontomato/contracts/platform-object-types";
+import { CANCEL_SYNC_RELEASE, CREATE_SYNC_RELEASE, DELETE_SYNC_BATCH, SYNC_BATCH, SYNC_MODEL, SYNC_TARGET, platformObjectTypes, platformReadResultShapes } from "@ontomato/contracts/platform-object-types";
 import type { RegisteredDataReadContext, RegisteredDataReadRegistration } from "../../product-panels/registered-data-read";
 import type { PanelOperationHost } from "../../product-panels/server-operations";
 import { clearGovernanceSessionCache, dataSyncDataReadRegistrations } from "../panel-reads";
@@ -321,5 +321,47 @@ describe("data-sync platform named operations", () => {
     await expect(execute(host, { ...target, primaryKey: "abc" }, {}, "intent-1"))
       .rejects.toMatchObject({ status: 400, code: "SYNC_BATCH_REQUIRED" });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("creates a release run through the selected target with the requested scope", async () => {
+    const create = dataSyncOperations.find(item => item.handlerRef === CREATE_SYNC_RELEASE)!;
+    const runExecute = create.execute as unknown as (
+      host: PanelOperationHost, selected: { kind: string; objectType: string; primaryKey: string },
+      input: Record<string, unknown>, intentId: string,
+    ) => Promise<Record<string, unknown>>;
+    const target = { kind: "object", objectType: SYNC_TARGET, primaryKey: "1" };
+    const inspectCreate = create.inspectImpact!.inspect as unknown as (
+      host: PanelOperationHost, calls: readonly { target: typeof target }[],
+    ) => Promise<{ summary: string; total: number }>;
+    expect(create).toMatchObject({ targetType: SYNC_TARGET, targetInput: "target", effect: "write" });
+    expect(create.targetSchema.safeParse(target).success).toBe(true);
+    expect(platformObjectTypes[SYNC_TARGET]?.operations).toContain(CREATE_SYNC_RELEASE);
+    mockSessions();
+    const request = { target_id: 1, selected_classes: ["customer"], sync_mode: "full" };
+    fetchMock.mockResolvedValueOnce(jsonResponse({ code: 200, success: true, data: { id: 9, status: "queued", steps: [] } }));
+    const outcome = await runExecute(host, target, { request }, "intent-create");
+    expect(outcome).toMatchObject({ kind: "success", data: { id: 9, status: "queued" }, affected: { objectTypes: [SYNC_TARGET] } });
+    expect(String(fetchMock.mock.calls[2]![0])).toBe("http://governance.example/api/v1/application/onn-sync-runs?project_id=7");
+    expect(fetchMock.mock.calls[2]![1]).toMatchObject({ method: "POST", body: JSON.stringify(request) });
+    const impact = await inspectCreate(host, [{ target }]);
+    expect(impact.summary).toContain("同步");
+    expect(impact.total).toBe(1);
+  });
+
+  it("cancels a direct synchronization run by its object target", async () => {
+    const cancel = dataSyncOperations.find(item => item.handlerRef === CANCEL_SYNC_RELEASE)!;
+    const runExecute = cancel.execute as unknown as (
+      host: PanelOperationHost, selected: { kind: string; objectType: string; primaryKey: string },
+      input: Record<string, unknown>, intentId: string,
+    ) => Promise<Record<string, unknown>>;
+    const runTarget = { kind: "object", objectType: SYNC_BATCH, primaryKey: "9" };
+    expect(cancel).toMatchObject({ targetType: SYNC_BATCH, targetInput: "batchTarget", effect: "write" });
+    expect(platformObjectTypes[SYNC_BATCH]?.operations).toContain(CANCEL_SYNC_RELEASE);
+    mockSessions();
+    fetchMock.mockResolvedValueOnce(jsonResponse({ code: 200, success: true, data: { id: 9, status: "cancelling" } }));
+    const outcome = await runExecute(host, runTarget, {}, "intent-cancel");
+    expect(outcome).toMatchObject({ kind: "success", data: { id: 9, status: "cancelling" }, affected: { objectTypes: [SYNC_BATCH] } });
+    expect(String(fetchMock.mock.calls[2]![0])).toBe("http://governance.example/api/v1/application/onn-sync-runs/9/cancel?project_id=7");
+    expect(fetchMock.mock.calls[2]![1]).toMatchObject({ method: "POST" });
   });
 });

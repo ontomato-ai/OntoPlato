@@ -243,3 +243,27 @@
 - 待接线：这些读法与 preflight 都尚未进入投影 data/组件 runtimeParams/gateway 桥；接着需要
   `sync.releases.create` / `cancel`（以及可选 prepareRebuildTarget）具名操作，统一重建 web 后再按 P3 三步注册并验证向导。
 
+## 14. 具名操作：创建同步任务 / 取消同步运行（2026-12-20 下午实现并 155 直连验证）
+
+- 新增平台操作 ID：`sync.releases.create`、`sync.releases.cancel`。
+  - `platform:SyncTarget.operations` 增加 `sync.releases.create`；
+    `platform:SyncBatch.operations` 增加 `sync.releases.cancel`。
+- `sync.releases.create`（`operations.ts`）：
+  - target `platform:SyncTarget`（`targetInput: "target"`），input schema `{request: object}`，
+    output data = 治理后端创建的 ONN 同步运行对象（passthrough）；`execute` → `POST /api/v1/application/onn-sync-runs`（读者会话+域项目）。
+  - `inspectImpact` 返回面向选中目标的确认摘要；成功消息/标签在 8 locale + platform-ontology-en 新增
+    `panels.dataSync.operations.createRelease/impact.createRelease/messages.releaseStarted/targetLabel` 等 key。
+  - 页面调用方式：`useMemberOperation('createRecord')`（projection binding target `<input target>`）——桥在处理
+    `POST /v1/application/onn-sync-runs` 时先把 body.target_id 设为 `target` member input，等操作就绪后 `run({request: body})`，
+    从 `PanelWriteResult.response.outcome.data` 取回创建结果给原版向导。
+- `sync.releases.cancel`：target `platform:SyncBatch`（`targetInput: "batchTarget"`），input `{}`，
+  `execute` → `POST /api/v1/application/onn-sync-runs/{id}/cancel`；用于原版向导“取消运行”路径（bundle 映射仍待接线）。
+- 测试：data-sync 22 passed（新增 create 选中目标/请求体/结果与 cancel 路径用例）+ locale parity 28 passed；tsc 0。
+- 155 增量部署：复制 contracts `read-owners/data-sync.ts`、workbench-server `operations.ts`，旧 identifiers 追加
+  CREATE/CANCEL 两常量；从容器 locale 文件在 `panels.dataSync.messages.recordDeleted` 后插入新 key 再复制回去。
+  重启 health 200；容器内直连 `dataSyncOperations = deleteRecord, create, cancel`；
+  create 的 impact 摘要与 total=1 正常；用 `{}` 调 create 得到治理后端真实 400 message“当前项目没有可用的同步目标…”；
+  cancel 999999 得到 404 “ONN 同步记录不存在”。（没有真实创建/取消任何运行。）
+- 尚未接线：create/cancel 操作未进入 projection `operations`/组件 hooks/gateway 桥；向导所需的 projection data
+  (`syncModels/syncReleaseCandidates/syncPreflight/syncExecution/syncTargetPreflight/syncSmartqaStatus`) 与 runtimeParams 也尚未声明。
+  下一轮按 P3 流程一次性更新投影/panel/组件并重建 web 后实机验证向导；prepareRebuildTarget 仍未实现。
