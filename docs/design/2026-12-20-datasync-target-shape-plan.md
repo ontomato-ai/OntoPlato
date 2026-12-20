@@ -814,3 +814,17 @@
   `{"status":"unsupported","hint":"该类型目标暂未开放结构预检（当前支持 PostgreSQL / MySQL）"}`。
   说明编排层结构预检尚未支持 platform 目标，后续要么在 sync-engine 为 platform 实现结构预检（调用 data-engine/声明模型核对），
   要么在向导流程明确跳过/提示；当前 release pipeline 端到端未完成。
+
+## 48. 目标资格评估修复与真实 release batch 运行（2026-12-20）
+
+- 根因：`services/data-gov-api/backend/app/api/plugin_runtime_context.py` 的 `_resolve_target_eligibility_from_control_plane`
+  白名单只有 postgresql/mysql/dm/dameng/onn/m3/smartqa，platform 落入 `continue` → eligibility not_evaluated。
+  修复：白名单加入 `platform`（normalized_type = platform）。重建 data-gov-api 镜像并 `deploy-b.sh` 重建 B 容器。
+- 关键前置：必须对 platform target 执行 `POST /v1/application/targets/{id}/test` 使其 `last_test_status=success`；否则 eligibility 仍 not_evaluated。
+  修复后对 target id=6 执行 test → preflight 200 → `POST /v1/application/releases?project_id=1` 成功 201：
+  batch id=9（batch_code SYNC-20261220-9BD19CC3，name "P4 iso orchestrator test"，target_ids [6]）。
+- `POST /v1/application/releases/9/run?project_id=1` → 200 `"同步批次已进入持久化队列"`；progress → status `completed`、100%，
+  logs: 开始执行 publication plan → 进入阶段：校验并完成 → publication plan 执行完成。
+- **但**测试 PgSQL 的 public schema 查询为空（没有任何表被创建/写入）→ 该 release batch 完成后没有实际数据写入。
+  下一步需检查 release detail/tasks/artifacts 与 data_scope（此前 preflight 的 Customer/SalesOrder/InboundOrder syncable=false）确认是范围选择为空、
+  platform 目标被数据同步范围排除，还是 sink 未真正被调用；尚不能宣称 orchestrator 端到端写入成功。

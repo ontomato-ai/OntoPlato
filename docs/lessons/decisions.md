@@ -124,3 +124,5 @@
   对自建 domain 成功（objects_written=3, deleted=1）；测试 PgSQL 回读 `P4S-1|alpha2`，已 drop 表。全链路：sink→client→HTTP→data-engine→adapter。
 - 2026-12-20：通过 API 为自建域创建 platform 目标（sandbox_id 空），targets/{id}/test 真实 TCP probe 成功（latency 2ms），随后删除；
   连接测试从“url 非空”升级为 socket.create_connection(host,port,3s)。
+- 2026-12-20：data-gov target eligibility 白名单缺 platform → not_evaluated；在 plugin_runtime_context 加入 platform 并重建 data-gov-api 后，
+  对 target 先 /test 成功再创建 release（batch id=9）→ /run → progress completed 100%，但测试 PgSQL 无表/无数据，需查 data_scope/是否 sink 被调用。
