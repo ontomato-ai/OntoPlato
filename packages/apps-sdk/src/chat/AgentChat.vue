@@ -476,10 +476,10 @@ watch(status, value => {
 
 let preserveObservedDraftDepth = 0;
 const releaseComposerClaim = chat ? chatHost?.claimComposer?.() : undefined;
-const releaseSendErrorOwner = chat
-  ? chatHost?.registerSendErrorOwner?.({
+const sendStateOwner = chat ? {
     clear: () => chat.clearSendError(),
-    fail: (reason, fallbackCode) => chat.recordSendFailure(reason, fallbackCode),
+    fail: (reason: unknown, fallbackCode?: string) => chat.recordSendFailure(reason, fallbackCode),
+    beginSend: (text: string, skills?: AgentReferencedSkills) => chat.noteObservedSend(writtenText(text, contextPrompts()), skills),
     settleSend: () => chat.settleObservedSend(),
     preserveDraftOnNextSend: () => {
       preserveObservedDraftDepth++;
@@ -490,7 +490,9 @@ const releaseSendErrorOwner = chat
         preserveObservedDraftDepth = Math.max(0, preserveObservedDraftDepth - 1);
       };
     },
-  })
+  } : null;
+const releaseSendErrorOwner = sendStateOwner
+  ? chatHost?.registerSendErrorOwner?.(sendStateOwner)
   : undefined;
 onBeforeUnmount(() => {
   releaseComposerClaim?.();
@@ -621,9 +623,14 @@ async function send(text: string, attachments?: AttachmentTray, skills?: Runtime
     ? displayRuntimeSkillRefs(skills, availableSkills.value, composerReferencedSkills.value)
     : undefined;
   if (!programmatic && chatHost?.interceptSend) {
+    sendStateOwner?.beginSend?.(text, sentSkills);
     interceptingSend.value = true;
     try {
       if ((await chatHost.interceptSend(text, attachments, skills)) === "handled") return currentSessionId.value;
+      sendStateOwner?.settleSend?.();
+    } catch (reason) {
+      sendStateOwner?.settleSend?.();
+      throw reason;
     } finally {
       interceptingSend.value = false;
     }

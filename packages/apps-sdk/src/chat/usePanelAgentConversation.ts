@@ -129,6 +129,8 @@ export function usePanelAgentConversation(options: ConversationOptions) {
   let sendSequence = 0;
   let pendingCreationAgentId: string | null = null;
   let observedExternalSend = false;
+  /** Keeps the optimistic first message while the host binds the session created for that same send. */
+  let preservePendingOnNextSelection = false;
 
   function report(reason: unknown, failure?: PlatformErrorBody) {
     const message = failure?.message
@@ -297,6 +299,7 @@ export function usePanelAgentConversation(options: ConversationOptions) {
   function discardPendingSend() {
     sendSequence++;
     pendingCreationAgentId = null;
+    preservePendingOnNextSelection = false;
     sending.value = false;
     pendingInput.value = null;
     pendingInputAnswer.value = false;
@@ -367,6 +370,7 @@ export function usePanelAgentConversation(options: ConversationOptions) {
    */
   function noteObservedSend(text: string, skills?: AgentReferencedSkills) {
     if (sending.value && !observedExternalSend) return;
+    if (sessionId.value === null) preservePendingOnNextSelection = true;
     observedExternalSend = true;
     sending.value = true;
     setSendError(null);
@@ -512,7 +516,9 @@ export function usePanelAgentConversation(options: ConversationOptions) {
   }, { flush: "sync" });
 
   watch(current, selection => {
-    if (!selection?.firstSend) discardPendingSend();
+    const preservePending = Boolean(selection && !selection.firstSend && preservePendingOnNextSelection);
+    if (preservePending) preservePendingOnNextSelection = false;
+    else if (!selection?.firstSend) discardPendingSend();
     clearPresentation();
     if (selection && !selection.firstSend && options.sessionApplicationId?.() === undefined) startTaskSnapshot(selection);
   }, { immediate: true, flush: "sync" });
