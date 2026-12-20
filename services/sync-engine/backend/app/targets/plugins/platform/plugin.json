@@ -13,7 +13,7 @@
   "driver": {"package": "", "module": "app.targets.platform_writer"},
   "config_schema": {
     "platform_base_url": {"type": "string", "label": "平台写通道地址", "required": true},
-    "sandbox_id": {"type": "string", "label": "沙箱命名空间", "required": true},
+    "sandbox_id": {"type": "string", "label": "沙箱命名空间（留空=写入域真实数据源）", "required": false},
     "domain_id": {"type": "string", "label": "领域 ID", "required": true},
     "class_names": {"type": "json", "label": "物化对象类", "required": false},
     "edge_types": {"type": "json", "label": "物化关系", "required": false},

@@ -62,7 +62,7 @@ def test_build_platform_sink_reads_target_config_and_auth():
     assert sink._sandbox_id == "sb_" and sink._domain_id == "d1"
     assert probe_platform_connection(target) == {"status": "success", "target_type": "platform"}
     assert probe_platform_connection({"config": {}})["status"] == "failed"
-    for missing in ("platform_base_url", "sandbox_id", "domain_id"):
+    for missing in ("platform_base_url", "domain_id"):
         broken = {"config": {**target["config"]}, "auth_config": target["auth_config"]}
         del broken["config"][missing]
         try:
@@ -70,6 +70,8 @@ def test_build_platform_sink_reads_target_config_and_auth():
             raise AssertionError(f"expected ValueError for missing {missing}")
         except ValueError:
             pass
+    real_domain = {"config": {**target["config"], "sandbox_id": ""}, "auth_config": target["auth_config"]}
+    assert build_platform_sink(real_domain)._sandbox_id == ""
 
 
 def test_platform_sink_keeps_pipeline_identity_and_refuses_incomplete_records():

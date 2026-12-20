@@ -115,8 +115,8 @@ def build_platform_sink(target: dict[str, Any], **kwargs: Any) -> PlatformTarget
     token = str(auth.get("service_token") or "").strip()
     sandbox_id = str(config.get("sandbox_id") or "").strip()
     domain_id = str(config.get("domain_id") or "").strip()
-    if not sandbox_id or not domain_id:
-        raise ValueError("platform target requires config.sandbox_id and config.domain_id")
+    if not domain_id:
+        raise ValueError("platform target requires config.domain_id; sandbox_id may be empty for the domain's real data source")
     class_names = list(config.get("class_names") or config.get("selected_classes") or [])
     edge_types = list(config.get("edge_types") or [])
     return PlatformTargetSink(

@@ -759,3 +759,18 @@
   - 在测试 PgSQL 回读 `syncprobecustomer`: `P4-1|new`；随后 drop 表清理。
 - 已首次打通 **HTTP → Controller(service token) → WriteFunctionOperationServiceImpl → EpistemeRoutingAdapter → PostgreAdapter → 测试库** 真实链路。
   仍未做：platform target → release pipeline 的编排器级端到端（含 receipts/预检）、FK/类型映射、P5。
+
+## 46. P4 第十八步：PlatformTargetSink → HTTP 写通道 真实贯通（2026-12-20）
+
+- `targets/platform_sink.py` 的 `build_platform_sink` 不再要求 `sandbox_id` 非空（真实域目标可留空，空值走业务数据源）；
+  `plugins/platform/plugin.json` 的 config_schema 把 sandbox_id 标为可选，说明“留空=写入域真实数据源”。测试同步更新，平台相关 12 passed。
+- 重建 sync-engine（stamp 20261220-1903xx）并 `deploy-b.sh` 重建 B 容器后，在 `gewu-b-sync-api` 容器内用
+  `build_platform_sink(target)`（base_url B data-engine、domain_id 自建 sync_iso domain、sandbox_id 空、class_name SyncProbeCustomer）
+  直接跑真实 sink：
+  - `sink.open(None)` → data-engine materialize 成功（createdTables:["SyncProbeCustomer"]）
+  - `write_objects` P4S-1/P4S-2（values 传 customer_name）→ objects_written=3（含 P4S-1 第二次更新）
+  - `delete_objects` P4S-2 → objects_deleted=1
+  - `finish()` → `{objects_written:3, relations_written:0, objects_deleted:1}`
+  - 测试 PgSQL 回读 `syncprobecustomer`: `P4S-1|alpha2`；随后 drop 表。
+- 这验证了 **PlatformTargetSink → PlatformWriteClient → HTTP 写端点(service token) → data-engine service → EpistemeRoutingAdapter → PostgreAdapter → 测试库**。
+  仍未做：由 release pipeline/编排器实际驱动 target（当前是直接调用 sink）、结构预检/receipts、FK/类型映射、P5。

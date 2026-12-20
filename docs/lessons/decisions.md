@@ -120,3 +120,5 @@
   `businessConfig/useDataAdapter` 配 postgresql；`admin/setSchema` 需 pretty 形状（classDefs，不是裸 classDef），经 writeJSONRule 写入。
   service-token 写允许空 sandboxId（修 controller）；EpistemeRoutingAdapter 四个显式写方法委托 businessAdapter。真实 HTTP 写入在测试 PgSQL
   回读 `P4-1|new` 成功（已 drop 表）。该自建 domain 保留供后续端到端。
+- 2026-12-20：platform sink 允许 sandbox_id 空（真实域）后，在 sync-api 容器实跑 `PlatformTargetSink.open/write_objects/delete_objects/finish`
+  对自建 domain 成功（objects_written=3, deleted=1）；测试 PgSQL 回读 `P4S-1|alpha2`，已 drop 表。全链路：sink→client→HTTP→data-engine→adapter。
