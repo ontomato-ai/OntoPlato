@@ -488,6 +488,17 @@
   `python -m pytest tests/test_platform_writer.py tests/test_platform_sink.py -q` → 3 passed。
 - 说明/限制：这是共享 service token（不是按目标绑定的短期执行身份）；service 路径信任 body 的 sandboxId/domainId，
   尚未校验目标归属/操作审计；需在后续 P5/授权层收敛为按目标/调用身份签发。未做 Java 集成测试与 155 实机部署。
+
+## 30. P5 起点调研：平台调度入口（2026-12-20 下午）
+
+- workbench-server `services/scheduling/` 目录当前包含：`application.ts`、`applications.ts`、`conversation.ts`、
+  `trigger-client.ts`、`trigger-panel-reads.ts`、`registered-trigger-reads.ts`、`panel-reads.ts`，主要是触发器读取
+  与 platform schedule application 的客户端/展示层。
+- 另见 workbench-server 路由 `schedule-applications`（`/api/platform/schedule-applications`）与
+  `/internal/schedule-applications/:appId/runs/status`；data-engine 侧有 `scheduled_tasks` 触发相关读法（platform:Trigger）。
+  P5 需要：登记同步计划执行器/适配器（按 trigger 调 sync-engine 创建运行并回写状态），明确执行身份（平台服务身份而非
+  用户浏览器会话，可撤权，审计），并让无浏览器时定时触发继续运行；还需把多轮预检/运行状态与平台 Trigger 生命周期对齐。
+- 本轮仅完成初步定位；P5 未改任何代码。
 - 仍未完成：`materializeSyncTarget`（只增表/列/中间表的幂等物化）、MySQL 等适配器实现、Java 单测/数据库测试、
   data-engine 受权内部写 API、sync-engine sink 切换、真实隔离目标写入回归；P5 未开始。
 
