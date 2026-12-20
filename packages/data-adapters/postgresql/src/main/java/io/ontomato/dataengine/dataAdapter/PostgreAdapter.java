@@ -1316,9 +1316,16 @@ public class PostgreAdapter extends SandboxDataAdapter {
 	private String toSqlValue(String type, Object value, SimpleDateFormat ymd, SimpleDateFormat ymdhms) throws Exception {
 		String valueSql = "";
 		if ("varchar".equals(type) || "text".equals(type) || "vector".equals(type)) {
-			String strValue = "vector".equals(type) && value != null && !(value instanceof String)
-					? JSON.toJSONString(value) : (String)value;
-            valueSql = "'" + strValue.replace("'", "''") + "'";
+			String strValue;
+			if ("vector".equals(type) && value != null && !(value instanceof String)) {
+				strValue = JSON.toJSONString(value);
+			} else if (value == null) {
+				strValue = null;
+			} else {
+				// Source rows may carry typed numbers/booleans into a varchar target column (or vice versa).
+				strValue = value instanceof String ? (String) value : String.valueOf(value);
+			}
+			valueSql = strValue == null ? "null" : "'" + strValue.replace("'", "''") + "'";
 		} else if ("int".equals(type) || "long".equals(type) || "float".equals(type) || "double".equals(type)) {
 			valueSql = value + "";
 		} else if ("boolean".equals(type)) {
@@ -1684,4 +1691,3 @@ public class PostgreAdapter extends SandboxDataAdapter {
 
 
 }
-

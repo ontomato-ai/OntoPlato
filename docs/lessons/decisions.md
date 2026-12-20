@@ -131,3 +131,6 @@
 - 2026-12-20：deploy-b.sh 中注入随机 ONTOLOGY_MODELING_DECISION_HMAC_KEY 并重建 datagov 后，PUT identity_rule→409 decision_ref→
   带 identity_decision=draft_only + ref 提交→200；三类的 identity 已写入。发布 p4-iso-test2 后 preflight 报
   identity_transition_required（需确认保留历史 ID 或全量重建）。
+- 2026-12-20：真实 orchestrator 写入打通（batch 13 completed）：源库 datasource 指向可达本地 Postgres `gewu_demo_155`（customer3/sales_order4/
+  inbound_order3）；identity 表达式须用 `{table.field}`（`{customer_id}` 是未知占位符）；PostgreAdapter varchar 允许非 String 值
+  （null→null、其它 String.valueOf）；platform target class_names 必须含全部被同步类。测试库回读计数 3/4/3。

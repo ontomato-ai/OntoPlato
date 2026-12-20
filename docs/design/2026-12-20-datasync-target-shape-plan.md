@@ -874,3 +874,24 @@
 - `POST /releases/10/run` → 200；progress 处于 running 22%，task `platform_sync` status running，stage source_prepare，
   “源表 customer · 本表已读取 0 行（计划读取 3 行）”，等待后仍停在 0 行（source_prepare/processed_rows 0，total 3）。
   尚未到记录写入阶段；需要排查 source reader（B data-gov 源表读取）为何 0 行/卡住。
+
+## 49. orchestrator 真实写入打通（2026-12-20，batch 13）
+
+- 源读取卡住根因：B data-gov datasource id=1 配的源库 host:5432 / `gewu_demo_155` connection refused；且配置无 user/password。
+  在 A 的本地 Postgres 容器中新建 `gewu_demo_155`（customer 3 行、sales_order 4 行、inbound_order 3 行），并在 data-gov datasource 配置里
+  指向可达容器 host/port/db + user/password（运行时从容器 env 读取，不写仓库）。
+- batch 10 修复源库后推进到 source_rows_read=10，随后在 relation_prepare/quality_check 失败：身份表达式 `{customer_id}` 被
+  sync-engine `mapping_ir._unknown_identity_tokens` 判为未知占位符（合法 token 需含 `.` 或以 namespace/datagov/uid/datasource_N 形式）。
+  通过 PUT + decision_ref 将 identity 表达式改成 `{customer.customer_id}`、`{sales_order.order_id}`、`{inbound_order.external_id}`，
+  发布并接受全量重建（candidate 3 / p4-iso-test3，rebuild namespace `dg_rebuild_a3695...`）。
+- batch 11/12 已到达 write_objects 并真实调用 PlatformTargetSink → PlatformWriteClient → data-engine HTTP；失败暴露：
+  `toSqlValue("varchar", Integer)` 强转 String 报 ClassCastException；修 PostgreAdapter varchar/text/vector 分支允许 null/非 String 值
+  （null→SQL null，其它→String.valueOf），重建 data-engine 镜像并部署。
+- batch 12 又暴露 platform target config.class_names 仅 ["Customer"] → materialize 只建 Customer，写 SalesOrder 时报关系表不存在；
+  更新 target id=6 的 class_names 为 ["Customer","SalesOrder","InboundOrder"]。
+- 新建 release batch 13（`SYNC-20261220-BBBC...`；记录见 release 13）并 run → **status completed 100%**；
+  progress 日志：SalesOrder 待写总数 4、已处理 4、目标已同步 4、失败 0。
+  测试 PgSQL 回读：customer=3（1|张氏贸易、2|李氏科技、3|王氏制造）、salesorder=4（SO-1|1 … SO-4|3）、inboundorder=3（IN-1/2/3）。
+  完整链路：**release orchestrator → platform_sync task → PlatformTargetSink → PlatformWriteClient → data-engine HTTP →
+  WriteFunctionOperationServiceImpl → EpistemeRoutingAdapter → PostgreAdapter → PostgreSQL**（真实 10 行对象写入）。
+- 仍未完成：关系边/回执校验（release task write_outcome 需查）、structure-preflight、并发保护、目标绑定身份/审计、P5。
