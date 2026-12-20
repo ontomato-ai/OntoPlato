@@ -828,3 +828,12 @@
 - **但**测试 PgSQL 的 public schema 查询为空（没有任何表被创建/写入）→ 该 release batch 完成后没有实际数据写入。
   下一步需检查 release detail/tasks/artifacts 与 data_scope（此前 preflight 的 Customer/SalesOrder/InboundOrder syncable=false）确认是范围选择为空、
   platform 目标被数据同步范围排除，还是 sink 未真正被调用；尚不能宣称 orchestrator 端到端写入成功。
+
+### batch 9 无写入的原因查明（2026-12-20）
+- release detail 的 `scope_config.execution_skips` 全是 `object_source_missing`（level=class）：
+  Customer / SalesOrder / InboundOrder 均“未声明可物化的主来源表，本次跳过实例写入”。
+- `/releases/9/tasks`：1 个任务 `task_type:"platform_sync"`, target_id=6, status completed, progress 100%,
+  runtime_summary: stage verify_complete, record_counts `{objects_written:0, relations_written:0, failure_count:0}`,
+  `write_outcome:"completed_with_skips"`；`/artifacts` 有 publication_plan_snapshot；`/affected-classes` 空。
+- 结论：orchestrator **已选到并执行了 platform_sync 任务**（platform 目标进入编排），但 DataGov 模型未声明主来源表导致实例写入全部跳过；
+  需在 B data-gov 模型/映射中为参与同步的类配置可物化来源，才能继续验证真实 orchestrator → sink → HTTP 写入。
