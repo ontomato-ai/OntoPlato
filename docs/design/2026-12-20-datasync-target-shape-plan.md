@@ -666,3 +666,10 @@
 - P5 若要加“数据同步计划”需要：① data-engine 应用目录登记应用的 `scheduleAdapter`（workbench:<id>）；② workbench-server
   注册对应 `ScheduleApplication` provider（表单/权限/描述）；③ 平台 Trigger 执行时由已登记执行身份调 sync-engine 创建
   run（不能依赖浏览器 session），回写状态并审计撤权。该路径未实现，也未做 P5 代码。
+
+### HTTP 写端点真实类探测结果（2026-12-20）
+- 用真实 domain `705322286250000` 的 json_rule（classDef Customer：attrs customer_id varchar primaryKey；Order 等）经
+  `X-Data-Sync-Write-Token` 调 HTTP materialize/batchUpsert/batchDelete，sandboxId 试 `p4probe_` →
+  4 个端点均返回 200 `{"success":false,"message":"SANDBOX_NOT_FOUND"}`。`WriteFunctionOperationServiceImpl.getDataAdapter`
+  要求 data-engine 的 `data_sandboxes` 中存在该 sandbox（当前表查询为 0 行）。因此 HTTP 层的真实类写入需要先通过正常平台流程
+  创建 sandbox（或提供独立 domain/数据源）；不能随意传 namespace。直接 PostgreAdapter 的隔离 Postgres 验证仍有效（见第 38–39 节）。
