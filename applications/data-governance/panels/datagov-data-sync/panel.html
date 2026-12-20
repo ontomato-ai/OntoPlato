@@ -1,9 +1,3 @@
-<div id="app" class="dgsync">
-  <iframe
-    v-if="frameUrl"
-    class="dgsync-frame"
-    :src="frameUrl"
-    :title="t('dgov.sync.frameTitle')"
-  ></iframe>
-  <div v-else class="dgsync-state">{{ loadingText }}</div>
+<div class="gewu-data-sync-panel">
+  <projection slot="sync"></projection>
 </div>

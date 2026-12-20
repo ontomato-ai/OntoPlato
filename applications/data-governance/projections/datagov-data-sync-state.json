@@ -1,0 +1,11 @@
+{
+  "name": "格物 · 数据同步任务",
+  "description": "格物原生数据同步域组件的投影：同步任务列表、批次详情与发布向导；数据由面板上下文按平台授权读取",
+  "visibility": "domain",
+  "componentId": "domain-component:32b5d889-fc93-446f-b6f8-94987a222182",
+  "inputs": {},
+  "outputs": {},
+  "data": {},
+  "config": {},
+  "operations": {}
+}

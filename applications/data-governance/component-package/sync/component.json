@@ -1,0 +1,15 @@
+{
+  "name": "格物 · 数据同步",
+  "publicationAccess": { "kind": "domain" },
+  "declaration": {
+    "componentId": "domain-component:32b5d889-fc93-446f-b6f8-94987a222182",
+    "role": "presentation",
+    "meaning": "在格物应用内以原版数据同步组件展示同步任务列表与批次详情；数据和操作由面板上下文提供",
+    "ports": { "props": [], "events": [], "slots": [] },
+    "inputs": {},
+    "outputs": {},
+    "data": {},
+    "config": [],
+    "operations": []
+  }
+}
