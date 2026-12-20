@@ -267,3 +267,28 @@
 - 尚未接线：create/cancel 操作未进入 projection `operations`/组件 hooks/gateway 桥；向导所需的 projection data
   (`syncModels/syncReleaseCandidates/syncPreflight/syncExecution/syncTargetPreflight/syncSmartqaStatus`) 与 runtimeParams 也尚未声明。
   下一轮按 P3 流程一次性更新投影/panel/组件并重建 web 后实机验证向导；prepareRebuildTarget 仍未实现。
+
+## 15. 向导接线第一版（2026-12-20 下午，已实现并部分实机验证）
+
+- 投影 `datagov-data-sync-state` 扩展 inputs `target`/`syncModel`，data 增加 `syncModels`、`syncReleaseCandidates`、
+  `syncPreflight`、`syncExecution`、`syncTargetPreflight`、`syncSmartqaStatus`，operations 增加 `createRecord`
+  (sync.releases.create, target=target) 与 `cancelRecord` (sync.releases.cancel, target=batchTarget)。
+  组件 `component.json` 同步声明 data（`syncPreflight.runtimeParams=["request"]`、`syncTargetPreflight.runtimeParams=["refresh"]`）
+  与 inputs；panel.json 增加 state `target`、`members.sync.inputs.target`。
+- `entry.js` 桥新增映射：GET `/v1/ontology/`→syncModels；GET `/v1/ontology/{id}/release-candidates`→syncReleaseCandidates；
+  GET `/v1/application/targets/{id}/structure-preflight`→syncTargetPreflight(refresh)；POST `onn-sync-runs/preflight`→syncPreflight(request)；
+  GET `smartqa/domain-status`→syncSmartqaStatus；GET `onn-sync-runs/{id}`→syncExecution；POST `onn-sync-runs`→set target param 后
+  `createRecord.run({request:body})`，从 `PanelWriteResult.response.outcome.data` 取创建结果；POST `onn-sync-runs/{id}/cancel`→
+  set batchTarget 后 `cancelRecord.run({})`。公共 `waitOperation`（等 useMemberOperation ready）与 `writeResultData`（确认/失败/成功 data 提取）。
+- 本地重建 web 成功并用 155 node:18-alpine 重建 component（1,510,935 bytes）；重新注册三步通过后 Playwright 验证：
+  点击“发起同步”进入 StartSync 页（1 条目标），点“开始数据发布”进入向导第 1 步“数据发布”（目标/本体发布版本选择），
+  点“下一步”进入第 2 步“选择数据范围”；网络抓包确认 `syncTargets`、`syncTargetPreflight` 等读法返回 ready
+  （占位目标得到真实报告：`status:"unknown", code:"plan_unavailable", hint:"当前工作稿尚未形成已发布版本，不能发起数据同步。"`），
+  且无 >=400 HTTP。REQ 读取里没有旧 ops 直连。
+- **实机暴露的问题**：第 2 步触发 `syncPreflight` 时，治理后端返回 400；B workbench 旧版 registered-read-plan 把读错误序列化成
+  flat `{status:"error", message, code}`（HTTP 200），而新前端 SDK 期望 `{status:"error", error:{code,message,...}}` → ZodError
+  `expected object at path ["error"], received undefined`。本分支新源码的 `presentationFailure` 已归一化，但 155 旧镜像没有。
+  解决方向：给 B workbench 的 registered-read-plan/`presentationFailure` 打规范化补丁（或让我们的读 handler 不抛 HttpError
+  而返回显式结果），再重验向导预检错误展示与创建/取消流程。
+- 验证后仍按三步回退 155 DB 到 pre-P3 以保护 A 的旧前端；B workbench 保留新 web 与全部新读法/操作源码。
+  本轮尚未在 UI 验证 createRecord/cancelRecord 点击（治理数据无已发布版本，预检即被阻断；无真实创建）。

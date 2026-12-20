@@ -54,9 +54,12 @@ test("fusion-fix data-sync component, projection, panel and workbench slot stay 
   assert.equal(panel.manifest.members.sync.target.projectionId, "datagov-data-sync-state");
   assert.equal(workbench.manifest.members.sync.target.panelId, "datagov-data-sync");
   assert.equal(component.declaration.role, "presentation");
-  assert.deepEqual(Object.keys(component.declaration.data).sort(), ["syncBatch", "syncBatchProgress", "syncRuns", "syncTargets"]);
-  assert.deepEqual(Object.keys(component.declaration.inputs), ["batchTarget"]);
-  assert.deepEqual(Object.keys(projection.data).sort(), ["syncBatch", "syncBatchProgress", "syncRuns", "syncTargets"]);
+  const dataNames = ["syncBatch", "syncBatchProgress", "syncExecution", "syncModels", "syncPreflight", "syncReleaseCandidates", "syncRuns", "syncSmartqaStatus", "syncTargetPreflight", "syncTargets"];
+  assert.deepEqual(Object.keys(component.declaration.data).sort(), dataNames);
+  assert.deepEqual(Object.keys(component.declaration.inputs).sort(), ["batchTarget", "syncModel", "target"]);
+  assert.deepEqual(Object.keys(projection.data).sort(), dataNames);
+  assert.deepEqual(component.declaration.data.syncPreflight.runtimeParams, ["request"]);
+  assert.deepEqual(component.declaration.data.syncTargetPreflight.runtimeParams, ["refresh"]);
   assert.equal(projection.data.syncRuns.read, "list");
   assert.equal(projection.data.syncRuns.source.type.id, "platform:SyncBatch");
   assert.equal(projection.data.syncTargets.source.type.id, "platform:SyncTarget");
@@ -66,7 +69,15 @@ test("fusion-fix data-sync component, projection, panel and workbench slot stay 
     operation: { kind: "PlatformOperation", id: "sync.batches.deleteRecord" },
     target: { input: "batchTarget" },
   });
-  assert.deepEqual(panel.manifest.members.sync.inputs, { batchTarget: { state: "batchTarget" } });
+  assert.deepEqual(projection.operations.createRecord, {
+    operation: { kind: "PlatformOperation", id: "sync.releases.create" }, target: { input: "target" },
+  });
+  assert.deepEqual(projection.operations.cancelRecord, {
+    operation: { kind: "PlatformOperation", id: "sync.releases.cancel" }, target: { input: "batchTarget" },
+  });
+  assert.deepEqual(panel.manifest.members.sync.inputs, { batchTarget: { state: "batchTarget" }, target: { state: "target" } });
+  assert.match(fs.readFileSync(path.join(componentDir, "src/entry.js"), "utf8"), /useMemberOperation\('createRecord'\)/);
+  assert.match(fs.readFileSync(path.join(componentDir, "src/entry.js"), "utf8"), /member\.data\.read\(/);
   assert.doesNotMatch(panelHtml, /<iframe/i, "the data-sync slot must not fall back to an iframe");
   assert.match(panelModule, /mountPanel\(/);
   assert.doesNotMatch(panelModule, /fetch\(|XMLHttpRequest|datagov-session|WRITES_KEY/);

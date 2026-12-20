@@ -4,17 +4,25 @@
   "declaration": {
     "componentId": "domain-component:32b5d889-fc93-446f-b6f8-94987a222182",
     "role": "presentation",
-    "meaning": "在格物应用内以原版数据同步组件展示同步任务列表与批次详情；数据和操作由面板上下文提供",
+    "meaning": "在格物应用内以原版数据同步组件展示同步任务列表、批次详情与发布向导；数据读取和具名操作由平台投影提供",
     "ports": { "props": [], "events": [], "slots": [] },
     "inputs": {
-      "batchTarget": { "kind": "object", "objectType": "platform:SyncBatch" }
+      "batchTarget": { "kind": "object", "objectType": "platform:SyncBatch" },
+      "target": { "kind": "object", "objectType": "platform:SyncTarget" },
+      "syncModel": { "kind": "object", "objectType": "platform:SyncModel" }
     },
     "outputs": {},
     "data": {
       "syncRuns": { "results": ["platform:SyncBatch/Runs"], "required": false },
       "syncTargets": { "results": ["platform:SyncTarget/List"], "required": false },
       "syncBatch": { "results": ["platform:SyncBatch/Detail"], "required": false },
-      "syncBatchProgress": { "results": ["platform:SyncBatch/Progress"], "required": false }
+      "syncBatchProgress": { "results": ["platform:SyncBatch/Progress"], "required": false },
+      "syncModels": { "results": ["platform:SyncModel/List"], "required": false },
+      "syncReleaseCandidates": { "results": ["platform:SyncModel/ReleaseCandidates"], "required": false },
+      "syncPreflight": { "results": ["platform:SyncBatch/Preflight"], "required": false, "runtimeParams": ["request"] },
+      "syncExecution": { "results": ["platform:SyncBatch/Execution"], "required": false },
+      "syncTargetPreflight": { "results": ["platform:SyncTarget/StructurePreflight"], "required": false, "runtimeParams": ["refresh"] },
+      "syncSmartqaStatus": { "results": ["platform:SyncTarget/SmartqaDomainStatus"], "required": false }
     },
     "config": [],
     "operations": []

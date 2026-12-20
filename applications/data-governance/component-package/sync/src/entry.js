@@ -70,7 +70,10 @@ export default defineComponent({
     const activePath = ref('/runs')
     const member = useMember()
     const batchTarget = useMemberParam('batchTarget')
+    const targetParam = useMemberParam('target')
     const deleteRecord = useMemberOperation('deleteRecord')
+    const createRecord = useMemberOperation('createRecord')
+    const cancelRecord = useMemberOperation('cancelRecord')
     let inner = null
     let activeBridge = null
     let router = null
@@ -96,29 +99,85 @@ export default defineComponent({
       return { className: 'platform:SyncBatch', primaryKey: String(primaryKey) }
     }
 
+    function targetRef(primaryKey) {
+      return { className: 'platform:SyncTarget', primaryKey: String(primaryKey) }
+    }
+
+    function modelRef(primaryKey) {
+      return { className: 'platform:SyncModel', primaryKey: String(primaryKey) }
+    }
+
+    async function applyParam(param, value) {
+      const applied = param.set(value)
+      if (applied && typeof applied.then === 'function') await applied
+      await nextTick()
+    }
+
+    async function waitOperation(operation, what) {
+      let current = operation.state.value
+      for (let attempt = 0; current.status !== 'ready' && attempt < 80; attempt += 1) {
+        await new Promise(resolve => setTimeout(resolve, 50))
+        current = operation.state.value
+      }
+      if (current.status !== 'ready') throw new Error(`${what}操作尚未就绪，请稍后重试`)
+    }
+
+    function writeResultData(result, what) {
+      if (!result || result.decision !== 'confirm') throw new Error(`${what}已取消`)
+      const response = result.response
+      if (!response || response.kind !== 'dispatched') throw new Error(response?.message || `${what}未执行`)
+      const outcome = response.outcome
+      if (outcome?.kind === 'success') return outcome.data ?? {}
+      throw new Error(outcome?.message || `${what}失败`)
+    }
+
     // Route the original views' axios-shaped calls onto the member's platform reads and named operations.
     // No synchronization request leaves the browser from this component.
     const platformBridge = {
-      async request({ method, url }) {
+      async request({ method, url, params, body }) {
         const path = String(url || '').split('?')[0]
         if (method === 'GET' && path === '/v1/data-sync/runs') return await readValue('syncRuns')
         if (method === 'GET' && path === '/v1/application/targets') return await readValue('syncTargets')
-        let match = path.match(/^\/v1\/application\/releases\/(\d+)$/)
+        if (method === 'GET' && /^\/v1\/ontology\/?$/.test(path)) return await readValue('syncModels')
+        let match = path.match(/^\/v1\/ontology\/(\d+)\/release-candidates$/)
+        if (method === 'GET' && match) {
+          return await readValue('syncReleaseCandidates', {}, { syncModel: modelRef(match[1]) })
+        }
+        match = path.match(/^\/v1\/application\/targets\/(\d+)\/structure-preflight$/)
+        if (method === 'GET' && match) {
+          return await readValue('syncTargetPreflight', { refresh: params?.refresh === 1 || params?.refresh === true },
+            { target: targetRef(match[1]) })
+        }
+        if (method === 'POST' && path === '/v1/application/onn-sync-runs/preflight') {
+          return await readValue('syncPreflight', { request: body })
+        }
+        if (method === 'GET' && path === '/v1/application/smartqa/domain-status') return await readValue('syncSmartqaStatus')
+        if (method === 'GET' && (match = path.match(/^\/v1\/application\/onn-sync-runs\/(\d+)$/))) {
+          return await readValue('syncExecution', {}, { batchTarget: batchRef(match[1]) })
+        }
+        if (method === 'POST' && /^\/v1\/application\/onn-sync-runs$/.test(path)) {
+          const targetId = Number(body?.target_id || (Array.isArray(body?.target_ids) ? body.target_ids[0] : 0) || 0)
+          if (!targetId) throw new Error('同步目标缺失，无法创建同步任务')
+          await applyParam(targetParam, targetRef(targetId))
+          await waitOperation(createRecord, '创建同步任务')
+          const result = await createRecord.run({ request: body })
+          return writeResultData(result, '创建同步任务')
+        }
+        if (method === 'POST' && (match = path.match(/^\/v1\/application\/onn-sync-runs\/(\d+)\/cancel$/))) {
+          await applyParam(batchTarget, batchRef(match[1]))
+          await waitOperation(cancelRecord, '取消同步运行')
+          const result = await cancelRecord.run({})
+          return writeResultData(result, '取消同步运行')
+        }
+        match = path.match(/^\/v1\/application\/releases\/(\d+)$/)
         if (method === 'GET' && match) return await readValue('syncBatch', {}, { batchTarget: batchRef(match[1]) })
         match = path.match(/^\/v1\/application\/releases\/(\d+)\/progress$/)
         if (method === 'GET' && match) return await readValue('syncBatchProgress', {}, { batchTarget: batchRef(match[1]) })
         match = path.match(/^\/v1\/application\/releases\/(\d+)$/)
         if (method === 'DELETE' && match) {
-          const applied = batchTarget.set(batchRef(match[1]))
-          if (applied && typeof applied.then === 'function') await applied
-          await nextTick()
+          await applyParam(batchTarget, batchRef(match[1]))
           // The operation descriptor is re-admitted for the new target; wait until its availability read settles.
-          let operation = deleteRecord.state.value
-          for (let attempt = 0; operation.status !== 'ready' && attempt < 80; attempt += 1) {
-            await new Promise(resolve => setTimeout(resolve, 50))
-            operation = deleteRecord.state.value
-          }
-          if (operation.status !== 'ready') throw new Error('删除操作尚未就绪，请稍后重试')
+          await waitOperation(deleteRecord, '删除同步记录')
           await deleteRecord.run({})
           return { id: Number(match[1]) }
         }

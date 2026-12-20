@@ -1,6 +1,6 @@
 {
   "name": "数据同步",
-  "description": "格物原生数据同步面板：复用原版数据同步 Vue 组件，经平台投影读法读取同步批次、详情与目标，通过具名平台操作删除批次。",
+  "description": "格物原生数据同步面板：复用原版数据同步 Vue 组件，经平台投影读法读取同步批次、详情、目标、模型与预检，通过具名平台操作删除批次、创建与取消同步运行。",
   "visibility": "domain",
   "manifest": {
     "state": {
@@ -8,11 +8,19 @@
         "type": { "kind": "object", "objectType": "platform:SyncBatch" },
         "external": true,
         "deepLink": false
+      },
+      "target": {
+        "type": { "kind": "object", "objectType": "platform:SyncTarget" },
+        "external": true,
+        "deepLink": false
       }
     },
     "members": {
       "sync": {
-        "inputs": { "batchTarget": { "state": "batchTarget" } },
+        "inputs": {
+          "batchTarget": { "state": "batchTarget" },
+          "target": { "state": "target" }
+        },
         "target": {
           "projectionId": "datagov-data-sync-state"
         }

@@ -43,3 +43,6 @@
 - 2026-12-20：给旧镜像新增操作 label 时，容器 locale 文件与仓库文件结构不同（en.ts 只 spread platform-ontology-en，
   无直接 key；不能按仓库文件列表循环复制 `en.ts`）；按容器 locale 文件在已有 `panels.dataSync.messages.recordDeleted`
   行后插入新 key 即可（apply-r16.py）。`dataSyncOperations` 数组自动通过已注册的 `...dataSyncOperations` spread 生效。
+- 2026-12-20：155 旧 workbench 的 registered-read-plan 对读 handler 抛错返回 flat `{status:"error",message,code}`，
+  新前端 SDK 要 `{status:"error",error:{...}}`，会触发 ZodError（path ["error"]）。在旧镜像验证新读法错误路径前，
+  需给旧容器补 `presentationFailure`/refusal 归一化或读 handler 自己返回合法 shape。
