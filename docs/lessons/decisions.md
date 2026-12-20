@@ -97,3 +97,5 @@
   在 plugin.json 加 driver.module=app.targets.platform_writer 后重建 sync-engine，platform 目标可 POST 创建（201，id=2）/GET 列出/DELETE 清理。
 - 2026-12-20：在 155 新建独立 DB `p4_sync_isolated`，用独立 Java probe（PostgreAdapter 直连）验证 materialize 幂等建表、
   batchUpsert 插入+更新（回读 1:new/2:b）、batchDelete 按主键删除；表已清理（运行时凭据只从部署 env 读取，不写入仓库）。
+- 2026-12-20：同库 probe 验证 n:n junction relation upsert（Customer↔Order owns：materialize 建 junction，upsertRelations 两次→1，
+  junction 行数=1 幂等）；已清理测试表。FK 型关系/真实 pipeline edge key 对应仍未验证。

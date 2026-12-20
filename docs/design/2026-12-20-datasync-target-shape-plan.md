@@ -629,3 +629,13 @@
   - 测试结束 `drop table if exists p4_customer`；独立库 `p4_sync_isolated` 保留（空）
 - 这验证了 DataAdapter 四个显式写方法中 materialize/batchUpsert/batchDelete 的真实 SQL 行为；`upsertRelations`/`batchDelete` 的
   外键/junction、逻辑属性名→attrs 映射、system_values、并发唯一性仍未覆盖；HTTP 端点→服务层→DataAdapter 的完整链路也尚未对真实类验证。
+
+## 39. P4 第十四步：隔离 Postgres 上真实验证 junction 关系边 upsert（2026-12-20 下午）
+
+- 在同机独立库 `p4_sync_isolated` 用 `P4RelationProbe`（PostgreAdapter 直连）建立 classDef Customer(customer_id int pk) +
+  Order(order_id int pk)，relationship_rule owns 为 n:n（fromclass Customer → toclass Order，fromField customer_id / toField order_id，
+  linkTable customer_order / linkTableFromField customer_id / linkTableToField order_id）。
+- `materializeSyncTarget("p4_", classes, ["owns"])` → createdTables ["Customer","Order"]、edgeTypes ["owns"]（建 junction 表）。
+- `upsertRelations("p4_", [owns c1→o9])` 连续调用两次均返回 1；回读 `p4_customer_order` junction 行数 = 1（重复调用幂等，not exists 生效）。
+- 结束后 drop `p4_customer_order` / `p4_customer` / `p4_order`；未留表。未覆盖：FK 型关系、真实 pipeline edge_name→relationship_rule key 对应、
+  多批/并发、跨库目标/凭据安全、HTTP 层完整端到端。
