@@ -90,3 +90,7 @@ SyncRunsV2 / StartSyncV2 / SyncWizardV2 (原版 Vue，域组件内嵌)
 | 契约测试（fix 分支 B 镜像） | 151 passed（4 个文件，1.39s） |
 | 代理鉴权测试（fix 分支 B 镜像） | 4 passed；`data-gov-api` 全量 25 passed / 5 既有环境失败 |
 | B 单测（155 node:18） | 5 passed |
+
+## 9. 同步上游更新\n
+- 2026-12-20 下午 A 又推送 87cd8756、2a4b26cd（native ontology modeling / release checks，仅改动 \component-package/modeling\ 与 \projections/gewu-modeling-session.json\）。B 分支已 merge 到最新 \origin/feature-datagov-fusion-fix@2a4b26cd\（merge commit \5cb944b4\），冲突为 0；B 单测与 repo-layout 复跑通过。
+
