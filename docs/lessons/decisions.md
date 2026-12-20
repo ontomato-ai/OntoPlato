@@ -136,3 +136,6 @@
   （null→null、其它 String.valueOf）；platform target class_names 必须含全部被同步类。测试库回读计数 3/4/3。
 - 2026-12-20：关系边端到端打通（batch 18）：声明 materialize owns 关系（key customer_owns_sales_order），隔离域 relationshipDefs 用同 key FK；
   upsertRelations 需用带 jsonRule 的 adapter（getDataAdapter(domainId,jsonRuleDao.adapterView(domainId),sandbox)）；task objects_written 10 / relations_written 4。
+- 2026-12-20：用户指示不走 Java data-engine。改用 sync-engine 现有 PostgreSQL sink：隔离 schema dg_rebuild_a3695... + target id=8
+  (target_type=postgresql, scope Customer/SalesOrder) → batch 19 completed, objects_written=7, relations_written=4，回读 3/4 行。
+- 2026-12-20：scope 选 Customer+SalesOrder；InboundOrder.external_id 缺可执行取值规则会被 postgresql sink preflight 拒绝（required_fields）。

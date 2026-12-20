@@ -911,3 +911,14 @@
 - batch 16 到 write_relations 报 NPE（jsonRule null）：`WriteFunctionOperationServiceImpl.upsertRelations` 用的是 null-rule adapter；修为 `getDataAdapter(domainId, jsonRuleDao.adapterView(domainId), sandboxId)`（重建 data-engine/deploy）。
 - batch 17 报 `relationship 'customer_owns_sales_order' has no definition`：隔离域 relationshipDefs 的 key 还是 owns；改为规范化 key 后，batch 18 → completed 100%。
 - batch 18 task runtime：write_outcome completed，record_counts `{objects_written:10, relations_written:4, failure_count:0, failed_row_count:0, skipped_row_count:0}`；关系进度 拥有 (customer_owns_sales_order) 待写 4/已处理 4/目标已同步 4/失败 0；对象仍 3/4/3。关系为 FK 型（DataAdapter 更新 SalesOrder.customer_id = Customer.customer_id）。
+
+## 51. 用户纠偏：写入不走 Java data-engine，改用 sync-engine 自带 PostgreSQL sink（2026-12-20）
+- 用户明确“这里不必要使用 java 的 data-engine，其他的你看着办”。新主路线不再经 Java DataAdapter/HTTP 写端点：
+  直接使用 sync-engine 已有 target_type=postgresql 及现有 PostgreSQL sink（Python）写目标库。
+- 在用户测试 PgSQL `postgres` 库创建隔离 schema `dg_rebuild_a3695ab80cda42cca7`；创建 B project target `b_p4_py_pg`
+  （target_type=postgresql, host/port/database/schema + 用户名/密码，target id=8，target test success）。
+- scope 选 Customer+SalesOrder（InboundOrder.external_id 缺可执行取值规则，被 required_fields 校验挡住），
+  创建并运行 release batch 19 → completed 100%，task_type `postgresql_sync`（不是 platform_sync），target id=8。
+- 任务回执 `objects_written:7, relations_written:4, failure_count:0`；隔离 schema 回读 customer=3、sales_order=4（另有 inbound_order 表但不在本次 scope）。
+- 结论：数据同步写入目标库不需要 Java data-engine；旧 Python sync-engine/现有 SQL sink 可独立完成对象+关系写入及身份重建 schema。
+  Java data-engine DataAdapter/HTTP 写端点及 platform target 变成非必需/可选的先前路径（暂保留在分支，不作为主路线；是否清理待定）。
