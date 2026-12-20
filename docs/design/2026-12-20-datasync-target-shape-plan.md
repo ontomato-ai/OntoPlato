@@ -797,6 +797,18 @@
   （status validating → pending_confirmation）。
 - `POST /v1/ontology/release-candidates/1/confirm-and-publish?project_id=1`（无 binding，服务端取 active validation snapshot）→ 200
   `"本体版本已发布"`，status published、version p4-iso-test。B project 1 现已有已发布候选，可继续尝试 orchestrator 的 preflight/release。
+
+### orchestrator release 预检与创建尝试（2026-12-20）
+- 重新创建隔离域 platform 目标 id=6 后，POST `/v1/application/releases/preflight?project_id=1`
+  body `{source_type:"data_sync", scope_type:"full", scope_config:{namespace:"gewu_demo"}, target_ids:[6]}` → 200
+  `同步预检完成`，publication_plan_id 生成、release_candidate_status published、ontology_version `p4-iso-test`，
+  data_scope 列出 3 类（Customer / SalesOrder / InboundOrder；当前 syncable=false 等细节）。
+- POST `/v1/application/releases?project_id=1`（带 name/target_ids [6]）→ 409
+  `{"code":"release_target_not_ready","target":"platform:6","eligibility":"not_evaluated","release_quality_status":"passed",
+  "required_action":"refresh_validation"}`。
+- 说明数据同步发布前还需 release target eligibility 评估；platform 目标类型目前 `not_evaluated`。data-gov 的候选重新校验接口
+  `POST /release-candidates/{id}/validations` 只允许 pending_confirmation/pending_review/rejected/approved，published 状态不能直接重跑，
+  需要把 platform 目标纳入 release 目标资格评估/预检链路（或提供 refresh_validation 的正规流程）。真实 release batch/run 尚未创建。
 - 结构预检探测：对自建域的 platform 目标调
   `GET /v1/application/targets/{id}/structure-preflight?project_id=1&refresh=1` → 200
   `{"status":"unsupported","hint":"该类型目标暂未开放结构预检（当前支持 PostgreSQL / MySQL）"}`。
