@@ -70,3 +70,21 @@ def test_build_platform_sink_reads_target_config_and_auth():
             raise AssertionError(f"expected ValueError for missing {missing}")
         except ValueError:
             pass
+
+
+def test_platform_sink_keeps_pipeline_identity_and_refuses_incomplete_records():
+    sink, client = _sink()
+    asyncio.run(sink.write_objects([{"class_name": "customer", "object_id": "pipeline-id",
+                                     "values": {"object_id": "stale-value", "name": "甲"}}]))
+    assert client.calls[0][1]["objects"] == [{"name": "甲", "object_id": "pipeline-id"}]
+    try:
+        asyncio.run(sink.write_relations([{"relationship_key": "owns", "from_class": "customer", "from_id": "", "to_class": "order", "to_id": "o1"}]))
+        raise AssertionError("expected ValueError for incomplete relation")
+    except ValueError:
+        pass
+    try:
+        asyncio.run(sink.write_objects([{"class_name": "", "object_id": "c1", "values": {}}]))
+        raise AssertionError("expected ValueError for missing class name")
+    except ValueError:
+        pass
+    assert len(client.calls) == 1

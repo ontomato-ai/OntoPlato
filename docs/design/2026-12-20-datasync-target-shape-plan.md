@@ -526,6 +526,11 @@
 - 本地 `./mvnw -q -pl packages/data-engine-core -am -DskipTests compile` 退出码 0。
 - 仍未解决：values 的逻辑属性名→目标列名映射（DataAdapter 的 classDef attrs 名可能与 pipeline values 的逻辑名不一致）、
   system_values/stable_uuid、关系 FK 跳过、类型转换；platform sink 仍只是把 pipeline values 透传。下一步在隔离目标上对齐列映射。
+
+### 平台 sink 身份优先级修正（2026-12-20）
+- `PlatformTargetSink._object_payload` 原先先写 `object_id` 再 `update(values)`，若映射值中含同名键会覆盖管线生成的稳定身份。
+  已改为先拷贝 values 再最后写入 `object_id = record["object_id"]`（管线身份始终优先）。
+- 新增测试：identity 覆盖防护、关系缺 from_id/空 class_name 抛 ValueError 且不调用客户端；平台相关测试共 12 passed。
 - 仍未完成：`materializeSyncTarget`（只增表/列/中间表的幂等物化）、MySQL 等适配器实现、Java 单测/数据库测试、
   data-engine 受权内部写 API、sync-engine sink 切换、真实隔离目标写入回归；P5 未开始。
 

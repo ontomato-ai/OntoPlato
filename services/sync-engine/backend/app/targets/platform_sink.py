@@ -51,8 +51,9 @@ class PlatformTargetSink:
         values = record.get("values") or {}
         if not isinstance(values, dict):
             raise ValueError("pipeline object values must be an object")
-        payload = {"object_id": record.get("object_id")}
-        payload.update(values)
+        # The pipeline identity is authoritative even when a mapped value also carries an `object_id` key.
+        payload = dict(values)
+        payload["object_id"] = record.get("object_id")
         return payload
 
     async def write_objects(self, records: Sequence[dict[str, Any]]) -> None:
