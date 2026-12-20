@@ -112,3 +112,5 @@
   表名大小写敏感（p4m57_Customer），结束时已 drop 清理（空库 p4_sync_isolated 保留）。materializeSyncTarget 未实现。
 - 2026-12-20：补上 MySQL materializeSyncTarget（information_schema 判断建表/补缺失列/createEdgeType），重建 data-engine 镜像并在
   测试 MySQL 实测 materialize1 建表、materialize2 幂等、upsert/delete 正常；已 drop 清理。MySQL 显式写四法齐全（关系走默认 createEdge）。
+- 2026-12-20：MySQL junction relation probe 实测通过（owns Customer↔Order，materialize 建 junction、upsertRelations 两次→junction=1），
+  测试表已 drop。

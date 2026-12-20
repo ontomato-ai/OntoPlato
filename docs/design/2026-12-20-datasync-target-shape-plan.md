@@ -704,6 +704,12 @@
   delete=1、remaining=1；结束 drop 表 `p4m57_Customer` 清理。
 - MySQL 显式写方法现已全部实现（batchUpsert/batchDelete/materialize；upsertRelations 走默认循环 createEdge）。仍未覆盖 FK/并发/类型映射。
 
+### MySQL junction 关系边 upsert 实测（2026-12-20）
+- 用 `P4MysqlRelationProbe`（MysqlAdapter 直连测试 MySQL 的 `p4_sync_isolated`，namespace `p4m57r_`，Customer/Order + n:n owns
+  linkTable customer_order）执行：materialize 返回 createdTables ["Customer","Order"]、edgeTypes ["owns"]；
+  upsertRelations 连续两次均返回 1；`p4m57r_customer_order` junction count = 1（幂等）。结束后 drop junction 与 class 表（已清理）。
+- MySQL 侧显式写契约（batchUpsert/batchDelete/materialize/upsertRelations）已真实测试；FK 关系、并发、类型映射仍未覆盖。
+
 ## 43. P4 第十六步：MySQL 显式写已在用户测试实例上真实验证（2026-12-20 下午）
 
 - 把 `MysqlAdapter.java` 同步到 fix-src 并重建 data-engine 镜像（stamp 20261220-182325），重建 B data-engine 容器。
