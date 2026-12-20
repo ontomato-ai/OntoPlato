@@ -60,6 +60,7 @@ export const fr = {
   "platformOntology.types.skill": "Compétence",
   "platformOntology.types.syncBatch": "Lot de synchronisation",
   "platformOntology.types.syncTarget": "Cible de synchronisation",
+  "platformOntology.types.syncModel": "Modèle de synchronisation",
   "panels.dataSync.operations.deleteRecord": "Supprimer l’enregistrement de synchronisation",
   "panels.dataSync.batchLabel": "Enregistrement de synchronisation",
   "panels.dataSync.impact.deleteRecord": "Supprimer l’enregistrement de synchronisation « {name} » ? Ses journaux, tâches et résultats seront aussi supprimés. Cette action est irréversible.",

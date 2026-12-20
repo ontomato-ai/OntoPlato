@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DELETE_SYNC_BATCH, SYNC_BATCH, SYNC_TARGET } from "../platform-object-identifiers";
+import { DELETE_SYNC_BATCH, SYNC_BATCH, SYNC_MODEL, SYNC_TARGET } from "../platform-object-identifiers";
 import { describeType, type OwnerObjectDeclaration } from "../platform-read-declarations";
 
 /**
@@ -27,6 +27,9 @@ const syncTargetListSchema = z.object({
 }).passthrough();
 
 const syncPreflightSchema = z.record(z.string(), z.unknown());
+const syncLooseRecord = z.record(z.string(), z.unknown());
+const syncModelListSchema = z.array(syncRecord);
+const syncReleaseCandidateListSchema = z.array(syncLooseRecord);
 
 export const syncBatchRunsShape = {
   id: "platform:SyncBatch/Runs",
@@ -64,6 +67,30 @@ export const syncBatchPreflightShape = {
   meaning: "The read-only release preflight report for a requested synchronization scope: blockers, warnings and selection.",
 } as const;
 
+export const syncModelListShape = {
+  id: "platform:SyncModel/List",
+  schema: syncModelListSchema,
+  meaning: "Ontology models of the reader's governance project, as reported by the governance backend.",
+} as const;
+
+export const syncReleaseCandidateListShape = {
+  id: "platform:SyncModel/ReleaseCandidates",
+  schema: syncReleaseCandidateListSchema,
+  meaning: "Release candidates of one ontology model, as reported by the governance backend.",
+} as const;
+
+export const syncBatchExecutionShape = {
+  id: "platform:SyncBatch/Execution",
+  schema: syncLooseRecord,
+  meaning: "The execution record of one direct synchronization run (ONN sync run) and its current steps.",
+} as const;
+
+export const syncTargetSmartqaStatusShape = {
+  id: "platform:SyncTarget/SmartqaDomainStatus",
+  schema: syncLooseRecord,
+  meaning: "Whether the reader's project binds a SmartQA (semantic) target, and that target's configuration summary.",
+} as const;
+
 /** Synchronization reads are declared here so projections can bind them like any other platform object. */
 export const dataSyncTypes: Readonly<Record<string, OwnerObjectDeclaration>> = {
   [SYNC_BATCH]: {
@@ -95,6 +122,12 @@ export const dataSyncTypes: Readonly<Record<string, OwnerObjectDeclaration>> = {
         requiredParams: ["request"],
         result: syncBatchPreflightShape,
       },
+      execution: {
+        source: "object",
+        parameterMode: "fixed",
+        params: {},
+        result: syncBatchExecutionShape,
+      },
     },
   },
   [SYNC_TARGET]: {
@@ -111,6 +144,29 @@ export const dataSyncTypes: Readonly<Record<string, OwnerObjectDeclaration>> = {
         parameterMode: "fixed",
         params: { refresh: "syncRefresh" },
         result: syncTargetStructurePreflightShape,
+      },
+      smartqaDomainStatus: {
+        source: "type",
+        parameterMode: "fixed",
+        params: {},
+        result: syncTargetSmartqaStatusShape,
+      },
+    },
+  },
+  [SYNC_MODEL]: {
+    ...describeType("syncModel", "capability"),
+    reads: {
+      list: {
+        source: "type",
+        parameterMode: "fixed",
+        params: {},
+        result: syncModelListShape,
+      },
+      releaseCandidates: {
+        source: "object",
+        parameterMode: "fixed",
+        params: {},
+        result: syncReleaseCandidateListShape,
       },
     },
   },

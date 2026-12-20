@@ -192,3 +192,4 @@ export const DELETE_PERMISSION_ATTRIBUTE = "permissionAttributes.delete";
 export const SYNC_BATCH = "platform:SyncBatch";
 export const SYNC_TARGET = "platform:SyncTarget";
 export const DELETE_SYNC_BATCH = "sync.batches.deleteRecord";
+export const SYNC_MODEL = "platform:SyncModel";

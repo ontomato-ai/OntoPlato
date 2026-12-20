@@ -31,6 +31,7 @@ export const platformOntologyEn = {
   "platformOntology.types.skill": "Skill",
   "platformOntology.types.syncBatch": "Sync batch",
   "platformOntology.types.syncTarget": "Sync target",
+  "platformOntology.types.syncModel": "Sync model",
   "panels.dataSync.operations.deleteRecord": "Delete sync record",
   "panels.dataSync.batchLabel": "Sync record",
   "panels.dataSync.impact.deleteRecord": "Delete sync record \"{name}\"? Its logs, tasks and results are removed with it. This cannot be undone.",

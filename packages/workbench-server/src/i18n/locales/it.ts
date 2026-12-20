@@ -60,6 +60,7 @@ export const it = {
   "platformOntology.types.skill": "Skill",
   "platformOntology.types.syncBatch": "Lotto di sincronizzazione",
   "platformOntology.types.syncTarget": "Destinazione di sincronizzazione",
+  "platformOntology.types.syncModel": "Modello di sincronizzazione",
   "panels.dataSync.operations.deleteRecord": "Elimina record di sincronizzazione",
   "panels.dataSync.batchLabel": "Record di sincronizzazione",
   "panels.dataSync.impact.deleteRecord": "Eliminare il record di sincronizzazione «{name}»? Log, attività e risultati del lotto verranno eliminati. L’operazione non è reversibile.",

@@ -110,6 +110,7 @@ export const zhTW = {
   "platformOntology.types.skill": "技能",
   "platformOntology.types.syncBatch": "同步批次",
   "platformOntology.types.syncTarget": "同步目標",
+  "platformOntology.types.syncModel": "同步模型",
   "panels.dataSync.operations.deleteRecord": "刪除同步記錄",
   "panels.dataSync.batchLabel": "同步記錄",
   "panels.dataSync.impact.deleteRecord": "確定刪除同步記錄「{name}」嗎？該批次的日誌、任務與結果會一併刪除，且無法復原。",

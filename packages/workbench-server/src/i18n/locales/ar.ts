@@ -60,6 +60,7 @@ export const ar = {
   "platformOntology.types.skill": "مهارة",
   "platformOntology.types.syncBatch": "دفعة مزامنة",
   "platformOntology.types.syncTarget": "هدف مزامنة",
+  "platformOntology.types.syncModel": "نموذج المزامنة",
   "panels.dataSync.operations.deleteRecord": "حذف سجل المزامنة",
   "panels.dataSync.batchLabel": "سجل المزامنة",
   "panels.dataSync.impact.deleteRecord": "حذف سجل المزامنة «{name}»؟ ستُحذف سجلات الدفعة ومهامها ونتائجها معه، ولا يمكن التراجع عن ذلك.",

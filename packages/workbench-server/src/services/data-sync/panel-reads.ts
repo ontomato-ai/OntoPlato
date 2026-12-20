@@ -5,7 +5,7 @@
  * governance session and the governance project bound to the reader's domain; the browser never supplies a project id
  * or a governance token.
  */
-import { SYNC_BATCH, SYNC_TARGET } from "@ontomato/contracts/platform-object-types";
+import { SYNC_BATCH, SYNC_MODEL, SYNC_TARGET } from "@ontomato/contracts/platform-object-types";
 import { HttpError } from "../../utils/errors";
 import type { RegisteredDataReadContext, RegisteredDataReadRegistration } from "../product-panels/registered-data-read";
 import { clearGovernanceSessionCache, governanceApi } from "./governance-session";
@@ -94,6 +94,50 @@ export const dataSyncDataReadRegistrations: readonly RegisteredDataReadRegistrat
           throw new HttpError(400, "A release preflight request is required", "SYNC_PREFLIGHT_REQUEST_REQUIRED");
         }
         return governanceApi(context.owner, "POST", "/application/onn-sync-runs/preflight", { body: context.params.request });
+      },
+    }),
+  },
+  {
+    typeId: SYNC_BATCH,
+    method: "execution",
+    plan: context => ({
+      reads: [],
+      present: async () => {
+        const primaryKey = context.selection.primaryKey;
+        if (!primaryKey || !/^[1-9]\d*$/.test(primaryKey)) {
+          throw new HttpError(400, "Select a synchronization run before reading it", "SYNC_RUN_REQUIRED");
+        }
+        return governanceApi(context.owner, "GET", `/application/onn-sync-runs/${primaryKey}`);
+      },
+    }),
+  },
+  {
+    typeId: SYNC_TARGET,
+    method: "smartqaDomainStatus",
+    plan: context => ({
+      reads: [],
+      present: async () => governanceApi(context.owner, "GET", "/application/smartqa/domain-status"),
+    }),
+  },
+  {
+    typeId: SYNC_MODEL,
+    method: "list",
+    plan: context => ({
+      reads: [],
+      present: async () => governanceApi(context.owner, "GET", "/ontology/"),
+    }),
+  },
+  {
+    typeId: SYNC_MODEL,
+    method: "releaseCandidates",
+    plan: context => ({
+      reads: [],
+      present: async () => {
+        const primaryKey = context.selection.primaryKey;
+        if (!primaryKey || !/^[1-9]\d*$/.test(primaryKey)) {
+          throw new HttpError(400, "Select an ontology model before reading its release candidates", "SYNC_MODEL_REQUIRED");
+        }
+        return governanceApi(context.owner, "GET", `/ontology/${primaryKey}/release-candidates`);
       },
     }),
   },

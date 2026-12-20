@@ -60,6 +60,7 @@ export const de = {
   "platformOntology.types.skill": "Skill",
   "platformOntology.types.syncBatch": "Synchronisierungsstapel",
   "platformOntology.types.syncTarget": "Synchronisierungsziel",
+  "platformOntology.types.syncModel": "Synchronisierungsmodell",
   "panels.dataSync.operations.deleteRecord": "Synchronisierungsdatensatz löschen",
   "panels.dataSync.batchLabel": "Synchronisierungsdatensatz",
   "panels.dataSync.impact.deleteRecord": "Synchronisierungsdatensatz „{name}“ löschen? Protokolle, Aufgaben und Ergebnisse dieses Stapels werden mitgelöscht. Dies kann nicht rückgängig gemacht werden.",

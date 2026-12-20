@@ -113,6 +113,7 @@ export const zhCN = {
   "platformOntology.types.skill": "技能",
   "platformOntology.types.syncBatch": "同步批次",
   "platformOntology.types.syncTarget": "同步目标",
+  "platformOntology.types.syncModel": "同步模型",
   "panels.dataSync.operations.deleteRecord": "删除同步记录",
   "panels.dataSync.batchLabel": "同步记录",
   "panels.dataSync.impact.deleteRecord": "确定删除同步记录「{name}」吗？该批次的日志、任务与结果会一并删除，且无法撤销。",

@@ -60,6 +60,7 @@ export const ja = {
   "platformOntology.types.skill": "スキル",
   "platformOntology.types.syncBatch": "同期バッチ",
   "platformOntology.types.syncTarget": "同期ターゲット",
+  "platformOntology.types.syncModel": "同期モデル",
   "panels.dataSync.operations.deleteRecord": "同期記録を削除",
   "panels.dataSync.batchLabel": "同期記録",
   "panels.dataSync.impact.deleteRecord": "同期記録「{name}」を削除しますか？このバッチのログ、タスク、結果も削除され、元に戻せません。",

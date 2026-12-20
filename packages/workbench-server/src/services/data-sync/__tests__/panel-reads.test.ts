@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DELETE_SYNC_BATCH, SYNC_BATCH, SYNC_TARGET, platformObjectTypes, platformReadResultShapes } from "@ontomato/contracts/platform-object-types";
+import { DELETE_SYNC_BATCH, SYNC_BATCH, SYNC_MODEL, SYNC_TARGET, platformObjectTypes, platformReadResultShapes } from "@ontomato/contracts/platform-object-types";
 import type { RegisteredDataReadContext, RegisteredDataReadRegistration } from "../../product-panels/registered-data-read";
 import type { PanelOperationHost } from "../../product-panels/server-operations";
 import { clearGovernanceSessionCache, dataSyncDataReadRegistrations } from "../panel-reads";
@@ -184,6 +184,37 @@ describe("data-sync platform read registrations", () => {
     const missing = context({ selection: { kind: "platform", typeId: SYNC_BATCH, method: "preflight" }, params: {} });
     await expect((async () => (await registration(SYNC_BATCH, "preflight").plan(missing)).present([], missing))())
       .rejects.toMatchObject({ status: 400, code: "SYNC_PREFLIGHT_REQUEST_REQUIRED" });
+  });
+
+  it("lists ontology models and one model's release candidates", async () => {
+    mockSessions();
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ code: 200, message: "success", data: [{ id: 1, name: "gewu_demo", status: "draft" }] }))
+      .mockResolvedValueOnce(jsonResponse({ code: 200, message: "ok", data: [] }));
+    const modelsCtx = context({ selection: { kind: "platform", typeId: SYNC_MODEL, method: "list" } });
+    const models = await registration(SYNC_MODEL, "list").plan(modelsCtx);
+    expect(await models.present([], modelsCtx)).toEqual([{ id: 1, name: "gewu_demo", status: "draft" }]);
+    expect(String(fetchMock.mock.calls[2]![0])).toBe("http://governance.example/api/v1/ontology/?project_id=7");
+    const candidatesCtx = context({ selection: { kind: "platform", typeId: SYNC_MODEL, method: "releaseCandidates", primaryKey: "1" } });
+    const candidates = await registration(SYNC_MODEL, "releaseCandidates").plan(candidatesCtx);
+    expect(await candidates.present([], candidatesCtx)).toEqual([]);
+    expect(String(fetchMock.mock.calls[3]![0])).toBe("http://governance.example/api/v1/ontology/1/release-candidates?project_id=7");
+    expect(platformObjectTypes[SYNC_MODEL]?.reads?.list.result).toBe("platform:SyncModel/List");
+  });
+
+  it("reads a direct sync run execution and the semantic-domain status", async () => {
+    mockSessions();
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ code: 200, data: { id: 5, status: "running", steps: [] } }))
+      .mockResolvedValueOnce(jsonResponse({ code: 200, success: true, data: { enabled: false, binding: null } }));
+    const executionCtx = context({ selection: { kind: "platform", typeId: SYNC_BATCH, method: "execution", primaryKey: "5" } });
+    const execution = await registration(SYNC_BATCH, "execution").plan(executionCtx);
+    expect(await execution.present([], executionCtx)).toEqual({ id: 5, status: "running", steps: [] });
+    expect(String(fetchMock.mock.calls[2]![0])).toBe("http://governance.example/api/v1/application/onn-sync-runs/5?project_id=7");
+    const statusCtx = context({ selection: { kind: "platform", typeId: SYNC_TARGET, method: "smartqaDomainStatus" } });
+    const status = await registration(SYNC_TARGET, "smartqaDomainStatus").plan(statusCtx);
+    expect(await status.present([], statusCtx)).toEqual({ enabled: false, binding: null });
+    expect(String(fetchMock.mock.calls[3]![0])).toBe("http://governance.example/api/v1/application/smartqa/domain-status?project_id=7");
   });
 
   it("requires an authenticated reader before contacting the governance backend", async () => {

@@ -37,3 +37,6 @@
 - 2026-12-20：给旧 workbench 镜像补新 read 参数（如 `syncRefresh`）不能整文件覆盖 `panel-projection.ts`（会用新分支
   imports 导致 `component-reference` 找不到）；从镜像取原文件后只 sed 插入 schema/case。治理后端错误体常在
   `detail.message`/`msg`，governanceErrorMessage 已兼容，否则只看到通用 "Data synchronization request failed"。
+- 2026-12-20：给旧镜像补新平台类型（如 `platform:SyncModel`）时只改 `read-owners/data-sync.ts`（新文件）并在旧
+  `platform-object-identifiers.ts` 末尾追加一个常量即可，`platform-object-types.ts` 的 `...dataSyncTypes` 已覆盖；
+  不要覆盖旧镜像的 identifiers（A 的 dirty 版本有额外标识符）。模型 list 接口 data 是数组（不是 {items}）。

@@ -223,3 +223,23 @@
 - 未接线：这两读法尚未写入投影 data/组件声明/gateway 桥；新增读法需要再重建一次 web 产物后才能通过前端 contracts 校验。
   下一片：ontology 模型列表与 release candidates 读法、`sync.releases.create/cancel` 操作、`getOnnSyncRun` 执行的读法，
   然后迁移向导 bridge；P4/P5 未开始。
+
+## 13. 发起同步向导所需的对象/执行读法（2026-12-20 下午实现并 155 直连验证）
+
+- 新平台类型 `platform:SyncModel`（`SyncModel` 标识），reads：
+  - `list`（type）→ `GET /api/v1/ontology/`，结果 `platform:SyncModel/List` = 模型数组（passthrough 记录，含 id/name/status）；
+  - `releaseCandidates`（object，取模型主键）→ `GET /api/v1/ontology/{id}/release-candidates`，结果
+    `platform:SyncModel/ReleaseCandidates` = 候选数组；无合法主键 400 `SYNC_MODEL_REQUIRED`。
+  - 8 个 locale + platform-ontology-en 增加 `platformOntology.types.syncModel` 标签。
+- `platform:SyncBatch.execution`（object 读）→ `GET /api/v1/application/onn-sync-runs/{id}`，结果
+  `platform:SyncBatch/Execution`（直连同步执行记录的 passthrough 对象）；主键非法 400 `SYNC_RUN_REQUIRED`。
+- `platform:SyncTarget.smartqaDomainStatus`（type 读）→ `GET /api/v1/application/smartqa/domain-status`，结果
+  `platform:SyncTarget/SmartqaDomainStatus`（passthrough 对象：enabled/binding 等）。
+- 测试：data-sync 20 passed（新增模型列表/候选/执行/状态 4 个断言组）+ locale parity 28 passed；两包 tsc 0。
+- 155 增量部署：只复制 contracts `read-owners/data-sync.ts` 与 workbench-server `panel-reads.ts`，并对容器内旧
+  `platform-object-identifiers.ts` 追加 `SYNC_MODEL` 一行（不整文件覆盖）；重启后 health 200。
+  实机直连：models=1 条 `1:gewu_demo:draft`；`releaseCandidates(1)` 为 []；smartqa `enabled=false, binding_count=0`；
+  execution(1) 404 且 message “ONN 同步记录不存在”。（当前库没有已发布候选与执行记录，属夹具数据事实。）
+- 待接线：这些读法与 preflight 都尚未进入投影 data/组件 runtimeParams/gateway 桥；接着需要
+  `sync.releases.create` / `cancel`（以及可选 prepareRebuildTarget）具名操作，统一重建 web 后再按 P3 三步注册并验证向导。
+
