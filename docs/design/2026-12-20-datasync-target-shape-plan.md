@@ -895,3 +895,7 @@
   完整链路：**release orchestrator → platform_sync task → PlatformTargetSink → PlatformWriteClient → data-engine HTTP →
   WriteFunctionOperationServiceImpl → EpistemeRoutingAdapter → PostgreAdapter → PostgreSQL**（真实 10 行对象写入）。
 - 仍未完成：关系边/回执校验（release task write_outcome 需查）、structure-preflight、并发保护、目标绑定身份/审计、P5。
+
+### 重复全量同步幂等回归（2026-12-20，batch 15）
+- 同 target/同源数据再次创建并运行 release batch 15：status completed、100%、progress 日志 SalesOrder 待写 4/已处理 4/目标已同步 4/失败 0。
+- 再次回读测试 PgSQL：customer 3 行、salesorder 4 行、inboundorder 3 行——与 batch 13 后完全一致（无重复行），验证 orchestrator → platform upsert 的重复运行幂等。
