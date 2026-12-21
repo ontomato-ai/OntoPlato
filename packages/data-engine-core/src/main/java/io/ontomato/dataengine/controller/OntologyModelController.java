@@ -94,7 +94,12 @@ public class OntologyModelController {
     }
 
 
-	public record ObjectTypeUpdateRequest(String className, String showName, String classDesc) {
+	public record ObjectTypeUpdateRequest(String className, String showName, String classDesc,
+			String owner, String synonyms, String modelTier, Boolean coreLocked, String capabilityTags,
+			String lifecycleNotes, String designDecisions) {
+		public ObjectTypeUpdateRequest(String className, String showName, String classDesc) {
+			this(className, showName, classDesc, null, null, null, null, null, null, null);
+		}
 	}
 
 	public record ObjectTypeDeleteRequest(String className) {
@@ -522,7 +527,9 @@ public class OntologyModelController {
 	public ObjectTypeView updateObjectType(@RequestBody ObjectTypeUpdateRequest body,
 			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
 		return service.updateObjectType(body.className(),
-				new ObjectTypeUpdate(body.showName(), body.classDesc()), SystemUtils.getCurUser(), lang);
+				new ObjectTypeUpdate(body.showName(), body.classDesc(), body.owner(), body.synonyms(),
+						body.modelTier(), body.coreLocked(), body.capabilityTags(), body.lifecycleNotes(),
+						body.designDecisions()), SystemUtils.getCurUser(), lang);
 	}
 
 	@ManagementEndpoint(Operations.CHANGE)

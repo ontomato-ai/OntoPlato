@@ -515,7 +515,8 @@ class OntologyModelControllerTest {
 		var edit = object("target", object("kind", "object", "objectType", "platform:ObjectType", "primaryKey", "Device"),
 				"input", object("values", object("className", "Site", "showName", "New"), "submittedFields", List.of("/showName")));
 		assertTrue(panel(access, "platform:ObjectType.save/write", edit, 200).at("/data/created").isMissingNode());
-		verify(service).updateObjectType("Device", new ObjectTypeUpdate("New", "Stored"), user, "en");
+		verify(service).updateObjectType("Device", new ObjectTypeUpdate("New", "Stored", "", "", "", false, "", "", ""),
+				user, "en");
 	}
 
 	@Test
