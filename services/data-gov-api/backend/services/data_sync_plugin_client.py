@@ -203,6 +203,7 @@ class DataSyncPluginClient:
         async with httpx.AsyncClient(timeout=8.0, transport=self.transport) as client:
             response = await client.get(
                 f"{self.base_url}/application/targets",
+                headers={"X-Data-Sync-Token": self.service_token} if self.service_token else {},
                 params={"project_id": int(project_id), **({"include_namespace": "true"} if include_namespace else {}),
                         **({"namespace_id": namespace_id} if namespace_id is not None else {})},
             )
