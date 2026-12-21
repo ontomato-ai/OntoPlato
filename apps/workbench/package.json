@@ -8,8 +8,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "dev:web": "node ../../applications/data-governance/component-package/modeling/builtin/build-sdk-entry.mjs && vite --config web/vite.config.ts",
-    "build:web": "node ../../applications/data-governance/component-package/modeling/builtin/build-sdk-entry.mjs && vite build --config web/vite.config.ts",
-    "build:sdk": "node ../../applications/data-governance/component-package/modeling/builtin/build-sdk-entry.mjs && node node_modules/@ontomato/apps-sdk/build.mjs ../../dist/apps-sdk",
+    "build:web": "vite build --config web/vite.config.ts",
+    "build:sdk": "node node_modules/@ontomato/apps-sdk/build.mjs ../../dist/apps-sdk",
     "typecheck:web": "node ../../applications/data-governance/component-package/modeling/builtin/build-sdk-entry.mjs && vue-tsc --noEmit -p web/tsconfig.json",
     "test:web": "vitest run --root web"
   },
