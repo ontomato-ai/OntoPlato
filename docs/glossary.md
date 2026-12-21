@@ -24,7 +24,7 @@ This glossary is the canonical Chinese ↔ English terminology reference for `do
 | 应用广场 | Application gallery | `builtin-panels` (`workspace/application-gallery/panel.json`) | Sentence case in UI (`gallery`, not `Gallery`). |
 | 稷下 | Stoa | `apps/workbench/web/src/edition/ProductApplicationIdentity.vue` | Product identity of the Agent platform; distinct from the Data Agent named 探微. |
 | 智能体平台 | Agent Platform | `platform-core` (`base/en.ts`: `app.name`), `conf-defaults/lang/en.json` | Main conversation workspace. |
-| 仪表盘（看板） | Dashboards | `workbench-server` (`builtins.ts`) | Singular: `dashboard`. |
+| 个人看板 | Personal boards | `platform-core` (`base/en.ts`: `platformOntology.types.personalBoard`), `builtin-panels` (`workspace/personal-workspace/panel.json`: `tabs.label`) | Singular: `personal board`. Tabs of Personal workspace (`/home?board=<panelId>`); replaces the retired Dashboards application. |
 | 任务触发 | Task triggers | `applications/ontology.json`, `platform-core` (`base/platform-schedules-en.ts`, `base/en.ts`) | Unified replacement for legacy schedules and write tasks. |
 | 对象浏览器 | Object browser | `applications/browser.json`, `platform-core` (`base/en.ts`) | Entry `/browser/data`. |
 | 智能体构建 | Agent Builder | `platform-core` (`base/en.ts`: `agentBuilder`) | Sidebar entry for configuring agents. |
@@ -132,8 +132,8 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | 对象详情 | Object detail | `applications/browser.json` (`browser-object-detail`) | Full-page or drawer view of a single ontology object. |
 | 配置呈现 | Configure presentation | `builtin-panels` (`ontology/object-detail/panel.json`, `ontology/data-browser/panel.json`, `ontology/ontology-objects/panel.json`) | Button opening the custom detail panel binding dialog. |
 | 可配置对象视图 | Configurable object views | Docs convention | Feature area for binding custom panels to object detail pages. |
-| 加入仪表盘 | Add to dashboard | `platform-core` (`base/en.ts`: `addToDashboard`) | Action on a chart or data card in conversation. |
-| 创建仪表盘 | Create Dashboard | `platform-core` (`base/en.ts`: `createDashboard`) | Action below an answer to plan a multi-card dashboard. |
+| 钉到看板 | Pin to board | `platform-core` (`base/en.ts`: `conversationResults.pinToBoard`) | Action on a chart, dataset or report result in conversation. |
+| 预览并确认保存 | Review and save board | `platform-core` (`base/en.ts`: `personalBoard.edit.review`) | Action on an agent's personal board candidate (`.board.json`); only the reader's confirmation saves it. |
 | 诊断此 Turn | Diagnose this Turn | `workbench-server` (`i18n/locales/en.ts`: `panels.ops.actions.diagnoseTurn`) | Wrench button on a reply that opens Quality diagnosis with turn context. |
 | 吊销全部 API 密钥 | Revoke all API keys | `data-engine-core` (`governance_panel.properties`: `panels.governance.user.operations.revokeApiKey`) | Member detail **More → Revoke all API keys**; revokes every key the member holds in the current domain. |
 | API Key（账号菜单） | API keys | `platform-admin` (`shared/en.ts`: `apiKeys.title`) | Account menu at the bottom-left avatar; members create and delete their own keys here. |

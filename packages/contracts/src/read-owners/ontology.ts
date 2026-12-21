@@ -6,8 +6,11 @@ import { panelRelationNeighborsSchema } from "../panel-read-values";
 import { sdkGenericPanelReadResultShapes as sdkResults } from "../panel-operations";
 import {
   ATTRIBUTE, CLEAR_OBJECT_DETAIL_PANEL, DELETE_ATTRIBUTE, DELETE_OBJECT_TYPE, DELETE_RELATIONSHIP,
-  OBJECT_TYPE, ONTOLOGY_RELATION_KIND, ONTOLOGY_TYPE, RELATIONSHIP, SAVE_OBJECT_DETAIL_PANEL,
-  SET_PRIMARY_KEY,
+  DELETE_INTERFACE, DELETE_INTERFACE_ATTRIBUTE, DELETE_INTERFACE_IMPLEMENTATION,
+  DELETE_INTERFACE_RELATIONSHIP, INTERFACE, OBJECT_TYPE, ONTOLOGY_RELATION_KIND, ONTOLOGY_TYPE,
+  RELATIONSHIP, SAVE_INTERFACE_ACTION, DELETE_INTERFACE_ACTION,
+  SAVE_INTERFACE_ATTRIBUTE, SAVE_INTERFACE_IMPLEMENTATION, SAVE_INTERFACE_RELATIONSHIP,
+  SAVE_OBJECT_DETAIL_PANEL, SET_PRIMARY_KEY,
 } from "../platform-object-identifiers";
 import {
   countRead, definitionFormParams, describeType, metadataList, modelReads, referenceReads,
@@ -167,6 +170,41 @@ export const ontologyModelTypes: Readonly<Record<string, OwnerObjectDeclaration>
       record: { ...modelReads.record, outputs: { modelingPath: modelingPathOutput, modelLayer: { kind: "scalar", type: "string" } } },
     },
     operations: [`${RELATIONSHIP}.save`, DELETE_RELATIONSHIP],
+  },
+  [INTERFACE]: {
+    ...describeType("interface"),
+    reads: {
+      ...modelReads, ...metadataList, count: countRead,
+      record: {
+        ...modelReads.record,
+        outputs: {
+          className: { kind: "scalar", type: "string" },
+          attributeCount: { kind: "scalar", type: "number" },
+          relationshipCount: { kind: "scalar", type: "number" },
+          actionCount: { kind: "scalar", type: "number" },
+          implementationCount: { kind: "scalar", type: "number" },
+        },
+      },
+      attributes: modelListByClass,
+      attributeForm: modelReads.form,
+      attributeCreateForm: modelReads.createForm,
+      relationships: modelListByClass,
+      relationshipForm: modelReads.form,
+      relationshipCreateForm: modelReads.createForm,
+      actions: modelListByClass,
+      actionForm: modelReads.form,
+      actionCreateForm: modelReads.createForm,
+      implementations: modelListByClass,
+      implementationForm: modelReads.form,
+      implementationCreateForm: modelReads.createForm,
+    },
+    operations: [
+      `${INTERFACE}.save`, DELETE_INTERFACE,
+      SAVE_INTERFACE_ATTRIBUTE, DELETE_INTERFACE_ATTRIBUTE,
+      SAVE_INTERFACE_RELATIONSHIP, DELETE_INTERFACE_RELATIONSHIP,
+      SAVE_INTERFACE_ACTION, DELETE_INTERFACE_ACTION,
+      SAVE_INTERFACE_IMPLEMENTATION, DELETE_INTERFACE_IMPLEMENTATION,
+    ],
   },
 };
 

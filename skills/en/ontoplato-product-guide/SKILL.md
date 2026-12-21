@@ -1,6 +1,6 @@
 ---
 name: ontoplato-product-guide
-description: Answer what OntoPlato can do, how to use, deploy, or configure it, and what changed in its release notes using the bundled product documentation. Use ontoplato-analyst or ontoplato-query for domain data, the matching domain or admin skill to take actions, and ontoplato-feedback to submit issues or suggestions.
+description: Answer "can OntoPlato do this", "where do I do it and how do I configure or deploy it", and "what changed in this release" from the bundled product documentation and release notes. It only reads documentation and never queries business data or performs actions; use ontoplato-analyst or ontoplato-query for domain data, the matching domain or admin skill to get the work done, and ontoplato-feedback to draft feedback for the user to confirm when the current version cannot do it.
 ---
 
 # Product guide
@@ -25,9 +25,11 @@ Answer questions about OntoPlato capabilities, usage, deployment, configuration,
 - Cite the relative document path and exact section heading for each key claim (for example, `capabilities/agents-and-skills.md` "Configure agents, skills, and MCP" or `release-notes/5.0.md` "Upgrade and Incompatible Changes"). Do not paste entire pages into the reply.
 - Preserve every version prerequisite, scope condition, and limit stated in the source without broadening claims.
 
-## Undocumented topics and handing off to `ontoplato-feedback`
+## Undocumented, unsupported, and handing off to `ontoplato-feedback`
 
 - If searching `<this-skill>/references/docs/` (including `release-notes/`) with relevant terms finds no coverage, state plainly that the bundled documentation does not document it. Do not speculate or present unreleased or planned features as supported.
-- **"Not documented" does not mean "unsupported"**: state only that the bundled text documentation does not cover it, without asserting that the product cannot do it or that the user's deployment lacks it.
-- When the user wants to request a capability, report an issue, or flag a mismatch between docs and behavior, ask whether they want to submit product feedback. Only when the user agrees, hand off to `ontoplato-feedback` and reuse its own collection and confirmation flow without adding a second confirmation step. If `ontoplato-feedback` is not loaded in the current environment, direct the user to their deployment's feedback channel or public repository issues.
+- **"Not documented" does not mean "unsupported"**: say only that the documentation does not cover it, without asserting that the product cannot do it, has a defect, or that the user's deployment lacks it.
+- When the documentation states that the current version does not support something, or it is undocumented and the loaded skill instructions also confirm the current version cannot do it, explain the current limits and any documented alternative in the same turn, and directly show, following `ontoplato-feedback`, a redacted draft distilled from this conversation, stating that it will be submitted to the OntoPlato product feedback center once confirmed. Ask for confirmation only once, on that final draft. Do not first ask whether to send feedback and then draft and confirm again after the user answers.
+- When something is merely undocumented and no related skill has confirmed it, do not claim it is unsupported or draft gap feedback.
+- Follow `ontoplato-feedback` the same way, drafting and confirming once before submission, when the user wants to request a capability, report an issue, or flag a mismatch between docs and behavior. If it is not loaded in the current environment, direct the user to their deployment's feedback channel or public repository issues.
 - When the user asks about actual data, models, or permission settings in a specific domain, note that product docs cover general product behavior and direct the task to `ontoplato-query`, `ontoplato-analyst`, or the matching management skill.

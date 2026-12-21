@@ -1,3 +1,4 @@
+import { ensurePersonalBoardsSchema } from "./20261218-personal-boards/schema";
 import { ensurePanelOperationsSchema } from "./20261118-panel-operations/schema";
 import { ensurePanelOperationUploadsSchema } from "./20261122-panel-operation-uploads/schema";
 import { ensureBusinessDefinitionsSchema } from "./20261119-business-definitions/schema";
@@ -138,6 +139,7 @@ export const POSTGRES_MIGRATION_REGISTRY: MigrationRegistration[] = [
   { directory: "20261215-application-files", ensureSchema: ensureApplicationFilesSchema },
   { directory: "20261218-agent-session-states", ensureSchema: ensureAgentSessionStatesSchema },
   { directory: "20261111-platform-home", ensureSchema: ensurePlatformHomeSchema },
+  { directory: "20261218-personal-boards", ensureSchema: ensurePersonalBoardsSchema },
   {
     directory: "20261125-platform-home-favorites",
     ensureSchema: () => Promise.resolve(),

@@ -18,6 +18,12 @@ public class M3AdapterProvider implements DataAdapterProvider {
 		return "M3";
 	}
 
+	/** M3 parses DSL in an external service whose query grammar cannot be extended here. */
+	@Override
+	public boolean supportsInterfaceReads() {
+		return false;
+	}
+
 	@Override
 	public boolean requiresJoinFields() {
 		return false;

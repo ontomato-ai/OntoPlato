@@ -1,5 +1,7 @@
+import { EXECUTION_CONTEXT_HEADER } from "@ontomato/contracts/execution-context";
 import { APPLICATION_SHARE_HEADER } from "@ontomato/contracts/application-share-links";
 import { z } from "zod";
+import { errorBodyParamsSchema } from "@ontomato/contracts/error-body";
 import { applicationMetadataSchema } from "@ontomato/contracts/application-metadata";
 import {
   panelReadRereadAfterMsSchema, panelReadSourceObjectTypesSchema, panelRowOperationAvailabilitySchema,
@@ -37,6 +39,7 @@ export interface JavaPanelRead {
     position?: string | number;
   };
   timeoutMs?: number;
+  personalPlacement?: { panelId: string; projectionId: string };
 }
 
 /**
@@ -61,6 +64,8 @@ const viewerSchema = z.object({
   userId: z.string().min(1),
   domainId: z.string().min(1),
   userName: z.string().nullish(),
+  membershipId: z.string().min(1).nullish().transform(value => value ?? undefined),
+  membershipSeq: z.number().int().positive().nullish().transform(value => value ?? undefined),
   interactiveLogin: z.boolean().optional(),
 });
 export type JavaPanelViewer = z.infer<typeof viewerSchema>;
@@ -71,9 +76,10 @@ const registeredEntrySchema = applicationEntryResolutionSchema.pick({ applicatio
   });
 export type JavaRegisteredPanelEntry = z.infer<typeof registeredEntrySchema>;
 export type JavaPanelLocateRef = PanelUseRef & { kind?: "registered" | "frame" };
+const refusalParams = errorBodyParamsSchema.optional();
 const registeredResultSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("ready"), entry: registeredEntrySchema }),
-  z.object({ kind: z.literal("error"), status: z.number().int(), code: z.string().optional(), error: z.string() }),
+  z.object({ kind: z.literal("error"), status: z.number().int(), code: z.string().optional(), error: z.string(), params: refusalParams }),
 ]);
 const visibilitySchema = z.record(z.record(objectVisibilityRangeSchema));
 export type PanelReadRanges = z.infer<typeof visibilitySchema>;
@@ -102,9 +108,9 @@ export const javaPanelReadResultSchema = z.discriminatedUnion("status", [
     rereadAfterMs: panelReadRereadAfterMsSchema.optional(),
     sourceObjectTypes: panelReadSourceObjectTypesSchema.optional(),
   }),
-  z.object({ status: z.literal("empty") }),
-  z.object({ status: z.literal("forbidden"), code: z.string().nullish(), error: z.string() }),
-  z.object({ status: z.literal("error"), code: z.string().nullish(), error: z.string() }),
+  z.object({ status: z.literal("empty"), params: refusalParams }),
+  z.object({ status: z.literal("forbidden"), code: z.string().nullish(), error: z.string(), params: refusalParams }),
+  z.object({ status: z.literal("error"), code: z.string().nullish(), error: z.string(), params: refusalParams }),
 ]);
 export type JavaPanelReadResult = z.infer<typeof javaPanelReadResultSchema>;
 export type SuccessfulJavaAppendResult = Extract<JavaPanelReadResult, { status: "ready" }> & {
@@ -129,12 +135,13 @@ export interface PreparedOwnerReadFacts {
   present(viewer: JavaPanelViewer, facts: readonly JavaPanelReadResult[]): unknown | Promise<unknown>;
 }
 
-function narrowingHeaders(credentials: AssistantCredentials) {
+function narrowingHeaders(credentials: AssistantCredentials, scoped: boolean) {
   const headers = credentials.headers ?? {};
   return {
-    ...(headers["X-Ontomato-Retrieval-Caller-Id"] !== undefined
+    ...(headers[EXECUTION_CONTEXT_HEADER] !== undefined && { [EXECUTION_CONTEXT_HEADER]: headers[EXECUTION_CONTEXT_HEADER] }),
+    ...(scoped && headers["X-Ontomato-Retrieval-Caller-Id"] !== undefined
       && { "X-Ontomato-Retrieval-Caller-Id": headers["X-Ontomato-Retrieval-Caller-Id"] }),
-    ...(headers[AGENT_EXECUTION_HEADER] !== undefined && { [AGENT_EXECUTION_HEADER]: headers[AGENT_EXECUTION_HEADER] }),
+    ...(scoped && headers[AGENT_EXECUTION_HEADER] !== undefined && { [AGENT_EXECUTION_HEADER]: headers[AGENT_EXECUTION_HEADER] }),
   };
 }
 
@@ -149,7 +156,7 @@ async function requestJavaPanelReads<T>(
   const { token, apiKey, locale } = credentials;
   const headers = buildBackendHeaders(token, undefined, locale, token ? undefined : apiKey, {
     ...productGovernanceServiceHeaders(),
-    ...(scoped ? narrowingHeaders(credentials) : {}),
+    ...narrowingHeaders(credentials, scoped),
     ...(credentials.headers?.[APPLICATION_SHARE_HEADER] !== undefined && {
       [APPLICATION_SHARE_HEADER]: credentials.headers[APPLICATION_SHARE_HEADER],
     }),
@@ -179,6 +186,7 @@ const admitEntryReplySchema = z.object({
   status: z.enum(["ready", "empty", "forbidden", "error"]),
   code: z.string().optional(),
   reason: z.string().optional(),
+  params: refusalParams,
 });
 export type JavaAdmitEntryReply = z.infer<typeof admitEntryReplySchema>;
 

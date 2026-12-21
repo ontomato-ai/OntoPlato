@@ -217,7 +217,7 @@ export const builderProjectOperations: readonly PanelServerOperation[] = [
           ...(receipt.message !== undefined && { message: receipt.message }),
           affected: { objects: [{ objectType: APPLICATION, primaryKey: data.appId }], objectTypes: [APPLICATION] },
         };
-      }, error => publishRefusal(error, host));
+      }, error => publishRefusal(error, host), { handleManagementForbidden: true });
     },
   },
   {
@@ -274,7 +274,7 @@ export const builderProjectOperations: readonly PanelServerOperation[] = [
           affected: { objects: [targetIdentity(recordTarget)], objectTypes: [APPLICATION] },
           message: tForLocale(host.locale, "panels.appBuilder.assetUploaded", { path: data.path }),
         };
-      }, error => uploadAssetRefusal(error, host));
+      }, error => uploadAssetRefusal(error, host), { handleManagementForbidden: true });
     },
   },
 ];

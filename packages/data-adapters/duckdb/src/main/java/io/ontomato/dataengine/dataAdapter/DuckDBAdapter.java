@@ -33,6 +33,7 @@ import com.alibaba.fastjson2.JSONWriter.Feature;
 import io.ontomato.dataengine.bean.DslExecutionResult;
 import io.ontomato.dataengine.config.DataRagConfig;
 import io.ontomato.dataengine.dao.VectorResourceDao;
+import io.ontomato.dataengine.service.OntologyInterfaceRegistry;
 import io.ontomato.dataengine.util.ErrorText;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.util.DslUtil;
@@ -49,6 +50,11 @@ public class DuckDBAdapter extends SandboxDataAdapter {
 	public DuckDBAdapter(DataAdapterConnection connection, Map<String, Object> jsonRule) {
 		this.connection = connection;
 		this.jsonRule = jsonRule;
+	}
+
+	@Override
+	public boolean supportsInterfaceReads() {
+		return true;
 	}
 
 	@Override
@@ -151,6 +157,7 @@ public class DuckDBAdapter extends SandboxDataAdapter {
 				classAttrTypeMap.put((String) classDef.get("className"), attrTypeMap);
 				classEnableAttrsMap.put((String) classDef.get("className"), enableAttrs);
 			}
+			SqlInterfaceReadCompiler.registerLogicalTypes(jsonRule, classAttrTypeMap);
 			@SuppressWarnings("unchecked")
 			Map<String, Object> relationship_rule = (Map<String, Object>) jsonRule.get("relationship_rule");
 
@@ -161,11 +168,13 @@ public class DuckDBAdapter extends SandboxDataAdapter {
 					.getJSONArray("objects");
 			String subSelectWhere = "";
 			Map<Integer, String[]> idxMap = new HashMap<>();
+			Map<Integer, JSONObject> objectByIdx = new HashMap<>();
 			for (int i = 0; i < objects.size(); i++) {
 				JSONObject object = objects.getJSONObject(i);
 				String className = object.getString("class");
 				String alias = object.getString("variable");
 				idxMap.put(object.getInteger("idx"), new String[] { className, alias });
+				objectByIdx.put(object.getInteger("idx"), object);
 				Map<String, String> attrTypeMap = classAttrTypeMap.get(className);
 				String objWhere = "";
 				if (object.getJSONObject("conditions") != null) {
@@ -338,7 +347,11 @@ public class DuckDBAdapter extends SandboxDataAdapter {
 			// This source joins key columns directly, so exactly one hop is all it can render. A wider range
 			// must fail loudly: returning the one-hop answer would look like the requested result.
 			KeyFieldGraphContract.requireSupported(relationships, "relationship");
-			if (relationships != null && relationships.size() > 0) {
+			if (relationships != null && relationships.size() > 0
+					&& SqlInterfaceReadCompiler.usesInterfaceRelationship(jsonRule, objects, relationships)) {
+				subSelectFrom = SqlInterfaceReadCompiler.interfaceRelationshipFrom(
+						jsonRule, objects, relationships, classAttrTypeMap, interfaceDialect());
+			} else if (relationships != null && relationships.size() > 0) {
 				Set<Integer> inJoinIdxs = new HashSet<>();
 				Set<Integer> inJoinRelIndexes = new HashSet<>();
 				List<String> innerJoinSqls = new ArrayList<>();
@@ -489,27 +502,55 @@ public class DuckDBAdapter extends SandboxDataAdapter {
 					subSelectFrom += innerJoinSql + "\n";
 				}
 			} else {
-				subSelectFrom = objects.getJSONObject(0).getString("class") + " as \""
-						+ objects.getJSONObject(0).getString("variable") + "\"";
+				JSONObject object = objects.getJSONObject(0);
+				subSelectFrom = SqlInterfaceReadCompiler.objectFrom(
+						jsonRule,
+						object.getString("class"),
+						object.getString("variable"),
+						SqlInterfaceReadCompiler.rowPermissions(object),
+						classAttrTypeMap,
+						interfaceDialect());
 			}
 
 			String subSelectSelect = "";
 			JSONArray outputFields = firstStep.getJSONObject("output").getJSONArray("fields");
+			Map<String, String> classByVariable = new HashMap<>();
+			for (String[] classAndAlias : idxMap.values()) {
+				classByVariable.put(classAndAlias[1], classAndAlias[0]);
+			}
+			Set<String> groupedFields = new HashSet<>();
+			JSONObject groupBy = firstStep.getJSONObject("output").getJSONObject("group_by");
+			if (groupBy != null && groupBy.getJSONArray("fields") != null) {
+				for (Object value : groupBy.getJSONArray("fields")) {
+					JSONObject grouped = (JSONObject) value;
+					groupedFields.add(grouped.getString("variable") + "\0" + grouped.getString("field"));
+				}
+			}
 			boolean hadDistinct = false;
 			for (int i = 0; i < outputFields.size(); i++) {
 				JSONObject field = outputFields.getJSONObject(i);
+				String variable = field.getString("variable");
+				String fieldName = field.getString("field");
+				if ((field.getString("function") == null || field.getString("function").isBlank())
+						&& !groupedFields.contains(variable + "\0" + fieldName)
+						&& !fieldName.startsWith("__ontomato_")
+						&& SqlInterfaceReadCompiler.isInterfaceAttribute(
+								jsonRule, classByVariable.get(variable), fieldName)) {
+					fieldName = OntologyInterfaceRegistry.INTERFACE_DETAIL_PREFIX + fieldName;
+				}
+				String sourceColumn = quoteIdentifier(variable) + "." + physicalIdentifier(fieldName);
 				String colSql = "";
 				if (field.getString("function") != null && !"".equals(field.getString("function").trim())) {
-					colSql = field.getString("function") + "(" + (field.getBoolean("distinct") != null && field.getBoolean("distinct") ? "distinct " : "") + "\"" + field.getString("variable") + "\"." + field.getString("field") + ")";
+					colSql = field.getString("function") + "(" + (field.getBoolean("distinct") != null && field.getBoolean("distinct") ? "distinct " : "") + sourceColumn + ")";
 				} else {
 					if (hadDistinct) {
-						colSql = "\"" + field.getString("variable") + "\"." + field.getString("field");
+						colSql = sourceColumn;
 					} else {
 						if (field.getBoolean("distinct") != null && field.getBoolean("distinct")) {
-							colSql = "distinct \"" + field.getString("variable") + "\"." + field.getString("field");
+							colSql = "distinct " + sourceColumn;
 							hadDistinct = true;
 						} else {
-							colSql = "\"" + field.getString("variable") + "\"." + field.getString("field");
+							colSql = sourceColumn;
 						}
 					}
 				}
@@ -1028,6 +1069,39 @@ public class DuckDBAdapter extends SandboxDataAdapter {
 		return "\"" + identifier.replace("\"", "\"\"") + "\"";
 	}
 
+	private static String physicalIdentifier(String identifier) {
+		return quoteIdentifier(identifier);
+	}
+
+	private SqlInterfaceReadCompiler.Dialect interfaceDialect() {
+		return new SqlInterfaceReadCompiler.Dialect() {
+			@Override
+			public String quoteIdentifier(String identifier) {
+				return DuckDBAdapter.quoteIdentifier(identifier);
+			}
+
+			@Override
+			public String physicalIdentifier(String identifier) {
+				return DuckDBAdapter.physicalIdentifier(identifier);
+			}
+
+			@Override
+			public String stringLiteral(String value) {
+				return "'" + value.replace("'", "''") + "'";
+			}
+
+			@Override
+			public String booleanLiteral(Object value) {
+				return DuckDBAdapter.booleanLiteral(value);
+			}
+
+			@Override
+			public String junctionTable(OntologyRelation relation) {
+				return quoteIdentifier(junctionTableName(relation));
+			}
+		};
+	}
+
 	private String writeTable(String identifier) {
 		return sandboxTarget == null ? identifier : quoteIdentifier(identifier);
 	}
@@ -1515,10 +1589,16 @@ public class DuckDBAdapter extends SandboxDataAdapter {
 	@Override
 	public Map<String, Object> query(JSONObject dsl, String sandboxId, String domainId, VectorResourceDao vectorResourceDao, DataRagConfig dataRagConfig, UserDataPermission permission) throws Exception {
 		boolean inSandbox = inSandbox(sandboxId);
+		if (inSandbox && SqlInterfaceReadCompiler.referencesInterface(dsl, jsonRule)) {
+			throw new DslContractViolationException(
+					DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
+					"class",
+					"Interface reads are not supported in a sandbox");
+		}
 
 		JSONArray dsls = new JSONArray();
-    	dsls.add(dsl);
-    	List<Map<String, Object>> classDefs = (List<Map<String, Object>>)jsonRule.get("classDef");
+		dsls.add(dsl);
+		List<Map<String, Object>> classDefs = OntologyInterfaceRegistry.readTypes(jsonRule);
 		String dslStr = DslUtil.normalizeClassNames(JSONArray.toJSONString(dsls, Feature.WriteMapNullValue), classDefs);
 		dslStr = DslUtil.setConditionTimeColumnToCorrectFormat(dslStr, dataRagConfig.getDslMightTimeFormats(), classDefs, timeConditionsAsEpochMillis(), timeConditionZone());
 

@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.sys.UserPermissionSvc;
 import io.ontomato.dataengine.service.sys.impl.DomainMembershipSvc;
@@ -36,7 +37,7 @@ public class QueryAccessService {
     Long userExpiry = access.expiresAt();
     if (userExpiry != null) expiresAt = Math.min(expiresAt, userExpiry);
     if (access.grant() != null)
-      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Exploration requires an authenticated caller");
+      throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "CREDENTIAL_SCOPE", "Exploration requires an authenticated caller");
     var scoped = new Access(access.user(), access.permission(), null, null, access.expiresAt(),
         QueryGrantService.intersectClasses(access.classNames(),
             classScope(access.permission(), body.getList("classNames", String.class))), access.target(),
@@ -75,9 +76,16 @@ public class QueryAccessService {
     return userAccess(request, true);
   }
 
+  public Access personalAccess(HttpServletRequest request) {
+    User user = identity.getCurrentUser();
+    if (!identity.interactiveLogin(request, user))
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "An interactive domain member is required.");
+    return userAccess(user, true);
+  }
+
   public Access forRetrievalAdmission(HttpServletRequest request) {
     if (request.getAttribute(QueryGrantService.ATTRIBUTE) != null)
-      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "A current user credential is required");
+      throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "CREDENTIAL_SCOPE", "A current user credential is required");
     return userAccess(request, false);
   }
 
@@ -86,18 +94,25 @@ public class QueryAccessService {
     if (user == null || !user.isEnable())
       throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication is required");
     if (query) identity.requireQueryAccess();
+    return userAccess(user, identity.interactiveLogin(request, user));
+  }
+
+  private Access userAccess(User user, boolean interactiveLogin) {
     return new Access(
         user, identity.getCurrentUserDataPermission(), null, null,
         identity.getCurrentCredentialExpiresAt())
-        .withOriginSessionToken(identity.getCurrentInteractiveSessionToken(user.getId(), user.getDomainId()));
+        .withOriginSessionToken(identity.getCurrentInteractiveSessionToken(user.getId(), user.getDomainId()))
+        .withInteractiveLogin(interactiveLogin);
   }
 
   /** Load the ordinary query facts for a verified viewer within the originating request's authorization scope. */
-  public Access captureLivePanelAccess(User viewer, Callable<UserDataPermission> livePermission) throws Exception {
+  public Access captureLivePanelAccess(User viewer, boolean interactiveLogin,
+      Callable<UserDataPermission> livePermission) throws Exception {
     identity.requireQueryAccess(viewer.getId(), viewer.getDomainId());
     var permission = livePermission.call();
     return new Access(viewer, permission, null, null, identity.getCurrentCredentialExpiresAt())
-        .withOriginSessionToken(identity.getCurrentInteractiveSessionToken(viewer.getId(), viewer.getDomainId()));
+        .withOriginSessionToken(identity.getCurrentInteractiveSessionToken(viewer.getId(), viewer.getDomainId()))
+        .withInteractiveLogin(interactiveLogin);
   }
 
   public Access captureSharedPanelAccess(ApplicationShareContext share, Callable<UserDataPermission> livePermission) throws Exception {
@@ -110,7 +125,7 @@ public class QueryAccessService {
     if (permission.isFullData()) return java.util.List.copyOf(selected);
     var available = permission.getFieldPermissions().stream().filter(p -> !p.isEmpty())
         .map(p -> p.getClassName()).distinct().filter(name -> selected.isEmpty() || selected.contains(name)).toList();
-    if (available.isEmpty()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No authorized classes in the requested scope");
+    if (available.isEmpty()) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "CLASS_FORBIDDEN", "No authorized classes in the requested scope");
     return available;
   }
 
@@ -118,7 +133,31 @@ public class QueryAccessService {
   public record Access(
       User user, UserDataPermission permission, JSONObject grant, String credential, Long expiresAt,
       java.util.List<String> classNames, ExecutionTarget target, String executionUserId, String initiatorUserId,
-      AuthorizationService.CredentialLimit credentialLimit, String originSessionToken) {
+      AuthorizationService.CredentialLimit credentialLimit, String originSessionToken, boolean interactiveLogin,
+      boolean personalMetricAllowed) {
+    public Access(User user, UserDataPermission permission, JSONObject grant, String credential, Long expiresAt,
+        java.util.List<String> classNames, ExecutionTarget target, String executionUserId, String initiatorUserId,
+        AuthorizationService.CredentialLimit credentialLimit, String originSessionToken, boolean interactiveLogin) {
+      this(user, permission, grant, credential, expiresAt, classNames, target, executionUserId, initiatorUserId,
+          credentialLimit, originSessionToken, interactiveLogin, false);
+    }
+
+    public Access withPersonalMetricAllowed(boolean allowed) {
+      return new Access(user, permission, grant, credential, expiresAt, classNames, target,
+          executionUserId, initiatorUserId, credentialLimit, originSessionToken, interactiveLogin, allowed);
+    }
+
+    public Access(User user, UserDataPermission permission, JSONObject grant, String credential, Long expiresAt,
+        java.util.List<String> classNames, ExecutionTarget target, String executionUserId, String initiatorUserId,
+        AuthorizationService.CredentialLimit credentialLimit, String originSessionToken) {
+      this(user, permission, grant, credential, expiresAt, classNames, target, executionUserId, initiatorUserId,
+          credentialLimit, originSessionToken, false);
+    }
+
+    private Access withInteractiveLogin(boolean interactive) {
+      return new Access(user, permission, grant, credential, expiresAt, classNames, target,
+          executionUserId, initiatorUserId, credentialLimit, originSessionToken, interactive);
+    }
     public Access(User user, UserDataPermission permission, JSONObject grant, String credential, Long expiresAt,
         java.util.List<String> classNames, ExecutionTarget target, String executionUserId, String initiatorUserId) {
       this(user, permission, grant, credential, expiresAt, classNames, target, executionUserId, initiatorUserId, null, null);
@@ -138,16 +177,32 @@ public class QueryAccessService {
     }
     public AuthorizationService.VerifiedIdentity verifiedIdentity() {
       return new AuthorizationService.VerifiedIdentity(
-          user.getDomainId(), user.getId(), credentialLimit == null ? QueryGrantService.limit(grant) : credentialLimit);
+          user.getDomainId(), user.getId(), effectiveLimit(credentialLimit, grant), interactiveLogin);
+    }
+
+    private static AuthorizationService.CredentialLimit effectiveLimit(
+        AuthorizationService.CredentialLimit credentialLimit, JSONObject grant) {
+      return credentialLimit == null ? QueryGrantService.limit(grant) : credentialLimit;
+    }
+
+    public boolean ownsPersonalResource(String domain, String owner) {
+      var subject = verifiedIdentity();
+      return subject.interactiveLogin() && subject.limit() == AuthorizationService.CredentialLimit.UNRESTRICTED
+          && subject.domainId().equals(domain) && subject.userId().equals(owner);
     }
 
     public boolean canPropagateUpstreamCredentials() {
       return PythonAuthority.samePrincipal(user == null ? null : user.getId(), executionUserId, initiatorUserId);
     }
 
+    public Access withClassNames(java.util.List<String> classes) {
+      return new Access(user, permission, grant, credential, expiresAt, classes, target,
+          executionUserId, initiatorUserId, credentialLimit, originSessionToken, interactiveLogin, personalMetricAllowed);
+    }
+
     public Access withOriginSessionToken(String token) {
       return new Access(user, permission, grant, credential, expiresAt, classNames, target,
-          executionUserId, initiatorUserId, credentialLimit, canPropagateUpstreamCredentials() ? token : null);
+          executionUserId, initiatorUserId, credentialLimit, canPropagateUpstreamCredentials() ? token : null, interactiveLogin, personalMetricAllowed);
     }
 
     public Access withExecution(String userId, String initiator) {
@@ -162,7 +217,8 @@ public class QueryAccessService {
       String nextInitiator = value.initiatorUserId()!=null?value.initiatorUserId():initiatorUserId;
       return new Access(user,permission,grant,credential,expiresAt,value.restricted()?value.classNames():classNames,value,
           nextExecutor, nextInitiator, credentialLimit,
-          PythonAuthority.samePrincipal(user == null ? null : user.getId(), nextExecutor, nextInitiator) ? originSessionToken : null);
+          PythonAuthority.samePrincipal(user == null ? null : user.getId(), nextExecutor, nextInitiator) ? originSessionToken : null,
+          interactiveLogin && !value.restricted(), personalMetricAllowed && nextExecutor == null && nextInitiator == null);
     }
     public Access(User user, UserDataPermission permission, JSONObject grant, String credential, Long expiresAt) {
       this(user, permission, grant, credential, expiresAt,
@@ -174,6 +230,8 @@ public class QueryAccessService {
           || (user instanceof CapturedUser captured && captured.syntheticLoginCode());
       user = new CapturedUser(
           user.getId(), user.getLoginCode(), user.getUserName(), user.isEnable(), user.getDomainId(), synthetic);
+      personalMetricAllowed = personalMetricAllowed && interactiveLogin && !target.restricted()
+          && effectiveLimit(credentialLimit, grant) == AuthorizationService.CredentialLimit.UNRESTRICTED;
       permission = copyPermission(permission);
       grant = copyGrant(grant);
       classNames = classNames == null ? java.util.List.of() : java.util.List.copyOf(classNames);

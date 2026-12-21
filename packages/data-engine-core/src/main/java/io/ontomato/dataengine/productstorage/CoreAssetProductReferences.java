@@ -25,7 +25,8 @@ public class CoreAssetProductReferences {
         ACTION("action", TargetKind.ACTION),
         METRIC_VIEW("metricView", TargetKind.METRIC),
         FUNCTION("function", TargetKind.READ_FUNCTION),
-        OBJECT_TYPE("objectType", TargetKind.OBJECT_TYPE);
+        OBJECT_TYPE("objectType", TargetKind.OBJECT_TYPE),
+        INTERFACE("interface", TargetKind.INTERFACE);
 
         private final String key;
         private final List<TargetKind> targets;

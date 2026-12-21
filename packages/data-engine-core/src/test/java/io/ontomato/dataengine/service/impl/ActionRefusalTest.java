@@ -20,6 +20,7 @@ import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.FunctionDao;
 import io.ontomato.dataengine.dao.MetricViewDao;
 import io.ontomato.dataengine.service.FunctionPackage;
+import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OwnerFieldRefusal;
 import io.ontomato.dataengine.service.OwnerRefusal;
@@ -108,6 +109,28 @@ class ActionRefusalTest {
     service.delete("a1", "en", new QueryAccessService.GrantUser("author", "domain-a"));
     verify(actionDao).delete("a1");
     verify(functionDao, never()).delete("f-a1");
+  }
+
+  @Test
+  void actionMappedByInterfaceActionContractCannotBeDeletedOrExpired() {
+    Action stored = action("a1", Action.ORIGIN_USER, Action.STATUS_PENDING_REVIEW);
+    stored.setModifyTimestamp(1_000L);
+    when(actionDao.queryById("a1")).thenReturn(new Object[] {stored, "f-a1"});
+    AdminService admin = mock(AdminService.class);
+    when(admin.getJSONRule("domain-a")).thenReturn(JSON.parseObject("""
+        {"interfaceImplementations":[{"interface":"ILinked","className":"Order",
+          "actions":{"ensureLinked":"a1"}}]}
+        """));
+    ReflectionTestUtils.setField(service, "adminService", admin);
+    var subject = io.ontomato.dataengine.service.authorization.CapabilityDefinitionTestSupport.subject("domain-a", "author");
+
+    String impact = service.deleteRefusal("a1", "en", subject);
+    assertTrue(impact.contains("ILinked.ensureLinked"));
+    OwnerRefusal refused = assertThrows(OwnerRefusal.class,
+        () -> service.delete("a1", "en", new QueryAccessService.GrantUser("author", "domain-a")));
+    assertEquals("ACTION_REFERENCED", refused.code());
+    service.deleteExpiredUnpublishedAction("a1", "domain-a", 100_000L, 10_000L);
+    verify(actionDao, never()).delete("a1");
   }
 
   @Test

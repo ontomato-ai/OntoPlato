@@ -39,6 +39,27 @@ CONFIG_REFERENCE: list[dict[str, Any]] = [
     },
     {
         "scope": "主服务 API（backend）",
+        "keys": "AI_RUNTIME_STREAM_DELTA_MAX_CHARS",
+        "default": "24",
+        "restart": True,
+        "description": "模型增量合并后写入时间线的字符上限。默认 24 字符以保持首段文本及时到达；调高前应同时检查首段和总耗时。",
+    },
+    {
+        "scope": "主服务 API（backend）",
+        "keys": "AI_RUNTIME_STREAM_EVENT_BATCH_SIZE",
+        "default": "1",
+        "restart": True,
+        "description": "连续模型增量的时间线写入批大小。默认 1 保持低首段延迟；调高可减少提交次数，但必须用真实流式问数检查等待时间和端到端结果。工具事件、等待输入和终态事件仍会立即刷新。",
+    },
+    {
+        "scope": "主服务 API（backend）",
+        "keys": "AI_RUNTIME_STREAM_CONTROL_POLL_INTERVAL_SECONDS",
+        "default": "0.1",
+        "restart": True,
+        "description": "流式运行中轮询数据库停止/注入信号的最小间隔，单位秒。降低它可缩短控制信号延迟，但会增加高并发下的数据库读请求。",
+    },
+    {
+        "scope": "主服务 API（backend）",
         "keys": "AI_RUNTIME_MODEL_FIRST_TOKEN_TIMEOUT_SECONDS / AI_RUNTIME_MODEL_IDLE_TIMEOUT_SECONDS / AI_RUNTIME_TOOL_IDLE_TIMEOUT_SECONDS",
         "default": "300 / 180 / 300",
         "restart": True,

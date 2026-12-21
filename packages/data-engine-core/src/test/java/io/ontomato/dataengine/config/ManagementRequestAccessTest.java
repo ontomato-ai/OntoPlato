@@ -337,9 +337,13 @@ class ManagementRequestAccessTest {
         } finally {
             LocaleContextHolder.resetLocaleContext();
         }
-        var denied = new Decision(false, "MANAGEMENT_FORBIDDEN", "你没有执行此管理操作的权限。");
-        assertEquals(denied, decisions.get("members.save"));
-        assertEquals(denied, decisions.get("members.add"));
+        for (var operation : List.of("members.save", "members.add")) {
+            var denied = decisions.get(operation);
+            assertFalse(denied.allowed());
+            assertEquals("MANAGEMENT_FORBIDDEN", denied.code());
+            assertEquals("你没有执行此管理操作的权限。", denied.reason());
+            assertEquals(operation, denied.params().get("operation"));
+        }
         assertFalse(decisions.get("members.api-keys.issue-batch").allowed());
 
         try (var ignored = io.ontomato.dataengine.logging.ServiceLogContext.open(Map.of("correlationId", "corr-mgmt-403"))) {
@@ -347,6 +351,8 @@ class ManagementRequestAccessTest {
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.code").value(decisions.get("members.add").code()))
                     .andExpect(jsonPath("$.message").value(decisions.get("members.add").reason()))
+                    .andExpect(jsonPath("$.params.operation").value("members.add"))
+                    .andExpect(jsonPath("$.params.operationLabel").value(decisions.get("members.add").params().get("operationLabel")))
                     .andExpect(jsonPath("$.correlationId").value("corr-mgmt-403"))
                     .andExpect(jsonPath("$.success").doesNotExist())
                     .andExpect(jsonPath("$.error").doesNotExist());

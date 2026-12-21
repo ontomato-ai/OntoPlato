@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
 
 import io.ontomato.dataengine.bean.action.ActionTarget;
@@ -64,7 +65,7 @@ public class OntologyQueryService {
 
   @SuppressWarnings("unchecked")
   private List<Map<String, Object>> classes(QueryAccessService.Access access) {
-    return (List<Map<String, Object>>) rule(access).get("classDef");
+    return OntologyInterfaceRegistry.readTypes(rule(access));
   }
 
   private String checkedClass(String name, QueryAccessService.Access access) {
@@ -72,10 +73,10 @@ public class OntologyQueryService {
     if (access.target().restricted()) access.target().requireClasses(List.of(normalized));
     if (!access.verifiedIdentity().limit().permits(
         new io.ontomato.dataengine.service.authorization.AuthorizationService.Data(List.of(normalized))))
-      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Class is outside this grant's scope");
+      throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "CREDENTIAL_SCOPE", "Class is outside this grant's scope");
     List<String> scope = access.classNames();
     if (scope != null && !scope.isEmpty() && !scope.contains(normalized))
-      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Class is outside this run's scope");
+      throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "QUERY_RUN_SCOPE", "Class is outside this run's scope");
     if (classes(access).stream().noneMatch(c -> normalized.equals(c.get("className"))))
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Ontology class not found in the current query scope: " + name);
     return normalized;
@@ -293,7 +294,7 @@ public class OntologyQueryService {
           .getJSONArray("patterns").getJSONObject(0).getJSONArray("objects").getJSONObject(0)
           .put("conditions", JSONObject.of("properties", predicate));
       var result = writes.query(query, access.target().sandboxId(), access.user().getDomainId(), access.permission());
-      return QueryPermissions.response(result, analysis, access.permission(), internal);
+      return QueryPermissions.response(result, analysis, access.permission(), internal, definitions);
     }
     if (adapterQueryContexts != null) {
       AdapterQueryContext queryContext = adapterQueryContexts.fromAccess(access, null);
@@ -501,8 +502,11 @@ public class OntologyQueryService {
   }
 
   private MetricView executableMetric(String id, QueryAccessService.Access access) {
-    return access.credentialLimit() == null ? metrics.requireExecutable(id, access.user())
-        : metrics.requireExecutable(id, access.user(), access.credentialLimit());
+    return metrics.requireExecutableForAccess(id, access);
+  }
+
+  public void authorizeMetricInputs(MetricView metric, QueryAccessService.Access access) {
+    QueryPermissions.authorizeInputs(metricAnalysis(metric), access.permission(), classes(access));
   }
 
   private JSONObject metricAnalysis(MetricView metric) {

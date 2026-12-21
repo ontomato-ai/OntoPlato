@@ -101,7 +101,7 @@ export interface DisplayPageController {
   presentationAddress?(address: string, patch?: Readonly<Record<string, RuntimeJsonValue>>): string;
   fillForm?(request: FormFillRequestInput): Promise<FormFillOutcome>;
   executeAction?(request: PageActionRequestInput): Promise<PageActionOutcome>;
-  /** Live binding metadata (mount/panel/member/entry instance IDs, checked keys, dashboard board/card IDs) for display snapshots. */
+  /** Live binding metadata (mount/panel/member/entry instance IDs, checked keys) for display snapshots. */
   snapshotMeta?(): {
     readonly mountId?: string;
     readonly panelInstanceId?: string;
@@ -109,8 +109,6 @@ export interface DisplayPageController {
     readonly entryInstances?: Readonly<Record<string, string>>;
     readonly formRevisions?: Readonly<Record<string, string>>;
     readonly checkedKeys?: Readonly<Record<string, readonly string[]>>;
-    readonly dashboardId?: string;
-    readonly cardId?: string;
   };
   /** True while the page route, panel host, or declared members are still loading asynchronously. */
   isLoading?(): boolean;
@@ -334,8 +332,6 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
     const checkedKeys = meta?.checkedKeys && Object.keys(meta.checkedKeys).length
       ? Object.fromEntries(Object.entries(meta.checkedKeys).map(([k, v]) => [k, [...v]]))
       : undefined;
-    const dashboardId = meta?.dashboardId;
-    const cardId = meta?.cardId;
     return {
       kind: "page",
       ...context,
@@ -345,8 +341,6 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
       ...(entryInstances ? { entryInstances } : {}),
       ...(formRevisions ? { formRevisions } : {}),
       ...(checkedKeys ? { checkedKeys } : {}),
-      ...(dashboardId ? { dashboardId } : {}),
-      ...(cardId ? { cardId } : {}),
     };
   }
 
@@ -405,8 +399,6 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
     if (
       (frameTarget.expectedPageInstanceId !== undefined && frameTarget.expectedPageInstanceId !== currentPage.pageInstanceId)
       || (frameTarget.expectedPanelInstanceId !== undefined && frameTarget.expectedPanelInstanceId !== currentPage.panelInstanceId)
-      || (frameTarget.expectedDashboardId !== undefined && frameTarget.expectedDashboardId !== currentPage.dashboardId)
-      || (frameTarget.expectedCardId !== undefined && frameTarget.expectedCardId !== currentPage.cardId)
     ) {
       return pageChangedDrift(baseMessage);
     }
@@ -1215,8 +1207,6 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
             ...(frame.target.expectedTarget === undefined ? {} : { expectedTarget: frame.target.expectedTarget }),
             ...(frame.target.expectedFormRevisions === undefined ? {} : { expectedFormRevisions: frame.target.expectedFormRevisions }),
             ...(frame.target.expectedCheckedKeys === undefined ? {} : { expectedCheckedKeys: frame.target.expectedCheckedKeys }),
-            ...(frame.target.expectedDashboardId === undefined ? {} : { expectedDashboardId: frame.target.expectedDashboardId }),
-            ...(frame.target.expectedCardId === undefined ? {} : { expectedCardId: frame.target.expectedCardId }),
             agentRun: { sessionId: frame.sessionId, runId: frame.runId, toolCallId: frame.toolCallId },
           };
           let beforeSnap: DisplaySnapshot = snapshot();
@@ -1376,8 +1366,6 @@ export function useConversationDisplay(host: ConversationDisplayHost) {
             ...(frame.target.expectedFormInstanceId === undefined ? {} : { expectedFormInstanceId: frame.target.expectedFormInstanceId }),
             ...(frame.target.expectedTarget === undefined ? {} : { expectedTarget: frame.target.expectedTarget }),
             ...(frame.target.expectedFormRevisions === undefined ? {} : { expectedFormRevisions: frame.target.expectedFormRevisions }),
-            ...(frame.target.expectedDashboardId === undefined ? {} : { expectedDashboardId: frame.target.expectedDashboardId }),
-            ...(frame.target.expectedCardId === undefined ? {} : { expectedCardId: frame.target.expectedCardId }),
           };
           let beforeSnap: DisplaySnapshot = snapshot();
           let externalDrift: PageDrift | null =

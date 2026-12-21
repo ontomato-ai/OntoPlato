@@ -12,8 +12,8 @@ import {
   APPLICATION_PUBLISH_BUILDER_SOURCE, APPLICATION_RESTORE_SOURCE_COMMIT,
   APPLICATION_ROLLBACK_BUILDER_RELEASE, APPLICATION_SYNC_BUILDER_SOURCE, APPLICATION_UPDATE_BUILDER_META,
   APPLICATION_UPLOAD_BUILDER_ASSET,
-  APPLICATION_SHARE_LINK, REVOKE_APPLICATION_SHARE_LINK, ONTOLOGY_TYPE, PRODUCT_PANEL, PRODUCT_PROJECTION, RESET_HOME_PANEL,
-  SDK_COMPONENT, SET_HOME_PANEL,
+  APPLICATION_SHARE_LINK, REVOKE_APPLICATION_SHARE_LINK, ONTOLOGY_TYPE, PRODUCT_PANEL, PRODUCT_PROJECTION,
+  SDK_COMPONENT,
 } from "../platform-object-identifiers";
 import {
   catalogueRecord, countRead, definitionFormParams, describeType, modelReads, referenceReads,
@@ -214,16 +214,8 @@ export const productCatalogueTypes: Readonly<Record<string, OwnerObjectDeclarati
         source: "object", parameterMode: "fixed", params: { path: "skillFilePath" },
         requiredParams: ["path"], result: sdkResults.panelRecord,
       },
-      homePanel: {
-        source: "type", parameterMode: "fixed", params: {}, result: sdkResults.panelRecord,
-        outputs: {
-          isCustomHome: { kind: "scalar", type: "boolean" },
-          panelId: { kind: "scalar", type: "string" },
-          unavailable: { kind: "scalar", type: "boolean" },
-        },
-      },
     },
-    operations: [...productCatalogueOperations(PRODUCT_PANEL, "productPanels"), SET_HOME_PANEL, RESET_HOME_PANEL],
+    operations: productCatalogueOperations(PRODUCT_PANEL, "productPanels"),
   },
   [APPLICATION]: {
     ...describeType("application", "product"),

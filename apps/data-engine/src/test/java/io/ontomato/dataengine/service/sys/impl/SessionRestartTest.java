@@ -135,6 +135,33 @@ class SessionRestartTest {
         assertEquals(401, verify(token));
     }
 
+    @Test
+    void oldDomainSessionIsRejectedAfterRemovalRejoinAndRestart() throws Exception {
+        String oldToken = fixture.login("alice", "A");
+        assertEquals(200, verify(oldToken));
+
+        // Membership binding must survive production Jackson DAO JSON round-trip across restarts.
+        restart();
+        assertEquals(200, verify(oldToken));
+
+        fixture.userSvc.deleteByIds(java.util.Set.of("alice"), "A");
+        fixture.memberships.add("alice", "A", false);
+
+        restart();
+        assertEquals(401, verify(oldToken), "old M1 token must not adopt the rejoined M2 membership after JSON round-trip");
+
+        // A freshly issued login under M2 succeeds and survives restart, while a persisted domain session without
+        // MEMBERSHIP_ID fails closed with 401.
+        String newToken = fixture.login("alice", "A");
+        assertEquals(200, verify(newToken));
+        restart();
+        assertEquals(200, verify(newToken));
+
+        StpUtil.stpLogic.getTokenSessionByToken(newToken, false).delete(SaTokenSession.MEMBERSHIP_ID);
+        restart();
+        assertEquals(401, verify(newToken), "domain session missing persisted membershipId must fail closed");
+    }
+
     private int verify(String token) {
         fixture.request(null, "/sso/verify");
         return fixture.ssoController.verifyToken(new TokenParam(null, null, token, null), fixture.servlet)

@@ -1,14 +1,12 @@
 ---
 name: ontoplato-knowledge-submit
-description: 将用户在 OntoPlato 平台对话中明确要求或同意保存的单条长期业务口径直接提交为待审业务知识（status=0），供管理员审核通过后生效。资料抽取、批量导入、审查修订或平台外导入改用 ontoplato-knowledge-governance。
+description: 用户在 OntoPlato 平台对话中说“记住这个口径”“以后都按这个算”“把这条规则存下来”，或已同意保存时，把这一条长期适用的业务口径提交给管理员审核，审核通过后用于后续问答。从资料批量整理知识、审查或修改已有知识、平台外导入用 ontoplato-knowledge-governance。
 compatibility: 仅限 OntoPlato 平台托管会话（需要 Node.js 24+ 及宿主注入回调）；平台外请改用 ontoplato-knowledge-governance。
 ---
 
 # 知识提交
 
-本技能是 OntoPlato 全平台唯一的“对话内单条提交待审业务知识（`status = 0`）”规范。
-
-> **运行边界**：本技能依赖宿主注入的平台托管回调（`ONTOMATO_KNOWLEDGE_SUBMIT_URL` 与 `ONTOMATO_EXECUTION_CALLBACK`），**仅在 OntoPlato 平台托管会话中可用**；涉及资料抽取、批量导入、审查已有知识或平台外导入时，请改用 `ontoplato-knowledge-governance` 技能。
+本技能负责在对话内提交单条待审业务知识（`status = 0`）。它依赖宿主注入的平台托管回调（`ONTOMATO_KNOWLEDGE_SUBMIT_URL` 与 `ONTOMATO_EXECUTION_CALLBACK`），只在 OntoPlato 平台托管会话中可用；资料抽取、批量导入、审查已有知识或平台外导入改用 `ontoplato-knowledge-governance`。
 
 从工作区根目录执行 `node <this-skill>/scripts/submit.mjs <command>`，其中 `<this-skill>` 指本 `SKILL.md` 所在目录，`@file` 参数路径相对于工作区根目录。需要将载荷写成临时 JSON 文件时，一律写在当前工作区可写目录（例如 `outputs/kb-submit.json` 或 `work/kb-submit.json`，不要写宿主机 `/tmp`）。
 
@@ -40,4 +38,14 @@ compatibility: 仅限 OntoPlato 平台托管会话（需要 Node.js 24+ 及宿�
 | --- | --- |
 | `submit <json\|@file>` | 提交一条待审业务知识。输入为包含非空字符串字段 `title`、`text`、`quote` 的 JSON 对象。输出 `{id,status,created}`：`created` 为 `true` 且 `status` 为 `0` 表示已新建待审条目（仅管理员审批通过后才会影响后续问答）；当服务端命中规范化文本完全一致的已有条目时返回该条目且 `created` 为 `false`（不重复创建，按返回的实际 `status` 判断其为待审 `0` 或已通过 `1`）。 |
 
-调用失败（例如缺少回调、权限不足或目标域未配置向量模型）时，直接说明失败原因且尚未保存，不要绕过或虚报成功。向用户汇报时使用业务语言说明已提交哪条口径、当前处于待管理员审核状态（尚未在正式问答中生效）或已存在相同条目；除非用户询问，不必暴露内部 ID 与状态码。
+向用户汇报时用业务语言说明已提交哪条口径、正在等管理员审核（尚未在问答中生效）或已有相同条目；除非用户询问，不暴露内部 ID、状态码和字段名。
+
+## 提交失败时
+
+失败即未保存，说明卡在哪里，不绕过、不虚报成功：
+
+- **权限不足（403）**：说明缺少提交业务知识的权限，报出返回中的具体权限名称，请本域管理员开通。
+- **本域未配置向量模型**：请本域管理员在系统设置的模型设置中配置向量模型后再提交。这是本域配置未完成，不是平台缺陷。
+- **缺少回调**（不在平台托管会话中）：改用 `ontoplato-knowledge-governance`。
+
+以上都不转产品反馈；只有反复出现的服务端错误才按 `ontoplato-feedback` 征询用户后反馈。

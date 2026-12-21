@@ -1,6 +1,6 @@
 ---
 name: ontoplato-data-retrieval
-description: 从 OntoPlato 本体查询交付可复现的数据表，记录业务口径，通过当前用户权限执行 DSL 或 Python 逻辑包并取得数据集与回执。
+description: 把要回答的业务问题落成可复现、可追溯的正式结果表：写明统计口径，以当前用户权限执行查询或补充计算，取得数据集与回执。供问数分析在需要新数据时调用；查结构与写查询见 ontoplato-query。
 compatibility: 需要 Node.js 24+ 及已授权的 OntoPlato 本体服务凭据。
 ---
 
@@ -9,6 +9,8 @@ compatibility: 需要 Node.js 24+ 及已授权的 OntoPlato 本体服务凭据�
 需要交付新数据时，先根据问题、已明确的口径和业务知识确定每行代表什么、覆盖哪些对象。只在剩余歧义会影响结论时提出业务问题。查询结构和 DSL 见 `ontoplato-query`，指标匹配和面向用户的解读由 `ontoplato-analyst` 负责。
 
 先核对分组和计算所需的字段。若当前可查范围内缺少必要字段或等价依据，向主助手说明哪项无法计算，只交付有证据支持的部分。例如查不到性别字段时，不能用常量“未填写”给所有人员分组，也不能把总人数当作性别为空的人数。
+
+`deliver` 失败时，向主助手交回已交付的表、未完成的表，以及报错中的 HTTP 状态、`code`、`message` 和 `params`，不附 `detail`、HTML 或堆栈。查询成功但没有行（数据为空）、缺字段或关联（模型缺口）、权限不足（403）与一次性故障（5xx、超时、参数错误）是不同结论，不要互相替代，也不要把一次失败说成平台不支持。
 
 准备查询逻辑和表的说明，按表调用 `deliver`。服务端以当前用户身份执行并记录列级血缘与回执。从工作区根目录运行 `node <this-skill>/scripts/dataset.mjs <command>`。`<this-skill>` 指本 `SKILL.md` 所在目录，`@file` 相对于工作区根目录。
 
@@ -35,6 +37,8 @@ compatibility: 需要 Node.js 24+ 及已授权的 OntoPlato 本体服务凭据�
 - **纯 DSL（首选）**：`work/q.json` 是单个本体 DSL 对象（不是数组；DSL 语法与 `execute-dsl` 详见 `ontoplato-query` 技能）。单个纯 DSL 文件本身就是完整逻辑包。凡 DSL 能完整表达的计算一律使用纯 DSL——它在数据库内执行、血缘可追溯，质检与后续复用也能直接读取。
 - **Python + DSL**：仅当某一步无法用 DSL 表达时使用（例如对以文本存储的年龄求均值，或合并两次独立查询计算比值）。在 `work/` 下编写 `work/main.py` 与配套 Python 或 DSL JSON 文件，通过 `query_runtime.query(dsl)` 获取数据，并在 `deliver` 命令中列出全部源文件（例如 `node <this-skill>/scripts/dataset.mjs deliver work/main.py work/queries/staff.json --meta @work/delivery.json --active`）。业务参数通过 `--params @work/parameters.json`（JSON 对象）传入。具体结构见下方「Python 逻辑包」。
 
+Interface 查询同样使用纯 DSL 或 Python + DSL：对象节点 `class` 写 Interface 名，平台按同源实现类展开。需要区分不同实现类的对象或稳定排序分页时，按 `ontoplato-query` 的 Interface 规范投影 `__ontomato_interface`、`__ontomato_class`、`__ontomato_key`，并把这些输出键写入 `columnLabels`。MetricView 和交付查询都不需要也不能绑定 Interface 读方法。
+
 ## 交付元信息（`work/delivery.json`）
 
 `work/delivery.json` 面向读者描述该结果表，顶层字段固定为以下四项：
@@ -43,12 +47,12 @@ compatibility: 需要 Node.js 24+ 及已授权的 OntoPlato 本体服务凭据�
 {
   "title": "在职员工人数",
   "columnLabels": {"headcount": "在职员工人数"},
-  "assumptions": ["按业务知识默认口径，仅统计 status = active 的在职员工。"],
+  "assumptions": ["按业务知识默认口径，仅统计在职状态的员工。"],
   "selfCheck": {"scope": "", "filters": "", "grain": "", "denominator": "", "nullGroups": ""}
 }
 ```
 
-- `title`：结果表标题。
+- `title`：结果表标题。`title`、`columnLabels`、`assumptions` 与 `selfCheck` 都面向业务读者，用业务名称和口径书写，不写类技术名、DSL 字段名或 `__ontomato_*`。
 - `columnLabels`：为每个输出列键提供用户语言的列标签。
 - `assumptions`：列出你所做的每一项口径选择（过滤、去重、分组）及其依据。
 - `selfCheck`：每一项均为简短文本，分别说明覆盖人群（`scope`）、生效过滤条件（`filters`）、单行粒度（`grain`）、占比分母口径（`denominator`）以及空值/未知分组处理（`nullGroups`）；不适用时填写“不适用”。

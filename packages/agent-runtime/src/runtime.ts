@@ -948,7 +948,8 @@ export class AgentRuntime {
       const engine = await this.sessionEngines.open(scope, run.sessionId, {
         plugin,
         config,
-        skills: skills.map(skill => ({ name: skill.skill.name, directory: skill.directory })),
+        runId: run.id,
+        skills: skills.map(skill => ({ name: skill.skill.name, directory: skill.directory, digest: skill.digest })),
         language: run.language,
         limits: request.definition.sandbox.limits,
         tools: bound.declarations,
@@ -962,6 +963,7 @@ export class AgentRuntime {
               plugin.skillCatalogDirectory?.(directories, skill.skill.name)
                 ?? directories.skills.find(({ name }) => name === skill.skill.name)!.directory,
               skill.skillDocument,
+              skill.explicitlyReferenced,
             )),
             request.definition.systemPrompt,
             delegated ? DELEGATED_TASK_PROMPT : "",

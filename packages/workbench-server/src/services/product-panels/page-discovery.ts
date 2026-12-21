@@ -11,7 +11,6 @@ import type { AssistantCredentials } from "../../platform/agent-runtime/runtime"
 import { backendGet, buildBackendHeaders } from "../../utils/backend-client";
 import { HttpError } from "../../utils/errors";
 import type { AssistantOwner } from "../assistant/store";
-import { platformHomeStore } from "../platform-home/store";
 import { requirePanelEntry } from "./application-use";
 import { generatePanelPageDescription } from "./skill-package";
 import { readCurrentPanelRecord } from "./current";
@@ -59,16 +58,6 @@ function localizedFields(values: Record<string, string> | undefined, locale: str
   return text ? { [field]: text } : {};
 }
 
-async function personalizeHomeEntries(owner: AssistantOwner, entries: PageCatalogEntry[]) {
-  const homePanelId = entries.some(entry => entry.applicationId === "home" && entry.useId === "home")
-    ? await platformHomeStore.homePanelId(owner)
-    : null;
-  if (homePanelId === null) return entries;
-  return entries.map(entry => entry.applicationId === "home" && entry.useId === "home"
-    ? { ...entry, panelId: homePanelId }
-    : entry);
-}
-
 function catalogEntry(applicationId: string, use: z.infer<typeof applicationMenuEntrySchema>, locale?: string): PageCatalogEntry {
   return {
     applicationId,
@@ -85,7 +74,7 @@ function catalogEntry(applicationId: string, use: z.infer<typeof applicationMenu
 }
 
 /** Hierarchical page discovery over the Java admission projection. Every response contains only admitted entrances. */
-export async function readPageCatalog(owner: AssistantOwner, credentials: AssistantCredentials, request: PageCatalogRequest) {
+export async function readPageCatalog(_owner: AssistantOwner, credentials: AssistantCredentials, request: PageCatalogRequest) {
   const applications = await navigationApplications(credentials);
   if (!request.applicationId) {
     return pageCatalogResponseSchema.parse({
@@ -96,7 +85,7 @@ export async function readPageCatalog(owner: AssistantOwner, credentials: Assist
   const application = applications.find(({ id }) => id === applicationId);
   if (!application) throw new HttpError(403, "The initiating user does not have access to this application", "FORBIDDEN");
   const detail = await applicationDetail(applicationId, credentials);
-  const entries = await personalizeHomeEntries(owner, (detail.panelUses ?? []).map(use => catalogEntry(applicationId, use, credentials.locale)));
+  const entries = (detail.panelUses ?? []).map(use => catalogEntry(applicationId, use, credentials.locale));
   const groups = (detail.groups ?? []).map(group => ({
     key: group.key,
     ...localizedFields(group.names, credentials.locale, "name"),
@@ -145,7 +134,7 @@ export async function searchPages(owner: AssistantOwner, credentials: AssistantC
   const rows: SearchEntry[] = [];
   for (const application of applications) {
     const detail = await applicationDetail(application.id, credentials);
-    const entries = await personalizeHomeEntries(owner, (detail.panelUses ?? []).map(use => catalogEntry(application.id, use, credentials.locale)));
+    const entries = (detail.panelUses ?? []).map(use => catalogEntry(application.id, use, credentials.locale));
     for (const entry of entries) {
       const group = detail.groups?.find(({ key }) => key === entry.groupKey);
       let panelText: string[] = [];

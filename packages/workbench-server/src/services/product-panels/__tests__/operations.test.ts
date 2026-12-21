@@ -782,6 +782,28 @@ describe("external MCP operation entry points", () => {
     expect(intents.size).toBe(0);
   });
 
+  it("keeps the management problem when permission to save is revoked after preparation", async () => {
+    mocks.projection.mockResolvedValue({ id: "run", name: "Save", componentId: "run",
+      binding: { kind: "PlatformObjectType", id: EXTERNAL_MCP_SERVICE },
+      inputs: { service: { kind: "object", objectType: EXTERNAL_MCP_SERVICE } } });
+    const { intentId } = await prepareHumanPanelOperation(owner, credentials, {
+      ...request, operationId: "run.save", call: { target, input: { values: { name: service.name } } },
+    });
+    const problem = {
+      code: "MANAGEMENT_FORBIDDEN",
+      message: "请向域管理员申请权限",
+      params: { operation: workbenchManagement.mcpServicesChange.id, operationLabel: "保存 MCP 服务" },
+      correlationId: "mcp-save-fixture",
+      detail: "Missing management grant",
+    };
+    mocks.assertPermission.mockRejectedValueOnce(new HttpError(403, problem.message, problem.code, undefined, { problem }));
+
+    await expect(dispatchHumanPanelOperation(owner, credentials, intentId)).resolves.toMatchObject({
+      outcome: { kind: "refusal", code: problem.code, error: problem },
+    });
+    expect(mocks.saveMcpService).not.toHaveBeenCalled();
+  });
+
   it("offers the basic confirmation and deletes after consent when no visible agent references the service", async () => {
     const { intentId, confirmation } = await prepareHumanPanelOperation(owner, credentials, request);
     expect(confirmation).toMatchObject({ kind: "impact", impact: { summary: 'Delete external MCP service “Orders MCP”?' } });

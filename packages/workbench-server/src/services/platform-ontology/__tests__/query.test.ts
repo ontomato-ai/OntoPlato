@@ -22,7 +22,6 @@ import {
   APPROVE_KNOWLEDGE,
   ATTRIBUTE,
   BUSINESS_KNOWLEDGE,
-  DASHBOARD_CARD,
   DEFINITION,
   DELETE_AGENT,
   DELETE_KNOWLEDGE,
@@ -147,6 +146,11 @@ function productDecisions(requests: readonly ObjectDecisionRequest[]) {
 }
 const decideProductObjects = vi.fn<[readonly ObjectDecisionRequest[], AssistantCredentials], Promise<ReturnType<typeof productDecisions>>>();
 
+const storedDrawing = {
+  ontomato: {},
+  dataset: [{ id: "metric", dimensions: ["name", "value"], source: [] }],
+  series: [{ id: "main", type: "bar", datasetId: "metric", encode: { x: "name", y: "value" } }],
+};
 const owner = { domainId: "domain-1", userId: "user-1" };
 const credentials = { token: "tok-1", locale: "zh-CN" };
 
@@ -169,7 +173,7 @@ function toStoredRecord(kind: GovernedProductKind, row: { id: string; definition
     name: typeof row.definition.name === "string" ? row.definition.name : "",
     status: "ACTIVE",
     revision: 1,
-    storageVersion: "1",
+    scope: "domain" as const, storageVersion: "1",
     definition: row.definition,
     createdAt: now,
     updatedAt: now,
@@ -1258,9 +1262,10 @@ describe("platform-ontology composite query", () => {
       operations: { approve: { operation: { kind: "PlatformOperation", id: "act-1" } } },
     });
     const chart = projection("chart", {
-      componentId: METRIC_CHART_COMPONENT, metricId: "metric-1",
-      data: { template: { source: { object: { literal: { className: DASHBOARD_CARD, primaryKey: "card-1" } } },
-        read: "chartTemplate", params: {} } },
+      componentId: METRIC_CHART_COMPONENT,
+      config: { chartFile: storedDrawing },
+      data: { result: { source: { object: { literal: { className: METRIC_VIEW, primaryKey: "metric-1" } } },
+        read: "result", params: {} } },
     });
     const mixed = projection("mixed-binding", {
       data: {
@@ -2551,17 +2556,16 @@ describe("platform-ontology composite query", () => {
           description: "",
           visibility: "domain",
           componentId: METRIC_CHART_COMPONENT,
-          metricId: "metric-1",
           inputs: {},
           outputs: {},
           data: {
-            template: {
-              source: { object: { literal: { className: DASHBOARD_CARD, primaryKey: "card-1" } } },
-              read: "chartTemplate",
+            result: {
+              source: { object: { literal: { className: METRIC_VIEW, primaryKey: "metric-1" } } },
+              read: "result",
               params: {},
             },
           },
-          config: {},
+          config: { chartFile: storedDrawing },
         },
       },
       {
@@ -2794,7 +2798,7 @@ describe("platform-ontology composite query", () => {
       ]),
     );
 
-    // 5. MetricChart skips the unlayered DashboardCard, and Task List binds its declared capability type.
+    // 5. The chart and task list bind their declared capability types.
     const chartNeighbors = await readPlatformOntologyNeighbors(owner, credentials, {
       node: { className: "platform:ProductProjection", primaryKey: "proj-chart" },
       relationKinds: ["projection.binds-target"],

@@ -1,14 +1,13 @@
 // 从原前端词条按已迁入页面的实际使用键生成；后续页面迁入时随之补充。
 export default {
   conversationResults: {
-    "dashboard": "生成看板",
     "ppt": "制作 PPT",
     "pdf": "下载 PDF",
-    "dashboardName": "分析看板",
     "pptRequest": "请先重新读取当前 ontoplato-report 技能，按最新制作流程重新生成这份报告的 PowerPoint。即使已有 PPT 也请重新生成，保留原有证据和分析范围，返回新生成的 .pptx 文件链接。报告：{source}",
-    "dashboardSaved": "已保存到仪表盘，可在仪表盘页面查看。",
-    "dashboardSavedWithoutSomeCharts": "仪表盘已保存。未绑定数据源的图表未加入。",
-    "openDashboardFailed": "仪表盘已保存，但打开失败，请前往仪表盘页面查看。",
+    "pinToBoard": "钉到看板",
+    "pinnedToBoard": "已钉到你的个人看板。",
+    "pinnedToBoardWithSkipped": "已钉到你的个人看板。无法核实数据来源的部分未加入。",
+    "openBoardFailed": "已钉上，但个人看板打开失败，请从个人工作台打开。",
   },
   ops: {"diagnosis": "诊断对话", "title": "自运维工作台", "turns": "Turn 取证", "logs": "实时日志", "tests": "自动测试", "results": "测试结果", "cases": "测试用例", "dsl": "DSL 执行", "knowledge": "运维知识", "feedback": "用户反馈", "back": "返回对话", "references": "证据引用", "referenceHint": "下载内容是引用清单，不包含日志原文；读取仍受来源权限和保留期限制。", "legacy": "旧工作区尚无运行时引用，请刷新以解析当前证据。", "diagnose": "诊断", "refresh": "刷新引用", "greeting": "要诊断什么问题？", "placeholder": "描述现象，或贴上 Turn Key…", "context": "（当前页面：{page}）", "contextTurn": "Turn {key}", "contextRun": "测试批次 {run}", "contextCase": "测试批次 {run} 的用例 {case}"},
   "common": {
@@ -467,9 +466,8 @@ export default {
       "objectType": "对象类型",
       "attribute": "属性",
       "relationship": "关系",
+      "interface": "接口",
       "metricView": "指标视图",
-      "dashboard": "仪表盘",
-      "dashboardCard": "看板卡片",
       "function": "函数",
       "action": "动作",
       "workflow": "流程",
@@ -506,7 +504,8 @@ export default {
       "modelUsage": "模型用途",
       "favorite": "收藏",
       "recentVisit": "最近访问",
-      "agentSession": "会话"
+      "agentSession": "会话",
+      "personalBoard": "个人看板",
     },
     "relations": {
       "object-type": {

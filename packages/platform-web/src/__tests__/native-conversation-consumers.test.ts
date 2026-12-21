@@ -125,7 +125,7 @@ async function mountConsumer(query: LocationQueryRaw = {}, layout?: Component, o
   if (chat?.status !== "ready") throw new Error("The real chat projection is unavailable");
   const descriptors = Object.fromEntries(Object.entries(chat.projection.operations ?? {}).map(([name, binding]) => [name, {
     kind: "action", effect: "write", batch: false, label: name, handlerRef: "operation" in binding ? binding.operation.id : binding.unmappedInput,
-    target: { source: "input", input: binding.target && "input" in binding.target ? binding.target.input : "" },
+    target: binding.target && "input" in binding.target ? { source: "input", input: binding.target.input } : { source: "none" },
     inputSchema: { type: "object" }, resultSchema: { type: "object" },
   }]));
   const prepared = new Map<string, { descriptor: PanelHumanOperationPreparation; target: string; input: { message?: string; replyTo?: string; selectedOption?: number; pageSkillContext?: PageSkillContext } }>();

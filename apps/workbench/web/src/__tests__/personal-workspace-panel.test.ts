@@ -8,7 +8,7 @@ import { panelAuthoringManifestSchema } from "@ontomato/contracts/panel-authorin
 import type { ProductPanelReadRequest } from "@ontomato/contracts/panel-host";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
 import { platformObjectTypes } from "@ontomato/contracts/platform-object-types";
-import { REMOVE_FAVORITE, RESET_HOME_PANEL } from "@ontomato/contracts/platform-object-identifiers";
+import { PERSONAL_BOARD, REMOVE_FAVORITE } from "@ontomato/contracts/platform-object-identifiers";
 import { platformTypeTableEntrySchema } from "@ontomato/contracts/platform-type-table";
 import type { ProductProjection } from "@ontomato/contracts/product-panels";
 import { components } from "../../../../../packages/apps-sdk/src/catalogue";
@@ -30,9 +30,9 @@ import {
 } from "./panel-frame";
 
 /*
- * The personal workspace's "Restore default workspace" button, mounted from the built-in panel's own sources: on a
- * custom home it runs `homeActions.resetHome`, an action with no target and no input, so the intent it prepares carries
- * exactly that call. The SDK's `run(input)` wraps the call itself; the panel gives it only the (empty) input.
+ * The personal workspace at `/home`, mounted from the built-in panel's own sources: the reader's personal boards, an
+ * overview that says how boards are made, and the board tab actions. The portal blocks it once carried (inline ask
+ * composer, favorite apps, recent conversations, recent visits) and the per-reader home replacement are gone.
  */
 
 const use = panelUse("home", "home", "builtin-product-personal-workspace", "/home");
@@ -48,7 +48,8 @@ const objectTypes = Object.fromEntries(
         effect: "write",
         batch: false,
         inputSchema: {},
-        target: id === RESET_HOME_PANEL ? { source: "none" } : { source: "input", input: "target" },
+        // Every personal board operation takes its input only, never a target object.
+        target: type === PERSONAL_BOARD ? { source: "none" } : { source: "input", input: "target" },
       })),
     }),
   ]),
@@ -103,20 +104,34 @@ afterEach(() => {
   useApplicationCatalog().applications.value = [];
 });
 
-async function openCustomHome(options?: {
+interface BoardOptions {
+  rows: unknown[];
+  /** Answers a board operation's dispatch; `undefined` keeps the default success. */
+  dispatch?: (operationId: string) => Response | undefined;
+}
+
+const boardOperation = (handlerRef: string, label: string) => ({
+  kind: "action", handlerRef, effect: "write", batch: false, label, target: { source: "none" }, inputSchema: {}, resultSchema: {},
+});
+
+async function openHome(options?: {
   pinnedObjectRows?: unknown[];
   onRemoveFavorite?: (body: unknown) => void;
+  boards?: BoardOptions;
+  path?: string;
 }) {
   let pinnedRows = options?.pinnedObjectRows ? [...options.pinnedObjectRows] : null;
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: [{ path: use.path, component: PanelApplicationRoute, props: { applicationId: "home", use } }],
+    routes: [
+      { path: use.path, component: PanelApplicationRoute, props: { applicationId: "home", use } },
+      { path: "/agents/chat", component: { render: () => null } },
+    ],
   });
   const sent: Sent[] = installPlatform((request) => {
     const { path } = request;
     if (path === "/api/data-query/platform/applications/home/panel-uses")
       return Response.json({ data: { applicationId: "home", entry: { entryKey: "home", path: "/home", renderer: "home" }, panelUses: [use] } });
-    if (path === "/api/platform/home/panel") return Response.json({ panel: null });
     if (path === `/api/product-panels/${workspacePanel.id}`) return panelAnswer(workspacePanel, request);
     if (path === `/api/product-panels/${workspacePanel.id}/snapshot`)
       return panelSnapshot(workspacePanel, Object.fromEntries(projections), request);
@@ -127,11 +142,24 @@ async function openCustomHome(options?: {
     if (path === "/api/product-panels/read") {
       const body = request.body as ProductPanelReadRequest;
       if ("operations" in body) {
-        if (body.memberPath[0]?.member === "homeActions") {
+        if (body.memberPath[0]?.member === "boardTabs") {
           return Response.json({
             status: "ready",
             value: {
-              resetHome: { kind: "action", handlerRef: RESET_HOME_PANEL, effect: "write", batch: false, label: "Restore default personal workspace", target: { source: "none" }, inputSchema: {}, resultSchema: {} },
+              rename: boardOperation("personalBoards.rename", "Rename"),
+              detach: boardOperation("personalBoards.detach", "Remove from tabs"),
+              remove: boardOperation("personalBoards.delete", "Delete board"),
+            },
+          });
+        }
+        if (body.memberPath[0]?.member === "boardActions") {
+          return Response.json({
+            status: "ready",
+            value: {
+              create: boardOperation("personalBoards.create", "Create"),
+              attach: boardOperation("personalBoards.attach", "Attach"),
+              promoteToApp: boardOperation("personalBoards.promoteToApp", "Promote"),
+              savePanel: boardOperation("personalBoards.savePanel", "Save"),
             },
           });
         }
@@ -145,18 +173,15 @@ async function openCustomHome(options?: {
         }
         return Response.json({ status: "ready", value: {} });
       }
-      if ((body as DataReadRequest).memberPath[0]?.member === "homeStatus") {
-        return Response.json({
-          status: "ready",
-          value: { primaryKey: "my-copy", className: "platform:ProductPanel", label: "My workspace", fields: {}, outputs: { isCustomHome: true, panelId: "my-copy", unavailable: false } },
-        });
+      if ((body as DataReadRequest).memberPath[0]?.member === "boardTabs" && options?.boards) {
+        return Response.json(options.boards.rows.length ? { status: "ready", value: options.boards.rows } : { status: "empty" });
       }
       if ((body as DataReadRequest).memberPath[0]?.member === "pinnedObjects" && pinnedRows) {
         return Response.json(pinnedRows.length > 0 ? { status: "ready", value: pinnedRows } : { status: "empty" });
       }
       return Response.json({ status: "empty" });
     }
-    const preparation = { intentId: INTENT, operationId: "homeActions.resetHome", label: "Restore", confirmation: { kind: "none" } };
+    const preparation = { intentId: INTENT, operationId: "boardActions.create", label: "Create", confirmation: { kind: "none" } };
     if (path === "/api/panel-operations/intents") {
       const body = request.body as { operationId?: string; call?: { target?: { primaryKey?: string } } };
       if (body.operationId === "pinnedObjects.unfavorite") {
@@ -167,11 +192,16 @@ async function openCustomHome(options?: {
         }
         return Response.json({ intentId: INTENT, operationId: body.operationId, label: "Remove", confirmation: { kind: "none" } });
       }
+      if (body.operationId && body.operationId !== preparation.operationId) {
+        return Response.json({ intentId: INTENT, operationId: body.operationId, label: body.operationId, confirmation: { kind: "none" } });
+      }
       return Response.json(preparation);
     }
     if (request.method === "GET" && path === `/api/panel-operation-intents/${INTENT}`) return Response.json(preparation);
     if (path === `/api/panel-operations/intents/${INTENT}/dispatch`) {
       const lastIntent = [...sent].reverse().find((req) => req.path === "/api/panel-operations/intents")?.body as { operationId?: string } | undefined;
+      const boardAnswer = lastIntent?.operationId ? options?.boards?.dispatch?.(lastIntent.operationId) : undefined;
+      if (boardAnswer) return boardAnswer;
       if (lastIntent?.operationId === "pinnedObjects.unfavorite") {
         return Response.json({
           kind: "dispatched",
@@ -179,17 +209,19 @@ async function openCustomHome(options?: {
           outcome: { kind: "success", data: { favorited: false }, affected: { objects: [], objectTypes: ["platform:Favorite"] } },
         });
       }
-      return Response.json({ kind: "dispatched", intentId: INTENT, outcome: { kind: "success", data: { homePanelId: null }, affected: { objects: [], objectTypes: ["platform:ProductPanel"] } } });
+      return Response.json({ kind: "dispatched", intentId: INTENT, outcome: { kind: "success", data: {}, affected: { objects: [], objectTypes: [PERSONAL_BOARD] } } });
     }
     return nothingAt(request);
   }, router);
-  useApplicationCatalog().applications.value = [{
-    id: "home", kind: "native", entry: { entryKey: "home", path: "/home", renderer: "home", home: "/home" }, panelUses: [use],
-  } as never];
-  await router.push(use.path);
+  useApplicationCatalog().applications.value = [
+    { id: "home", kind: "native", entry: { entryKey: "home", path: "/home", renderer: "home", home: "/home" }, panelUses: [use] },
+    // The workbench conversation an explicit "Edit with an agent" opens.
+    { id: "agents", kind: "native", entry: { entryKey: "agents", path: "/agents/chat", renderer: "agents" }, entryPaths: ["/agents/chat"] },
+  ] as never;
+  await router.push(options?.path ?? use.path);
   const { app, element } = mountPlatformPage(() => h(RouterView), router);
   cleanup.push(() => app.unmount());
-  return { sent, element };
+  return { sent, element, router };
 }
 
 async function until<T>(read: () => T | null | undefined, what: string): Promise<T> {
@@ -201,26 +233,29 @@ async function until<T>(read: () => T | null | undefined, what: string): Promise
   throw new Error(`Timed out waiting for ${what}`);
 }
 
-it("restores the default workspace on a custom home with an empty reset call", async () => {
-  const { sent, element } = await openCustomHome();
-  const button = await until(
-    () => element.querySelector<HTMLButtonElement>("[data-testid='restore-default-workspace-btn']"),
-    "the restore button",
-  );
-  button.click();
-  const intent = await until(
-    () => sent.find((request) => request.method === "POST" && request.path === "/api/panel-operations/intents"),
-    "the reset intent",
-  );
-  expect(intent.body).toMatchObject({ applicationId: "home", useId: "home", operationId: "homeActions.resetHome" });
-  expect((intent.body as { call: unknown }).call).toEqual({ target: null, input: {} });
-  await until(() => document.body.textContent?.includes("Default personal workspace restored."), "the success notice");
-  expect(sent.filter((request) => request.path === `/api/panel-operations/intents/${INTENT}/dispatch`)).toHaveLength(1);
+it("is the reader's personal boards: an overview of how boards are made, and no portal blocks or home replacement", async () => {
+  const { sent, element } = await openHome();
+  const intro = await until(() => element.querySelector<HTMLElement>("[data-testid='personal-board-intro']"), "the board overview");
+  expect(intro.textContent).toContain(source.content.messages.en["overview.title"]);
+  expect(intro.querySelector("[data-testid='personal-board-intro-new']")).not.toBeNull();
+  expect(intro.querySelector("[data-testid='personal-board-intro-attach']")).not.toBeNull();
+  await until(() => element.querySelector("[data-testid='personal-board-bar']"), "the board bar");
+  expect(element.querySelector("[data-testid='restore-default-workspace-btn']")).toBeNull();
+  expect(element.querySelector(".shell-composer, .sdk-conversation-entry-inline")).toBeNull();
+
+  const retired = ["askInline", "favoriteApps", "pinnedSessions", "recentConversations", "recentVisits", "homeStatus", "homeActions", "editBoardWithAgent"];
+  expect(Object.keys(source.manifest.members).filter((member) => retired.includes(member))).toEqual([]);
+  await until(() => sent.some((request) => request.path === "/api/product-panels/read") ? true : null, "the panel's reads");
+  const readMembers = sent
+    .filter((request) => request.path === "/api/product-panels/read")
+    .map((request) => (request.body as DataReadRequest).memberPath?.[0]?.member);
+  expect(readMembers.filter((member) => member && retired.includes(member))).toEqual([]);
+  expect(sent.some((request) => request.path === "/api/platform/home/panel")).toBe(false);
 });
 
 it("renders healthy, 403/404 unavailable (by primaryKey and removable), and per-row error favorites together", async () => {
   const removedTargets: unknown[] = [];
-  const { element } = await openCustomHome({
+  const { element } = await openHome({
     pinnedObjectRows: [
       {
         className: "Customer",
@@ -292,5 +327,102 @@ it("renders healthy, 403/404 unavailable (by primaryKey and removable), and per-
   expect(removedTargets[0]).toMatchObject({
     operationId: "pinnedObjects.unfavorite",
     call: { target: { kind: "object", objectType: "Order", primaryKey: "ord-deleted-404" } },
+  });
+});
+
+const board = (panelId: string, name: string, fields: Record<string, unknown>) => ({
+  className: PERSONAL_BOARD, primaryKey: panelId, label: name,
+  fields: { name, revision: 3, scope: "personal", layoutKind: "standard", editable: true, available: true, ...fields },
+  outputs: {},
+});
+
+const boardRows = [
+  board("board-mine", "Weekly sales", {}),
+  board("board-team", "Team board", { scope: "domain", editable: false, layoutKind: "custom" }),
+];
+
+/** Opens a board tab's "more" menu and answers the labels of that menu alone. */
+async function openTabMenu(element: HTMLElement, name: string) {
+  const tab = await until(
+    () => [...element.querySelectorAll<HTMLElement>(".sdk-object-list-tab")].find((item) => item.textContent?.includes(name)),
+    `the '${name}' tab`,
+  );
+  const trigger = await until(() => tab.querySelector<HTMLElement>(".sdk-object-list-tab-actions button"), `the '${name}' tab menu`);
+  trigger.click();
+  const menuId = trigger.getAttribute("aria-controls");
+  const items = () => [...(document.getElementById(menuId ?? "")?.querySelectorAll<HTMLElement>(".el-dropdown-menu__item, [role='menuitem']") ?? [])];
+  await until(() => (items().length ? true : null), `the '${name}' menu items`);
+  return { items, labels: () => items().map((item) => item.textContent?.trim() ?? "") };
+}
+
+it("shows Overview first, then each personal board tab by its panel name, and opens a tab at /home?board=", async () => {
+  const { element, router } = await openHome({ boards: { rows: boardRows } });
+  const bar = await until(() => element.querySelector<HTMLElement>("[data-testid='personal-board-bar']"), "the board bar");
+  await until(() => element.querySelectorAll(".sdk-object-list-tab").length === 2 ? true : null, "two board tabs");
+  const overview = bar.querySelector<HTMLButtonElement>("[data-testid='personal-board-overview']")!;
+  expect(overview.classList.contains("is-active")).toBe(true);
+  expect([...element.querySelectorAll(".sdk-object-list-tab-label")].map((label) => label.textContent?.trim())).toEqual(["Weekly sales", "Team board"]);
+  expect(element.querySelector("[data-testid='personal-board-body']")).toBeNull();
+
+  element.querySelectorAll<HTMLElement>(".sdk-object-list-tab")[0]!.click();
+  await until(() => (router.currentRoute.value.query.board === "board-mine" ? true : null), "the board in the address");
+  await until(() => element.querySelector("[data-testid='personal-board-body']"), "the open board");
+  expect(overview.classList.contains("is-active")).toBe(false);
+
+  overview.click();
+  await until(() => (router.currentRoute.value.query.board === undefined ? true : null), "the overview address");
+  await until(() => (element.querySelector("[data-testid='personal-board-body']") ? null : true), "the overview again");
+});
+
+it("keeps 'remove from tabs' and 'delete board' apart: delete only on the reader's own personal board", async () => {
+  const { element } = await openHome({ boards: { rows: boardRows } });
+  const own = await openTabMenu(element, "Weekly sales");
+  expect(own.labels()).toEqual(["Edit with an agent", "Rename", "Turn into an application", "Remove from tabs (keep the panel)", "Delete board permanently"]);
+  document.body.click();
+
+  const shared = await openTabMenu(element, "Team board");
+  expect(shared.labels()).toEqual(["Remove from tabs (keep the panel)"]);
+});
+
+it("lists the personal dependencies that block turning a board into an application", async () => {
+  const { element, sent } = await openHome({
+    boards: {
+      rows: boardRows,
+      dispatch: (operationId) => operationId === "boardActions.promoteToApp"
+        ? Response.json({
+          code: "PERSONAL_DEPENDENCIES_BLOCK_PROMOTION",
+          dependencies: [
+            { kind: "METRIC", id: "metric-1", name: "My gross margin" },
+            { kind: "PROJECTION", id: "projection-9", name: "Margin trend" },
+          ],
+        }, { status: 409 })
+        : undefined,
+    },
+  });
+  const menu = await openTabMenu(element, "Weekly sales");
+  menu.items().find((item) => item.textContent?.includes("Turn into an application"))!.click();
+  const confirm = await until(() => document.querySelector<HTMLButtonElement>("[data-testid='personal-board-promote-confirm']"), "the promote dialog");
+  confirm.click();
+  const intent = await until(
+    () => sent.find((request) => request.path === "/api/panel-operations/intents" && (request.body as { operationId?: string }).operationId === "boardActions.promoteToApp"),
+    "the promote intent",
+  );
+  // Only the board travels; the name stays the owner's default when the reader leaves it empty.
+  expect((intent.body as { call: unknown }).call).toEqual({ target: null, input: { panelId: "board-mine" } });
+  const blockers = await until(() => document.querySelector<HTMLElement>("[data-testid='personal-board-promote-blockers']"), "the blocking dependencies");
+  expect(blockers.textContent).toContain("Personal metric");
+  expect(blockers.textContent).toContain("My gross margin");
+  expect(blockers.textContent).toContain("Projection");
+  expect(blockers.textContent).toContain("Margin trend");
+});
+
+it("opens the workbench conversation with exactly the chosen board bound when the reader picks Edit with an agent", async () => {
+  const { element, router } = await openHome({ boards: { rows: boardRows } });
+  const menu = await openTabMenu(element, "Weekly sales");
+  menu.items().find((item) => item.textContent?.includes("Edit with an agent"))!.click();
+  await until(() => (router.currentRoute.value.path === "/agents/chat" ? true : null), "the workbench conversation");
+  expect(router.currentRoute.value.query).toEqual({
+    editBoard: "board-mine",
+    editBoardPrefill: source.content.messages.en["board.aiEditPrefill"],
   });
 });

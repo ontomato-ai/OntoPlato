@@ -43,7 +43,7 @@ public class DomainMembershipSvc {
      * locked for the rest of the caller's transaction, always in user-id order. Callers check the memberships
      * after taking the lock, so a removal committed while waiting is seen.
      */
-    static void lockMembers(JdbcTemplate jdbcTemplate, Collection<String> userIds, String domainId) {
+    public static void lockMembers(JdbcTemplate jdbcTemplate, Collection<String> userIds, String domainId) {
         List<String> ordered = userIds.stream().distinct().sorted().toList();
         if (ordered.isEmpty()) return;
         jdbcTemplate.queryForList("SELECT id FROM sys_domain_membership WHERE domain_id = ? AND user_id IN ("
@@ -81,8 +81,7 @@ public class DomainMembershipSvc {
         if (existing != null) return existing;
         SysDomainMembership membership = SysDomainMembership.builder()
                 .userId(userId).domainId(domainId).isAdmin(admin ? 1 : 0).build();
-        membershipDao.insert(membership);
-        return membership;
+        return membershipDao.getById(membershipDao.insert(membership));
     }
 
     public List<DomainOption> domains(String userId) {
@@ -97,13 +96,24 @@ public class DomainMembershipSvc {
     public UserDetail identity(String userId, String domainId) {
         SysUser user = userDao.getById(userId);
         if (!active(user)) return null;
-        UserDetail detail = UserDetailFactory.from(user);
-        if (SystemUtils.SUPER_ADMIN.equals(userId)) return domainId == null ? detail : null;
+        if (SystemUtils.SUPER_ADMIN.equals(userId)) return domainId == null ? UserDetailFactory.from(user) : null;
         SysDomainMembership membership = get(userId, domainId);
-        SysDomain domain = domainId == null ? null : domainDao.getById(domainId);
-        if (membership == null || domain == null) return null;
-        detail.setDomainId(domainId);
+        return membership == null ? null : memberIdentity(user, membership);
+    }
+
+    public UserDetail identityForMembership(SysDomainMembership membership) {
+        SysUser user = userDao.getById(membership.getUserId());
+        return active(user) ? memberIdentity(user, membership) : null;
+    }
+
+    private UserDetail memberIdentity(SysUser user, SysDomainMembership membership) {
+        SysDomain domain = domainDao.getById(membership.getDomainId());
+        if (domain == null) return null;
+        UserDetail detail = UserDetailFactory.from(user);
+        detail.setDomainId(membership.getDomainId());
         detail.setDomainName(domain.getName());
+        detail.setMembershipId(membership.getId());
+        detail.setMembershipSeq(membership.getMembershipSeq());
         detail.setIsAdmin(Objects.equals(1, membership.getIsAdmin()) ? 1 : 0);
         return detail;
     }

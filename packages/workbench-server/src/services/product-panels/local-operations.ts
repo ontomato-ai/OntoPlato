@@ -1,7 +1,9 @@
 import { z } from "zod";
+import { isLikelyTechnicalPlatformErrorText, type PlatformErrorBody } from "@ontomato/contracts/error-body";
 import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
 import { panelFormTargetSchema, panelObjectIdentitySchema } from "@ontomato/contracts/panel-manifest";
-import { tForLocale } from "../../i18n";
+import { tApp, tForLocale } from "../../i18n";
+import { normalizeErrorBody } from "../../utils/error-normalizer";
 import { HttpError } from "../../utils/errors";
 import { zodIssuesToFieldErrors } from "../../utils/zod-field-errors";
 import { cachedZodToRuntimeJsonSchema } from "../../utils/zod-json-schema";
@@ -64,25 +66,44 @@ export function targetIdentity(target: PanelRecordTarget) {
 export async function runWithHttpRefusal(
   run: () => Promise<SinglePanelOperationOutcome>,
   onRefusal?: (error: HttpError) => Extract<SinglePanelOperationOutcome, { kind: "refusal" }>,
+  options?: { handleManagementForbidden?: boolean },
 ): Promise<SinglePanelOperationOutcome> {
   try {
     return await run();
   } catch (error) {
     if (!(error instanceof HttpError) || error.status < 400 || error.status >= 500) throw error;
-    if (error.status === 403 && error.code === "MANAGEMENT_FORBIDDEN") {
-      return { kind: "refusal", code: error.code, message: error.message };
+    if (error.status === 403 && error.code === "MANAGEMENT_FORBIDDEN" && !(onRefusal && options?.handleManagementForbidden)) {
+      return httpRefusal(error, error.code);
     }
     if (onRefusal) return onRefusal(error);
     throw error;
   }
 }
 
+export function safeRefusalProblem(problem: PlatformErrorBody): PlatformErrorBody {
+  const { detail, ...publicProblem } = problem;
+  return detail && isLikelyTechnicalPlatformErrorText(detail) ? publicProblem : problem;
+}
+
+export function refusalProblem(error: HttpError): PlatformErrorBody | undefined {
+  if (error.problem || error.params || error.fieldErrors?.length || error.technicalDetail
+    || (error.status === 403 && error.source === "java" && error.code)) {
+    return safeRefusalProblem(normalizeErrorBody(error, { status: error.status, source: error.source }));
+  }
+  return undefined;
+}
+
+export function httpRefusal(error: HttpError, code: string): Extract<SinglePanelOperationOutcome, { kind: "refusal" }> {
+  const problem = refusalProblem(error);
+  const unsafeMessage = problem && (isLikelyTechnicalPlatformErrorText(error.message) || error.message === error.problem?.detail);
+  const message = problem?.message ?? (unsafeMessage
+    ? tApp("foundation.backend.httpError", { status: error.status, detail: "" })
+    : error.message);
+  return { kind: "refusal", code, message, ...(problem && { error: problem }) };
+}
+
 export function codeRefusal(fallbackCode: string) {
-  return (error: HttpError): Extract<SinglePanelOperationOutcome, { kind: "refusal" }> => ({
-    kind: "refusal",
-    code: error.code ?? fallbackCode,
-    message: error.message,
-  });
+  return (error: HttpError) => httpRefusal(error, error.code ?? fallbackCode);
 }
 
 export function parseLocalInput<T>(

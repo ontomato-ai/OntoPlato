@@ -17,7 +17,7 @@
 | 查本体结构、自然语言问数、调用已发布指标或交付数据集 | [查询与指标](capabilities/query-and-metrics.md) |
 | 执行业务动作、编排工作流，或按计划自动触发任务 | [动作与工作流](capabilities/actions-and-workflows.md) |
 | 查成员、角色、权限策略和数据权限，或用 Agent 配权限 | [身份与访问](capabilities/identity-and-access.md) |
-| 打开现有应用和仪表盘，或找应用搭建与 SDK 参考 | [应用与工作台](capabilities/apps-and-workbench.md) |
+| 打开现有应用和个人看板，或找应用搭建与 SDK 参考 | [应用与工作台](capabilities/apps-and-workbench.md) |
 | 配置智能体、技能和 MCP，或排查某次运行的日志与产物 | [智能体与技能](capabilities/agents-and-skills.md) |
 | 给平台内或外部 Agent 选接入方式，定位接口契约 | [接入接口](reference/interfaces.md) |
 | 使用 Docker Compose 与 GHCR 镜像部署全新实例、首次登录并创建业务域 | [安装 OntoPlato](deployment/install.md) |
@@ -41,10 +41,10 @@
 
 | 中文 | English | 对应页面 |
 | --- | --- | --- |
-| 个人工作台 | Personal workspace | [应用与工作台](capabilities/apps-and-workbench.md#使用已有应用与仪表盘) |
-| 应用广场 | Application gallery | [应用与工作台](capabilities/apps-and-workbench.md#使用已有应用与仪表盘) |
+| 个人工作台 | Personal workspace | [应用与工作台](capabilities/apps-and-workbench.md#使用已有应用与个人看板) |
+| 应用广场 | Application gallery | [应用与工作台](capabilities/apps-and-workbench.md#使用已有应用与个人看板) |
 | 智能体平台 | Agent platform | [智能体与技能](capabilities/agents-and-skills.md) |
-| 仪表盘、看板 | Dashboards | [应用与工作台](capabilities/apps-and-workbench.md) |
+| 个人看板 | Personal boards | [应用与工作台](capabilities/apps-and-workbench.md#使用已有应用与个人看板) |
 | 任务触发 | Task triggers | [动作与工作流](capabilities/actions-and-workflows.md#安排任务触发) |
 | 对象浏览器 | Object browser | [模型与数据](capabilities/model-and-data.md#连接数据源导入与验证) |
 | 本体增强知识库 | Ontology-enhanced knowledge base | [本体增强知识库接口](reference/episteme-kernel.md) |

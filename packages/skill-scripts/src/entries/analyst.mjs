@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { reportError } from "../shared/http-error.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { analystCommand } from "../shared/client.mjs";
@@ -25,7 +26,4 @@ async function main() {
   await analystCommand({ ontologyUrl: conn.baseUrl }, argv, conn.headers);
 }
 
-main().catch((error) => {
-  console.error(error.message);
-  process.exitCode = 1;
-});
+main().catch(reportError);

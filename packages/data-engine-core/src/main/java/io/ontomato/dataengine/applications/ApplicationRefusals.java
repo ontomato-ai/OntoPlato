@@ -126,7 +126,10 @@ public final class ApplicationRefusals {
     }
 
     public static PlatformRefusalException forbidden() {
-        return refusal(HttpStatus.FORBIDDEN, "APPLICATION_FORBIDDEN",
-                "error.forbidden", Map.of());
+        return forbidden(Map.of());
+    }
+
+    static PlatformRefusalException forbidden(Map<String, Object> params) {
+        return refusal(HttpStatus.FORBIDDEN, "APPLICATION_FORBIDDEN", "error.forbidden", params);
     }
 }

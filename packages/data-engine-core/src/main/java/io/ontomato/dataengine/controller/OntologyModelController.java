@@ -4,6 +4,8 @@ import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Stream;
 
 import org.apache.logging.log4j.ThreadContext;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,6 +32,23 @@ import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.OntologyModelException;
 import io.ontomato.dataengine.service.OntologyModelReadScope;
 import io.ontomato.dataengine.service.OntologyModelService;
+import io.ontomato.dataengine.service.OntologyInterfaceRegistry;
+import io.ontomato.dataengine.service.OntologyInterfaceService;
+import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceAttributeCreate;
+import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceAttributeUpdate;
+import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceAttributeView;
+import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceActionCreate;
+import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceActionUpdate;
+import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceActionView;
+import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceCreate;
+import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceImplementationInput;
+import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceImplementationView;
+import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceRelationshipCreate;
+import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceRelationshipUpdate;
+import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceRelationshipView;
+import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceUpdate;
+import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceView;
+import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.OntologyModelService.AttributeCreate;
 import io.ontomato.dataengine.service.OntologyModelService.AttributeOption;
 import io.ontomato.dataengine.service.OntologyModelService.AttributeUpdate;
@@ -105,6 +124,24 @@ public class OntologyModelController {
 	public record RelationshipDeleteRequest(String relationship) {
 	}
 
+	public record InterfaceUpdateRequest(String name, String showName, String desc) {
+	}
+
+	public record InterfaceDeleteRequest(String name) {
+	}
+
+	public record InterfaceAttributeDeleteRequest(String interfaceName, String name) {
+	}
+
+	public record InterfaceRelationshipDeleteRequest(String interfaceName, String name) {
+	}
+
+	public record InterfaceActionDeleteRequest(String interfaceName, String name) {
+	}
+
+	public record InterfaceImplementationDeleteRequest(String interfaceName, String className) {
+	}
+
 	private final AgentExecutionScope agentExecutionScope;
 
 	public OntologyModelController(AgentExecutionScope agentExecutionScope) {
@@ -116,6 +153,12 @@ public class OntologyModelController {
 
 	@Autowired
 	private OntologyModelService service;
+
+	@Autowired
+	private AdminService adminService;
+
+	@Autowired
+	private OntologyInterfaceService interfaceService;
 
 	@ExceptionHandler(Exception.class)
 	public ResponseEntity<JsonNode> failure(Exception error) {
@@ -191,6 +234,217 @@ public class OntologyModelController {
 		User user = SystemUtils.getCurUser();
 		var scope = new OntologyModelReadScope(executionTarget(executionRequest, user));
 		return scope.visibleObjectTypes(service.objectTypes(user.getDomainId(), lang));
+	}
+
+	@ManagementEndpoint(Operations.READ)
+	@GetMapping("/interface-types")
+	public List<Map<String, Object>> interfaceTypes(
+			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang,
+			HttpServletRequest executionRequest) {
+		User user = SystemUtils.getCurUser();
+		var scope = new OntologyModelReadScope(executionTarget(executionRequest, user));
+		Map<String, Object> rule = adminService.getJSONRule(user.getDomainId());
+		return OntologyInterfaceRegistry.definitions(rule).stream()
+				.<Map<String, Object>>flatMap(definition -> {
+					String name = Objects.toString(definition.get("name"), "");
+					List<Object> implementations = OntologyInterfaceRegistry.implementations(rule, name).stream()
+							.map(implementation -> implementation.get("className"))
+							.filter(className -> !scope.applies()
+									|| (className instanceof String text && scope.target().classNames().contains(text)))
+							.toList();
+					if (implementations.isEmpty()) return Stream.empty();
+					return Stream.of(Map.of(
+							"name", name,
+							"showName", Objects.toString(definition.get("showName"), name),
+							"desc", Objects.toString(definition.get("desc"), ""),
+							"attrs", definition.getOrDefault("attrs", List.of()),
+							"relationships", definition.getOrDefault("relationships", List.of()),
+							"actionDefs", definition.getOrDefault("actionDefs", List.of()),
+							"implementations", implementations));
+				})
+				.toList();
+	}
+
+	@ManagementEndpoint(Operations.READ)
+	@GetMapping(value = "/interfaces", params = "countOnly=true")
+	public Map<String, Integer> countInterfaces() {
+		return Map.of("total", interfaceService.interfaces(SystemUtils.getCurUser().getDomainId()).size());
+	}
+
+	@ManagementEndpoint(Operations.READ)
+	@GetMapping("/interfaces")
+	public List<InterfaceView> interfaces() {
+		return interfaceService.interfaces(SystemUtils.getCurUser().getDomainId());
+	}
+
+	@ManagementEndpoint(Operations.CHANGE)
+	@PostMapping("/interface/create")
+	public ResponseEntity<InterfaceView> createInterface(@RequestBody InterfaceCreate body,
+			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
+		return ResponseEntity.status(201).body(interfaceService.createInterface(body, SystemUtils.getCurUser(), lang));
+	}
+
+	@ManagementEndpoint(Operations.CHANGE)
+	@PostMapping("/interface/update")
+	public InterfaceView updateInterface(@RequestBody InterfaceUpdateRequest body,
+			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
+		return interfaceService.updateInterface(body.name(),
+				new InterfaceUpdate(body.showName(), body.desc()), SystemUtils.getCurUser(), lang);
+	}
+
+	@ManagementEndpoint(Operations.CHANGE)
+	@PostMapping("/interface/delete")
+	public ResponseEntity<Map<String, Object>> deleteInterface(@RequestBody InterfaceDeleteRequest body,
+			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
+		interfaceService.deleteInterface(body.name(), SystemUtils.getCurUser(), lang);
+		return ResponseEntity.ok(Map.of());
+	}
+
+	@ManagementEndpoint(Operations.CHANGE)
+	@PostMapping("/interface-attribute/create")
+	public ResponseEntity<InterfaceAttributeView> createInterfaceAttribute(@RequestBody InterfaceAttributeCreate body,
+			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
+		return ResponseEntity.status(201).body(
+				interfaceService.createInterfaceAttribute(body, SystemUtils.getCurUser(), lang));
+	}
+
+	@ManagementEndpoint(Operations.CHANGE)
+	@PostMapping("/interface-attribute/update")
+	public InterfaceAttributeView updateInterfaceAttribute(@RequestBody InterfaceAttributeUpdate body,
+			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
+		return interfaceService.updateInterfaceAttribute(body, SystemUtils.getCurUser(), lang);
+	}
+
+	@ManagementEndpoint(Operations.CHANGE)
+	@PostMapping("/interface-attribute/delete")
+	public ResponseEntity<Map<String, Object>> deleteInterfaceAttribute(
+			@RequestBody InterfaceAttributeDeleteRequest body,
+			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
+		interfaceService.deleteInterfaceAttribute(body.interfaceName(), body.name(), SystemUtils.getCurUser(), lang);
+		return ResponseEntity.ok(Map.of());
+	}
+
+	@ManagementEndpoint(Operations.CHANGE)
+	@PostMapping("/interface-relationship/create")
+	public ResponseEntity<InterfaceRelationshipView> createInterfaceRelationship(
+			@RequestBody InterfaceRelationshipCreate body,
+			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
+		return ResponseEntity.status(201).body(
+				interfaceService.createInterfaceRelationship(body, SystemUtils.getCurUser(), lang));
+	}
+
+	@ManagementEndpoint(Operations.CHANGE)
+	@PostMapping("/interface-relationship/update")
+	public InterfaceRelationshipView updateInterfaceRelationship(
+			@RequestBody InterfaceRelationshipUpdate body,
+			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
+		return interfaceService.updateInterfaceRelationship(body, SystemUtils.getCurUser(), lang);
+	}
+
+	@ManagementEndpoint(Operations.CHANGE)
+	@PostMapping("/interface-relationship/delete")
+	public ResponseEntity<Map<String, Object>> deleteInterfaceRelationship(
+			@RequestBody InterfaceRelationshipDeleteRequest body,
+			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
+		interfaceService.deleteInterfaceRelationship(body.interfaceName(), body.name(),
+				SystemUtils.getCurUser(), lang);
+		return ResponseEntity.ok(Map.of());
+	}
+
+	@ManagementEndpoint(Operations.READ)
+	@GetMapping("/interface-actions")
+	public List<InterfaceActionView> interfaceActions(@RequestParam String interfaceName,
+			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
+		return interfaceService.interfaceActions(interfaceName, SystemUtils.getCurUser().getDomainId(), lang);
+	}
+
+	@ManagementEndpoint(Operations.CHANGE)
+	@PostMapping("/interface-action/create")
+	public ResponseEntity<InterfaceActionView> createInterfaceAction(
+			@RequestBody InterfaceActionCreate body,
+			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
+		return ResponseEntity.status(201).body(
+				interfaceService.createInterfaceAction(body, SystemUtils.getCurUser(), lang));
+	}
+
+	@ManagementEndpoint(Operations.CHANGE)
+	@PostMapping("/interface-action/update")
+	public InterfaceActionView updateInterfaceAction(
+			@RequestBody InterfaceActionUpdate body,
+			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
+		return interfaceService.updateInterfaceAction(body, SystemUtils.getCurUser(), lang);
+	}
+
+	@ManagementEndpoint(Operations.CHANGE)
+	@PostMapping("/interface-action/delete")
+	public ResponseEntity<Map<String, Object>> deleteInterfaceAction(
+			@RequestBody InterfaceActionDeleteRequest body,
+			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
+		interfaceService.deleteInterfaceAction(body.interfaceName(), body.name(),
+				SystemUtils.getCurUser(), lang);
+		return ResponseEntity.ok(Map.of());
+	}
+
+	@ManagementEndpoint(Operations.CHANGE)
+	@PostMapping("/interface-implementation/save")
+	public InterfaceImplementationView saveInterfaceImplementation(
+			@RequestBody InterfaceImplementationInput body,
+			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
+		User user = SystemUtils.getCurUser();
+		return interfaceService.createInterfaceImplementation(body, user, lang);
+	}
+
+	@ManagementEndpoint(Operations.CHANGE)
+	@PostMapping("/interface-implementation/update")
+	public InterfaceImplementationView updateInterfaceImplementation(
+			@RequestBody InterfaceImplementationInput body,
+			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
+		return interfaceService.updateInterfaceImplementation(body, SystemUtils.getCurUser(), lang);
+	}
+
+	@ManagementEndpoint(Operations.CHANGE)
+	@PostMapping("/interface-implementation/delete")
+	public ResponseEntity<Map<String, Object>> deleteInterfaceImplementation(
+			@RequestBody InterfaceImplementationDeleteRequest body,
+			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
+		interfaceService.deleteInterfaceImplementation(body.interfaceName(), body.className(),
+				SystemUtils.getCurUser(), lang);
+		return ResponseEntity.ok(Map.of());
+	}
+
+	@ManagementEndpoint(Operations.READ)
+	@PostMapping("/interface/form")
+	public FormDescription interfaceForm(@RequestBody FormRequest body,
+			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
+		return interfaceService.interfaceForm(body, SystemUtils.getCurUser().getDomainId(), lang);
+	}
+
+	@ManagementEndpoint(Operations.READ)
+	@PostMapping("/interface-attribute/form")
+	public FormDescription interfaceAttributeForm(@RequestBody FormRequest body,
+			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
+		return interfaceService.interfaceAttributeForm(body, SystemUtils.getCurUser().getDomainId(), lang);
+	}
+
+	@ManagementEndpoint(Operations.READ)
+	@PostMapping("/interface-relationship/form")
+	public FormDescription interfaceRelationshipForm(@RequestBody FormRequest body,
+			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
+		return interfaceService.interfaceRelationshipForm(body, SystemUtils.getCurUser().getDomainId(), lang);
+	}
+
+	@ManagementEndpoint(Operations.READ)
+	@PostMapping("/interface-action/form")
+	public FormDescription interfaceActionForm(@RequestBody FormRequest body,
+			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
+		return interfaceService.interfaceActionForm(body, SystemUtils.getCurUser().getDomainId(), lang);
+	}
+
+	@ManagementEndpoint(Operations.READ)
+	@PostMapping("/interface-implementation/form")
+	public FormDescription interfaceImplementationForm(@RequestBody FormRequest body,
+			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
+		return interfaceService.interfaceImplementationForm(body, SystemUtils.getCurUser().getDomainId(), lang);
 	}
 
 	@ManagementEndpoint(Operations.READ)

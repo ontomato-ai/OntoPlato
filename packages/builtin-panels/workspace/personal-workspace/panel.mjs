@@ -1,6 +1,5 @@
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import {
-  appIcon,
   mountPanel,
   panelAddress,
   useCanOpenEntry,
@@ -10,29 +9,34 @@ import {
 } from "@ontomato/sdk/panel";
 
 /*
- * Built-in personal workspace panel: combines a greeting hero and inline Quick Ask composer
- * with a draggable, resizable, hideable 12-column GroupedGrid of fixed personal blocks
- * (scheduled tasks, favorite apps & agents, followed dashboards & pinned cards, recent
- * conversations, pinned objects, and recent visits), plus slide-over inspection drawers.
+ * Built-in personal workspace panel (`/home`): the reader's personal boards. A greeting sits above a tab bar of the
+ * reader's personal board tabs. The first tab, Overview, says how boards are made (create, attach an existing panel, pin
+ * from a conversation) above a draggable, resizable, hideable 12-column GroupedGrid of the reader's scheduled tasks and
+ * pinned objects, with slide-over inspection drawers. Every other tab is one personal board: a product panel placed by
+ * `activeBoard` from the deep-linked `board` state (`/home?board=<panelId>`), titled by the panel's own name. Chatting and
+ * recent conversations live in the workbench, not here.
+ *
+ * Boards are created, attached, renamed, detached (the tab only; the panel stays), deleted (own personal boards only) and
+ * promoted to an application through the registered `personalBoards.*` operations. "Edit with an agent" on one of the
+ * reader's own personal board tabs opens the workbench conversation with that board explicitly bound
+ * (`/agents/chat?editBoard=<panelId>`); the host checks the board, hands the agent its source with the reader's next
+ * message only, and the reader confirms any save.
  */
+
+const PRODUCT_PANEL = "platform:ProductPanel";
+const PERSONAL_BOARD = "platform:PersonalBoard";
+const PROMOTION_BLOCKED = "PERSONAL_DEPENDENCIES_BLOCK_PROMOTION";
+
+/** The workbench conversation an explicit "Edit with an agent" request opens. */
+const CONVERSATION_PATH = "/agents/chat";
 
 const BLOCK_ITEMS = [
   { id: "tasks", titleKey: "block.tasks" },
-  { id: "apps", titleKey: "block.apps" },
-  { id: "dashboards", titleKey: "block.dashboards" },
-  { id: "conversations", titleKey: "block.conversations" },
   { id: "objects", titleKey: "block.objects" },
-  { id: "recent", titleKey: "block.recent" },
 ];
 
 const BLOCK_HEADER_LINKS = {
-  apps: [
-    { path: "/app-builder", labelKey: "link.appBuilder" },
-    { path: "/applications", labelKey: "link.allApps" },
-  ],
-  dashboards: [{ path: "/dashboards", labelKey: "link.allDashboards" }],
   tasks: [{ path: "/schedules", labelKey: "link.allTasks" }],
-  conversations: [{ path: "/agents/chat", labelKey: "link.allConversations" }],
 };
 
 const LAYOUT_PRESETS = {
@@ -41,12 +45,8 @@ const LAYOUT_PRESETS = {
       {
         id: "workspace",
         items: [
-          { id: "tasks", colSpan: 8, rowSpan: 3 },
-          { id: "apps", colSpan: 4, rowSpan: 3 },
-          { id: "dashboards", colSpan: 8, rowSpan: 3 },
-          { id: "conversations", colSpan: 4, rowSpan: 3 },
+          { id: "tasks", colSpan: 6, rowSpan: 3 },
           { id: "objects", colSpan: 6, rowSpan: 3 },
-          { id: "recent", colSpan: 6, rowSpan: 3 },
         ],
       },
     ],
@@ -57,11 +57,7 @@ const LAYOUT_PRESETS = {
         id: "workspace",
         items: [
           { id: "tasks", colSpan: 12, rowSpan: 4 },
-          { id: "conversations", colSpan: 6, rowSpan: 3 },
-          { id: "apps", colSpan: 6, rowSpan: 3 },
-          { id: "dashboards", colSpan: 8, rowSpan: 3 },
-          { id: "objects", colSpan: 4, rowSpan: 3 },
-          { id: "recent", colSpan: 12, rowSpan: 2 },
+          { id: "objects", colSpan: 12, rowSpan: 3 },
         ],
       },
     ],
@@ -71,27 +67,8 @@ const LAYOUT_PRESETS = {
       {
         id: "workspace",
         items: [
-          { id: "dashboards", colSpan: 12, rowSpan: 4 },
-          { id: "objects", colSpan: 6, rowSpan: 3 },
-          { id: "tasks", colSpan: 6, rowSpan: 3 },
-          { id: "apps", colSpan: 4, rowSpan: 3 },
-          { id: "conversations", colSpan: 4, rowSpan: 3 },
-          { id: "recent", colSpan: 4, rowSpan: 3 },
-        ],
-      },
-    ],
-  },
-  assistant: {
-    groups: [
-      {
-        id: "workspace",
-        items: [
-          { id: "conversations", colSpan: 8, rowSpan: 4 },
-          { id: "apps", colSpan: 4, rowSpan: 4 },
-          { id: "tasks", colSpan: 6, rowSpan: 3 },
-          { id: "recent", colSpan: 6, rowSpan: 3 },
-          { id: "dashboards", colSpan: 8, rowSpan: 3 },
-          { id: "objects", colSpan: 4, rowSpan: 3 },
+          { id: "objects", colSpan: 12, rowSpan: 4 },
+          { id: "tasks", colSpan: 12, rowSpan: 3 },
         ],
       },
     ],
@@ -102,7 +79,6 @@ const PRESET_LIST = [
   { id: "balanced", labelKey: "prefs.preset.balanced" },
   { id: "tasks", labelKey: "prefs.preset.tasks" },
   { id: "data", labelKey: "prefs.preset.data" },
-  { id: "assistant", labelKey: "prefs.preset.assistant" },
 ];
 
 function cloneLayout(source) {
@@ -132,32 +108,6 @@ function greetingPeriodForHour(hour) {
   if (hour >= 5 && hour < 12) return "morning";
   if (hour >= 12 && hour < 18) return "afternoon";
   return "evening";
-}
-
-function inferCardKind(card) {
-  const fields = card?.row?.fields;
-  const rawKind = typeof card?.kind === "string"
-    ? card.kind
-    : (typeof fields?.cardKind === "string"
-        ? fields.cardKind
-        : (typeof fields?.kind === "string" ? fields.kind : ""));
-  if (rawKind.toLowerCase() === "chart") return "chart";
-  if (rawKind.toLowerCase() === "table") return "table";
-  if (rawKind.toLowerCase() === "metric") return "metric";
-  return fields?.chartFile !== undefined ? "chart" : "metric";
-}
-
-function cardPathFromPrimaryKey(primaryKey) {
-  const raw = String(primaryKey ?? "");
-  const slash = raw.indexOf("/");
-  if (slash < 0) return "/dashboards";
-  try {
-    const dashboardId = decodeURIComponent(raw.slice(0, slash));
-    const cardId = decodeURIComponent(raw.slice(slash + 1));
-    return `/dashboards?dashboardId=${encodeURIComponent(dashboardId)}&cardId=${encodeURIComponent(cardId)}`;
-  } catch {
-    return "/dashboards";
-  }
 }
 
 function objectPathFromRef(ref) {
@@ -195,38 +145,13 @@ await mountPanel({
       return t(`hero.greeting.${period}`);
     });
     const preferencesOpen = ref(false);
-    const resettingHome = ref(false);
     const refreshingAll = ref(false);
     const projectionRefs = new Map();
 
-    const isCustomHomeOutput = usePanelOutput("homeStatus", "isCustomHome");
-    const isCustomHome = computed(() => isCustomHomeOutput.value === true);
-
     const gridHiddenCount = usePanelOutput("workspaceGrid", "hiddenCount");
-    const favoriteDashboardsLoaded = usePanelOutput("favoriteDashboards", "loadedCount");
-    const hasFavoriteDashboards = computed(() => (favoriteDashboardsLoaded.value ?? 0) > 0);
-    const missingDashboardCardsOutput = usePanelOutput("favoriteDashboardCardsNotice", "missingCount");
-    const missingDashboardCardsCount = computed(() =>
-      typeof missingDashboardCardsOutput.value === "number" ? missingDashboardCardsOutput.value : 0,
-    );
-    const pinnedSessionsLoaded = usePanelOutput("pinnedSessions", "loadedCount");
-    const hasPinnedSessions = computed(() => (pinnedSessionsLoaded.value ?? 0) > 0);
-    const previewCardMeta = new Map();
-
-    function rememberPreviewCard(itemRef, row, title) {
-      const kind = inferCardKind({ row });
-      if (itemRef?.primaryKey) {
-        previewCardMeta.set(itemRef.primaryKey, {
-          kind,
-          label: typeof title === "string" && title ? title : (typeof row?.label === "string" ? row.label : ""),
-          openPath: typeof row?.outputs?.openPath === "string" ? row.outputs.openPath : "",
-        });
-      }
-      return kind;
-    }
 
     const currentLayout = computed(() => {
-      const value = values.value.layout;
+      const value = values.value.overviewLayout;
       return value && typeof value === "object" && Array.isArray(value.groups)
         ? value
         : LAYOUT_PRESETS.balanced;
@@ -258,9 +183,6 @@ await mountPanel({
     const openModeObjects = computed(() =>
       values.value.openModeObjects === "page" ? "page" : "drawer",
     );
-    const openModeMetrics = computed(() =>
-      values.value.openModeMetrics === "page" ? "page" : "drawer",
-    );
     const openModeTasks = computed(() =>
       values.value.openModeTasks === "page" ? "page" : "drawer",
     );
@@ -274,31 +196,6 @@ await mountPanel({
       get: () => hasSelectedObject.value,
       set: (open) => {
         if (!open && hasSelectedObject.value) instance.state.set("selectedObject", null);
-      },
-    });
-
-    const selectedCardLabel = ref("");
-    const selectedCardKind = ref("metric");
-    const selectedCard = computed(() => values.value.selectedCard ?? null);
-    const hasSelectedCard = computed(() => Boolean(selectedCard.value?.primaryKey));
-    const selectedCardTarget = computed(() => {
-      const current = selectedCard.value;
-      if (!current?.className || !current?.primaryKey) return null;
-      return selectedCardLabel.value
-        ? { className: current.className, primaryKey: current.primaryKey, label: selectedCardLabel.value }
-        : { className: current.className, primaryKey: current.primaryKey };
-    });
-    const selectedCardPath = computed(() =>
-      selectedCard.value?.primaryKey ? cardPathFromPrimaryKey(selectedCard.value.primaryKey) : "",
-    );
-    const cardDrawerOpen = computed({
-      get: () => hasSelectedCard.value,
-      set: (open) => {
-        if (!open && hasSelectedCard.value) {
-          selectedCardLabel.value = "";
-          selectedCardKind.value = "metric";
-          instance.state.set("selectedCard", null);
-        }
       },
     });
 
@@ -327,29 +224,6 @@ await mountPanel({
         }
       },
     });
-
-    const opResetHome = usePanelOperation("homeActions", "resetHome", {
-      available: isCustomHome,
-      onSettled(receipt) {
-        resettingHome.value = false;
-        const outcome = outcomeOf(receipt);
-        if (outcome.kind === "success") {
-          notify({ kind: "success", text: t("notice.restoredDefaultHome") });
-        } else if (outcome.kind !== "cancel") {
-          notify({ kind: "error", text: t("notice.actionFailed", { reason: outcome.message || outcome.code || "" }) });
-        }
-      },
-      onError(error) {
-        resettingHome.value = false;
-        notify({ kind: "error", text: t("notice.actionFailed", { reason: error?.message ?? String(error) }) });
-      },
-    });
-
-    async function runResetHome() {
-      if (resettingHome.value || !isCustomHome.value) return;
-      resettingHome.value = true;
-      await opResetHome.run();
-    }
 
     function bindProjection(slotName) {
       return (el) => {
@@ -392,12 +266,12 @@ await mountPanel({
 
     function applyPreset(presetId) {
       const preset = LAYOUT_PRESETS[presetId] ?? LAYOUT_PRESETS.balanced;
-      instance.state.set("layout", cloneLayout(preset));
+      instance.state.set("overviewLayout", cloneLayout(preset));
       notify({ kind: "success", text: t("notice.presetApplied") });
     }
 
     function resetDefaultLayout() {
-      instance.state.set("layout", cloneLayout(LAYOUT_PRESETS.balanced));
+      instance.state.set("overviewLayout", cloneLayout(LAYOUT_PRESETS.balanced));
       notify({ kind: "success", text: t("notice.layoutReset") });
     }
 
@@ -408,7 +282,7 @@ await mountPanel({
           if (item.id === itemId) delete item.hidden;
         }
       }
-      instance.state.set("layout", next);
+      instance.state.set("overviewLayout", next);
     }
 
     function restoreAllHidden() {
@@ -418,7 +292,7 @@ await mountPanel({
           delete item.hidden;
         }
       }
-      instance.state.set("layout", next);
+      instance.state.set("overviewLayout", next);
     }
 
     function onChooseObject(ref) {
@@ -428,23 +302,6 @@ await mountPanel({
         return;
       }
       instance.state.set("selectedObject", { className: ref.className, primaryKey: ref.primaryKey });
-    }
-
-    function onSelectCard(card) {
-      const ref = card?.className && card?.primaryKey
-        ? card
-        : (card?.ref ?? (card?.id ? { className: "platform:DashboardCard", primaryKey: card.id } : null));
-      if (!ref?.className || !ref?.primaryKey) return;
-      const meta = previewCardMeta.get(ref.primaryKey);
-      if (openModeMetrics.value === "page") {
-        openPath(card?.row?.outputs?.openPath || meta?.openPath || cardPathFromPrimaryKey(ref.primaryKey));
-        return;
-      }
-      selectedCardLabel.value = typeof card?.name === "string" && card.name
-        ? card.name
-        : (meta?.label ?? "");
-      selectedCardKind.value = meta?.kind ?? inferCardKind(card);
-      instance.state.set("selectedCard", { className: ref.className, primaryKey: ref.primaryKey });
     }
 
     function onSelectTask(task) {
@@ -466,42 +323,204 @@ await mountPanel({
       openPath(taskPathFromPrimaryKey(taskId));
     }
 
+
+    // ---------- Personal boards ----------
+    // `board` is the open tab's panel ID, the page's deep link (`/home?board=<panelId>`). `selectedBoard` places that panel
+    // in `activeBoard`, and `boardTab` is the tab strip's own selection of the same board as a personal board row. The
+    // other two follow `board`; no board is Overview.
+    const boardId = computed(() => (typeof values.value.board === "string" && values.value.board ? values.value.board : null));
+    const hasBoard = computed(() => Boolean(boardId.value));
+    const boardListStatus = usePanelOutput("boardTabs", "status");
+    const listedBoards = usePanelOutput("boardTabs", "listed");
+    const boardLabel = usePanelOutput("boardTabs", "selectedLabel");
+
+    function boardState(panelId) {
+      return {
+        board: panelId,
+        selectedBoard: panelId ? { className: PRODUCT_PANEL, primaryKey: panelId } : null,
+        boardTab: panelId ? { className: PERSONAL_BOARD, primaryKey: panelId } : null,
+      };
+    }
+
+    watch(() => values.value.boardTab?.primaryKey ?? null, (tabId) => {
+      if (tabId && tabId !== boardId.value) instance.state.setState(boardState(tabId));
+    });
+    watch(boardId, (id) => {
+      const placed = values.value.selectedBoard?.primaryKey ?? null;
+      const tab = values.value.boardTab?.primaryKey ?? null;
+      if (placed !== id || tab !== id) instance.state.setState(boardState(id));
+    }, { immediate: true });
+
+    function showOverview() {
+      if (boardId.value || values.value.selectedBoard || values.value.boardTab) instance.state.setState(boardState(null));
+    }
+
+    function openBoard(panelId) {
+      if (panelId) instance.state.setState(boardState(panelId));
+    }
+
+    function refreshBoards() {
+      projectionRefs.get("boardTabs")?.refresh?.();
+    }
+
+    // A board the list showed and no longer shows was detached or deleted: return to Overview. A board the list has not
+    // shown yet (a pin that just created it) is left open while the list catches up.
+    let seenBoards = new Set();
+    watch([boardListStatus, listedBoards], ([status, list]) => {
+      if (status !== "ready" && status !== "empty") return;
+      const current = new Set((Array.isArray(list) ? list : []).map((item) => item?.primaryKey).filter(Boolean));
+      if (boardId.value && seenBoards.has(boardId.value) && !current.has(boardId.value)) showOverview();
+      seenBoards = current;
+    });
+
+    function notifyOutcomeFailure(outcome) {
+      if (outcome.kind === "cancel") return;
+      notify({ kind: "error", text: t("notice.actionFailed", { reason: outcome.message || outcome.code || "" }) });
+    }
+
+    function notifyError(error) {
+      notify({ kind: "error", text: t("notice.actionFailed", { reason: error?.message ?? String(error) }) });
+    }
+
+    // New board
+    const createOpen = ref(false);
+    const createName = ref("");
+    const opCreate = usePanelOperation("boardActions", "create", {
+      onSettled(receipt) {
+        const outcome = outcomeOf(receipt);
+        if (outcome.kind !== "success") return notifyOutcomeFailure(outcome);
+        createOpen.value = false;
+        notify({ kind: "success", text: t("board.created", { name: createName.value.trim() }) });
+        refreshBoards();
+        openBoard(outcome.data?.panelId);
+      },
+      onError: notifyError,
+    });
+    function openCreate() {
+      createName.value = "";
+      createOpen.value = true;
+    }
+    async function confirmCreate() {
+      const name = createName.value.trim();
+      if (!name || opCreate.running.value) return;
+      await opCreate.run({ name });
+    }
+
+    // Attach an existing panel: nothing is copied, and detaching it later never deletes it.
+    const attachOpen = ref(false);
+    const attachTargetId = computed(() => values.value.attachTarget?.primaryKey ?? null);
+    const opAttach = usePanelOperation("boardActions", "attach", {
+      onSettled(receipt) {
+        const outcome = outcomeOf(receipt);
+        if (outcome.kind !== "success") return notifyOutcomeFailure(outcome);
+        attachOpen.value = false;
+        instance.state.set("attachTarget", null);
+        notify({ kind: "success", text: t("board.attached") });
+        refreshBoards();
+        openBoard(outcome.data?.panelId);
+      },
+      onError: notifyError,
+    });
+    function openAttach() {
+      instance.state.set("attachTarget", null);
+      attachOpen.value = true;
+    }
+    async function confirmAttach() {
+      if (!attachTargetId.value || opAttach.running.value) return;
+      await opAttach.run({ panelId: attachTargetId.value });
+    }
+
+    // Promote to an application; a refusal names the personal dependencies that block it.
+    const promoteOpen = ref(false);
+    const promotePanelId = ref("");
+    const promoteName = ref("");
+    const promoteBlockers = ref([]);
+    const opPromote = usePanelOperation("boardActions", "promoteToApp", {
+      onSettled(receipt) {
+        const outcome = outcomeOf(receipt);
+        if (outcome.kind === "success") {
+          promoteOpen.value = false;
+          notify({ kind: "success", text: t("board.promoted") });
+          const applicationId = outcome.data?.applicationId;
+          if (applicationId && canOpenEntry("/app-builder")) openPath(`/app-builder?app=${encodeURIComponent(applicationId)}`);
+          return;
+        }
+        if (!showPromotionBlockers(outcome)) notifyOutcomeFailure(outcome);
+      },
+      onError(error) {
+        if (!showPromotionBlockers(error)) notifyError(error);
+      },
+    });
+    /** The owner's refusal names the personal dependencies in its details (or, over HTTP, in the refusal body). */
+    function showPromotionBlockers(refusal) {
+      const body = [refusal?.details, refusal?.payload, refusal].find((item) => item?.code === PROMOTION_BLOCKED && Array.isArray(item.dependencies));
+      if (!body && refusal?.code !== PROMOTION_BLOCKED) return false;
+      promoteBlockers.value = (body?.dependencies ?? [])
+        .filter((item) => item && typeof item.id === "string")
+        .map((item) => ({ kind: String(item.kind ?? ""), id: item.id, name: typeof item.name === "string" && item.name ? item.name : item.id }));
+      return true;
+    }
+    function dependencyKind(kind) {
+      return ["PANEL", "PROJECTION", "METRIC", "READ_FUNCTION"].includes(kind) ? t(`board.dependency.${kind}`) : kind;
+    }
+    async function confirmPromote() {
+      if (!promotePanelId.value || opPromote.running.value) return;
+      promoteBlockers.value = [];
+      const name = promoteName.value.trim();
+      await opPromote.run({ panelId: promotePanelId.value, ...(name ? { name } : {}) });
+    }
+
+    /**
+     * "Edit with an agent" on one of the reader's own personal board tabs (the row action is offered only on an available,
+     * editable personal board): the workbench conversation opens with exactly this board bound for editing and the
+     * request's opening sentence in its composer. Nothing of the board is sent until the reader sends that message.
+     */
+    function editBoardWithAgent(panelId) {
+      if (!canOpenEntry(CONVERSATION_PATH)) {
+        notify({ kind: "error", text: t("board.aiEditUnavailable") });
+        return;
+      }
+      const query = new URLSearchParams({ editBoard: panelId, editBoardPrefill: t("board.aiEditPrefill") });
+      openPath(`${CONVERSATION_PATH}?${query}`);
+    }
+
+    function onBoardRowAction(payload) {
+      const panelId = payload?.ref?.primaryKey;
+      if (!panelId) return;
+      if (payload.id === "editWithAgent") {
+        editBoardWithAgent(panelId);
+        return;
+      }
+      if (payload.id === "promote") {
+        promotePanelId.value = panelId;
+        promoteName.value = panelId === boardId.value && typeof boardLabel.value === "string" ? boardLabel.value : "";
+        promoteBlockers.value = [];
+        promoteOpen.value = true;
+      }
+    }
+
     return {
       t,
-      appIcon,
       greetingText,
       sampleGuideOpen,
       preferencesOpen,
-      resettingHome,
       refreshingAll,
-      isCustomHome,
       hiddenCount,
       hiddenItems,
-      hasFavoriteDashboards,
-      missingDashboardCardsCount,
-      rememberPreviewCard,
-      hasPinnedSessions,
       activePresetId,
       presets: PRESET_LIST,
       openModeObjects,
-      openModeMetrics,
       openModeTasks,
       hasSelectedObject,
       selectedObject,
       selectedObjectPath,
       objectDrawerOpen,
-      hasSelectedCard,
-      selectedCardKind,
-      selectedCardTarget,
-      selectedCardPath,
-      cardDrawerOpen,
       hasSelectedTask,
       selectedTaskTarget,
       selectedTaskPath,
       taskDrawerOpen,
       bindProjection,
       refreshAll,
-      runResetHome,
       openPath,
       canOpenEntry,
       blockHeaderLinks,
@@ -511,9 +530,27 @@ await mountPanel({
       restoreBlock,
       restoreAllHidden,
       onChooseObject,
-      onSelectCard,
       onSelectTask,
       onResolveTask,
+      hasBoard,
+      showOverview,
+      onBoardRowAction,
+      createOpen,
+      createName,
+      creating: opCreate.running,
+      openCreate,
+      confirmCreate,
+      attachOpen,
+      attachTargetId,
+      attaching: opAttach.running,
+      openAttach,
+      confirmAttach,
+      promoteOpen,
+      promoteName,
+      promoteBlockers,
+      promoting: opPromote.running,
+      confirmPromote,
+      dependencyKind,
     };
   },
 });

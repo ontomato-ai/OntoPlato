@@ -10,6 +10,7 @@ import type { AgentSessionTaskSnapshot } from "@ontomato/contracts/agent-session
 import type { RuntimeStopReason } from "@ontomato/contracts/agent-runtime-values";
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
 import type { UserAttachment } from "@ontomato/contracts/user-attachments";
+import type { AgentReferencedSkills } from "@ontomato/contracts/agent-runtime-skills";
 import { userAttachmentArtifact } from "./artifacts";
 import type { ProcessStepView, RegisteredConversation, RegisteredConversationRun } from "./types";
 
@@ -24,7 +25,7 @@ type RegisteredQualityTask = Extract<AgentSessionTaskSnapshot["tasks"][number], 
 export type ProcessBlock =
   | { kind: "note"; key: string; text: string; final: boolean; runId: string }
   | { kind: "steps"; key: string; steps: ProcessStepView[]; active: boolean }
-  | { kind: "input"; key: string; messageId: string; text: string; source: "user"; replyTo?: string; question?: string; runId: string; final: true; attachments?: SentAttachment[] }
+  | { kind: "input"; key: string; messageId: string; text: string; source: "user"; replyTo?: string; question?: string; runId: string; final: true; attachments?: SentAttachment[]; referencedSkills?: AgentReferencedSkills }
   | { kind: "task"; key: string; task: TaskCardView }
   | { kind: "detail"; key: string; detail: AgentSessionProcessDetail };
 
@@ -52,6 +53,10 @@ function sentAttachments(sessionId: string | null, runId: string, message: { att
   return message.attachments.map((file) => ({ name: file.name, artifact: userAttachmentArtifact(sessionId, runId, file, createdAt) }));
 }
 
+function messageReferencedSkills(message: { referencedSkills?: AgentReferencedSkills }): AgentReferencedSkills | undefined {
+  return message.referencedSkills?.length ? message.referencedSkills : undefined;
+}
+
 export interface UserItem {
   kind: "user";
   key: string;
@@ -63,6 +68,8 @@ export interface UserItem {
   /** Accepted by the runtime and queued until the previous turn finishes. */
   queued?: boolean;
   attachments?: SentAttachment[];
+  /** The skills the reader explicitly referenced with this message. */
+  referencedSkills?: AgentReferencedSkills;
 }
 
 export interface ResponseItem {
@@ -150,9 +157,10 @@ function registeredProcess(
     }
     if (entry.kind === "input") {
       const attachments = message?.role === "user" ? sentAttachments(sessionId, run.id, message) : undefined;
+      const referencedSkills = message?.role === "user" ? messageReferencedSkills(message) : undefined;
       process.push({ kind: "input", key: entry.key, messageId: entry.messageId, text: entry.text,
         source: "user", replyTo: entry.replyTo, question: entry.question, runId: run.id, final: true,
-        ...(attachments && { attachments }) });
+        ...(attachments && { attachments }), ...(referencedSkills && { referencedSkills }) });
       continue;
     }
     let group = process.at(-1);
@@ -263,11 +271,13 @@ export function registeredConversationItems(conversation: RegisteredConversation
       if (!inputs.has(id)) {
         const question = answer && message.replyTo !== undefined ? messagesById.get(message.replyTo) : undefined;
         const attachments = message.role === "user" ? sentAttachments(sessionId, runId ?? id, message) : undefined;
+        const referencedSkills = message.role === "user" ? messageReferencedSkills(message) : undefined;
         items.push({
           kind: "user", key: id, text: userText(message.content), answer,
           ...(question?.role === "notification" && question.kind === "agent-question" && { question: question.content }),
           ...(runId === null && queued.has(id) && { queued: true }),
           ...(attachments && { attachments }),
+          ...(referencedSkills && { referencedSkills }),
         });
       }
     } else if (message.kind !== "agent-result" && message.kind !== "agent-question") {

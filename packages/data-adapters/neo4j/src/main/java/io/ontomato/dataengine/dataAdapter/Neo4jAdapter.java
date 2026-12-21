@@ -7,6 +7,9 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -26,6 +29,7 @@ import com.alibaba.fastjson2.JSONWriter.Feature;
 import io.ontomato.dataengine.bean.DslExecutionResult;
 import io.ontomato.dataengine.config.DataRagConfig;
 import io.ontomato.dataengine.dao.VectorResourceDao;
+import io.ontomato.dataengine.service.OntologyInterfaceRegistry;
 import io.ontomato.dataengine.util.ErrorText;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.util.DslUtil;
@@ -64,6 +68,11 @@ public class Neo4jAdapter extends SandboxDataAdapter {
 	public Neo4jAdapter(DataAdapterConnection connection, Map<String, Object> jsonRule) {
 		this.connection = connection;
 		this.jsonRule = jsonRule;
+	}
+
+	@Override
+	public boolean supportsInterfaceReads() {
+		return true;
 	}
 
 	private Driver driver() {
@@ -154,6 +163,7 @@ public class Neo4jAdapter extends SandboxDataAdapter {
 	private static final class CypherQuery {
 		String text;
 		final Map<String, Object> params = new HashMap<>();
+		final Map<String, String> variableClasses = new HashMap<>();
 		int counter = 0;
 
 		String next() {
@@ -186,16 +196,35 @@ public class Neo4jAdapter extends SandboxDataAdapter {
 				classAttrTypeMap.put((String) classDef.get("className"), attrTypeMap);
 				classEnableAttrsMap.put((String) classDef.get("className"), enableAttrs);
 			}
+			for (Map<String, Object> definition : OntologyInterfaceRegistry.definitions(jsonRule)) {
+				Map<String, Object> logical = OntologyInterfaceRegistry.logicalClass(definition);
+				Map<String, String> attrTypeMap = new HashMap<>();
+				Set<String> enableAttrs = new LinkedHashSet<>();
+				for (Object value : (List<?>) logical.get("attrs")) {
+					Map<?, ?> attr = (Map<?, ?>) value;
+					attrTypeMap.put(attr.get("name").toString(), attr.get("type").toString());
+					enableAttrs.add(attr.get("name").toString());
+				}
+				classAttrTypeMap.put(logical.get("className").toString(), attrTypeMap);
+				classEnableAttrsMap.put(logical.get("className").toString(), enableAttrs);
+			}
 
 			JSONArray steps = dsl.getJSONObject("answer").getJSONArray("steps");
 			CypherQuery query = new CypherQuery();
-			String step0 = buildMatchWhere(steps.getJSONObject(0), classAttrTypeMap, classEnableAttrsMap, query);
+			JSONObject firstStep = steps.getJSONObject(0);
+			boolean firstInterface = referencesInterface(firstStep);
+			String step0 = firstInterface
+					? buildInterfaceMatch(firstStep, classAttrTypeMap, classEnableAttrsMap, query)
+					: buildMatchWhere(firstStep, classAttrTypeMap, classEnableAttrsMap, query);
+			JSONObject firstOutput = firstInterface
+					? interfaceVisibleOutput(firstStep.getJSONObject("output"), query)
+					: firstStep.getJSONObject("output");
 			if (steps.size() == 1) {
-				query.text = buildOutput(step0, steps.getJSONObject(0).getJSONObject("output"), query, true, false, null, rowLimit);
+				query.text = buildOutput(step0, firstOutput, query, true, false, null, rowLimit);
 				return query;
 			}
 			// Two-step: the first step flattens into a WITH; the second step computes over those columns.
-			String flattened = buildOutput(step0, steps.getJSONObject(0).getJSONObject("output"), query, false, false, null, rowLimit);
+			String flattened = buildOutput(step0, firstOutput, query, false, false, null, rowLimit);
 			JSONObject secondStep = steps.getJSONObject(1);
 			String tmpVariable = secondStep.getJSONObject("graph").getJSONArray("patterns").getJSONObject(0)
 					.getJSONArray("objects").getJSONObject(0).getString("variable");
@@ -264,6 +293,420 @@ public class Neo4jAdapter extends SandboxDataAdapter {
 			match.append("\nwhere ").append(String.join("\nand ", whereParts));
 		}
 		return match.toString();
+	}
+
+	private record CypherInterfaceRelation(
+			int fromIdx,
+			int toIdx,
+			OntologyRelation relation,
+			boolean interfaceMapped,
+			JSONObject relationship) {
+	}
+
+	private boolean referencesInterface(JSONObject step) {
+		JSONObject graph = step == null ? null : step.getJSONObject("graph");
+		JSONArray patterns = graph == null ? null : graph.getJSONArray("patterns");
+		if (patterns == null) return false;
+		for (Object patternValue : patterns) {
+			JSONArray objects = JSONObject.from(patternValue).getJSONArray("objects");
+			if (objects == null) continue;
+			for (Object objectValue : objects) {
+				JSONObject object = JSONObject.from(objectValue);
+				if (object != null
+						&& OntologyInterfaceRegistry.isInterface(jsonRule, object.getString("class"))) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Compile each compatible concrete implementation combination as a Cypher CALL branch.
+	 * {@code UNION ALL} happens inside Neo4j, after which the common output/group/sort/limit
+	 * clauses run once over the union. No Interface rows are merged in Java.
+	 */
+	private String buildInterfaceMatch(
+			JSONObject step,
+			Map<String, Map<String, String>> classAttrTypeMap,
+			Map<String, Set<String>> classEnableAttrsMap,
+			CypherQuery query) {
+		JSONObject pattern = step.getJSONObject("graph").getJSONArray("patterns").getJSONObject(0);
+		JSONArray objects = pattern.getJSONArray("objects");
+		JSONArray relationships = pattern.getJSONArray("relationship");
+
+		Map<Integer, JSONObject> byIdx = new LinkedHashMap<>();
+		Map<Integer, String> originalClasses = new HashMap<>();
+		for (int i = 0; i < objects.size(); i++) {
+			JSONObject object = objects.getJSONObject(i);
+			Integer idx = object.getInteger("idx") == null ? i : object.getInteger("idx");
+			if (byIdx.put(idx, object) != null) {
+				throw new DslContractViolationException(DslContractViolationException.Code.INVALID_GRAMMAR,
+						"steps[0].graph.patterns[0].objects", "duplicate object index " + idx);
+			}
+			String className = object.getString("class");
+			if (className == null || className.isBlank()) {
+				throw new DslContractViolationException(DslContractViolationException.Code.INVALID_GRAMMAR,
+						"steps[0].graph.patterns[0].objects", "an object has no class");
+			}
+			originalClasses.put(idx, className);
+		}
+
+		List<Map<Integer, String>> assignments = cypherInterfaceAssignments(byIdx, originalClasses);
+		if (assignments.isEmpty()) {
+			throw new DslContractViolationException(DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
+					"objects", "an Interface object has no readable implementation");
+		}
+
+		List<String> branches = new ArrayList<>();
+		for (Map<Integer, String> assignment : assignments) {
+			List<CypherInterfaceRelation> plans = new ArrayList<>();
+			boolean compatible = true;
+			if (relationships != null) {
+				for (int i = 0; i < relationships.size(); i++) {
+					CypherInterfaceRelation plan = resolveCypherInterfaceRelation(
+							relationships.getJSONObject(i), originalClasses, assignment);
+					if (plan == null) {
+						compatible = false;
+						break;
+					}
+					plans.add(plan);
+				}
+			}
+			if (compatible) {
+				branches.add(buildCypherInterfaceBranch(
+						objects, byIdx, originalClasses, assignment, plans,
+						classAttrTypeMap, classEnableAttrsMap, query));
+			}
+		}
+		if (branches.isEmpty()) {
+			throw new DslContractViolationException(DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
+					"relationship", "no concrete implementation combination satisfies the Interface relationships");
+		}
+
+		StringBuilder cypher = new StringBuilder("call {\n");
+		for (int i = 0; i < branches.size(); i++) {
+			if (i > 0) cypher.append("\nunion all\n");
+			cypher.append(branches.get(i));
+		}
+		cypher.append("\n}\nwith ");
+		List<String> variables = new ArrayList<>();
+		for (Map.Entry<Integer, JSONObject> entry : byIdx.entrySet()) {
+			String variable = entry.getValue().getString("variable");
+			variables.add(variable);
+			query.variableClasses.put(variable, originalClasses.get(entry.getKey()));
+		}
+		cypher.append(String.join(", ", variables));
+
+		List<String> outerConditions = new ArrayList<>();
+		for (Map.Entry<Integer, JSONObject> entry : byIdx.entrySet()) {
+			JSONObject object = entry.getValue();
+			String originalClass = originalClasses.get(entry.getKey());
+			String condition = buildConditions(
+					object.getJSONObject("conditions"),
+					object.getString("variable"),
+					classAttrTypeMap.get(originalClass),
+					classEnableAttrsMap.get(originalClass),
+					query);
+			if (!condition.isEmpty()) outerConditions.add(condition);
+		}
+		if (!outerConditions.isEmpty()) {
+			cypher.append("\nwhere ").append(String.join("\nand ", outerConditions));
+		}
+		return cypher.toString();
+	}
+
+	private JSONObject interfaceVisibleOutput(JSONObject output, CypherQuery query) {
+		JSONObject copy = JSONObject.parseObject(output.toJSONString());
+		Set<String> grouped = new LinkedHashSet<>();
+		JSONObject groupBy = copy.getJSONObject("group_by");
+		if (groupBy != null && groupBy.getJSONArray("fields") != null) {
+			for (Object value : groupBy.getJSONArray("fields")) {
+				JSONObject field = (JSONObject) value;
+				grouped.add(field.getString("variable") + "\0" + field.getString("field"));
+			}
+		}
+		JSONArray fields = copy.getJSONArray("fields");
+		for (int i = 0; i < fields.size(); i++) {
+			JSONObject field = fields.getJSONObject(i);
+			String variable = field.getString("variable");
+			String fieldName = field.getString("field");
+			String original = query.variableClasses.get(variable);
+			if ((field.getString("function") == null || field.getString("function").isBlank())
+					&& !grouped.contains(variable + "\0" + fieldName)
+					&& !fieldName.startsWith("__ontomato_")
+					&& SqlInterfaceReadCompiler.isInterfaceAttribute(
+							jsonRule, original, fieldName)) {
+				field.put("field", OntologyInterfaceRegistry.INTERFACE_DETAIL_PREFIX + fieldName);
+			}
+		}
+		return copy;
+	}
+
+	private List<Map<Integer, String>> cypherInterfaceAssignments(
+			Map<Integer, JSONObject> byIdx, Map<Integer, String> originalClasses) {
+		List<Map<Integer, String>> assignments = new ArrayList<>();
+		assignments.add(new LinkedHashMap<>());
+		for (Integer idx : byIdx.keySet()) {
+			String original = originalClasses.get(idx);
+			List<String> choices = new ArrayList<>();
+			if (OntologyInterfaceRegistry.isInterface(jsonRule, original)) {
+				for (Map<String, Object> implementation :
+						OntologyInterfaceRegistry.implementations(jsonRule, original)) {
+					Object className = implementation.get("className");
+					if (className != null) choices.add(className.toString());
+				}
+			} else {
+				choices.add(original);
+			}
+			if (choices.isEmpty()) return List.of();
+			List<Map<Integer, String>> next = new ArrayList<>();
+			for (Map<Integer, String> current : assignments) {
+				for (String choice : choices) {
+					if ((long) next.size() >= 1024L) {
+						throw new DslContractViolationException(
+								DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
+								"objects", "Interface implementation combinations exceed 1024");
+					}
+					Map<Integer, String> copy = new LinkedHashMap<>(current);
+					copy.put(idx, choice);
+					next.add(copy);
+				}
+			}
+			assignments = next;
+		}
+		return assignments;
+	}
+
+	private CypherInterfaceRelation resolveCypherInterfaceRelation(
+			JSONObject relationship,
+			Map<Integer, String> originalClasses,
+			Map<Integer, String> assignment) {
+		int fromIdx = relationship.getIntValue("from");
+		int toIdx = relationship.getIntValue("to");
+		if (!originalClasses.containsKey(fromIdx) || !originalClasses.containsKey(toIdx)) {
+			throw new DslContractViolationException(DslContractViolationException.Code.INVALID_GRAMMAR,
+					"relationship", "relationship endpoint names no object");
+		}
+		String fromOriginal = originalClasses.get(fromIdx);
+		String toOriginal = originalClasses.get(toIdx);
+		boolean fromInterface = OntologyInterfaceRegistry.isInterface(jsonRule, fromOriginal);
+		boolean toInterface = OntologyInterfaceRegistry.isInterface(jsonRule, toOriginal);
+		if (!fromInterface && !toInterface) {
+			return new CypherInterfaceRelation(fromIdx, toIdx, null, false, relationship);
+		}
+
+		JSONArray types = relationship.getJSONArray("type");
+		if (types == null || types.size() != 1) {
+			throw new DslContractViolationException(DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
+					"relationship.type",
+					"Neo4j Interface relationship traversal requires one declared Interface relationship");
+		}
+		String contractName = types.getString(0).trim();
+		Map<String, Object> fromDefinition = fromInterface
+				? OntologyInterfaceRegistry.definition(jsonRule, fromOriginal) : null;
+		Map<String, Object> toDefinition = toInterface
+				? OntologyInterfaceRegistry.definition(jsonRule, toOriginal) : null;
+		boolean declaredOnFrom =
+				OntologyInterfaceRegistry.relationshipContract(fromDefinition, contractName) != null;
+		boolean declaredOnTo =
+				OntologyInterfaceRegistry.relationshipContract(toDefinition, contractName) != null;
+		if (declaredOnFrom && declaredOnTo) {
+			throw new DslContractViolationException(DslContractViolationException.Code.INVALID_GRAMMAR,
+					"relationship.type",
+					"Interface relationship [" + contractName + "] is declared on both endpoints");
+		}
+		if (!declaredOnFrom && !declaredOnTo) {
+			throw new DslContractViolationException(DslContractViolationException.Code.INVALID_GRAMMAR,
+					"relationship.type",
+					"Unknown Interface relationship [" + contractName + "] on "
+							+ (fromInterface && toInterface
+									? fromOriginal + " / " + toOriginal
+									: (fromInterface ? fromOriginal : toOriginal)));
+		}
+		boolean reverse = declaredOnTo;
+		int interfaceIdx = reverse ? toIdx : fromIdx;
+		int otherIdx = reverse ? fromIdx : toIdx;
+		String interfaceName = originalClasses.get(interfaceIdx);
+		Map<String, Object> implementation = OntologyInterfaceRegistry.implementation(
+				jsonRule, interfaceName, assignment.get(interfaceIdx));
+		Map<String, Object> mapping =
+				OntologyInterfaceRegistry.relationshipMapping(implementation, contractName);
+		if (mapping == null) return null;
+		if (!java.util.Objects.equals(assignment.get(otherIdx), mapping.get("targetClass"))) return null;
+		String physicalName = mapping.get("relation") == null ? null : mapping.get("relation").toString();
+		if (physicalName == null || physicalName.isBlank()) return null;
+		Object raw = jsonRule.get("relationship_rule") instanceof Map<?, ?> relations
+				? relations.get(physicalName) : null;
+		if (raw == null) {
+			throw new IllegalStateException("Mapped Interface relationship is missing: " + physicalName);
+		}
+		OntologyRelation relation =
+				OntologyRelation.of(physicalName, raw, "relationship_rule[" + physicalName + "]");
+		if (!OntologyRelation.KIND_GRAPH.equals(relation.kind())) {
+			throw new DslContractViolationException(DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
+					"relationship[" + physicalName + "]",
+					"Neo4j Interface relationships must map to graph relationships");
+		}
+		return new CypherInterfaceRelation(fromIdx, toIdx, relation, true, relationship);
+	}
+
+	private String buildCypherInterfaceBranch(
+			JSONArray objects,
+			Map<Integer, JSONObject> byIdx,
+			Map<Integer, String> originalClasses,
+			Map<Integer, String> assignment,
+			List<CypherInterfaceRelation> plans,
+			Map<String, Map<String, String>> classAttrTypeMap,
+			Map<String, Set<String>> classEnableAttrsMap,
+			CypherQuery query) {
+		Set<String> declared = new HashSet<>();
+		List<String> fragments = new ArrayList<>();
+		for (CypherInterfaceRelation plan : plans) {
+			if (plan.interfaceMapped()) {
+				String physicalName = plan.relation().name();
+				String spec = physicalRelationshipSpec(plan.relationship(), physicalName);
+				String fromVariable = byIdx.get(plan.fromIdx()).getString("variable");
+				String toVariable = byIdx.get(plan.toIdx()).getString("variable");
+				String fromConcrete = assignment.get(plan.fromIdx());
+				String toConcrete = assignment.get(plan.toIdx());
+				boolean physicalForward = plan.relation().fromClass().equals(fromConcrete)
+						&& plan.relation().toClass().equals(toConcrete);
+				if (physicalForward) {
+					fragments.add(nodePattern(fromVariable, fromConcrete, declared)
+							+ spec + nodePattern(toVariable, toConcrete, declared));
+				} else {
+					fragments.add(nodePattern(toVariable, toConcrete, declared)
+							+ spec + nodePattern(fromVariable, fromConcrete, declared));
+				}
+			} else {
+				String fromVariable = byIdx.get(plan.fromIdx()).getString("variable");
+				String toVariable = byIdx.get(plan.toIdx()).getString("variable");
+				fragments.add(nodePattern(fromVariable, assignment.get(plan.fromIdx()), declared)
+						+ relationshipSpec(plan.relationship())
+						+ nodePattern(toVariable, assignment.get(plan.toIdx()), declared));
+			}
+		}
+		for (Map.Entry<Integer, JSONObject> entry : byIdx.entrySet()) {
+			fragments.add(nodePattern(
+					entry.getValue().getString("variable"),
+					assignment.get(entry.getKey()),
+					declared));
+		}
+
+		List<String> rowConditions = new ArrayList<>();
+		for (Map.Entry<Integer, JSONObject> entry : byIdx.entrySet()) {
+			String originalClass = originalClasses.get(entry.getKey());
+			if (!OntologyInterfaceRegistry.isInterface(jsonRule, originalClass)) continue;
+			String concreteClass = assignment.get(entry.getKey());
+			JSONObject branchRules =
+					SqlInterfaceReadCompiler.rowPermissions(entry.getValue());
+			JSONObject branchRule = branchRules == null ? null : branchRules.getJSONObject(concreteClass);
+			if (branchRule != null) {
+				rowConditions.add(buildConditionTree(
+						branchRule,
+						entry.getValue().getString("variable"),
+						classAttrTypeMap.get(concreteClass),
+						query));
+			}
+		}
+
+		StringBuilder branch = new StringBuilder("  match ")
+				.append(String.join(", ", fragments));
+		if (!rowConditions.isEmpty()) {
+			branch.append("\n  where ").append(String.join("\n  and ", rowConditions));
+		}
+		branch.append("\n  return ");
+		List<String> maps = new ArrayList<>();
+		for (Map.Entry<Integer, JSONObject> entry : byIdx.entrySet()) {
+			String variable = entry.getValue().getString("variable");
+			String original = originalClasses.get(entry.getKey());
+			String concrete = assignment.get(entry.getKey());
+			maps.add(cypherNodeMap(variable, original, concrete, query) + " as `" + variable + "`");
+		}
+		branch.append(String.join(", ", maps));
+		return branch.toString();
+	}
+
+	private String physicalRelationshipSpec(JSONObject relationship, String physicalName) {
+		int min = relationship == null || relationship.getInteger("min_hops") == null
+				? 1 : relationship.getInteger("min_hops");
+		Integer rawMax = relationship == null ? null : relationship.getInteger("max_hops");
+		int max = rawMax == null || rawMax < 0 ? MAX_HOPS : rawMax;
+		boolean singleHop = min == 1 && max == 1;
+		return "-[:" + "`" + physicalName.replace("`", "``") + "`"
+				+ (singleHop ? "" : "*" + min + ".." + max) + "]->";
+	}
+
+	private String cypherNodeMap(
+			String variable,
+			String originalClass,
+			String concreteClass,
+			CypherQuery query) {
+		List<String> fields = new ArrayList<>();
+		if (OntologyInterfaceRegistry.isInterface(jsonRule, originalClass)) {
+			fields.add("__ontomato_interface: " + parameter(query, originalClass));
+		}
+		fields.add("__ontomato_class: " + parameter(query, concreteClass));
+		Map<String, Object> concreteDef = classDef(jsonRule, concreteClass);
+		fields.add("__ontomato_key: " + variable + "." + DslUtil.getPrimaryKey(concreteDef));
+		if (OntologyInterfaceRegistry.isInterface(jsonRule, originalClass)) {
+			Map<String, Object> definition =
+					OntologyInterfaceRegistry.definition(jsonRule, originalClass);
+			Map<String, Object> implementation = OntologyInterfaceRegistry.implementation(
+					jsonRule, originalClass, concreteClass);
+			@SuppressWarnings("unchecked")
+			Map<String, Object> mappings = implementation.get("attributes") instanceof Map<?, ?> map
+					? (Map<String, Object>) map : Map.of();
+			boolean hasDetailMetadata = implementation.containsKey(
+					OntologyInterfaceRegistry.INTERFACE_DETAIL_ATTRIBUTES);
+			Set<String> detailAttributes = implementation.get(
+					OntologyInterfaceRegistry.INTERFACE_DETAIL_ATTRIBUTES) instanceof List<?> values
+					? new LinkedHashSet<>(values.stream().map(Object::toString).toList())
+					: Set.of();
+			for (Object attrValue : (List<?>) definition.getOrDefault("attrs", List.of())) {
+				Map<?, ?> attr = (Map<?, ?>) attrValue;
+				String attrName = attr.get("name").toString();
+				Object mapped = mappings.get(attrName);
+				String expression = mapped == null ? "null" : variable + "." + mapped;
+				fields.add(attrName + ": " + expression);
+				boolean detailVisible = !hasDetailMetadata || detailAttributes.contains(attrName);
+				fields.add(OntologyInterfaceRegistry.INTERFACE_DETAIL_PREFIX + attrName + ": "
+						+ (detailVisible ? expression : "null"));
+			}
+		} else {
+			Map<String, Object> classDef = classDef(jsonRule, concreteClass);
+			Set<String> attrs = enabledAttrs(classDef);
+			for (String attr : attrs) {
+				fields.add(attr + ": " + variable + "." + attr);
+			}
+		}
+		return "{" + String.join(", ", fields) + "}";
+	}
+
+	@SuppressWarnings("unchecked")
+	private static Map<String, Object> classDef(Map<String, Object> rule, String className) {
+		for (Map<String, Object> definition : (List<Map<String, Object>>) rule.get("classDef")) {
+			if (className.equals(definition.get("className"))) return definition;
+		}
+		throw new IllegalStateException("Unknown ontology class: " + className);
+	}
+
+	private static Set<String> enabledAttrs(Map<String, Object> classDef) {
+		Set<String> names = new LinkedHashSet<>();
+		for (Object value : (List<?>) classDef.getOrDefault("attrs", List.of())) {
+			Map<?, ?> attr = (Map<?, ?>) value;
+			if (attr.get("enable") == null || Boolean.TRUE.equals(attr.get("enable"))) {
+				names.add(attr.get("name").toString());
+			}
+		}
+		return names;
+	}
+
+	private static String parameter(CypherQuery query, String value) {
+		String name = query.next();
+		query.params.put(name, value);
+		return "$" + name;
 	}
 
 	/** A node pattern, labelled on the variable's first appearance in this MATCH and bare afterwards. */
@@ -554,15 +997,33 @@ public class Neo4jAdapter extends SandboxDataAdapter {
 		}
 		StringBuilder orderBy = new StringBuilder("order by ");
 		JSONArray fields = sort.getJSONArray("fields");
+		JSONArray projected = output.getJSONArray("fields");
 		for (int i = 0; i < fields.size(); i++) {
 			JSONObject order = fields.getJSONObject(i);
-			orderBy.append("`").append(order.getString("field")).append("`")
+			String field = order.getString("field");
+			orderBy.append("`").append(projectedAlias(field, projected)).append("`")
 					.append("desc".equals(order.getString("order")) ? " desc" : "");
 			if (i < fields.size() - 1) {
 				orderBy.append(", ");
 			}
 		}
 		return orderBy.toString();
+	}
+
+	private String projectedAlias(String field, JSONArray projected) {
+		if (projected == null) return field;
+		for (Object value : projected) {
+			JSONObject projection = (JSONObject) value;
+			if (field.equals(projection.getString("as"))) return field;
+		}
+		for (Object value : projected) {
+			JSONObject projection = (JSONObject) value;
+			if (field.equals(projection.getString("field"))) {
+				String alias = projection.getString("as");
+				return alias == null || alias.isBlank() ? field : alias;
+			}
+		}
+		return field;
 	}
 
 	private String buildLimit(JSONObject output, DslRowLimit.Tracker rowLimit) {
@@ -1063,10 +1524,16 @@ public class Neo4jAdapter extends SandboxDataAdapter {
 	public Map<String, Object> query(JSONObject dsl, String sandboxId, String domainId, VectorResourceDao vectorResourceDao,
 			DataRagConfig dataRagConfig, UserDataPermission permission) throws Exception {
 		boolean inSandbox = inSandbox(sandboxId);
+		if (inSandbox && SqlInterfaceReadCompiler.referencesInterface(dsl, jsonRule)) {
+			throw new DslContractViolationException(
+					DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
+					"class",
+					"Interface reads are not supported in a sandbox");
+		}
 
 		JSONArray dsls = new JSONArray();
 		dsls.add(dsl);
-		List<Map<String, Object>> classDefs = (List<Map<String, Object>>) jsonRule.get("classDef");
+		List<Map<String, Object>> classDefs = OntologyInterfaceRegistry.readTypes(jsonRule);
 		String dslStr = DslUtil.normalizeClassNames(JSONArray.toJSONString(dsls, Feature.WriteMapNullValue), classDefs);
 		dslStr = DslUtil.setConditionTimeColumnToCorrectFormat(dslStr, dataRagConfig.getDslMightTimeFormats(), classDefs, timeConditionsAsEpochMillis(), timeConditionZone());
 

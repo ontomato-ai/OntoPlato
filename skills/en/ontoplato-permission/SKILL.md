@@ -1,16 +1,17 @@
 ---
 name: ontoplato-permission
-description: "Manage OntoPlato domain access control and identity governance: organization tree, members and protection locks, positions, roles, three policy types (management ops / business data / entrypoints & objects), org grants, user-attribute row permissions, batch API Keys, and registered identity-plugin directory preview and sync."
+description: "Diagnose and configure who can see, use, and change what in an OntoPlato domain: use when the user asks \"why can't I see this data or page\", \"why can't I save or run this\", \"give or remove access for a member, department, or position\", or \"let them see only their department's data\". Covers the organization tree, members, positions, roles, permission policies, org grants, data rows limited by user attributes, batch API Key issuance, and registered identity-plugin directory preview and sync. Use ontoplato-model-builder to change the business model, ontoplato-workflow-admin to change workflow approvers, and ontoplato-domain-config to copy configuration across domains."
 ---
 
 # Permission
 
-## Work through one ontology
+## Scope and hand-offs
 
-OntoPlato is an ontology platform: it describes a business domain and uses that shared meaning to connect data, answer questions, and provide business operations. This skill manages who can enter an OntoPlato ontology context and which management operations, entrypoints/objects, attribute columns, and data rows they may access. These are access rules layered over ontology data, not business relationships to add to the ontomap.
+This skill maintains the domain's access rules: who can enter which pages and applications, use which management operations and objects, and see which data columns and rows. These rules sit on top of the business model and never change business relationships.
 
-- Ontology modeling and business data writes: `ontoplato-model-builder`;
-- Workflow orchestration and step-authorization hooks: `ontoplato-workflow-admin`;
+- Business modeling and business data writes: `ontoplato-model-builder`;
+- Workflow step approvers and assignees: `ontoplato-workflow-admin`; handling work items: `ontoplato-workflow-operator`;
+- An agent's audience and automation identity: `ontoplato-agent-builder`;
 - Cross-domain configuration migration: `ontoplato-domain-config`.
 
 Use the bundled commands below for Action grants and interface permissions. Consult the relevant references for other tasks.
@@ -19,7 +20,7 @@ Use the bundled commands below for Action grants and interface permissions. Cons
 - [Permission Architecture Configuration Guide](references/permission-guide.md): administrator guide for organizations, positions, grants, and batch API Keys;
 - [User Attribute Row Permission Operations Manual](references/user-attribute-row-permissions.md): dynamic parameter row conditions and troubleshooting.
 
-Ask only about unresolved business choices that affect the outcome. Keep inquiries read-only. When the requested change, audience and scope are clear, act directly without asking the user to choose a policy type, reconfirm steps or submit a form.
+Ask only about unresolved business choices that affect the outcome. For a status question or "why can't I see it", diagnose read-only: use `inspect` for Actions, effective permissions for data rows and columns (see [Verification and delivery](#verification-and-delivery)), and the relevant policies and object co-authors for pages or objects. When the requested change, audience and scope are clear, act directly without asking the user to choose a policy type, reconfirm steps or submit a form.
 
 ## Apply Action and interface grants
 
@@ -74,7 +75,7 @@ Key hard constraints:
 
 ## Preparation and identity
 
-Authorization references class names, attribute names, and row conditions from the live ontomap without altering business relationships. Inspect metadata and effective permissions first, then map business intent to existing rules; check references after model renames without widening grants to hide mismatches.
+Authorization references class names, attribute names, and row conditions from the live business model (ontomap) without altering business relationships. Inspect metadata and effective permissions first, then map business intent to existing rules; check references after model renames without widening grants to hide mismatches.
 
 For manual HTTP requests follow [Connection and Identity](references/api.md#connection-and-identity) and call `GET /user/getCur` to check the identity and domain. In a platform run use its existing identity without asking for login credentials. Global account activation, deactivation, deletion and directory sync require a domain-free `superAdmin`.
 
@@ -126,6 +127,15 @@ Unified sync rule: locked memberships (`locked=1`) are always preserved; unlocke
 
 Use the bundled command’s receipt. For manual API calls, read back the grants and associations that changed. For row and column access, also call `POST /user/getEffectivePermissions` to verify individual, shared and effective data permissions and their sources. Check both `fullData` and `fullRowPermissions`.
 
-Treat a non-2xx response, `success: false` or a refused operation as a failure. Stop dependent writes, report completed changes and the reason for refusal, and never escalate privileges. Report credential file locations only, never plaintext passwords or tokens.
+Treat a non-2xx response, `success: false` or a refused operation as a failure. Stop dependent writes, report completed changes and the reason for refusal, and never escalate privileges, switch identity, or widen grants. Report credential file locations only, never plaintext passwords or tokens.
 
-**Reporting to users** — Briefly explain in plain language whose access changed, what they gained or lost, the scope and what remains. Omit permission codes, policy types, endpoints, internal IDs and procedural details unless requested. Limit claims to what you verified. A single policy tells you only its own effect. Members may have other grants. For example, “I added access to the product catalog to the Store Staff policy. No roles use this policy yet, so nobody gained access from this change.”
+### Read a refusal and point to the right person
+
+Interpret any 403 on the platform by its reason code and parameters (such as the operation name, object kind, and verb); other skills follow this guidance too:
+
+- **Missing edit access to a specific object** (`OBJECT_FORBIDDEN` with an edit verb), or **viewing or editing someone else's private draft** (`PRIVATE_DRAFT`): ask the object's author or an existing co-author to add the user as a co-author; the domain administrator changes a policy only when a role must maintain the whole object kind.
+- **Executing an unpublished action for real** (also returns `PRIVATE_DRAFT`): an unpublished action cannot run in the live environment, even for a co-author. Its author must pass a trial run and publish it before it can be executed.
+- **Missing a management operation** (`MANAGEMENT_FORBIDDEN`, such as saving a kind of definition), **an application entry** (`ENTRY_FORBIDDEN`), **use of an object or application** (`OBJECT_FORBIDDEN` for use or view, `PRODUCT_FORBIDDEN`), or **business data row or column access**: ask the domain administrator. If the current user can manage permissions, handle it directly with this skill.
+- State the steps already completed, the blocked step, the specific missing permission, and whom to ask. Do not guess what the response does not say, and never reveal resource names, paths, member identities, or fields hidden by the missing access. A permission refusal is not a platform defect and is not product feedback.
+
+**Reporting to users** — Briefly explain in plain language whose access changed, what they gained or lost, the scope and what remains. Omit permission and reason codes, policy types, internal table and field names (such as `sys_org_unit` or `postType`), endpoints, internal IDs and procedural details unless requested. Limit claims to what you verified. A single policy tells you only its own effect. Members may have other grants. For example, “I added access to the product catalog to the Store Staff policy. No roles use this policy yet, so nobody gained access from this change.”

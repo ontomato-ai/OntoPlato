@@ -41,6 +41,22 @@ public class GovernedProductStorageSchema {
         db.execute("ALTER TABLE governed_product_object ADD COLUMN IF NOT EXISTS coauthor_ids jsonb NOT NULL DEFAULT '[]'::jsonb");
         db.execute("ALTER TABLE governed_product_object ADD COLUMN IF NOT EXISTS owner_app_id text");
         db.execute("""
+                DO $$ BEGIN
+                    ALTER TABLE governed_product_object ADD COLUMN IF NOT EXISTS scope VARCHAR(16) NOT NULL DEFAULT 'domain';
+                    IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                        WHERE conrelid = 'governed_product_object'::regclass AND conname = 'governed_product_object_scope_check') THEN
+                        ALTER TABLE governed_product_object ADD CONSTRAINT governed_product_object_scope_check
+                            CHECK (scope IN ('domain', 'personal')),
+                            ADD CONSTRAINT governed_product_object_personal_check
+                            CHECK (scope = 'domain' OR (kind IN ('PANEL', 'PROJECTION') AND owner_id IS NOT NULL AND owner_id <> '' AND owner_app_id IS NULL AND coauthor_ids = '[]'::jsonb));
+                    END IF;
+                END $$;
+                """);
+        db.execute("""
+                CREATE INDEX IF NOT EXISTS governed_product_object_personal_idx
+                    ON governed_product_object (domain_id, owner_id, kind, updated_at DESC, id DESC) WHERE scope = 'personal'
+                """);
+        db.execute("""
                 CREATE INDEX IF NOT EXISTS governed_product_object_domain_owner_app_idx
                 ON governed_product_object (domain_id, owner_app_id) WHERE owner_app_id IS NOT NULL
                 """);
@@ -69,6 +85,7 @@ public class GovernedProductStorageSchema {
                         REFERENCES governed_product_object (domain_id, kind, id) ON DELETE CASCADE
                 )
                 """);
+        db.update("DELETE FROM governed_product_reference WHERE target_kind = 'DASHBOARD_CARD'");
         db.execute("""
                 CREATE INDEX IF NOT EXISTS governed_product_reference_target_idx
                 ON governed_product_reference (domain_id, target_kind, target_id, source_kind, source_id)

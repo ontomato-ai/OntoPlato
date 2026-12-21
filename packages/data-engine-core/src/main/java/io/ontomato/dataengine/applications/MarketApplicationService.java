@@ -133,6 +133,7 @@ class MarketApplicationService {
                 batch.add(new UpsertInput(domain, input.kind(), input.id(), subject.identity().userId(), appId,
                         input.name(), input.status(), input.expectedRevision(), input.definition(), input.references(), null, true));
             }
+            catalog.lockEntryEventStream();
             var actual = products.batchUpsertForMarket(new BatchInput(domain, batch, true), subject, writing);
             var owned = new ArrayList<Product>();
             owned.add(new Product(APPLICATION, appId, artifact.version(), "installed", null));
@@ -175,6 +176,7 @@ class MarketApplicationService {
             var installation = managedInDomain(user, appId);
             var subject = subject(user);
             var removed = removalTargets(installation, Set.of());
+            catalog.lockEntryEventStream();
             for (var item : removed) {
                 products.requireDeleteAuthorized(user.getDomainId(), item, subject, installation.instanceId());
             }

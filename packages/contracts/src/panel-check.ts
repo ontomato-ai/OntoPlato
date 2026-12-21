@@ -9,7 +9,7 @@ export {
   appsSdkThemeTokenEntrySchema, appsSdkUiDirectiveEntrySchema, appsSdkUiPrimitiveEntrySchema,
 } from "./apps-sdk";
 export { panelAuthoringManifestSchema, panelAuthoringMemberSchema } from "./panel-authoring";
-export { bindPanelAuthoringChart, expandPanelAuthoringMember } from "./panel-authoring-expansion";
+export { expandPanelAuthoringMember } from "./panel-authoring-expansion";
 export {
   panelDeclaredComponentsSchema, panelManifestSchema, panelMemberItemKeySchema,
   panelPortAccepts, panelTemplatePlacedMemberKeys,
@@ -28,8 +28,8 @@ export {
 } from "./sdk-ui-map";
 export { missingEntryMessageKeys } from "./panel-conversation-entry";
 export {
-  AGENT_CHAT_COMPONENT, applicationPanelReferencesRequestSchema, chartProjectionLookupResponseSchema, panelDefinitionContentSchema, productProjectionInputSchema,
-  productProjectionResponseSchema, registerChartProjectionResponseSchema,
+  AGENT_CHAT_COMPONENT, applicationPanelReferencesRequestSchema, panelDefinitionContentSchema, productProjectionInputSchema,
+  productProjectionResponseSchema,
   productProjectionUsedBySchema, PROJECTION_REUSE_PANEL_HEADER,
   registerApplicationPanelUsesRequestSchema, registerProductPanelRequestSchema, registerProductProjectionRequestSchema,
 } from "./product-panels";
@@ -42,7 +42,6 @@ export { isSdkGenericPanelReadResult, panelReadResultSchemas, sdkGenericPanelRea
 export { PANEL_RESULT_FROM_BINDING, panelComponentAcceptsResult, panelComponentResultsSchema } from "./panel-read-results";
 export { draftReadOperationIds, platformObjectTypes } from "./platform-object-types";
 export { platformTypeTableResponseSchema } from "./platform-type-table";
-export { CHART_PROJECTION_SOURCES_PATH } from "./panel-client-requests";
 export { PANEL_NAME_MESSAGE_KEY } from "./product-panels";
 export {
   BUILTIN_PRODUCT_ID_PREFIX, builtinProductIdSchema, domainProductIdSchema, isBuiltinProductId,

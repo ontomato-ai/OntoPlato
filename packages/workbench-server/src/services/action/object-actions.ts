@@ -10,6 +10,7 @@ import {
   panelFileInputSchema, panelUploadInputTokens, panelUploadPointer, type PanelUploadDeclaration,
 } from "@ontomato/contracts/panel-upload";
 import { HttpError } from "../../utils/errors";
+import { normalizeErrorBody } from "../../utils/error-normalizer";
 import { cachedZodToRuntimeJsonSchema } from "../../utils/zod-json-schema";
 import { readCustomerRecord } from "../ontology-model/customer-reads";
 import {
@@ -363,8 +364,14 @@ async function execute(
     body.set("fileMap", JSON.stringify(fileMap));
   }
   const response = await host.request(`${DATA_QUERY_GATEWAY}/action/execute`, { method: "POST", body });
-  // 403 and 422 (a preview's Action never runs) carry the owner's own refusal envelope, shown as it answered.
-  if (!response.ok && response.status !== 403 && response.status !== 422)
+  if (response.status === 403) {
+    const error = normalizeErrorBody(await response.json(), {
+      status: 403, source: "java", correlationId: response.headers.get("x-correlation-id") ?? undefined,
+    });
+    return { kind: "refusal", code: error.code, message: error.message ?? "The owner refused to execute the action", error };
+  }
+  // Preview refusals still use the execution receipt.
+  if (!response.ok && response.status !== 422)
     throw new HttpError(response.status, "Owner request failed: /action/execute", "OWNER_UNAVAILABLE");
   const envelope = ownerEnvelopeSchema.parse(await response.json());
   if (!envelope.success) return ownerWriteFailure(envelope, "ACTION_EXECUTE_FAILED", "The owner could not execute the action");

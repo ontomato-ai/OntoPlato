@@ -96,10 +96,16 @@ public class DomainConfigImportService {
                 SELECT id, name, function_id, status FROM metric_view
                 WHERE domain_id = (SELECT id FROM package_domain) AND workflow_source IS NULL AND origin = '%s'
             ),
+            personal_metrics AS (
+                SELECT id, name, function_id, status FROM metric_view
+                WHERE domain_id = (SELECT id FROM package_domain) AND scope = 'personal'
+            ),
             excluded_metrics AS (
                 SELECT id, name, function_id, status FROM workflow_metrics
                 UNION ALL
                 SELECT id, name, function_id, status FROM system_metrics
+                UNION
+                SELECT id, name, function_id, status FROM personal_metrics
             ),
             system_actions AS (
                 SELECT id, name, function_id FROM action
@@ -112,7 +118,7 @@ public class DomainConfigImportService {
             system_functions AS (
                 SELECT id, name FROM "function"
                 WHERE domain_id = (SELECT id FROM package_domain)
-                  AND operation <> '%s'
+                  AND scope = 'domain' AND operation <> '%s'
                   AND id NOT IN (SELECT function_id FROM workflow_metrics WHERE function_id IS NOT NULL)
                   AND (
                       origin = '%s'
@@ -121,6 +127,10 @@ public class DomainConfigImportService {
                       OR id IN (SELECT function_id FROM system_metrics WHERE function_id IS NOT NULL)
                   )
             ),
+            personal_functions AS (
+                SELECT id FROM "function"
+                WHERE domain_id = (SELECT id FROM package_domain) AND scope = 'personal'
+            ),
             excluded_functions AS (
                 SELECT function_id AS id, id AS metric_id, NULL::varchar AS product_function_id
                 FROM workflow_metrics WHERE function_id IS NOT NULL
@@ -128,6 +138,8 @@ public class DomainConfigImportService {
                 SELECT id, NULL::varchar AS metric_id, id AS product_function_id FROM product_functions
                 UNION ALL
                 SELECT id, NULL::varchar AS metric_id, NULL::varchar AS product_function_id FROM system_functions
+                UNION
+                SELECT id, NULL::varchar AS metric_id, NULL::varchar AS product_function_id FROM personal_functions
             ),
             excluded_targets AS (
                 SELECT 'METRIC' AS target_kind, id AS target_key, id AS metric_id, NULL::varchar AS product_function_id
@@ -141,6 +153,7 @@ public class DomainConfigImportService {
                 UNION ALL
                 SELECT kinds.target_kind, f.id, f.metric_id, f.product_function_id
                 FROM excluded_functions f CROSS JOIN (VALUES ('READ_FUNCTION'), ('WRITE_FUNCTION')) kinds(target_kind)
+                WHERE f.id NOT IN (SELECT id FROM personal_functions)
             )
             """.formatted(
                     MetricView.ORIGIN_SYSTEM,
@@ -148,6 +161,12 @@ public class DomainConfigImportService {
                     Function.OPERATION_PRODUCT,
                     Function.OPERATION_PRODUCT,
                     Function.ORIGIN_SYSTEM);
+    private static final String DOMAIN_GRANT_TARGET = """
+            AND NOT (
+                (target_kind = 'METRIC' AND target_key IN (SELECT id FROM personal_metrics))
+                OR (target_kind IN ('READ_FUNCTION', 'WRITE_FUNCTION') AND target_key IN (SELECT id FROM personal_functions))
+            )
+            """;
     private static final String BUILTIN_APPLICATIONS =
             "SELECT id FROM sys_application WHERE domain_id IS NULL AND kind IN ('native', 'link')";
     private static final String REASON_NON_MIGRATED_OBJECT_TYPE = "non_migrated_object_type";
@@ -179,7 +198,7 @@ public class DomainConfigImportService {
                             THEN '%s'
                     END AS excluded_reason
                 FROM object_policy_grant g
-                WHERE g.domain_id = (SELECT id FROM package_domain)
+                WHERE g.domain_id = (SELECT id FROM package_domain) %s
             )
             """.formatted(
                     REASON_RETAINED_ASSET,
@@ -188,7 +207,8 @@ public class DomainConfigImportService {
                     AuthorizationWildcards.ALL,
                     OntologyAgentStore.RETRIEVER,
                     BuiltinProductIds.PREFIX,
-                    REASON_NON_MIGRATED_OBJECT_TYPE);
+                    REASON_NON_MIGRATED_OBJECT_TYPE,
+                    DOMAIN_GRANT_TARGET);
     private static final String RELEASE_EXCLUDED_GRANT_DETAILS_SQL = """
             (SELECT coalesce(jsonb_agg(jsonb_build_object(
                 'reasonCode', grp.reason_code,
@@ -262,12 +282,14 @@ public class DomainConfigImportService {
                             FROM (%s) builtins WHERE EXISTS (SELECT FROM jsonb_array_elements(t.items) item
                                 WHERE item ->> 'kind' = 'application' AND item ->> 'id' = builtins.id)))
                         """.formatted(BUILTIN_APPLICATIONS) : "to_jsonb(t)";
+                case METRIC_VIEW, FUNCTION -> "to_jsonb(t) - 'scope'";
                 case OBJECT_POLICY_GRANT -> "CASE WHEN " + RETAINED
                         + " THEN to_jsonb(t) || '{\"retained_asset_target\":true}'::jsonb ELSE to_jsonb(t) END";
                 default -> "to_jsonb(t)";
             };
             String filter = switch (table) {
                 case METRIC_VIEW -> metricFilter;
+                case OBJECT_POLICY_GRANT -> DOMAIN_GRANT_TARGET;
                 case METRIC_VIEW_BINDING -> " AND metric_view_id IN (SELECT id FROM metric_view WHERE " + METRIC_VIEW.packageWhere() + metricFilter + ")";
                 default -> "";
             };
@@ -368,7 +390,7 @@ public class DomainConfigImportService {
                     'embedding', %s,
                     'tables', %s,
                     'excluded', jsonb_build_object(
-                        'metric_view', (SELECT count(*) FROM excluded_metrics%s),
+                        'metric_view', (SELECT count(*) FROM excluded_metrics WHERE id NOT IN (SELECT id FROM personal_metrics)%s),
                         'function', (SELECT count(DISTINCT function_id) FROM workflow_metrics),
                         'product_function', (SELECT count(*) FROM product_functions),
                         'system_action', (SELECT count(*) FROM system_actions),
@@ -376,7 +398,7 @@ public class DomainConfigImportService {
                         'object_policy_grant', %s,
                         'object_policy_grant_details', %s))::text
                 """.formatted(FORMAT, VERSION, kind, EMBEDDING_JSON, tablesJson(release),
-                        release ? " WHERE status = 'PUBLISHED'" : "",
+                        release ? " AND status = 'PUBLISHED'" : "",
                         release ? "(SELECT count(*) FROM release_object_grants WHERE excluded_reason IS NOT NULL)" : "0",
                         release ? RELEASE_EXCLUDED_GRANT_DETAILS_SQL : "'[]'::jsonb");
         JsonNode result = json.readTree(jdbc.queryForObject(sql, String.class, domain));

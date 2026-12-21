@@ -43,6 +43,7 @@ public enum QueryGrantOperation {
   WRITE_VECTOR_APPEND("/writeFunctionOperation/appendVector"),
   WRITE_VECTOR_UPDATE("/writeFunctionOperation/updateVector"),
   WRITE_VECTOR_DELETE("/writeFunctionOperation/deleteVector"),
+  WRITE_CALL_INTERFACE("/writeFunctionOperation/callInterface"),
   ATTACH_VECTOR_RESOURCE("/vectorResource/upload"),
   DETACH_VECTOR_RESOURCE("/vectorResource/delete");
 
@@ -56,7 +57,7 @@ public enum QueryGrantOperation {
       RETRIEVAL_OUTPUT_READ, RETRIEVAL_OUTPUT_CONTENT);
   static final Set<QueryGrantOperation> WRITE = Set.of(WRITE_INSERT, WRITE_UPDATE, WRITE_DELETE,
       WRITE_EDGE_CREATE, WRITE_EDGE_DELETE, WRITE_VECTOR_APPEND, WRITE_VECTOR_UPDATE,
-      WRITE_VECTOR_DELETE);
+      WRITE_VECTOR_DELETE, WRITE_CALL_INTERFACE);
   static final Set<QueryGrantOperation> VECTOR_WRITE = Set.of(ATTACH_VECTOR_RESOURCE, DETACH_VECTOR_RESOURCE);
 
   static final Set<QueryGrantOperation> SANDBOX = Set.of(
@@ -65,6 +66,7 @@ public enum QueryGrantOperation {
       RETRIEVAL_CONTEXT, GENERATION_CONTEXT, GENERATION_SOURCE, GENERATION_HELPERS,
       WRITE_INSERT, WRITE_UPDATE, WRITE_DELETE, WRITE_EDGE_CREATE, WRITE_EDGE_DELETE,
       WRITE_VECTOR_APPEND, WRITE_VECTOR_UPDATE, WRITE_VECTOR_DELETE,
+      WRITE_CALL_INTERFACE,
       ATTACH_VECTOR_RESOURCE, DETACH_VECTOR_RESOURCE);
 
   public boolean isWrite() {

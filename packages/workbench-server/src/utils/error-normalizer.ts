@@ -158,7 +158,13 @@ export function normalizeErrorBody(input: unknown, options: NormalizeErrorOption
   if (input instanceof HttpError) {
     const attached = parsePlatformErrorBody((input as { problem?: unknown }).problem);
     if (attached) {
-      return normalizeErrorBody(attached, { ...options, status, correlationId });
+      const normalized = normalizeErrorBody(attached, { ...options, status, correlationId });
+      return createPlatformErrorBody({
+        ...normalized,
+        params: normalized.params ?? input.params,
+        fieldErrors: normalized.fieldErrors ?? input.fieldErrors,
+        detail: normalized.detail ?? input.technicalDetail,
+      });
     }
     const code = input.code?.trim() || defaultCodeForStatus(status, options.source);
     const demote = shouldDemoteToDetail(input.message, status, options.treatAsTechnical);

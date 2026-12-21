@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service.authorization;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import static io.ontomato.dataengine.service.authorization.AuthorizationService.*;
 import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.*;
 
@@ -223,13 +224,16 @@ public class ObjectCoauthorService {
     }
 
     private void requirePreMutationEdit(SubjectContext subject, ObjectTarget target, OwnerFacts facts) {
+        var stored = authorization.storedOwnerFacts(target);
+        if (facts.personal() || stored != null && stored.personal())
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Object not found.");
         var save = authorization.decide(subject, ObjectSave.request(target.kind()));
         if (!save.allowed()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, save.reason());
+            throw new PlatformRefusalException(HttpStatus.FORBIDDEN, save.code(), save.reason(), save.params());
         }
         var edit = authorization.decide(subject, new ObjectAccess(target, Verb.EDIT, facts));
         if (!edit.allowed()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, edit.reason());
+            throw new PlatformRefusalException(HttpStatus.FORBIDDEN, edit.code(), edit.reason(), edit.params());
         }
     }
 }

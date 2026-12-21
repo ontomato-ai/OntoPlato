@@ -14,10 +14,14 @@ public final class AuthorizationTypes {
     public enum DefinitionState { DRAFT, PUBLISHED }
 
     public record ObjectTarget(String domainId, Kind kind, String id) {}
-    public record OwnerFacts(String ownerId, DefinitionState state, List<String> coauthorIds) {
+    public record OwnerFacts(String ownerId, DefinitionState state, List<String> coauthorIds, boolean personal) {
         public OwnerFacts {
             java.util.Objects.requireNonNull(state, "Definition state is required");
             coauthorIds = coauthorIds == null ? List.of() : List.copyOf(coauthorIds);
+        }
+
+        public OwnerFacts(String ownerId, DefinitionState state, List<String> coauthorIds) {
+            this(ownerId, state, coauthorIds, false);
         }
 
         public OwnerFacts(String ownerId, DefinitionState state) {

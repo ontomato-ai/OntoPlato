@@ -1,7 +1,7 @@
 {
   "manifest": {
     "state": {
-      "layout": {
+      "overviewLayout": {
         "type": {
           "kind": "grid-layout",
           "columns": 12,
@@ -10,12 +10,8 @@
             "workspace"
           ],
           "itemIds": [
-            "apps",
-            "dashboards",
             "tasks",
-            "conversations",
-            "objects",
-            "recent"
+            "objects"
           ]
         },
         "personal": true,
@@ -25,32 +21,12 @@
               "id": "workspace",
               "items": [
                 {
-                  "id": "apps",
-                  "colSpan": 12,
-                  "rowSpan": 3
-                },
-                {
-                  "id": "conversations",
-                  "colSpan": 6,
-                  "rowSpan": 3
-                },
-                {
                   "id": "tasks",
                   "colSpan": 6,
                   "rowSpan": 3
                 },
                 {
-                  "id": "dashboards",
-                  "colSpan": 12,
-                  "rowSpan": 3
-                },
-                {
                   "id": "objects",
-                  "colSpan": 6,
-                  "rowSpan": 3
-                },
-                {
-                  "id": "recent",
                   "colSpan": 6,
                   "rowSpan": 3
                 }
@@ -60,14 +36,6 @@
         }
       },
       "openModeObjects": {
-        "type": {
-          "kind": "scalar",
-          "type": "string"
-        },
-        "personal": true,
-        "default": "drawer"
-      },
-      "openModeMetrics": {
         "type": {
           "kind": "scalar",
           "type": "string"
@@ -89,57 +57,39 @@
           "objectType": "@any"
         }
       },
-      "selectedCard": {
-        "type": {
-          "kind": "object",
-          "objectType": "platform:DashboardCard"
-        }
-      },
       "selectedTask": {
         "type": {
           "kind": "object",
           "objectType": "platform:Trigger"
         }
+      },
+      "board": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "deepLink": true
+      },
+      "selectedBoard": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:ProductPanel"
+        }
+      },
+      "boardTab": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:PersonalBoard"
+        }
+      },
+      "attachTarget": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:ProductPanel"
+        }
       }
     },
     "members": {
-      "homeStatus": {
-        "component": "InfoBanner",
-        "type": "platform:ProductPanel",
-        "data": {
-          "record": "homePanel"
-        },
-        "config": {
-          "tone": "warning",
-          "field": "unavailableReason",
-          "hideWhenEmpty": true
-        },
-        "name": "Home panel status",
-        "description": "Reads whether the user is viewing the built-in workspace or a customized home panel.",
-        "id": "builtin-product-pw10a000-4e3b-4000-8000-000000000001"
-      },
-      "homeActions": {
-        "component": "PanelData",
-        "type": "platform:ProductPanel",
-        "operations": {
-          "resetHome": "productPanels.resetHome"
-        },
-        "name": "Home workspace actions",
-        "description": "Non-UI operations for restoring the default personal workspace.",
-        "id": "builtin-product-pw10a000-4e3b-4000-8000-000000000002"
-      },
-      "askInline": {
-        "component": "ConversationEntry",
-        "agent": "page-default",
-        "config": {
-          "presentation": "inline",
-          "placeholderKey": "hero.askPlaceholder",
-          "minLines": 2
-        },
-        "name": "Quick ask composer",
-        "description": "Inline conversation composer embedded in the personal workspace hero band.",
-        "id": "builtin-product-pw10a000-4e3b-4000-8000-000000000003"
-      },
       "customizeWorkspace": {
         "component": "ConversationEntry",
         "agent": "page-default",
@@ -156,7 +106,7 @@
       "workspaceGrid": {
         "component": "GroupedGrid",
         "state": {
-          "layout": "layout"
+          "layout": "overviewLayout"
         },
         "config": {
           "columns": 12,
@@ -178,46 +128,10 @@
           ],
           "items": [
             {
-              "id": "apps",
-              "titleKey": "block.apps",
-              "groupId": "workspace",
-              "colSpan": 12,
-              "rowSpan": 3,
-              "minColSpan": 3,
-              "maxColSpan": 12,
-              "minRowSpan": 2,
-              "maxRowSpan": 8,
-              "hideable": true
-            },
-            {
-              "id": "conversations",
-              "titleKey": "block.conversations",
-              "groupId": "workspace",
-              "colSpan": 6,
-              "rowSpan": 3,
-              "minColSpan": 3,
-              "maxColSpan": 12,
-              "minRowSpan": 2,
-              "maxRowSpan": 8,
-              "hideable": true
-            },
-            {
               "id": "tasks",
               "titleKey": "block.tasks",
               "groupId": "workspace",
               "colSpan": 6,
-              "rowSpan": 3,
-              "minColSpan": 3,
-              "maxColSpan": 12,
-              "minRowSpan": 2,
-              "maxRowSpan": 8,
-              "hideable": true
-            },
-            {
-              "id": "dashboards",
-              "titleKey": "block.dashboards",
-              "groupId": "workspace",
-              "colSpan": 12,
               "rowSpan": 3,
               "minColSpan": 3,
               "maxColSpan": 12,
@@ -236,310 +150,12 @@
               "minRowSpan": 2,
               "maxRowSpan": 8,
               "hideable": true
-            },
-            {
-              "id": "recent",
-              "titleKey": "block.recent",
-              "groupId": "workspace",
-              "colSpan": 6,
-              "rowSpan": 3,
-              "minColSpan": 3,
-              "maxColSpan": 12,
-              "minRowSpan": 2,
-              "maxRowSpan": 8,
-              "hideable": true
             }
           ]
         },
         "name": "Workspace blocks grid",
-        "description": "Draggable, resizable, and hideable 12-column grid of personal workspace blocks.",
+        "description": "Draggable, resizable, and hideable 12-column grid of the reader's scheduled tasks and pinned objects.",
         "id": "builtin-product-pw10a000-4e3b-4000-8000-000000000005"
-      },
-      "favoriteApps": {
-        "component": "ObjectList",
-        "type": "platform:Favorite",
-        "data": {
-          "rows": {
-            "read": "list",
-            "params": {
-              "targetGroup": {
-                "literal": "apps"
-              }
-            }
-          }
-        },
-        "operations": {
-          "moveUp": {
-            "type": "platform:Favorite",
-            "operation": "favorites.move",
-            "target": "row",
-            "params": {
-              "direction": {
-                "literal": "up"
-              }
-            }
-          },
-          "moveDown": {
-            "type": "platform:Favorite",
-            "operation": "favorites.move",
-            "target": "row",
-            "params": {
-              "direction": {
-                "literal": "down"
-              }
-            }
-          },
-          "unfavorite": {
-            "type": "platform:Favorite",
-            "operation": "favorites.remove",
-            "target": "row"
-          }
-        },
-        "config": {
-          "layout": "cards",
-          "searchable": false,
-          "showHeader": false,
-          "showFooter": false,
-          "leadingIconField": "icon",
-          "statusField": "status",
-          "openOutput": "openPath",
-          "subtitleLines": 2,
-          "emptyText": "empty.apps",
-          "rowActions": {
-            "placement": "header",
-            "maxVisible": 0,
-            "items": [
-              {
-                "kind": "operation",
-                "operation": "moveUp",
-                "labelKey": "action.moveUp",
-                "disabledWhen": {
-                  "field": "canMoveUp",
-                  "equals": false
-                }
-              },
-              {
-                "kind": "operation",
-                "operation": "moveDown",
-                "labelKey": "action.moveDown",
-                "disabledWhen": {
-                  "field": "canMoveDown",
-                  "equals": false
-                }
-              },
-              {
-                "kind": "operation",
-                "operation": "unfavorite",
-                "labelKey": "action.unfavorite",
-                "tone": "danger"
-              }
-            ]
-          }
-        },
-        "name": "Favorite applications and agents",
-        "description": "Pinned application and agent shortcuts with reorder and unpin actions.",
-        "id": "builtin-product-pw10a000-4e3b-4000-8000-000000000006"
-      },
-      "favoriteDashboards": {
-        "component": "ObjectList",
-        "type": "platform:Favorite",
-        "data": {
-          "rows": {
-            "read": "list",
-            "params": {
-              "targetGroup": {
-                "literal": "dashboards"
-              }
-            }
-          }
-        },
-        "operations": {
-          "moveUp": {
-            "type": "platform:Favorite",
-            "operation": "favorites.move",
-            "target": "row",
-            "params": {
-              "direction": {
-                "literal": "up"
-              }
-            }
-          },
-          "moveDown": {
-            "type": "platform:Favorite",
-            "operation": "favorites.move",
-            "target": "row",
-            "params": {
-              "direction": {
-                "literal": "down"
-              }
-            }
-          },
-          "unfavorite": {
-            "type": "platform:Favorite",
-            "operation": "favorites.remove",
-            "target": "row"
-          }
-        },
-        "config": {
-          "layout": "list",
-          "searchable": false,
-          "showHeader": false,
-          "showFooter": false,
-          "statusField": "status",
-          "openOutput": "openPath",
-          "emptyText": "empty.dashboards",
-          "rowActions": {
-            "maxVisible": 0,
-            "items": [
-              {
-                "kind": "operation",
-                "operation": "moveUp",
-                "labelKey": "action.moveUp",
-                "disabledWhen": {
-                  "field": "canMoveUp",
-                  "equals": false
-                }
-              },
-              {
-                "kind": "operation",
-                "operation": "moveDown",
-                "labelKey": "action.moveDown",
-                "disabledWhen": {
-                  "field": "canMoveDown",
-                  "equals": false
-                }
-              },
-              {
-                "kind": "operation",
-                "operation": "unfavorite",
-                "labelKey": "action.unfavorite",
-                "tone": "danger"
-              }
-            ]
-          }
-        },
-        "name": "Followed dashboards",
-        "description": "Shortcuts to dashboards followed by the current user.",
-        "id": "builtin-product-pw10a000-4e3b-4000-8000-000000000007"
-      },
-      "favoriteDashboardCards": {
-        "component": "GroupedGrid",
-        "type": "platform:Favorite",
-        "data": {
-          "rows": {
-            "read": "list",
-            "params": {
-              "targetGroup": {
-                "literal": "dashboardCards"
-              }
-            }
-          }
-        },
-        "config": {
-          "columns": 12,
-          "rowSizing": "auto",
-          "gap": 16,
-          "sectionField": "kind",
-          "sectionOrder": [
-            "metric",
-            "chart",
-            "table"
-          ],
-          "colSpanField": "colSpan",
-          "rowSpanField": "rowSpan",
-          "orderField": "order",
-          "editable": false,
-          "collapsible": false,
-          "showGroupHeaders": false,
-          "showItemHeaders": true,
-          "itemSurface": "section",
-          "itemHeaderDivider": {
-            "metric": "none",
-            "chart": "line",
-            "table": "line"
-          },
-          "emptyText": "empty.dashboardCards"
-        },
-        "name": "Pinned dashboard cards",
-        "description": "Live KPI numerals and thumbnail charts for followed dashboards.",
-        "id": "builtin-product-pw10a000-4e3b-4000-8000-000000000008"
-      },
-      "favoriteDashboardCardsNotice": {
-        "component": "InfoBanner",
-        "type": "platform:Favorite",
-        "data": {
-          "record": "dashboardCardsStatus"
-        },
-        "config": {
-          "tone": "info",
-          "compact": true,
-          "field": "missingCount",
-          "templateKey": "dashboardCards.missing",
-          "hideWhenEmpty": true
-        },
-        "name": "Unavailable dashboard cards notice",
-        "description": "Reports how many followed dashboard cards are deleted or inaccessible.",
-        "id": "builtin-product-pw10a000-4e3b-4000-8000-000000000024"
-      },
-      "previewMetricCard": {
-        "component": "MetricCard",
-        "type": "platform:DashboardCard",
-        "target": {
-          "fromSlot": true
-        },
-        "data": {
-          "result": "result"
-        },
-        "config": {
-          "surface": "bare",
-          "showLabel": false,
-          "valueSize": "default",
-          "truncationDisplay": "icon"
-        },
-        "name": "Preview metric card",
-        "description": "KPI numeral rendered inside each followed metric preview cell.",
-        "id": "builtin-product-pw10a000-4e3b-4000-8000-000000000022"
-      },
-      "previewChartCard": {
-        "component": "MetricChart",
-        "type": "platform:DashboardCard",
-        "target": {
-          "fromSlot": true
-        },
-        "data": {
-          "template": "chartTemplate",
-          "result": "result"
-        },
-        "config": {
-          "minHeight": "220px",
-          "allowViewToggle": false,
-          "allowZoom": false,
-          "truncationDisplay": "icon"
-        },
-        "name": "Preview chart card",
-        "description": "Thumbnail chart rendered inside each followed chart preview cell.",
-        "id": "builtin-product-pw10a000-4e3b-4000-8000-000000000023"
-      },
-      "previewTableCard": {
-        "component": "MetricTable",
-        "type": "platform:DashboardCard",
-        "target": {
-          "fromSlot": true
-        },
-        "data": {
-          "result": "result"
-        },
-        "config": {
-          "minHeight": "220px",
-          "allowZoom": false,
-          "allowArrange": false,
-          "tableMaxRows": 500,
-          "pageSize": 8,
-          "truncationDisplay": "icon"
-        },
-        "name": "Preview table card",
-        "description": "Data table rendered inside each followed table preview cell.",
-        "id": "builtin-product-pw10a000-4e3b-4000-8000-000000000025"
       },
       "scheduledTasks": {
         "component": "ScheduledTaskSummaryList",
@@ -553,164 +169,6 @@
         "name": "My scheduled tasks",
         "description": "Scheduled task attention summary, priority sections, and inline resolve actions.",
         "id": "builtin-product-pw10a000-4e3b-4000-8000-000000000009"
-      },
-      "pinnedSessions": {
-        "component": "ObjectList",
-        "type": "platform:Favorite",
-        "data": {
-          "rows": {
-            "read": "list",
-            "params": {
-              "targetGroup": {
-                "literal": "sessions"
-              }
-            }
-          }
-        },
-        "operations": {
-          "moveUp": {
-            "type": "platform:Favorite",
-            "operation": "favorites.move",
-            "target": "row",
-            "params": {
-              "direction": {
-                "literal": "up"
-              }
-            }
-          },
-          "moveDown": {
-            "type": "platform:Favorite",
-            "operation": "favorites.move",
-            "target": "row",
-            "params": {
-              "direction": {
-                "literal": "down"
-              }
-            }
-          },
-          "unfavorite": {
-            "type": "platform:Favorite",
-            "operation": "favorites.remove",
-            "target": "row"
-          }
-        },
-        "config": {
-          "layout": "list",
-          "searchable": false,
-          "showHeader": false,
-          "showFooter": false,
-          "statusField": "status",
-          "openOutput": "openPath",
-          "rowActions": {
-            "maxVisible": 1,
-            "items": [
-              {
-                "kind": "operation",
-                "operation": "unfavorite",
-                "labelKey": "action.unfavorite",
-                "icon": "star-filled",
-                "iconOnly": true,
-                "active": true
-              },
-              {
-                "kind": "operation",
-                "operation": "moveUp",
-                "labelKey": "action.moveUp",
-                "disabledWhen": {
-                  "field": "canMoveUp",
-                  "equals": false
-                }
-              },
-              {
-                "kind": "operation",
-                "operation": "moveDown",
-                "labelKey": "action.moveDown",
-                "disabledWhen": {
-                  "field": "canMoveDown",
-                  "equals": false
-                }
-              }
-            ]
-          }
-        },
-        "name": "Pinned analyses",
-        "description": "Pinned agent conversations with quick unpin and reorder actions.",
-        "id": "builtin-product-pw10a000-4e3b-4000-8000-000000000019"
-      },
-      "recentConversations": {
-        "component": "ObjectList",
-        "type": "platform:AgentSession",
-        "data": {
-          "rows": {
-            "read": "list",
-            "params": {
-              "limit": {
-                "literal": 8
-              }
-            }
-          }
-        },
-        "operations": {
-          "rename": {
-            "type": "platform:AgentSession",
-            "operation": "agentSessions.rename",
-            "target": "row"
-          },
-          "favorite": {
-            "type": "platform:Favorite",
-            "operation": "favorites.add",
-            "target": "row"
-          },
-          "unfavorite": {
-            "type": "platform:Favorite",
-            "operation": "favorites.remove",
-            "target": "row"
-          }
-        },
-        "config": {
-          "layout": "list",
-          "searchable": false,
-          "showHeader": false,
-          "showFooter": false,
-          "openOutput": "openPath",
-          "emptyText": "empty.conversations",
-          "rowActions": {
-            "maxVisible": 1,
-            "items": [
-              {
-                "kind": "operation",
-                "operation": "favorite",
-                "labelKey": "action.favorite",
-                "icon": "star",
-                "iconOnly": true,
-                "when": {
-                  "field": "favorite",
-                  "equals": false
-                }
-              },
-              {
-                "kind": "operation",
-                "operation": "unfavorite",
-                "labelKey": "action.unfavorite",
-                "icon": "star-filled",
-                "iconOnly": true,
-                "active": true,
-                "when": {
-                  "field": "favorite",
-                  "equals": true
-                }
-              },
-              {
-                "kind": "operation",
-                "operation": "rename",
-                "labelKey": "action.rename"
-              }
-            ]
-          }
-        },
-        "name": "Recent conversations",
-        "description": "Recent agent conversations with rename and favorite actions.",
-        "id": "builtin-product-pw10a000-4e3b-4000-8000-000000000010"
       },
       "pinnedObjects": {
         "component": "ObjectList",
@@ -813,31 +271,6 @@
         "description": "Pinned domain objects with reorder, unpin, and quick detail inspection.",
         "id": "builtin-product-pw10a000-4e3b-4000-8000-000000000011"
       },
-      "recentVisits": {
-        "component": "ObjectList",
-        "type": "platform:RecentVisit",
-        "data": {
-          "rows": {
-            "read": "list",
-            "params": {
-              "limit": {
-                "literal": 8
-              }
-            }
-          }
-        },
-        "config": {
-          "layout": "list",
-          "searchable": false,
-          "showHeader": false,
-          "showFooter": false,
-          "openOutput": "openPath",
-          "emptyText": "empty.recent"
-        },
-        "name": "Recent visits",
-        "description": "Recently visited pages and records across your applications.",
-        "id": "builtin-product-pw10a000-4e3b-4000-8000-000000000012"
-      },
       "objectDetail": {
         "target": {
           "panelId": "builtin-product-object-detail-body"
@@ -852,74 +285,6 @@
             "state": "selectedObject"
           }
         }
-      },
-      "cardMetricPreview": {
-        "component": "MetricCard",
-        "target": "selectedCard",
-        "data": {
-          "result": "result"
-        },
-        "config": {
-          "variant": "card"
-        },
-        "name": "Selected card preview",
-        "description": "Live KPI metric preview for the selected dashboard card.",
-        "id": "builtin-product-pw10a000-4e3b-4000-8000-000000000013"
-      },
-      "cardChartPreview": {
-        "component": "MetricChart",
-        "target": "selectedCard",
-        "data": {
-          "template": "chartTemplate",
-          "result": "result"
-        },
-        "config": {
-          "minHeight": "320px",
-          "allowViewToggle": true,
-          "allowZoom": true
-        },
-        "name": "Selected chart preview",
-        "description": "Interactive chart preview for the selected dashboard chart card.",
-        "id": "builtin-product-pw10a000-4e3b-4000-8000-000000000021"
-      },
-      "cardTablePreview": {
-        "component": "MetricTable",
-        "target": "selectedCard",
-        "data": {
-          "result": "result"
-        },
-        "config": {
-          "minHeight": "320px",
-          "allowZoom": true,
-          "tableMaxRows": 500,
-          "pageSize": 20,
-          "truncationDisplay": "inline"
-        },
-        "name": "Selected table preview",
-        "description": "Interactive table preview for the selected dashboard table card.",
-        "id": "builtin-product-pw10a000-4e3b-4000-8000-000000000026"
-      },
-      "cardMetricSource": {
-        "component": "ObjectSummary",
-        "target": "selectedCard",
-        "data": {
-          "record": "metricSource"
-        },
-        "config": {
-          "showTitle": false,
-          "keyValueFields": [
-            "parameters"
-          ],
-          "fields": [
-            "metric",
-            "status",
-            "parameters"
-          ],
-          "emptyText": "drawer.cardEmpty"
-        },
-        "name": "Selected card metadata",
-        "description": "Backing metric view, status, and parameters for the selected dashboard card.",
-        "id": "builtin-product-pw10a000-4e3b-4000-8000-000000000014"
       },
       "taskSummary": {
         "target": {
@@ -944,32 +309,6 @@
         "description": "Prefills the workspace composer to ask an agent to analyze the selected object.",
         "id": "builtin-product-pw10a000-4e3b-4000-8000-000000000016"
       },
-      "askCard": {
-        "component": "ConversationEntry",
-        "agent": "page-default",
-        "prefillKey": "drawer.askCardPrefill",
-        "config": {
-          "presentation": "button",
-          "labelKey": "drawer.askAgent",
-          "type": "primary"
-        },
-        "name": "Ask agent about metric card",
-        "description": "Prefills the workspace composer to ask an agent to analyze the selected dashboard card.",
-        "id": "builtin-product-pw10a000-4e3b-4000-8000-000000000017"
-      },
-      "explainCard": {
-        "component": "ConversationEntry",
-        "agent": "page-default",
-        "prefillKey": "drawer.explainCardPrefill",
-        "config": {
-          "presentation": "button",
-          "labelKey": "drawer.explainMetric",
-          "type": "default"
-        },
-        "name": "Explain metric card",
-        "description": "Prefills the workspace composer to ask an agent to explain the selected metric definition.",
-        "id": "builtin-product-pw10a000-4e3b-4000-8000-000000000020"
-      },
       "askTask": {
         "component": "ConversationEntry",
         "agent": "page-default",
@@ -982,6 +321,179 @@
         "name": "Ask agent about task",
         "description": "Prefills the workspace composer to ask an agent to inspect the selected scheduled task.",
         "id": "builtin-product-pw10a000-4e3b-4000-8000-000000000018"
+      },
+      "boardTabs": {
+        "component": "ObjectList",
+        "type": "platform:PersonalBoard",
+        "data": {
+          "rows": "list"
+        },
+        "state": {
+          "selected": "boardTab"
+        },
+        "operations": {
+          "rename": {
+            "operation": "personalBoards.rename",
+            "params": {
+              "panelId": {
+                "row": "primaryKey"
+              },
+              "expectedRevision": {
+                "rowField": "revision"
+              }
+            }
+          },
+          "detach": {
+            "operation": "personalBoards.detach",
+            "params": {
+              "panelId": {
+                "row": "primaryKey"
+              }
+            }
+          },
+          "remove": {
+            "operation": "personalBoards.delete",
+            "params": {
+              "panelId": {
+                "row": "primaryKey"
+              },
+              "expectedRevision": {
+                "rowField": "revision"
+              }
+            }
+          }
+        },
+        "config": {
+          "layout": "tabs",
+          "tabsVariant": "underline",
+          "inlineRenameOperation": "rename",
+          "inlineRenameField": "name",
+          "searchable": false,
+          "showFooter": false,
+          "fallbackToFirst": false,
+          "emptyText": "board.empty",
+          "rowActions": {
+            "maxVisible": 0,
+            "items": [
+              {
+                "kind": "local",
+                "id": "editWithAgent",
+                "labelKey": "board.aiEdit",
+                "when": [
+                  {
+                    "field": "available",
+                    "truthy": true
+                  },
+                  {
+                    "field": "scope",
+                    "equals": "personal"
+                  },
+                  {
+                    "field": "editable",
+                    "truthy": true
+                  }
+                ]
+              },
+              {
+                "kind": "operation",
+                "operation": "rename",
+                "labelKey": "board.rename",
+                "when": [
+                  {
+                    "field": "available",
+                    "truthy": true
+                  },
+                  {
+                    "field": "editable",
+                    "truthy": true
+                  }
+                ]
+              },
+              {
+                "kind": "local",
+                "id": "promote",
+                "labelKey": "board.promote",
+                "when": [
+                  {
+                    "field": "available",
+                    "truthy": true
+                  },
+                  {
+                    "field": "scope",
+                    "equals": "personal"
+                  },
+                  {
+                    "field": "editable",
+                    "truthy": true
+                  }
+                ]
+              },
+              {
+                "kind": "operation",
+                "operation": "detach",
+                "labelKey": "board.detach"
+              },
+              {
+                "kind": "operation",
+                "operation": "remove",
+                "labelKey": "board.delete",
+                "tone": "danger",
+                "when": [
+                  {
+                    "field": "scope",
+                    "equals": "personal"
+                  },
+                  {
+                    "field": "editable",
+                    "truthy": true
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "name": "Personal board tabs",
+        "description": "The reader's personal board tabs in their order, with edit with an agent (own personal boards only), rename, detach (keeps the panel), delete (own personal boards only) and promote actions.",
+        "id": "builtin-product-pw10a000-4e3b-4000-8000-000000000030"
+      },
+      "boardActions": {
+        "component": "PanelData",
+        "type": "platform:PersonalBoard",
+        "operations": {
+          "create": "personalBoards.create",
+          "attach": "personalBoards.attach",
+          "promoteToApp": "personalBoards.promoteToApp",
+          "savePanel": "personalBoards.savePanel"
+        },
+        "name": "Personal board actions",
+        "description": "Creates, attaches and promotes personal boards; savePanel is the reader's confirmed save of a reviewed board candidate.",
+        "id": "builtin-product-pw10a000-4e3b-4000-8000-000000000031"
+      },
+      "attachPicker": {
+        "component": "ReferencePicker",
+        "type": "platform:ProductPanel",
+        "data": {
+          "options": "options"
+        },
+        "state": {
+          "selected": "attachTarget"
+        },
+        "config": {
+          "placeholderKey": "board.attachPlaceholder",
+          "size": "default",
+          "clearable": true
+        },
+        "name": "Panel to attach",
+        "description": "Chooses an existing panel the reader can open, to attach as a personal board tab.",
+        "id": "builtin-product-pw10a000-4e3b-4000-8000-000000000032"
+      },
+      "activeBoard": {
+        "target": {
+          "fromState": "selectedBoard",
+          "candidates": {
+            "rule": "usable"
+          }
+        }
       }
     }
   },
@@ -991,80 +503,45 @@
         "hero.greeting.morning": "Good morning",
         "hero.greeting.afternoon": "Good afternoon",
         "hero.greeting.evening": "Good evening",
-        "hero.askPlaceholder": "Ask an agent anything, analyze a metric, or customize this workspace...",
         "hero.customize": "Customize workspace",
         "hero.customizePrefill": "Help me customize my personal workspace layout and blocks.",
         "hero.preferences": "Layout & preferences",
-        "hero.restoreDefault": "Restore default workspace",
         "grid.workspace": "Workspace",
         "block.tasks": "My scheduled tasks",
-        "block.apps": "Favorite apps & agents",
-        "block.dashboards": "Dashboards & pinned cards",
-        "block.conversations": "Recent conversations",
         "block.objects": "Pinned objects",
-        "block.recent": "Recent visits",
-        "block.dashboardsList": "Dashboards",
-        "block.dashboardCardsList": "Pinned cards",
-        "link.allApps": "Gallery",
-        "link.allDashboards": "Dashboards",
         "link.allTasks": "Schedules",
-        "link.allConversations": "Chat",
         "action.moveUp": "Move up",
         "action.moveDown": "Move down",
-        "action.rename": "Rename",
-        "action.favorite": "Pin to workspace",
         "action.unfavorite": "Remove",
-        "empty.apps": "Pin applications or agents from the Application Gallery to show them here.",
-        "empty.dashboards": "No followed dashboards yet.",
-        "empty.dashboardCards": "No pinned dashboard cards yet.",
-        "dashboardCards.missing": "{missingCount} followed cards are unavailable. Update your selection.",
         "empty.tasks": "No scheduled tasks yet.",
-        "empty.conversations": "Start a conversation above to see recent threads here.",
         "empty.objects": "Pin objects from detail pages to keep them handy here.",
-        "empty.recent": "Your recently visited pages will appear here.",
         "prefs.title": "Layout & preferences",
         "prefs.presets": "Layout presets",
         "prefs.preset.balanced": "Balanced",
         "prefs.preset.tasks": "Tasks focus",
         "prefs.preset.data": "Data focus",
-        "prefs.preset.assistant": "Assistant focus",
         "prefs.hiddenBlocks": "Hidden blocks",
         "prefs.restoreBlock": "Show",
         "prefs.restoreAll": "Restore all hidden blocks",
         "prefs.resetLayout": "Reset default layout",
         "prefs.openModes": "Opening mode",
         "prefs.openObjects": "Pinned objects",
-        "prefs.openMetrics": "Dashboard cards",
         "prefs.openTasks": "Scheduled tasks",
         "prefs.mode.drawer": "Drawer",
         "prefs.mode.page": "Full page",
         "drawer.objectTitle": "Object detail",
-        "drawer.cardTitle": "Metric & card detail",
         "drawer.taskTitle": "Scheduled task detail",
         "drawer.openFullPage": "Open full page",
         "drawer.askAgent": "Ask agent to analyze",
         "drawer.askObjectPrefill": "Please analyze the currently selected object in my workspace and summarize key findings.",
-        "drawer.askCardPrefill": "Please explain the currently selected dashboard card metric, its trend, and any anomalies.",
         "drawer.askTaskPrefill": "Please review the currently selected scheduled task status and recent runs.",
-        "drawer.cardEmpty": "Select a pinned dashboard card to inspect its metric source.",
         "drawer.taskEmpty": "Select a scheduled task to inspect its details.",
         "notice.presetApplied": "Layout preset applied.",
         "notice.layoutReset": "Default layout restored.",
-        "notice.restoredDefaultHome": "Default personal workspace restored.",
         "notice.actionFailed": "Action failed: {reason}",
         "hero.refresh": "Refresh",
         "hero.quickLinksLabel": "Quick links",
-        "hero.startAnalysis": "Start analysis",
-        "hero.exploreApps": "Explore applications",
-        "block.pinnedConversations": "Pinned analyses",
-        "block.recentConversations": "Recent analyses",
-        "link.appBuilder": "App Builder",
-        "drawer.explainMetric": "Explain metric",
-        "drawer.explainCardPrefill": "Please explain the definition, calculation logic, and business meaning of this dashboard metric.",
-        "empty.action.apps": "Open Application Gallery",
-        "empty.action.dashboards": "Open Dashboards",
         "empty.action.tasks": "Open Schedules",
-        "empty.action.conversations": "Start analysis",
         "empty.action.objects": "Open Object Browser",
         "hero.greetingNamed.morning": "Good morning, {name}",
         "hero.greetingNamed.afternoon": "Good afternoon, {name}",
@@ -1085,86 +562,85 @@
         "sample.governance.title": "Check permissions and action boundaries",
         "sample.governance.prompt": "Inspect effective member permissions and maintenance changes; try confirmation when needed and verify the actual result.",
         "sample.entry.title": "Save a daily entry point",
-        "sample.entry.prompt": "Choose a dashboard, object details or an application to reuse capabilities; extend into reporting and follow-up as needed."
+        "sample.entry.prompt": "Choose a personal board, object details or an application to reuse capabilities; extend into reporting and follow-up as needed.",
+        "tabs.label": "Personal boards",
+        "tabs.overview": "Overview",
+        "board.empty": "No personal boards yet",
+        "board.new": "New board",
+        "board.attach": "Attach a panel",
+        "board.rename": "Rename",
+        "board.detach": "Remove from tabs (keep the panel)",
+        "board.delete": "Delete board permanently",
+        "board.promote": "Turn into an application",
+        "board.aiEdit": "Edit with an agent",
+        "board.aiEditPrefill": "Please edit my current personal board: ",
+        "board.aiEditHint": "To have an agent rework this board, choose Edit with an agent in its tab menu. Nothing is saved until you review and confirm the result.",
+        "board.createTitle": "New personal board",
+        "board.name": "Board name",
+        "board.created": "Created the board \"{name}\".",
+        "board.attachTitle": "Attach a panel as a board",
+        "board.attachHint": "The panel is added as a tab; nothing is copied, and removing the tab later never deletes the panel.",
+        "board.attachPlaceholder": "Choose a panel",
+        "board.attached": "Attached as a board tab.",
+        "board.promoteTitle": "Turn the board into an application",
+        "board.promoteHint": "Copies this board's standard definition into a new application draft under new IDs. Your personal board stays as it is.",
+        "board.promoteName": "Application name (optional)",
+        "board.promoted": "Created an application draft from the board.",
+        "board.promoteBlocked": "This board uses items only you can use, so it cannot become an application yet. Share, publish or replace these first:",
+        "board.dependency.PANEL": "Panel",
+        "board.dependency.PROJECTION": "Projection",
+        "board.dependency.METRIC": "Personal metric",
+        "board.dependency.READ_FUNCTION": "Read function",
+        "board.cancel": "Cancel",
+        "board.confirm": "Confirm",
+        "overview.title": "Your personal boards",
+        "overview.hint": "Each tab above is one of your boards. Create an empty board, or attach a panel you can already open as a tab.",
+        "overview.pinHint": "In a conversation, pin a chart, table or report to a board; open a board's tab menu and choose Edit with an agent to have an agent rework it.",
+        "board.aiEditUnavailable": "The workbench conversation is not available to you, so a board cannot be edited with an agent here."
       },
       "zh-CN": {
         "hero.greeting.morning": "早上好",
         "hero.greeting.afternoon": "下午好",
         "hero.greeting.evening": "晚上好",
-        "hero.askPlaceholder": "向智能体提问、分析指标，或让我帮你调整个人工作台...",
         "hero.customize": "帮我调整工作台",
         "hero.customizePrefill": "请帮我调整个人工作台的布局和区块内容。",
         "hero.preferences": "布局与偏好",
-        "hero.restoreDefault": "恢复默认工作台",
         "grid.workspace": "工作台",
         "block.tasks": "我的定时任务",
-        "block.apps": "常用应用与智能体",
-        "block.dashboards": "关注仪表盘与固定卡片",
-        "block.conversations": "最近对话",
         "block.objects": "关注对象",
-        "block.recent": "最近访问",
-        "block.dashboardsList": "关注仪表盘",
-        "block.dashboardCardsList": "固定卡片",
-        "link.allApps": "应用广场",
-        "link.allDashboards": "仪表盘",
         "link.allTasks": "定时任务",
-        "link.allConversations": "智能体对话",
         "action.moveUp": "上移",
         "action.moveDown": "下移",
-        "action.rename": "重命名",
-        "action.favorite": "收藏到工作台",
         "action.unfavorite": "取消收藏",
-        "empty.apps": "在应用广场收藏常用应用或智能体后，将显示在这里。",
-        "empty.dashboards": "暂无关注的仪表盘。",
-        "empty.dashboardCards": "暂无固定的仪表盘卡片。",
-        "dashboardCards.missing": "{missingCount} 项关注内容已删除或不可访问，请重新选择。",
         "empty.tasks": "暂无定时任务。",
-        "empty.conversations": "在上方发起对话后，最近的会话会显示在这里。",
         "empty.objects": "在对象详情页收藏对象后，可在这里快速查看。",
-        "empty.recent": "你最近访问过的页面会显示在这里。",
         "prefs.title": "布局与偏好",
         "prefs.presets": "布局预设",
         "prefs.preset.balanced": "均衡视图",
         "prefs.preset.tasks": "任务优先",
         "prefs.preset.data": "数据优先",
-        "prefs.preset.assistant": "对话优先",
         "prefs.hiddenBlocks": "已隐藏的区块",
         "prefs.restoreBlock": "恢复显示",
         "prefs.restoreAll": "恢复全部隐藏区块",
         "prefs.resetLayout": "重置默认布局",
         "prefs.openModes": "打开方式",
         "prefs.openObjects": "关注对象",
-        "prefs.openMetrics": "指标与卡片",
         "prefs.openTasks": "定时任务",
         "prefs.mode.drawer": "抽屉预览",
         "prefs.mode.page": "整页打开",
         "drawer.objectTitle": "对象详情",
-        "drawer.cardTitle": "指标与卡片详情",
         "drawer.taskTitle": "定时任务详情",
         "drawer.openFullPage": "整页打开",
         "drawer.askAgent": "让智能体分析",
         "drawer.askObjectPrefill": "请帮我分析工作台当前选中的对象，并总结关键信息。",
-        "drawer.askCardPrefill": "请帮我解读工作台当前选中的仪表盘卡片指标趋势和异常点。",
         "drawer.askTaskPrefill": "请帮我检查工作台当前选中的定时任务状态与近期执行情况。",
-        "drawer.cardEmpty": "选择一个固定卡片以查看其指标来源。",
         "drawer.taskEmpty": "选择一个定时任务以查看详细信息。",
         "notice.presetApplied": "已应用布局预设。",
         "notice.layoutReset": "已恢复默认布局。",
-        "notice.restoredDefaultHome": "已恢复默认个人工作台。",
         "notice.actionFailed": "操作失败：{reason}",
         "hero.refresh": "刷新",
         "hero.quickLinksLabel": "快捷入口",
-        "hero.startAnalysis": "开始分析",
-        "hero.exploreApps": "探索应用",
-        "block.pinnedConversations": "置顶分析",
-        "block.recentConversations": "最近分析",
-        "link.appBuilder": "应用构建",
-        "drawer.explainMetric": "解释此指标",
-        "drawer.explainCardPrefill": "请解释当前指标卡片的口径定义、计算逻辑和业务含义。",
-        "empty.action.apps": "去应用广场",
-        "empty.action.dashboards": "去仪表盘",
         "empty.action.tasks": "去定时任务",
-        "empty.action.conversations": "开始对话",
         "empty.action.objects": "去对象浏览器",
         "hero.greetingNamed.morning": "早上好，{name}",
         "hero.greetingNamed.afternoon": "下午好，{name}",
@@ -1185,86 +661,85 @@
         "sample.governance.title": "确认权限与行动边界",
         "sample.governance.prompt": "查看成员生效权限和维修动作的变更范围；按需体验确认，再核对实际结果。",
         "sample.entry.title": "留下日常工作入口",
-        "sample.entry.prompt": "选择仪表盘、对象详情或应用来复用能力；汇报和持续跟踪按需扩展。"
+        "sample.entry.prompt": "选择个人看板、对象详情或应用来复用能力；汇报和持续跟踪按需扩展。",
+        "tabs.label": "个人看板",
+        "tabs.overview": "概览",
+        "board.empty": "还没有个人看板",
+        "board.new": "新建看板",
+        "board.attach": "挂载已有面板",
+        "board.rename": "重命名",
+        "board.detach": "移出看板（保留面板）",
+        "board.delete": "删除看板（永久删除）",
+        "board.promote": "转为独立应用",
+        "board.aiEdit": "用智能体编辑看板",
+        "board.aiEditPrefill": "请帮我修改当前个人看板：",
+        "board.aiEditHint": "如需让智能体修改此看板，请在其页签菜单中选择「用智能体编辑看板」。你预览并确认结果前不会保存任何内容。",
+        "board.createTitle": "新建个人看板",
+        "board.name": "看板名称",
+        "board.created": "已新建看板「{name}」。",
+        "board.attachTitle": "挂载已有面板为看板",
+        "board.attachHint": "面板会作为一个页签加入，不复制任何内容；之后移出页签也不会删除该面板。",
+        "board.attachPlaceholder": "选择面板",
+        "board.attached": "已挂载为看板页签。",
+        "board.promoteTitle": "将看板转为独立应用",
+        "board.promoteHint": "把该看板的标准定义以新的标识复制为一个应用草稿，你的个人看板保持不变。",
+        "board.promoteName": "应用名称（可选）",
+        "board.promoted": "已用该看板创建应用草稿。",
+        "board.promoteBlocked": "该看板使用了仅你本人可用的内容，暂时不能转为应用。请先共享、发布或替换以下依赖：",
+        "board.dependency.PANEL": "面板",
+        "board.dependency.PROJECTION": "投影",
+        "board.dependency.METRIC": "个人指标",
+        "board.dependency.READ_FUNCTION": "读取函数",
+        "board.cancel": "取消",
+        "board.confirm": "确认",
+        "overview.title": "你的个人看板",
+        "overview.hint": "上方每个页签都是你的一块看板。可以新建空白看板，也可以把你能打开的已有面板添加为页签。",
+        "overview.pinHint": "在对话中可把图表、数据表或报告钉到看板；在看板页签菜单中选择「用智能体编辑看板」，即可让智能体修改它。",
+        "board.aiEditUnavailable": "你无法使用工作台对话，因此这里不能用智能体编辑看板。"
       },
       "zh-TW": {
         "hero.greeting.morning": "早安",
         "hero.greeting.afternoon": "午安",
         "hero.greeting.evening": "晚安",
-        "hero.askPlaceholder": "向智慧體提問、分析指標，或讓我幫你調整個人工作台...",
         "hero.customize": "幫我調整工作台",
         "hero.customizePrefill": "請幫我調整個人工作台的版面與區塊內容。",
         "hero.preferences": "版面與偏好",
-        "hero.restoreDefault": "恢復預設工作台",
         "grid.workspace": "工作台",
         "block.tasks": "我的排程任務",
-        "block.apps": "常用應用與智慧體",
-        "block.dashboards": "關注儀表板與固定卡片",
-        "block.conversations": "最近對話",
         "block.objects": "關注物件",
-        "block.recent": "最近造訪",
-        "block.dashboardsList": "關注儀表板",
-        "block.dashboardCardsList": "固定卡片",
-        "link.allApps": "應用廣場",
-        "link.allDashboards": "儀表板",
         "link.allTasks": "排程任務",
-        "link.allConversations": "智慧體對話",
         "action.moveUp": "上移",
         "action.moveDown": "下移",
-        "action.rename": "重新命名",
-        "action.favorite": "收藏至工作台",
         "action.unfavorite": "移除",
-        "empty.apps": "在應用廣場收藏應用或智慧體後，將顯示於此。",
-        "empty.dashboards": "尚無關注的儀表板。",
-        "empty.dashboardCards": "尚無固定的儀表板卡片。",
-        "dashboardCards.missing": "{missingCount} 項關注內容已刪除或無法存取，請重新選擇。",
         "empty.tasks": "尚無排程任務。",
-        "empty.conversations": "在上方開始對話後，最近的會話將顯示於此。",
         "empty.objects": "在物件詳情頁收藏物件後，可於此快速檢視。",
-        "empty.recent": "最近造訪的頁面將顯示於此。",
         "prefs.title": "版面與偏好",
         "prefs.presets": "版面預設",
         "prefs.preset.balanced": "均衡檢視",
         "prefs.preset.tasks": "任務優先",
         "prefs.preset.data": "數據優先",
-        "prefs.preset.assistant": "對話優先",
         "prefs.hiddenBlocks": "已隱藏的區塊",
         "prefs.restoreBlock": "顯示",
         "prefs.restoreAll": "恢復所有隱藏區塊",
         "prefs.resetLayout": "重設預設版面",
         "prefs.openModes": "開啟方式",
         "prefs.openObjects": "關注物件",
-        "prefs.openMetrics": "指標與卡片",
         "prefs.openTasks": "排程任務",
         "prefs.mode.drawer": "抽屜預覽",
         "prefs.mode.page": "整頁開啟",
         "drawer.objectTitle": "物件詳情",
-        "drawer.cardTitle": "指標與卡片詳情",
         "drawer.taskTitle": "排程任務詳情",
         "drawer.openFullPage": "整頁開啟",
         "drawer.askAgent": "讓智慧體分析",
         "drawer.askObjectPrefill": "請幫我分析工作台目前選取的物件並摘要重點。",
-        "drawer.askCardPrefill": "請幫我解讀工作台目前選取的儀表板卡片指標與異常。",
         "drawer.askTaskPrefill": "請幫我檢視工作台目前選取的排程任務狀態與近期執行紀錄。",
-        "drawer.cardEmpty": "選取固定卡片以檢視其指標來源。",
         "drawer.taskEmpty": "選取排程任務以檢視詳細資訊。",
         "notice.presetApplied": "已套用版面預設。",
         "notice.layoutReset": "已恢復預設版面。",
-        "notice.restoredDefaultHome": "已恢復預設個人工作台。",
         "notice.actionFailed": "操作失敗：{reason}",
         "hero.refresh": "重新整理",
         "hero.quickLinksLabel": "快捷入口",
-        "hero.startAnalysis": "開始分析",
-        "hero.exploreApps": "探索應用",
-        "block.pinnedConversations": "置頂分析",
-        "block.recentConversations": "最近分析",
-        "link.appBuilder": "應用建置",
-        "drawer.explainMetric": "解釋此指標",
-        "drawer.explainCardPrefill": "請解釋目前指標卡片的口徑定義、計算邏輯與業務含義。",
-        "empty.action.apps": "前往應用廣場",
-        "empty.action.dashboards": "前往儀表板",
         "empty.action.tasks": "前往排程任務",
-        "empty.action.conversations": "開始對話",
         "empty.action.objects": "前往物件瀏覽器",
         "hero.greetingNamed.morning": "早安，{name}",
         "hero.greetingNamed.afternoon": "午安，{name}",
@@ -1285,86 +760,85 @@
         "sample.governance.title": "确认权限与行动边界",
         "sample.governance.prompt": "查看成员生效权限和维修动作的变更范围；按需体验确认，再核对实际结果。",
         "sample.entry.title": "留下日常工作入口",
-        "sample.entry.prompt": "选择仪表盘、对象详情或应用来复用能力；汇报和持续跟踪按需扩展。"
+        "sample.entry.prompt": "選擇個人看板、物件詳情或應用來複用能力；匯報和持續追蹤按需擴展。",
+        "tabs.label": "個人看板",
+        "tabs.overview": "概覽",
+        "board.empty": "還沒有個人看板",
+        "board.new": "新建看板",
+        "board.attach": "掛載現有面板",
+        "board.rename": "重新命名",
+        "board.detach": "移出看板（保留面板）",
+        "board.delete": "刪除看板（永久刪除）",
+        "board.promote": "轉為獨立應用",
+        "board.aiEdit": "用智慧體編輯看板",
+        "board.aiEditPrefill": "請幫我修改目前的個人看板：",
+        "board.aiEditHint": "如需讓智慧體修改此看板，請在其頁籤選單中選擇「用智慧體編輯看板」。你預覽並確認結果前不會儲存任何內容。",
+        "board.createTitle": "新建個人看板",
+        "board.name": "看板名稱",
+        "board.created": "已新建看板「{name}」。",
+        "board.attachTitle": "掛載現有面板為看板",
+        "board.attachHint": "面板會作為一個頁籤加入，不複製任何內容；之後移出頁籤也不會刪除該面板。",
+        "board.attachPlaceholder": "選擇面板",
+        "board.attached": "已掛載為看板頁籤。",
+        "board.promoteTitle": "將看板轉為獨立應用",
+        "board.promoteHint": "把該看板的標準定義以新的識別碼複製為一個應用草稿，你的個人看板保持不變。",
+        "board.promoteName": "應用名稱（選填）",
+        "board.promoted": "已用該看板建立應用草稿。",
+        "board.promoteBlocked": "該看板使用了僅你本人可用的內容，暫時不能轉為應用。請先共用、發布或替換以下依賴：",
+        "board.dependency.PANEL": "面板",
+        "board.dependency.PROJECTION": "投影",
+        "board.dependency.METRIC": "個人指標",
+        "board.dependency.READ_FUNCTION": "讀取函式",
+        "board.cancel": "取消",
+        "board.confirm": "確認",
+        "overview.title": "你的個人看板",
+        "overview.hint": "上方每個頁籤都是你的一塊看板。可以新建空白看板，也可以把你能開啟的既有面板加入為頁籤。",
+        "overview.pinHint": "在對話中可把圖表、資料表或報告釘到看板；在看板頁籤選單中選擇「用智慧體編輯看板」，即可讓智慧體修改它。",
+        "board.aiEditUnavailable": "你無法使用工作台對話，因此這裡不能用智慧體編輯看板。"
       },
       "ja": {
         "hero.greeting.morning": "おはようございます",
         "hero.greeting.afternoon": "こんにちは",
         "hero.greeting.evening": "こんばんは",
-        "hero.askPlaceholder": "エージェントに質問する、指標を分析する、またはワークスペースをカスタマイズ...",
         "hero.customize": "ワークスペースを調整",
         "hero.customizePrefill": "個人ワークスペースのレイアウトとブロックを調整してください。",
         "hero.preferences": "レイアウトと設定",
-        "hero.restoreDefault": "デフォルトに戻す",
         "grid.workspace": "ワークスペース",
         "block.tasks": "スケジュールタスク",
-        "block.apps": "お気に入りアプリ・エージェント",
-        "block.dashboards": "ダッシュボードと固定カード",
-        "block.conversations": "最近の会話",
         "block.objects": "ピン留めオブジェクト",
-        "block.recent": "最近のアクセス",
-        "block.dashboardsList": "ダッシュボード",
-        "block.dashboardCardsList": "固定カード",
-        "link.allApps": "ギャラリー",
-        "link.allDashboards": "ダッシュボード",
         "link.allTasks": "スケジュール",
-        "link.allConversations": "チャット",
         "action.moveUp": "上へ移動",
         "action.moveDown": "下へ移動",
-        "action.rename": "名前を変更",
-        "action.favorite": "固定する",
         "action.unfavorite": "削除",
-        "empty.apps": "アプリギャラリーから固定するとここに表示されます。",
-        "empty.dashboards": "フォロー中のダッシュボードはありません。",
-        "empty.dashboardCards": "固定されたカードはありません。",
-        "dashboardCards.missing": "{missingCount} 件のフォロー中カードが削除されたかアクセスできません。選択を更新してください。",
         "empty.tasks": "スケジュールタスクはありません。",
-        "empty.conversations": "上から会話を始めると最近の履歴が表示されます。",
         "empty.objects": "詳細ページからオブジェクトを固定するとここに表示されます。",
-        "empty.recent": "最近アクセスしたページがここに表示されます。",
         "prefs.title": "レイアウトと設定",
         "prefs.presets": "レイアウトプリセット",
         "prefs.preset.balanced": "バランス",
         "prefs.preset.tasks": "タスク重視",
         "prefs.preset.data": "データ重視",
-        "prefs.preset.assistant": "アシスタント重視",
         "prefs.hiddenBlocks": "非表示のブロック",
         "prefs.restoreBlock": "表示",
         "prefs.restoreAll": "すべて再表示",
         "prefs.resetLayout": "デフォルトに戻す",
         "prefs.openModes": "開き方",
         "prefs.openObjects": "ピン留めオブジェクト",
-        "prefs.openMetrics": "ダッシュボードカード",
         "prefs.openTasks": "スケジュールタスク",
         "prefs.mode.drawer": "ドロワー",
         "prefs.mode.page": "全画面",
         "drawer.objectTitle": "オブジェクト詳細",
-        "drawer.cardTitle": "カード詳細",
         "drawer.taskTitle": "タスク詳細",
         "drawer.openFullPage": "全画面で開く",
         "drawer.askAgent": "エージェントに分析させる",
         "drawer.askObjectPrefill": "ワークスペースで選択中のオブジェクトを分析して要点をまとめてください。",
-        "drawer.askCardPrefill": "ワークスペースで選択中のダッシュボードカードの指標と傾向を説明してください。",
         "drawer.askTaskPrefill": "ワークスペースで選択中のスケジュールタスクの状態と最近の実行を確認してください。",
-        "drawer.cardEmpty": "カードを選択すると指標ソースが表示されます。",
         "drawer.taskEmpty": "タスクを選択すると詳細が表示されます。",
         "notice.presetApplied": "プリセットを適用しました。",
         "notice.layoutReset": "デフォルトレイアウトに戻しました。",
-        "notice.restoredDefaultHome": "デフォルトの個人ワークスペースに戻しました。",
         "notice.actionFailed": "操作に失敗しました: {reason}",
         "hero.refresh": "更新",
         "hero.quickLinksLabel": "クイックリンク",
-        "hero.startAnalysis": "分析を開始",
-        "hero.exploreApps": "アプリを探索",
-        "block.pinnedConversations": "ピン留め分析",
-        "block.recentConversations": "最近の分析",
-        "link.appBuilder": "アプリ構築",
-        "drawer.explainMetric": "この指標を説明",
-        "drawer.explainCardPrefill": "選択したダッシュボード指標の定義、計算ロジック、業務上の意味を説明してください。",
-        "empty.action.apps": "アプリギャラリーを開く",
-        "empty.action.dashboards": "ダッシュボードを開く",
         "empty.action.tasks": "スケジュールを開く",
-        "empty.action.conversations": "分析を開始",
         "empty.action.objects": "オブジェクトブラウザを開く",
         "hero.greetingNamed.morning": "おはようございます、{name}さん",
         "hero.greetingNamed.afternoon": "こんにちは、{name}さん",
@@ -1385,86 +859,85 @@
         "sample.governance.title": "Check permissions and action boundaries",
         "sample.governance.prompt": "Inspect effective member permissions and maintenance changes; try confirmation when needed and verify the actual result.",
         "sample.entry.title": "Save a daily entry point",
-        "sample.entry.prompt": "Choose a dashboard, object details or an application to reuse capabilities; extend into reporting and follow-up as needed."
+        "sample.entry.prompt": "個人ボード、オブジェクト詳細、アプリケーションから能力を再利用し、必要に応じて報告やフォローアップに広げます。",
+        "tabs.label": "個人ボード",
+        "tabs.overview": "概要",
+        "board.empty": "個人ボードはまだありません",
+        "board.new": "新しいボード",
+        "board.attach": "既存パネルを追加",
+        "board.rename": "名前を変更",
+        "board.detach": "タブから外す（パネルは残す）",
+        "board.delete": "ボードを完全に削除",
+        "board.promote": "アプリケーションに変換",
+        "board.aiEdit": "エージェントで編集",
+        "board.aiEditPrefill": "現在の個人ボードを次のように編集してください: ",
+        "board.aiEditHint": "このボードをエージェントに作り直してもらうには、タブメニューで「エージェントで編集」を選んでください。結果を確認して確定するまで何も保存されません。",
+        "board.createTitle": "新しい個人ボード",
+        "board.name": "ボード名",
+        "board.created": "ボード「{name}」を作成しました。",
+        "board.attachTitle": "既存パネルをボードとして追加",
+        "board.attachHint": "パネルはタブとして追加されます。何もコピーされず、後でタブから外してもパネルは削除されません。",
+        "board.attachPlaceholder": "パネルを選択",
+        "board.attached": "ボードタブとして追加しました。",
+        "board.promoteTitle": "ボードをアプリケーションに変換",
+        "board.promoteHint": "このボードの標準定義を新しい ID でアプリケーションの下書きにコピーします。個人ボードはそのまま残ります。",
+        "board.promoteName": "アプリケーション名（任意）",
+        "board.promoted": "ボードからアプリケーションの下書きを作成しました。",
+        "board.promoteBlocked": "このボードはあなただけが使える項目を使っているため、まだアプリケーションにできません。先に次の項目を共有・公開・置き換えてください:",
+        "board.dependency.PANEL": "パネル",
+        "board.dependency.PROJECTION": "プロジェクション",
+        "board.dependency.METRIC": "個人指標",
+        "board.dependency.READ_FUNCTION": "読み取り関数",
+        "board.cancel": "キャンセル",
+        "board.confirm": "確認",
+        "overview.title": "あなたの個人ボード",
+        "overview.hint": "上の各タブがあなたのボードです。空のボードを作成するか、開ける既存のパネルをタブとして追加できます。",
+        "overview.pinHint": "会話ではグラフ、表、レポートをボードにピン留めできます。ボードのタブメニューで「エージェントで編集」を選ぶと、エージェントに作り直してもらえます。",
+        "board.aiEditUnavailable": "ワークベンチの会話を利用できないため、ここではエージェントでボードを編集できません。"
       },
       "de": {
         "hero.greeting.morning": "Guten Morgen",
         "hero.greeting.afternoon": "Guten Tag",
         "hero.greeting.evening": "Guten Abend",
-        "hero.askPlaceholder": "Fragen Sie einen Agenten, analysieren Sie Kennzahlen oder passen Sie diesen Bereich an...",
         "hero.customize": "Bereich anpassen",
         "hero.customizePrefill": "Hilf mir, Layout und Blöcke meines persönlichen Arbeitsbereichs anzupassen.",
         "hero.preferences": "Layout & Einstellungen",
-        "hero.restoreDefault": "Standard wiederherstellen",
         "grid.workspace": "Arbeitsbereich",
         "block.tasks": "Geplante Aufgaben",
-        "block.apps": "Favoriten: Apps & Agenten",
-        "block.dashboards": "Dashboards & angeheftete Karten",
-        "block.conversations": "Letzte Gespräche",
         "block.objects": "Angeheftete Objekte",
-        "block.recent": "Zuletzt besucht",
-        "block.dashboardsList": "Dashboards",
-        "block.dashboardCardsList": "Angeheftete Karten",
-        "link.allApps": "Galerie",
-        "link.allDashboards": "Dashboards",
         "link.allTasks": "Zeitpläne",
-        "link.allConversations": "Chat",
         "action.moveUp": "Nach oben",
         "action.moveDown": "Nach unten",
-        "action.rename": "Umbenennen",
-        "action.favorite": "Anheften",
         "action.unfavorite": "Entfernen",
-        "empty.apps": "Heften Sie Apps oder Agenten aus der Galerie an.",
-        "empty.dashboards": "Noch keine gefolgten Dashboards.",
-        "empty.dashboardCards": "Noch keine angehefteten Karten.",
-        "dashboardCards.missing": "{missingCount} gefolgte Karten sind nicht verfügbar. Aktualisieren Sie Ihre Auswahl.",
         "empty.tasks": "Noch keine geplanten Aufgaben.",
-        "empty.conversations": "Starten Sie oben ein Gespräch, um Verläufe hier zu sehen.",
         "empty.objects": "Heften Sie Objekte auf Detailseiten an.",
-        "empty.recent": "Zuletzt besuchte Seiten erscheinen hier.",
         "prefs.title": "Layout & Einstellungen",
         "prefs.presets": "Layout-Vorlagen",
         "prefs.preset.balanced": "Ausgewogen",
         "prefs.preset.tasks": "Aufgabenfokus",
         "prefs.preset.data": "Datenfokus",
-        "prefs.preset.assistant": "Assistentenfokus",
         "prefs.hiddenBlocks": "Ausgeblendete Blöcke",
         "prefs.restoreBlock": "Anzeigen",
         "prefs.restoreAll": "Alle wiederherstellen",
         "prefs.resetLayout": "Standardlayout zurücksetzen",
         "prefs.openModes": "Öffnungsmodus",
         "prefs.openObjects": "Angeheftete Objekte",
-        "prefs.openMetrics": "Dashboard-Karten",
         "prefs.openTasks": "Geplante Aufgaben",
         "prefs.mode.drawer": "Seitenleiste",
         "prefs.mode.page": "Vollseite",
         "drawer.objectTitle": "Objektdetails",
-        "drawer.cardTitle": "Kartendetails",
         "drawer.taskTitle": "Aufgabendetails",
         "drawer.openFullPage": "Vollseite öffnen",
         "drawer.askAgent": "Agenten fragen",
         "drawer.askObjectPrefill": "Bitte analysiere das ausgewählte Objekt in meinem Arbeitsbereich.",
-        "drawer.askCardPrefill": "Bitte erkläre die Kennzahl und Trends der ausgewählten Dashboard-Karte.",
         "drawer.askTaskPrefill": "Bitte prüfe den Status und die letzten Läufe der ausgewählten Aufgabe.",
-        "drawer.cardEmpty": "Wählen Sie eine Karte aus, um Details zu sehen.",
         "drawer.taskEmpty": "Wählen Sie eine Aufgabe aus, um Details zu sehen.",
         "notice.presetApplied": "Layout-Vorlage angewendet.",
         "notice.layoutReset": "Standardlayout wiederhergestellt.",
-        "notice.restoredDefaultHome": "Standard-Arbeitsbereich wiederhergestellt.",
         "notice.actionFailed": "Aktion fehlgeschlagen: {reason}",
         "hero.refresh": "Aktualisieren",
         "hero.quickLinksLabel": "Schnellzugriff",
-        "hero.startAnalysis": "Analyse starten",
-        "hero.exploreApps": "Anwendungen erkunden",
-        "block.pinnedConversations": "Angeheftete Analysen",
-        "block.recentConversations": "Letzte Analysen",
-        "link.appBuilder": "App-Builder",
-        "drawer.explainMetric": "Kennzahl erklären",
-        "drawer.explainCardPrefill": "Bitte erkläre die Definition, Berechnungslogik und geschäftliche Bedeutung dieser Dashboard-Kennzahl.",
-        "empty.action.apps": "Anwendungsgalerie öffnen",
-        "empty.action.dashboards": "Dashboards öffnen",
         "empty.action.tasks": "Zeitpläne öffnen",
-        "empty.action.conversations": "Analyse starten",
         "empty.action.objects": "Objekt-Browser öffnen",
         "hero.greetingNamed.morning": "Guten Morgen, {name}",
         "hero.greetingNamed.afternoon": "Guten Tag, {name}",
@@ -1485,86 +958,85 @@
         "sample.governance.title": "Check permissions and action boundaries",
         "sample.governance.prompt": "Inspect effective member permissions and maintenance changes; try confirmation when needed and verify the actual result.",
         "sample.entry.title": "Save a daily entry point",
-        "sample.entry.prompt": "Choose a dashboard, object details or an application to reuse capabilities; extend into reporting and follow-up as needed."
+        "sample.entry.prompt": "Wählen Sie ein persönliches Board, Objektdetails oder eine Anwendung, um Fähigkeiten wiederzuverwenden; erweitern Sie bei Bedarf um Berichte und Nachverfolgung.",
+        "tabs.label": "Persönliche Boards",
+        "tabs.overview": "Übersicht",
+        "board.empty": "Noch keine persönlichen Boards",
+        "board.new": "Neues Board",
+        "board.attach": "Panel anhängen",
+        "board.rename": "Umbenennen",
+        "board.detach": "Aus Tabs entfernen (Panel bleibt)",
+        "board.delete": "Board endgültig löschen",
+        "board.promote": "In eine Anwendung umwandeln",
+        "board.aiEdit": "Mit einem Agenten bearbeiten",
+        "board.aiEditPrefill": "Bitte bearbeiten Sie mein aktuelles persönliches Board: ",
+        "board.aiEditHint": "Damit ein Agent dieses Board überarbeitet, wählen Sie im Tab-Menü „Mit einem Agenten bearbeiten“. Gespeichert wird erst, wenn Sie das Ergebnis prüfen und bestätigen.",
+        "board.createTitle": "Neues persönliches Board",
+        "board.name": "Board-Name",
+        "board.created": "Board „{name}“ angelegt.",
+        "board.attachTitle": "Panel als Board anhängen",
+        "board.attachHint": "Das Panel wird als Tab hinzugefügt; nichts wird kopiert, und das spätere Entfernen des Tabs löscht das Panel nie.",
+        "board.attachPlaceholder": "Panel auswählen",
+        "board.attached": "Als Board-Tab angehängt.",
+        "board.promoteTitle": "Board in eine Anwendung umwandeln",
+        "board.promoteHint": "Kopiert die Standarddefinition dieses Boards unter neuen IDs in einen Anwendungsentwurf. Ihr persönliches Board bleibt unverändert.",
+        "board.promoteName": "Anwendungsname (optional)",
+        "board.promoted": "Anwendungsentwurf aus dem Board erstellt.",
+        "board.promoteBlocked": "Dieses Board nutzt Elemente, die nur Sie verwenden können, und kann noch keine Anwendung werden. Teilen, veröffentlichen oder ersetzen Sie zuerst:",
+        "board.dependency.PANEL": "Panel",
+        "board.dependency.PROJECTION": "Projektion",
+        "board.dependency.METRIC": "Persönliche Kennzahl",
+        "board.dependency.READ_FUNCTION": "Lesefunktion",
+        "board.cancel": "Abbrechen",
+        "board.confirm": "Bestätigen",
+        "overview.title": "Ihre persönlichen Boards",
+        "overview.hint": "Jeder Tab oben ist eines Ihrer Boards. Erstellen Sie ein leeres Board oder fügen Sie ein Panel, das Sie bereits öffnen können, als Tab hinzu.",
+        "overview.pinHint": "In einer Unterhaltung heften Sie ein Diagramm, eine Tabelle oder einen Bericht an ein Board; wählen Sie im Tab-Menü eines Boards „Mit einem Agenten bearbeiten“, damit ein Agent es überarbeitet.",
+        "board.aiEditUnavailable": "Die Workbench-Unterhaltung steht Ihnen nicht zur Verfügung, daher kann ein Board hier nicht mit einem Agenten bearbeitet werden."
       },
       "fr": {
         "hero.greeting.morning": "Bonjour",
         "hero.greeting.afternoon": "Bon après-midi",
         "hero.greeting.evening": "Bonsoir",
-        "hero.askPlaceholder": "Posez une question à un agent, analysez un indicateur ou personnalisez cet espace...",
         "hero.customize": "Personnaliser l'espace",
         "hero.customizePrefill": "Aide-moi à personnaliser la disposition et les blocs de mon espace personnel.",
         "hero.preferences": "Disposition & préférences",
-        "hero.restoreDefault": "Rétablir l'espace par défaut",
         "grid.workspace": "Espace de travail",
         "block.tasks": "Mes tâches planifiées",
-        "block.apps": "Applications & agents favoris",
-        "block.dashboards": "Tableaux de bord & cartes épinglées",
-        "block.conversations": "Conversations récentes",
         "block.objects": "Objets épinglés",
-        "block.recent": "Visites récentes",
-        "block.dashboardsList": "Tableaux de bord",
-        "block.dashboardCardsList": "Cartes épinglées",
-        "link.allApps": "Galerie",
-        "link.allDashboards": "Tableaux de bord",
         "link.allTasks": "Planifications",
-        "link.allConversations": "Discussion",
         "action.moveUp": "Monter",
         "action.moveDown": "Descendre",
-        "action.rename": "Renommer",
-        "action.favorite": "Épingler",
         "action.unfavorite": "Retirer",
-        "empty.apps": "Épinglez des applications ou agents depuis la galerie.",
-        "empty.dashboards": "Aucun tableau de bord suivi.",
-        "empty.dashboardCards": "Aucune carte épinglée.",
-        "dashboardCards.missing": "{missingCount} cartes suivies sont indisponibles. Mettez à jour votre sélection.",
         "empty.tasks": "Aucune tâche planifiée.",
-        "empty.conversations": "Démarrez une conversation ci-dessus pour voir l'historique ici.",
         "empty.objects": "Épinglez des objets depuis leurs pages de détail.",
-        "empty.recent": "Vos pages récemment consultées apparaîtront ici.",
         "prefs.title": "Disposition & préférences",
         "prefs.presets": "Modèles de disposition",
         "prefs.preset.balanced": "Équilibré",
         "prefs.preset.tasks": "Priorité tâches",
         "prefs.preset.data": "Priorité données",
-        "prefs.preset.assistant": "Priorité assistant",
         "prefs.hiddenBlocks": "Blocs masqués",
         "prefs.restoreBlock": "Afficher",
         "prefs.restoreAll": "Tout réafficher",
         "prefs.resetLayout": "Réinitialiser la disposition",
         "prefs.openModes": "Mode d'ouverture",
         "prefs.openObjects": "Objets épinglés",
-        "prefs.openMetrics": "Cartes de tableau de bord",
         "prefs.openTasks": "Tâches planifiées",
         "prefs.mode.drawer": "Tiroir",
         "prefs.mode.page": "Pleine page",
         "drawer.objectTitle": "Détail de l'objet",
-        "drawer.cardTitle": "Détail de la carte",
         "drawer.taskTitle": "Détail de la tâche",
         "drawer.openFullPage": "Ouvrir en pleine page",
         "drawer.askAgent": "Demander à l'agent",
         "drawer.askObjectPrefill": "Analyse l'objet sélectionné dans mon espace de travail.",
-        "drawer.askCardPrefill": "Explique l'indicateur et les tendances de la carte sélectionnée.",
         "drawer.askTaskPrefill": "Vérifie l'état et les dernières exécutions de la tâche sélectionnée.",
-        "drawer.cardEmpty": "Sélectionnez une carte pour afficher sa source.",
         "drawer.taskEmpty": "Sélectionnez une tâche pour afficher ses détails.",
         "notice.presetApplied": "Modèle appliqué.",
         "notice.layoutReset": "Disposition par défaut rétablie.",
-        "notice.restoredDefaultHome": "Espace personnel par défaut rétabli.",
         "notice.actionFailed": "Échec de l'action : {reason}",
         "hero.refresh": "Actualiser",
         "hero.quickLinksLabel": "Accès rapides",
-        "hero.startAnalysis": "Démarrer une analyse",
-        "hero.exploreApps": "Explorer les applications",
-        "block.pinnedConversations": "Analyses épinglées",
-        "block.recentConversations": "Analyses récentes",
-        "link.appBuilder": "Créateur d'applications",
-        "drawer.explainMetric": "Expliquer l'indicateur",
-        "drawer.explainCardPrefill": "Veuillez expliquer la définition, la logique de calcul et la signification métier de cet indicateur.",
-        "empty.action.apps": "Ouvrir la galerie",
-        "empty.action.dashboards": "Ouvrir les tableaux de bord",
         "empty.action.tasks": "Ouvrir les planifications",
-        "empty.action.conversations": "Démarrer une analyse",
         "empty.action.objects": "Ouvrir l'explorateur d'objets",
         "hero.greetingNamed.morning": "Bonjour, {name}",
         "hero.greetingNamed.afternoon": "Bon après-midi, {name}",
@@ -1585,86 +1057,85 @@
         "sample.governance.title": "Check permissions and action boundaries",
         "sample.governance.prompt": "Inspect effective member permissions and maintenance changes; try confirmation when needed and verify the actual result.",
         "sample.entry.title": "Save a daily entry point",
-        "sample.entry.prompt": "Choose a dashboard, object details or an application to reuse capabilities; extend into reporting and follow-up as needed."
+        "sample.entry.prompt": "Choisissez un tableau personnel, un détail d’objet ou une application pour réutiliser les capacités ; étendez au reporting et au suivi si besoin.",
+        "tabs.label": "Tableaux personnels",
+        "tabs.overview": "Vue d’ensemble",
+        "board.empty": "Aucun tableau personnel",
+        "board.new": "Nouveau tableau",
+        "board.attach": "Ajouter un panneau",
+        "board.rename": "Renommer",
+        "board.detach": "Retirer des onglets (garder le panneau)",
+        "board.delete": "Supprimer définitivement le tableau",
+        "board.promote": "Transformer en application",
+        "board.aiEdit": "Modifier avec un agent",
+        "board.aiEditPrefill": "Veuillez modifier mon tableau personnel actuel : ",
+        "board.aiEditHint": "Pour qu’un agent retravaille ce tableau, choisissez « Modifier avec un agent » dans le menu de son onglet. Rien n’est enregistré tant que vous n’avez pas vérifié et confirmé le résultat.",
+        "board.createTitle": "Nouveau tableau personnel",
+        "board.name": "Nom du tableau",
+        "board.created": "Tableau « {name} » créé.",
+        "board.attachTitle": "Ajouter un panneau comme tableau",
+        "board.attachHint": "Le panneau est ajouté comme onglet ; rien n’est copié, et retirer l’onglet plus tard ne supprime jamais le panneau.",
+        "board.attachPlaceholder": "Choisir un panneau",
+        "board.attached": "Ajouté comme onglet de tableau.",
+        "board.promoteTitle": "Transformer le tableau en application",
+        "board.promoteHint": "Copie la définition standard de ce tableau dans un nouveau brouillon d’application avec de nouveaux identifiants. Votre tableau personnel reste inchangé.",
+        "board.promoteName": "Nom de l’application (facultatif)",
+        "board.promoted": "Brouillon d’application créé à partir du tableau.",
+        "board.promoteBlocked": "Ce tableau utilise des éléments que vous seul pouvez utiliser ; il ne peut pas encore devenir une application. Partagez, publiez ou remplacez d’abord :",
+        "board.dependency.PANEL": "Panneau",
+        "board.dependency.PROJECTION": "Projection",
+        "board.dependency.METRIC": "Métrique personnelle",
+        "board.dependency.READ_FUNCTION": "Fonction de lecture",
+        "board.cancel": "Annuler",
+        "board.confirm": "Confirmer",
+        "overview.title": "Vos tableaux personnels",
+        "overview.hint": "Chaque onglet ci-dessus est l’un de vos tableaux. Créez un tableau vide, ou ajoutez comme onglet un panneau que vous pouvez déjà ouvrir.",
+        "overview.pinHint": "Dans une conversation, épinglez un graphique, un tableau de données ou un rapport sur un tableau ; dans le menu de l’onglet d’un tableau, choisissez « Modifier avec un agent » pour qu’un agent le retravaille.",
+        "board.aiEditUnavailable": "La conversation de l’atelier ne vous est pas accessible : un tableau ne peut donc pas être modifié avec un agent ici."
       },
       "it": {
         "hero.greeting.morning": "Buongiorno",
         "hero.greeting.afternoon": "Buon pomeriggio",
         "hero.greeting.evening": "Buonasera",
-        "hero.askPlaceholder": "Chiedi a un agente, analizza una metrica o personalizza quest'area...",
         "hero.customize": "Personalizza area",
         "hero.customizePrefill": "Aiutami a personalizzare layout e blocchi della mia area personale.",
         "hero.preferences": "Layout e preferenze",
-        "hero.restoreDefault": "Ripristina predefinita",
         "grid.workspace": "Area di lavoro",
         "block.tasks": "Attività pianificate",
-        "block.apps": "App e agenti preferiti",
-        "block.dashboards": "Dashboard e schede fissate",
-        "block.conversations": "Conversazioni recenti",
         "block.objects": "Oggetti fissati",
-        "block.recent": "Visite recenti",
-        "block.dashboardsList": "Dashboard",
-        "block.dashboardCardsList": "Schede fissate",
-        "link.allApps": "Galleria",
-        "link.allDashboards": "Dashboard",
         "link.allTasks": "Pianificazioni",
-        "link.allConversations": "Chat",
         "action.moveUp": "Sposta su",
         "action.moveDown": "Sposta giù",
-        "action.rename": "Rinomina",
-        "action.favorite": "Fissa",
         "action.unfavorite": "Rimuovi",
-        "empty.apps": "Fissa app o agenti dalla galleria per mostrarli qui.",
-        "empty.dashboards": "Nessuna dashboard seguita.",
-        "empty.dashboardCards": "Nessuna scheda fissata.",
-        "dashboardCards.missing": "{missingCount} schede seguite non sono disponibili. Aggiorna la selezione.",
         "empty.tasks": "Nessuna attività pianificata.",
-        "empty.conversations": "Avvia una conversazione sopra per vederla qui.",
         "empty.objects": "Fissa oggetti dalle pagine di dettaglio.",
-        "empty.recent": "Le pagine visitate di recente appariranno qui.",
         "prefs.title": "Layout e preferenze",
         "prefs.presets": "Layout predefiniti",
         "prefs.preset.balanced": "Bilanciato",
         "prefs.preset.tasks": "Focus attività",
         "prefs.preset.data": "Focus dati",
-        "prefs.preset.assistant": "Focus assistente",
         "prefs.hiddenBlocks": "Blocchi nascosti",
         "prefs.restoreBlock": "Mostra",
         "prefs.restoreAll": "Ripristina tutti",
         "prefs.resetLayout": "Ripristina layout predefinito",
         "prefs.openModes": "Modalità di apertura",
         "prefs.openObjects": "Oggetti fissati",
-        "prefs.openMetrics": "Schede dashboard",
         "prefs.openTasks": "Attività pianificate",
         "prefs.mode.drawer": "Pannello laterale",
         "prefs.mode.page": "Pagina intera",
         "drawer.objectTitle": "Dettaglio oggetto",
-        "drawer.cardTitle": "Dettaglio scheda",
         "drawer.taskTitle": "Dettaglio attività",
         "drawer.openFullPage": "Apri pagina intera",
         "drawer.askAgent": "Chiedi all'agente",
         "drawer.askObjectPrefill": "Analizza l'oggetto selezionato nella mia area di lavoro.",
-        "drawer.askCardPrefill": "Spiega la metrica e le tendenze della scheda selezionata.",
         "drawer.askTaskPrefill": "Controlla lo stato e le esecuzioni recenti dell'attività selezionata.",
-        "drawer.cardEmpty": "Seleziona una scheda per visualizzare i dettagli.",
         "drawer.taskEmpty": "Seleziona un'attività per visualizzare i dettagli.",
         "notice.presetApplied": "Layout applicato.",
         "notice.layoutReset": "Layout predefinito ripristinato.",
-        "notice.restoredDefaultHome": "Area personale predefinita ripristinata.",
         "notice.actionFailed": "Operazione non riuscita: {reason}",
         "hero.refresh": "Aggiorna",
         "hero.quickLinksLabel": "Collegamenti rapidi",
-        "hero.startAnalysis": "Avvia analisi",
-        "hero.exploreApps": "Esplora applicazioni",
-        "block.pinnedConversations": "Analisi fissate",
-        "block.recentConversations": "Analisi recenti",
-        "link.appBuilder": "Creazione app",
-        "drawer.explainMetric": "Spiega metrica",
-        "drawer.explainCardPrefill": "Spiega la definizione, la logica di calcolo e il significato aziendale di questa metrica.",
-        "empty.action.apps": "Apri galleria app",
-        "empty.action.dashboards": "Apri dashboard",
         "empty.action.tasks": "Apri pianificazioni",
-        "empty.action.conversations": "Avvia analisi",
         "empty.action.objects": "Apri browser oggetti",
         "hero.greetingNamed.morning": "Buongiorno, {name}",
         "hero.greetingNamed.afternoon": "Buon pomeriggio, {name}",
@@ -1685,86 +1156,85 @@
         "sample.governance.title": "Check permissions and action boundaries",
         "sample.governance.prompt": "Inspect effective member permissions and maintenance changes; try confirmation when needed and verify the actual result.",
         "sample.entry.title": "Save a daily entry point",
-        "sample.entry.prompt": "Choose a dashboard, object details or an application to reuse capabilities; extend into reporting and follow-up as needed."
+        "sample.entry.prompt": "Scegli una bacheca personale, i dettagli di un oggetto o un’applicazione per riutilizzare le capacità; estendi a report e monitoraggio se serve.",
+        "tabs.label": "Bacheche personali",
+        "tabs.overview": "Panoramica",
+        "board.empty": "Nessuna bacheca personale",
+        "board.new": "Nuova bacheca",
+        "board.attach": "Aggiungi un pannello",
+        "board.rename": "Rinomina",
+        "board.detach": "Togli dalle schede (mantieni il pannello)",
+        "board.delete": "Elimina definitivamente la bacheca",
+        "board.promote": "Trasforma in applicazione",
+        "board.aiEdit": "Modifica con un agente",
+        "board.aiEditPrefill": "Modifica la mia bacheca personale attuale: ",
+        "board.aiEditHint": "Per far rielaborare questa bacheca da un agente, scegli «Modifica con un agente» nel menu della sua scheda. Nulla viene salvato finché non verifichi e confermi il risultato.",
+        "board.createTitle": "Nuova bacheca personale",
+        "board.name": "Nome della bacheca",
+        "board.created": "Creata la bacheca «{name}».",
+        "board.attachTitle": "Aggiungi un pannello come bacheca",
+        "board.attachHint": "Il pannello viene aggiunto come scheda; nulla viene copiato e togliere la scheda in seguito non elimina mai il pannello.",
+        "board.attachPlaceholder": "Scegli un pannello",
+        "board.attached": "Aggiunto come scheda di bacheca.",
+        "board.promoteTitle": "Trasforma la bacheca in applicazione",
+        "board.promoteHint": "Copia la definizione standard di questa bacheca in una nuova bozza di applicazione con nuovi ID. La tua bacheca personale resta invariata.",
+        "board.promoteName": "Nome dell’applicazione (facoltativo)",
+        "board.promoted": "Bozza di applicazione creata dalla bacheca.",
+        "board.promoteBlocked": "Questa bacheca usa elementi che solo tu puoi usare, quindi non può ancora diventare un’applicazione. Condividi, pubblica o sostituisci prima:",
+        "board.dependency.PANEL": "Pannello",
+        "board.dependency.PROJECTION": "Proiezione",
+        "board.dependency.METRIC": "Metrica personale",
+        "board.dependency.READ_FUNCTION": "Funzione di lettura",
+        "board.cancel": "Annulla",
+        "board.confirm": "Conferma",
+        "overview.title": "Le tue bacheche personali",
+        "overview.hint": "Ogni scheda qui sopra è una delle tue bacheche. Crea una bacheca vuota oppure aggiungi come scheda un pannello che puoi già aprire.",
+        "overview.pinHint": "In una conversazione puoi fissare un grafico, una tabella o un report su una bacheca; nel menu della scheda di una bacheca scegli «Modifica con un agente» per farla rielaborare da un agente.",
+        "board.aiEditUnavailable": "La conversazione del workbench non è disponibile per te, quindi qui non è possibile modificare una bacheca con un agente."
       },
       "ar": {
         "hero.greeting.morning": "صباح الخير",
         "hero.greeting.afternoon": "مساء الخير",
         "hero.greeting.evening": "مساء الخير",
-        "hero.askPlaceholder": "اسأل وكيلاً أو حلل مؤشراً أو خصص مساحة العمل هذه...",
         "hero.customize": "تخصيص مساحة العمل",
         "hero.customizePrefill": "ساعدني في تخصيص تخطيط وكتل مساحة العمل الشخصية.",
         "hero.preferences": "التخطيط والتفضيلات",
-        "hero.restoreDefault": "استعادة مساحة العمل الافتراضية",
         "grid.workspace": "مساحة العمل",
         "block.tasks": "مهامي المجدولة",
-        "block.apps": "التطبيقات والوكلاء المفضلون",
-        "block.dashboards": "لوحات المعلومات والبطاقات المثبتة",
-        "block.conversations": "المحادثات الأخيرة",
         "block.objects": "العناصر المثبتة",
-        "block.recent": "الزيارات الأخيرة",
-        "block.dashboardsList": "لوحات المعلومات",
-        "block.dashboardCardsList": "البطاقات المثبتة",
-        "link.allApps": "المعرض",
-        "link.allDashboards": "لوحات المعلومات",
         "link.allTasks": "الجداول",
-        "link.allConversations": "المحادثة",
         "action.moveUp": "نقل لأعلى",
         "action.moveDown": "نقل لأسفل",
-        "action.rename": "إعادة تسمية",
-        "action.favorite": "تثبيت",
         "action.unfavorite": "إزالة",
-        "empty.apps": "ثبت التطبيقات أو الوكلاء من المعرض لعرضها هنا.",
-        "empty.dashboards": "لا توجد لوحات معلومات متابعة بعد.",
-        "empty.dashboardCards": "لا توجد بطاقات مثبتة بعد.",
-        "dashboardCards.missing": "{missingCount} بطاقات متابعة غير متاحة. يرجى تحديث اختيارك.",
         "empty.tasks": "لا توجد مهام مجدولة بعد.",
-        "empty.conversations": "ابدأ محادثة أعلاه لعرض المحادثات الأخيرة هنا.",
         "empty.objects": "ثبت العناصر من صفحات التفاصيل لعرضها هنا.",
-        "empty.recent": "ستظهر الصفحات التي زرتها مؤخراً هنا.",
         "prefs.title": "التخطيط والتفضيلات",
         "prefs.presets": "قوالب التخطيط",
         "prefs.preset.balanced": "متوازن",
         "prefs.preset.tasks": "التركيز على المهام",
         "prefs.preset.data": "التركيز على البيانات",
-        "prefs.preset.assistant": "التركيز على المساعد",
         "prefs.hiddenBlocks": "الكتل المخفية",
         "prefs.restoreBlock": "إظهار",
         "prefs.restoreAll": "استعادة الكل",
         "prefs.resetLayout": "إعادة التخطيط الافتراضي",
         "prefs.openModes": "طريقة الفتح",
         "prefs.openObjects": "العناصر المثبتة",
-        "prefs.openMetrics": "بطاقات لوحة المعلومات",
         "prefs.openTasks": "المهام المجدولة",
         "prefs.mode.drawer": "درج جانبي",
         "prefs.mode.page": "صفحة كاملة",
         "drawer.objectTitle": "تفاصيل العنصر",
-        "drawer.cardTitle": "تفاصيل البطاقة",
         "drawer.taskTitle": "تفاصيل المهمة",
         "drawer.openFullPage": "فتح في صفحة كاملة",
         "drawer.askAgent": "اسأل الوكيل للتحليل",
         "drawer.askObjectPrefill": "يرجى تحليل العنصر المحدد حالياً في مساحة العمل الخاصة بي.",
-        "drawer.askCardPrefill": "يرجى شرح المؤشر والاتجاهات في بطاقة لوحة المعلومات المحددة.",
         "drawer.askTaskPrefill": "يرجى مراجعة حالة المهمة المجدولة المحددة وعمليات التشغيل الأخيرة.",
-        "drawer.cardEmpty": "اختر بطاقة لعرض تفاصيل مصدر المؤشر.",
         "drawer.taskEmpty": "اختر مهمة مجدولة لعرض تفاصيلها.",
         "notice.presetApplied": "تم تطبيق قالب التخطيط.",
         "notice.layoutReset": "تمت استعادة التخطيط الافتراضي.",
-        "notice.restoredDefaultHome": "تمت استعادة مساحة العمل الافتراضية.",
         "notice.actionFailed": "فشل الإجراء: {reason}",
         "hero.refresh": "تحديث",
         "hero.quickLinksLabel": "روابط سريعة",
-        "hero.startAnalysis": "بدء التحليل",
-        "hero.exploreApps": "استكشاف التطبيقات",
-        "block.pinnedConversations": "التحليلات المثبتة",
-        "block.recentConversations": "التحليلات الأخيرة",
-        "link.appBuilder": "منشئ التطبيقات",
-        "drawer.explainMetric": "شرح المؤشر",
-        "drawer.explainCardPrefill": "يرجى شرح تعريف هذا المؤشر ومنطق حسابه ومعناه التجاري.",
-        "empty.action.apps": "فتح معرض التطبيقات",
-        "empty.action.dashboards": "فتح لوحات المعلومات",
         "empty.action.tasks": "فتح الجداول",
-        "empty.action.conversations": "بدء التحليل",
         "empty.action.objects": "فتح متصفح العناصر",
         "hero.greetingNamed.morning": "صباح الخير، {name}",
         "hero.greetingNamed.afternoon": "مساء الخير، {name}",
@@ -1785,7 +1255,41 @@
         "sample.governance.title": "Check permissions and action boundaries",
         "sample.governance.prompt": "Inspect effective member permissions and maintenance changes; try confirmation when needed and verify the actual result.",
         "sample.entry.title": "Save a daily entry point",
-        "sample.entry.prompt": "Choose a dashboard, object details or an application to reuse capabilities; extend into reporting and follow-up as needed."
+        "sample.entry.prompt": "اختر لوحة شخصية أو تفاصيل كائن أو تطبيقًا لإعادة استخدام القدرات، ثم توسّع إلى التقارير والمتابعة عند الحاجة.",
+        "tabs.label": "اللوحات الشخصية",
+        "tabs.overview": "نظرة عامة",
+        "board.empty": "لا توجد لوحات شخصية بعد",
+        "board.new": "لوحة جديدة",
+        "board.attach": "إضافة لوحة موجودة",
+        "board.rename": "إعادة التسمية",
+        "board.detach": "إزالة من علامات التبويب (مع الإبقاء على اللوحة)",
+        "board.delete": "حذف اللوحة نهائيًا",
+        "board.promote": "تحويل إلى تطبيق",
+        "board.aiEdit": "التعديل باستخدام وكيل",
+        "board.aiEditPrefill": "يُرجى تعديل لوحتي الشخصية الحالية: ",
+        "board.aiEditHint": "ليعيد وكيل صياغة هذه اللوحة، اختر «التعديل باستخدام وكيل» من قائمة علامة تبويبها. لا يُحفظ شيء حتى تراجع النتيجة وتؤكدها.",
+        "board.createTitle": "لوحة شخصية جديدة",
+        "board.name": "اسم اللوحة",
+        "board.created": "تم إنشاء اللوحة \"{name}\".",
+        "board.attachTitle": "إضافة لوحة موجودة كلوحة",
+        "board.attachHint": "تُضاف اللوحة كعلامة تبويب دون نسخ أي شيء، وإزالة علامة التبويب لاحقًا لا تحذف اللوحة أبدًا.",
+        "board.attachPlaceholder": "اختر لوحة",
+        "board.attached": "تمت الإضافة كعلامة تبويب لوحة.",
+        "board.promoteTitle": "تحويل اللوحة إلى تطبيق",
+        "board.promoteHint": "ينسخ التعريف القياسي لهذه اللوحة إلى مسودة تطبيق جديدة بمعرّفات جديدة، وتبقى لوحتك الشخصية كما هي.",
+        "board.promoteName": "اسم التطبيق (اختياري)",
+        "board.promoted": "تم إنشاء مسودة تطبيق من اللوحة.",
+        "board.promoteBlocked": "تستخدم هذه اللوحة عناصر لا يستخدمها غيرك، لذا لا يمكن تحويلها إلى تطبيق بعد. شارك أو انشر أو استبدل ما يلي أولًا:",
+        "board.dependency.PANEL": "لوحة",
+        "board.dependency.PROJECTION": "إسقاط",
+        "board.dependency.METRIC": "مقياس شخصي",
+        "board.dependency.READ_FUNCTION": "دالة قراءة",
+        "board.cancel": "إلغاء",
+        "board.confirm": "تأكيد",
+        "overview.title": "لوحاتك الشخصية",
+        "overview.hint": "كل علامة تبويب أعلاه هي إحدى لوحاتك. أنشئ لوحة فارغة، أو أضف لوحة عرض يمكنك فتحها بالفعل كعلامة تبويب.",
+        "overview.pinHint": "في المحادثة، ثبّت مخططاً أو جدولاً أو تقريراً على لوحة؛ واختر «التعديل باستخدام وكيل» من قائمة علامة تبويب اللوحة ليعيد وكيل صياغتها.",
+        "board.aiEditUnavailable": "محادثة منضدة العمل غير متاحة لك، لذا لا يمكن تعديل لوحة بوكيل هنا."
       }
     }
   }

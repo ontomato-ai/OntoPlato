@@ -9,7 +9,7 @@ import { PlatformPageHeader, PlatformTabs, confirmDanger, useUnsavedChanges, typ
 import { randomId } from "@ontomato/contracts/random-id";
 import { readRuntimeConfig } from "@ontomato/platform-web";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { Search, Upload, RefreshCw, Download, Pencil, Plus, X, FileText, ArrowUpRight, ChevronRight, PanelLeft, ListChecks, Trash2, RotateCcw, Database, Network, FolderInput, Scissors, Sparkles, FilePlus2, CircleMinus } from "lucide-vue-next";
+import { Search, Upload, RefreshCw, Download, Pencil, FilePenLine, Plus, X, FileText, ArrowUpRight, ChevronRight, PanelLeft, ListChecks, Trash2, RotateCcw, Database, Network, FolderInput, Scissors, Sparkles, FilePlus2, CircleMinus } from "lucide-vue-next";
 import { ObjectKnowledge, ObjectBacklinks, KnowledgeEvidence } from "./knowledge";
 import type { BusinessDefinition } from "@ontomato/contracts/business-definitions";
 import { KNOWLEDGE_FILE_MAX_BYTES, KNOWLEDGE_UPLOAD_MAX_BYTES, knowledgeAnswerSchema, knowledgeChunkingSchema, knowledgeRetrievalSchema, type KnowledgeCitation, type KnowledgeBacklink } from "@ontomato/contracts/episteme";
@@ -770,7 +770,7 @@ onMounted(async () => {
 });
 
 const actions = computed<PlatformPageAction[]>(() => isReader.value ? [
-  ...(canEditOnline.value ? [{ id: "edit-online", label: text("在线编辑", "Edit online"), icon: Pencil, disabled: busy.value, onClick: () => { editingDocument.value = { id: String(selected.value!.document.id), versionId: version.value }; } }] : []),
+  ...(canEditOnline.value ? [{ id: "edit-online", label: text("在线编辑", "Edit online"), icon: FilePenLine, disabled: busy.value, onClick: () => { editingDocument.value = { id: String(selected.value!.document.id), versionId: version.value }; } }] : []),
   { id: "download", label: t("download"), icon: Download, disabled: busy.value, onClick: () => run(downloadSource) },
   ...(canWrite("update-document") ? [{ id: "edit", label: t("edit"), icon: Pencil, disabled: busy.value, onClick: () => openMetadata() }] : []),
   ...(canWrite("publish") ? [{ id: "publish", label: t("publish"), primary: true, disabled: busy.value || !canPublishCurrentVersion.value, onClick: () => run(() => lifecycle("publish")) }] : []),

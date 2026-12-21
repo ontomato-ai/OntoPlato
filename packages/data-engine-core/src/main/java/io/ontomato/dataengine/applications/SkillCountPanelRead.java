@@ -1,12 +1,12 @@
 package io.ontomato.dataengine.applications;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Management;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 @Configuration(proxyBeanMethods = false)
 class SkillCountPanelRead {
@@ -29,6 +29,6 @@ class SkillCountPanelRead {
 
     private static void requireLibraryRead(AuthorizationService authorization, AuthorizationService.SubjectContext subject) {
         var decision = authorization.decide(subject, new Management("skills.library.read"));
-        if (!decision.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, decision.reason());
+        if (!decision.allowed()) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, decision.code(), decision.reason(), decision.params());
     }
 }

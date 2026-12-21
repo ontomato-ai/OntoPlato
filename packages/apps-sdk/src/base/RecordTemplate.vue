@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, inject } from "vue";
 import { useI18n } from "vue-i18n";
-import type { DashboardMetricOutput } from "@ontomato/contracts/dashboard";
+import type { MetricOutput } from "@ontomato/contracts/metric-view";
 import type { PanelFieldTone, PanelRecordFieldValue } from "@ontomato/contracts/panel-projection";
 import { panelContextKey, projectionKey } from "@ontomato/panel-runtime/core/context";
 import { panelMemberKey } from "@ontomato/panel-runtime/core/member";
@@ -132,7 +132,7 @@ const resolvedData = computed<ResolvedTemplateData>(() => {
     };
   }
   if (boundDatum.name === "result") {
-    const output = current.value as unknown as DashboardMetricOutput;
+    const output = current.value as unknown as MetricOutput;
     const row = extractMetricRow(output, props.rowIndex);
     if (!row) return { state: "empty", record: null, row: null, columnTypes: {} };
     const columnTypes = Object.fromEntries(

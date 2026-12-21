@@ -452,7 +452,7 @@ const shareLabel = computed(() => props.labels.share || "Share");
 }
 /*
  * A page with a header of its own carries that header's gutter, and so does an application whose pages are not in the
- * navigation (the dashboards, the scheduled tasks): its own frame takes the gutter, so it is not given twice.
+ * navigation (the scheduled tasks): its own frame takes the gutter, so it is not given twice.
  */
 .platform-page-body.own-header,
 .platform-page-body.own-frame {

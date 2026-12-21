@@ -17,6 +17,7 @@ import { isApplicationPanelUse, type ProductPanelInput, type ProductProjectionIn
 import { RuntimeClient } from "../../../infrastructure/agent-runtime/client";
 import { findCurrentProduct, findCurrentProducts, type CurrentProductRow } from "../../../infrastructure/product-current";
 import { BackendResponseError, backendDelete, backendGet, backendPost, backendPut } from "../../../utils/backend-client";
+import type { ObjectDecisionRequest } from "../../product-governance/authorization";
 import { HttpError } from "../../../utils/errors";
 import { assistantService } from "../../assistant/service";
 import { readOwnedSessionDirectoryRecord } from "../../assistant/session-directory";
@@ -103,6 +104,7 @@ const owner = { domainId: "school", userId: "alice" };
 const other = { ...owner, userId: "bob" };
 const credentials = { locale: "en", token: "alice" };
 const partner = { ...credentials, token: "bob" };
+const applicationEditParams = { objectKind: "APPLICATION", objectKindLabel: "Application", verb: "EDIT", verbLabel: "Edit" };
 const outsider = { ...credentials, token: "visitor" };
 const date = new Date("2026-11-25T00:00:00Z");
 const panelId = "shared-panel";
@@ -399,10 +401,16 @@ beforeEach(() => {
     const app = apps.get(id);
     if (!app) throw new HttpError(404, "No application", "NOT_FOUND");
     if (searchParams.get("purpose") === "builder-snapshot" && options?.headers?.tk === "visitor") {
-      throw new HttpError(403, "Application edit permission required", "PRODUCT_FORBIDDEN");
+      throw new BackendResponseError(403, JSON.stringify({
+        code: "PRODUCT_FORBIDDEN", message: "Application edit permission required", params: applicationEditParams,
+      }));
     }
     if (searchParams.get("purpose") === "builder-edit") {
-      if (options?.headers?.tk === "visitor" || app.entry.renderer !== "panels")
+      if (options?.headers?.tk === "visitor")
+        throw new BackendResponseError(403, JSON.stringify({
+          code: "FORBIDDEN", message: "Application cannot be edited in App Builder", params: applicationEditParams,
+        }));
+      if (app.entry.renderer !== "panels")
         throw new HttpError(403, "Application cannot be edited in App Builder", "FORBIDDEN");
       const { names, descriptions, icon } = app.declaration;
       return answer({ success: true, data: { names, descriptions, icon } });
@@ -944,6 +952,45 @@ it("publishes a source tree from the CLI as a new commit of the builder project 
   );
 });
 
+it("keeps the panel use permission on App Builder publish without naming the denied panel", async () => {
+  const hiddenPanel = "unreadable-publish-panel";
+  const params = { objectKind: "PANEL", objectKindLabel: "Panel", verb: "USE", verbLabel: "Use" };
+  setResource("panel", hiddenPanel, originalPanel);
+  const draft = await createDraftProject(owner, credentials, { name: "Inventory" });
+  const manifest = application(draft.appId);
+  delete manifest.framePanelId;
+  manifest.panelUses = [{ ...manifest.panelUses.filter(isApplicationPanelUse)[0]!, panelId: hiddenPanel }];
+  manifest.delivery = { panels: [], projections: [], agents: [], skills: [], packages: [] };
+  const workspace = workspaces.get(draft.workspaceId)!;
+  workspace.commits.set(workspace.head, serializeApplicationSource({
+    kind: "panel", appId: draft.appId, application: manifest, panels: [], projections: [],
+  }));
+  const validate = (await vi.importActual<typeof import("../../product-panels/current")>("../../product-panels/current"))
+    .validateApplicationPanelReferences;
+  vi.mocked(validateApplicationPanelReferences).mockImplementationOnce(validate);
+  const defaultPost = vi.mocked(backendPost).getMockImplementation()!;
+  vi.mocked(backendPost).mockImplementation(async (op, url, body, options) => {
+    if (op !== "object-authorization-decide-batch") return defaultPost(op, url, body, options);
+    const { requests } = body as { requests: ObjectDecisionRequest[] };
+    return answer({ decisions: requests.map(item =>
+      !("save" in item) && item.verb === "USE" && item.target.kind === "PANEL" && item.target.id === hiddenPanel
+        ? { allowed: false, code: "OBJECT_FORBIDDEN", reason: `Panel ${hiddenPanel} is forbidden`, params }
+        : { allowed: true }) });
+  });
+
+  const publish = panelServerOperation(APPLICATION_PUBLISH_BUILDER_SOURCE);
+  if (publish.kind !== "form.save") throw new Error("Expected a publish form");
+  const actor = { owner, credentials: { ...credentials, locale: "zh-CN" } };
+  const receipt = await publish.execute({ initiator: actor, executor: actor, request: vi.fn(), requestWorkbench: vi.fn() },
+    { kind: "draft" }, { values: { appId: draft.appId, name: "Inventory", commit: workspace.head } }, "publish-intent");
+  expect(receipt).toMatchObject({
+    kind: "refusal", code: "OBJECT_FORBIDDEN", message: expect.stringContaining("无权"),
+    error: { code: "OBJECT_FORBIDDEN", params },
+  });
+  expect(JSON.stringify(receipt)).not.toContain(hiddenPanel);
+  expect(apps.has(draft.appId)).toBe(false);
+});
+
 it("passes the selected entries to the application owner and returns its first opening receipt", async () => {
   const draft = await createDraftProject(owner, credentials, { name: "Inventory" });
   const draftPanelId = "inventory-open-panel";
@@ -1190,7 +1237,12 @@ it("keeps drafts private and shares published source only with maintainers, excl
   published("app-maintained");
   const source = await ensureMaterializedWorkspace(owner, credentials, "app-maintained");
   await expect(ensureMaterializedWorkspace(other, partner, "app-maintained")).resolves.toMatchObject({ workspaceId: source.workspaceId });
-  await expect(ensureMaterializedWorkspace(other, outsider, "app-maintained")).rejects.toHaveProperty("status", 403);
+  await expect(authorizeBuilderProject(other, outsider, "app-maintained")).rejects.toMatchObject({
+    status: 403, code: "PRODUCT_FORBIDDEN", params: applicationEditParams,
+  });
+  await expect(ensureMaterializedWorkspace(other, outsider, "app-maintained")).rejects.toMatchObject({
+    status: 403, code: "FORBIDDEN", params: applicationEditParams,
+  });
   await expect(syncApplicationBuilderSource(other, partner, "app-maintained", [])).resolves.toMatchObject({ hasConflicts: false });
   expect((await readProjectList(other, partner, ["app-maintained"])).map(item => item.primaryKey)).toEqual(["app-maintained"]);
 });

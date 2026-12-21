@@ -140,7 +140,7 @@ function installDomainSkill(
     name,
     status: "ACTIVE",
     revision: 1,
-    storageVersion: "1",
+    scope: "domain" as const, storageVersion: "1",
     createdAt: NOW,
     updatedAt: NOW,
     definition: { files },

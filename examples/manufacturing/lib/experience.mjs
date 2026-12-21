@@ -1,12 +1,24 @@
 import crypto from 'node:crypto';
 import { waitFor } from './client.mjs';
 
+/**
+ * Pins a verified conversation artifact to a personal board through the registered `personalBoards.pin` operation, as the
+ * signed-in installer: the agent conversation declares it as `chat.pinToBoard`. Only the artifact reference and the target
+ * travel; the server reads and verifies the artifact.
+ */
+async function pinToBoard(client, input) {
+  const intent=await client.request('/api/panel-operations/intents',{applicationId:'agents',useId:'agents',operationId:'chat.pinToBoard',call:{target:null,input}},'POST');
+  const answer=await client.request(`/api/panel-operations/intents/${encodeURIComponent(intent.intentId)}/dispatch`,{},'POST');
+  if(answer.kind!=='dispatched'||answer.outcome?.kind!=='success')throw Error(`Pin to board failed (${answer.outcome?.code??answer.code??answer.kind})`);
+  return answer.outcome.data;
+}
+
 export async function runExperience(client, state, save) {
   if (!state.agentId) throw Error('Install the sample first');
   if (!state.experience) {
     const sessionId=crypto.randomUUID(),runId=crypto.randomUUID();
     await client.request('/api/assistant/sessions',{agentId:state.agentId},'POST',{'Idempotency-Key':sessionId});
-    await client.request(`/api/assistant/sessions/${sessionId}`,{title:'Manufacturing Demo | Reports, Presentations, and Dashboards'},'PATCH');
+    await client.request(`/api/assistant/sessions/${sessionId}`,{title:'Manufacturing Demo | Reports, Presentations, and Personal Boards'},'PATCH');
     state.experience={sessionId,runId,status:'created',boards:{},cards:{}};save();
   }
   const e=state.experience;
@@ -16,7 +28,7 @@ export async function runExperience(client, state, save) {
 2. Write outputs/reports/manufacturing/report.md and complete work/report-review.json. Use valid orders for January-November 2026. Explain East region sales and gross margin, supplier delays, inventory screening risks, and open work orders. State the fictional-data notice, snapshot 2026-12-06, distinction between customer and plant regions, exclusion of December, and potentially overlapping downtime.
 3. Use ontoplato-report to create report.pptx in the same directory. Use white backgrounds, dark blue headings, blue accents, and editable charts and shapes. Generate OOXML with the Python standard library; do not install pip packages or python-pptx.
 4. Use ontoplato-chart and the registered datasets to create outputs/growth.chart.json (monthly net order value by four regions), outputs/supply.chart.json (supplier average delay, horizontal bars), and outputs/equipment.chart.json (high-temperature alerts by plant). Read actual field names first, retain metric provenance, and do not recalculate business metrics. All titles, labels, explanations, report text, and presentation text must be English; use USD for currency.
-Generate and deliver these files and registered datasets only. Do not create dashboards or probe artifact APIs. After the run ends the installer will use registered artifact IDs to save dashboards. Do not execute maintenance actions, enable schedules, or publish applications.`},'POST',{'Idempotency-Key':e.runId});
+Generate and deliver these files and registered datasets only. Do not create boards or probe artifact APIs. After the run ends the installer will pin the registered artifacts to personal boards. Do not execute maintenance actions, enable schedules, or publish applications.`},'POST',{'Idempotency-Key':e.runId});
     e.status='submitted';save();
   }
   console.log(`Real generation session: ${client.url}/#/agents/chat?sessionId=${e.sessionId}`);
@@ -33,9 +45,9 @@ Generate and deliver these files and registered datasets only. Do not create das
     if(content.recipe?.kind==='metric')datasets.push({artifact:entry,metricId:content.recipe.metricId});
   }
   const plans=[
-    {key:'growth',name:'DEMO | Business Growth Dashboard',dataset:'monthly_regions'},
+    {key:'growth',name:'DEMO | Business Growth',dataset:'monthly_regions'},
     {key:'supply',name:'DEMO | Supply Chain and Inventory Risk',dataset:'inventory'},
-    {key:'equipment',name:'DEMO | Equipment Maintenance Dashboard',dataset:'open_work'},
+    {key:'equipment',name:'DEMO | Equipment Maintenance',dataset:'open_work'},
   ];
   e.boards??={};e.cards??={};
   for(const plan of plans){
@@ -44,38 +56,37 @@ Generate and deliver these files and registered datasets only. Do not create das
     if(!matching.length)throw Error(`No formal dataset for ${plan.dataset}`);
     const dataset=matching.at(-1).artifact;
     if(!e.boards[plan.key]){
-      const matches=(await client.request('/api/dashboards')).filter(b=>b.name===plan.name);
-      if(matches.length>1)throw Error(`Ambiguous dashboard: ${plan.name}`);
+      const matches=(await client.request('/api/platform/home/boards')).boards.filter(b=>b.name===plan.name);
+      if(matches.length>1)throw Error(`Ambiguous personal board: ${plan.name}`);
       if(matches.length){
-        const board=await client.request('/api/dashboards/'+matches[0].id);
-        if(board.groups.some(g=>(g.charts?.length??0)+(g.metrics?.length??0)+(g.tables?.length??0)>0))throw Error('Existing dashboard has content; inspect before adopting');
-        const groupId=crypto.randomUUID();
-        await client.request('/api/dashboards/modifyLayout',{id:board.id,groups:[{id:groupId,title:plan.name,charts:[],metrics:[],tables:[]}]});
-        e.boards[plan.key]={id:board.id,groupId};
+        const [board]=matches;
+        if(!board.available||!board.editable||board.layoutKind!=='standard')throw Error(`Existing board ${plan.name} cannot take pins; inspect it before adopting`);
+        e.boards[plan.key]={panelId:board.panelId};
       }else{
-        const created=await client.request('/api/dashboards/create-from-dataset',{sessionId:e.sessionId,datasetArtifactId:dataset.id,name:plan.name});
-        e.boards[plan.key]={id:created.dashboardId??created.id,groupId:created.groupId};
+        // The first pin creates the board tab under the plan's name.
+        const pinned=await pinToBoard(client,{sessionId:e.sessionId,runId:dataset.runId??sourceRunId,artifactId:dataset.id,kind:'dataset',boardName:plan.name});
+        e.boards[plan.key]={panelId:pinned.panelId};
         e.cards[plan.key+':table']=true;
       }
       save();
     }
     const target=e.boards[plan.key];
-    if(!target.groupId){const d=await client.request('/api/dashboards/'+target.id);target.groupId=d.groups[0]?.id;if(!target.groupId)throw Error('Created dashboard has no group');save();}
     if(!e.cards[plan.key+':table']){
-      await client.request('/api/dashboards/add-dataset',{sessionId:e.sessionId,datasetArtifactId:dataset.id,dashboardId:target.id,groupId:target.groupId});
+      await pinToBoard(client,{sessionId:e.sessionId,runId:dataset.runId??sourceRunId,artifactId:dataset.id,kind:'dataset',boardPanelId:target.panelId});
       e.cards[plan.key+':table']=true;save();
     }
     if(!e.cards[plan.key+':chart']){
-      await client.request('/api/dashboards/add-chart-file',{source:{sessionId:e.sessionId,runId:chart.runId??sourceRunId,artifactId:chart.id},target:{dashboardId:target.id,groupId:target.groupId}});
+      const pinned=await pinToBoard(client,{sessionId:e.sessionId,runId:chart.runId??sourceRunId,artifactId:chart.id,kind:'chart',boardPanelId:target.panelId});
+      if(pinned.panelId!==target.panelId)throw Error(`The chart for ${plan.name} landed on another board`);
       e.cards[plan.key+':chart']=true;save();
     }
-    const board=await client.request('/api/dashboards/'+target.id);
-    const groups=board.groups.map(g=>({id:g.id,title:g.title,charts:g.charts.map(c=>({id:c.id,layout:{colSpan:24,rowSpan:1}})),metrics:g.metrics.map(c=>({id:c.id,layout:{colSpan:12,rowSpan:1}})),tables:(g.tables??[]).map(c=>({id:c.id,layout:{colSpan:24,rowSpan:1}}))}));
-    await client.request('/api/dashboards/modifyLayout',{id:target.id,groups});
-    for(const g of board.groups)for(const c of [...g.charts,...g.metrics,...(g.tables??[])])await client.request('/api/dashboards/query-card',{dashboardId:board.id,cardId:c.id});
   }
-  e.status='verified';state.dashboards=plans.map(p=>({id:e.boards[p.key].id,name:p.name}));save();
-  await client.request('/api/platform/home/favorites',{items:[{kind:'agent',id:state.agentId},{kind:'application',id:'dashboards'},{kind:'application',id:'app-builder'}]},'PUT');
-  await client.request('/api/platform/home/dashboards',{ids:state.dashboards.map(b=>b.id)},'PUT');
-  console.log('Verified real report/PPT artifacts and all saved dashboard cards.');
+  const {boards}=await client.request('/api/platform/home/boards');
+  const ours=plans.map(p=>boards.find(b=>b.panelId===e.boards[p.key].panelId));
+  if(ours.some(b=>!b?.available))throw Error('A demo personal board is not available; inspect the personal workspace');
+  e.status='verified';state.boards=plans.map(p=>({panelId:e.boards[p.key].panelId,name:p.name}));save();
+  await client.request('/api/platform/home/favorites',{items:[{kind:'agent',id:state.agentId},{kind:'application',id:'app-builder'}]},'PUT');
+  const panelIds=[...state.boards.map(b=>b.panelId),...boards.map(b=>b.panelId).filter(id=>!state.boards.some(b=>b.panelId===id))];
+  await client.request('/api/platform/home/boards',{panelIds,selectedPanelId:state.boards[0].panelId},'PUT');
+  console.log('Verified real report/PPT artifacts and pinned every chart and dataset to the demo personal boards.');
 }

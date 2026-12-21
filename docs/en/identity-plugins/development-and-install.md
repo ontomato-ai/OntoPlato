@@ -282,7 +282,7 @@ Providers such as WeCom require hosting a plain-text ownership verification file
 
 ## Plugin development guide (Java SPI)
 
-When an Agent develops, builds, and installs an identity plugin, read the `skills/en/ontoplato-identity-plugin-builder/SKILL.md` skill in this repository.
+When an Agent develops, builds, and installs an identity plugin, read the `ontoplato-identity-plugin-builder` skill: `skills/en/ontoplato-identity-plugin-builder/SKILL.md` in the OntoPlato source repository, or `ontoplato-identity-plugin-builder/SKILL.md` at the root of a downloaded external Agent skill bundle.
 
 ### 1. Manifest header, API version, and SPI declaration
 

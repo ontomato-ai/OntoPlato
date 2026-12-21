@@ -94,6 +94,7 @@ public class JdbcDomainDataCleaner implements DomainDataCleaner {
     @Override
     public void deleteDomainAtomically(String domainId, String domainName, String actorId, String actorLoginCode) {
         transactions.executeWithoutResult(status -> {
+            platformEvents.lockStream();
             // Re-lock sys_domain so concurrent updates/deletes serialize cleanly.
             jdbc.queryForList("SELECT id FROM sys_domain WHERE id = ? FOR UPDATE", String.class, domainId);
             Set<String> present = existingTables();
@@ -107,7 +108,6 @@ public class JdbcDomainDataCleaner implements DomainDataCleaner {
                 dropDynamicVectorTables(domainId);
             }
             jdbc.update("DELETE FROM sys_domain WHERE id = ?", domainId);
-            platformEvents.lockStream();
             platformEvents.appendDomainDeleted(domainId, domainName, actorId, actorLoginCode);
             if (cleanupRecovery != null) {
                 cleanupRecovery.recordPending(domainId);

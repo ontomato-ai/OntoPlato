@@ -1,9 +1,15 @@
 import express from "express";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHmac } from "node:crypto";
 import { createDatagovSessionRouter, type DatagovSessionRouterDeps } from "../datagov-session";
+import { backendPost, BackendResponseError } from "../../../utils/backend-client";
+
+vi.mock("../../../utils/backend-client", async original => ({
+  ...await original<typeof import("../../../utils/backend-client")>(),
+  backendPost: vi.fn(),
+}));
 
 const servers: http.Server[] = [];
 const originalSecret = process.env.DATAGOV_ASSERTION_SECRET;
@@ -15,6 +21,8 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
+  vi.clearAllMocks();
   process.env.DATAGOV_ASSERTION_SECRET = originalSecret;
   process.env.DATAGOV_API_URL = originalApiUrl;
   const current = servers.splice(0, servers.length);
@@ -63,6 +71,33 @@ async function mountRouter(
 }
 
 describe("datagovSessionRouter effective permission claims", () => {
+  it.each([
+    ["FORBIDDEN", 200],
+    ["MANAGEMENT_FORBIDDEN", 200],
+    ["WORKBENCH_SERVICE_REQUIRED", 502],
+  ])("handles the management owner's %s without changing session admission", async (code, status) => {
+    vi.stubEnv("ONTOMATO_QUERY_SERVICE_TOKEN", "service-fixture");
+    vi.mocked(backendPost).mockRejectedValue(new BackendResponseError(403, JSON.stringify({
+      success: false, error: { code, message: "Management request refused" },
+    })));
+    const exchange = vi.fn<Parameters<typeof fetch>, ReturnType<typeof fetch>>().mockImplementation(async (_input, init) => {
+      const { assertion } = JSON.parse(String(init?.body));
+      expect(decodeAndVerifyAssertion(assertion, "test-assertion-secret-123456")).toMatchObject({
+        platformAdmin: false, canManageModels: false,
+      });
+      return Response.json({ access_token: "dg-jwt-token", role_code: "system_viewer", username: "viewer" });
+    });
+    const base = await mountRouter({ userId: "viewer", domainId: "domain-1", token: "fixture" }, { exchange });
+    const response = await fetch(`${base}/datagov-session`, { method: "POST" });
+    expect(response.status).toBe(status);
+    if (status === 200) {
+      expect(await response.json()).toMatchObject({ roleCode: "system_viewer" });
+    } else {
+      expect(exchange).not.toHaveBeenCalled();
+      expect(await response.json()).toMatchObject({ error: { code: "DEPENDENCY_UNAVAILABLE" } });
+    }
+  });
+
   it("computes platformAdmin and canManageModels from effective permissions rather than role names", async () => {
     const capturedAssertions: string[] = [];
     const fakeExchange: typeof fetch = async (_input, init) => {

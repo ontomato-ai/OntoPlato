@@ -64,7 +64,7 @@ public class GenerationOperations {
     try {
       actionAuthorization.requireSave(actionAuthorization.subject(owner.domainId(), owner.userId()));
     } catch (io.ontomato.dataengine.service.authorization.ActionAuthorization.Denied denied) {
-      throw new AgentHttpException(403, denied.code(), denied.getMessage());
+      throw new AgentHttpException(403, denied.code(), denied.getMessage()).withParams(denied.params());
     }
   }
 
@@ -295,7 +295,12 @@ public class GenerationOperations {
             var analysis = QuerySourceAnalysis.fromDsl(query, definitions, QuerySourceAnalysis.relationships(rule));
             QueryPermissions.authorizeInputs(analysis, permission, definitions);
             var restricted = (JSONObject) DslPermissionUtil.addRowPermission("[" + query.toJSONString() + "]", definitions, permission)[0];
-            return QueryPermissions.response(writes.query(restricted, sandbox(row), window.owner().domainId()), analysis, permission, false);
+            return QueryPermissions.response(
+                writes.query(restricted, sandbox(row), window.owner().domainId()),
+                analysis,
+                permission,
+                false,
+                definitions);
           } catch (RuntimeException error) {
             throw error;
           } catch (Exception error) {

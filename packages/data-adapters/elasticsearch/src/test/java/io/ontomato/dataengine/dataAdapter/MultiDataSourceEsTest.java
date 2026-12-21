@@ -41,10 +41,19 @@ import io.ontomato.dataengine.config.multisource.MultiDataSourceDefinition;
 class MultiDataSourceEsTest {
 
 	private static final String EXTERNAL_URL = System.getenv("ONTOMATO_TEST_ES_URL");
+	private static final String EXTERNAL_USER = System.getenv("ONTOMATO_TEST_ES_USER");
+	private static final String EXTERNAL_PASSWORD = System.getenv("ONTOMATO_TEST_ES_PASSWORD");
+	private static final EsDialect DIALECT = "opensearch".equalsIgnoreCase(System.getenv("ONTOMATO_TEST_ES_DIALECT"))
+			? EsDialect.OPENSEARCH
+			: EsDialect.ELASTICSEARCH;
 	private static final String IMAGE = System.getenv().getOrDefault("ONTOMATO_TEST_ES_IMAGE",
-			"docker.elastic.co/elasticsearch/elasticsearch:9.5.5");
+			DIALECT == EsDialect.OPENSEARCH
+					? "opensearchproject/opensearch:2.19.0"
+					: "docker.elastic.co/elasticsearch/elasticsearch:9.5.5");
 
 	private static String url;
+	private static String user;
+	private static String password;
 	private static GenericContainer<?> container;
 
 	private static final String PERSON = "md_person_" + Long.toHexString(System.nanoTime());
@@ -54,15 +63,23 @@ class MultiDataSourceEsTest {
 	static void startEngine() throws Exception {
 		if (EXTERNAL_URL != null) {
 			url = EXTERNAL_URL;
+			user = EXTERNAL_USER;
+			password = EXTERNAL_PASSWORD;
 		} else {
 			Assumptions.assumeTrue(isDockerAvailable(),
-					"Docker is not running and ONTOMATO_TEST_ES_URL is not set; skipping multi-source Elasticsearch tests");
+					"Docker is not running and ONTOMATO_TEST_ES_URL is not set; skipping multi-source search tests");
 			container = new GenericContainer<>(IMAGE)
 					.withEnv("discovery.type", "single-node")
-					.withEnv("ES_JAVA_OPTS", "-Xms512m -Xmx512m")
-					.withEnv("xpack.security.enabled", "false")
 					.withExposedPorts(9200)
 					.waitingFor(Wait.forHttp("/").forPort(9200).withStartupTimeout(java.time.Duration.ofMinutes(3)));
+			if (DIALECT == EsDialect.OPENSEARCH) {
+				container.withEnv("OPENSEARCH_JAVA_OPTS", "-Xms512m -Xmx512m")
+						.withEnv("DISABLE_SECURITY_PLUGIN", "true")
+						.withEnv("DISABLE_INSTALL_DEMO_CONFIG", "true");
+			} else {
+				container.withEnv("ES_JAVA_OPTS", "-Xms512m -Xmx512m")
+						.withEnv("xpack.security.enabled", "false");
+			}
 			container.start();
 			url = "http://" + container.getHost() + ":" + container.getMappedPort(9200);
 		}
@@ -131,6 +148,8 @@ class MultiDataSourceEsTest {
 	private static DataAdapterConnection connection() {
 		DataAdapterConnection connection = new DataAdapterConnection();
 		connection.put("url", url);
+		connection.put("user", user);
+		connection.put("password", password);
 		return connection;
 	}
 
@@ -141,10 +160,16 @@ class MultiDataSourceEsTest {
 	private static DataSourceEntry source(String id) {
 		DataSourceEntry entry = new DataSourceEntry();
 		entry.setId(id);
-		entry.setAdapterType("elasticsearch");
+		entry.setAdapterType(DIALECT.type());
 		entry.setConnection(connection());
 		entry.setLabel(id);
 		return entry;
+	}
+
+	private static EsAdapterProvider provider() {
+		return DIALECT == EsDialect.OPENSEARCH
+				? new OpensearchAdapterProvider()
+				: new ElasticsearchAdapterProvider();
 	}
 
 	private static ClassRoute route(String className, String sourceId) {
@@ -164,7 +189,7 @@ class MultiDataSourceEsTest {
 		definition.getClasses().add(route(PERSON, "crm"));
 		definition.getClasses().add(route(INVOICE, "erp"));
 		businessConfig.setMultiDataSource(definition);
-		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(new ElasticsearchAdapterProvider()), new DataRagConfig(), new io.ontomato.dataengine.core.db.jdbc.JdbcProps());
+		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(provider()), new DataRagConfig(), new io.ontomato.dataengine.core.db.jdbc.JdbcProps());
 		return new MultiDataSourceAdapter(registry, businessConfig, new DataRagConfig(), jsonRule);
 	}
 
@@ -175,9 +200,9 @@ class MultiDataSourceEsTest {
 	@Test
 	void wrappingARealSearchAdapterChangesNothing() throws Exception {
 		JSONObject jsonRule = jsonRule(PERSON);
-		DataAdapter direct = new EsAdapter(connection(), jsonRule, EsDialect.ELASTICSEARCH);
+		DataAdapter direct = new EsAdapter(connection(), jsonRule, DIALECT);
 		MultiDataSourceAdapter wrapped = new MultiDataSourceAdapter(
-				new DataAdapterRegistry(List.of(new ElasticsearchAdapterProvider()), new DataRagConfig(), new io.ontomato.dataengine.core.db.jdbc.JdbcProps()),
+				new DataAdapterRegistry(List.of(provider()), new DataRagConfig(), new io.ontomato.dataengine.core.db.jdbc.JdbcProps()),
 				businessConfigOneSource(), new DataRagConfig(), jsonRule);
 
 		String directResult = direct.executeDsl(dsl(PERSON), "s", null, new ArrayList<>());

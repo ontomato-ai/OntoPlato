@@ -47,16 +47,18 @@ describe("extractSkillHeading", () => {
 describe("ontoplato.json parsing", () => {
   it("returns default config when ontoplato.json is absent", () => {
     const dir = makeTempDir("ontoplato-cfg-default-");
-    expect(readOntoplatoConfig(dir)).toEqual({ callbacks: [], selectionScope: "all" });
+    expect(readOntoplatoConfig(dir)).toEqual({ callbacks: [], selectionScope: "all", surface: "intent" });
   });
 
   it("parses valid callbacks and selectionScope", () => {
     expect(parseOntoplatoConfig(JSON.stringify({
       callbacks: ["retrieval", "knowledge-submit", "governance", "page-control", "diagnosis-evidence"],
       selectionScope: "system-only",
+      surface: "internal",
     }))).toEqual({
       callbacks: ["retrieval", "knowledge-submit", "governance", "page-control", "diagnosis-evidence"],
       selectionScope: "system-only",
+      surface: "internal",
     });
   });
 
@@ -64,6 +66,8 @@ describe("ontoplato.json parsing", () => {
     expect(() => parseOntoplatoConfig("{not-json")).toThrow(InvalidSkillPackageError);
     expect(() => parseOntoplatoConfig(JSON.stringify({ callbacks: ["invalid"] }))).toThrow(InvalidSkillPackageError);
     expect(() => parseOntoplatoConfig(JSON.stringify({ selectionScope: "custom" }))).toThrow(InvalidSkillPackageError);
+    expect(parseOntoplatoConfig("{}").surface).toBe("intent");
+    expect(() => parseOntoplatoConfig(JSON.stringify({ surface: "hidden" }))).toThrow(InvalidSkillPackageError);
     expect(() => parseOntoplatoConfig(JSON.stringify({ shortcuts: [] }))).toThrow(InvalidSkillPackageError);
     expect(() => parseOntoplatoConfig(JSON.stringify({ extra: true }))).toThrow(InvalidSkillPackageError);
   });

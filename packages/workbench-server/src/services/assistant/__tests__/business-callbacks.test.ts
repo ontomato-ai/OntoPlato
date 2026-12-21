@@ -35,12 +35,6 @@ vi.mock("../../../config/environment", () => ({
 vi.mock("../../../config/query-settings", () => ({ getQueryTimeoutMs: () => 900_000 }));
 vi.mock("../skills", () => ({
   prepareAssistantSkills: mocks.skills,
-  prepareSystemAgentSkills: async (_domainId: string, builtIn: unknown[], _extra: unknown[], credentials: { locale?: string }) => {
-    const published = await mocks.publishPlatform(builtIn, credentials?.locale);
-    return { ...published, pageControl: published.callbacks.has("page-control"), currentPage: null };
-  },
-  publishPlatformSkillsForLocale: mocks.publishPlatform,
-  validateCurrentPageContext: async () => null,
 }));
 vi.mock("../context", () => ({ assistantOntologyContext: mocks.overview }));
 vi.mock("../store", () => ({ assistantStore: { turns: async () => [], recordRetrievalScope: mocks.record } }));
@@ -58,6 +52,7 @@ import { prepareAppBuilderRun } from "../../app-builder/prepare";
 import { executionBusinessCallbacks } from "../execution-callback";
 import { unwrapCallbackCredential } from "../../agent-runtime/callback-credential";
 import { skillRegistryManager } from "../../skills/registry-manager";
+import { systemAgentBuiltInSkills } from "../system-agent-policy";
 import type { RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 
 const sessionId = "11111111-1111-4111-8111-111111111111";
@@ -93,11 +88,17 @@ afterAll(async () => {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.open.mockResolvedValue({ id: runId });
-  mocks.skills.mockResolvedValue({
-    skills: [{ skill: analyst, digest }],
-    callbacks: new Set(["retrieval", "page-control"]),
-    pageControl: true,
-    currentPage: null,
+  mocks.skills.mockImplementation(async (_domainId: string, agent: { kind: string }, credentials: { locale: string }) => {
+    if (agent.kind === "app-builder") {
+      const published = await mocks.publishPlatform(await systemAgentBuiltInSkills(agent.kind, credentials.locale), credentials.locale);
+      return { ...published, pageControl: published.callbacks.has("page-control"), currentPage: null };
+    }
+    return {
+      skills: [{ skill: analyst, digest }],
+      callbacks: new Set(["retrieval", "page-control"]),
+      pageControl: true,
+      currentPage: null,
+    };
   });
   mocks.publishPlatform.mockImplementation(async (refs: RuntimeSkillRef[], locale?: string) => {
     const declared = new Map((await skillRegistryManager.publicSkills(locale)).map(meta => [meta.id, meta.config.callbacks]));
@@ -147,7 +148,7 @@ async function callWithCredential(
 async function assertNarrowedCallbacks(callbacks: RuntimeBusinessCallbacks) {
   runtimeBusinessCallbacksSchema.parse(callbacks);
   const sampleSubpath: Record<keyof RuntimeBusinessCallbacks, string> = {
-    workbench: "/api/dashboards",
+    workbench: "/api/platform/home/boards",
     ontology: "/ontology/query/overview",
     panelOperations: "/read",
     authoring: "/action/context",
@@ -232,9 +233,7 @@ it("wires app-builder runs by their skills' declarations, as any agent: every pl
   const prep = basePreparation(null);
   prep.a.kind = "app-builder";
   const run = runtimeStartRunRequestSchema.parse(await prepareAppBuilderRun(prep));
-  // The catalogue goes to publishing, which loads the skills the run can serve (served-skills.test.ts).
-  expect(mocks.publishPlatform.mock.calls[0]?.[0].map((ref: RuntimeSkillRef) => ref.name))
-    .toEqual((await skillRegistryManager.publicSkills("en")).map(meta => meta.id));
+  expect(mocks.skills).toHaveBeenCalledWith(prep.owner.domainId, prep.a, prep.credentials, undefined, prep.owner.userId, undefined);
   expect(run).not.toHaveProperty("environment");
   expect(run.definition.skills).toContainEqual(expect.objectContaining({
     skill: { namespace: { kind: "provider", provider: "platform" }, name: "ontoplato-app-builder" },
@@ -272,7 +271,7 @@ it("supports authoringOnly callback scoping narrowed strictly to authoring/", as
   );
   expect(Object.keys(callbacks)).toEqual(["authoring"]);
   await assertNarrowedCallbacks(callbacks);
-  const workbenchDenied = await callWithCredential(`/api/assistant/executions/${runId}/workbench/api/dashboards`, callbacks.authoring!.credential);
+  const workbenchDenied = await callWithCredential(`/api/assistant/executions/${runId}/workbench/api/platform/home/boards`, callbacks.authoring!.credential);
   expect(workbenchDenied.status).toBe(401);
 });
 
@@ -287,7 +286,7 @@ it("declares the retrieval callback only when a selected skill uses it", async (
   await assertNarrowedCallbacks(withRetrieval);
 });
 
-it("keeps platform-mode URLs from page.mjs, dashboard-skill and app-builder inside declared prefixes", async () => {
+it("keeps platform-mode URLs from page.mjs and app-builder inside declared prefixes", async () => {
   const prep = basePreparation(null);
   const analystRun = runtimeStartRunRequestSchema.parse(await prepareAnalystRun(prep));
   prep.a.kind = "app-builder";
@@ -314,10 +313,6 @@ it("keeps platform-mode URLs from page.mjs, dashboard-skill and app-builder insi
     }
     if (kind === "ontology" && suffix.startsWith("model-options")) {
       res.json({ data: [] });
-      return;
-    }
-    if (kind === "workbench" && suffix.startsWith("api/dashboards")) {
-      res.json({ data: suffix === "api/dashboards" ? [] : { id: "d1", name: "Board", groups: [] } });
       return;
     }
     res.json({ data: [] });
@@ -350,9 +345,6 @@ it("keeps platform-mode URLs from page.mjs, dashboard-skill and app-builder insi
     await runNodeScript(pageScript, ["models"], sessionEnv);
     await runNodeScript(pageScript, ["execution-users"], sessionEnv);
 
-    const dashboardScript = path.resolve(workbenchServerResourceRoot, "../../skills/en/ontoplato-dashboard/scripts/dashboard-pages.mjs");
-    await runNodeScript(dashboardScript, ["list"], sessionEnv);
-    await runNodeScript(dashboardScript, ["read", "--dashboard-id", "d1"], sessionEnv);
 
     const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../../..");
     const { currentSdkClient } = await import(path.resolve(repoRoot, "skills/en/ontoplato-panel-builder/scripts/current-sdk.mjs"));
@@ -373,8 +365,6 @@ it("keeps platform-mode URLs from page.mjs, dashboard-skill and app-builder insi
       { kind: "workbench", method: "GET", targetPath: `/api/assistant/executions/${runId}/workbench/api/assistant/agent-skills`, tk: "session-placeholder-token" },
       { kind: "ontology", method: "GET", targetPath: `/api/assistant/executions/${runId}/ontology/model-options`, tk: "session-placeholder-token" },
       { kind: "ontology", method: "GET", targetPath: `/api/assistant/executions/${runId}/ontology/platform/agent-execution/options`, tk: "session-placeholder-token" },
-      { kind: "workbench", method: "GET", targetPath: `/api/assistant/executions/${runId}/workbench/api/dashboards`, tk: "session-placeholder-token" },
-      { kind: "workbench", method: "GET", targetPath: `/api/assistant/executions/${runId}/workbench/api/dashboards/d1`, tk: "session-placeholder-token" },
       { kind: "workbench", method: "GET", targetPath: `/api/assistant/executions/${runId}/workbench/api/apps-sdk/current`, tk: "session-placeholder-token" },
       { kind: "workbench", method: "GET", targetPath: `/api/assistant/executions/${runId}/workbench/apps-sdk/current/sdk.json`, tk: "session-placeholder-token" },
       { kind: "workbench", method: "DELETE", targetPath: `/api/assistant/executions/${runId}/workbench/api/product-panels/panel-1`, tk: "session-placeholder-token" },

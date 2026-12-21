@@ -156,6 +156,30 @@ from services.ai_runtime.tools.gateway import ToolGateway
 
 logger = logging.getLogger(__name__)
 
+
+def _business_question_execution_guidance(entry: Any) -> str:
+    """Keep small business-question aggregations on a short, verifiable path."""
+
+    if (
+        str(getattr(entry, "module", "") or "").strip().lower()
+        != "data_governance"
+        or str(getattr(entry, "stage", "") or "").strip().lower()
+        != "business_question"
+    ):
+        return ""
+    return (
+        "本轮是数据问数：如果用户已经给出目标物理表名和本次统计所需的全部实际字段名，"
+        "先确认数据源 ID，"
+        "再按原名直接调用 `export_source_rows`（传 `schema_name`、`table_name` 和"
+        " `columns`），让导出工具校验字段；此时跳过 `fetch_schemas`。表名/字段名不完整、"
+        "有歧义或导出明确报字段错误时才查 Schema。已经拿到字段明细时不要重复调用"
+        " `fetch_schemas`；只导出计算必需的列，并先检查导出是否完整。"
+        "单表分组、计数和占比等小型聚合，使用一次 `execute` 的 Python heredoc 直接读取"
+        " `export_source_rows` 回执中的文件路径并输出校验过的结果；不要先用 `write_file`"
+        " 创建临时脚本，也不要为寻找工作区路径反复调用 `ls`。只有首次执行明确返回"
+        "路径或脚本错误时才修正并重试。"
+    )
+
 # Injected by deepagents_kernel at the end of its module, after the class
 # definition: the hardcoded DeepAgentsKernel._x(...) references in the moved
 # methods resolve through this global at call time.
@@ -3716,9 +3740,19 @@ class KernelRuntimeAssemblyMixin:
         }
         lines = [
             "## 可用平台工具（AI 驱动发现：按 Skill 方法论语义匹配，不硬编码工具键）",
-            "完整目录如下（全量注入，不截断）。调用前用 `list_available_tools` 取"
-            "指定工具的完整参数契约，再用 `invoke_tool` 执行。",
+            "完整目录如下（全量注入，不截断）。当前模型工具列表中已直接暴露的工具，"
+            "按其工具 Schema 直接调用，不要再用 `list_available_tools` 重复查询契约；"
+            "其他工具先用 `list_available_tools` 取完整参数契约，再用 `invoke_tool` 执行。",
         ]
+        entry = getattr(ctx, "entry", None)
+        business_question_guidance = _business_question_execution_guidance(entry)
+        if business_question_guidance:
+            lines.append(
+                "查来源、表结构和数据行时，直接调用本轮已暴露的"
+                " `fetch_datasources`、`fetch_schemas`、`export_source_rows` 工具及其"
+                " Schema；不要为这三个工具调用 `list_available_tools` 或 `invoke_tool`。"
+                + business_question_guidance
+            )
         # 本体工具的首选入口：读现状/校验/关系候选/阶段归档各只有一个统一入口，
         # 避免模型在十几个近义读工具/校验工具之间反复试探（模型差异会被放大）。
         preferred: list[str] = []

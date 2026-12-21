@@ -355,7 +355,7 @@ describe("Deployment market HTTP routes for execution engine adapters", () => {
     expect(installed.completed[0]!.restartRequired).toBe(true);
     expect(installed.completed[0]!.guidance).toMatchObject({
       restartService: "agent-runtime",
-      settingsPath: "Agent Settings → Execution Engine",
+      settingsPath: "Agent Builder → open the target agent → Model → Execution Engine",
     });
 
     // 2. Legacy DB execution-engine row is ignored on both listing and get (404)

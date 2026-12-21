@@ -320,7 +320,7 @@ await mountPanel({
 
 ## 报告预览与后续动作
 
-要在报告预览（`outputs/reports/.../report.md`）标题栏提供“下载 PDF”和“生成看板”，在 `AgentArtifactPreview` 投影上声明 `sessionTarget` 输入，并针对 `sessionTarget` 声明 `downloadReportPdf` 与 `createReportDashboard` 两个平台操作；非报告文件预览时不显示。若当前智能体带有报告技能（读取 `AgentChat` 的只读输出 `reportSkill`），再通过 `AgentArtifactPreview` 的 `:values` 传入 `createPpt: message => chatRef.value?.component?.requestArtifactAction(message)`，标题栏即可与“下载 PDF”“生成看板”并列出现“制作 PPT”。应用自有按钮同样调用对话投影 ref 的 `component.requestArtifactAction(message)`。只有需要额外或不同的呈现时，才自定义 `AgentArtifactPreview` 或 `AgentChat` 的 `#artifact-actions` 插槽：它会替换宿主的产物动作组件，因此不要把宿主按钮抄进去。详见 `sdk read docs/components/AgentArtifactPreview.md` 与 `sdk read docs/components/AgentChat.md`。
+要在报告预览（`outputs/reports/.../report.md`）标题栏提供“下载 PDF”，在 `AgentArtifactPreview` 投影上声明 `sessionTarget` 输入，并针对 `sessionTarget` 声明 `downloadReportPdf` 平台操作。要在报告、图表（`.chart.json`）与数据集（`.dataset.json`）预览上提供“钉到看板”，再声明无目标的 `pinToBoard` 操作（`{ "operation": { "kind": "PlatformOperation", "id": "personalBoards.pin" } }`，不写 `target`）：它只发送产物引用，由服务端核验产物、钉到用户的个人看板并打开该看板；其他文件预览时不显示。若当前智能体带有报告技能（读取 `AgentChat` 的只读输出 `reportSkill`），再通过 `AgentArtifactPreview` 的 `:values` 传入 `createPpt: message => chatRef.value?.component?.requestArtifactAction(message)`，标题栏即可与“下载 PDF”“钉到看板”并列出现“制作 PPT”。应用自有按钮同样调用对话投影 ref 的 `component.requestArtifactAction(message)`。只有需要额外或不同的呈现时，才自定义 `AgentArtifactPreview` 或 `AgentChat` 的 `#artifact-actions` 插槽：它会替换宿主的产物动作组件，因此不要把宿主按钮抄进去。详见 `sdk read docs/components/AgentArtifactPreview.md` 与 `sdk read docs/components/AgentChat.md`。
 
 自定义 PPT 流程需要暂存封面文件时，把 `agentSessions.stageFile` 绑定到 `FileUploadControl` 投影，并在 `@uploaded` 中读取 `response.outcome.data.path`。这些报告写入只在正式发布的宿主中执行，候选预览中不能执行。
 

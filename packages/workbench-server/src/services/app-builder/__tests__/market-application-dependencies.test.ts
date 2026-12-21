@@ -343,7 +343,7 @@ vi.mock("../../../infrastructure/product-storage-client", () => ({
           revision,
           definition: product.definition,
           references: [],
-          storageVersion: "v1",
+          scope: "domain" as const, storageVersion: "v1",
           createdAt: now,
           updatedAt: now,
         });
@@ -830,7 +830,7 @@ describe("application-depends-on-application market binding", () => {
           revision: 1,
           definition: {},
           references: [],
-          storageVersion: "v1",
+          scope: "domain" as const, storageVersion: "v1",
           createdAt: now,
           updatedAt: now,
         });

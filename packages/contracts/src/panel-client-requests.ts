@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { runtimeJsonObjectSchema } from "./agent-runtime-values";
-import { dashboardMetricDescriptionSchema } from "./dashboard";
+import { metricDescriptionSchema } from "./metric-view";
 import {
   DELETE_AGENT, ACTION, AGENT_DEFINITION, ATTRIBUTE, CHECK_EXTERNAL_MCP_SERVICE, EXTERNAL_MCP_SERVICE, FUNCTION,
   METRIC_VIEW, OBJECT_TYPE, RELATIONSHIP, SKILL,
@@ -52,40 +52,6 @@ interface PanelClientRead extends ClientRequest {
   instructions?: string;
 }
 
-/** POST registers a card; GET looks up a projection by dashboardId and cardId. */
-export const CHART_PROJECTION_SOURCES_PATH = "/product-projections/chart-sources";
-
-/** Both operations resolve the source from this registered projection. */
-export function chartProjectionSourcePath(projectionId: string): string {
-  return `/product-projections/${encodeURIComponent(projectionId)}/chart-source`;
-}
-
-const chartProjectionSource = {
-  service: "",
-  path: /^\/product-projections\/[^/?#]+\/chart-source$/,
-  template: "/product-projections/:projectionId/chart-source",
-} as const;
-
-export const chartProjectionSourceRead = { method: "GET", ...chartProjectionSource } as const satisfies PanelClientRead;
-export const chartProjectionSourceEdit = { method: "PUT", ...chartProjectionSource } as const satisfies ClientRequest;
-
-/** The picker looks up an accessible card. A metric binding alone does not grant this request to a frame. */
-export const chartProjectionLookupRead = {
-  method: "GET", service: "", path: /^\/product-projections\/chart-sources(?:\?[^#]+)?$/,
-  template: CHART_PROJECTION_SOURCES_PATH,
-} as const satisfies PanelClientRead;
-
-/** Use only the projection IDs read as registered chart projections of this frame. The owner checks use or edit. */
-export function chartProjectionSourceSends(
-  projectionIds: Iterable<string>, method: string, service: string, path: string,
-): boolean {
-  if (service !== chartProjectionSource.service || !chartProjectionSource.path.test(path)
-    || (method !== chartProjectionSourceRead.method && method !== chartProjectionSourceEdit.method)) return false;
-  for (const id of projectionIds)
-    if (path === chartProjectionSourcePath(id)) return true;
-  return false;
-}
-
 const metricIdBodySchema = z.object({ id: z.string().min(1) }).strict();
 
 const metricViewReads = [
@@ -97,10 +63,10 @@ const metricViewReads = [
   {
     method: "POST", service: "/data-query", path: /^\/ontology\/query\/metrics\/execute$/,
     template: "/ontology/query/metrics/execute", bodySchema: metricIdBodySchema.extend({
-      revision: dashboardMetricDescriptionSchema.shape.revision,
+      revision: metricDescriptionSchema.shape.revision,
       parameters: runtimeJsonObjectSchema,
     }),
-    instructions: "Use the bound MetricView id and the revision returned by describe. Start `parameters` with the source card parameters returned with the chart template and override them with this panel instance's bound inputs.",
+    instructions: "Use the bound MetricView id and the revision returned by describe. Pass the MetricView parameters this panel instance binds.",
   },
 ] as const satisfies readonly (PanelClientRead & { bodySchema: z.ZodTypeAny })[];
 

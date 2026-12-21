@@ -8,9 +8,9 @@ Pass inline JSON when convenient. In a hosted session put temporary payloads in 
 
 Look for an existing agent that fits. Draft its role, prompt and conversation starters from the task. Consult `skills draft` and `models` as needed. Choose skills and data scope for the task. Leave `executionUserId` at its default unless the user requests an automation identity. Run `create @tmp/agent.json`.
 
-## Change a prompt, conversation starters, skills or model
+## Change a prompt, conversation starters, skills, model or execution engine
 
-Locate the agent from the [current page or list](pages.md). Use `get <id>` if you need the original content. Put only changed fields in `tmp/changes.json` and run `update <id> @tmp/changes.json`.
+Locate the agent from the [current page or list](pages.md). Use `get <id>` if you need the original content. Put only changed fields in `tmp/changes.json` and run `update <id> @tmp/changes.json`. To switch the execution engine write `{"engine":"<engine ID>"}`, or `{"engine":null}` to return to the runtime default; the IDs you can choose are under `engine` in the [form fields](forms.md). Verify a new engine in a new conversation.
 
 ### Change the skill selection
 

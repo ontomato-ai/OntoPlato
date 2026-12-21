@@ -1,4 +1,5 @@
 {
   "callbacks": ["retrieval-session"],
-  "selectionScope": "system-only"
+  "selectionScope": "system-only",
+  "surface": "internal"
 }

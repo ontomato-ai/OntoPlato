@@ -120,7 +120,7 @@ describe("PlatformShellLayout home shortcuts refresh", () => {
       if (url.pathname === "/api/platform/home") {
         homeRequests.push(url.pathname + url.search);
         if (homeFails) return Response.json({ error: { message: failureReason } }, { status: 500 });
-        return Response.json({ favorites, dashboardIds: [], railDefaults, recentApplications: [], recentConversations: [] });
+        return Response.json({ favorites, railDefaults, recentApplications: [], recentConversations: [] });
       }
       if (url.pathname === "/api/platform/home/favorites" && init?.method === "PUT") {
         const body = JSON.parse(String(init.body ?? "{}")) as { items: typeof favorites };

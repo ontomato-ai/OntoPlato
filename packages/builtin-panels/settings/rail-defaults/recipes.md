@@ -1,6 +1,6 @@
 # Rail defaults (`builtin-product-rail-defaults`)
 
-Settings panel where a domain administrator chooses the applications and agents everyone in the domain sees in the platform rail, and their order. Each reader's own pins follow these defaults in the rail; readers cannot remove a default. Until an administrator changes anything, the domain uses the product's defaults (Dashboards, Task triggers, Object browser, Episteme, and the Assistant, Analyst and Knowledge governance agents).
+Settings panel where a domain administrator chooses the applications and agents everyone in the domain sees in the platform rail, and their order. Each reader's own pins follow these defaults in the rail; readers cannot remove a default. Until an administrator changes anything, the domain uses the product's defaults (Task triggers, Object browser, Episteme, Data governance workbench, and the Assistant, Analyst and Knowledge governance agents).
 
 ## Common flows
 

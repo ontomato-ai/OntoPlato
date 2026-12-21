@@ -1,6 +1,6 @@
 ---
 name: ontoplato-query
-description: Query OntoPlato ontology catalogs, object classes, attributes, relationships, distinct values, business knowledge, and published metric views, and write and execute ontology DSL queries.
+description: Before or while checking numbers, find which business objects, fields, links, and allowed values exist, look up business definitions and ready-made metrics, and write and run read-only queries to verify data. Use ontoplato-analyst to ask data questions or find causes in plain language, and ontoplato-data-retrieval to deliver a traceable formal result table.
 compatibility: Requires Node.js 24+ and an authorized OntoPlato ontology service credential.
 ---
 
@@ -11,6 +11,16 @@ For classes, fields, relationships and terms, look up only the missing structure
 **Distinguish query visibility from model registration.** `classes` lists classes visible to the current identity and session. A missing `schema` result means “not found in the current query scope.” It cannot establish domain-wide absence, zero business records or a missing role grant. If the user needs to know whether a model exists, check its definition with `ontoplato-model-builder` when authorized to read definitions. A catalog entry alone does not grant row access.
 
 Run `node <this-skill>/scripts/ontomato.mjs <command>` from the workspace root. `<this-skill>` is the directory containing this `SKILL.md`. Resolve `@file` relative to the workspace root.
+
+## Explaining Results and Blockers
+
+When explaining to the user, use business names (display names of objects and fields, business definitions) to say which business data you checked, with which conditions and definitions, and what you found. Leave out the DSL, technical class and field names, `__ontomato_*` identity fields, Interfaces, and other internal names and IDs unless the user explicitly asks for technical details.
+
+When something cannot be done, first report what was already found, then classify the failure by the HTTP status, `code`, `message`, and `params` in the error. Do not guess the cause, and do not pass `detail`, HTML, or stack traces through to the user:
+
+- **Empty data or missing model**: A successful query with no rows means there are no records within the current visible scope and conditions. A missing object, field, or link means the queryable business model lacks it. Check whether it really is undefined with `ontoplato-model-builder` as described above; a user who can model may go on to add it, otherwise ask them to contact the domain's data modeling owner.
+- **Insufficient permission (403)**: Name the missing permission from the structured 403 and follow "Read a refusal and point to the right person" in `ontoplato-permission` to tell whether to ask the object's author or the domain administrator.
+- **One-off failure or usage error**: For a 5xx, timeout, gateway error, expired credential, or bad argument, say that this attempt returned no result, then fix the argument or retry later. Do not call it a platform limitation. Only after confirming that the current version truly lacks the capability (check this page and `ontoplato-product-guide`) use `ontoplato-feedback` to draft feedback from this conversation and submit it after the user confirms.
 
 ## Connection
 
@@ -50,7 +60,72 @@ Argument and output conventions:
 
 ## Ontology DSL Specification
 
-Send a single JSON object to `execute-dsl` containing `problem` (the question) and `answer.steps` (an ordered array of query steps; a one-step query still uses a `steps` array). Use exact class names, field names, field types, and relationship names returned by `schema`, without adding a leading slash.
+Send a single JSON object to `execute-dsl` containing `problem` (the question) and `answer.steps` (an array of query steps; a one-step query still uses a `steps` array). Use exact concrete class names, field names, field types, and concrete relationship names returned by `schema`; take Interface relationship contract names from the Interface definition or model structure. Write declared names verbatim, without adding a leading slash.
+
+### Interface queries
+
+- An object node's `class` may name either a concrete class or an Interface visible in the current query scope. An Interface is not a physical object type; naming it queries the object set of all currently visible implementing classes.
+- The platform expands an Interface node into a source-side `UNION ALL` over its implementations using the Interface definition and `interfaceImplementations`. Filters use declared Interface attributes (mapped to each implementation's concrete field); grouping, HAVING, sorting, pagination, and graph joins run source-side over that union within one data source, with no product-level materialization layer. A source without Interface read support is rejected explicitly.
+- For an Interface relationship edge, `type` names the contract in the Interface's `relationships[].name` (if the edge names another Interface endpoint, use the contract declared on that Interface). Each implementation's relationship mapping expands it to a concrete class relationship. The contract's `direction` (`outgoing` / `incoming`) describes the Interface's side of the concrete relationship but does not change how the DSL is written: `from` and `to` select the two endpoints to connect, and the platform joins them using the contract direction and the concrete relationship's actual `fromclass` / `toclass`. Interface and concrete-class objects may appear in the same pattern: an edge connects an Interface contract to a concrete target class or connects two Interfaces; concrete relationship names are used only for concrete-class edges.
+- Implementations of one Interface must share a data source, and neither Interface relationships nor their mapped concrete relationships may cross sources. Built-in adapters with Interface reads enabled are PostgreSQL, MySQL, SQL Server, ClickHouse, GaussDB, DuckDB, MongoDB, Neo4j, ArangoDB, and TDengine. M3, Elasticsearch, and OpenSearch do not support them.
+- Row and column permissions apply independently to each implementation branch before visible rows are merged. A hidden or filtered implementation does not bypass permissions simply by implementing the same Interface.
+- In Interface results, `__ontomato_interface` is the Interface name, `__ontomato_class` is the actual implementing class, and `__ontomato_key` is that class's primary-key value. The Interface name is not an object key; object identity is always concrete class + concrete key. Project all three identity fields when rows must be distinguished, and include `__ontomato_class` and `__ontomato_key` first in sort keys for stable ordering and pagination:
+
+```json
+{
+  "problem": "Facilities with alerts",
+  "answer": {
+    "steps": [
+      {
+        "graph": {
+          "patterns": [
+            {
+              "objects": [
+                {
+                  "idx": 0,
+                  "variable": "facility",
+                  "class": "Facility",
+                  "conditions": {
+                    "properties": {
+                      "operator": "logic",
+                      "and": [{"field": "code", "operator": "like", "value": "PVG"}]
+                    }
+                  }
+                },
+                {"idx": 1, "variable": "alert", "class": "Alert"}
+              ],
+              "relationship": [
+                {"from": 0, "to": 1, "type": ["facility_has_alert"], "min_hops": 1, "max_hops": 1}
+              ]
+            }
+          ],
+          "pattern_logic": "and"
+        },
+        "output": {
+          "to_user": true,
+          "fields": [
+            {"variable": "facility", "field": "__ontomato_interface", "as": "interface_name"},
+            {"variable": "facility", "field": "__ontomato_class", "as": "class_name"},
+            {"variable": "facility", "field": "__ontomato_key", "as": "class_key"},
+            {"variable": "facility", "field": "name", "as": "facility_name"},
+            {"variable": "alert", "field": "id", "as": "alert_id"}
+          ],
+          "sort": {
+            "fields": [
+              {"variable": "facility", "field": "__ontomato_class", "order": "asc"},
+              {"variable": "facility", "field": "__ontomato_key", "order": "asc"}
+            ]
+          },
+          "limit": {"count": 20, "offset": 0}
+        }
+      }
+    ]
+  }
+}
+```
+
+- `classes` may list visible Interfaces, and `schema <Interface>` returns its visible fields, including the identity fields above. Complete Interface relationship contracts and implementation mappings are model definitions; inspect them with `ontoplato-model-builder` when authorized to read model definitions.
+- DSL supports Interface reads only. Do not use an Interface as a physical `insert` / `update` / `delete` target. Interface Action dispatch uses `callInterface` in `ontoplato-capability-builder`, not DSL.
 
 ### Graph patterns and filters
 

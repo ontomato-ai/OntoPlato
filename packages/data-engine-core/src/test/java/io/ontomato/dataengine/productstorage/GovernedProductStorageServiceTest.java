@@ -4,6 +4,7 @@ import static io.ontomato.dataengine.productstorage.ProductStorageTypes.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -12,6 +13,7 @@ import io.ontomato.dataengine.applications.ApplicationCatalog;
 import io.ontomato.dataengine.applications.ApplicationController;
 import io.ontomato.dataengine.applications.ApplicationErrors;
 import io.ontomato.dataengine.core.bean.User;
+import io.ontomato.dataengine.config.BaseControllerAdvice;
 import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.applications.ApplicationCatalog.PanelFrameUse;
@@ -23,6 +25,8 @@ import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.*;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes;
+import io.ontomato.dataengine.service.authorization.AuthorizationSubjects;
+import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import io.ontomato.dataengine.service.authorization.ObjectSave;
 import java.sql.Connection;
 import javax.sql.DataSource;
@@ -63,9 +67,76 @@ class GovernedProductStorageServiceTest {
     private final SubjectContext subject = new SubjectContext(new VerifiedIdentity(DOMAIN, "editor",
             CredentialLimit.UNRESTRICTED), null, Map.of(), Set.of(), Set.of());
 
+    @Test
+    void publicWritesCannotReplaceOrReferencePersonalIds() {
+        var key = key(Kind.PANEL, "personal-panel");
+        when(store.sharedIdTaken(key)).thenReturn(true);
+        var create = new UpsertInput(DOMAIN, Kind.PANEL, key.id(), "editor", "", "ACTIVE", 0,
+                JSON.createObjectNode(), List.of(), null, false);
+        assertThrows(GovernedProductStorageService.Conflict.class, () -> storage.upsert(create, null));
+        var target = new AuthorizationTypes.ObjectTarget(DOMAIN, AuthorizationTypes.Kind.METRIC, "personal-metric");
+        when(authorization.storedOwnerFacts(target)).thenReturn(new AuthorizationTypes.OwnerFacts(
+                "editor", AuthorizationTypes.DefinitionState.PUBLISHED, List.of(), true));
+        var edge = new Reference(TargetKind.METRIC, target.id(), "metric");
+        var referring = new UpsertInput(DOMAIN, Kind.PROJECTION, "new-projection", "editor", "", "ACTIVE", 0,
+                JSON.createObjectNode(), List.of(edge), null, false);
+        assertEquals(400, assertThrows(ResponseStatusException.class, () -> storage.upsert(referring, null))
+                .getStatusCode().value());
+        verify(store, never()).replaceReferences(any(), any());
+    }
+
     GovernedProductStorageServiceTest() {
         when(manager.getTransaction(any())).thenReturn(tx);
         when(authorization.decideEdit(any(), any(), any(), isNull())).thenCallRealMethod();
+    }
+
+    @Test
+    void deleteReturnsStructuredEditAndPrivateDraftRefusalsWithoutIdentifyingTheProduct() throws Exception {
+        var key = key(Kind.PANEL, "hidden-panel-id");
+        when(store.find(key, false, false)).thenReturn(row(Kind.PANEL, key.id(), 1));
+        var target = new AuthorizationTypes.ObjectTarget(DOMAIN, AuthorizationTypes.Kind.PANEL, key.id());
+        var authorizationStore = mock(JdbcAuthorizationStore.class);
+        when(authorizationStore.storedOwnerFacts(target)).thenReturn(
+                new AuthorizationTypes.OwnerFacts("hidden-owner", AuthorizationTypes.DefinitionState.PUBLISHED),
+                new AuthorizationTypes.OwnerFacts("hidden-owner", AuthorizationTypes.DefinitionState.DRAFT));
+        var subjects = mock(AuthorizationSubjects.class);
+        when(subjects.resolveRoles(DOMAIN, "editor")).thenReturn(
+                new AuthorizationTypes.RoleResolution(Set.of(), Set.of(), List.of(), Set.of(), Map.of(), false));
+        var access = new AuthorizationService(subjects, authorizationStore, null, null, null);
+        var products = new GovernedProductStorageService(store, new TransactionTemplate(manager), builtins,
+                platformPackages, access, policies, apps, audit, marketInstallations);
+        var identity = mock(SaTokenIdentityService.class);
+        var user = mock(User.class);
+        when(user.isEnable()).thenReturn(true);
+        when(user.getId()).thenReturn("editor");
+        when(user.getDomainId()).thenReturn(DOMAIN);
+        when(identity.getCurrentUser()).thenReturn(user);
+        when(identity.workbenchSubjectId(user)).thenReturn("editor");
+        var http = MockMvcBuilders.standaloneSetup(new GovernedProductStorageController(
+                new WorkbenchServiceAuthentication("test-service"), identity, access, products, null))
+                .setControllerAdvice(new BaseControllerAdvice()).build();
+
+        for (var code : List.of("OBJECT_FORBIDDEN", "PRIVATE_DRAFT")) {
+            var response = http.perform(post("/internal/product-storage/delete")
+                    .header(WorkbenchServiceAuthentication.HEADER, "test-service")
+                    .header("Accept-Language", "zh-CN")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                            {"domainId":"test-domain","kind":"PANEL","id":"hidden-panel-id",
+                             "expectedRevision":1,"enforceUserAuthorization":true}
+                            """))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value(code))
+                    .andExpect(jsonPath("$.message").isNotEmpty())
+                    .andReturn().getResponse();
+            var body = JSON.readTree(response.getContentAsByteArray());
+            assertEquals(JSON.valueToTree(Map.of("objectKind", "PANEL", "objectKindLabel", "面板",
+                    "verb", "EDIT", "verbLabel", "编辑")), body.get("params"));
+            assertEquals(Set.of("code", "message", "params"), JSON.convertValue(body, Map.class).keySet());
+            assertFalse(body.toString().contains(key.id()));
+            assertFalse(body.toString().contains(row(Kind.PANEL, key.id(), 1).name()));
+            assertFalse(body.toString().contains("hidden-owner"));
+        }
     }
 
     @Test
@@ -171,6 +242,27 @@ class GovernedProductStorageServiceTest {
         verify(store).replaceReferences(key, List.of(MEMBER));
         verify(audit).save(argThat(event -> AuditLog.OPERATION_UPD.equals(event.getOperation())
                 && id.equals(event.getDescription())), eq(DOMAIN));
+    }
+
+    @Test
+    void persistsInterfaceReferenceKindWithoutLoss() throws Exception {
+        var key = key(Kind.PROJECTION, "facility-view");
+        List<Reference> references = List.of(
+                new Reference(TargetKind.INTERFACE, "Facility", "projection.interface"));
+        var stored = new StoredRecord(DOMAIN, Kind.PROJECTION, "facility-view", "owner", "Facility view",
+                "ACTIVE", 1, "1", TIME, TIME, new com.fasterxml.jackson.databind.ObjectMapper().readTree("{}"),
+                references);
+        when(store.find(key, false, false)).thenReturn(null);
+        when(store.find(key, true, true)).thenReturn(stored);
+        var input = new UpsertInput(DOMAIN, Kind.PROJECTION, "facility-view", "owner", "Facility view",
+                "ACTIVE", 0, new com.fasterxml.jackson.databind.ObjectMapper().readTree("{}"), references,
+                null, false);
+
+        assertEquals(new UpsertResult(stored, true), storage.upsert(input, null));
+
+        verify(store).insert(eq(key), eq("owner"), isNull(), eq("Facility view"), eq("ACTIVE"), eq(1),
+                any(String.class), isNull(), isNull(), eq(false));
+        verify(store).replaceReferences(key, references);
     }
 
     @Test
@@ -289,7 +381,7 @@ class GovernedProductStorageServiceTest {
 
     @Test
     void registeredChecksExactKindAndDomain() {
-        when(store.exists(key(Kind.COMPONENT, "custom"))).thenReturn(true);
+        when(store.existsDomain(key(Kind.COMPONENT, "custom"))).thenReturn(true);
         assertTrue(storage.registered(DOMAIN, Kind.PANEL, "builtin-product-example"));
         assertFalse(storage.registered(DOMAIN, Kind.PROJECTION, "builtin-product-example"));
         assertTrue(storage.registered(DOMAIN, Kind.COMPONENT, "@ontomato/sdk:AgentChat"));

@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.controller;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.panelreads.OntologyNeighborScope;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
 import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantQuery;
@@ -344,7 +345,7 @@ public class OntologyGovernanceNeighborReads {
         }
         if (center && !directoryAccess.allowed() && names.isEmpty()
                 && (!grantsAllowed || grants.countRolesInDomain(domain).total() == 0))
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, directoryAccess.reason());
+            throw new PlatformRefusalException(HttpStatus.FORBIDDEN, directoryAccess.code(), directoryAccess.reason(), directoryAccess.params());
         return names.entrySet().stream().map(entry -> new Name(entry.getKey(), entry.getValue(), null)).toList();
     }
 }

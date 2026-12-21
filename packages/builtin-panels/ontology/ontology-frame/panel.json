@@ -43,6 +43,17 @@
         },
         "id": "builtin-product-om-frame-relations"
       },
+      "interfaces": {
+        "component": "ObjectCount",
+        "type": "platform:Interface",
+        "data": {
+          "rows": "count"
+        },
+        "config": {
+          "appearance": "badge"
+        },
+        "id": "builtin-product-om-frame-interfaces"
+      },
       "knowledge": {
         "component": "ObjectCount",
         "type": "platform:BusinessKnowledge",

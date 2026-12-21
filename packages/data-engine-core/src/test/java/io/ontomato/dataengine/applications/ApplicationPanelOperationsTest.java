@@ -29,6 +29,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.server.ResponseStatusException;
+import io.ontomato.dataengine.config.PlatformRefusalException;
 
 class ApplicationPanelOperationsTest {
     private final ApplicationCatalog catalog = mock(ApplicationCatalog.class);
@@ -174,6 +175,33 @@ class ApplicationPanelOperationsTest {
              "validation":{"references":{},"candidates":[]}}
             """)).andExpect(status().isOk()).andExpect(jsonPath("$.kind").value("refusal"))
             .andExpect(jsonPath("$.code").value("PRODUCT_WRITE_REFUSED"));
+    }
+
+    @Test
+    void prepareAndCommitIncludeTheStructuredRefusal() throws Exception {
+        when(catalog.preparePanelSource(eq("app-orders"), any(PanelRegistration.class), same(user), eq(false)))
+            .thenThrow(new PlatformRefusalException(HttpStatus.FORBIDDEN, "MANAGEMENT_FORBIDDEN", "Permission required",
+                Map.of("operation", "applications.save", "operationLabel", "Save applications")));
+        submit("save", target, of("values", of("entry", entry, "panelUses", List.of(use("first")))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.receipt.code").value("MANAGEMENT_FORBIDDEN"))
+            .andExpect(jsonPath("$.receipt.error.code").value("MANAGEMENT_FORBIDDEN"))
+            .andExpect(jsonPath("$.receipt.error.params.operation").value("applications.save"))
+            .andExpect(jsonPath("$.receipt.error.params.operationLabel").value("Save applications"));
+
+        when(catalog.publishValidatedPanelSource(eq("app-orders"), any(), same(user), eq(false), any()))
+            .thenThrow(new PlatformRefusalException(HttpStatus.FORBIDDEN, "APPLICATION_FORBIDDEN", "Edit denied",
+                Map.of("objectKind", "APPLICATION", "objectKindLabel", "Application", "verb", "EDIT", "verbLabel", "Edit")));
+        mvc.perform(post("/internal" + ApplicationPanelOperations.ROUTE + "/save/commit")
+            .header(WorkbenchServiceAuthentication.HEADER, "test-service").contentType("application/json").content("""
+            {"applicationId":"app-orders","createOnly":false,"registration":{"panelUses":[]},
+             "validation":{"references":{},"candidates":[]}}
+            """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.kind").value("refusal"))
+            .andExpect(jsonPath("$.error.code").value("APPLICATION_FORBIDDEN"))
+            .andExpect(jsonPath("$.error.params.objectKind").value("APPLICATION"))
+            .andExpect(jsonPath("$.error.params.verb").value("EDIT"));
     }
 
     @Test

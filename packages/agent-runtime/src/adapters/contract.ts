@@ -20,8 +20,8 @@ export const HARNESS_PLUGIN_API_VERSION = EXECUTION_ENGINE_ADAPTER_API_VERSION;
 
 /**
  * The one interface between the runtime and an execution engine: the layer that runs the model-and-tool loop and
- * keeps the model's own context. The method "执行引擎适配器的接入与维护" in InfoHub says who owns what; adding,
- * upgrading or fixing an engine changes only that engine's adapter directory.
+ * keeps the model's own context. Each engine owns only its own adapter implementation, so adding, upgrading, or
+ * fixing an engine stays scoped to that adapter without changing the runtime.
  *
  * The runtime keeps everything a conversation is: sessions, receipts and consumption order, the channel and
  * delegation, artifacts, identity and authorization, cancellation, the host's events and the human-readable record.

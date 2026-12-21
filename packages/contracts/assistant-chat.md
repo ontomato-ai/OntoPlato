@@ -80,9 +80,9 @@ belongs to one user, so the stored rows are per user through their session.
 The host validates target ownership and resolves question/output from runtime.
 Accepted copied datasets must match their original receipt/digest; dataset-source
 returns the original retrieval/artifact IDs and the existing optional QC result.
-QC refresh is independent of the assistant stop. Dashboard create/add uses
-[dashboard-artifacts](src/dashboard-artifacts.ts) references instead of checkpoint
-indexes. Scheduled execution remains disabled with stored data retained. Moving
+QC refresh is independent of the assistant stop. Pinning to a personal board uses
+artifact references (`personalBoardPinInputSchema` in [platform-home](src/platform-home.ts))
+instead of checkpoint indexes. Scheduled execution remains disabled with stored data retained. Moving
 feedback, QC annotations and decisions into runtime is outside this batch.
 
 ## Ontology retrieval cutover

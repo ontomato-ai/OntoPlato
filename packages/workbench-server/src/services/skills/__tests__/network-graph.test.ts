@@ -36,7 +36,7 @@ for (const [lang, heading] of [["en", "Chart Builder"], ["zh", "图表生成"]] 
   );
   await fs.writeFile(
     path.join(opsDir, "ontoplato.json"),
-    JSON.stringify({ callbacks: ["diagnosis-evidence"], selectionScope: "system-only" }),
+    JSON.stringify({ callbacks: ["diagnosis-evidence"], selectionScope: "all", surface: "internal" }),
   );
 }
 
@@ -64,7 +64,7 @@ it("lists platform skills under provider platform and domain skills from storage
     name: "Domain Helper",
     status: "ACTIVE",
     revision: 3,
-    storageVersion: "v3",
+    scope: "domain" as const, storageVersion: "v3",
     createdAt: "2026-12-11T00:00:00.000Z",
     updatedAt: "2026-12-11T00:00:00.000Z",
     definition: {
@@ -94,12 +94,12 @@ it("lists platform skills under provider platform and domain skills from storage
     const enChart = enRegistry.getSkillByRef(platformSkillRef("ontoplato-chart"));
     expect(enChart?.source.kind).toBe("public");
     expect(enChart?.displayTitle).toBe("Chart Builder");
-    expect(enChart?.config).toEqual({ callbacks: [], selectionScope: "all" });
+    expect(enChart?.config).toEqual({ callbacks: [], selectionScope: "all", surface: "intent" });
     expect(enChart?.selectionRestricted).toBeUndefined();
 
     const enOps = enRegistry.getSkillById("ontoplato-ops-diagnosis");
-    expect(enOps?.config).toEqual({ callbacks: ["diagnosis-evidence"], selectionScope: "system-only" });
-    expect(enOps?.selectionRestricted).toBe(true);
+    expect(enOps?.config).toEqual({ callbacks: ["diagnosis-evidence"], selectionScope: "all", surface: "internal" });
+    expect(enOps?.selectionRestricted).toBeUndefined();
 
     const custom = enRegistry.getSkillById("custom-domain-skill");
     if (domain === "first") {
