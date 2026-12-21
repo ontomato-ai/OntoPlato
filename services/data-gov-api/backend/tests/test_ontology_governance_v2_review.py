@@ -52,3 +52,17 @@ def test_review_reports_advisory_governance_findings_and_metrics():
 def test_review_empty_and_none_ontology_are_safe():
     assert review_ontology_governance(None)["summary"]["classes"] == 0
     assert review_ontology_governance({})["findings"] == []
+
+
+def test_unified_validation_report_exposes_v2_governance_without_changing_validity():
+    from utils.validators.ontology_checker import OntologyChecker
+
+    report = OntologyChecker().get_validation_report({
+        "classes": [{"class_name": "Customer", "description": "客户", "properties": []}],
+        "relationships": [],
+    })
+    assert report["governance_v2"]["advisory_only"] is True
+    assert report["governance_v2"]["summary"]["classes"] == 1
+    assert report["governance_v2"]["findings"]
+    # Governance findings are advisory and must never turn the report into a hard failure.
+    assert report["is_valid"] is True
