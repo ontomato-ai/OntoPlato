@@ -143,3 +143,7 @@
   恢复到 A 基线；保留 P1–P3 平台投影/操作与 sync-engine README/test 小改。主路线仅 Python SQL sink（batch 19 已验证）。
 - 2026-12-20：补数据映射 inbound_order.external_id→InboundOrder.external_id（mapping-definitions PUT + batch-compile）并发 p4-iso-test5；
   Python PostgreSQL sink 全 scope batch 20 completed，objects_written=10/relations_written=4，schema 回读 3/3/4。
+
+- 2026-12-21：手册 V2.0 补齐遵循 agent+skill 渐进披露：不预加载方法 Skill、不硬编码强制读 references；关键规则补进 `ontology-modeling` / `gewu-ontology-modeling` 主卡，细节放 references。
+- 2026-12-21：data-gov 三类本体对象增加可选 `governance_spec`（对象/属性/关系），带 Pydantic 归一化与建议性 `governance_v2` 审查；data-engine 原生 ObjectType/Attribute/Relationship 表单、保存与回读已接入治理字段，旧格式更新保留未提交值。
+- 2026-12-21：暴露视图、流程状态机、季度指标持久化、真实数据库迁移与 155 部署验证仍未完成；`coreLocked` 只是标记，不是权限/评审门禁。
