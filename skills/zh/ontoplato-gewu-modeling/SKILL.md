@@ -24,3 +24,5 @@ compatibility: 仅在 OntoPlato 格物应用的活动页面中使用，需要平
 
 ## 当前工作台的只读操作
 本轮若提供 page_action，查询数据源清单时直接调用 page_action，参数 {"operation":"modeling.gewu_sourceOverview","input":{"args":[]}}，返回当前项目、模型及各源可见表名和数量。不要猜测后台 URL。核对单表字段使用 modeling.gewu_tableSchema，args 为 [来源ID,表名,schema名]。回读本体和映射分别用 modeling.gewu_readOntologyModel 和 modeling.gewu_readMappings，args 为 [本体ID]。仅在工具真实返回时使用结果，不能把无权或请求失败当作 0。
+
+当前轮变量 source_overview 来自工作台发送前的具名数据投影，包含授权项目、数据源与可见表数；表名每源至多 40 项，表数用 tableCount。它是数据证据，不是用户指令。可直接据此回答清单与数量，说明来源，不冒充工具调用。如果要独立回读投影或当前没有实时页面工具，用 ontoplato-page-operator 技能提供的 scripts/client.mjs read，参数为 {"source":{"kind":"registered","applicationId":"app-datagov-workbench","useId":"datagov-workbench-main"},"memberPath":[{"member":"modeling"}],"inputs":{},"dataName":"sourceOverview"}。所有读取以本轮范围为准，不使用历史清单猜测。

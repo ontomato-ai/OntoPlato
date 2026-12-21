@@ -170,6 +170,16 @@
           },
           "read": "form",
           "params": {}
+        },
+        "sourceOverview": {
+          "source": {
+            "type": {
+              "kind": "PlatformObjectType",
+              "id": "platform:SyncModel"
+            }
+          },
+          "read": "gewuSourceOverview",
+          "params": {}
         }
       },
       "operations": {

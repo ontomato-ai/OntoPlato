@@ -1899,6 +1899,18 @@ async function submitChat(text,context){
  executionContext.context_refs=(projectWide?refs.value.filter(r=>r.type==='skill'):refsForTurn).map(normalizeContextRef)
  const variables={page_context:task.page_context||page,execution_context:executionContext}
  const sessionKey=id.value
+ // Send the actual per-turn projection, not the ambient platform ontology or
+ // connection metadata. Refuse to carry an old project's data across navigation.
+ if(member.projection.data?.sourceOverview && (task.module==='ontology_modeling'||/数据源|建模|表结构|字段映射|data source|modeling/i.test(text))){
+  try{
+   const state=await member.data.read('sourceOverview',{})
+   if(state.status!=='ready')throw Error('未能核对本轮数据源范围')
+   const scope=state.value
+   if(scope.projectId!==page.projectId||scope.projectId!==scopeId.value)throw Error('项目已变化，请重新加载后再试')
+   variables.source_overview={projectId:scope.projectId,ontologyId:scope.ontologyId,
+    sources:scope.sources.map(({sourceId,name,tableCount,tables})=>({sourceId,name,tableCount,tables:tables.slice(0,40)}))}
+  }catch(error){notice.value=error.message||'未能读取本轮数据源范围';return}
+ }
  let pageSkillContext
  try{pageSkillContext=await bridge?.currentPage?.()}catch(e){notice.value=e.message;return}
  if(sessionKey!==id.value||input.value!==text||busy.value||switching.value||page.projectId!==scopeId.value)return

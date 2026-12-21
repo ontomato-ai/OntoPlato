@@ -63186,6 +63186,11 @@
           "targetKind": "OBJECT_TYPE",
           "targetId": "platform:Relationship",
           "usage": "projection.object-type"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:SyncModel",
+          "usage": "projection.object-type"
         }
       ],
       "definition": {
@@ -63353,6 +63358,16 @@
               }
             },
             "read": "form",
+            "params": {}
+          },
+          "sourceOverview": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:SyncModel"
+              }
+            },
+            "read": "gewuSourceOverview",
             "params": {}
           }
         },
