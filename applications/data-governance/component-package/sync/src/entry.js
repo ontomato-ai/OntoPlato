@@ -220,7 +220,9 @@ export default defineComponent({
         installAntdComponents(inner)
         // The platform read resolves the governance project from the reader's domain; the original store only
         // needs a positive number so its watchers load the list.
-        useProjectStore(pinia).setCurrentProject(1)
+        // Keep the view's activation marker local to this nested Pinia. The
+        // original setter would overwrite the host's currentProjectId storage.
+        useProjectStore(pinia).$patch({ currentProjectId: 1, currentProject: { id: 1 } })
         inner.mount(host.value)
       } catch (cause) {
         error.value = cause?.message || '数据同步加载失败'

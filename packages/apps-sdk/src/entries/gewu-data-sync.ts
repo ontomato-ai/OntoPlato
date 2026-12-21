@@ -1,1 +1,1 @@
-export { default as GewuDataSync } from "../generated/GewuDataSync.vue";
+export { default as GewuDataSync } from "./GewuDataSync.vue";
