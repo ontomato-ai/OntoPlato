@@ -62,6 +62,12 @@ x-datagov-sync-environment: &datagov-sync-environment
   REDIS_URL: redis://datagov-redis:6379/1
 
 services:
+  # Install only immutable, computation-only Gewu capabilities. Existing stacks
+  # can opt into a comma-separated set of domain IDs without changing grants.
+  data-engine:
+    environment:
+      GEWU_BUILTIN_DOMAINS: ${GEWU_BUILTIN_DOMAINS:-}
+
   gateway:
     environment:
       DATAGOV_API_UPSTREAM: datagov-backend:8080
