@@ -54,23 +54,37 @@
               </a-form-item>
 
               <template v-if="isDatabase">
+                <div v-if="platformCandidates.length" class="sync-target-platform-source">
+                  <div class="sync-target-platform-source__text">
+                    <strong>已自动读取当前平台数据源</strong>
+                    <span>{{ platformCandidates.length > 1 ? '当前平台配置了多个数据源，请选择本次同步目标' : '主机、端口、数据库、账号与密码将自动使用平台配置，无需手工填写' }}</span>
+                  </div>
+                  <a-select
+                    v-if="platformCandidates.length > 1"
+                    :value="platformSourceId"
+                    :options="platformCandidates.map(item => ({ value: item.source_id, label: `${item.label}（${item.host}:${item.port}/${item.database}）` }))"
+                    style="width: 320px"
+                    @change="selectPlatformSource"
+                  />
+                  <a-tag color="green">{{ currentPlatformSource?.label || '平台数据源' }}</a-tag>
+                </div>
                 <a-form-item class="field-span-8" label="主机地址" required>
-                  <a-input v-model:value="form.host" placeholder="localhost 或数据库服务地址" />
+                  <a-input v-model:value="form.host" :disabled="platformAuto" placeholder="localhost 或数据库服务地址" />
                 </a-form-item>
                 <a-form-item class="field-span-4" label="端口" required>
-                  <a-input v-model:value="form.port" placeholder="5432" />
+                  <a-input v-model:value="form.port" :disabled="platformAuto" placeholder="5432" />
                 </a-form-item>
                 <a-form-item class="field-span-8" label="数据库名" :required="form.type !== 'dm'">
-                  <a-input v-model:value="form.database" placeholder="目标数据库" />
+                  <a-input v-model:value="form.database" :disabled="platformAuto" placeholder="目标数据库" />
                 </a-form-item>
                 <a-form-item class="field-span-4" label="Schema">
-                  <a-input v-model:value="form.schema" placeholder="默认 Schema" />
+                  <a-input v-model:value="form.schema" :disabled="platformAuto" placeholder="默认 Schema" />
                 </a-form-item>
                 <a-form-item class="field-span-6" label="用户名" required>
-                  <a-input v-model:value="form.username" autocomplete="username" />
+                  <a-input v-model:value="form.username" :disabled="platformAuto" autocomplete="username" />
                 </a-form-item>
                 <a-form-item class="field-span-6" label="密码" required>
-                  <a-input-password v-model:value="form.password" autocomplete="new-password" :placeholder="isEditing ? '留空沿用已保存值' : ''" />
+                  <a-input-password v-model:value="form.password" :disabled="platformAuto" autocomplete="new-password" :placeholder="platformAuto ? '自动使用当前平台数据源的密码' : (isEditing ? '留空沿用已保存值' : '')" />
                 </a-form-item>
                 <a-form-item v-if="form.type === 'mysql'" class="field-span-6" label="SSL">
                   <a-switch v-model:checked="form.ssl" />
@@ -332,6 +346,10 @@ const props = defineProps({
 })
 const emit = defineEmits(['update:open', 'saved'])
 const isEditing = computed(() => Boolean(props.target?.id))
+const platformCandidates = ref([])
+const platformSourceId = ref('')
+const currentPlatformSource = computed(() => platformCandidates.value.find(item => item.source_id === platformSourceId.value) || null)
+const platformAuto = computed(() => isDatabase.value && Boolean(currentPlatformSource.value))
 
 const TYPE_DEFINITIONS = [
   {
@@ -718,6 +736,7 @@ function selectType(type) {
   if (type === form.type) return
   reset(type)
   applyPluginDefaults()
+  void loadPlatformCandidates()
 }
 
 function close() {
@@ -734,7 +753,7 @@ function validate() {
     return form.type === 'smart_qa' ? '请填写问数系统地址' : '请填写 ONN 服务地址'
   }
   if (!String(form.username || '').trim()) return '请填写用户名/登录账户'
-  if (!isEditing.value && !String(form.password || '').trim()) return '请填写密码/访问密钥'
+  if (!isEditing.value && !platformAuto.value && !String(form.password || '').trim()) return '请填写密码/访问密钥'
   for (const field of pluginFields.value) {
     if (!field.required) continue
     if (isEditing.value && field.secret) continue
@@ -833,6 +852,7 @@ function buildPayload() {
       schema: form.schema,
       ...(type === 'mysql' ? { ssl: Boolean(form.ssl) } : {}),
       ...(type === 'postgresql' ? { sslmode: form.sslmode } : {}),
+      ...(platformAuto.value ? { use_platform_datasource: true, platform_source_id: platformSourceId.value } : {}),
       index_maintenance: buildIndexMaintenance(),
     },
   })
@@ -932,11 +952,49 @@ async function fetchDomains() {
   }
 }
 
+async function loadPlatformCandidates() {
+  platformCandidates.value = []
+  platformSourceId.value = ''
+  if (!isDatabase.value || !props.projectId || form.type === 'dm') return
+  try {
+    const result = unwrap(await request({
+      url: '/v1/application/targets/platform-datasource',
+      method: 'get',
+      projectId: props.projectId,
+      params: { project_id: props.projectId, target_type: form.type },
+      silentError: true,
+    }))
+    const items = Array.isArray(result?.candidates) ? result.candidates : (Array.isArray(result?.items) ? result.items : [])
+    platformCandidates.value = items
+    const preferred = props.target?.config?.platform_source_id
+    const chosen = items.find(item => item.source_id === preferred) || items[0]
+    if (chosen) selectPlatformSource(chosen.source_id)
+  } catch {
+    platformCandidates.value = []
+  }
+}
+
+function selectPlatformSource(sourceId) {
+  const candidate = platformCandidates.value.find(item => item.source_id === sourceId)
+  if (!candidate) return
+  platformSourceId.value = candidate.source_id
+  form.host = candidate.host
+  form.port = String(candidate.port)
+  form.database = candidate.database
+  form.schema = candidate.schema || ''
+  form.username = candidate.username || ''
+  form.password = ''
+  if (!isEditing.value) form.name = candidate.label || `平台数据源 · ${candidate.database}`
+  testStatus.value = 'idle'
+  testMessage.value = ''
+}
+
 watch(() => props.open, (open) => {
   if (open) {
     reset(props.target?.target_type || props.presetType || 'postgresql', props.target)
     loadProjectPolicy()
     loadTargetPlugins()
+    void loadPlatformCandidates()
   }
 })
 </script>
@@ -1066,6 +1124,27 @@ watch(() => props.open, (open) => {
 }
 .sync-target-install-section--compact {
   padding-block: 10px 12px;
+}
+.sync-target-platform-source {
+  grid-column: span 12;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f0fdf4;
+  color: #166534;
+}
+.sync-target-platform-source__text {
+  display: grid;
+  gap: 2px;
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.sync-target-platform-source__text span {
+  font-size: 12px;
+  color: #4d7c5f;
 }
 .sync-target-install-grid {
   display: grid;

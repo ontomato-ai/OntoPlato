@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     # -1 leaves temp_file_limit under PostgreSQL/deployment ownership.
     DATA_SYNC_CONTROL_TEMP_FILE_LIMIT_KB: int = -1
     DATA_SYNC_SOURCE_DATABASE_URL: str = ""
+    # Shared OntoPlato PostgreSQL URL used to auto-read the domain data source for sync targets
+    PLATFORM_DATABASE_URL: str = ""
     # 2026-10-15：百万级源表的整表扫描/分页读取需要更多并发连接与更长语句预算，
     # 旧的 4 连接 / 900 秒会在长扫描中途被 statement_timeout 掐断。
     DATA_SYNC_SOURCE_DATABASE_POOL_SIZE: int = 16

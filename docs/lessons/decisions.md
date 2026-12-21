@@ -147,3 +147,4 @@
 - 2026-12-21：手册 V2.0 补齐遵循 agent+skill 渐进披露：不预加载方法 Skill、不硬编码强制读 references；关键规则补进 `ontology-modeling` / `gewu-ontology-modeling` 主卡，细节放 references。
 - 2026-12-21：data-gov 三类本体对象增加可选 `governance_spec`（对象/属性/关系），带 Pydantic 归一化与建议性 `governance_v2` 审查；data-engine 原生 ObjectType/Attribute/Relationship 表单、保存与回读已接入治理字段，旧格式更新保留未提交值。
 - 2026-12-21：暴露视图、流程状态机、季度指标持久化、真实数据库迁移与 155 部署验证仍未完成；`coreLocked` 只是标记，不是权限/评审门禁。
+- 2026-12-21：数据同步目标不再要求重复填库连接：sync-engine 通过 PLATFORM_DATABASE_URL 读取当前域 business_config（dataAdapterConnections 或 multiDataSource.dataSources），自动填 PostgreSQL/MySQL 目标；密码仅在后端解析，候选列表不回传密码。

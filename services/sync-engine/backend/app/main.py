@@ -3545,9 +3545,25 @@ async def list_targets(project_id: int, target_type: str | None = None, is_activ
     return BaseResponse(data=data)
 
 
+@app.get("/api/v1/application/targets/platform-datasource")
+async def get_platform_datasource_targets(project_id: int, target_type: str = ""):
+    from .platform_target_source import public_platform_datasources
+    return BaseResponse(data=public_platform_datasources(project_id, target_type))
+
+
 @app.post("/api/v1/application/targets")
 async def create_target(project_id: int, payload: PublishTargetPayload):
-    config = validate_publish_target_endpoint(payload.target_type, payload.endpoint, payload.config)
+    endpoint = payload.endpoint
+    config_payload = dict(payload.config or {})
+    auth_config_payload = dict(payload.auth_config or {})
+    if config_payload.get("use_platform_datasource"):
+        from .platform_target_source import apply_platform_datasource
+        try:
+            endpoint, config_payload, auth_config_payload = apply_platform_datasource(
+                project_id, payload.target_type, endpoint, config_payload, auth_config_payload)
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+    config = validate_publish_target_endpoint(payload.target_type, endpoint, config_payload)
     if isinstance(payload.project_policy, dict):
         _assert_target_policy_restrictive(payload.project_policy, config)
     created_at = now_iso()
@@ -3566,9 +3582,9 @@ async def create_target(project_id: int, payload: PublishTargetPayload):
                     payload.target_key,
                     payload.name,
                     payload.target_type,
-                    payload.endpoint,
+                    endpoint,
                     payload.auth_type,
-                    json.dumps(encrypt_target_auth_config(payload.auth_config), ensure_ascii=False),
+                    json.dumps(encrypt_target_auth_config(auth_config_payload), ensure_ascii=False),
                     json.dumps(encrypt_target_auth_config(config), ensure_ascii=False),
                     1 if payload.is_primary else 0,
                     1 if payload.is_active else 0,
@@ -3615,6 +3631,14 @@ def update_target_record(project_id: int, target_id: int, payload: PublishTarget
         is_primary = data.get("is_primary", existing.get("is_primary", False))
         target_type = data.get("target_type", existing.get("target_type"))
         endpoint = data.get("endpoint", existing.get("endpoint"))
+        if isinstance(config, dict) and config.get("use_platform_datasource"):
+            from .platform_target_source import apply_platform_datasource
+            try:
+                endpoint, config, auth_config = apply_platform_datasource(
+                    project_id, str(target_type or ""), str(endpoint or ""), config, auth_config)
+            except ValueError as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+            data["endpoint"], data["config"], data["auth_config"] = endpoint, config, auth_config
         config = validate_publish_target_endpoint(str(target_type or ""), str(endpoint or ""), config)
         project_policy = getattr(payload, "project_policy", None)
         incoming_config = data.get("config") if isinstance(data.get("config"), dict) else {}
@@ -4335,7 +4359,17 @@ async def test_target_payload(
         saved_target = get_target_detail(project_id, int(target_id))
         if not saved_target:
             raise HTTPException(status_code=404, detail="发布目标不存在")
+    probe_config = dict(payload.get("config") or {})
     provided_auth = normalize_runtime_auth_config(payload.get("auth_config") or {})
+    platform_credentials_resolved = False
+    if probe_config.get("use_platform_datasource"):
+        from .platform_target_source import apply_platform_datasource
+        try:
+            endpoint, probe_config, provided_auth = apply_platform_datasource(
+                project_id, target_type, endpoint, probe_config, provided_auth)
+            platform_credentials_resolved = True
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
     probe_auth, inherited_secrets = merge_runtime_auth_config(
         (saved_target or {}).get("auth_config") or {},
         provided_auth,
@@ -4344,7 +4378,7 @@ async def test_target_payload(
         target_type,
         endpoint,
         probe_auth,
-        payload.get("config") or {},
+        probe_config,
     )
     matches_saved = bool(
         saved_target and _payload_matches_saved_target(payload, saved_target)
