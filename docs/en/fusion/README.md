@@ -2,6 +2,8 @@
 
 DataGov provides a governance workbench and a data synchronization entry as a platform application. This page explains application visibility, data isolation, and deployment verification for operators.
 
+- When adding a PostgreSQL / MySQL target, data sync automatically reads the current platform datasource from `business_config` (single adapter or multi-source), prefilling host, port, database, schema and user and supplying the password server-side. There is no need to re-enter the database connection in the sync page; sync-engine reads the shared platform database via `PLATFORM_DATABASE_URL`.
+
 ## Application and permissions
 
 - Open the Data Governance application from the workbench. Application entry and panel grants are configured per platform domain.
