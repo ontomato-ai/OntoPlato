@@ -189,6 +189,8 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 		classDef.put("className", body.className());
 		classDef.put("showName", body.showName());
 		classDef.put("classDesc", body.classDesc());
+		putObjectTypeGovernance(classDef, body.owner(), body.synonyms(), body.modelTier(), body.coreLocked(),
+				body.capabilityTags(), body.lifecycleNotes(), body.designDecisions());
 		classDef.put("classToCard", false);
 		classDef.put("instanceToCard", false);
 		classDef.put("attrs", attrs);
@@ -207,6 +209,9 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 
 		checked.classDef().put("showName", checked.body().showName());
 		checked.classDef().put("classDesc", checked.body().classDesc());
+		putObjectTypeGovernance(checked.classDef(), checked.body().owner(), checked.body().synonyms(),
+				checked.body().modelTier(), checked.body().coreLocked(), checked.body().capabilityTags(),
+				checked.body().lifecycleNotes(), checked.body().designDecisions());
 		write(user, rule);
 		audit(user, AuditLog.OPERATION_UPD, description(user, "AuditLog.class.upd", checked.className()),
 				com.alibaba.fastjson2.JSONObject.toJSONString(checked.classDef()));
@@ -410,7 +415,16 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 
 	@Override
 	public FieldLabels fieldLabels(String lang) {
-		return new FieldLabels(labels(OBJECT_TYPE_LABEL_KEYS, lang), labels(ATTRIBUTE_LABEL_KEYS, lang),
+		Map<String, String> objectTypeLabels = new LinkedHashMap<>(labels(OBJECT_TYPE_LABEL_KEYS, lang));
+		objectTypeLabels.put("owner", governanceLabel(lang, "负责人", "Owner"));
+		objectTypeLabels.put("synonyms", governanceLabel(lang, "同义词（逗号分隔）", "Synonyms (comma-separated)"));
+		objectTypeLabels.put("modelTier", governanceLabel(lang, "模型层级（core / extended）", "Model tier (core / extended)"));
+		objectTypeLabels.put("coreLocked", governanceLabel(lang, "核心已锁定", "Core locked"));
+		objectTypeLabels.put("capabilityTags", governanceLabel(lang, "能力标签（逗号分隔）", "Capability tags (comma-separated)"));
+		objectTypeLabels.put("lifecycleNotes", governanceLabel(lang, "生命周期说明（状态线、历史来源、历史起始日期）",
+				"Lifecycle notes (state lines, history source, history start date)"));
+		objectTypeLabels.put("designDecisions", governanceLabel(lang, "设计决策记录", "Design decisions"));
+		return new FieldLabels(objectTypeLabels, labels(ATTRIBUTE_LABEL_KEYS, lang),
 				labels(RELATIONSHIP_LABEL_KEYS, lang));
 	}
 
@@ -433,8 +447,11 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 		Map<String, Object> classDef = edit ? requireClass(rule, className, lang) : null;
 		Map<String, Object> current = edit
 				? objectTypeValues(text(classDef.get("className")), null, text(classDef.get("showName")),
-						text(classDef.get("classDesc")))
-				: objectTypeValues("", "", "", "");
+						text(classDef.get("classDesc")), text(classDef.get("owner")), text(classDef.get("synonyms")),
+						text(classDef.get("modelTier")), Boolean.TRUE.equals(classDef.get("coreLocked")),
+						text(classDef.get("capabilityTags")), text(classDef.get("lifecycleNotes")),
+						text(classDef.get("designDecisions")))
+				: objectTypeValues("", "", "", "", "", "", "", false, "", "", "");
 		var draft = new FormDraft(body, includeErrors);
 		var values = draft.check(formValues(body, current), input -> edit
 				? draftObjectTypeUpdate(rule, className, input, lang)
@@ -658,6 +675,12 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 		String primaryKeyName = trim(raw.primaryKeyName());
 		String showName = trim(raw.showName());
 		String classDesc = trim(raw.classDesc());
+		String owner = trim(raw.owner());
+		String synonyms = trim(raw.synonyms());
+		String modelTier = trim(raw.modelTier()).toLowerCase(java.util.Locale.ROOT);
+		String capabilityTags = trim(raw.capabilityTags());
+		String lifecycleNotes = trim(raw.lifecycleNotes());
+		String designDecisions = trim(raw.designDecisions());
 
 		required(errors, "className", className, langService.get(lang, "Admin.class.nameRequired"));
 		required(errors, "primaryKeyName", primaryKeyName, langService.get(lang, "Admin.class.primaryKeyRequired"));
@@ -680,7 +703,9 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 			}
 		}
 		fail(errors, lang);
-		return new CheckedObjectTypeCreate(new ObjectTypeCreate(className, primaryKeyName, showName, classDesc));
+		return new CheckedObjectTypeCreate(new ObjectTypeCreate(className, primaryKeyName, showName, classDesc,
+				owner, synonyms, modelTier, Boolean.TRUE.equals(raw.coreLocked()), capabilityTags, lifecycleNotes,
+				designDecisions));
 	}
 
 	private CheckedObjectTypeUpdate checkedObjectTypeUpdate(Map<String, Object> rule, String className,
@@ -692,8 +717,16 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 		required(errors, "className", owner, langService.get(lang, "Admin.class.nameRequired"));
 		required(errors, "showName", showName, langService.get(lang, "Admin.class.nameRequired"));
 		fail(errors, lang);
-		return new CheckedObjectTypeUpdate(owner, requireClass(rule, owner, lang),
-				new ObjectTypeUpdate(showName, classDesc));
+		Map<String, Object> classDef = requireClass(rule, owner, lang);
+		return new CheckedObjectTypeUpdate(owner, classDef,
+				new ObjectTypeUpdate(showName, classDesc,
+						raw.owner() == null ? text(classDef.get("owner")) : trim(raw.owner()),
+						raw.synonyms() == null ? text(classDef.get("synonyms")) : trim(raw.synonyms()),
+						raw.modelTier() == null ? text(classDef.get("modelTier")) : trim(raw.modelTier()).toLowerCase(java.util.Locale.ROOT),
+						raw.coreLocked() == null ? Boolean.TRUE.equals(classDef.get("coreLocked")) : raw.coreLocked(),
+						raw.capabilityTags() == null ? text(classDef.get("capabilityTags")) : trim(raw.capabilityTags()),
+						raw.lifecycleNotes() == null ? text(classDef.get("lifecycleNotes")) : trim(raw.lifecycleNotes()),
+						raw.designDecisions() == null ? text(classDef.get("designDecisions")) : trim(raw.designDecisions())));
 	}
 
 	private CheckedAttributeCreate checkedAttributeCreate(Map<String, Object> rule, String className,
@@ -1064,7 +1097,8 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 	}
 
 	private static Map<String, Object> objectTypeValues(String className, String primaryKeyName, String showName,
-			String classDesc) {
+			String classDesc, String owner, String synonyms, String modelTier, Boolean coreLocked,
+			String capabilityTags, String lifecycleNotes, String designDecisions) {
 		Map<String, Object> values = new LinkedHashMap<>();
 		values.put("className", className);
 		if (primaryKeyName != null) {
@@ -1072,7 +1106,24 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 		}
 		values.put("showName", showName);
 		values.put("classDesc", classDesc);
+		putObjectTypeGovernance(values, owner, synonyms, modelTier, coreLocked, capabilityTags, lifecycleNotes,
+				designDecisions);
 		return values;
+	}
+
+	private static void putObjectTypeGovernance(Map<String, Object> target, String owner, String synonyms,
+			String modelTier, Boolean coreLocked, String capabilityTags, String lifecycleNotes, String designDecisions) {
+		target.put("owner", owner == null ? "" : owner);
+		target.put("synonyms", synonyms == null ? "" : synonyms);
+		target.put("modelTier", modelTier == null ? "" : modelTier);
+		target.put("coreLocked", Boolean.TRUE.equals(coreLocked));
+		target.put("capabilityTags", capabilityTags == null ? "" : capabilityTags);
+		target.put("lifecycleNotes", lifecycleNotes == null ? "" : lifecycleNotes);
+		target.put("designDecisions", designDecisions == null ? "" : designDecisions);
+	}
+
+	private static String governanceLabel(String lang, String zh, String en) {
+		return lang != null && lang.startsWith("zh") ? zh : en;
 	}
 
 	private static Map<String, Object> attributeValues(String className, String name, String type, String showName,
@@ -1113,16 +1164,26 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 	private Map<String, Object> draftObjectTypeCreate(Map<String, Object> rule, Map<String, Object> values, String domainId,
 			String lang) {
 		ObjectTypeCreate body = checkedObjectTypeCreate(rule, domainId, new ObjectTypeCreate(formString(values, "className"),
-				formString(values, "primaryKeyName"), formString(values, "showName"), formString(values, "classDesc")),
+				formString(values, "primaryKeyName"), formString(values, "showName"), formString(values, "classDesc"),
+				formString(values, "owner"), formString(values, "synonyms"), formString(values, "modelTier"),
+				formBoolean(values, "coreLocked"), formString(values, "capabilityTags"),
+				formString(values, "lifecycleNotes"), formString(values, "designDecisions")),
 				lang).body();
-		return objectTypeValues(body.className(), body.primaryKeyName(), body.showName(), body.classDesc());
+		return objectTypeValues(body.className(), body.primaryKeyName(), body.showName(), body.classDesc(),
+				body.owner(), body.synonyms(), body.modelTier(), body.coreLocked(), body.capabilityTags(),
+				body.lifecycleNotes(), body.designDecisions());
 	}
 
 	private Map<String, Object> draftObjectTypeUpdate(Map<String, Object> rule, String className,
 			Map<String, Object> values, String lang) {
 		CheckedObjectTypeUpdate checked = checkedObjectTypeUpdate(rule, className, new ObjectTypeUpdate(
-				formString(values, "showName"), formString(values, "classDesc")), lang);
-		return objectTypeValues(checked.className(), null, checked.body().showName(), checked.body().classDesc());
+				formString(values, "showName"), formString(values, "classDesc"), formString(values, "owner"),
+				formString(values, "synonyms"), formString(values, "modelTier"), formBoolean(values, "coreLocked"),
+				formString(values, "capabilityTags"), formString(values, "lifecycleNotes"),
+				formString(values, "designDecisions")), lang);
+		return objectTypeValues(checked.className(), null, checked.body().showName(), checked.body().classDesc(),
+				checked.body().owner(), checked.body().synonyms(), checked.body().modelTier(), checked.body().coreLocked(),
+				checked.body().capabilityTags(), checked.body().lifecycleNotes(), checked.body().designDecisions());
 	}
 
 	private Map<String, Object> draftAttributeCreate(Map<String, Object> rule, Map<String, Object> values, String domainId,
@@ -1361,6 +1422,36 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 					textControl(true, null, langService.get(lang, "Admin.form.objectDescPlaceholder")),
 					stringSchema(descLabel), false, null, false));
 		}
+		if (!inline) {
+			fields.addAll(objectTypeGovernanceFields(lang));
+		}
+		return fields;
+	}
+
+	private List<ObjectNode> objectTypeGovernanceFields(String lang) {
+		List<ObjectNode> fields = new ArrayList<>();
+		String ownerLabel = governanceLabel(lang, "负责人", "Owner");
+		String synonymsLabel = governanceLabel(lang, "同义词（逗号分隔）", "Synonyms (comma-separated)");
+		String tierLabel = governanceLabel(lang, "模型层级（core / extended）", "Model tier (core / extended)");
+		String lockedLabel = governanceLabel(lang, "核心已锁定", "Core locked");
+		String capabilityLabel = governanceLabel(lang, "能力标签（逗号分隔）", "Capability tags (comma-separated)");
+		String lifecycleLabel = governanceLabel(lang, "生命周期说明（状态线、历史来源、历史起始日期）",
+				"Lifecycle notes (state lines, history source, history start date)");
+		String decisionsLabel = governanceLabel(lang, "设计决策记录", "Design decisions");
+		fields.add(panelField("/owner", ownerLabel, false, textControl(false, 200), stringSchema(ownerLabel, 200),
+				false, null, false));
+		fields.add(panelField("/synonyms", synonymsLabel, false, textControl(false, 500), stringSchema(synonymsLabel, 500),
+				false, null, false));
+		fields.add(panelField("/modelTier", tierLabel, false, textControl(false, 20), stringSchema(tierLabel, 20),
+				false, null, false));
+		fields.add(panelField("/coreLocked", lockedLabel, false, switchControl(), booleanSchema(lockedLabel),
+				false, null, false));
+		fields.add(panelField("/capabilityTags", capabilityLabel, false, textControl(false, 500),
+				stringSchema(capabilityLabel, 500), false, null, false));
+		fields.add(panelField("/lifecycleNotes", lifecycleLabel, false, textControl(true, 1000),
+				stringSchema(lifecycleLabel, 1000), false, null, false));
+		fields.add(panelField("/designDecisions", decisionsLabel, false, textControl(true, 1000),
+				stringSchema(decisionsLabel, 1000), false, null, false));
 		return fields;
 	}
 
@@ -1519,14 +1610,28 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 					objectSchema(List.of("className", "showName"), "className",
 							stringSchema(label.get("className")), "showName",
 							stringSchema(label.get("showName")), "classDesc",
-							stringSchema(label.get("classDesc"))));
+							stringSchema(label.get("classDesc")),
+							"owner", stringSchema(governanceLabel(lang, "负责人", "Owner")),
+							"synonyms", stringSchema(governanceLabel(lang, "同义词", "Synonyms")),
+							"modelTier", stringSchema(governanceLabel(lang, "模型层级", "Model tier")),
+							"coreLocked", booleanSchema(governanceLabel(lang, "核心已锁定", "Core locked")),
+							"capabilityTags", stringSchema(governanceLabel(lang, "能力标签", "Capability tags")),
+							"lifecycleNotes", stringSchema(governanceLabel(lang, "生命周期说明", "Lifecycle notes")),
+							"designDecisions", stringSchema(governanceLabel(lang, "设计决策记录", "Design decisions"))));
 		}
 		return new FormSave("POST", "/ontology/model/object-type/create",
 				objectSchema(List.of("className", "primaryKeyName", "showName"), "className",
 						stringSchema(label.get("className")), "primaryKeyName",
 						stringSchema(label.get("primaryKeyName")), "showName",
 						stringSchema(label.get("showName")), "classDesc",
-						stringSchema(label.get("classDesc"))));
+						stringSchema(label.get("classDesc")),
+						"owner", stringSchema(governanceLabel(lang, "负责人", "Owner")),
+						"synonyms", stringSchema(governanceLabel(lang, "同义词", "Synonyms")),
+						"modelTier", stringSchema(governanceLabel(lang, "模型层级", "Model tier")),
+						"coreLocked", booleanSchema(governanceLabel(lang, "核心已锁定", "Core locked")),
+						"capabilityTags", stringSchema(governanceLabel(lang, "能力标签", "Capability tags")),
+						"lifecycleNotes", stringSchema(governanceLabel(lang, "生命周期说明", "Lifecycle notes")),
+						"designDecisions", stringSchema(governanceLabel(lang, "设计决策记录", "Design decisions"))));
 	}
 
 	private FormSave attributeFormSave(boolean edit, String lang) {
@@ -1592,7 +1697,10 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 				.filter(def -> className.equals(def.get("fromclass")) || className.equals(def.get("toclass")))
 				.count();
 		return new ObjectTypeView(className, text(classDef.get("showName")), text(classDef.get("classDesc")),
-				attrs.size(), businessKeys, relationshipsCount, primaryKeyView(classDef), searchableAttributes(attrs));
+				attrs.size(), businessKeys, relationshipsCount, primaryKeyView(classDef), searchableAttributes(attrs),
+				text(classDef.get("owner")), text(classDef.get("synonyms")), text(classDef.get("modelTier")),
+				Boolean.TRUE.equals(classDef.get("coreLocked")), text(classDef.get("capabilityTags")),
+				text(classDef.get("lifecycleNotes")), text(classDef.get("designDecisions")));
 	}
 
 	private List<String> searchableAttributes(List<Map<String, Object>> attrs) {

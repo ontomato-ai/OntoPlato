@@ -98,10 +98,23 @@ public interface OntologyModelService {
 		}
 	}
 
-	record ObjectTypeCreate(String className, String primaryKeyName, String showName, String classDesc) {
+	/**
+	 * Governance fields follow Ontology Data Governance Handbook V2.0. They are
+	 * optional and additive; older callers keep the four/two-argument form.
+	 */
+	record ObjectTypeCreate(String className, String primaryKeyName, String showName, String classDesc,
+			String owner, String synonyms, String modelTier, Boolean coreLocked, String capabilityTags,
+			String lifecycleNotes, String designDecisions) {
+		public ObjectTypeCreate(String className, String primaryKeyName, String showName, String classDesc) {
+			this(className, primaryKeyName, showName, classDesc, null, null, null, null, null, null, null);
+		}
 	}
 
-	record ObjectTypeUpdate(String showName, String classDesc) {
+	record ObjectTypeUpdate(String showName, String classDesc, String owner, String synonyms, String modelTier,
+			Boolean coreLocked, String capabilityTags, String lifecycleNotes, String designDecisions) {
+		public ObjectTypeUpdate(String showName, String classDesc) {
+			this(showName, classDesc, null, null, null, null, null, null, null);
+		}
 	}
 
 	record AttributeOption(Object value, String label, @JsonInclude(JsonInclude.Include.NON_NULL) String tone) {
@@ -135,9 +148,24 @@ public interface OntologyModelService {
 
 	record ObjectTypeView(String className, String showName, String classDesc, int attributeCount,
 			int businessKeyCount, int relationshipCount, Map<String, Object> primaryKey,
-			List<String> searchableAttributes) {
+			List<String> searchableAttributes, String owner, String synonyms, String modelTier, Boolean coreLocked,
+			String capabilityTags, String lifecycleNotes, String designDecisions) {
 		public ObjectTypeView {
 			searchableAttributes = searchableAttributes == null ? List.of() : List.copyOf(searchableAttributes);
+			owner = owner == null ? "" : owner;
+			synonyms = synonyms == null ? "" : synonyms;
+			modelTier = modelTier == null ? "" : modelTier;
+			coreLocked = Boolean.TRUE.equals(coreLocked);
+			capabilityTags = capabilityTags == null ? "" : capabilityTags;
+			lifecycleNotes = lifecycleNotes == null ? "" : lifecycleNotes;
+			designDecisions = designDecisions == null ? "" : designDecisions;
+		}
+
+		public ObjectTypeView(String className, String showName, String classDesc, int attributeCount,
+				int businessKeyCount, int relationshipCount, Map<String, Object> primaryKey,
+				List<String> searchableAttributes) {
+			this(className, showName, classDesc, attributeCount, businessKeyCount, relationshipCount, primaryKey,
+					searchableAttributes, "", "", "", false, "", "", "");
 		}
 
 		@JsonProperty("displayLabel")
