@@ -289,3 +289,13 @@ metadata:
   身份/对象/关系/分域专项案例与门禁（策略不清晰、谓词歧义、物化失败、域边界模糊时读）。
 - `references/quality-checklist.md`、`references/object-indicator-decomposition.md`：提交前质量核验与对象/指标/问题拆解。
 - `references/text-structuring-methodology.md`、`references/ontology-guided-retrieval.md`：长文本结构化方法、本体引导的检索与抽取。
+
+## 平台治理字段（格物原生表单可填写）
+
+当当前页面表单/投影实际声明以下字段且当前用户有修改权限时，用它们承载手册 V2.0 的治理判断：
+
+- ObjectType：`owner`、`synonyms`、`modelTier`（core / extended）、`coreLocked`、`capabilityTags`、`lifecycleNotes`、`designDecisions`
+- Attribute：`owner`、`synonyms`、`businessValue`、`exposureRule`、`retirementCondition`、`designDecisions`
+- Relationship：`owner`、`synonyms`、`designDecisions`
+
+这些字段是可选治理元数据，不替代描述、证据或平台授权；未填写只表示尚未登记，不要臆造负责人/同义词。只通过当前投影声明的操作填写；未提交的治理字段在旧格式更新时应保留原值。`coreLocked` 是治理标记，不会绕过评审或权限。
