@@ -218,12 +218,6 @@
             "input": "sessionTarget"
           }
         },
-        "testSource": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "dataAdapters.testConnection"
-          }
-        },
         "archiveTitle": {
           "operation": {
             "kind": "PlatformOperation",

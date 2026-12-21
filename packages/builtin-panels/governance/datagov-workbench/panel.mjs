@@ -150,7 +150,6 @@ await mountPanel({ setup(){
    },
    currentPage:async()=>inst.pageSkill,
    refresh:()=>ctx.refreshObjects(),
-   testSource(draft,sourceId){const inst=ctx.instance;return inst.readOperation(inst.operationIdOf('modeling','testSource'),{input:{draft,parameters:{sourceId}}})},
    saveSource(values){return methods.saveDatasource(values)},
    upload(key,file){
      const inst=ctx.instance;

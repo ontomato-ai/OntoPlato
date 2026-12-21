@@ -196,7 +196,7 @@ export function modelingMethods(dg, dgRequest, assistant) {
  return {
    listProjectChanges, ...sourceChanges,
    async conversationAgentId(){
-     const agents = await assistant('agents?applicationId=app-datagov-workbench')
+     const agents = await assistant('agents?applicationId=app-datagov-workbench&entryKey=datagov-workbench-main&pageKey=datagov-workbench-main')
      return agents.presetAgentIds?.['gewu-modeling'] || null
    },
    async composerOptions(agentId){

@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { presetAgentDefinitions } from "./preset-definitions";
 import { configuredAssistantSkills } from "./skill-selection";
 import {
   platformSkillRef,
@@ -162,7 +163,9 @@ export function effectiveAssistantSkills(
   view?: Pick<AssistantSkillView, "hasSkill" | "isSkillSelectable">,
 ): RuntimeSkillRef[] {
   const extra = view ? agent.skills.filter(view.isSkillSelectable) : agent.skills;
-  const builtIn = isOpsDiagnosisKind(agent.kind)
+  const builtIn = agent.kind === "gewu-modeling"
+    ? presetAgentDefinitions[agent.kind].builtInSkills
+    : isOpsDiagnosisKind(agent.kind)
     ? OPS_DIAGNOSIS.skills
     : isRetrievalKind(agent.kind)
       ? RETRIEVAL_BUILT_IN_SKILLS
