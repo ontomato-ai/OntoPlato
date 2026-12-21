@@ -148,6 +148,7 @@ def _relation_response(*, ontology_id: int, rel: dict) -> OntologyRelationRespon
         relationship_mapping=rel.get('relationship_mapping') or {},
         relationship_rule=rel.get("relationship_rule") or {},
         description=rel.get("description") or "",
+        governance_spec=rel.get("governance_spec") or {},
         cardinality=rel.get("cardinality"),
         source_table=rel.get("source_table") or driver.get("table"),
         source_fields=[
@@ -347,6 +348,7 @@ async def create_ontology_relation(
             "relationship_definition": lifecycle.get('relationship_definition') or {},
             "relationship_rule": lifecycle.get("relationship_rule") or {},
             "description": relation_data.description,
+            "governance_spec": relation_data.governance_spec,
             "source_field_refs": lifecycle.get("source_field_refs") or [],
             "evidence_refs": lifecycle.get("evidence_refs") or [],
             "materialization_mode": lifecycle["materialization_mode"],
@@ -517,6 +519,11 @@ async def update_ontology_relation(
             "relationship_definition": lifecycle.get('relationship_definition') or {},
             "relationship_rule": lifecycle.get("relationship_rule") or {},
             "description": relation_update.description if relation_update.description is not None else existing.get("description"),
+            "governance_spec": (
+                relation_update.governance_spec
+                if "governance_spec" in update_fields
+                else existing.get("governance_spec") or {}
+            ),
             "source_field_refs": (
                 lifecycle.get("source_field_refs") or []
             ),
@@ -736,4 +743,3 @@ async def revoke_bridge_declaration_endpoint(project_id: int, ontology_id: int, 
         await db.rollback()
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return BaseResponse.ok()
-

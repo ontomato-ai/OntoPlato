@@ -1465,6 +1465,10 @@ class OntologyValidationResponse(BaseModel):
 
 class OntologyClassBase(BaseSchema):
     """本体类基础"""
+    governance_spec: Dict[str, Any] = Field(
+        default_factory=dict,
+        description="V2.0 治理元数据：synonyms/owner/model_tier/core_locked/capability_tags/lifecycle/design_decisions/exposure_views 等",
+    )
     entity_type: str = Field(default="business_entity", validation_alias=AliasChoices("entity_type", "type"), description=_ONTOLOGY_ENTITY_TYPE_DESCRIPTION)
     class_name: str = Field(..., min_length=1, max_length=100, description="类名 (PascalCase)")
     class_alias: str = Field(..., min_length=1, max_length=200, description="类显示别名")
@@ -1503,6 +1507,7 @@ class OntologyClassCreate(OntologyClassBase):
 
 class OntologyClassUpdate(BaseModel):
     """更新本体类"""
+    governance_spec: Optional[Dict[str, Any]] = None
     identity_decision: Optional[str] = None
     identity_decision_ref: Optional[str] = None
     entity_type: Optional[str] = Field(default=None, validation_alias=AliasChoices("entity_type", "type"), description=_ONTOLOGY_ENTITY_TYPE_DESCRIPTION)
@@ -1556,6 +1561,7 @@ class OntologyClassResponse(OntologyClassBase):
 
 class OntologyRelationBase(BaseSchema):
     """本体关系基础"""
+    governance_spec: Dict[str, Any] = Field(default_factory=dict, description="V2.0 治理元数据（同义词、负责人、设计决策等）")
     edge_name: str = Field(..., min_length=1, max_length=100, description="关系英文名称")
     edge_alias: str = Field(..., min_length=1, max_length=200, description="关系中文语义名称")
     from_class: str = Field(..., description="源类名")
@@ -1597,6 +1603,7 @@ class OntologyRelationCreate(OntologyRelationBase):
 
 class OntologyRelationUpdate(BaseModel):
     """更新本体关系"""
+    governance_spec: Optional[Dict[str, Any]] = None
     edge_name: Optional[str] = None
     edge_alias: Optional[str] = None
     from_class: Optional[str] = None
@@ -1640,6 +1647,7 @@ class OntologyRelationResponse(OntologyRelationBase):
 
 class OntologyAttributeBase(BaseSchema):
     """本体属性基础"""
+    governance_spec: Dict[str, Any] = Field(default_factory=dict, description="V2.0 治理元数据（同义词、负责人、暴露规则、清退条件等）")
     name: str = Field(..., min_length=1, max_length=100, description="属性名称")
     alias: str = Field(..., min_length=1, max_length=200, description="属性显示别名")
     type: str = Field(default="string", description="数据类型: string, int, float, boolean, date, datetime, json")
@@ -1669,6 +1677,7 @@ class OntologyAttributeCreate(OntologyAttributeBase):
 
 class OntologyAttributeUpdate(BaseModel):
     """更新本体属性"""
+    governance_spec: Optional[Dict[str, Any]] = None
     alias: Optional[str] = None
     type: Optional[str] = None
     description: Optional[str] = None

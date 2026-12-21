@@ -125,6 +125,7 @@ def _class_response(*, ontology_id: int, entity: dict, attributes: list[dict] | 
         primary_key_fields=primary_key_fields,
         source_change_feedback=entity.get("source_change_feedback"),
         parent_class=None,
+        governance_spec=entity.get("governance_spec") or {},
         attributes=attributes or entity.get("attributes") or [],
         ai_confidence=None,
         source_type="manual",
@@ -159,6 +160,7 @@ def _attribute_response(*, class_id: int, attr: dict, invalidated_rule_versions:
         lineage=None,
         constraint_spec=attr.get("constraint_spec") or {},
         generation_spec=attr.get("generation_spec") or {},
+        governance_spec=attr.get("governance_spec") or {},
         created_at=attr.get("created_at"),
         updated_at=attr.get("updated_at") or attr.get("created_at"),
         invalidated_rule_versions=invalidated_rule_versions,
@@ -263,6 +265,7 @@ async def create_ontology_class(
                 "source_tables": class_data.source_tables or ([class_data.source_table] if class_data.source_table else []),
                 "source_refs": class_data.source_refs,
                 "identity_rule": class_data.identity_rule,
+                "governance_spec": class_data.governance_spec,
                 "_replace_source_refs": "source_refs" in class_data.model_fields_set,
             }
         ],
@@ -351,6 +354,11 @@ async def update_ontology_class(
         or ([class_update.source_table] if class_update.source_table else None),
         "source_refs": class_update.source_refs,
         "identity_rule": class_update.identity_rule,
+        **(
+            {"governance_spec": class_update.governance_spec}
+            if "governance_spec" in class_update.model_fields_set
+            else {}
+        ),
         "_replace_source_refs": "source_refs" in class_update.model_fields_set,
     }
     if {
@@ -554,6 +562,7 @@ async def create_ontology_attribute(
             "required": not attr_data.nullable,
             "constraint_spec": attr_data.constraint_spec,
             "generation_spec": attr_data.generation_spec,
+            "governance_spec": attr_data.governance_spec,
             "enabled": attr_data.enabled,
             "source_field_refs": {"table_name": attr_data.source_table, "field_name": attr_data.source_field},
         }],
@@ -662,6 +671,11 @@ async def update_ontology_attribute(
                 attr_update.generation_spec
                 if attr_update.generation_spec is not None
                 else existing_attr.get("generation_spec") or {}
+            ),
+            "governance_spec": (
+                attr_update.governance_spec
+                if "governance_spec" in attr_update.model_fields_set
+                else existing_attr.get("governance_spec") or {}
             ),
             # 本接口只编辑属性元信息；来源由映射入口维护，不能把已失效的旧来源当作新绑定重验。
             # 省略来源键会保留原声明及其待处理问题，不会自动重绑或伪造映射有效。
