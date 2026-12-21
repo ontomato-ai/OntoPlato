@@ -94,21 +94,31 @@ public class OntologyModelController {
     }
 
 
-	public record ObjectTypeUpdateRequest(String className, String showName, String classDesc) {
+	public record ObjectTypeUpdateRequest(String className, String showName, String classDesc,
+			String owner, String synonyms, String modelTier, Boolean coreLocked, String capabilityTags,
+			String lifecycleNotes, String designDecisions) {
+		public ObjectTypeUpdateRequest(String className, String showName, String classDesc) {
+			this(className, showName, classDesc, null, null, null, null, null, null, null);
+		}
 	}
 
 	public record ObjectTypeDeleteRequest(String className) {
 	}
 
 	public record AttributeCreateRequest(String className, String name, String showName, String type, String attrDesc,
-			Boolean enable, Boolean businessKey, Boolean primaryKey, List<AttributeOption> options) {
+			Boolean enable, Boolean businessKey, Boolean primaryKey, List<AttributeOption> options,
+			String owner, String synonyms, String businessValue, String exposureRule, String retirementCondition,
+			String designDecisions) {
 	}
 
 	public record AttributeUpdateRequest(String className, String name, String showName, String attrDesc,
-			Boolean enable, Boolean businessKey, Boolean primaryKey, List<AttributeOption> options) {
+			Boolean enable, Boolean businessKey, Boolean primaryKey, List<AttributeOption> options,
+			String owner, String synonyms, String businessValue, String exposureRule, String retirementCondition,
+			String designDecisions) {
 		public AttributeUpdateRequest(String className, String name, String showName, String attrDesc,
 				Boolean enable, Boolean businessKey) {
-			this(className, name, showName, attrDesc, enable, businessKey, null, null);
+			this(className, name, showName, attrDesc, enable, businessKey, null, null,
+					null, null, null, null, null, null);
 		}
 	}
 
@@ -118,7 +128,8 @@ public class OntologyModelController {
 	public record PrimaryKeyRequest(String className, String name) {
 	}
 
-	public record RelationshipUpdateRequest(String relationship, String desc, String fromField, String toField) {
+	public record RelationshipUpdateRequest(String relationship, String desc, String fromField, String toField,
+			String owner, String synonyms, String designDecisions) {
 	}
 
 	public record RelationshipDeleteRequest(String relationship) {
@@ -522,7 +533,9 @@ public class OntologyModelController {
 	public ObjectTypeView updateObjectType(@RequestBody ObjectTypeUpdateRequest body,
 			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
 		return service.updateObjectType(body.className(),
-				new ObjectTypeUpdate(body.showName(), body.classDesc()), SystemUtils.getCurUser(), lang);
+				new ObjectTypeUpdate(body.showName(), body.classDesc(), body.owner(), body.synonyms(),
+						body.modelTier(), body.coreLocked(), body.capabilityTags(), body.lifecycleNotes(),
+						body.designDecisions()), SystemUtils.getCurUser(), lang);
 	}
 
 	@ManagementEndpoint(Operations.CHANGE)
@@ -538,7 +551,8 @@ public class OntologyModelController {
 			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
 		return ResponseEntity.status(201).body(service.createAttribute(body.className(),
 				new AttributeCreate(body.name(), body.showName(), body.type(), body.attrDesc(), body.enable(),
-						body.businessKey(), body.primaryKey(), body.options()),
+						body.businessKey(), body.primaryKey(), body.options(), body.owner(), body.synonyms(),
+						body.businessValue(), body.exposureRule(), body.retirementCondition(), body.designDecisions()),
 				SystemUtils.getCurUser(), lang));
 	}
 
@@ -548,7 +562,8 @@ public class OntologyModelController {
 			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
 		return service.updateAttribute(body.className(), body.name(),
 				new AttributeUpdate(body.showName(), body.attrDesc(), body.enable(), body.businessKey(),
-						body.primaryKey(), body.options()),
+						body.primaryKey(), body.options(), body.owner(), body.synonyms(), body.businessValue(),
+						body.exposureRule(), body.retirementCondition(), body.designDecisions()),
 				SystemUtils.getCurUser(), lang);
 	}
 
@@ -580,7 +595,8 @@ public class OntologyModelController {
 	public RelationshipView updateRelationship(@RequestBody RelationshipUpdateRequest body,
 			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
 		return service.updateRelationship(body.relationship(),
-				new RelationshipUpdate(body.desc(), body.fromField(), body.toField()),
+				new RelationshipUpdate(body.desc(), body.fromField(), body.toField(), body.owner(), body.synonyms(),
+						body.designDecisions()),
 				SystemUtils.getCurUser(), lang);
 	}
 

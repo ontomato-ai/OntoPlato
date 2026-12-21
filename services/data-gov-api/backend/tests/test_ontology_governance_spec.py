@@ -2,6 +2,9 @@
 
 from datetime import datetime, timezone
 
+import pytest
+from pydantic import ValidationError
+
 from app.models import OntologyAttribute, OntologyEntity, OntologyRelationship
 from app.schemas_base import (
     OntologyAttributeCreate,
@@ -72,3 +75,20 @@ def test_class_and_attribute_response_builders_carry_governance_spec():
         },
     )
     assert attr.governance_spec["owner"] == "运营部"
+
+
+def test_governance_spec_normalizes_synonyms_and_rejects_invalid_contracts():
+    cls = OntologyClassCreate(
+        ontology_id=1, class_name="Customer", class_alias="客户",
+        governance_spec={"synonyms": "客户主体，合同相对方; 甲方", "capability_tags": "可审批, 可归档", "model_tier": "core"},
+    )
+    assert cls.governance_spec["synonyms"] == ["客户主体", "合同相对方", "甲方"]
+    assert cls.governance_spec["capability_tags"] == ["可审批", "可归档"]
+    with pytest.raises(ValidationError):
+        OntologyClassCreate(
+            ontology_id=1, class_name="Customer", class_alias="客户",
+            governance_spec={"model_tier": "super-core"},
+        )
+    with pytest.raises(ValidationError):
+        OntologyAttributeUpdate(governance_spec={"core_locked": "yes"})
+    assert OntologyClassUpdate(governance_spec=None).governance_spec is None
