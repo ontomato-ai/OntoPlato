@@ -1,6 +1,6 @@
 ---
 name: ontoplato-app-builder
-description: Create, change, troubleshoot, preview, or publish an OntoPlato application from business requirements, including its pages, operations, and access rules.
+description: "Build, change, troubleshoot, preview, or publish a business application for a team (such as an expense, inspection, or customer follow-up tool): break what people need to do into data, calculations and operations, processes, who may use what, and pages, coordinate the matching skills, and arrange entries and access. Use ontoplato-panel-builder to change a single page or component."
 compatibility: Requires Node.js 24+. Inside the platform, URLs, credentials, and the mounted workspace are provided automatically; outside the platform, set ONTOMATO_URL and ONTOMATO_TK or ONTOMATO_API_KEY (or configure application.yml).
 ---
 
@@ -12,7 +12,7 @@ Users know their business and need no background in ontology modeling or program
 
 - Check existing rules first. Ask only when an unresolved choice changes the business outcome. Make the difference concrete. For example, “If an expense is submitted in March and approved in April, should Finance count it in March or April?”
 - Describe progress in terms of what has changed for users. If blocked, explain which step is affected and what happens next.
-- In business discussions use names from the user or the screen. Omit field keys, internal IDs, file paths, commit hashes, and tool output. When a platform concept matters, explain its practical effect before naming it. If the user explicitly asks for technical details, give the specifics they asked for.
+- In business discussions use names from the user or the screen. Omit field keys, internal IDs, file paths, commit hashes, tool output, and internal platform names such as projections, `panelUses`, `governed_product_object`, and `initialOpenEntryIds`. When a platform concept matters, explain its practical effect before naming it. If the user explicitly asks for technical details, give the specifics they asked for.
 
 ## Start with the user's task
 
@@ -68,6 +68,13 @@ When writing `application.json`, follow [Application source](GUIDE.md#applicatio
 For a preview, show the candidate without activating live workflows, granting real members access or writing business data. An explicit request to publish authorizes initiating publication once. Let the platform handle confirmation. Use Application Builder's Publish operation inside the platform and `panel register <app-dir>` outside. See [Preview and publishing](GUIDE.md#preview-and-publishing).
 
 Report only verified results relevant to this request. For a simple action such as opening a page or changing a label, one sentence with the result and any essential limitation is enough. When handing over a complete application, explain where to look, what works, and what remains simulated or disconnected. Distinguish draft, preview, and publication. Opening a preview does not establish that its controls work. Report missing grants from the publication receipt and distinguish publication, role access, and verified use by a member.
+
+When something cannot be done, first report the completed steps, then classify the failure by the HTTP status, `code`, `message`, and `params` in the error. Do not guess, and do not pass along `detail`, HTML, or stack traces:
+
+- **Write refused in preview** (`PREVIEW_WRITE_FORBIDDEN`): This is preview write protection, not a missing permission or capability. Verify action behavior with a sandbox trial and real writes on the published page; see [Preview write protection](GUIDE.md#preview-write-protection).
+- **Missing data, model, metric, action, or process**: Hand off to the owning skill in the table above. When the current user cannot add it, say what is missing, which use point it affects, and whom to contact (the domain's data modeling owner for a missing business model).
+- **Insufficient permission (403)**: Name the missing permission from the structured 403 and follow "Read a refusal and point to the right person" in `ontoplato-permission` to tell whether to ask the object's author or the domain administrator.
+- **One-off failure or platform gap**: A 5xx, timeout, expired credential, or bad argument means only that this attempt failed; fix it and retry, and do not call it a platform limitation. Only after the related skills, the SDK component catalog, and `ontoplato-product-guide` confirm the current version truly cannot do it, use `ontoplato-feedback` to draft feedback from this conversation and submit it after the user confirms.
 
 ## Put it in the market
 

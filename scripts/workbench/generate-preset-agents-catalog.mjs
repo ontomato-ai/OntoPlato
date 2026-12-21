@@ -10,7 +10,7 @@ export const PRESET_AGENTS_CATALOG_PATH = join(REPO_ROOT, PRESET_AGENTS_CATALOG_
 
 export async function generatePresetAgentsCatalog(repoRoot = REPO_ROOT) {
   const [
-    { presetAgents },
+    { presetAgentsForDomainSeed },
     { assistantAgentDefinitionSchema },
     { extractAgentReferenceEdges },
   ] = await Promise.all([
@@ -19,6 +19,7 @@ export async function generatePresetAgentsCatalog(repoRoot = REPO_ROOT) {
     import(pathToFileURL(join(repoRoot, "packages/contracts/src/product-reference-edges.ts")).href),
   ]);
 
+  const presetAgents = await presetAgentsForDomainSeed(join(repoRoot, "skills", "en"));
   const presets = presetAgents.map((preset, index) => {
     const icon = "icon" in preset && preset.icon !== undefined ? preset.icon : null;
     const fixedId = "id" in preset && preset.id !== undefined ? preset.id : null;

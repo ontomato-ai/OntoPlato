@@ -21,6 +21,12 @@ import java.util.Set;
 public final class ObjectPermissionVocabulary {
     private ObjectPermissionVocabulary() {}
 
+    public static Map<String, Object> permissionParams(Kind kind, Verb verb, Locale locale) {
+        var copy = GovernancePanelCopy.of(locale.toLanguageTag());
+        return Map.of("objectKind", kind.name(), "objectKindLabel", kindLabel(kind, copy),
+                "verb", verb.name(), "verbLabel", verbLabel(verb, copy));
+    }
+
     public record KindSpec(
             Kind kind,
             List<Verb> ladder,

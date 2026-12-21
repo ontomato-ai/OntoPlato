@@ -1,3 +1,4 @@
+import { assertResponseOk, readJsonResponse } from "./identity.mjs";
 import { readFile, realpath } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -5,10 +6,7 @@ import { pathToFileURL } from "node:url";
 export function currentSdkClient({ workbenchUrl, headers }) {
   async function get(url) {
     const response = await fetch(url, { headers, redirect: "error" });
-    if (!response.ok) {
-      throw new Error(`GET ${url} failed: ${response.status} ${await response.text()}`);
-    }
-    return response;
+    return assertResponseOk(response);
   }
 
   function read(release, relativePath) {
@@ -30,7 +28,7 @@ export function currentSdkClient({ workbenchUrl, headers }) {
       const packageName = checks.componentPackageNameSchema.parse(name);
       if (!packages.has(packageName)) {
         const url = `${workbenchUrl}${checks.COMPONENT_PACKAGES_PATH}/${encodeURIComponent(packageName)}`;
-        packages.set(packageName, get(url).then(response => response.json()).then(value => {
+        packages.set(packageName, get(url).then(readJsonResponse).then(value => {
           const declaration = checks.componentPackageResponseSchema.parse(value);
           if (declaration.name !== packageName) throw new Error(`Expected component package '${packageName}'`);
           return declaration;
@@ -54,10 +52,7 @@ export function currentSdkClient({ workbenchUrl, headers }) {
             body: JSON.stringify(payload),
             redirect: "error",
           });
-          if (!response.ok) {
-            throw new Error(`POST ${url} failed: ${response.status} ${await response.text()}`);
-          }
-          const parsed = checks.domainPackageResolveResponseSchema.parse(await response.json());
+          const parsed = checks.domainPackageResolveResponseSchema.parse(await readJsonResponse(response));
           for (const pkg of parsed.packages) {
             for (const component of pkg.components) {
               domainMembers.set(checks.packageComponentId("domain", component.componentId), component);
@@ -79,11 +74,11 @@ export function currentSdkClient({ workbenchUrl, headers }) {
       if (query?.offset !== undefined && query.offset !== null) params.set("offset", String(query.offset));
       if (query?.limit !== undefined && query.limit !== null) params.set("limit", String(query.limit));
       const suffix = params.size ? `?${params}` : "";
-      const json = await (await get(`${workbenchUrl}${checks.COMPONENT_CATALOGUE_PATH}${suffix}`)).json();
+      const json = await readJsonResponse(await get(`${workbenchUrl}${checks.COMPONENT_CATALOGUE_PATH}${suffix}`));
       return checks.componentCatalogueResponseSchema.parse(json);
     },
     async current() {
-      return (await get(`${workbenchUrl}/api/apps-sdk/current`)).json();
+      return readJsonResponse(await get(`${workbenchUrl}/api/apps-sdk/current`));
     },
     read,
     async check(release) {
@@ -94,7 +89,7 @@ export function currentSdkClient({ workbenchUrl, headers }) {
     },
     async components(release) {
       const file = release.componentsPath.slice(release.sdkBasePath.length + 1);
-      return (await read(release, file)).json();
+      return readJsonResponse(await read(release, file));
     },
   };
 }

@@ -155,6 +155,8 @@ export const panelRecordSchema = z.object({
   primaryKey: panelObjectRefSchema.shape.primaryKey,
   /** Optional real object type when a query returns heterogeneous or dynamically selected records. */
   className: panelObjectRefSchema.shape.className.optional(),
+  /** Optional Interface contract when the same concrete object is read through an Interface query. */
+  interfaceName: z.string().min(1).optional(),
   label: z.string(),
   subtitle: z.string().optional(),
   fields: z.record(panelRecordFieldValueSchema),

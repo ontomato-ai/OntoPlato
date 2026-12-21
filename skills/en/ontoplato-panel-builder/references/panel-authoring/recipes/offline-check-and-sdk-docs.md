@@ -60,8 +60,11 @@ runtime. Platform panels (`panel check --builtin`) are not limited to that list.
 
 ### Metric charts and single-member refresh
 
-In an application tree, place an existing dashboard card's chart by its registered projection ID
-(`target: { "projectionId": "<id>" }`); the card owner registers that chart. The `component: "MetricChart"` +
-`sourceCard` member shorthand is only for platform built-in panels. A standalone or preview `MetricChart` binds its data
-directly (`sdk read docs/components/MetricChart.md`). To refresh one mounted projection in place, such as one dashboard
-card, call `refresh()` on its `<projection>` template ref ([Display components](../RUNTIME.md#display-components)).
+`MetricChart` is an ordinary projection: `config.chartFile` holds a stored chart file (empty dataset `source`, no embedded
+`ontomato.metric` or `ontomato.dataset`) and `data.result` reads the MetricView output
+(`{ "source": { "object": { "literal": { "className": "platform:MetricView", "primaryKey": "<metricId>" } } }, "read": "result", "params": { … } }`).
+`panel check` checks inline `MetricChart` members against the projection contract: a missing `chartFile`, an embedded
+metric reference or a wrong `data.result` read is reported with its member path. Place an already registered chart
+projection by its projection ID (`target: { "projectionId": "<id>" }`). To refresh one mounted projection in place, call
+`refresh()` on its `<projection>` template ref ([Display components](../RUNTIME.md#display-components)). To change a chart
+on a user's personal board, see [Edit a personal board](personal-board-editing.md).

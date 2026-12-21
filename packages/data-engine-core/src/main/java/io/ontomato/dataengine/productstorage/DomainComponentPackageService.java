@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.productstorage;
 
+import io.ontomato.dataengine.config.BaseControllerAdvice;
 import static io.ontomato.dataengine.productstorage.ProductStorageTypes.*;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -812,7 +813,8 @@ public class DomainComponentPackageService {
         }
     }
 
-    private static Failure translatePolicyError(ResponseStatusException e) {
+    private static RuntimeException translatePolicyError(ResponseStatusException e) {
+        if (e instanceof PlatformRefusalException refusal) return refusal;
         int status = e.getStatusCode().value();
         String message = e.getReason() != null ? e.getReason() : e.getMessage();
         if (status == HttpStatus.FORBIDDEN.value()) {
@@ -840,9 +842,7 @@ public class DomainComponentPackageService {
 
     private static void requireAllowed(AuthorizationService.Decision decision) {
         if (!decision.allowed()) {
-            String code = blank(decision.code()) ? "FORBIDDEN" : decision.code();
-            String message = blank(decision.reason()) ? "Forbidden" : decision.reason();
-            throw new Failure(HttpStatus.FORBIDDEN, code, message, null);
+            throw new Failure(HttpStatus.FORBIDDEN, decision.code(), decision.reason(), null, decision.params());
         }
     }
 
@@ -952,17 +952,24 @@ public class DomainComponentPackageService {
         final HttpStatus status;
         final String code;
         final UsedBy usedBy;
+        private final Map<String, Object> params;
 
         Failure(HttpStatus status, String code, String message, UsedBy usedBy) {
+            this(status, code, message, usedBy, Map.of());
+        }
+
+        Failure(HttpStatus status, String code, String message, UsedBy usedBy, Map<String, Object> params) {
             super(message);
             this.status = status;
             this.code = code;
             this.usedBy = usedBy;
+            this.params = params;
         }
 
         Map<String, Object> body() {
-            return usedBy == null ? Map.of("code", code, "message", getMessage())
-                    : Map.of("code", code, "message", getMessage(), "usedBy", usedBy);
+            var body = BaseControllerAdvice.platformRefusalBody(new PlatformRefusalException(status, code, getMessage(), params));
+            if (usedBy != null) body.put("usedBy", usedBy);
+            return body;
         }
     }
 }

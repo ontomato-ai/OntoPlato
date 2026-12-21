@@ -60,24 +60,12 @@
         "en": "Agent detail"
       },
       "pageComposer": "none"
-    },
-    {
-      "id": "data-agent-dashboards-use",
-      "pageKey": "app-data-agent-workbench-dashboards",
-      "panelId": "builtin-product-dashboards",
-      "path": "/applications/app-data-agent-workbench/dashboards",
-      "names": {
-        "zh-CN": "仪表盘",
-        "en": "Dashboards"
-      },
-      "pageComposer": "none"
     }
   ],
   "initialOpenEntryIds": [
     "data-agent-workbench-use",
     "data-agent-agents-use",
-    "data-agent-agent-detail-use",
-    "data-agent-dashboards-use"
+    "data-agent-agent-detail-use"
   ],
   "theme": {
     "light": {

@@ -59,7 +59,7 @@ public class FunctionDao {
 
 	private static final String TABLE_NAME = "function";
 
-	private static final String COLUMNS = "id, name, origin, description, operation, parameters, return_def, files, code_segments, business_meaning, code_hash, explanation_version, explanation_error, frozen_write_classes, logic, class_names, create_timestamp, modify_timestamp, domain_id, source_artifact, created_by, coauthor_ids, published";
+	private static final String COLUMNS = "id, name, origin, description, operation, parameters, return_def, files, code_segments, business_meaning, code_hash, explanation_version, explanation_error, frozen_write_classes, logic, class_names, create_timestamp, modify_timestamp, domain_id, source_artifact, created_by, coauthor_ids, published, scope";
 
 	@PostConstruct
 	public void initIndex() {
@@ -93,6 +93,22 @@ public class FunctionDao {
 		jdbcTemplate.execute("ALTER TABLE " + TABLE_NAME + " ADD COLUMN IF NOT EXISTS created_by VARCHAR(64)");
 		jdbcTemplate.execute("ALTER TABLE " + TABLE_NAME + " ADD COLUMN IF NOT EXISTS coauthor_ids TEXT");
 		jdbcTemplate.execute("ALTER TABLE " + TABLE_NAME + " ADD COLUMN IF NOT EXISTS published BOOLEAN NOT NULL DEFAULT TRUE");
+        jdbcTemplate.execute("""
+                DO $$ BEGIN
+                    ALTER TABLE function ADD COLUMN IF NOT EXISTS scope VARCHAR(16) NOT NULL DEFAULT 'domain';
+                    IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                        WHERE conrelid = 'function'::regclass AND conname = 'function_scope_check') THEN
+                        ALTER TABLE function ADD CONSTRAINT function_scope_check
+                            CHECK (scope IN ('domain', 'personal')),
+                            ADD CONSTRAINT function_personal_check
+                            CHECK (scope = 'domain' OR (operation IS NOT NULL AND operation = 'OPERATION_READ' AND published = FALSE AND created_by IS NOT NULL AND created_by <> '' AND (coauthor_ids IS NULL OR coauthor_ids = '[]') AND source_artifact IS NULL));
+                    END IF;
+                END $$;
+                """);
+        jdbcTemplate.execute("""
+                CREATE INDEX IF NOT EXISTS function_personal_idx
+                    ON function (domain_id, created_by, code_hash) WHERE scope = 'personal'
+                """);
 		jdbcTemplate.execute("CREATE INDEX IF NOT EXISTS idx_" + TABLE_NAME + "_domain_id ON " + TABLE_NAME + "(domain_id)");
 		jdbcTemplate.execute("CREATE INDEX IF NOT EXISTS idx_" + TABLE_NAME + "_domain_op_hash ON " + TABLE_NAME + "(domain_id, operation, code_hash)");
 		log.info(">>>function table initialization complete");
@@ -126,7 +142,7 @@ public class FunctionDao {
 		String classNamesStr = buildClassNamesStr(function);
 
 		int updated = jdbcTemplate.update(
-				"INSERT INTO " + TABLE_NAME + " (" + COLUMNS + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?) "
+				"INSERT INTO " + TABLE_NAME + " (" + COLUMNS + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?) "
 						+ "ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, origin = EXCLUDED.origin, "
 						+ "description = EXCLUDED.description, operation = EXCLUDED.operation, "
 						+ "parameters = EXCLUDED.parameters, return_def = EXCLUDED.return_def, "
@@ -139,7 +155,7 @@ public class FunctionDao {
 						+ "domain_id = EXCLUDED.domain_id, source_artifact = EXCLUDED.source_artifact, "
 						+ "created_by = COALESCE(function.created_by, EXCLUDED.created_by), "
 						+ "coauthor_ids = COALESCE(EXCLUDED.coauthor_ids, function.coauthor_ids), published = EXCLUDED.published "
-						+ "WHERE function.domain_id IS NOT DISTINCT FROM EXCLUDED.domain_id",
+						+ "WHERE function.domain_id IS NOT DISTINCT FROM EXCLUDED.domain_id AND function.scope = 'domain' AND EXCLUDED.scope = 'domain'",
 				function.getId(), function.getName(), function.getOrigin(), function.getDescription(),
 				function.getOperation(),
 				JSON.toJSONString(function.getParameters(), Feature.WriteMapNullValue),
@@ -156,7 +172,7 @@ public class FunctionDao {
                 function.getSourceArtifact() == null ? null : JSON.toJSONString(function.getSourceArtifact()),
                 function.getCreatedBy(),
                 function.getCoauthorIds() == null ? null : JSON.toJSONString(function.getCoauthorIds()),
-                function.isPublished());
+                function.isPublished(), function.getScope());
 		if (updated == 0)
 			throw new IllegalArgumentException("Function ID '" + function.getId() + "' belongs to another domain");
 		return function;
@@ -188,7 +204,7 @@ public class FunctionDao {
 						+ " SET code_segments = ?, business_meaning = ?, return_def = COALESCE(?, return_def), "
 						+ "class_names = COALESCE(?, class_names), "
 						+ "code_hash = ?, explanation_version = ?, explanation_error = NULL, modify_timestamp = ? "
-						+ "WHERE id = ? AND domain_id = ?",
+						+ "WHERE scope = 'domain' AND id = ? AND domain_id = ?",
 				codeSegments == null ? null : JSON.toJSONString(codeSegments, Feature.WriteMapNullValue),
 				businessMeaning == null ? null : JSON.toJSONString(businessMeaning, Feature.WriteMapNullValue),
 				returnDef == null ? null : JSON.toJSONString(returnDef, Feature.WriteMapNullValue),
@@ -202,7 +218,7 @@ public class FunctionDao {
 
 	public int updateExplanationError(String id, String domainId, String errorMessage) {
 		return jdbcTemplate.update(
-				"UPDATE " + TABLE_NAME + " SET explanation_error = ?, modify_timestamp = ? WHERE id = ? AND domain_id = ?",
+				"UPDATE " + TABLE_NAME + " SET explanation_error = ?, modify_timestamp = ? WHERE scope = 'domain' AND id = ? AND domain_id = ?",
 				errorMessage,
 				System.currentTimeMillis(),
 				id,
@@ -212,7 +228,7 @@ public class FunctionDao {
 	/** Freeze (non-null list, possibly empty) or clear (null) a write Function's publish-time write class scope. */
 	public int freezeWriteClasses(String id, String domainId, List<String> writeClasses) {
 		return jdbcTemplate.update(
-				"UPDATE " + TABLE_NAME + " SET frozen_write_classes = ?, modify_timestamp = ? WHERE id = ? AND domain_id = ?",
+				"UPDATE " + TABLE_NAME + " SET frozen_write_classes = ?, modify_timestamp = ? WHERE scope = 'domain' AND id = ? AND domain_id = ?",
 				writeClasses == null ? null : JSON.toJSONString(writeClasses),
 				System.currentTimeMillis(),
 				id,
@@ -225,7 +241,7 @@ public class FunctionDao {
 		return jdbcTemplate.update(
 				"UPDATE " + TABLE_NAME
 						+ " SET code_segments = ?, modify_timestamp = ? "
-						+ "WHERE id = ? AND domain_id = ? AND code_hash = ? AND (code_segments IS NULL OR code_segments = '')",
+						+ "WHERE scope = 'domain' AND id = ? AND domain_id = ? AND code_hash = ? AND (code_segments IS NULL OR code_segments = '')",
 				JSON.toJSONString(codeSegments, Feature.WriteMapNullValue),
 				System.currentTimeMillis(),
 				id,
@@ -236,7 +252,7 @@ public class FunctionDao {
 	public List<Function> queryExecutableByDomain(String domainId) {
 		return jdbcTemplate.query(
 				"SELECT " + COLUMNS + " FROM " + TABLE_NAME
-						+ " WHERE domain_id = ? AND operation IN (?, ?) ORDER BY modify_timestamp DESC",
+						+ " WHERE scope = 'domain' AND domain_id = ? AND operation IN (?, ?) ORDER BY modify_timestamp DESC",
 				(rs, rowNum) -> mapRow(rs),
 				domainId,
 				Function.OPERATION_READ,
@@ -278,12 +294,12 @@ public class FunctionDao {
 
 	public void updateCoauthors(String id, String domainId, List<String> coauthorIds) {
 		jdbcTemplate.update(
-				"UPDATE " + TABLE_NAME + " SET coauthor_ids = ?, modify_timestamp = ? WHERE id = ? AND domain_id = ?",
+				"UPDATE " + TABLE_NAME + " SET coauthor_ids = ?, modify_timestamp = ? WHERE scope = 'domain' AND id = ? AND domain_id = ?",
 				JSON.toJSONString(coauthorIds == null ? List.of() : coauthorIds), System.currentTimeMillis(), id, domainId);
 	}
 
 	public void delete(String id) {
-		jdbcTemplate.update("DELETE FROM " + TABLE_NAME + " WHERE id = ?", id);
+		jdbcTemplate.update("DELETE FROM " + TABLE_NAME + " WHERE scope = 'domain' AND id = ?", id);
 	}
 
 	public void lock(String id) {
@@ -298,7 +314,7 @@ public class FunctionDao {
 		}
 		List<Function> candidates = jdbcTemplate.query(
 				"SELECT " + COLUMNS + " FROM " + TABLE_NAME
-						+ " WHERE domain_id = ? AND operation = ? AND code_hash = ? AND explanation_version = ?"
+						+ " WHERE scope = 'domain' AND domain_id = ? AND operation = ? AND code_hash = ? AND explanation_version = ?"
 						+ " ORDER BY CASE WHEN code_segments IS NOT NULL AND code_segments <> '' AND code_segments <> '[]' THEN 0 ELSE 1 END,"
 						+ " modify_timestamp DESC NULLS LAST LIMIT 5",
 				(rs, rowNum) -> mapRow(rs),
@@ -315,7 +331,7 @@ public class FunctionDao {
 		Function function = null;
 		try {
 			List<Function> list = jdbcTemplate.query(
-					"SELECT " + COLUMNS + " FROM " + TABLE_NAME + " WHERE id = ?",
+					"SELECT " + COLUMNS + " FROM " + TABLE_NAME + " WHERE scope = 'domain' AND id = ?",
 					(rs, rowNum) -> mapRow(rs), id);
 			if (!list.isEmpty()) {
 				function = list.get(0);
@@ -326,10 +342,16 @@ public class FunctionDao {
 		return function;
 	}
 
+    public Function queryPersonal(String id, String domain, String owner) {
+        return org.springframework.dao.support.DataAccessUtils.singleResult(jdbcTemplate.query(
+                "SELECT " + COLUMNS + " FROM function WHERE scope = 'personal' AND id = ? AND domain_id = ? AND created_by = ?",
+                (rs, row) -> mapRow(rs), id, domain, owner));
+    }
+
 	public Map<String, Function> queryByIds(Set<String> ids) {
 		Map<String, Function> functions = new HashMap<>();
 		if (ids.isEmpty()) return functions;
-		var rows = jdbcTemplate.query("SELECT " + COLUMNS + " FROM " + TABLE_NAME + " WHERE id = ANY (?)",
+		var rows = jdbcTemplate.query("SELECT " + COLUMNS + " FROM " + TABLE_NAME + " WHERE scope = 'domain' AND id = ANY (?)",
 				statement -> statement.setArray(1, statement.getConnection().createArrayOf("varchar", ids.toArray())),
 				(rs, rowNum) -> mapRow(rs));
 		for (Function function : rows) functions.put(function.getId(), function);
@@ -339,7 +361,7 @@ public class FunctionDao {
 	public List<Function> queryList(String operation, String className, String domainId) {
 		List<Function> functions = new ArrayList<Function>();
 		try {
-			StringBuilder whereSql = new StringBuilder("1 = 1");
+			StringBuilder whereSql = new StringBuilder("scope = 'domain'");
 			List<Object> params = new ArrayList<>();
 			if (operation != null && !"".equals(operation.trim())) {
 				whereSql.append(" AND operation = ?");
@@ -364,13 +386,13 @@ public class FunctionDao {
 	}
 
 	public List<Function> queryReadCandidates(String domainId) {
-		return jdbcTemplate.query("SELECT id, operation, domain_id, created_by, coauthor_ids, published FROM " + TABLE_NAME + " WHERE domain_id = ?",
+		return jdbcTemplate.query("SELECT id, operation, domain_id, created_by, coauthor_ids, published FROM " + TABLE_NAME + " WHERE scope = 'domain' AND domain_id = ?",
 				(rs, rowNum) -> mapReadFacts(rs), domainId);
 	}
 
 	public List<Function> queryReadCandidates(String domainId, String id) {
 		return jdbcTemplate.query(
-				"SELECT id, name, operation, domain_id, created_by, coauthor_ids, published FROM " + TABLE_NAME + " WHERE domain_id = ? AND id = ?",
+				"SELECT id, name, operation, domain_id, created_by, coauthor_ids, published FROM " + TABLE_NAME + " WHERE scope = 'domain' AND domain_id = ? AND id = ?",
 				(rs, rowNum) -> {
 					var function = mapReadFacts(rs);
 					function.setName(rs.getString("name"));
@@ -383,7 +405,7 @@ public class FunctionDao {
 	public List<Function> queryReadCandidates(String domainId, Set<String> ids) {
 		if (ids.isEmpty()) return List.of();
 		return jdbcTemplate.query(
-				"SELECT id, name, operation, domain_id, created_by, coauthor_ids, published FROM " + TABLE_NAME + " WHERE domain_id = ? AND id = ANY (?)",
+				"SELECT id, name, operation, domain_id, created_by, coauthor_ids, published FROM " + TABLE_NAME + " WHERE scope = 'domain' AND domain_id = ? AND id = ANY (?)",
 				(rs, rowNum) -> {
 					var function = mapReadFacts(rs);
 					function.setName(rs.getString("name"));
@@ -404,7 +426,7 @@ public class FunctionDao {
 						)) AS names(ref)
 					) AS class_ids
 				) refs
-				WHERE domain_id = ? AND
+				WHERE scope = 'domain' AND domain_id = ? AND
 				""" + (outgoing ? "id = ?" : "? = ANY (refs.class_ids)") + " ORDER BY modify_timestamp DESC";
 		return jdbcTemplate.query(sql, (rs, row) -> {
 			var function = mapReadFacts(rs);
@@ -416,7 +438,7 @@ public class FunctionDao {
 	}
 
 	public long countByIds(String domainId, List<String> ids) {
-		return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + TABLE_NAME + " WHERE domain_id = ? AND id = ANY (?)",
+		return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + TABLE_NAME + " WHERE scope = 'domain' AND domain_id = ? AND id = ANY (?)",
 				Long.class, domainId, new SqlArrayValue("varchar", ids.toArray()));
 	}
 
@@ -428,6 +450,7 @@ public class FunctionDao {
 		function.setCreatedBy(rs.getString("created_by"));
 		function.setCoauthorIds(JSON.parseArray(rs.getString("coauthor_ids"), String.class));
 		function.setPublished(rs.getBoolean("published"));
+        function.setScope(rs.getString("scope"));
 		return function;
 	}
 

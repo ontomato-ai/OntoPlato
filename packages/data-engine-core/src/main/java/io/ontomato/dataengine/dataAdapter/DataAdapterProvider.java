@@ -21,6 +21,11 @@ public interface DataAdapterProvider {
 	/** Whether relations name the source and target join fields (fromField/toField) this adapter joins on. */
 	boolean requiresJoinFields();
 
+	/** Whether this adapter type supports source-local Interface read virtualization. */
+	default boolean supportsInterfaceReads() {
+		return false;
+	}
+
 	/** Connection field names this adapter reads; any key, not just the original four. */
 	List<String> connectionFields();
 

@@ -127,7 +127,7 @@ function installDomainSkill(name: string, description = "Domain skill", extraFil
     name,
     status: "ACTIVE",
     revision: 1,
-    storageVersion: "1",
+    scope: "domain" as const, storageVersion: "1",
     createdAt: NOW,
     updatedAt: NOW,
     definition: { files },
@@ -189,7 +189,7 @@ beforeEach(() => {
       name: req.name,
       status: req.status ?? "ACTIVE",
       revision: prev ? prev.revision + 1 : 1,
-      storageVersion: String(prev ? prev.revision + 1 : 1),
+      scope: "domain" as const, storageVersion: String(prev ? prev.revision + 1 : 1),
       createdAt: prev?.createdAt ?? NOW,
       updatedAt: NOW,
       definition: structuredClone(req.definition),
@@ -379,6 +379,33 @@ describe("skill panel server operations", () => {
       code: "SKILL_NOT_FOUND",
       message: "Skill not found",
     });
+  });
+
+  it("retains the storage owner permission when skill deletion is refused", async () => {
+    const id = "write-protected-skill";
+    installDomainSkill(id);
+    const params = { objectKind: "SKILL", objectKindLabel: "Skill", verb: "EDIT", verbLabel: "Edit" };
+    const problem = { code: "OBJECT_FORBIDDEN", message: "Skill edit permission required", params };
+    const storage = await vi.importActual<typeof import("../../../infrastructure/product-storage-client")>(
+      "../../../infrastructure/product-storage-client",
+    );
+    mocks.deleteStoredProduct.mockImplementationOnce(storage.deleteStoredProduct);
+    vi.stubEnv("ONTOMATO_QUERY_SERVICE_TOKEN", "test-service-token");
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      expect(url).toContain("/internal/product-storage/delete");
+      return Response.json({ ...problem, detail: "<html>Private skill storage diagnostic</html>" }, {
+        status: 403, headers: { "x-correlation-id": "corr-skill-delete" },
+      });
+    }));
+    try {
+      await expect(deleteOp.execute(host, { kind: "object", objectType: SKILL, primaryKey: id }, {}, "intent")).resolves.toEqual({
+        kind: "refusal", code: problem.code, message: problem.message,
+        error: { ...problem, correlationId: "corr-skill-delete" },
+      });
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
   });
 
   it("reports a provider's restriction with the same name in library reads and write refusals", async () => {

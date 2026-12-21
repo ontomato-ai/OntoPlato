@@ -40,7 +40,7 @@ const applicationFacts: PreparedOwnerReadFacts["facts"] = [
 
 function triggerFact(result: JavaPanelReadResult): unknown {
   if (result.status === "ready") return result.payload;
-  if (result.status === "forbidden") throw new HttpError(403, result.error);
+  if (result.status === "forbidden") throw new HttpError(403, result.error, result.code ?? undefined, undefined, { source: "java", params: result.params });
   if (result.status === "error") throw new HttpError(502, result.error, result.code ?? undefined);
   throw new HttpError(502, "Missing trigger owner facts", "PANEL_READ_OWNER_RESPONSE_INVALID");
 }

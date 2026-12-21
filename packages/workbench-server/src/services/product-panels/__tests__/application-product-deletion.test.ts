@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import type { CurrentProductKind, CurrentProductRow } from "../../../infrastructure/product-current";
 import type { ProductStorageDeleteRequest, ProductStorageUsedByRequest } from "@ontomato/contracts/java-product-storage";
 import { BackendResponseError } from "../../../utils/backend-client";
-import { HttpError } from "../../../utils/errors";
+import { decideObjects, requireAllowed, type ObjectDecisionRequest } from "../../product-governance/authorization";
 
 const store = vi.hoisted(() => ({
   rows: new Map<string, CurrentProductRow>(),
@@ -103,20 +103,21 @@ vi.mock("../../../infrastructure/postgres-transaction", () => ({
   transaction: (run: (client: { query: typeof query }) => unknown) => run({ query }),
 }));
 vi.mock("../../../infrastructure/product-write-lock", () => ({ lockProducts: vi.fn() }));
-vi.mock("../../product-governance/authorization", async importOriginal => {
-  const actual = await importOriginal<typeof import("../../product-governance/authorization")>();
-  const allows = (request: Parameters<typeof actual.requireObject>[0]) =>
-    "target" in request && (request.verb !== "EDIT" || !store.notEditable.has(request.target.id));
-  return {
-    ...actual,
-    decideObjects: async (requests: Parameters<typeof actual.decideObjects>[0]) =>
-      requests.map(request => ({ allowed: allows(request) })),
-    requireObject: async (request: Parameters<typeof actual.requireObject>[0]) => {
-      if (!allows(request)) throw new HttpError(403, "Edit permission required", "OBJECT_FORBIDDEN");
-    },
-    retireObject: vi.fn(),
-  };
-});
+vi.mock("../../product-governance/service-authentication", async importOriginal => ({
+  ...await importOriginal<typeof import("../../product-governance/service-authentication")>(),
+  productDefinitionOwnerHeaders: () => ({}),
+}));
+vi.mock("../../../utils/backend-client", async importOriginal => ({
+  ...await importOriginal<typeof import("../../../utils/backend-client")>(),
+  backendPost: async (operation: string, _url: string, { requests }: { requests: ObjectDecisionRequest[] }) => {
+    if (operation === "object-authorization-retire") return { text: "" };
+    expect(operation).toBe("object-authorization-decide-batch");
+    const decisions = requests.map(request => "target" in request && request.verb === "EDIT" && store.notEditable.has(request.target.id)
+      ? { allowed: false, code: "OBJECT_FORBIDDEN", reason: "Edit permission required", params: editParams }
+      : { allowed: true });
+    return { text: JSON.stringify({ decisions }) };
+  },
+}));
 vi.mock("../references", async importOriginal => {
   const actual = await importOriginal<typeof import("../references")>();
   return {
@@ -141,6 +142,7 @@ const credentials = { locale: "en" };
 const application = { id: "app-orders", framePanelId: "p", panelUses: [] };
 const panel = { kind: "panel", id: "p", name: "p" };
 const projection = { kind: "projection", id: "q", name: "q" };
+const editParams = { objectKind: "PANEL", objectKindLabel: "Panel", verb: "EDIT", verbLabel: "Edit" };
 
 async function query(sql: string) {
   throw new Error(`Unexpected test query: ${sql}`);
@@ -197,4 +199,27 @@ it("keeps the standalone panel delete's current orphan cleanup", async () => {
     success: true, deletedProjectionIds: ["r"], retainedProjectionIdsWithoutEdit: [],
   });
   expect([...store.rows.keys()]).toEqual(["projection:q"]);
+});
+
+it("keeps the owner permission vocabulary from decide-batch through requireAllowed", async () => {
+  store.notEditable.add("p");
+  const [denied] = await decideObjects([{
+    target: { kind: "PANEL", domainId: owner.domainId, id: "p" },
+    ownerFacts: { ownerId: owner.userId, state: "PUBLISHED" },
+    verb: "EDIT",
+  }], credentials);
+
+  expect(denied).toMatchObject({ allowed: false, params: editParams });
+  expect(() => requireAllowed(denied)).toThrow(expect.objectContaining({
+    status: 403, source: "java", code: "OBJECT_FORBIDDEN", params: editParams,
+  }));
+});
+
+it("keeps the panel EDIT refusal before deleting a current panel", async () => {
+  store.notEditable.add("p");
+
+  await expect(deleteCurrentProduct(owner, credentials, "panel", "p", 1)).rejects.toMatchObject({
+    status: 403, code: "OBJECT_FORBIDDEN", params: editParams,
+  });
+  expect(store.rows.has("panel:p")).toBe(true);
 });

@@ -4,7 +4,10 @@ import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owne
 
 import io.ontomato.dataengine.config.ControllerConst;
 import io.ontomato.dataengine.dao.JSONRuleDao;
+import io.ontomato.dataengine.service.ActionCallerCredential;
 import io.ontomato.dataengine.service.LangService;
+import io.ontomato.dataengine.service.InterfaceActionInvoker;
+import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.PreviewExecution;
 import io.ontomato.dataengine.service.QueryGrantService;
 import io.ontomato.dataengine.util.WriteWhereValidator;
@@ -51,6 +54,8 @@ public class WriteFunctionOperationController {
     @Autowired(required = false) private LangService langService;
 
     @Autowired(required = false) private QueryGrantService queryGrantService;
+
+    @Autowired(required = false) private InterfaceActionInvoker interfaceActionInvoker;
 
     @SuppressWarnings("unchecked")
     private JSONObject validatedWhere(Object raw, String className, String domainId) {
@@ -265,6 +270,41 @@ public class WriteFunctionOperationController {
      */
     private void previewRefusal() {
         PreviewExecution.refuseLiveWrite(current(), () -> QueryGrantService.target(grant()));
+    }
+
+    @PostMapping("/writeFunctionOperation/callInterface")
+    @ResponseBody
+    public JSONObject callInterface(@RequestBody JSONObject body) throws Exception {
+        previewRefusal();
+        JSONObject ret = new JSONObject();
+        try {
+            if (interfaceActionInvoker == null) {
+                throw new IllegalStateException("Interface Action execution is unavailable");
+            }
+            var result = interfaceActionInvoker.invoke(grant(), callerCredential(current()), body, requestLang());
+            ret.put("success", true);
+            ret.put("data", result);
+        } catch (OwnerRefusal refusal) {
+            refusal.writeTo(ret);
+        } catch (Exception e) {
+            log.error(e.getMessage(), e);
+            ret.put("success", false);
+            ret.put("message", errorMessage(e));
+        }
+        return ret;
+    }
+
+    static ActionCallerCredential callerCredential(HttpServletRequest request) {
+        String token = request.getHeader("X-Ontomato-Caller-Token");
+        String apiKey = request.getHeader("X-Ontomato-Caller-ApiKey");
+        boolean hasToken = token != null && !token.isBlank();
+        boolean hasApiKey = apiKey != null && !apiKey.isBlank();
+        if (hasToken && hasApiKey) {
+            throw new IllegalArgumentException("Action caller cannot carry both a token and an API key");
+        }
+        if (hasToken) return ActionCallerCredential.ofToken(token);
+        if (hasApiKey) return ActionCallerCredential.ofApiKey(apiKey);
+        return ActionCallerCredential.none();
     }
 
 	@PostMapping("/writeFunctionOperation/deleteVector")

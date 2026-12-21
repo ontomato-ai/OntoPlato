@@ -1,4 +1,5 @@
 {
   "callbacks": [],
-  "selectionScope": "system-only"
+  "selectionScope": "all",
+  "surface": "internal"
 }

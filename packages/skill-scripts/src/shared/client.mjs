@@ -1,4 +1,5 @@
 // Shared external client source. Edition distributions generate this file without changes.
+import { assertResponseOk, readJsonResponse, responseError } from "./http-error.mjs";
 import fs from "node:fs";
 import { executeStandaloneAction } from "./action-execution.mjs";
 import path from "node:path";
@@ -53,23 +54,6 @@ async function resolveExternalAgent(cfg = {}, headers = {}) {
     ontologyUrl,
     headers: { ...conn.headers, ...supplied },
   };
-}
-async function readJsonResponse(response) {
-  const result = await response.json();
-  if (!response.ok || result.success === false || result.error) {
-    const message =
-      typeof result.error === "string"
-        ? result.error
-        : (result.error?.message ??
-          result.message ??
-          `HTTP ${response.status}`);
-    const error = new Error(message);
-    error.status = response.status;
-    const code = result.error?.code ?? (typeof result.code === "string" ? result.code : undefined);
-    if (code) error.code = code;
-    throw error;
-  }
-  return result;
 }
 async function json(url, headers, body, signal) {
   const response = await fetch(url, {
@@ -178,7 +162,7 @@ async function runAction(ontology, args, headers) {
   const out = await executeStandaloneAction(ontology, await commandHeaders(headers), actionId, parameters);
   if (!out.ok) {
     console.log(JSON.stringify({ ok: false, actionId, error: out.message, raw: out.raw }, null, 2));
-    throw new Error(out.message);
+    throw out.error;
   }
   console.log(JSON.stringify({
     ok: true, actionId, result: out.result ?? null, spendTimeMs: out.data.spendTime ?? null,
@@ -223,7 +207,7 @@ async function downloadAgentFiles(ontology,headers,snapshot) {
     const prefix=`/platform/agent-channel/tasks/${encodeURIComponent(snapshot.taskId)}/files/`;
     if(typeof file.href!=="string" || !file.href.startsWith(prefix)) throw new Error("Invalid delivered file reference");
     const response=await fetch(ontology+file.href,{headers,redirect:"error"});
-    if(!response.ok) throw new Error(`File read failed: HTTP ${response.status}`);
+    await assertResponseOk(response);
     const destination=path.join(directory,`${file.id}-${file.name}`),temporary=destination+`.${randomUUID()}.download`;
     try { fs.writeFileSync(temporary,Buffer.from(await response.arrayBuffer()));fs.renameSync(temporary,destination); }
     finally { if(fs.existsSync(temporary)) fs.unlinkSync(temporary); }
@@ -233,7 +217,7 @@ async function downloadAgentFiles(ontology,headers,snapshot) {
 }
 async function followAgentTask(ontology,headers,taskId,files) {
   const response=await fetch(`${ontology}/platform/agent-channel/tasks/${encodeURIComponent(taskId)}/events`,{headers:{...headers,Accept:"text/event-stream"},redirect:"error"});
-  if(!response.ok) throw new Error(`Task stream failed: HTTP ${response.status}`);
+  await assertResponseOk(response);
   const reader=response.body.getReader(),decoder=new TextDecoder();
   let buffer="",data=[];
   try {
@@ -247,7 +231,7 @@ async function followAgentTask(ontology,headers,taskId,files) {
         if(line.startsWith("data:")) data.push(line.slice(5).trimStart());
         else if(line==="" && data.length) {
           const frame=JSON.parse(data.join("\n"));data=[];
-          if(frame.type==="error") throw new Error(frame.error.message);
+          if(frame.type==="error") throw responseError(response, frame.error);
           if(frame.type!=="task_snapshot") continue;
           const snapshot=frame.task;
           if(!Array.isArray(snapshot.questions)) throw new Error("Task snapshot has no question references");
@@ -314,3 +298,5 @@ export async function agentChannelCommand(cfg,argv,headers={}) {
   const result=await sendAgentCommand(command,{cfg,headers:resolved});
   console.log(JSON.stringify(op==="read" && files ? await downloadAgentFiles(ontologyUrl,resolved,result) : result,null,2));
 }
+
+export { assertResponseOk, readJsonBody, readJsonResponse, reportError, responseError } from "./http-error.mjs";

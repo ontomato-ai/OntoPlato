@@ -1470,7 +1470,7 @@ describe("projections two-entry catalog & detail panels", () => {
 
       // Chart projection shows chart hint and hides Copy and View object type in More menu.
       await present({ selected: projRef("proj-chart") });
-      await waitFor(() => mounted.element.textContent?.includes("Chart projections are registered") === true, "chart hint shown");
+      await waitFor(() => mounted.element.textContent?.includes("Chart projections keep their own chart file") === true, "chart hint shown");
       findButton(mounted.element, "More")!.click();
       await waitFor(() => Boolean(findMenuItem("Delete")), "More menu opened for chart");
       expect(findMenuItem("View object type")).toBeUndefined();

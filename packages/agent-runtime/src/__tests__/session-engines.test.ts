@@ -20,6 +20,7 @@ import { ModelGatewayClient } from "../gateway-client";
 import { resolvedModel, type LitellmEntry, type ModelLease } from "../model";
 import { sessionSandboxDirectory, type OpenSessionSandbox } from "../sandbox";
 import { SessionEngines } from "../session-engines";
+import { preloadedSkillDocument } from "../skills";
 import type { RuntimeStore } from "../store";
 import { writeUserAttachment } from "../user-attachments";
 
@@ -124,11 +125,15 @@ describe("SessionEngines lifecycle orchestration", () => {
     const delegated = { ...background, channel: { ...background.channel, requestedBy: parent } };
 
     let activeRunId: string | null = null;
-    const refs: string[] = [];
+    const refs: Array<string | null> = [];
+    let contextDigest: string | null = null;
     const store = {
       session: async () => ({ workspaceId: null, latestRunId: "run", activeRunId }),
-      sessionEngine: async () => ({ engineRef: refs.at(-1) ?? null }),
-      saveEngineRef: async (_scope: unknown, _id: string, ref: string) => { refs.push(ref); },
+      sessionEngine: async () => ({ engineRef: refs.at(-1) ?? null, contextDigest }),
+      saveEngineRef: async (_scope: unknown, _id: string, ref: string | null, digest: string | null) => {
+        refs.push(ref);
+        contextDigest = digest;
+      },
       deleteSession: async (_scope: unknown, _id: string, release: () => Promise<void>) => { await release(); },
     } as unknown as RuntimeStore;
 
@@ -181,7 +186,7 @@ describe("SessionEngines lifecycle orchestration", () => {
     };
 
     return {
-      id, scope, human, background, delegated, refs, harness, gateway, owner, options,
+      id, scope, human, background, delegated, refs, store, harness, gateway, owner, options,
       setActiveRunId(next: string | null) { activeRunId = next; },
       sandboxStops: () => sandboxStops,
     };
@@ -214,7 +219,7 @@ describe("SessionEngines lifecycle orchestration", () => {
 
       const resized = await owner.open(scope, id, { ...options, config: { ...options.config, contextWindow: 4096 } });
       expect(resized.handle).not.toBe(opened.handle);
-      expect(resized.handle.engineRef).toBe(opened.handle.engineRef);
+      expect(resized.handle.engineRef).not.toBe(opened.handle.engineRef);
       expect(resized.lease.id).not.toBe(opened.lease.id);
       expect(harness.closedRefs).toEqual([opened.handle.engineRef]);
     } finally {
@@ -312,7 +317,7 @@ describe("SessionEngines lifecycle orchestration", () => {
         ...options,
         previousContext: async () => recovered,
       });
-      expect(refs).toEqual([opened.handle.engineRef, rebuilt.handle.engineRef]);
+      expect(refs).toEqual([opened.handle.engineRef, null, rebuilt.handle.engineRef]);
       expect(rebuilt.handle.engineRef).not.toBe(opened.handle.engineRef);
       expect(owner.needsOpen(scope, id)).toBe(false);
       expect(harness.openRequests.map(request => ({
@@ -333,7 +338,7 @@ describe("SessionEngines lifecycle orchestration", () => {
     }
   });
 
-  it("reuses warm sessions across reordered identical tools, respawns when tool surface changes, and logs tools-changed rebuilds at info", async () => {
+  it("reuses warm sessions across reordered identical tools and invalidates the native reference when tools change", async () => {
     const { id, scope, refs, harness, owner, options } = createHarnessFixture();
     const toolA = { name: "alpha", description: "A", parameters: { type: "object" as const } };
     const toolB = { name: "beta", description: "B", parameters: { type: "object" as const } };
@@ -348,19 +353,20 @@ describe("SessionEngines lifecycle orchestration", () => {
       // Removing a tool breaks warm reuse so the engine reopens with the updated tool surface.
       const shrunk = await owner.open(scope, id, { ...options, tools: [toolA] });
       expect(shrunk.handle).not.toBe(opened.handle);
-      expect(shrunk.handle.engineRef).toBe(opened.handle.engineRef);
+      expect(shrunk.handle.engineRef).not.toBe(opened.handle.engineRef);
       expect(harness.closedRefs).toEqual([opened.handle.engineRef]);
 
-      // When an engine cannot update tools in place (e.g. Codex), NativeSessionRebuildRequired rebuilds with info log.
+      // A plugin can also reject a resume whose runtime fingerprint still matches.
+      await owner.release(scope, id);
       harness.rebuildRefs.set(shrunk.handle.engineRef, "tools-changed");
       const recovered: RuntimeMessage[] = [{ role: "user", content: "Prior conversation", timestamp: Date.now() }];
       const rebuilt = await owner.open(scope, id, {
         ...options,
-        tools: [toolA, toolB],
+        tools: [toolA],
         previousContext: async () => recovered,
       });
       expect(rebuilt.handle.engineRef).not.toBe(shrunk.handle.engineRef);
-      expect(refs).toEqual([opened.handle.engineRef, rebuilt.handle.engineRef]);
+      expect(refs).toEqual([opened.handle.engineRef, null, shrunk.handle.engineRef, null, rebuilt.handle.engineRef]);
       expect(harness.openRequests.at(-1)?.previousContext).toEqual(recovered);
       expect(info).toHaveBeenCalledWith(
         `NATIVE_SESSION_REBUILT reason=tools-changed stub ${shrunk.handle.engineRef} -> ${rebuilt.handle.engineRef}`,
@@ -397,6 +403,90 @@ describe("SessionEngines lifecycle orchestration", () => {
       owner.endRun(scope, id);
       await owner.settled(scope, { sessionId: id, channel: undefined }, true);
       expect(harness.closedRefs).toEqual([opened.handle.engineRef, rebuilt.handle.engineRef]);
+
+      // A notice arriving between open(runId) and beginRun() must not release the engine before the turn starts.
+      const bound = await owner.open(scope, id, { ...options, runId: "run-2" });
+      await owner.markContextOutdated(scope, id);
+      expect(harness.closedRefs).toHaveLength(2);
+      owner.beginRun(scope, id, "run-2");
+      owner.endRun(scope, id);
+      await owner.settled(scope, { sessionId: id, channel: undefined }, true);
+      expect(harness.closedRefs).toEqual([opened.handle.engineRef, rebuilt.handle.engineRef, bound.handle.engineRef]);
+    } finally {
+      await owner.close();
+    }
+  });
+
+  it.each([false, true])("keeps a notice's persisted invalidation during native open (rebuilding=%s)", async (rebuilding) => {
+    const { id, scope, refs, store, harness, owner, options } = createHarnessFixture();
+    const prior: RuntimeMessage = { role: "user", content: "Earlier question", timestamp: 1 };
+    const notice: RuntimeMessage = {
+      role: "user", content: "[Agent notification: session-notice]\nDone in drawer", timestamp: 2,
+    };
+    let history = [prior];
+    const previousContext = async () => history;
+    const request = { ...options, previousContext, prompt: () => ({ system: "Updated prompt" }) };
+    try {
+      if (rebuilding) await owner.open(scope, id, options);
+      const nativeOpen = harness.plugin.open.bind(harness.plugin);
+      vi.spyOn(harness.plugin, "open").mockImplementationOnce(async (openRequest) => {
+        // A recorded notice clears the stored native reference and invalidates the engine.
+        history = [prior, notice];
+        await store.saveEngineRef(scope, id, null, null);
+        await owner.markContextOutdated(scope, id);
+        return nativeOpen(openRequest);
+      });
+
+      const opened = await owner.open(scope, id, request);
+      expect(harness.openRequests.at(-1)?.previousContext).toEqual([prior]);
+      expect(await store.sessionEngine(scope, id)).toEqual({ engineRef: null, contextDigest: null });
+      expect(refs).not.toContain(opened.handle.engineRef);
+
+      owner.beginRun(scope, id, "run-1");
+      owner.endRun(scope, id);
+      await owner.settled(scope, { sessionId: id, channel: undefined }, true);
+      const rebuilt = await owner.open(scope, id, request);
+      expect(harness.closedRefs).toContain(opened.handle.engineRef);
+      expect(harness.openRequests.at(-1)).toMatchObject({ engineRef: null, previousContext: [prior, notice] });
+      expect(refs.at(-1)).toBe(rebuilt.handle.engineRef);
+    } finally {
+      await owner.close();
+    }
+  });
+
+  it.each([false, true])("rebuilds across unselected, selected and unselected turns (cold=%s)", async (cold) => {
+    const { id, scope, refs, harness, owner, options } = createHarnessFixture();
+    const history: RuntimeMessage[] = [{ role: "user", content: "Prior question", timestamp: 1 }];
+    const mounted = {
+      ...options,
+      skills: [{ name: "fixture-skill", directory: "/skills/fixture-skill", digest: "a".repeat(64) }],
+      previousContext: async () => history,
+    };
+    const document = "---\nname: fixture-skill\ndescription: Fixture\n---\nTurn-only method.";
+    try {
+      const first = await owner.open(scope, id, mounted);
+      expect((await owner.open(scope, id, mounted)).handle).toBe(first.handle);
+      if (cold) await owner.release(scope, id);
+      const second = await owner.open(scope, id, {
+        ...mounted,
+        prompt: () => ({ system: preloadedSkillDocument("fixture-skill", "/skills/fixture-skill", document, true)
+          + "\n\n" + options.prompt().system }),
+      });
+      if (cold) await owner.release(scope, id);
+      const third = await owner.open(scope, id, mounted);
+      expect(harness.openRequests.map(({ prompt }) => prompt.system)).toEqual([
+        "Use the test model.",
+        expect.stringMatching(/explicitly selected this skill for this turn[\s\S]*Turn-only method/),
+        "Use the test model.",
+      ]);
+      expect(harness.openRequests.map(({ engineRef, previousContext }) => [engineRef, previousContext]))
+        .toEqual([[null, history], [null, history], [null, history]]);
+      expect(refs).toEqual([first.handle.engineRef, null, second.handle.engineRef, null, third.handle.engineRef]);
+      expect(new Set(refs.filter(Boolean)).size).toBe(3);
+      if (cold) {
+        await owner.release(scope, id);
+        expect((await owner.open(scope, id, mounted)).handle.engineRef).toBe(third.handle.engineRef);
+      }
     } finally {
       await owner.close();
     }

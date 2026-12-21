@@ -57,7 +57,7 @@ async function readAssistantAgents(
     entry = await requirePanelEntry(credentials, { applicationId: page.applicationId, useId: page.entryKey }, owner);
     const located = await locateViaJava([{ applicationId: page.applicationId, useId: page.entryKey }], credentials);
     const registration = located.entries[0];
-    if (registration.kind === "error") throw new HttpError(registration.status, registration.error, registration.code);
+    if (registration.kind === "error") throw new HttpError(registration.status, registration.error, registration.code, undefined, { source: "java", params: registration.params });
     includePlatformAgents = registration.entry.includePlatformAgentsInChat !== false;
   }
   const definitions = allApplications

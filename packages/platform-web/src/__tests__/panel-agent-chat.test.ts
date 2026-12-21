@@ -45,6 +45,29 @@ import { panelModuleFor } from "@ontomato/panel-runtime/core/direct-run";
 import { panelMemberKey, type PanelMemberContext } from "@ontomato/panel-runtime/core/member";
 import type { PanelMemberLiveReadRequest, PanelMemberReadRequest, PanelObserveHandlers, PanelObservePort } from "@ontomato/panel-runtime/core/direct";
 
+const availableSkillControl = vi.hoisted(() => ({
+  byAgent: new Map<string, import("@ontomato/contracts/agent-runtime-skills").AgentAvailableSkill[]>(),
+  reads: [] as string[],
+  failing: new Set<string>(),
+}));
+vi.mock("@ontomato/platform-core/assistant-host", async importOriginal => {
+  const original = await importOriginal<typeof import("@ontomato/platform-core/assistant-host")>();
+  return {
+    ...original,
+    createAssistantClient: (...args: Parameters<typeof original.createAssistantClient>) => {
+      const client = original.createAssistantClient(...args);
+      return {
+        ...client,
+        listAvailableSkills: async (agentId: string) => {
+          availableSkillControl.reads.push(agentId);
+          if (availableSkillControl.failing.has(agentId)) throw new TypeError("Failed to fetch");
+          return availableSkillControl.byAgent.get(agentId) ?? [];
+        },
+      };
+    },
+  };
+});
+
 const i18n = createI18n({ legacy: false, locale: "en", messages: { en } });
 
 const REGULAR_AGENT: AgentHostAgent = {
@@ -296,6 +319,7 @@ async function mountRegisteredChat(options: {
   history?: (sessionId: string, before?: unknown) => AgentSessionHistoryValue | Promise<AgentSessionHistoryValue>;
   tasks?: (sessionId: string) => AgentSessionTaskSnapshot;
   invoke?: (name: OperationKey, call: RegisteredCall) => PanelOperationOutcome | Promise<PanelOperationOutcome>;
+  interceptSend?: PanelChatHost["interceptSend"];
   cancelConfirmation?: (name: OperationKey) => boolean;
   artifacts?: (runId: unknown) => ProductPanelReadResponse | Promise<ProductPanelReadResponse>;
   explicitFeedback?: ShellFeedbackPort;
@@ -347,6 +371,7 @@ async function mountRegisteredChat(options: {
       app.use(i18n);
       const host = { claimComposer, artifacts: artifactPort, feedback: options.feedback, defaultAgent: options.defaultAgent, display: options.display,
         artifactActions: options.artifactActions,
+        interceptSend: options.interceptSend,
         ...(options.showStarterPrompts ? { showStarterPrompts: options.showStarterPrompts } : {}),
         client: () => { throw new Error("A registered AgentChat must use member data and operations"); },
       };
@@ -462,6 +487,267 @@ function deferred<T>() {
 }
 
 describe("AgentChat registered member", () => {
+  it("keeps the first optimistic user turn visible while a passed host interception hands off to session creation", async () => {
+    const intercept = deferred<"handled" | "pass">();
+    const creation = deferred<PanelOperationOutcome>();
+    const chat = await mountRegisteredChat({
+      interceptSend: () => intercept.promise,
+      invoke: name => name === "createSession" ? creation.promise : sent(),
+    });
+    await vi.waitFor(() => expect(chat.member().textContent).toContain(DEPT_AGENT.name));
+
+    const textarea = chat.composer();
+    textarea.focus();
+    textarea.value = "First question";
+    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    await flushPromises();
+    textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    await flushPromises();
+
+    expect(chat.member().querySelector(".empty")).toBeNull();
+    expect(chat.member().querySelector(".user-turn")?.textContent).toContain("First question");
+    intercept.resolve("pass");
+    await vi.waitFor(() => expect(chat.calls.map(({ name }) => name)).toEqual(["createSession"]));
+
+    expect(chat.member().querySelector(".empty")).toBeNull();
+    expect(chat.member().querySelector(".user-turn")?.textContent).toContain("First question");
+    creation.resolve({ kind: "success", data: { sessionId: registeredSession } });
+    await vi.waitFor(() => expect(chat.calls.map(({ name }) => name)).toEqual(["createSession", "send"]));
+    chat.cleanup();
+  });
+
+  it("loads available skills, sends stripped runtime references, and shows the optimistic chip", async () => {
+    const skill = {
+      skill: { namespace: { kind: "provider", provider: "platform" }, name: "report-writer" },
+      title: "Report writer",
+      description: "Writes a report",
+      preload: false,
+      surface: "intent",
+    } as const;
+    availableSkillControl.byAgent.set(DEPT_AGENT.id, [skill]);
+    availableSkillControl.reads.length = 0;
+    const sendOutcome = deferred<PanelOperationOutcome>();
+    try {
+      const chat = await mountRegisteredChat({ invoke: name => name === "createSession"
+        ? { kind: "success", data: { sessionId: registeredSession } }
+        : sendOutcome.promise });
+      await vi.waitFor(() => expect(availableSkillControl.reads).toContain(DEPT_AGENT.id));
+      await vi.waitFor(() => expect(chat.member().querySelector(".composer-skill-trigger")).not.toBeNull());
+
+      const textarea = chat.composer();
+      textarea.focus();
+      textarea.value = "/";
+      textarea.setSelectionRange(1, 1);
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+      await flushPromises();
+      const option = chat.member().querySelector<HTMLElement>(".skill-menu-option");
+      expect(option?.textContent).toContain("Report writer");
+      option?.click();
+      await flushPromises();
+      expect(chat.member().querySelector(".skill-chip")?.textContent).toContain("Report writer");
+
+      textarea.value = "Write the weekly report";
+      textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+      await flushPromises();
+      textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      await vi.waitFor(() => expect(chat.calls.map(({ name }) => name)).toEqual(["createSession", "send"]));
+
+      const input = chat.calls.find(({ name }) => name === "send")!.call.input;
+      expect(agentHostSendRequestSchema.parse(input).referencedSkills).toEqual([skill.skill]);
+      expect(input.referencedSkills).toEqual([skill.skill]);
+      expect(chat.member().querySelector(".user-turn .skill-chip")?.textContent).toContain("Report writer");
+      expect(chat.member().querySelector(".user-turn")?.textContent).toContain("Write the weekly report");
+      sendOutcome.resolve(sent());
+      await flushPromises();
+    } finally {
+      availableSkillControl.byAgent.clear();
+      availableSkillControl.reads.length = 0;
+    }
+  });
+
+  it("restores the text and skill chip after the send is refused", async () => {
+    const skill = {
+      skill: { namespace: { kind: "provider", provider: "platform" }, name: "deep-report" },
+      title: "Deep report",
+      description: "Writes a deep report",
+      preload: false,
+      surface: "intent",
+    } as const;
+    availableSkillControl.byAgent.set(DEPT_AGENT.id, [skill]);
+    availableSkillControl.reads.length = 0;
+    const firstSend = deferred<PanelOperationOutcome>();
+    try {
+      const chat = await mountRegisteredChat({ invoke(name) {
+        if (name === "createSession") return { kind: "success", data: { sessionId: registeredSession } };
+        return firstSend.promise;
+      } });
+      await vi.waitFor(() => expect(chat.member().querySelector(".composer-skill-trigger")).not.toBeNull());
+      chat.member().querySelector<HTMLButtonElement>(".composer-skill-trigger")!.click();
+      await flushPromises();
+      chat.member().querySelector<HTMLButtonElement>(".skill-menu-option")!.click();
+      await vi.waitFor(() => expect(chat.member().querySelector(".skill-chip")?.textContent).toContain("Deep report"));
+
+      await chat.send("Retry this question");
+      await vi.waitFor(() => expect(chat.calls.map(({ name }) => name)).toEqual(["createSession", "send"]));
+      expect(chat.calls.at(-1)!.call.input.referencedSkills).toEqual([skill.skill]);
+      firstSend.resolve({ kind: "refusal", code: "SEND_REFUSED", message: "The reader cannot send that message yet" });
+
+      await vi.waitFor(() => expect(chat.member().textContent).toContain("The reader cannot send that message yet"));
+      expect(chat.composer().value).toBe("Retry this question");
+      expect(chat.member().querySelector(".composer-skill-chips .skill-chip")?.textContent).toContain("Deep report");
+    } finally {
+      availableSkillControl.byAgent.clear();
+      availableSkillControl.reads.length = 0;
+    }
+  });
+
+  it("drops draft chips the newly selected agent does not offer", async () => {
+    const departmentSkill = {
+      skill: { namespace: { kind: "provider", provider: "platform" }, name: "department-report" },
+      title: "Department report",
+      description: "Writes a department report",
+      preload: false,
+      surface: "intent",
+    } as const;
+    availableSkillControl.byAgent.set(DEPT_AGENT.id, [departmentSkill]);
+    availableSkillControl.byAgent.set(REGULAR_AGENT.id, []);
+    try {
+      const chat = await mountRegisteredChat({ agents: [DEPT_AGENT, REGULAR_AGENT] });
+      await vi.waitFor(() => expect(chat.member().querySelector(".composer-skill-trigger")).not.toBeNull());
+      chat.member().querySelector<HTMLButtonElement>(".composer-skill-trigger")!.click();
+      await flushPromises();
+      chat.member().querySelector<HTMLButtonElement>(".skill-menu-option")!.click();
+      await vi.waitFor(() => expect(chat.member().querySelector(".skill-chip")?.textContent).toContain("Department report"));
+
+      chat.directMount.setState!({ agent: objectRef(AGENT_DEFINITION, REGULAR_AGENT.id), session: null });
+      await vi.waitFor(() => expect(availableSkillControl.reads).toContain(REGULAR_AGENT.id));
+      await vi.waitFor(() => expect(chat.member().querySelector(".skill-chip")).toBeNull());
+    } finally {
+      availableSkillControl.byAgent.clear();
+      availableSkillControl.reads.length = 0;
+    }
+  });
+
+  it("keeps draft chips when the newly selected agent's skill read fails", async () => {
+    const departmentSkill = {
+      skill: { namespace: { kind: "provider", provider: "platform" }, name: "department-report" },
+      title: "Department report",
+      description: "Writes a department report",
+      preload: false,
+      surface: "intent",
+    } as const;
+    availableSkillControl.byAgent.set(DEPT_AGENT.id, [departmentSkill]);
+    availableSkillControl.failing.add(REGULAR_AGENT.id);
+    try {
+      const chat = await mountRegisteredChat({ agents: [DEPT_AGENT, REGULAR_AGENT] });
+      await vi.waitFor(() => expect(chat.member().querySelector(".composer-skill-trigger")).not.toBeNull());
+      chat.member().querySelector<HTMLButtonElement>(".composer-skill-trigger")!.click();
+      await flushPromises();
+      chat.member().querySelector<HTMLButtonElement>(".skill-menu-option")!.click();
+      await vi.waitFor(() => expect(chat.member().querySelector(".skill-chip")?.textContent).toContain("Department report"));
+
+      chat.directMount.setState!({ agent: objectRef(AGENT_DEFINITION, REGULAR_AGENT.id), session: null });
+      await vi.waitFor(() => expect(availableSkillControl.reads).toContain(REGULAR_AGENT.id));
+      await flushPromises();
+      // A failed read is not an empty answer: the chip stays and no menu claims there is nothing to pick.
+      expect(chat.member().querySelector(".composer-skill-chips .skill-chip")?.textContent).toContain("Department report");
+      expect(chat.member().querySelector(".composer-skill-trigger")).toBeNull();
+    } finally {
+      availableSkillControl.byAgent.clear();
+      availableSkillControl.failing.clear();
+      availableSkillControl.reads.length = 0;
+    }
+  });
+
+  it("does not clear chips the reader picked while the previous message was on its way", async () => {
+    const first = {
+      skill: { namespace: { kind: "provider", provider: "platform" }, name: "report-writer" },
+      title: "Report writer", description: "Writes a report", preload: false, surface: "intent",
+    } as const;
+    const second = {
+      skill: { namespace: { kind: "provider", provider: "platform" }, name: "data-retrieval" },
+      title: "Data retrieval", description: "Finds data", preload: false, surface: "intent",
+    } as const;
+    availableSkillControl.byAgent.set(DEPT_AGENT.id, [first, second]);
+    const sendOutcome = deferred<PanelOperationOutcome>();
+    try {
+      const chat = await mountRegisteredChat({ invoke: name => name === "createSession"
+        ? { kind: "success", data: { sessionId: registeredSession } }
+        : sendOutcome.promise });
+      await vi.waitFor(() => expect(chat.member().querySelector(".composer-skill-trigger")).not.toBeNull());
+      const pick = async (title: string) => {
+        chat.member().querySelector<HTMLButtonElement>(".composer-skill-trigger")!.click();
+        await flushPromises();
+        [...chat.member().querySelectorAll<HTMLButtonElement>(".skill-menu-option")]
+          .find(option => option.textContent?.includes(title))!.click();
+        await flushPromises();
+      };
+      await pick("Report writer");
+      await chat.send("Write the weekly report");
+      await vi.waitFor(() => expect(chat.calls.map(({ name }) => name)).toEqual(["createSession", "send"]));
+      expect(chat.calls.at(-1)!.call.input.referencedSkills).toEqual([first.skill]);
+      expect(chat.member().querySelector(".composer-skill-chips")).toBeNull();
+
+      // While the first message is on its way the reader starts the next one, picking a skill with "/".
+      const textarea = chat.composer();
+      textarea.focus();
+      textarea.value = "/data";
+      textarea.setSelectionRange(5, 5);
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+      await flushPromises();
+      chat.member().querySelector<HTMLButtonElement>(".skill-menu-option")!.click();
+      await flushPromises();
+      expect(chat.member().querySelector(".composer-skill-chips .skill-chip")?.textContent).toContain("Data retrieval");
+      chat.composer().value = "Then find the raw data";
+      chat.composer().dispatchEvent(new Event("input", { bubbles: true }));
+      await flushPromises();
+      sendOutcome.resolve(sent());
+      await flushPromises();
+
+      expect(chat.composer().value).toBe("Then find the raw data");
+      expect([...chat.member().querySelectorAll(".composer-skill-chips .skill-chip")].map(chip => chip.textContent?.trim()))
+        .toEqual([expect.stringContaining("Data retrieval")]);
+    } finally {
+      availableSkillControl.byAgent.clear();
+      availableSkillControl.reads.length = 0;
+    }
+  });
+
+  it("does not restore a refused message over the draft the reader began while it was on its way", async () => {
+    const skill = {
+      skill: { namespace: { kind: "provider", provider: "platform" }, name: "deep-report" },
+      title: "Deep report", description: "Writes a deep report", preload: false, surface: "intent",
+    } as const;
+    availableSkillControl.byAgent.set(DEPT_AGENT.id, [skill]);
+    const firstSend = deferred<PanelOperationOutcome>();
+    try {
+      const chat = await mountRegisteredChat({ invoke(name) {
+        if (name === "createSession") return { kind: "success", data: { sessionId: registeredSession } };
+        return firstSend.promise;
+      } });
+      await vi.waitFor(() => expect(chat.member().querySelector(".composer-skill-trigger")).not.toBeNull());
+      chat.member().querySelector<HTMLButtonElement>(".composer-skill-trigger")!.click();
+      await flushPromises();
+      chat.member().querySelector<HTMLButtonElement>(".skill-menu-option")!.click();
+      await flushPromises();
+      await chat.send("Retry this question");
+      await vi.waitFor(() => expect(chat.calls.map(({ name }) => name)).toEqual(["createSession", "send"]));
+
+      chat.composer().value = "Something else";
+      chat.composer().dispatchEvent(new Event("input", { bubbles: true }));
+      await flushPromises();
+      firstSend.resolve({ kind: "refusal", code: "SEND_REFUSED", message: "The reader cannot send that message yet" });
+
+      await vi.waitFor(() => expect(chat.member().textContent).toContain("The reader cannot send that message yet"));
+      expect(chat.composer().value).toBe("Something else");
+      expect(chat.member().querySelector(".composer-skill-chips")).toBeNull();
+    } finally {
+      availableSkillControl.byAgent.clear();
+      availableSkillControl.reads.length = 0;
+    }
+  });
+
   it("does not render reply-footer result actions or composer shortcut menus and publishes reportSkill output", async () => {
     const chatWithReportSkill = await mountRegisteredChat({
       sessionId: registeredSession,
@@ -1064,6 +1350,7 @@ describe("AgentChat registered member", () => {
     await vi.waitFor(() => expect(chat.calls).toMatchObject([{ name: "answer", call: {
       target: { primaryKey: registeredSession }, input: { message: "Square", replyTo: questionId, selectedOption: 1 },
     } }]));
+    expect(chat.calls[0]!.call.input).not.toHaveProperty("referencedSkills");
     await vi.waitFor(() => expect(chat.member().querySelector(".questions-toggle")).toBeNull());
     expect(chat.observed.some(item => item.request.dataName === "reply")).toBe(false);
     expect(chat.complete).not.toHaveBeenCalled();
@@ -1471,8 +1758,7 @@ describe("registered conversation consumers", () => {
         target: { kind: "object" as const, objectType: "crm:Contact", primaryKey: "alice" } }];
       const pageState = { tab: "contact" };
       const meta = { panelInstanceId: "contacts", memberInstances: { detail: "contact-details" },
-        entryInstances: { "contact.save": "contact-save" }, checkedKeys: { checked: ["crm:Contact:alice"] },
-        dashboardId: "board-a", cardId: "card-1" };
+        entryInstances: { "contact.save": "contact-save" }, checkedKeys: { checked: ["crm:Contact:alice"] } };
       const display = useConversationDisplay({
         features: () => [],
         ...(shown === "page" ? { initial: { page, view: "side" as const } } : {}),

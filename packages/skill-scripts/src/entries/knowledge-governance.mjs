@@ -1,3 +1,4 @@
+import { readJsonResponse, reportError, responseError } from "../shared/http-error.mjs";
 import { readFile, writeFile, mkdir, rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
@@ -75,18 +76,14 @@ async function main() {
       body: JSON.stringify(body),
       redirect: "error",
     });
-    const data = response.status === 204 ? null : await response.json();
-    if (!response.ok)
-      throw new Error(`HTTP ${response.status}: ${JSON.stringify(data)}`);
-    return data;
+    return readJsonResponse(response);
   }
   if (platform && command === "import-knowledge") {
     const response = await fetch(`${ontologyConn.baseUrl}/admin/getBussinessKnowledge`, {
       method: "POST", redirect: "error", headers: ontologyHeaders, body: "{}",
     });
-    const result = await response.json();
-    if (!response.ok || result.success !== true)
-      throw new Error(`HTTP ${response.status}: ${JSON.stringify(result)}`);
+    const result = await readJsonResponse(response);
+    if (result?.success !== true) throw responseError(response, result);
     const existing = new Map(Object.entries(result.data));
     const items = args.items.map((item) => {
       const previous = existing.get(item.id);
@@ -119,8 +116,7 @@ async function main() {
       method: "POST", redirect: "error", headers: governanceHeaders,
       body: JSON.stringify(recordId ? { recordId } : {}),
     });
-    const result = await response.json();
-    if (!response.ok) throw new Error(`HTTP ${response.status}: ${JSON.stringify(result)}`);
+    const result = await readJsonResponse(response);
     state = result;
     await mkdir("work", { recursive: true });
     await writeFile(stateFile, JSON.stringify({ id: state.id }));
@@ -179,7 +175,4 @@ async function main() {
   console.log(JSON.stringify(result, null, 2));
 }
 
-main().catch((error) => {
-  console.error(`✗ ${error instanceof Error ? error.message : String(error)}`);
-  process.exit(1);
-});
+main().catch(reportError);

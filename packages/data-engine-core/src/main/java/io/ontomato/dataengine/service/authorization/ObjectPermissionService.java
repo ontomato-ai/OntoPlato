@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service.authorization;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import static io.ontomato.dataengine.service.authorization.AuthorizationService.*;
 import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.*;
 
@@ -182,6 +183,7 @@ public class ObjectPermissionService {
         for (var input : inputs) {
             var item = resolveObject(domainId, input.kind(), input.id(), input.name(), input.ownerFacts(),
                     copy, false);
+            if (item == null) continue;
             var reader = usesJavaUserId(item.target().kind()) ? ctx.javaUserId() : ctx.identity().userId();
             if (OwnershipAdmission.decide(reader, item.target().kind(), Verb.VIEW, item.ownerFacts(), false)
                     == OwnershipAdmission.Result.PRIVATE_DRAFT) continue;
@@ -353,7 +355,7 @@ public class ObjectPermissionService {
         }
         var manage = authorization.decide(ctx, new Management(AuthorizationPolicies.CHANGE));
         if (!manage.allowed()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, manage.reason());
+            throw new PlatformRefusalException(HttpStatus.FORBIDDEN, manage.code(), manage.reason(), manage.params());
         }
         String domainId = ctx.identity().domainId();
         var target = new ObjectTarget(domainId, input.kind(), input.id().trim());
@@ -795,6 +797,11 @@ public class ObjectPermissionService {
         if (kind == null || id == null || id.isBlank() || ObjectPermissionVocabulary.spec(kind) == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A valid object kind and id are required.");
         }
+        var stored = authorization.storedOwnerFacts(new ObjectTarget(domainId, kind, id.trim()));
+        if ((stored != null && stored.personal()) || (providedOwnerFacts != null && providedOwnerFacts.personal())) {
+            if (!requireExists) return null;
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Object not found.");
+        }
         if (isJavaOwned(kind)) {
             return resolveJavaObject(domainId, kind, id.trim(), copy, requireExists);
         }
@@ -810,6 +817,7 @@ public class ObjectPermissionService {
             if (requireExists) {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Object not found.");
             }
+            if (kind == Kind.PANEL || kind == Kind.PROJECTION) return null;
             String fallbackName = providedName == null || providedName.isBlank() ? trimmedId : providedName.trim();
             return new ResolvedObject(new ObjectTarget(domainId, kind, trimmedId), fallbackName,
                     new OwnerFacts(null, DefinitionState.PUBLISHED), List.of(), null, true, null);
@@ -844,9 +852,8 @@ public class ObjectPermissionService {
                 var row = metrics.queryById(id, domainId);
                 var metric = row != null && row.length > 0 && row[0] instanceof MetricView m ? m : null;
                 if (metric == null) {
-                    if (requireExists) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Metric not found.");
-                    yield new ResolvedObject(new ObjectTarget(domainId, kind, id), id,
-                            new OwnerFacts(null, DefinitionState.PUBLISHED), List.of(), null, true, null);
+                    if (requireExists) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Object not found.");
+                    yield null;
                 }
                 var facts = CapabilityDefinitions.access(metric, Verb.EDIT).ownerFacts();
                 boolean readOnly = MetricView.ORIGIN_SYSTEM.equals(metric.getOrigin());
@@ -856,7 +863,8 @@ public class ObjectPermissionService {
             case READ_FUNCTION, WRITE_FUNCTION -> {
                 var fn = functions.queryById(id);
                 if (fn == null || !domainId.equals(fn.getDomainId()) || !AuthorizationPolicies.functionOperation(kind).equals(fn.getOperation())) {
-                    if (requireExists) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Function not found.");
+                    if (requireExists) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Object not found.");
+                    if (kind == Kind.READ_FUNCTION) yield null;
                     yield new ResolvedObject(new ObjectTarget(domainId, kind, id), id,
                             new OwnerFacts(null, DefinitionState.PUBLISHED), List.of(), null, true, null);
                 }

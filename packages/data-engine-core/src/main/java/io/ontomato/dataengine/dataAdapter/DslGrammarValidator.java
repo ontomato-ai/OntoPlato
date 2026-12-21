@@ -12,6 +12,7 @@ import java.util.regex.Pattern;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import io.ontomato.dataengine.service.OntologyInterfaceRegistry;
 
 /**
  * The DSL-layer grammar gate: checks only what can be judged without a data source.
@@ -475,6 +476,9 @@ public final class DslGrammarValidator {
 			return;
 		}
 		for (String key : conditions.keySet()) {
+			if (OntologyInterfaceRegistry.INTERFACE_ROW_PERMISSIONS.equals(key)) {
+				continue;
+			}
 			if (!CONDITION_KEYS.contains(key)) {
 				throw invalid(path + "." + key,
 						"`conditions` only takes `properties`, `timeseries`, `text` or `vector`; put field filters under `conditions.properties`");

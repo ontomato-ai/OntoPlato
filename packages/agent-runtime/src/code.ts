@@ -53,6 +53,9 @@ const scopeKey = (scope: Scope, id: string) =>
 const CALLBACK_HEADERS = ["accept", "accept-language", "content-type", "idempotency-key", "x-correlation-id"] as const;
 const PRAXIS_HEADERS = [...CALLBACK_HEADERS, "x-ontomato-domain-id",
   "x-ontomato-run-id", "x-ontomato-session-id"] as const;
+const CALLER_TOKEN_HEADER = "x-ontomato-caller-token";
+const CALLER_APIKEY_HEADER = "x-ontomato-caller-apikey";
+const INTERFACE_CALL_SUFFIX = "/writeFunctionOperation/callInterface";
 
 type PraxisCredential =
   | { kind: "token"; value: string }
@@ -94,7 +97,7 @@ export function bindCodeCallbacks(request: Pick<CodeExecutionRequest, "callbacks
     ? { baseUrl: request.callbacks.praxis, credential, localToken: randomUUID() }
     : undefined;
   if (praxis) environment.ONTOMATO_CALLER_TK = praxis.localToken;
-  return { environment, callbacks: { ontology, praxis } };
+  return { environment, callbacks: { ontology, praxis, callerCredential: ontology ? credential : undefined } };
 }
 
 type CodeCallbacks = ReturnType<typeof bindCodeCallbacks>["callbacks"];
@@ -195,6 +198,13 @@ async function handleCodeCallback(
   if (ontology) {
     headers.set("tk", ontology.grant);
     headers.set("X-Ontomato-Run-Id", ontology.runId);
+    if (callbacks.callerCredential && suffix === INTERFACE_CALL_SUFFIX) {
+      if (callbacks.callerCredential.kind === "token") {
+        headers.set(CALLER_TOKEN_HEADER, callbacks.callerCredential.value);
+      } else {
+        headers.set(CALLER_APIKEY_HEADER, callbacks.callerCredential.value);
+      }
+    }
   } else if (praxis) {
     if (praxis.credential.kind === "token") {
       headers.set("tk", praxis.credential.value);

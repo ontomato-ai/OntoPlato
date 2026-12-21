@@ -524,7 +524,7 @@
         },
         "externalDocs" : {
           "description" : "Ontology DSL specification in the query skill",
-          "url" : "https://github.com/ontomato-ai/OntoPlato/blob/v5.0.0/skills/en/ontoplato-query/SKILL.md#ontology-dsl-specification"
+          "url" : "https://github.com/ontomato-ai/OntoPlato/blob/develop/skills/en/ontoplato-query/SKILL.md#ontology-dsl-specification"
         }
       },
       "DslResult" : {

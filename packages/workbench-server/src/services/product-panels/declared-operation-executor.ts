@@ -17,6 +17,7 @@ import {
   requestOwnerPost, valuesForTarget,
 } from "./data-query-operations";
 import { COMMON_PANEL_ERROR_KEYS, type AffectedIdentity, type BoundOperation, type DeclaredOperation, type OperationOwner, type OwnerReadRequest } from "./owner-operation";
+import { httpRefusal } from "./local-operations";
 import { readyPayload } from "./registered-data-read";
 import { panelUploadedBlob, type PanelUploadedFile } from "./upload-store";
 import type {
@@ -277,15 +278,25 @@ async function multipartBody(
 
 async function postDeclaredEnvelope(
   operation: BoundOperation, host: PanelOperationHost, body: Record<string, unknown> | FormData, intentId?: string,
-) {
+): Promise<{ envelope: z.infer<typeof ownerEnvelopeSchema>; httpError?: BackendResponseError }> {
   const request = operation.request!;
   const headers = intentId ? { "Idempotency-Key": intentId } : undefined;
-  if (!(body instanceof FormData)) return ownerPost(host, request.path, body, ownerEnvelopeSchema, request.authErrors, headers);
+  if (!(body instanceof FormData)) {
+    return { envelope: await ownerPost(host, request.path, body, ownerEnvelopeSchema, request.authErrors, headers) };
+  }
   const response = await host.request(`${DATA_QUERY_GATEWAY}${request.path}`, { method: "POST", headers, body });
   if (!response.ok && response.status !== 403 && response.status !== 422) {
     throw new HttpError(response.status, `Owner request failed: ${request.path}`, "OWNER_UNAVAILABLE");
   }
-  return ownerEnvelopeSchema.parse(await response.json());
+  if (response.status === 403) {
+    const raw = await response.text();
+    const httpError = new BackendResponseError(response.status, raw, response.headers);
+    if (!httpError.problem) throw httpError;
+    const parsed = ownerEnvelopeSchema.safeParse(JSON.parse(raw));
+    if (!parsed.success || parsed.data.success) throw httpError;
+    return { envelope: { ...parsed.data, code: parsed.data.code ?? httpError.explicitCode }, httpError };
+  }
+  return { envelope: ownerEnvelopeSchema.parse(await response.json()) };
 }
 
 function declaredGroupedWrite(operation: BoundOperation, resultSchema: z.ZodTypeAny) {
@@ -309,7 +320,7 @@ function declaredGroupedWrite(operation: BoundOperation, resultSchema: z.ZodType
     | { whole: Exclude<SinglePanelOperationOutcome, { kind: "success" }> };
   async function send(host: PanelOperationHost, input: Record<string, unknown>, ids: string[]): Promise<GroupAnswer> {
     const values = typeof groupBy === "string" ? { [groupBy]: input[groupBy] } : input;
-    const envelope = await postDeclaredEnvelope(operation, host, { ...values, [idsField]: ids });
+    const { envelope } = await postDeclaredEnvelope(operation, host, { ...values, [idsField]: ids });
     if (!envelope.success) return {
       whole: ownerWriteFailure(envelope, request.failureCode!, operation.text(host.locale, request.failureKey!)),
     };
@@ -391,9 +402,9 @@ export async function executeDeclaredWrite(operation: BoundOperation, host: Pane
         const { code, messageKey } = request.multipart!.invalidJson;
         return { outcome: { kind: "refusal", code, message: operation.text(host.locale, messageKey) } };
       }
-      const envelope = await postDeclaredEnvelope(operation, host, transport, intentId);
+      const { envelope, httpError } = await postDeclaredEnvelope(operation, host, transport, intentId);
       if (!envelope.success) return {
-        outcome: ownerWriteFailure(envelope, request.failureCode!, operation.text(host.locale, request.failureKey!)),
+        outcome: ownerWriteFailure(envelope, request.failureCode!, operation.text(host.locale, request.failureKey!), httpError),
         ownerStatus: envelope.status,
       };
       message = envelope.message || undefined;
@@ -412,9 +423,11 @@ export async function executeDeclaredWrite(operation: BoundOperation, host: Pane
     }
   } catch (error) {
     if (!(error instanceof HttpError) || error.status < 400 || error.status >= 500) throw error;
-    if (error.status === 403 && error.code === "MANAGEMENT_FORBIDDEN") return {
-      outcome: { kind: "refusal", code: error.code, message: error.message },
-    };
+    if (error.status === 403) {
+      const code = error.code === "MANAGEMENT_FORBIDDEN" ? error.code
+        : operation.request!.multipart && error instanceof BackendResponseError ? error.explicitCode : undefined;
+      if (code) return { outcome: httpRefusal(error, code) };
+    }
     throw error;
   }
   const outcome = success(operation, host, { target, input, data });

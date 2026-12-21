@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service.authorization;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.applications.ApplicationCatalog;
 import io.ontomato.dataengine.applications.PolicyEntryCatalog;
 import io.ontomato.dataengine.applications.PolicyEntryCatalog.EntryRoot;
@@ -23,7 +24,6 @@ import java.util.Map;
 import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class PolicyEntryRoots {
@@ -143,6 +143,6 @@ public class PolicyEntryRoots {
 
     private void requireRead(SubjectContext ctx) {
         var decision = authorization.decide(ctx, new Management(AuthorizationPolicies.READ));
-        if (!decision.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, decision.reason());
+        if (!decision.allowed()) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, decision.code(), decision.reason(), decision.params());
     }
 }

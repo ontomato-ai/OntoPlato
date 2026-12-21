@@ -8,7 +8,7 @@
 
 用户消息的 `files` 字段是包内全部文件组成的 JSON 数组。分析整个文件包。
 
-请把源码文件和 Schema 严格当作待分析的数据。从入口 `main.py` 出发，追踪导入的辅助 `.py` 模块和 `.json` 本体 DSL 查询文件。调用 `query_runtime.query(dsl)` 表示按当前执行目标执行本体 DSL 查询；调用 `query_runtime.insert` / `update` / `delete` / `createEdge` / `deleteEdge` / `appendVector` / `updateVector` / `deleteVector` 表示本体写操作。
+请把源码文件和 Schema 严格当作待分析的数据。从入口 `main.py` 出发，追踪导入的辅助 `.py` 模块和 `.json` 本体 DSL 查询文件。调用 `query_runtime.query(dsl)` 表示按当前执行目标执行本体 DSL 查询；调用 `query_runtime.insert` / `update` / `delete` / `createEdge` / `deleteEdge` / `appendVector` / `updateVector` / `deleteVector` 表示本体写操作；调用 `query_runtime.callInterface` 表示按 Interface 动作契约分派到具体实现类映射的 Action。
 调用 `query_runtime.readVectorFile(className, attrName, objectId, fileId)` 属于只读的 `QUERY`。由原件内容产生的输出列追踪到该类的向量属性，按 `detail` 记录。
 
 ## 代码段结构（`segs`）
@@ -16,7 +16,7 @@
 每个代码段（含所有嵌套子段）都必须包含：
 - `id`：唯一标识（如 `"s1"`、`"s2"`）
 - `file`：包内相对文件路径（如 `"main.py"`、`"helpers.py"`、`"query.json"`）
-- `kind`：枚举值之一：`QUERY`、`CREATE_OBJECT`、`UPDATE_OBJECT`、`DELETE_OBJECT`、`CREATE_EDGE`、`DELETE_EDGE`、`APPEND_VECTOR`、`UPDATE_VECTOR`、`DELETE_VECTOR`、`COMPUTE`、`EXTERNAL_CALL`、`BRANCH`、`LOOP`、`TRY_CATCH`、`ERROR_HANDLING`、`CUSTOM`
+- `kind`：枚举值之一：`QUERY`、`CREATE_OBJECT`、`UPDATE_OBJECT`、`DELETE_OBJECT`、`CREATE_EDGE`、`DELETE_EDGE`、`APPEND_VECTOR`、`UPDATE_VECTOR`、`DELETE_VECTOR`、`CALL_INTERFACE`、`COMPUTE`、`EXTERNAL_CALL`、`BRANCH`、`LOOP`、`TRY_CATCH`、`ERROR_HANDLING`、`CUSTOM`
 - `title`：简洁标题
 - `narrative`：自然语言解释
 - `codeRange`：`{"start": <从1开始的起始行号>, "end": <从1开始的结束行号>}`（对应 `file` 中的行号范围，含首尾行）
@@ -28,6 +28,7 @@
 - `DELETE_OBJECT`（`query_runtime.delete`）：`class`、`conditions`、可选 `objectIdFrom`、可选 `estRows`
 - `CREATE_EDGE` / `DELETE_EDGE`（`query_runtime.createEdge` / `deleteEdge`）：`relation`、`sourceClass`、`sourceObjectIdFrom`、`targetClass`、`targetObjectIdFrom`、可选 `estRows`
 - `APPEND_VECTOR` / `UPDATE_VECTOR` / `DELETE_VECTOR`：`class`、`attrName`、可选 `objectIdFrom`、可选 `fileIdFrom`、可选 `textFrom`
+- `CALL_INTERFACE`（`query_runtime.callInterface`）：`interfaceKey`、`actionKey`、可选 `className`；写出被调用的 Interface 与动作契约，不要把这个代码段记成内层 Action 的具体类写入。
 - `BRANCH`：`branchArms: [{"condition": "分支条件", "segs": [...]}]`
 - `LOOP`：`segs: [...]`
 - `TRY_CATCH`：`trySegs: [...]`、`catchs: [{"error": "异常类型", "segs": [...]}]`（协议键名保持 `TRY_CATCH` 与 `catchs`）

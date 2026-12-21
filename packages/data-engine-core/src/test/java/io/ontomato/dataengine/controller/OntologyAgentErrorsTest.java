@@ -3,6 +3,7 @@ package io.ontomato.dataengine.controller;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.dataAdapter.DslContractViolationException;
 import io.ontomato.dataengine.service.agent.AgentHttpException;
 import java.util.Map;
@@ -59,6 +60,31 @@ class OntologyAgentErrorsTest {
     assertEquals(Map.of("code", "FORBIDDEN", "message", "样本类 e2e_expense 不在本轮创作范围内"), body(answer));
     assertEquals("Sample class is outside the authoring scope: e2e_expense",
         body(translated.failure(refusal, new MockHttpServletRequest())).get("message"));
+  }
+
+  @Test
+  void preservesStructuredParamsFromAgentHttpExceptionAndPlatformRefusal() {
+    Map<String, Object> params = Map.of(
+        "operation", "actions.save",
+        "operationLabel", Map.of("zh-CN", "动作保存", "en", "Save action"));
+    var agentDenied = new AgentHttpException(403, "OPERATION_FORBIDDEN", "Save action permission is required")
+        .withParams(params);
+    var agentAnswer = respond(agentDenied);
+    assertEquals(403, agentAnswer.getStatusCode().value());
+    assertEquals("OPERATION_FORBIDDEN", rawBody(agentAnswer).get("code"));
+    assertEquals(params, rawBody(agentAnswer).get("params"));
+
+    var platformDenied = new PlatformRefusalException(
+        HttpStatus.FORBIDDEN, "DOMAIN_MEMBER_REQUIRED", "Domain membership is required", params);
+    var platformAnswer = respond(platformDenied);
+    assertEquals(403, platformAnswer.getStatusCode().value());
+    assertEquals("DOMAIN_MEMBER_REQUIRED", rawBody(platformAnswer).get("code"));
+    assertEquals(params, rawBody(platformAnswer).get("params"));
+  }
+
+  @SuppressWarnings("unchecked")
+  private static Map<String, Object> rawBody(ResponseEntity<?> answer) {
+    return (Map<String, Object>) ((Map<String, Object>) answer.getBody()).get("error");
   }
 
   @SuppressWarnings("unchecked")

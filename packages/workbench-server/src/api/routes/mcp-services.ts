@@ -40,9 +40,12 @@ router.get("/names", async (req, res) => {
 function mcpAdmission(operation: { id: string }) {
   return requireManagement(operation, (res, error) => {
     const status = error instanceof HttpError ? error.status : 502;
-    const code = status === 403 ? "FORBIDDEN" : status === 401 ? "UNAUTHORIZED" : "DEPENDENCY_UNAVAILABLE";
-    const message = status === 403 ? "MCP management permission required"
-      : status === 401 ? "MCP management credentials rejected"
+    if (status === 403) {
+      sendError(res, error);
+      return;
+    }
+    const code = status === 401 ? "UNAUTHORIZED" : "DEPENDENCY_UNAVAILABLE";
+    const message = status === 401 ? "MCP management credentials rejected"
       : "Unable to verify MCP management permission";
     sendError(res, new HttpError(status, message, code), status);
   });

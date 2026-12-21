@@ -152,6 +152,7 @@ public class FunctionServiceImpl implements FunctionService {
 
   @Override
     public Function save(Function function, String explanationRef, String lang, Selection publication) {
+        function.setScope(Function.SCOPE_DOMAIN);
         requireEditableOperation(function);
         FunctionForm.requireValidLengths(function, "", lang, langService);
         // Normal saves never trust explanation or lineage fields submitted in the request body.
@@ -339,7 +340,7 @@ public class FunctionServiceImpl implements FunctionService {
 
     @SuppressWarnings("unchecked")
     private List<Map<String, Object>> domainClassDefs(Map<String, Object> rule) {
-        return rule == null ? List.of() : (List<Map<String, Object>>) rule.get("classDef");
+    return rule == null ? List.of() : io.ontomato.dataengine.service.OntologyInterfaceRegistry.readTypes(rule);
     }
 
     @SuppressWarnings("unchecked")

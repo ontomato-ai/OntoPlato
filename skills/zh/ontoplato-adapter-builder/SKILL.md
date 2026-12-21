@@ -1,6 +1,6 @@
 ---
 name: ontoplato-adapter-builder
-description: 按 OntoPlato 插件化架构设计、开发、打包或修复数据适配器实现（Java SPI、接口版本门控、独立插件子目录、DSL 读写契约、向量属性与契约测试），需要时打成市场包提交上架。仅用于新增数据源引擎类型或修复适配器实现；连接已支持的数据库请用 ontoplato-model-builder 或数据适配器设置页。
+description: 按 OntoPlato 插件化架构设计、开发、打包或修复数据适配器实现（Java SPI、接口版本门控、独立插件子目录、DSL 读写契约、Interface 读展开、向量属性与契约测试），需要时打成市场包提交上架。仅用于新增数据源引擎类型或修复适配器实现；连接已支持的数据库请用 ontoplato-model-builder 或数据适配器设置页。
 compatibility: 需要 Java 21+、Maven、OntoPlato 源码工作区（或本地已安装的 io.ontomato:data-engine-core 与 io.ontomato:data-adapter-test-support 依赖）及可用的目标测试引擎。
 ---
 
@@ -30,7 +30,7 @@ compatibility: 需要 Java 21+、Maven、OntoPlato 源码工作区（或本地�
 
 内置适配器与外部插件共用同一套标准 Java SPI 发现机制：
 
-- **公开仓内置适配器**（`packages/data-adapters/`）：`postgresql`、`mysql`、`sqlserver`、`gaussdb`、`duckdb`、`neo4j`、`elasticsearch`（同时提供 `elasticsearch` 与 `opensearch`）、`mongodb`、`clickhouse`、`arangodb` 与 `m3`。
+- **公开仓内置适配器**（`packages/data-adapters/`）：`postgresql`、`mysql`、`sqlserver`、`gaussdb`、`duckdb`、`neo4j`、`elasticsearch`（同时提供 `elasticsearch` 与 `opensearch`）、`mongodb`、`clickhouse`、`arangodb`、`m3` 与 `tdengine`。
 - **独立外部插件**（如官方公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) 中的达梦 DM、DB2、Oracle，或客户自定义数据源）：建为独立 Maven 工程，交付插件子目录即可热插拔接入，不侵入产品仓。
 
 外部插件工程使用供应商自有包名（如 `com.example.adapter.<name>`），通过 `META-INF/services/io.ontomato.dataengine.dataAdapter.DataAdapterProvider` 暴露提供者，并在 `META-INF/MANIFEST.MF` 写入与目标版本 `DataAdapterPluginApi.VERSION` 对齐的 `OntoPlato-Adapter-Api-Version` 头。`DataAdapterPluginLoader` 先验版本再为每个插件子目录创建独立 `URLClassLoader` 并注册同目录 `java.sql.Driver`；版本不匹配、加载失败或 `type()` 重名时仅跳过该插件，不影响后端启动。
@@ -46,6 +46,7 @@ public class FooAdapterProvider implements DataAdapterProvider {
     @Override public String type() { return "foo"; }
     @Override public String label() { return "FooDB"; }
     @Override public boolean requiresJoinFields() { return true; }
+    @Override public boolean supportsInterfaceReads() { return false; }
 
     @Override public List<String> connectionFields() {
         return List.of("url", "user", "password");
@@ -66,6 +67,7 @@ public class FooAdapterProvider implements DataAdapterProvider {
 
 - `type()` 为持久化的稳定小写标识，发布后不可改名；多个 `type()` 可共用同一适配器实现（如 `elasticsearch` / `opensearch`）。
 - `requiresJoinFields()`：关系依赖 `fromField`/`toField` 连接字段时返回 `true`（关系型、搜索引擎）；原生关系边引擎（如 Neo4j）返回 `false`。
+- `supportsInterfaceReads()`：默认 `false`，保持旧插件源码兼容，也用于保存模型和切换数据源时的能力校验；只有真正完成源侧 Interface 展开、关系映射、身份字段和分支权限后再同时把 provider 与 adapter 的同名方法覆写为 `true`。当前 M3、Elasticsearch、OpenSearch 明确保持 `false`。
 - `connectionFields()` 与 `connectionFieldDefinitions()`：支持任意自定义字段键；默认由 `connectionFields()` 与 `connectionExamples()` 派生并通过 `DataAdapterConnectionField.isSecretName(name)` 自动脱敏。需要自定义标签、必填标记或 `fullWidth` 时覆盖 `connectionFieldDefinitions()`，绝不改前端面板分支代码。
 - `connectionExamples()` 只放公开占位示例（`*.example.com` 或 `192.0.2.x`，绝不含真实凭据或内网地址）。
 - `create(...)` 必须透传真实 `jsonRule`，不得按连接缓存实例或用空规则替代。多数据源组合适配器才覆盖 `create(BusinessConfig, ...)`。
@@ -77,6 +79,7 @@ public class FooAdapterProvider implements DataAdapterProvider {
 
 - **请求与响应信封**：`executeDsl(queryJson, sessionId, mode, generatedMqls)` 接收 DSL 文档的 JSON **数组**（取索引 `0`），根在 `answer.steps`：`objects[]` 含 `class`（读路径解析后的物理名）、`variable`、`idx`、`conditions.properties`；`relationship[]` 含 `from`/`to`（均为 `idx` 下标，非类名）与 `type` 数组（图引擎支持 `["*"]`）；两步查询由 `steps[0]` 过滤投影、`steps[1]` 聚合排序分页。将生成的原生语句追加到 `generatedMqls`，响应格式为 JSON 数组 `[{ "answer": [...], "mqls": [...], "truncated"?: true, "rowLimit"?: 20000, "truncationHint"?: "..." }]`，序列化必须启用 `WriteMapNullValue` 保留空值列。
 - **错误边界**：`executeDsl()` 遇错抛异常（`catch` 中必须先原样重抛 `DslContractViolationException`）；`query()` 捕获执行失败并在返回 map 中放入 `error` 而不抛异常，两者不得混并。
+- **Interface 读展开**：声明支持 Interface 读时，`executeDsl()` 必须把 Interface 节点按 `interfaceImplementations` 在同一源内展开为 `UNION ALL`，输出 `__ontomato_interface`、`__ontomato_class`、`__ontomato_key`，并把 Interface 声明属性和关系契约通过映射落到各实现类；行级与列级权限必须在每个实现类分支内应用后再合并。关系契约的 `direction` 缺省为 `outgoing`，可为 `incoming`；`incoming` 时具体关系的 `toclass` 是实现类、`fromclass` 是映射的 `targetClass` 对端类，展开边时仍应按 DSL 的 `from`/`to` 方向输出两端身份。内置 SQL 适配器复用核心 `SqlInterfaceReadCompiler`，保持语义一致。Interface 与具体类可在同一模式中连接，具体关系只用于具体类边，Interface 关系边使用契约名。
 - **条件、投影与默认行上限**：
   - 支持 `and`/`or`/`not` 任意嵌套及 `=`、`!=`、`<`、`<=`、`>`、`>=`、`in`、`not_in`、`between`、`like`（读路径无通配符时补 `%...%`，用 `LikePattern` 转义）、`is_null`、`is_not_null`、`text`（默认由引擎改写为 `like` 条件；自处理时覆写 `handlesTextCondition()`）；不支持的构造或类型不匹配操作符必须抛 `DslContractViolationException`。
   - 支持 `fields`（`as`、`count`/`sum`/`avg`/`min`/`max`、`distinct`）、`group_by`（含 `having`）、`sort`、`limit`（`count`/`offset`）。
@@ -97,6 +100,7 @@ public class FooAdapterProvider implements DataAdapterProvider {
 - [ ] **SPI 与清单完整**：存在 `META-INF/services/io.ontomato.dataengine.dataAdapter.DataAdapterProvider` 且无 Spring `@Component`；插件 JAR 的 `META-INF/MANIFEST.MF` 声明与目标 `DataAdapterPluginApi.VERSION` 一致的 `OntoPlato-Adapter-Api-Version`。
 - [ ] **插件目录规范**：外部插件交付独立子目录 `<name>/`（插件 JAR + 未重打包的 JDBC 驱动 JAR），未将 `data-engine-core` / `fastjson2` / `slf4j` 打入目录，未修改产品仓 POM。
 - [ ] **无静默降级**：不支持的 DSL 构造、操作符与只读写操作均显式抛 `DslContractViolationException` 或 `UnsupportedDataAdapterOperationException`。
+- [ ] **Interface 能力一致**：若声明 `supportsInterfaceReads() = true`，provider 与 adapter 返回值一致，并在真实引擎运行共享 Interface 契约测试；未实现时保持默认 `false`，不得伪装支持。
 - [ ] **关键边界覆盖**：`DslRowLimit` `cap+1` 截断探测、`queryVectorAttr`（含 `name` 字段解析与对象不存在抛异常）、`testConnection()` 严格匹配 `catalog` / `search` 结构。
 - [ ] **真实引擎验证留痕**：交付真机可用版本时，附上测试引擎版本、Surefire XML 统计（`run / failures / errors / skipped` 及跳过原因），并清理临时命名空间与容器；未具备测试引擎时明确标注未跑共享契约套件。
 - [ ] **公开仓卫生**：无真实凭据、内网 IP/域名或客户专有标识进入代码、示例或测试。

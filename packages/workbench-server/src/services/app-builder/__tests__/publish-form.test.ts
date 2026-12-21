@@ -287,11 +287,12 @@ describe("app-builder publish create form", () => {
       kind: "refusal",
       code: "APPLICATION_PAGE_KEY_CONFLICT",
       message: "页面标识“main”在当前数据域中已被其他应用占用，请改用其他页面标识。",
+      error: localizedBackendError.problem,
     });
 
     const rawBackendError = new BackendResponseError(
       400,
-      JSON.stringify({ success: false, code: 400, msg: "Panel use page keys must be unique in the domain" }),
+      JSON.stringify({ success: false, code: 400, msg: "Panel use page keys must be unique in the domain", params: { pageKey: "main" } }),
       new Headers({ "x-correlation-id": "corr-pub-3" }),
     );
     mocks.publishApplicationBuilderSource.mockRejectedValueOnce(rawBackendError);
@@ -306,6 +307,7 @@ describe("app-builder publish create form", () => {
       error: {
         code: "PUBLISH_REFUSED",
         correlationId: "corr-pub-3",
+        params: { pageKey: "main" },
         detail: "Panel use page keys must be unique in the domain",
       },
     });
@@ -313,6 +315,45 @@ describe("app-builder publish create form", () => {
       expect(tier3.message).not.toContain("Panel use page keys");
       expect(tier3.error?.message).toBeUndefined();
     }
+  });
+
+  it.each(["Forbidden", "<html>Private publish diagnostic</html>"])("keeps structured denial below the localized App Builder publish title for %s", async message => {
+    const params = { operation: "applications.save", operationLabel: "Save applications" };
+    const problem = { code: "MANAGEMENT_FORBIDDEN", message, params };
+    mocks.publishApplicationBuilderSource.mockRejectedValueOnce(new BackendResponseError(
+      403, JSON.stringify(problem), new Headers({ "x-correlation-id": "corr-publish-forbidden" }),
+    ));
+
+    const receipt = await publishOperation().execute(host as never, { kind: "draft" }, {
+      values: { appId: "app-demo", name: "Demo App", icon: "box", commit: commitB },
+      submittedFields: [],
+    }, "test-intent");
+    expect(receipt).toEqual({
+      kind: "refusal",
+      code: problem.code,
+      message: "请求失败，请稍后重试。",
+      error: { code: problem.code, params, correlationId: "corr-publish-forbidden" },
+    });
+    expect(JSON.stringify(receipt)).not.toContain(message);
+  });
+
+  it("keeps a safe localized MANAGEMENT_FORBIDDEN publish message alongside structured permission params", async () => {
+    const params = { operation: "applications.save", operationLabel: "保存应用" };
+    const problem = { code: "MANAGEMENT_FORBIDDEN", message: "当前账号没有保存应用的权限。", params };
+    mocks.publishApplicationBuilderSource.mockRejectedValueOnce(new BackendResponseError(
+      403, JSON.stringify(problem), new Headers({ "x-correlation-id": "corr-publish-localized" }),
+    ));
+
+    const receipt = await publishOperation().execute(host as never, { kind: "draft" }, {
+      values: { appId: "app-demo", name: "Demo App", icon: "box", commit: commitB },
+      submittedFields: [],
+    }, "test-intent");
+    expect(receipt).toEqual({
+      kind: "refusal",
+      code: problem.code,
+      message: problem.message,
+      error: { ...problem, correlationId: "corr-publish-localized" },
+    });
   });
 
   it("no longer exposes the retired builder package import handler", () => {

@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.controller;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import static io.ontomato.dataengine.service.OntologyNeighborFacts.ID_PADDING;
 
 import com.alibaba.fastjson2.JSON;
@@ -11,6 +12,7 @@ import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.ExecutionTarget;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OntologyModelException;
+import io.ontomato.dataengine.service.OntologyInterfaceRegistry;
 import io.ontomato.dataengine.service.OntologyModelService;
 import io.ontomato.dataengine.service.OntologyModelReadScope;
 import io.ontomato.dataengine.service.OntologyModelLayer;
@@ -380,6 +382,19 @@ public class OntologyModelPanelReads {
         var language = LocaleContextHolder.getLocale().toLanguageTag();
         for (var type : model.objectTypes(domain, language))
             if (classNames.contains(type.className())) result.put(type.className(), type.displayLabel());
+        return result;
+    }
+
+    public Map<String, String> productGraphInterfaceLabels(
+            AdminService admin, SubjectContext subject, Set<String> interfaceNames) {
+        if (interfaceNames.isEmpty() || !mayRead(subject).allowed()) return Map.of();
+        var result = new LinkedHashMap<String, String>();
+        var rule = admin.getJSONRule(subject.identity().domainId());
+        for (var definition : OntologyInterfaceRegistry.definitions(rule)) {
+            var name = Objects.toString(definition.get("name"), "");
+            if (!interfaceNames.contains(name)) continue;
+            result.put(name, Objects.toString(definition.get("showName"), name));
+        }
         return result;
     }
 
@@ -838,7 +853,7 @@ public class OntologyModelPanelReads {
 
     private void requireRead(SubjectContext subject) {
         var decision = mayRead(subject);
-        if (!decision.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, decision.reason());
+        if (!decision.allowed()) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, decision.code(), decision.reason(), decision.params());
     }
 
     private AuthorizationService.Decision mayRead(SubjectContext subject) {

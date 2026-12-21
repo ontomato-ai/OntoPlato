@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service.authorization;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.*;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -205,13 +206,14 @@ public class AuthorizationPolicies {
     public record ProductRecordAccess(boolean editable, Boolean shared) {}
 
     public ProductRecordAccess productRecordAccess(SubjectContext ctx, ObjectTarget target, OwnerFacts facts, boolean details) {
+        requireDomainObject(target, facts);
         if (target.kind() != Kind.PANEL && target.kind() != Kind.PROJECTION && target.kind() != Kind.COMPONENT)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected a registered product definition.");
         requireObjectDecision(target.kind(), target.id(), Verb.USE);
         requireObjectDecision(target.kind(), target.id(), Verb.EDIT);
         var readVerb = target.kind() == Kind.PANEL ? Verb.VIEW : Verb.USE;
         var read = authorization.decide(ctx, new ObjectAccess(target, readVerb, facts));
-        if (!read.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, read.reason());
+        if (!read.allowed()) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, read.code(), read.reason(), read.params());
         var edit = authorization.decide(ctx, new ObjectAccess(target, Verb.EDIT, facts));
         return new ProductRecordAccess(edit.allowed(), details && (edit.allowed() || canReadPolicies(ctx))
                 ? domainUseGranted(target, store.domainPolicy(target.domainId()).policyId()) : null);
@@ -296,16 +298,23 @@ public class AuthorizationPolicies {
 
     /** The definition owner calls this with the pre-publication facts on the first transition. */
     public boolean firstPublication(SubjectContext ctx, ObjectTarget target, OwnerFacts facts, Selection selection) {
+        requireDomainObject(target, facts);
         if (facts.state() != DefinitionState.DRAFT)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "First publication requires a draft object.");
         requireEdit(ctx, target, facts);
         return applyFirstPublication(ctx, target, selection);
     }
 
+    private void requireDomainObject(ObjectTarget target, OwnerFacts provided) {
+        var stored = store.storedOwnerFacts(target);
+        if ((stored != null && stored.personal()) || (provided != null && provided.personal()))
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Object not found.");
+    }
+
     private void requireEdit(SubjectContext ctx, ObjectTarget target, OwnerFacts facts) {
         requireGrant(target.kind(), target.id(), Verb.EDIT, null, false);
         var decision = authorization.decide(ctx, new ObjectAccess(target, Verb.EDIT, facts));
-        if (!decision.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, decision.reason());
+        if (!decision.allowed()) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, decision.code(), decision.reason(), decision.params());
     }
 
     public static void requireObjectDecision(Kind kind, String id, Verb verb) {
@@ -321,6 +330,7 @@ public class AuthorizationPolicies {
 
     public void retireObject(SubjectContext ctx, ObjectTarget target, OwnerFacts facts) {
         requireRetirable(target);
+        requireDomainObject(target, facts);
         requireEdit(ctx, target, facts);
         store.retireObject(target);
     }
@@ -328,6 +338,7 @@ public class AuthorizationPolicies {
     /** Called by a definition owner after admitting the deletion. */
     public void retireObject(ObjectTarget target) {
         requireRetirable(target);
+        requireDomainObject(target, null);
         store.retireObject(target);
     }
 
@@ -434,11 +445,15 @@ public class AuthorizationPolicies {
                         var paths = new LinkedHashSet<>(operation.endpoints());
                         paths.addAll(endpoints.getOrDefault(operation.id(), Set.of()));
                         return new ManagementOperationItem(operation.id(),
-                                copy.getOrDefault("policy.op." + operation.id(), operation.name()), operation.access(),
+                                managementOperationLabel(operation, copy), operation.access(),
                                 copy.get(operation.access() == ManagementOperations.Access.READ
                                         ? "policy.access.read" : "policy.access.change"), paths.stream().sorted().toList());
                     }).toList());
         }).toList());
+    }
+
+    static String managementOperationLabel(ManagementOperations.Operation operation, GovernancePanelCopy copy) {
+        return copy.getOrDefault("policy.op." + operation.id(), operation.name());
     }
 
     public int managementOperationCount() {
@@ -725,7 +740,7 @@ public class AuthorizationPolicies {
 
     private void requireManagement(SubjectContext ctx, String operation) {
         var decision = authorization.decide(ctx, new Management(operation));
-        if (!decision.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, decision.reason());
+        if (!decision.allowed()) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, decision.code(), decision.reason(), decision.params());
     }
 
     private static void requireObjectGrantShape(ObjectGrant grant) {

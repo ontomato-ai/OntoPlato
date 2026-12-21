@@ -46,10 +46,6 @@ const layouts: readonly (NativeLayout & { renderer: string })[] = [
     entryHome: platformRoutes.feedback.path,
     sections: [],
   },
-  {
-    renderer: "dashboards",
-    sections: [{ key: "dashboards:all", titleKey: "assistant.featureDashboards", paths: [platformRoutes.dashboards.path] }],
-  },
 ];
 
 export const nativeLayouts: Record<string, NativeLayout> = Object.fromEntries(layouts.map(({ renderer, ...layout }) => [renderer, layout]));

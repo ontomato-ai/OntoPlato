@@ -42,7 +42,9 @@ export const skillDataReadRegistrations: RegisteredDataReadRegistration[] = [
         call: { type: SKILL, name: "editorAccess", parameters },
         present(payload: unknown) {
           const decision = skillEditorAccessDecisionSchema.parse(payload);
-          if (!decision.allowed) throw new HttpError(403, decision.reason ?? "", decision.code ?? undefined);
+          if (!decision.allowed) throw new HttpError(403, decision.reason ?? "", decision.code ?? undefined, undefined, {
+            source: "java", params: decision.params,
+          });
           const reads = createSkillReadAdapter(owner, credentials);
           const agentKind = stored?.agent.kind;
           return method === "options"

@@ -13,6 +13,7 @@ import { productGovernanceServiceHeaders } from "../product-governance/service-a
 import { applicationOperationText } from "./application-operation-text";
 import { validateApplicationPanelReferences } from "./current";
 import { ownerReadPost, requestOwnerPost } from "./data-query-operations";
+import { httpRefusal } from "./local-operations";
 import type { DeclaredWriteOutcome } from "./declared-operation-executor";
 import { defaultDraftInput, formTargetSchema, selectedTargetSchema, targetIdentity } from "./local-operations";
 import type { PanelOwnerReceipt } from "./owner-operation";
@@ -205,11 +206,7 @@ async function executeApplicationWrite(
       };
     }
     if (error instanceof HttpError && error.status >= 400 && error.status < 500 && error.status !== 401) {
-      return {
-        kind: "refusal",
-        code: error.code ?? (error.status === 403 ? "FORBIDDEN" : "PRODUCT_WRITE_REFUSED"),
-        message: error.message,
-      };
+      return httpRefusal(error, error.code ?? (error.status === 403 ? "FORBIDDEN" : "PRODUCT_WRITE_REFUSED"));
     }
     throw error;
   }

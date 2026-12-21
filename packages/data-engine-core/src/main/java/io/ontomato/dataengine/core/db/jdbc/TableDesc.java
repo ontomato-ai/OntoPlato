@@ -1,5 +1,9 @@
 package io.ontomato.dataengine.core.db.jdbc;
 
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
@@ -28,6 +32,8 @@ public class TableDesc {
 
     public final List<ColumnInfo> columns;
 
+    final List<ColumnInfo> writableColumns;
+
     public final String insertSql;
 
     public final String selectSql;
@@ -47,6 +53,7 @@ public class TableDesc {
                 .filter(f -> !Modifier.isStatic(f.getModifiers()) && !Modifier.isFinal(f.getModifiers()))
                 .map(ColumnInfo::from)
                 .toList();
+        this.writableColumns = columns.stream().filter(c -> !c.field().isAnnotationPresent(DatabaseSequence.class)).toList();
         DateSet createTimeSet = null;
         DateSet modifyTimeSet = null;
         for (ColumnInfo c : this.columns) {
@@ -91,15 +98,15 @@ public class TableDesc {
 
     private String buildInsertSql() {
         StringBuilder sql = new StringBuilder("INSERT INTO ").append(tableName).append(" (");
-        for (int i = 0; i < columns.size(); i++) {
-            sql.append(columns.get(i).columnName());
-            if (i < columns.size() - 1)
+        for (int i = 0; i < writableColumns.size(); i++) {
+            sql.append(writableColumns.get(i).columnName());
+            if (i < writableColumns.size() - 1)
                 sql.append(", ");
         }
         sql.append(") VALUES (");
-        for (int i = 0; i < columns.size(); i++) {
+        for (int i = 0; i < writableColumns.size(); i++) {
             sql.append("?");
-            if (i < columns.size() - 1)
+            if (i < writableColumns.size() - 1)
                 sql.append(", ");
         }
         sql.append(")");
@@ -124,6 +131,10 @@ public class TableDesc {
         return name.replaceAll("([a-z])([A-Z])", "$1_$2").toLowerCase();
     }
 
+    @Retention(RetentionPolicy.RUNTIME)
+    @Target(ElementType.FIELD)
+    public @interface DatabaseSequence {}
+
     public static record ColumnInfo(Field field, String columnName, String dbType, String comments) {
 
         public static ColumnInfo from(Field field) {
@@ -138,7 +149,8 @@ public class TableDesc {
                 maxLength = schema.maxLength() == Integer.MAX_VALUE ? 0 : schema.maxLength();
             }
             String columnName = toSnakeCase(isEmpty(name) ? field.getName() : name);
-            String dbType = mapToDbType(field.getType(), maxLength);
+            String dbType = field.isAnnotationPresent(DatabaseSequence.class)
+                    ? "BIGSERIAL NOT NULL" : mapToDbType(field.getType(), maxLength);
             return new ColumnInfo(field, columnName, dbType, comments);
         }
 

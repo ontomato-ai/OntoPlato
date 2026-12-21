@@ -64,7 +64,7 @@ async function defaultHasManagement(
     await assertManagement(operation, actor, credentials);
     return true;
   } catch (error) {
-    if (error instanceof HttpError && error.status === 403 && error.code === "PERMISSION_DENIED") {
+    if (error instanceof HttpError && error.status === 403) {
       return false;
     }
     throw error;

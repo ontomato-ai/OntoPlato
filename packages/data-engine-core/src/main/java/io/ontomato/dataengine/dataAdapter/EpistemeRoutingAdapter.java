@@ -41,6 +41,11 @@ public class EpistemeRoutingAdapter extends SandboxDataAdapter {
 	private DataAdapter businessAdapter;
 	private DataAdapter epistemeAdapter;
 
+	@Override
+	public boolean supportsInterfaceReads() {
+		return businessAdapter().supportsInterfaceReads();
+	}
+
 	public EpistemeRoutingAdapter(DataAdapterRegistry registry, BusinessConfig businessConfig,
 			DataRagConfig dataRagConfig, JdbcProps platformDatabase, Map<String, Object> jsonRule) {
 		this.registry = Objects.requireNonNull(registry, "registry is required");

@@ -7,6 +7,7 @@ import {
   inferDefaultLanguage,
   resolveConnection,
 } from "./client.mjs";
+import { readJsonResponse, reportError } from "./identity.mjs";
 import { domainApplicationIconChoices, panelRegistrationClient } from "./panel-registration.mjs";
 import { currentSdkClient, installedPanelSdk, readLocalComponentPackages } from "./current-sdk.mjs";
 import { checkBuiltinPanelSource, checkPanelWorkspace, describePanelType } from "./panel-check.mjs";
@@ -40,14 +41,7 @@ function headers(api) {
 }
 
 async function readJson(res) {
-  const text = await res.text();
-  if (!res.ok) throw new Error(`${res.status}\n${text}`);
-  const json = JSON.parse(text);
-  if (json?.success === false || json?.error) {
-    const detail = json.message ?? json.error?.message ?? json.error;
-    throw new Error(json.code ? `${json.code}: ${detail}` : detail);
-  }
-  return json;
+  return readJsonResponse(res);
 }
 
 async function workbench(api, method, endpoint, body, decode = readJson) {
@@ -72,7 +66,8 @@ async function sdkCommand(api, args) {
     return print(await sdk.componentPackage(args[1], checks));
   }
   if (args[0] !== "read" || args.length !== 2) die("sdk requires current, icons, package <name>, or read <relative path>");
-  console.log(await (await sdk.read(await sdk.current(), args[1])).text());
+  const asset = await sdk.read(await sdk.current(), args[1]);
+  console.log(new TextDecoder().decode(await asset.arrayBuffer()));
 }
 
 async function readPlatformTypeTable(api, checks) {
@@ -158,8 +153,6 @@ async function checkCurrentPanel(api, directory, materialPath) {
       }
     },
   );
-  const registration = panelRegistrationClient({ workbenchUrl: api.envUrl, headers: headers(api) });
-  const findChartSource = source => registration.findChartSource(source, checks);
   return print(await checkPanelWorkspace(directory, {
     checks,
     catalogue,
@@ -167,13 +160,12 @@ async function checkCurrentPanel(api, directory, materialPath) {
     digest: release.digest,
     typeTable,
     lookup,
-    findChartSource,
     materialPath,
     loadPackage: async name => {
       try {
         return await sdk.componentPackage(name, checks);
       } catch (error) {
-        if (/\b404\b/.test(error.message)) return null;
+        if (error.status === 404) return null;
         throw error;
       }
     },
@@ -376,7 +368,4 @@ async function main() {
   if (cmd === "panel") return panelCommand(api, argv.slice(1));
 }
 
-main().catch(error => {
-  console.error(error.message);
-  process.exitCode = 1;
-});
+main().catch(reportError);

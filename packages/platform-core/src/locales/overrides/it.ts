@@ -1,14 +1,13 @@
 // 从原前端词条按已迁入页面的实际使用键生成；后续页面迁入时随之补充。
 export default {
   conversationResults: {
-    "dashboard": "Crea dashboard",
     "ppt": "Crea PPT",
     "pdf": "Scarica PDF",
-    "dashboardName": "Dashboard di analisi",
     "pptRequest": "Rileggi la skill attuale ontoplato-report e rigenera il PowerPoint di questo rapporto, anche se esiste già. Mantieni prove e ambito e restituisci il link al nuovo file .pptx. Rapporto: {source}",
-    "dashboardSaved": "Salvato nelle tue dashboard.",
-    "dashboardSavedWithoutSomeCharts": "Dashboard salvata. I grafici senza origine dati sono stati omessi.",
-    "openDashboardFailed": "Dashboard salvata, ma impossibile aprirla. Visita la pagina delle dashboard.",
+    "pinToBoard": "Fissa sulla bacheca",
+    "pinnedToBoard": "Fissato sulla tua bacheca personale.",
+    "pinnedToBoardWithSkipped": "Fissato sulla tua bacheca personale. Le parti senza una fonte dati verificabile sono state escluse.",
+    "openBoardFailed": "Fissato, ma non è stato possibile aprire la bacheca personale. Aprila dall’area di lavoro personale.",
   },
   ops: {"diagnosis": "Chat di diagnosi", "title": "Area di auto-gestione", "turns": "Evidenze del turno", "logs": "Log in tempo reale", "tests": "Test automatici", "results": "Risultati dei test", "cases": "Casi di test", "dsl": "Esecuzione DSL", "knowledge": "Conoscenza operativa", "feedback": "Feedback degli utenti", "back": "Torna alla chat", "references": "Riferimenti alle evidenze", "referenceHint": "Il download è un elenco di riferimenti senza il testo dei log; la lettura resta limitata dai permessi della fonte e dalla conservazione.", "legacy": "L'area di lavoro precedente non ha ancora riferimenti di esecuzione; aggiorna per risolvere le evidenze attuali.", "diagnose": "Diagnostica", "refresh": "Aggiorna riferimenti", "greeting": "Cosa vuoi diagnosticare?", "placeholder": "Descrivi il problema o incolla una chiave Turn…", "context": "(Pagina corrente: {page})", "contextTurn": "Turn {key}", "contextRun": "lotto di test {run}", "contextCase": "caso {case} del lotto di test {run}"},
   "common": {
@@ -467,9 +466,8 @@ export default {
       "objectType": "Tipo di oggetto",
       "attribute": "Attributo",
       "relationship": "Relazione",
+      "interface": "Interfaccia",
       "metricView": "Vista metrica",
-      "dashboard": "Dashboard",
-      "dashboardCard": "Scheda dashboard",
       "function": "Funzione",
       "action": "Azione",
       "workflow": "Workflow",
@@ -506,7 +504,8 @@ export default {
       "modelUsage": "Uso dei modelli",
       "favorite": "Preferito",
       "recentVisit": "Visita recente",
-      "agentSession": "Sessione"
+      "agentSession": "Sessione",
+      "personalBoard": "Bacheca personale",
     },
     "relations": {
       "object-type": {

@@ -25,8 +25,10 @@ import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.DataAdapterQueryContexts;
 import io.ontomato.dataengine.service.DslService;
+import io.ontomato.dataengine.service.ExecutionTarget;
 import io.ontomato.dataengine.service.QueryPermissions;
 import io.ontomato.dataengine.service.QuerySourceAnalysis;
+import io.ontomato.dataengine.service.OntologyInterfaceRegistry;
 import io.ontomato.dataengine.util.ErrorText;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.util.DslUtil;
@@ -62,15 +64,29 @@ public class DslServiceImpl implements DslService {
 		JSONArray dsls = new JSONArray();
     	dsls.add(dsl);
 		Map<String, Object> jsonRule = adminService.getJSONRule(user.getDomainId());
-		var definitions = (List<Map<String, Object>>) jsonRule.get("classDef");
+		var definitions = OntologyInterfaceRegistry.readTypes(jsonRule);
 		QueryPermissions.restrictRelations(dsl, jsonRule, permission);
 		QueryPermissions.resolveTextConditions(dsl, definitions, permission);
-		var analysis = QuerySourceAnalysis.fromDsl(dsl, definitions, QuerySourceAnalysis.relationships(jsonRule));
+		var analysis = QuerySourceAnalysis.fromDsl(
+				dsl, definitions, QuerySourceAnalysis.relationships(jsonRule));
 		QueryPermissions.authorizeInputs(analysis, permission, definitions);
+		Map<String, Object> executionRule = QueryPermissions.visibleRule(
+				jsonRule, permission, List.of(), ExecutionTarget.ClassScopeMode.CALLER);
 		AdapterQueryContext queryContext = userQueryContext(user, user.getDomainId(), businessConfig.getDataAdapter());
-		DslExecutionResult[] results = HttpRequestUtil.executeDsl(dataRagConfig, dataAdapterRegistry.create(businessConfig, jsonRule), JSONArray.toJSONString(dsls, Feature.WriteMapNullValue), null, true, jsonRule, vectorResourceDao, permission, DslExecutionMode.RAW, user.getDomainId(), queryContext);
+		DslExecutionResult[] results = HttpRequestUtil.executeDsl(
+				dataRagConfig,
+				dataAdapterRegistry.create(businessConfig, executionRule),
+				JSONArray.toJSONString(dsls, Feature.WriteMapNullValue),
+				null,
+				true,
+				executionRule,
+				vectorResourceDao,
+				permission,
+				DslExecutionMode.RAW,
+				user.getDomainId(),
+				queryContext);
 		rethrowUpstreamAuthFailure(results[1]);
-		return QueryPermissions.response(results[1].rawResponse(), analysis, permission, false);
+		return QueryPermissions.response(results[1].rawResponse(), analysis, permission, false, definitions);
 	}
 
 	@Override
@@ -113,19 +129,22 @@ public class DslServiceImpl implements DslService {
 		JSONObject normalized = normalizeDsl(dsl);
 		Map<String, Object> jsonRule = adminService.getJSONRule(user.getDomainId());
 		@SuppressWarnings("unchecked")
-		List<Map<String, Object>> classDefs = (List<Map<String, Object>>) jsonRule.get("classDef");
+		List<Map<String, Object>> classDefs = OntologyInterfaceRegistry.readTypes(jsonRule);
 		QueryPermissions.restrictRelations(normalized, jsonRule, permission);
 		QueryPermissions.resolveTextConditions(normalized, classDefs, permission);
-		var analysis = QuerySourceAnalysis.fromDsl(normalized, classDefs, QuerySourceAnalysis.relationships(jsonRule));
+		var analysis = QuerySourceAnalysis.fromDsl(
+				normalized, classDefs, QuerySourceAnalysis.relationships(jsonRule));
 		QueryPermissions.authorizeInputs(analysis, permission, classDefs);
+		Map<String, Object> executionRule = QueryPermissions.visibleRule(
+				jsonRule, permission, List.of(), ExecutionTarget.ClassScopeMode.CALLER);
 		BusinessConfig businessConfig = businessConfigService.get(user.getDomainId());
 		JSONArray dsls = new JSONArray();
 		dsls.add(normalized);
 		AdapterQueryContext queryContext = userQueryContext(user, user.getDomainId(), businessConfig.getDataAdapter());
 		return HttpRequestUtil.getNodeIds(
-				dataAdapterRegistry.create(businessConfig, jsonRule),
+				dataAdapterRegistry.create(businessConfig, executionRule),
 				JSONArray.toJSONString(dsls, Feature.WriteMapNullValue),
-				jsonRule,
+				executionRule,
 				vectorResourceDao,
 				permission,
 				user.getDomainId(),
@@ -173,28 +192,42 @@ public class DslServiceImpl implements DslService {
 		Map<String, Object> jsonRule = adminService.getJSONRule(domainId);
 		JSONArray dsls = new JSONArray();
     	dsls.add(dsl);
-		List<Map<String, Object>> classDefs = (List<Map<String, Object>>)jsonRule.get("classDef");
+		List<Map<String, Object>> classDefs = OntologyInterfaceRegistry.readTypes(jsonRule);
 		QueryPermissions.restrictRelations(dsl, jsonRule, permission);
 		QueryPermissions.resolveTextConditions(dsl, classDefs, permission);
-		var analysis = QuerySourceAnalysis.fromDsl(dsl, classDefs, QuerySourceAnalysis.relationships(jsonRule));
+		var analysis = QuerySourceAnalysis.fromDsl(
+				dsl, classDefs, QuerySourceAnalysis.relationships(jsonRule));
 		QueryPermissions.authorizeInputs(analysis, permission, classDefs);
+		Map<String, Object> executionRule = QueryPermissions.visibleRule(
+				jsonRule, permission, List.of(), ExecutionTarget.ClassScopeMode.CALLER);
         if (targetPredicate != null) dsl.getJSONObject("answer").getJSONArray("steps").getJSONObject(0)
                 .getJSONObject("graph").getJSONArray("patterns").getJSONObject(0).getJSONArray("objects").getJSONObject(0)
                 .put("conditions", JSONObject.of("properties", targetPredicate));
 		String dslStr = DslUtil.normalizeClassNames(JSONArray.toJSONString(dsls, Feature.WriteMapNullValue), classDefs);
-		DataAdapter timeConditionAdapter = dataAdapterRegistry.create(businessConfig, jsonRule);
+		DataAdapter timeConditionAdapter = dataAdapterRegistry.create(businessConfig, executionRule);
 		dslStr = DslUtil.setConditionTimeColumnToCorrectFormat(dslStr, dataRagConfig.getDslMightTimeFormats(), classDefs, timeConditionAdapter.timeConditionsAsEpochMillis(), timeConditionAdapter.timeConditionZone());
     	
 		AdapterQueryContext effectiveContext = DataAdapterQueryContexts.forDomainOrFallback(
 				queryContext, domainId, businessConfig.getDataAdapter());
-		DslExecutionResult result = HttpRequestUtil.executeDsl(dataRagConfig, timeConditionAdapter, dslStr, null, true, jsonRule, vectorResourceDao, permission, DslExecutionMode.OPTIMIZED, domainId, effectiveContext)[1];
+		DslExecutionResult result = HttpRequestUtil.executeDsl(
+				dataRagConfig,
+				timeConditionAdapter,
+				dslStr,
+				null,
+				true,
+				executionRule,
+				vectorResourceDao,
+				permission,
+				DslExecutionMode.OPTIMIZED,
+				domainId,
+				effectiveContext)[1];
 		rethrowUpstreamAuthFailure(result);
 		JSONObject dataMap = new JSONObject();
 		dataMap.putAll(result.data());
 		if (result.failed()) {
 			dataMap.put("error", ErrorText.queryError(result.failure().cause()));
 		}
-		return QueryPermissions.response(dataMap, analysis, permission, internal);
+		return QueryPermissions.response(dataMap, analysis, permission, internal, classDefs);
 	}
 
 	private AdapterQueryContext userQueryContext(User user, String domainId, String adapterType) {

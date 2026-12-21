@@ -109,6 +109,7 @@ export async function readProductAssetGraph(
       .map(agent => ({ id: agent.id, name: assistantName(agent, language) })),
     objectDetailMappings: facts.objectDetailMappings,
     objectTypeLabel: className => resolveObjectTypeLabel(className, language) ?? facts.objectTypes[className] ?? className,
+    interfaceLabel: interfaceName => facts.interfaces?.[interfaceName] ?? interfaceName,
     actionLabel: actionId => facts.actions[actionId] ?? actionId,
     metricLabel: metricId => facts.metrics[metricId] ?? metricId,
   });

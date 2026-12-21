@@ -1,36 +1,43 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { LayoutDashboard } from "lucide-vue-next";
+import { Pin } from "lucide-vue-next";
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
-import { AddChartFileDialog } from "../../dashboard";
+import { PinToBoardDialog, type PinToBoard } from "../../personal-board";
 
-/** The conversation's chart file: it can be put on a dashboard as it is, and the dashboard opens on it. */
-defineProps<{ artifact: RuntimeArtifact; title: string; caption?: string }>();
-const emit = defineEmits<{ openDashboard: [id: string] }>();
+/**
+ * The conversation's chart file: it can be pinned, as it is, to a personal board the reader chooses, and that board opens.
+ * The action is offered only where the host can run the registered pin operation.
+ */
+defineProps<{ artifact: RuntimeArtifact; title: string; caption?: string; pinToBoard?: PinToBoard }>();
+const emit = defineEmits<{ openBoard: [panelId: string] }>();
 const { t } = useI18n();
-const adding = ref(false);
+const pinning = ref(false);
 </script>
 
 <template>
-  <template v-if="artifact.path.endsWith('.chart.json')">
+  <template v-if="pinToBoard && artifact.path.endsWith('.chart.json')">
     <button
       type="button"
       class="chart-action"
-      :title="t('assistant.addToDashboard')"
-      :aria-label="t('assistant.addToDashboard')"
-      @click="adding = true"
+      :title="t('conversationResults.pinToBoard')"
+      :aria-label="t('conversationResults.pinToBoard')"
+      data-testid="chart-pin-to-board"
+      @click="pinning = true"
     >
-      <LayoutDashboard :size="14" />
+      <Pin :size="14" />
     </button>
-    <AddChartFileDialog
-      v-model="adding"
+    <PinToBoardDialog
+      v-if="pinning"
+      v-model="pinning"
+      kind="chart"
       :session-id="artifact.sessionId"
       :run-id="artifact.runId"
       :artifact-id="artifact.id"
       :title="title"
       :caption="caption"
-      @added="emit('openDashboard', $event)"
+      :pin="pinToBoard"
+      @pinned="emit('openBoard', $event.panelId)"
     />
   </template>
 </template>

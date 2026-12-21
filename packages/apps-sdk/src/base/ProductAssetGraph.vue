@@ -142,6 +142,7 @@ const KIND_LABELS: Record<string, readonly [string, string]> = {
   "object-projection": ["ontology.productObjectView", "Object View"],
   application: ["ontology.productApplication", "Application"],
   "object-type": ["ontology.productTargetObjectType", "Object type"],
+  "interface": ["ontology.productInterface", "Interface"],
   metric: ["ontology.productTargetMetricView", "Metric view"],
   action: ["ontology.productTargetAction", "Action"],
   definition: ["ontology.productTargetDefinition", "Business definition"],

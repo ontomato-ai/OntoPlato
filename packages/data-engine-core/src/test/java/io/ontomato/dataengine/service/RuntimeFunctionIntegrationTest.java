@@ -154,7 +154,8 @@ class RuntimeFunctionIntegrationTest {
       runtimeProcess = builder.redirectErrorStream(true).redirectOutput(log.toFile()).start();
       var client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(1)).build();
       boolean ready = false;
-      for (int i = 0; i < 100 && runtimeProcess.isAlive(); i++) {
+      // Allow enough startup time for the Node and Python gateway when the full test suite is running.
+      for (int i = 0; i < 300 && runtimeProcess.isAlive(); i++) {
         try {
           ready =
               client

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { ArrowUp, CircleAlert, GripHorizontal, LoaderCircle, MessageSquare, Minus, Paperclip, Send, Square, X } from "lucide-vue-next";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from "vue";
+import { ArrowUp, Check, CircleAlert, GripHorizontal, LoaderCircle, MessageSquare, Minus, Paperclip, Send, Square, X } from "lucide-vue-next";
 import { ActionTooltip } from "@ontomato/foundation-ui/overlay";
 import { USER_ATTACHMENT_IMAGE_TYPES, isUserAttachmentImage } from "@ontomato/contracts/user-attachments";
 import type { ShellLabels } from "../types";
@@ -8,6 +8,16 @@ import { pastedImageFile, type AttachmentTray, type PendingAttachment } from "..
 import { formatSize } from "../artifacts";
 import { artifactIcon } from "../icons";
 import type { ComposerEntry } from "../page-composer-entry";
+import type { AgentAvailableSkill, AgentReferencedSkills, RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
+import {
+  availableReferencedSkills,
+  referencedSkillKey,
+  runtimeSkillRefs,
+  sameReferencedSkills,
+  type AvailableSkillsState,
+  type ReferencedSkill,
+} from "../referenced-skills";
+import SkillChips from "./SkillChips.vue";
 import { useComposerCollapsed } from "../composer-collapsed";
 import AttachmentThumbnail from "./AttachmentThumbnail.vue";
 import {
@@ -60,7 +70,15 @@ const props = defineProps<{
   /** The box floats over a page (a page's foot, a full page beside the conversation) rather than standing under a conversation. */
   floating?: boolean;
   /** A floating box also names its fold and its round button; a conversation's box has neither. */
-  labels: Pick<ShellLabels, "placeholder" | "send" | "stop"> & Partial<Pick<ShellLabels, "collapseComposer" | "expandComposer" | "attachments">>;
+  labels: Pick<ShellLabels, "placeholder" | "send" | "stop"> & Partial<Pick<ShellLabels,
+    "collapseComposer" | "expandComposer" | "attachments" | "skillMenu" | "availableSkills" | "skillMenuEmpty"
+    | "skillSelected" | "skillRequiresMessage" | "skillLoadFailed" | "removeSkill"
+  >>;
+  /**
+   * The agent's currently available skills: undefined while the host has not answered yet, null when its read failed.
+   * Only a list prunes the draft's references or opens the menu; a failure keeps the reader's chips as they are.
+   */
+  availableSkills?: AvailableSkillsState;
   /** The files the message carries; without it the box takes text only. */
   tray?: AttachmentTray;
   /**
@@ -69,8 +87,9 @@ const props = defineProps<{
    */
   entry?: ComposerEntry | null;
 }>();
-const emit = defineEmits<{ send: [text: string]; stop: [] }>();
+const emit = defineEmits<{ send: [text: string, referencedSkills?: RuntimeSkillRef[]]; stop: [] }>();
 const draft = defineModel<string>("draft");
+const referencedSkills = defineModel<AgentReferencedSkills>("referencedSkills", { default: () => [] });
 const text = ref(draft.value ?? "");
 const input = ref<HTMLTextAreaElement | null>(null);
 const composing = ref(false);
@@ -106,8 +125,222 @@ function finishComposition(event: CompositionEvent) {
   pendingDraft = undefined;
 }
 
+function setReferencedSkills(value: readonly ReferencedSkill[]) {
+  const next = value.map(({ skill, title }) => ({ skill, ...(title === undefined ? {} : { title }) }));
+  if (!sameReferencedSkills(referencedSkills.value, next)) referencedSkills.value = next;
+}
+
+type SkillMenuTrigger =
+  | { kind: "slash"; start: number; end: number; query: string }
+  | { kind: "button" };
+
+const skillMenuId = useId();
+const skillMenu = ref<HTMLElement | null>(null);
+const skillMenuOpen = ref(false);
+const skillMenuTrigger = ref<SkillMenuTrigger | null>(null);
+const skillMenuBelow = ref(false);
+const skillMenuMaxHeight = ref("280px");
+const activeSkillIndex = ref(0);
+const skillMessageHint = ref(false);
+let suppressedSlashStart: number | null = null;
+
+const skillMenuLabelsReady = computed(() => Boolean(
+  props.labels.skillMenu && props.labels.availableSkills && props.labels.skillMenuEmpty
+  && props.labels.skillSelected && props.labels.skillRequiresMessage && props.labels.removeSkill,
+));
+const skillMenuAvailable = computed(() => Boolean(props.availableSkills?.length && skillMenuLabelsReady.value));
+const selectedSkillKeys = computed(() => new Set(referencedSkills.value.map(({ skill }) => referencedSkillKey(skill))));
+
+function slashTokenAt(value: string, caret: number) {
+  for (let position = caret - 1; position >= 0; position -= 1) {
+    const char = value[position]!;
+    if (/\s/.test(char)) return null;
+    if (char !== "/") continue;
+    if (position === 0 || /\s/.test(value[position - 1]!)) {
+      return { start: position, end: caret, query: value.slice(position + 1, caret) };
+    }
+  }
+  return null;
+}
+
+function closeSkillMenu() {
+  skillMenuOpen.value = false;
+  skillMenuTrigger.value = null;
+  activeSkillIndex.value = 0;
+}
+
+/** Keeps the popup inside the viewport, opening downward only when the room above the input is tighter. */
+function syncSkillMenuPlacement() {
+  const element = input.value;
+  if (!element || !skillMenuOpen.value) return;
+  const rect = element.getBoundingClientRect();
+  const margin = 12;
+  const gap = 6;
+  const above = rect.top - margin - gap;
+  const below = window.innerHeight - rect.bottom - margin - gap;
+  skillMenuBelow.value = below > above && above < 180;
+  const room = Math.max(72, skillMenuBelow.value ? below : above);
+  skillMenuMaxHeight.value = `${Math.max(72, Math.min(280, Math.floor(room)))}px`;
+}
+
+function syncSlashTrigger() {
+  const element = input.value;
+  if (!element || document.activeElement !== element) return;
+  const caret = element.selectionStart ?? text.value.length;
+  const token = slashTokenAt(text.value, caret);
+  if (!token) {
+    suppressedSlashStart = null;
+    if (skillMenuTrigger.value?.kind === "slash") closeSkillMenu();
+    return;
+  }
+  // Without the host's list (not answered yet, or its read failed) an empty-lookup hint would be a guess.
+  if (!props.availableSkills || !skillMenuLabelsReady.value) return;
+  if (suppressedSlashStart === token.start) return;
+  const previous = skillMenuTrigger.value;
+  skillMenuTrigger.value = { kind: "slash", ...token };
+  if (previous?.kind !== "slash" || previous.start !== token.start || previous.query !== token.query) activeSkillIndex.value = 0;
+  skillMenuOpen.value = true;
+  void nextTick(syncSkillMenuPlacement);
+}
+
+// A list the host has answered is authoritative for the agent it belongs to: references it no longer offers leave the
+// draft, and the ones it still offers take the list's current localized titles. `undefined` (not answered yet) and
+// `null` (the read failed) are no answer: the draft keeps every chip the reader chose.
+watch(() => props.availableSkills, (available) => {
+  if (!available) {
+    closeSkillMenu();
+    return;
+  }
+  setReferencedSkills(availableReferencedSkills(referencedSkills.value, available));
+  void nextTick(syncSlashTrigger);
+}, { immediate: true });
+
+function onInput() {
+  skillMessageHint.value = false;
+  void nextTick(syncSlashTrigger);
+}
+
+function skillMatchScore(skill: AgentAvailableSkill, query: string) {
+  if (!query) return 0;
+  const title = skill.title.toLocaleLowerCase();
+  const name = skill.skill.name.toLocaleLowerCase();
+  const description = skill.description.toLocaleLowerCase();
+  if (title.startsWith(query)) return 0;
+  if (name.startsWith(query)) return 1;
+  if (title.includes(query)) return 2;
+  if (name.includes(query)) return 3;
+  if (description.includes(query)) return 4;
+  return null;
+}
+
+// The menu lists every skill the agent offers, uncapped: intent skills first, internal ones after them. A typed query
+// narrows the list by title, name and description; only the empty conversation's hints keep to intent skills.
+const skillMenuItems = computed(() => {
+  const trigger = skillMenuTrigger.value;
+  const query = trigger?.kind === "slash" ? trigger.query.trim().toLocaleLowerCase() : "";
+  return (props.availableSkills ?? [])
+    .map((skill, index) => ({ skill, index, score: skillMatchScore(skill, query) }))
+    .filter((entry) => entry.score !== null)
+    .sort((first, second) => {
+      const surface = Number(first.skill.surface !== "intent") - Number(second.skill.surface !== "intent");
+      return surface || first.score! - second.score! || first.index - second.index;
+    })
+    .map(({ skill }) => skill);
+});
+
+watch(skillMenuItems, (items) => {
+  if (!skillMenuOpen.value) return;
+  if (!items.length) activeSkillIndex.value = -1;
+  else if (activeSkillIndex.value < 0 || activeSkillIndex.value >= items.length) activeSkillIndex.value = 0;
+}, { flush: "sync" });
+
+watch(activeSkillIndex, async (index) => {
+  if (!skillMenuOpen.value || index < 0) return;
+  await nextTick();
+  skillMenu.value?.querySelector<HTMLElement>(`[data-skill-index="${index}"]`)?.scrollIntoView?.({ block: "nearest" });
+});
+
+const activeSkillOptionId = computed(() => {
+  if (!skillMenuOpen.value || activeSkillIndex.value < 0 || !skillMenuItems.value.length) return undefined;
+  return `${skillMenuId}-${activeSkillIndex.value}`;
+});
+// Only a pending answer holds chips back; after a failed read the message goes and the service judges its references.
+const skillReferencesUnknown = computed(() => referencedSkills.value.length > 0 && props.availableSkills === undefined);
+const showSkillMessageHint = computed(() => skillMessageHint.value && referencedSkills.value.length > 0 && !hasText.value);
+const showSkillLoadFailed = computed(() => props.availableSkills === null && Boolean(props.labels.skillLoadFailed));
+
+function skillIsSelected(skill: AgentAvailableSkill) {
+  return selectedSkillKeys.value.has(referencedSkillKey(skill.skill));
+}
+
+function focusAfterSkillSelection(position?: number) {
+  void nextTick(() => {
+    const element = input.value;
+    if (!element) return;
+    element.focus();
+    if (position !== undefined) element.setSelectionRange(position, position);
+  });
+}
+
+function selectSkill(skill: AgentAvailableSkill) {
+  const trigger = skillMenuTrigger.value;
+  if (!skillIsSelected(skill)) {
+    setReferencedSkills([...referencedSkills.value, { skill: skill.skill, title: skill.title }]);
+  }
+  let caret: number | undefined;
+  if (trigger?.kind === "slash") {
+    const next = `${text.value.slice(0, trigger.start)}${text.value.slice(trigger.end)}`;
+    caret = trigger.start;
+    setText(next);
+  }
+  suppressedSlashStart = null;
+  closeSkillMenu();
+  focusAfterSkillSelection(caret);
+}
+
+function openSkillMenuFromButton() {
+  if (!skillMenuAvailable.value || props.disabled || props.sending) return;
+  if (skillMenuOpen.value && skillMenuTrigger.value?.kind === "button") {
+    closeSkillMenu();
+    return;
+  }
+  suppressedSlashStart = null;
+  skillMenuTrigger.value = { kind: "button" };
+  activeSkillIndex.value = 0;
+  skillMenuOpen.value = true;
+  void nextTick(() => {
+    syncSkillMenuPlacement();
+    input.value?.focus();
+  });
+}
+
+function chooseActiveSkill() {
+  const skill = skillMenuItems.value[activeSkillIndex.value];
+  if (skill) selectSkill(skill);
+}
+
+function removeReferencedSkill(index: number) {
+  setReferencedSkills(referencedSkills.value.filter((_, itemIndex) => itemIndex !== index));
+  void nextTick(() => input.value?.focus());
+}
+
+function onDocumentPointerDown(event: PointerEvent) {
+  if (!skillMenuOpen.value) return;
+  const target = event.target;
+  if (!(target instanceof Node)) return closeSkillMenu();
+  const trigger = target instanceof Element ? target.closest(".composer-skill-trigger") : null;
+  if (skillMenu.value?.contains(target) || input.value === target
+    || (trigger && input.value?.closest("form")?.contains(trigger))) return;
+  closeSkillMenu();
+}
+
+onMounted(() => document.addEventListener("pointerdown", onDocumentPointerDown, true));
+
 const hasText = computed(() => text.value.trim().length > 0);
-const canSend = computed(() => !props.sending && !props.disabled && hasText.value);
+const canSend = computed(() => !props.sending && !props.disabled && hasText.value && !skillReferencesUnknown.value);
+// Chips alone still leave the button reachable so submitting can explain that the agent needs the reader's request.
+const sendActionable = computed(() => !props.sending && !props.disabled
+  && (hasText.value || referencedSkills.value.length > 0) && !skillReferencesUnknown.value);
 const tooltipText = (value: unknown) => typeof value === "function" ? String((value as () => unknown)()) : String(value ?? "");
 const { collapsed, setCollapsed } = useComposerCollapsed();
 /** Only a floating box folds; the conversation's own is always there. */
@@ -352,6 +585,7 @@ function startComposerDrag(event: PointerEvent) {
 function syncFloatingPositions() {
   syncFabPosition();
   syncComposerPosition();
+  syncSkillMenuPlacement();
 }
 
 /** The lines the input shows before it grows, and the lines it grows to before it scrolls. */
@@ -390,15 +624,55 @@ onBeforeUnmount(() => {
   composerBoxSizer.disconnect();
   finishComposerDrag();
   window.removeEventListener("resize", syncFloatingPositions);
+  document.removeEventListener("pointerdown", onDocumentPointerDown, true);
 });
 
 function submit() {
-  if (!canSend.value || composing.value) return;
-  emit("send", text.value);
+  if (composing.value) return;
+  if (referencedSkills.value.length && !hasText.value) {
+    skillMessageHint.value = true;
+    return;
+  }
+  if (!canSend.value) return;
+  const skills = runtimeSkillRefs(referencedSkills.value);
+  if (skills.length) emit("send", text.value, skills);
+  else emit("send", text.value);
   if (draft.value === undefined) text.value = "";
+  setReferencedSkills([]);
+  skillMessageHint.value = false;
+  closeSkillMenu();
 }
 
 function onKeydown(event: KeyboardEvent) {
+  if (skillMenuOpen.value) {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const count = skillMenuItems.value.length;
+      if (count) {
+        const step = event.key === "ArrowDown" ? 1 : -1;
+        activeSkillIndex.value = ((activeSkillIndex.value < 0 ? 0 : activeSkillIndex.value) + step + count) % count;
+      }
+      return;
+    }
+    if (event.key === "Enter" || event.key === "Tab") {
+      event.preventDefault();
+      chooseActiveSkill();
+      return;
+    }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      if (skillMenuTrigger.value?.kind === "slash") suppressedSlashStart = skillMenuTrigger.value.start;
+      closeSkillMenu();
+      return;
+    }
+  }
+  const element = event.currentTarget as HTMLTextAreaElement;
+  if (event.key === "Backspace" && referencedSkills.value.length
+    && element.selectionStart === 0 && element.selectionEnd === 0) {
+    event.preventDefault();
+    removeReferencedSkill(referencedSkills.value.length - 1);
+    return;
+  }
   if (event.key === "Enter" && !event.shiftKey && !composing.value && !event.isComposing) {
     event.preventDefault();
     submit();
@@ -499,7 +773,13 @@ function replaceText(value: string) {
   });
 }
 
-defineExpose({ focus: () => input.value?.focus(), currentText: () => text.value, replaceText });
+defineExpose({
+  focus: () => input.value?.focus(),
+  currentText: () => text.value,
+  replaceText,
+  replaceReferencedSkills: setReferencedSkills,
+  currentReferencedSkills: () => referencedSkills.value,
+});
 </script>
 
 <template>
@@ -602,20 +882,87 @@ defineExpose({ focus: () => input.value?.focus(), currentText: () => text.value,
       </p>
     </div>
     <div class="composer-body">
-      <textarea
-        ref="input"
-        v-model="inputText"
-        rows="1"
-        :placeholder="labels.placeholder"
-        :aria-label="labels.placeholder"
-        :disabled="disabled"
-        :autofocus="autofocus"
-        @keydown="onKeydown"
-        @compositionstart="composing = true"
-        @compositionend="finishComposition"
-        @paste="pasted"
-      />
+      <div class="composer-input-main">
+        <div
+          v-if="skillMenuOpen"
+          :id="skillMenuId"
+          ref="skillMenu"
+          class="composer-skill-menu"
+          :class="{ below: skillMenuBelow }"
+          :style="{ maxHeight: skillMenuMaxHeight }"
+          role="listbox"
+          :aria-label="labels.availableSkills"
+          @mousedown.prevent
+        >
+          <button
+            v-for="(skill, index) in skillMenuItems"
+            :id="`${skillMenuId}-${index}`"
+            :key="referencedSkillKey(skill.skill)"
+            type="button"
+            role="option"
+            class="skill-menu-option"
+            :class="{ active: index === activeSkillIndex, selected: skillIsSelected(skill) }"
+            :aria-selected="skillIsSelected(skill)"
+            :data-skill-index="index"
+            @mousemove="activeSkillIndex = index"
+            @click="selectSkill(skill)"
+          >
+            <span class="skill-menu-copy">
+              <span class="skill-menu-title"><span aria-hidden="true">/</span>{{ skill.title }}</span>
+              <span class="skill-menu-description">{{ skill.description }}</span>
+            </span>
+            <span v-if="skillIsSelected(skill)" class="skill-menu-selected">
+              <Check :size="13" aria-hidden="true" />{{ labels.skillSelected }}
+            </span>
+          </button>
+          <p v-if="!skillMenuItems.length" class="skill-menu-empty">{{ labels.skillMenuEmpty }}</p>
+        </div>
+        <SkillChips
+          v-if="referencedSkills.length"
+          class="composer-skill-chips"
+          :items="referencedSkills"
+          removable
+          :remove-label="labels.removeSkill"
+          @remove="removeReferencedSkill"
+        />
+        <p v-if="showSkillMessageHint" class="skill-message-hint" role="note">{{ labels.skillRequiresMessage }}</p>
+        <p v-if="showSkillLoadFailed" class="skill-load-failed" role="alert">
+          <CircleAlert :size="13" aria-hidden="true" />{{ labels.skillLoadFailed }}
+        </p>
+        <textarea
+          ref="input"
+          v-model="inputText"
+          rows="1"
+          :placeholder="labels.placeholder"
+          :aria-label="labels.placeholder"
+          :disabled="disabled"
+          :autofocus="autofocus"
+          :aria-haspopup="skillMenuAvailable ? 'listbox' : undefined"
+          :aria-expanded="skillMenuOpen"
+          :aria-controls="skillMenuOpen ? skillMenuId : undefined"
+          :aria-activedescendant="activeSkillOptionId"
+          @keydown="onKeydown"
+          @input="onInput"
+          @click="syncSlashTrigger"
+          @keyup="syncSlashTrigger"
+          @compositionstart="composing = true"
+          @compositionend="finishComposition"
+          @paste="pasted"
+        />
+      </div>
       <div class="composer-controls">
+        <button
+          v-if="skillMenuAvailable"
+          type="button"
+          class="composer-skill-trigger"
+          :title="labels.skillMenu"
+          :aria-label="labels.skillMenu"
+          :aria-expanded="skillMenuOpen && skillMenuTrigger?.kind === 'button'"
+          @mousedown.prevent
+          @click="openSkillMenuFromButton"
+        >
+          <span class="skill-trigger-slash" aria-hidden="true">/</span><span>{{ labels.skillMenu }}</span>
+        </button>
         <template v-if="attach">
           <input ref="picker" type="file" multiple hidden :accept="attachAccept" @change="picked">
           <button
@@ -647,12 +994,12 @@ defineExpose({ focus: () => input.value?.focus(), currentText: () => text.value,
             <Square :size="12" fill="currentColor" />
           </button>
           </ActionTooltip>
-           <ActionTooltip v-if="sending || !busy || hasText" :content="tooltipText(labels.send)">
+           <ActionTooltip v-if="sending || !busy || hasText || referencedSkills.length" :content="tooltipText(labels.send)">
           <button
             type="submit"
             class="composer-button"
             :class="{ 'composer-button-text': sendText }"
-            :disabled="!canSend"
+            :disabled="!sendActionable"
              :aria-label="labels.send"
              :aria-busy="sending || undefined"
           >
@@ -881,7 +1228,7 @@ defineExpose({ focus: () => input.value?.focus(), currentText: () => text.value,
   border-radius: var(--radius-2xl);
   background: var(--el-bg-color);
   box-shadow: var(--shell-composer-shadow, none);
-  overflow: hidden;
+  overflow: visible;
   pointer-events: auto;
   transition:
     border-color var(--transition-fast),
@@ -899,6 +1246,145 @@ defineExpose({ focus: () => input.value?.focus(), currentText: () => text.value,
   gap: var(--spacing-xs);
   padding: var(--spacing-sm) var(--spacing-sm) var(--spacing-sm) var(--spacing-md);
 }
+.composer-input-main {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.composer-skill-chips {
+  padding-inline-end: 2px;
+}
+.skill-message-hint {
+  margin: -2px 0 0;
+  color: var(--el-color-warning);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+.skill-load-failed {
+  margin: -2px 0 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--el-color-danger);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+.composer-skill-menu {
+  position: absolute;
+  z-index: 20;
+  inset-inline-start: 0;
+  bottom: calc(100% + 6px);
+  width: min(380px, calc(100vw - 32px));
+  max-width: 100%;
+  overflow-y: auto;
+  padding: 4px;
+  box-sizing: border-box;
+  border: 1px solid var(--el-border-color);
+  border-radius: var(--radius-lg);
+  background: var(--el-bg-color-overlay, var(--el-bg-color));
+  box-shadow: var(--elevation-overlay);
+}
+.composer-skill-menu.below {
+  top: calc(100% + 6px);
+  bottom: auto;
+}
+.skill-menu-option {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  width: 100%;
+  padding: 8px 9px;
+  border: 0;
+  border-radius: calc(var(--radius-lg) - 4px);
+  background: transparent;
+  color: var(--el-text-color-primary);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.skill-menu-option.active,
+.skill-menu-option:hover {
+  background: var(--el-fill-color);
+}
+.skill-menu-option.selected {
+  color: var(--el-color-primary);
+}
+.skill-menu-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.skill-menu-title {
+  overflow: hidden;
+  color: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--font-medium);
+  line-height: var(--leading-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.skill-menu-title span {
+  margin-inline-end: 4px;
+}
+.skill-menu-description {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--el-text-color-secondary);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.skill-menu-selected {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  color: var(--el-color-primary);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+.skill-menu-empty {
+  margin: 0;
+  padding: 12px;
+  color: var(--el-text-color-secondary);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+.composer-skill-trigger {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+  min-height: var(--control-height-sm);
+  padding: 2px 9px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--el-text-color-secondary);
+  font: inherit;
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  cursor: pointer;
+}
+.composer-skill-trigger:hover {
+  border-color: color-mix(in srgb, var(--el-color-primary) 36%, var(--el-border-color));
+  background: color-mix(in srgb, var(--el-color-primary) 7%, transparent);
+  color: var(--el-color-primary);
+}
+.composer-skill-trigger:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 1px;
+}
+.skill-trigger-slash {
+  font-weight: var(--font-semibold);
+}
 .composer-controls {
   display: flex;
   align-items: center;
@@ -913,10 +1399,12 @@ defineExpose({ focus: () => input.value?.focus(), currentText: () => text.value,
 .composer.floating .composer-controls {
   flex-shrink: 0;
 }
-.composer.floating textarea {
+.composer.floating .composer-input-main {
   flex: 1 1 auto;
 }
 .composer-bar {
+  border-start-start-radius: calc(var(--radius-2xl) - 1px);
+  border-start-end-radius: calc(var(--radius-2xl) - 1px);
   display: flex;
   align-items: center;
   gap: var(--spacing-xs);

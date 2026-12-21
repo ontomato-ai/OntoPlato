@@ -99,7 +99,7 @@ function prepareRoleQuery(read = "query") {
 it("uses the same owner conclusion in the formal detail, the formal list rows and outside the formal read", async () => {
   mocks.resolve.mockResolvedValueOnce(detail).mockResolvedValueOnce(list("query"));
   prepareRoleQuery();
-  const formal = await plan.runPreparedDataReads(credentials, await plan.prepareRegisteredDataReads(credentials, [operationsRead, dataRead]));
+  const formal = await plan.runPreparedDataReads(await plan.prepareRegisteredDataReads(credentials, [operationsRead, dataRead]));
   expect(formal).toMatchObject([
     { status: "ready", value: { delete: { unavailable: frozen } } },
     { status: "ready", rowOperations: {
@@ -130,7 +130,7 @@ it("uses the management refusal before a target-level row refusal", async () => 
     { status: "ready", payload: { rows, total: rows.length }, rowOperations: conclusions([DELETE_ROLE]) },
     { status: "ready", payload: { "roles.delete": { allowed: false, ...unavailable } } },
   ] });
-  const [result] = await plan.runPreparedDataReads(credentials, await plan.prepareRegisteredDataReads(credentials, [dataRead]));
+  const [result] = await plan.runPreparedDataReads(await plan.prepareRegisteredDataReads(credentials, [dataRead]));
   expect(result).toMatchObject({ status: "ready", rowOperations: {
     [`${ROLE}:frozen`]: { delete: { available: false, unavailable } },
     [`${ROLE}:open`]: { delete: { available: false, unavailable } },
@@ -145,7 +145,7 @@ it("deduplicates and sorts requested handler references and maps every local ali
     deleteAgain: { operation: binding, target: { row: true } },
   }));
   prepareRoleQuery();
-  const [answer] = await plan.runPreparedDataReads(credentials, await plan.prepareRegisteredDataReads(credentials, [dataRead]));
+  const [answer] = await plan.runPreparedDataReads(await plan.prepareRegisteredDataReads(credentials, [dataRead]));
   const call = mocks.read.mock.lastCall![1][0].call;
   expect(call.rowOperations).toEqual([DELETE_ROLE, fakeA, fakeZ]);
   expect(answer).toMatchObject({ status: "ready", rowOperations: {
@@ -165,7 +165,7 @@ it("refuses a list whose owner cannot answer the requested row operation", async
   mocks.read.mockImplementationOnce(async () => ({ viewer, results: [
     { status: "error", code: "PANEL_OPERATION_READ_UNAVAILABLE", error: "The owner read does not carry row operations" },
   ] }));
-  const [refused] = await plan.runPreparedDataReads(credentials, await plan.prepareRegisteredDataReads(credentials, [dataRead]));
+  const [refused] = await plan.runPreparedDataReads(await plan.prepareRegisteredDataReads(credentials, [dataRead]));
   expect(refused).toMatchObject({ status: "error", error: expect.objectContaining({ code: "PANEL_OPERATION_READ_UNAVAILABLE" }) });
   expect(refused).not.toHaveProperty("rowOperations");
 });
@@ -174,7 +174,7 @@ it("does not substitute a missing owner conclusion", async () => {
   mocks.resolve.mockResolvedValueOnce(list("query"));
   prepareRoleQuery();
   mocks.read.mockImplementationOnce(async () => ({ viewer, results: [{ status: "ready", payload: { rows, total: rows.length } }, roleManagementAllowed] }));
-  const [answer] = await plan.runPreparedDataReads(credentials, await plan.prepareRegisteredDataReads(credentials, [dataRead]));
+  const [answer] = await plan.runPreparedDataReads(await plan.prepareRegisteredDataReads(credentials, [dataRead]));
   expect(answer).toMatchObject({ status: "error", error: expect.objectContaining({ code: "PANEL_READ_OWNER_RESPONSE_INVALID" }) });
 });
 

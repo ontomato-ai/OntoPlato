@@ -14,10 +14,7 @@ import { runtimeRelativePathSchema } from "@ontomato/contracts/agent-runtime-val
 export const SkillIdSchema = runtimeSkillRefSchema.shape.name;
 export const ONTOPLATO_SKILL_CONFIG_FILE = "ontoplato.json";
 
-export const DEFAULT_ONTOPLATO_SKILL_CONFIG: OntoplatoSkillConfig = {
-  callbacks: [],
-  selectionScope: "all",
-};
+export const DEFAULT_ONTOPLATO_SKILL_CONFIG = ontoplatoSkillConfigSchema.parse({});
 
 export type SkillPackageInvalidReasonKey =
   | "panels.skill.invalidReason.unreadableZip"
@@ -210,7 +207,7 @@ export function parseOntoplatoConfig(jsonText: string): OntoplatoSkillConfig {
 export function readOntoplatoConfig(skillDir: string): OntoplatoSkillConfig {
   const filePath = path.join(skillDir, ONTOPLATO_SKILL_CONFIG_FILE);
   if (!fs.statSync(filePath, { throwIfNoEntry: false })) {
-    return { callbacks: [], selectionScope: "all" };
+    return DEFAULT_ONTOPLATO_SKILL_CONFIG;
   }
   return parseOntoplatoConfig(readStrictUtf8File(filePath, ONTOPLATO_SKILL_CONFIG_FILE));
 }

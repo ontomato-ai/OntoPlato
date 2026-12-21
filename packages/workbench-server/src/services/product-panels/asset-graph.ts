@@ -58,6 +58,10 @@ export function objectTypeGraphNode(className: string, name: string): GraphNode 
   return { id: `object-type:${className}`, name, kind: "object-type", category: "ontology" };
 }
 
+export function interfaceGraphNode(interfaceName: string, name: string): GraphNode {
+  return { id: `interface:${interfaceName}`, name, kind: "interface", category: "ontology" };
+}
+
 export function panelGraphMembers(panel: PanelMemberSource) {
   const members: { kind: "panel" | "projection"; id: string }[] = [];
   for (const { target } of Object.values(panel.manifest.members)) {
@@ -84,6 +88,12 @@ export function addProjectionGraphReferences(
   for (const ref of projectionReadReferences(projection)) {
     // A platform operation is the platform's own write surface, not an element of this domain's ontology.
     if (ref.kind === "PlatformOperation") continue;
+    if (ref.kind === "Interface") {
+      const node = interfaceGraphNode(ref.id, objectTypeLabel(ref.id));
+      graph.addNode(node);
+      graph.addEdge(source, node.id, "renders", "ontology");
+      continue;
+    }
     const kind = ref.kind === "MetricView" ? "metric" : ref.kind === "Action" ? "action" : "definition";
     const isObjectType = ref.kind === "ObjectType" || ref.kind === "PlatformObjectType";
     const node = isObjectType
@@ -109,6 +119,7 @@ export function isPlatformObjectType(className: string) {
 
 /** A business ontology element: an object type of this domain, never a platform-owned one. */
 function isBusinessOntologyNode(node: GraphNode) {
+  if (node.kind === "interface") return true;
   return node.kind === "object-type" && !isPlatformObjectType(node.id.slice("object-type:".length));
 }
 
@@ -184,6 +195,7 @@ export interface AssetGraphSources {
   agents: readonly { id: string; name: string }[];
   objectDetailMappings: readonly { className: string; panelId: string }[];
   objectTypeLabel: (className: string) => string;
+  interfaceLabel?: (interfaceName: string) => string;
   actionLabel: (actionId: string) => string;
   metricLabel: (metricId: string) => string;
 }
@@ -191,7 +203,7 @@ export interface AssetGraphSources {
 function addProjectionStorageReferences(
   graph: ReturnType<typeof createAssetGraph>,
   references: readonly ProductReferenceEdge[],
-  sources: Pick<AssetGraphSources, "objectTypeLabel" | "actionLabel" | "metricLabel">,
+  sources: Pick<AssetGraphSources, "objectTypeLabel" | "interfaceLabel" | "actionLabel" | "metricLabel">,
   source: string,
 ) {
   for (const edge of references) {
@@ -199,6 +211,13 @@ function addProjectionStorageReferences(
       const node = objectTypeGraphNode(edge.targetId, sources.objectTypeLabel(edge.targetId));
       graph.addNode(node);
       graph.addEdge(source, node.id, isPlatformObjectType(edge.targetId) ? "depends-on" : "renders", "ontology");
+    } else if (edge.targetKind === "INTERFACE") {
+      const node = interfaceGraphNode(
+        edge.targetId,
+        sources.interfaceLabel?.(edge.targetId) ?? sources.objectTypeLabel(edge.targetId),
+      );
+      graph.addNode(node);
+      graph.addEdge(source, node.id, "renders", "ontology");
     } else if (edge.targetKind === "METRIC") {
       const node: GraphNode = {
         id: `metric:${edge.targetId}`,

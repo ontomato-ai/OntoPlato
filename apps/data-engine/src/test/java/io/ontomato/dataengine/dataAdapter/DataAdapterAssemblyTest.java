@@ -23,7 +23,8 @@ class DataAdapterAssemblyTest {
 			List<DataAdapterProvider> installed = ctx.getBean(DataAdapterRegistry.class).installed();
 			List<String> types = installed.stream().map(DataAdapterProvider::type).toList();
 			assertTrue(types.containsAll(List.of("arangodb", "clickhouse", "duckdb", "elasticsearch",
-					"gaussdb", "m3", "mongodb", "multi", "mysql", "neo4j", "opensearch", "postgresql", "sqlserver")), types.toString());
+					"gaussdb", "m3", "mongodb", "multi", "mysql", "neo4j", "opensearch", "postgresql", "sqlserver",
+					"tdengine")), types.toString());
 			assertFalse(types.contains("dm"), types.toString());
 			assertFalse(types.contains("db2"), types.toString());
 			assertFalse(types.contains("oracle"), types.toString());

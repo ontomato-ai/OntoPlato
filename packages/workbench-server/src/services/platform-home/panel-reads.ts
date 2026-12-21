@@ -1,25 +1,21 @@
+import { readPersonalBoards } from "../personal-board/service";
 import { localizedApplicationText } from "@ontomato/contracts/application-metadata";
-import { dashboardCardPrimaryKey, type DashboardCardKind, type MetricReferenceEntry } from "@ontomato/contracts/dashboard";
 import type { PlatformErrorBody } from "@ontomato/contracts/error-body";
 import { panelAddress } from "@ontomato/contracts/panel-host";
 import type { PanelRecord } from "@ontomato/contracts/panel-projection";
-import { favoriteTargetGroupSchema, type FavoriteTargetGroup, type HomePinnedObject } from "@ontomato/contracts/platform-home";
+import { personalBoardPath, favoriteTargetGroupSchema, type FavoriteTargetGroup, type HomePinnedObject } from "@ontomato/contracts/platform-home";
 import { agentOpenAddress, applicationOpenAddress } from "@ontomato/contracts/platform-identity";
-import { AGENT_DEFINITION, AGENT_SESSION, APPLICATION, DASHBOARD, DASHBOARD_CARD, FAVORITE, PRODUCT_PANEL } from "@ontomato/contracts/platform-object-types";
-import { findCurrentProduct } from "../../infrastructure/product-current";
+import { AGENT_DEFINITION, AGENT_SESSION, APPLICATION, FAVORITE, PERSONAL_BOARD } from "@ontomato/contracts/platform-object-types";
 import { resolveLocale, tForLocale } from "../../i18n";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { normalizeErrorBody } from "../../utils/error-normalizer";
 import { HttpError } from "../../utils/errors";
 import { assistantStore } from "../assistant/store";
-import { getOwnedDashboard } from "../dashboard/access";
-import { listDashboards } from "../dashboard/store";
 import { customerObjectRecordCall, customerRecordFact } from "../ontology-model/customer-reads";
 import type { ProductOwner } from "../product-governance/service-authentication";
-import { definitionVisibleInRange, panelUseForbidden, type DefinitionVisibilityRange } from "../product-panels/access";
 import { cleanSessionDisplayTitle, formatShortDateTime, sessionOpenPath } from "../assistant/session-display";
 import { APPLICATION_NAVIGATION_READ, applicationNavigationFactsSchema } from "../product-panels/application-catalogue";
-import type { JavaPanelReadResult, PanelReadRanges } from "../product-panels/java-panel-reads";
+import type { PanelReadRanges } from "../product-panels/java-panel-reads";
 import {
   localReadRegistration,
   readyPayload,
@@ -27,9 +23,7 @@ import {
   type RegisteredDataReadPlan,
   type RegisteredDataReadRegistration,
 } from "../product-panels/registered-data-read";
-import { panelDefinition } from "../product-panels/render-definitions";
-import { isFavoriteTarget, readAllFavoriteState, readHomePanel } from "./service";
-import { platformHomeStore } from "./store";
+import { isFavoriteTarget, readAllFavoriteState } from "./service";
 
 export function favoriteFieldLabels(locale?: string) {
   return {
@@ -77,97 +71,6 @@ export const favoriteStatusRead = localReadRegistration(FAVORITE, "status", {
     readFavoriteStatus(owner, credentials.locale, params as FavoriteStatusParams),
 });
 
-async function homePanelRecord(
-  owner: ProductOwner, locale: string | undefined,
-  readPanel: (id: string) => Promise<{ id: string; name: string; description: string } | null>,
-): Promise<PanelRecord> {
-  const panelWord = (key: string) => tForLocale(locale, `panels.productCatalog.panel.${key}`);
-  const homePanelId = await platformHomeStore.homePanelId(owner);
-  const defaultHome: PanelRecord = {
-    primaryKey: "default",
-    className: PRODUCT_PANEL,
-    label: panelWord("defaultHome"),
-    fields: {
-      panelId: "",
-      panelName: panelWord("defaultHome"),
-      isCustomHome: false,
-      unavailable: false,
-      unavailableReason: "",
-    },
-    outputs: {
-      isCustomHome: false,
-      panelId: "",
-      unavailable: false,
-    },
-  };
-  if (!homePanelId) return defaultHome;
-  try {
-    const panel = await readPanel(homePanelId);
-    if (!panel) return defaultHome;
-    const label = panel.name || panel.id;
-    return {
-      primaryKey: panel.id,
-      className: PRODUCT_PANEL,
-      label,
-      ...(panel.description ? { subtitle: panel.description } : {}),
-      fields: {
-        panelId: panel.id,
-        panelName: label,
-        isCustomHome: true,
-        unavailable: false,
-        unavailableReason: "",
-      },
-      outputs: {
-        isCustomHome: true,
-        panelId: panel.id,
-        unavailable: false,
-      },
-    };
-  } catch (error) {
-    const reason = error instanceof Error && error.message
-      ? error.message
-      : panelWord("homeUnavailable");
-    return {
-      primaryKey: homePanelId,
-      className: PRODUCT_PANEL,
-      label: homePanelId,
-      fields: {
-        panelId: homePanelId,
-        panelName: homePanelId,
-        isCustomHome: true,
-        unavailable: true,
-        unavailableReason: reason,
-      },
-      outputs: {
-        isCustomHome: true,
-        panelId: homePanelId,
-        unavailable: true,
-      },
-    };
-  }
-}
-
-export function readHomePanelRecord(owner: ProductOwner, viewer: AssistantCredentials) {
-  return homePanelRecord(owner, viewer.locale, () => readHomePanel(owner, viewer));
-}
-
-export function readRegisteredHomePanel(owner: ProductOwner, locale: string | undefined, range: DefinitionVisibilityRange) {
-  return homePanelRecord(owner, locale, async id => {
-    const row = await findCurrentProduct(owner.domainId, "panel", id);
-    if (!row) throw new HttpError(404, "Current product definition not found", "PRODUCT_UNAVAILABLE");
-    if (!definitionVisibleInRange(row, range, owner.domainId)) throw panelUseForbidden(locale);
-    return panelDefinition(row, false);
-  });
-}
-
-export const homePanelDataReadRegistrations: RegisteredDataReadRegistration[] = [
-  localReadRegistration(PRODUCT_PANEL, "homePanel", {
-    visibility: [{ kind: "PANEL", verbs: ["USE"] }],
-    read: (owner, ranges, _facts, credentials) =>
-      readRegisteredHomePanel(owner, credentials.locale, ranges!.PANEL.USE),
-  }),
-];
-
 const GALLERY_EXCLUDED_APP_IDS = new Set(["home", "personal-workspace", "workplace", "application-gallery"]);
 
 export function isExcludedFavoriteApplication(id: string): boolean {
@@ -178,12 +81,6 @@ const favoriteText = (locale: string | undefined, key: string) => tForLocale(loc
 
 function customerObjectOpenPath(className: string, primaryKey: string): string {
   return panelAddress("/home/object-detail", { selected: { className, primaryKey } });
-}
-
-function dashboardOpenPath(dashboardId: string, cardId?: string): string {
-  return cardId
-    ? `/dashboards?dashboardId=${encodeURIComponent(dashboardId)}&cardId=${encodeURIComponent(cardId)}`
-    : `/dashboards?dashboardId=${encodeURIComponent(dashboardId)}`;
 }
 
 function shouldInclude(group: FavoriteTargetGroup, candidate: FavoriteTargetGroup): boolean {
@@ -264,87 +161,6 @@ function presentFavoriteObjectRows(
   });
 }
 
-const DEFAULT_PREVIEW_METRICS_PER_BOARD = 3;
-const DEFAULT_PREVIEW_CHARTS_PER_BOARD = 2;
-const MAX_PREVIEW_METRICS = 6;
-const MAX_PREVIEW_CHARTS = 4;
-
-type SelectedPreviewEntry = {
-  dashboardId: string;
-  dashboardName: string;
-  cardId: string;
-  kind: DashboardCardKind;
-  entry: MetricReferenceEntry;
-};
-
-async function selectFollowedDashboardCards(
-  owner: ProductOwner, state: Awaited<ReturnType<typeof readAllFavoriteState>>,
-) {
-  const boardDetails = new Map<string, Awaited<ReturnType<typeof getOwnedDashboard>> | null>();
-  await Promise.all(state.dashboardIds.map(async dashboardId => {
-    try {
-      boardDetails.set(dashboardId, await getOwnedDashboard(owner.userId, owner.domainId, dashboardId));
-    } catch {
-      boardDetails.set(dashboardId, null);
-    }
-  }));
-
-  const metrics: SelectedPreviewEntry[] = [];
-  const wideCards: SelectedPreviewEntry[] = [];
-  let missingCount = 0;
-
-  for (const dashboardId of state.dashboardIds) {
-    const explicitIds = state.dashboardCards[dashboardId] ?? [];
-    const detail = boardDetails.get(dashboardId);
-    if (!detail) {
-      missingCount += explicitIds.length;
-      continue;
-    }
-    const allMetrics = detail.groups.flatMap(g => g.metrics);
-    const allCharts = detail.groups.flatMap(g => g.charts);
-    const allTables = detail.groups.flatMap(g => g.tables ?? []);
-    const allWide = [...allCharts, ...allTables];
-    const cardsById = new Map<string, { entry: MetricReferenceEntry; kind: DashboardCardKind }>([
-      ...allMetrics.map(entry => [entry.id, { entry, kind: "metric" as const }] as const),
-      ...allCharts.map(entry => [entry.id, { entry, kind: "chart" as const }] as const),
-      ...allTables.map(entry => [entry.id, { entry, kind: "table" as const }] as const),
-    ]);
-    const chosenIds = explicitIds.length > 0
-      ? explicitIds
-      : [
-          ...allMetrics.slice(0, DEFAULT_PREVIEW_METRICS_PER_BOARD).map(c => c.id),
-          ...allWide.slice(0, DEFAULT_PREVIEW_CHARTS_PER_BOARD).map(c => c.id),
-        ];
-    for (const cardId of chosenIds) {
-      const matched = cardsById.get(cardId);
-      if (!matched) {
-        if (explicitIds.length > 0) missingCount += 1;
-        continue;
-      }
-      const { entry, kind } = matched;
-      const item: SelectedPreviewEntry = {
-        dashboardId,
-        dashboardName: detail.name,
-        cardId,
-        kind,
-        entry,
-      };
-      if (kind === "metric") {
-        if (metrics.length < MAX_PREVIEW_METRICS) metrics.push(item);
-      } else if (wideCards.length < MAX_PREVIEW_CHARTS) {
-        wideCards.push(item);
-      }
-    }
-  }
-
-  return {
-    items: [...metrics, ...wideCards],
-    metricCount: metrics.length,
-    chartCount: wideCards.length,
-    missingCount,
-  };
-}
-
 async function readFavoriteAgents(owner: ProductOwner, credentials: AssistantCredentials, visibility: PanelReadRanges | undefined) {
   const range = visibility?.AGENT?.USE;
   if (!range) throw new HttpError(502, "The panel read owner did not provide AGENT/USE visibility", "PANEL_READ_OWNER_RESPONSE_INVALID");
@@ -358,8 +174,6 @@ async function planFavoriteList({
   const group = favoriteTargetGroupSchema.parse(params.targetGroup ?? "all");
   const needApps = shouldInclude(group, "applications");
   const needAgents = shouldInclude(group, "agents");
-  const needDashboards = shouldInclude(group, "dashboards");
-  const needDashboardCards = shouldInclude(group, "dashboardCards");
   const needSessions = shouldInclude(group, "sessions");
   const needObjects = shouldInclude(group, "objects");
   const initialState = needObjects
@@ -388,10 +202,9 @@ async function planFavoriteList({
       const fieldLabels = favoriteFieldLabels(locale);
       const rows: PanelRecord[] = [];
 
-      const [catalog, agents, dashboards, sessionsById] = await Promise.all([
+      const [catalog, agents, sessionsById] = await Promise.all([
         needApps || needAgents ? applicationNavigationFactsSchema.parse(payload) : [],
         needAgents ? readFavoriteAgents(owner, credentials, visibility) : Promise.resolve([]),
-        needDashboards ? listDashboards(owner.userId, owner.domainId) : Promise.resolve([]),
         needSessions && state.pinnedSessions.length > 0
           ? assistantStore.ownedSessionsByIds(owner, state.pinnedSessions)
           : Promise.resolve(new Map()),
@@ -474,87 +287,6 @@ async function planFavoriteList({
         });
       }
 
-      if (needDashboards) {
-        const boardsById = new Map(dashboards.map(board => [board.id, board]));
-        state.dashboardIds.forEach((dashboardId, index) => {
-          const selectedCardIds = state.dashboardCards[dashboardId] ?? [];
-          const board = boardsById.get(dashboardId);
-          const available = Boolean(board);
-          rows.push({
-            className: DASHBOARD,
-            primaryKey: dashboardId,
-            label: available ? board!.name : dashboardId,
-            fields: {
-              className: DASHBOARD,
-              primaryKey: dashboardId,
-              title: available ? board!.name : dashboardId,
-              ...(!available ? { status: unavailableLabel } : {}),
-              selectedCardIds: { kind: "json", value: selectedCardIds },
-              favorite: true,
-              canMoveUp: index > 0,
-              canMoveDown: index < state.dashboardIds.length - 1,
-              unavailable: !available,
-            },
-            ...(!available ? { tones: { status: "warning" as const } } : {}),
-            fieldLabels,
-            outputs: {
-              openPath: available ? dashboardOpenPath(dashboardId) : "",
-              favorited: true,
-              canMoveUp: index > 0,
-              canMoveDown: index < state.dashboardIds.length - 1,
-              unavailable: !available,
-            },
-          });
-        });
-      }
-
-      if (needDashboardCards) {
-        const { items: selectedEntries } = await selectFollowedDashboardCards(owner, state);
-        const total = selectedEntries.length;
-        rows.push(...selectedEntries.map((item, index): PanelRecord => {
-          const { dashboardId, dashboardName, cardId, kind, entry } = item;
-          const pk = dashboardCardPrimaryKey({ dashboardId, cardId });
-          const isWide = kind === "chart" || kind === "table";
-
-          return {
-            className: DASHBOARD_CARD,
-            primaryKey: pk,
-            label: entry.name,
-            subtitle: dashboardName,
-            fields: {
-              className: DASHBOARD_CARD,
-              primaryKey: pk,
-              dashboardId,
-              dashboardName,
-              cardId,
-              groupId: "preview",
-              kind,
-              cardKind: kind,
-              colSpan: isWide ? 6 : 4,
-              rowSpan: isWide ? 2 : 1,
-              order: index,
-              title: entry.name,
-              ...("valueField" in entry ? { valueField: entry.valueField } : {}),
-              ...("unit" in entry && entry.unit ? { unit: entry.unit } : {}),
-              ...(!("chartFile" in entry) && entry.formats ? { formats: { kind: "json", value: entry.formats } } : {}),
-              ...("chartFile" in entry ? { chartFile: { kind: "json", value: entry.chartFile } } : {}),
-              favorite: true,
-              canMoveUp: index > 0,
-              canMoveDown: index < total - 1,
-              unavailable: false,
-            },
-            fieldLabels,
-            outputs: {
-              openPath: dashboardOpenPath(dashboardId, cardId),
-              favorited: true,
-              canMoveUp: index > 0,
-              canMoveDown: index < total - 1,
-              unavailable: false,
-            },
-          };
-        }));
-      }
-
       if (needSessions) {
         state.pinnedSessions.forEach((sessionId, index) => {
           const session = sessionsById.get(sessionId);
@@ -603,28 +335,22 @@ async function planFavoriteList({
   };
 }
 
-async function readDashboardCardsStatus(owner: ProductOwner): Promise<PanelRecord> {
-  const state = await readAllFavoriteState(owner);
-  const { metricCount, chartCount, missingCount } = await selectFollowedDashboardCards(owner, state);
-  return {
-    className: FAVORITE,
-    primaryKey: "dashboardCardsStatus",
-    label: "dashboardCardsStatus",
-    fields: {
-      ...(missingCount > 0 ? { missingCount } : {}),
-      metricCount,
-      chartCount,
-    },
-    outputs: {
-      missingCount,
-      metricCount,
-      chartCount,
-    },
-  };
-}
-
 export const favoriteDataReadRegistrations: RegisteredDataReadRegistration[] = [
   { typeId: FAVORITE, method: "list", plan: planFavoriteList },
   favoriteStatusRead,
-  localReadRegistration(FAVORITE, "dashboardCardsStatus", { read: readDashboardCardsStatus }),
 ];
+
+export const personalBoardDataReadRegistration = localReadRegistration(PERSONAL_BOARD, "list", {
+  async read(owner, _visibility, _payload, credentials) {
+    const { boards, selectedPanelId } = await readPersonalBoards({ owner, credentials });
+    return boards.map(board => {
+      const { panelId, name, description, groups, ...fields } = board;
+      return {
+        className: PERSONAL_BOARD, primaryKey: panelId, label: name, ...(description && { subtitle: description }),
+        fields: { ...fields, name, groups: { kind: "json", value: groups ?? [] } },
+        outputs: { openPath: board.available ? personalBoardPath(panelId) : "", scope: board.scope, layoutKind: board.layoutKind,
+          selected: panelId === selectedPanelId, editable: board.editable, available: board.available },
+      };
+    });
+  },
+});

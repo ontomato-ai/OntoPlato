@@ -209,11 +209,11 @@ describe("builtin platform-frame showMenu rule", () => {
       singleEntry: true,
       groups: [],
       panelUses: [{
-        id: "use-dashboards",
-        pageKey: "dashboards",
-        panelId: "panel-dashboards",
-        path: "/dashboards",
-        names: { en: "Dashboards" },
+        id: "use-home",
+        pageKey: "home",
+        panelId: "panel-home",
+        path: "/home",
+        names: { en: "Personal board" },
       }],
     };
     expect(showMenu.value).toBe(false);

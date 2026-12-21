@@ -401,7 +401,7 @@ const draftItemOverrides = computed<Readonly<Record<string, GroupedGridItemDraft
     const obj = entry as Record<string, unknown>;
     map[id] = {
       ...(typeof obj.title === "string" ? { title: obj.title } : {}),
-      ...(obj.fileOverride !== undefined ? { fileOverride: obj.fileOverride } : {}),
+      ...(obj.chartFile !== undefined ? { chartFile: obj.chartFile } : {}),
       ...(obj.fields && typeof obj.fields === "object" && !Array.isArray(obj.fields)
         ? { fields: obj.fields as Record<string, unknown> }
         : {}),

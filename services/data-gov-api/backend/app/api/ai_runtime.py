@@ -5301,11 +5301,14 @@ def _contract_assistant_delta(event: Dict[str, Any]) -> str:
 async def _coalesce_assistant_delta_events(
     events: AsyncIterator[Dict[str, Any]],
     *,
-    max_chars: int = 24,
+    max_chars: Optional[int] = None,
 ) -> AsyncIterator[Dict[str, Any]]:
     """Persist readable streaming fragments instead of one row per model token."""
 
-    char_limit = max(int(max_chars or 1), 1)
+    configured_limit = max_chars
+    if configured_limit is None:
+        configured_limit = getattr(settings, "AI_RUNTIME_STREAM_DELTA_MAX_CHARS", 128)
+    char_limit = max(int(configured_limit or 1), 1)
     pending_event: Optional[Dict[str, Any]] = None
     pending_parts: List[str] = []
     pending_chars = 0
@@ -7579,6 +7582,54 @@ async def _stream_via_harness_contract(
         last_recorded_stage: Optional[str] = None
         last_stage_recorded_at = 0.0
         inject_signal: Optional[Dict[str, Any]] = None
+        stream_event_batch_size = max(
+            int(getattr(settings, "AI_RUNTIME_STREAM_EVENT_BATCH_SIZE", 4) or 1),
+            1,
+        )
+        pending_assistant_events: list[Dict[str, Any]] = []
+        stream_control_poll_interval = max(
+            float(
+                getattr(
+                    settings,
+                    "AI_RUNTIME_STREAM_CONTROL_POLL_INTERVAL_SECONDS",
+                    0.1,
+                )
+                or 0
+            ),
+            0.0,
+        )
+        last_stream_control_poll_at = 0.0
+        pending_inject_signal: Optional[Dict[str, Any]] = None
+
+        async def _flush_assistant_event_batch() -> list[Dict[str, Any]]:
+            """Persist consecutive assistant deltas in one transaction batch."""
+
+            nonlocal last_sequence
+            if not pending_assistant_events:
+                return []
+            batch = pending_assistant_events[:]
+            pending_assistant_events.clear()
+            persisted_batch = await persist_runtime_events(
+                db,
+                conversation_id=conversation.conversation_id,
+                project_id=entry.project_id,
+                module=entry.module or conversation.module or "general_ai",
+                message_id=source_message_id,
+                events=batch,
+            )
+            emitted_batch = persisted_batch or batch
+            for emitted in emitted_batch:
+                try:
+                    last_sequence = int(emitted.get("sequence") or last_sequence)
+                except (TypeError, ValueError):
+                    pass
+                runtime_events.append(emitted)
+                delta = _contract_assistant_delta(emitted)
+                if delta:
+                    assistant_parts.append(delta)
+            await db.commit()
+            return emitted_batch
+
         async for event in _coalesce_assistant_delta_events(kernel.stream(ctx)):
             trace_close_request: dict[str, Any] | None = None
             if not first_kernel_event_logged:
@@ -7599,18 +7650,51 @@ async def _stream_via_harness_contract(
                     source_message_id,
                     (time.perf_counter() - perf_start) * 1000,
                 )
-            if await _is_stream_cancel_requested_db(
-                db,
-                conversation_id=conversation.conversation_id,
-                source_message_id=source_message_id,
+            now = time.monotonic()
+            if _is_stream_cancel_requested(
+                conversation.conversation_id,
+                source_message_id,
             ):
+                for emitted in await _flush_assistant_event_batch():
+                    for display_event in _contract_live_display_events(emitted):
+                        yield _sse_event(
+                            str(display_event.get("event_type") or emitted["event_type"]),
+                            display_event,
+                        )
                 raise asyncio.CancelledError()
-            inject_signal = await _pending_stream_inject(
-                db,
-                conversation_id=conversation.conversation_id,
-                source_message_id=source_message_id,
+            should_poll_stream_control = (
+                stream_control_poll_interval <= 0
+                or now - last_stream_control_poll_at >= stream_control_poll_interval
+                or str(event.get("event_type") or "")
+                in {"waiting_user_input", "done", "error"}
             )
+            if should_poll_stream_control:
+                last_stream_control_poll_at = now
+                if await _is_stream_cancel_requested_db(
+                    db,
+                    conversation_id=conversation.conversation_id,
+                    source_message_id=source_message_id,
+                ):
+                    for emitted in await _flush_assistant_event_batch():
+                        for display_event in _contract_live_display_events(emitted):
+                            yield _sse_event(
+                                str(display_event.get("event_type") or emitted["event_type"]),
+                                display_event,
+                            )
+                    raise asyncio.CancelledError()
+                pending_inject_signal = await _pending_stream_inject(
+                    db,
+                    conversation_id=conversation.conversation_id,
+                    source_message_id=source_message_id,
+                )
+            inject_signal = pending_inject_signal
             if inject_signal:
+                for emitted in await _flush_assistant_event_batch():
+                    for display_event in _contract_live_display_events(emitted):
+                        yield _sse_event(
+                            str(display_event.get("event_type") or emitted["event_type"]),
+                            display_event,
+                        )
                 break
             event_type = str(event.get("event_type") or "")
             runtime_stage = _agent_run_stage_for_runtime_event(event)
@@ -7634,6 +7718,13 @@ async def _stream_via_harness_contract(
                 source_message_id=source_message_id,
                 sequence=sequence,
             )
+            if str(normalized.get("event_type") or "") == "done":
+                for emitted in await _flush_assistant_event_batch():
+                    for display_event in _contract_live_display_events(emitted):
+                        yield _sse_event(
+                            str(display_event.get("event_type") or emitted["event_type"]),
+                            display_event,
+                        )
             full_done_event = dict(normalized)
             if str(normalized.get("event_type") or "") == "done":
                 final_content = _contract_done_summary(normalized, "".join(assistant_parts))
@@ -7644,6 +7735,22 @@ async def _stream_via_harness_contract(
                     normalized.pop("final_summary", None)
                     normalized.pop("content", None)
                     normalized["summary"] = "执行完成"
+            if str(normalized.get("event_type") or "") == "assistant_message_delta":
+                pending_assistant_events.append(normalized)
+                if len(pending_assistant_events) >= stream_event_batch_size:
+                    for emitted in await _flush_assistant_event_batch():
+                        for display_event in _contract_live_display_events(emitted):
+                            yield _sse_event(
+                                str(display_event.get("event_type") or emitted["event_type"]),
+                                display_event,
+                            )
+                continue
+            for emitted in await _flush_assistant_event_batch():
+                for display_event in _contract_live_display_events(emitted):
+                    yield _sse_event(
+                        str(display_event.get("event_type") or emitted["event_type"]),
+                        display_event,
+                    )
             last_sequence = sequence
             if str(normalized.get("event_type") or "").startswith("subagent_"):
                 await _sync_subagent_run(
@@ -7758,6 +7865,12 @@ async def _stream_via_harness_contract(
             _schedule_finished_trace(trace_close_request)
             for display_event in _contract_live_display_events(emitted):
                 yield _sse_event(str(display_event.get("event_type") or emitted["event_type"]), display_event)
+        for emitted in await _flush_assistant_event_batch():
+            for display_event in _contract_live_display_events(emitted):
+                yield _sse_event(
+                    str(display_event.get("event_type") or emitted["event_type"]),
+                    display_event,
+                )
         if inject_signal:
             await _persist_stream_inject_interruption(
                 db,

@@ -162,7 +162,7 @@ interface ExtractedTargetBinding {
  * - Platform type reads and platform operations (whose owner type comes strictly from `platformObjectTypes`)
  *   merge onto a single edge per `{ className: "platform:OntologyType", primaryKey: <typeId> }`.
  * - Customer classes/relationships point to `platform:ObjectType` / `platform:Relationship`.
- * - Customer Actions and `MetricChart.metricId` point to `platform:Action` / `platform:MetricView`.
+ * - Customer Actions and literal metric data sources point to `platform:Action` / `platform:MetricView`.
  * - Unlayered platform types and operations absent from the type table are skipped without guessing.
  */
 function extractProjectionTargetBindings(projection: RawProductProjection): ExtractedTargetBinding[] {
@@ -200,7 +200,7 @@ function extractProjectionTargetBindings(projection: RawProductProjection): Extr
     if ("type" in source) {
       if (source.type.kind === "PlatformObjectType") {
         record({ className: ONTOLOGY_TYPE, primaryKey: source.type.id }, { read });
-      } else if (source.type.kind === "ObjectType") {
+      } else if (source.type.kind === "ObjectType" || source.type.kind === "Interface") {
         record({ className: OBJECT_TYPE, primaryKey: source.type.id }, { read });
       } else if (source.type.kind === "Relationship") {
         record({ className: RELATIONSHIP, primaryKey: source.type.id }, { read });
@@ -245,10 +245,6 @@ function extractProjectionTargetBindings(projection: RawProductProjection): Extr
         { operation: operation.id, viaInput: Boolean(target && "input" in target) },
       );
     }
-  }
-
-  if (projection.metricId) {
-    record({ className: METRIC_VIEW, primaryKey: projection.metricId }, {});
   }
 
   return [...entries.values()].map(({ target, reads, operations, hasDirect, hasInput }) => {

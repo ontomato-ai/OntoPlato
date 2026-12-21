@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.panelreads;
 
+import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -33,11 +34,19 @@ import io.ontomato.dataengine.controller.AgentExecutionController;
 import io.ontomato.dataengine.controller.ObserveLogController;
 import io.ontomato.dataengine.dao.SessionRegistryDao;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.ObjectVisibilityRange;
+import io.ontomato.dataengine.config.PlatformRefusalException;
+import io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.logging.ServiceLogFilter;
 import io.ontomato.dataengine.logging.ServiceLogFormat;
 import io.ontomato.dataengine.logging.ServiceLogStore;
+import io.ontomato.dataengine.productstorage.GovernedProductStore;
+import io.ontomato.dataengine.productstorage.ProductStorageTypes;
+import io.ontomato.dataengine.productstorage.ProductStorageTypes.Key;
+import io.ontomato.dataengine.productstorage.ProductStorageTypes.Reference;
+import io.ontomato.dataengine.productstorage.ProductStorageTypes.TargetKind;
 import io.ontomato.dataengine.service.AdminService;
+import io.ontomato.dataengine.service.PreviewExecution;
 import io.ontomato.dataengine.service.sys.UserPermissionSvc;
 import io.ontomato.dataengine.service.DataSandboxService;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
@@ -102,6 +111,8 @@ import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 
 class WorkbenchPanelReadsTest {
+    private static final Map<String, Object> PANEL_USE_PARAMS = Map.of(
+        "objectKind", "PANEL", "objectKindLabel", "Panel", "verb", "USE", "verbLabel", "Use");
     private static final String FACT = """
         {"target":{"domainId":"d","kind":"PANEL","id":"panel"},"ownerFacts":{"state":"PUBLISHED"}}
         """;
@@ -123,6 +134,7 @@ class WorkbenchPanelReadsTest {
     private static final String CALLER = "11111111-1111-4111-8111-111111111111";
     private final WorkbenchPanelRead.QueryHandler metricForm = mock(WorkbenchPanelRead.QueryHandler.class);
     private final WorkbenchPanelRead.QueryHandler metricResult = mock(WorkbenchPanelRead.QueryHandler.class);
+    private final GovernedProductStore products = mock(GovernedProductStore.class);
     private final AdminService metricModel = mock(AdminService.class);
     private final MetricViewService metrics = mock(MetricViewService.class);
     private final OntologyQueryService ontology = new OntologyQueryService(metricModel, null, metrics, null);
@@ -179,7 +191,7 @@ class WorkbenchPanelReadsTest {
                 new WorkbenchMetricMetadata().workbenchMetricDescription(ontology),
                 WorkbenchPanelRead.Query.callerScoped("platform:MetricView", "parameterForm", WorkbenchPanelRead.QueryExecution.METADATA, metricForm),
                 WorkbenchPanelRead.Query.callerScoped("platform:MetricView", "result", WorkbenchPanelRead.QueryExecution.REQUEST_THREAD, metricResult),
-                new WorkbenchPanelRead.Query("platform:Application", "builderTestStatus", WorkbenchPanelRead.QueryExecution.REQUEST_THREAD, metricResult)));
+                new WorkbenchPanelRead.Query("platform:Application", "builderTestStatus", WorkbenchPanelRead.QueryExecution.REQUEST_THREAD, metricResult)), null, products);
         http = MockMvcBuilders.standaloneSetup(new WorkbenchPanelReadsController(new WorkbenchServiceAuthentication("service"),
             identity, authorization, reads, mock(io.ontomato.dataengine.applications.ApplicationShareLinks.class)))
             .addInterceptors(registry.registered()).addFilters(logging).build();
@@ -916,8 +928,80 @@ class WorkbenchPanelReadsTest {
         metric.setName(className);
         metric.setStatus(MetricView.STATUS_PUBLISHED);
         metric.setFunction(function);
-        when(metrics.requireExecutable(eq(className), argThat(user -> "u".equals(user.getId()) && "d".equals(user.getDomainId()))))
+        when(metrics.requireExecutableForAccess(eq(className), argThat(access -> "u".equals(access.user().getId()) && "d".equals(access.user().getDomainId()))))
             .thenReturn(metric);
+    }
+
+    @Test
+    void personalMetricResultRequiresInteractiveHomeAndReachableOwnedPlacement() throws Exception {
+        metricAccess();
+        when(identity.interactiveLogin(any(), same(viewer))).thenAnswer(
+            call -> !PreviewExecution.hasExecutionContext(call.getArgument(0)));
+        var home = new PanelReadRegistration("home",
+            new ApplicationPanelUse("home", "page", "home-panel", "/home", null, Map.of("en", "Home"), null,
+                Map.of(), null, null, null, null, false), null, false);
+        when(applications.panelPlacementAdmissions(any())).thenReturn((app, use) ->
+            new PanelPlacementAdmission("home".equals(app) ? home : REGISTRATION, EntryOpenDecision.ALLOWED));
+        var panel = ProductStorageTypes.Kind.PANEL;
+        var projection = ProductStorageTypes.Kind.PROJECTION;
+        when(products.findPersonal(new Key("d", panel, "root"), "u"))
+            .thenReturn(personalRow(panel, "root", new Reference(TargetKind.PANEL, "child", "member")));
+        when(products.findPersonal(new Key("d", panel, "child"), "u")).thenReturn(personalRow(panel, "child",
+            new Reference(TargetKind.PANEL, "root", "member"), new Reference(TargetKind.PROJECTION, "reachable", "member"),
+            new Reference(TargetKind.PROJECTION, "wrong-metric", "member")));
+        var metricEdge = new Reference(TargetKind.METRIC, "private-metric", "metric");
+        when(products.findPersonal(new Key("d", projection, "reachable"), "u"))
+            .thenReturn(personalRow(projection, "reachable", metricEdge));
+        when(products.findPersonal(new Key("d", projection, "detached"), "u"))
+            .thenReturn(personalRow(projection, "detached", metricEdge));
+        when(products.findPersonal(new Key("d", projection, "wrong-metric"), "u")).thenReturn(
+            personalRow(projection, "wrong-metric", new Reference(TargetKind.METRIC, "other-metric", "metric")));
+
+        var outputs = mock(QueryOutputService.class);
+        stubMetric("private-metric");
+        when(metricModel.getJSONRule("d")).thenReturn(Map.of("classDef", List.of(
+            JSONObject.of("className", "private-metric", "attrs", List.of(JSONObject.of("name", "id", "enable", true))))));
+        doThrow(new ResponseStatusException(HttpStatus.NOT_FOUND)).when(metrics)
+            .requireExecutableForAccess(eq("private-metric"), argThat(access -> !access.personalMetricAllowed()));
+        when(outputs.executeMetric(any(), argThat(QueryAccessService.Access::personalMetricAllowed), eq("en")))
+            .thenReturn(JSONObject.of("rows", List.of()));
+        var resultOwner = new WorkbenchMetricResult().workbenchMetricResultRead(ontology, outputs).handler();
+        when(metricResult.read(any(), any(), any())).thenAnswer(call -> resultOwner.read(
+            call.getArgument(0), call.getArgument(1), call.getArgument(2)));
+
+        String direct = withPersonalPlacement(directMetricRead("result", "private-metric"), "root", "reachable");
+        String publicPanel = withPersonalPlacement(metricRead("result", "private-metric"), "root", "reachable");
+        String homePanel = """
+            {"source":{"kind":"registered","applicationId":"home","useId":"home"},
+             "registration":{"panelId":"home-panel","inputs":{}},"uses":[],
+             "call":{"type":"platform:MetricView","name":"result",
+                     "parameters":{"primaryKey":"private-metric","parameters":{"threshold":35}}}}
+            """.strip();
+        String valid = withPersonalPlacement(homePanel, "root", "reachable");
+        http.perform(request(batch(direct, publicPanel, homePanel,
+                withPersonalPlacement(homePanel, "unowned", "reachable"),
+                withPersonalPlacement(homePanel, "root", "unowned"),
+                withPersonalPlacement(homePanel, "root", "detached"),
+                withPersonalPlacement(homePanel, "root", "wrong-metric"), valid)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.results[*].status", org.hamcrest.Matchers.contains(
+                "error", "error", "error", "error", "error", "error", "error", "ready")));
+        http.perform(request(batch(valid)).header(PreviewExecution.HEADER, "preview"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.viewer.interactiveLogin").value(false))
+            .andExpect(jsonPath("$.results[0].status").value("error"));
+        verify(outputs).executeMetric(any(), any(), eq("en"));
+    }
+
+    private static ProductStorageTypes.StoredRecord personalRow(
+            ProductStorageTypes.Kind kind, String id, Reference... references) {
+        return new ProductStorageTypes.StoredRecord("d", kind, id, "u", List.of(), List.of(), null, id,
+            "ACTIVE", 1, "1", null, null, null, List.of(references), "personal");
+    }
+
+    private static String withPersonalPlacement(String item, String panelId, String projectionId) {
+        return item.stripTrailing().replaceFirst("}$", ",\"personalPlacement\":{\"panelId\":\"" + panelId
+            + "\",\"projectionId\":\"" + projectionId + "\"}}");
     }
 
     @Test
@@ -1042,6 +1126,8 @@ class WorkbenchPanelReadsTest {
         authenticated();
         registration();
         when(viewer.getUserName()).thenReturn("Viewer name");
+        when(viewer.getMembershipId()).thenReturn("membership-1");
+        when(viewer.getMembershipSeq()).thenReturn(41L);
         http.perform(request("""
                 {"kind":"locate","entries":[{"applicationId":"missing","useId":"use"},
                 {"applicationId":"app-a","useId":"use"},{"applicationId":"app-a"}]}
@@ -1050,6 +1136,8 @@ class WorkbenchPanelReadsTest {
             .andExpect(jsonPath("$.viewer.userId").value("u"))
             .andExpect(jsonPath("$.viewer.domainId").value("d"))
             .andExpect(jsonPath("$.viewer.userName").value("Viewer name"))
+            .andExpect(jsonPath("$.viewer.membershipId").value("membership-1"))
+            .andExpect(jsonPath("$.viewer.membershipSeq").value(41))
             .andExpect(jsonPath("$.entries[0].kind").value("error"))
             .andExpect(jsonPath("$.entries[0].status").value(404))
             .andExpect(jsonPath("$.entries[1].kind").value("ready"))
@@ -1064,6 +1152,52 @@ class WorkbenchPanelReadsTest {
         verify(identity, never()).getCurrentUser();
         verify(applications).panelReadRegistrations("d");
         verifyNoInteractions(authorization, handler);
+    }
+
+    @Test
+    void locateKeepsRefusalParamsWithoutReturningRegistrationFacts() throws Exception {
+        authenticated();
+        when(applications.panelReadRegistrations("d")).thenReturn((applicationId, useId) -> {
+            throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "OBJECT_FORBIDDEN", "The panel cannot be used", PANEL_USE_PARAMS);
+        });
+        http.perform(request("""
+                {"kind":"locate","entries":[{"applicationId":"app-a","useId":"use"}]}
+                """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.entries[0].status").value(403))
+            .andExpect(jsonPath("$.entries[0].code").value("OBJECT_FORBIDDEN"))
+            .andExpect(jsonPath("$.entries[0].params", is(PANEL_USE_PARAMS)))
+            .andExpect(jsonPath("$.entries[0].entry").doesNotExist());
+    }
+
+    @Test
+    void readItemKeepsStructuredErrorsThrownByItsOwner() throws Exception {
+        authenticated();
+        registration();
+        when(authorization.decide(same(subject), any(ObjectAccess.class))).thenReturn(new Decision(true, null, null));
+        when(handler.read(same(subject), any())).thenThrow(
+            new PlatformRefusalException(HttpStatus.FORBIDDEN, "OBJECT_FORBIDDEN", "The panel cannot be used", PANEL_USE_PARAMS));
+        http.perform(request(batch(read("registered", "panel", "frame", "registered"))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.results[0].status").value("forbidden"))
+            .andExpect(jsonPath("$.results[0].code").value("OBJECT_FORBIDDEN"))
+            .andExpect(jsonPath("$.results[0].params", is(PANEL_USE_PARAMS)))
+            .andExpect(jsonPath("$.results[0].payload").doesNotExist());
+    }
+
+    @Test
+    void readItemKeepsAnUpstreamAccessDenialWithoutParams() throws Exception {
+        authenticated();
+        registration();
+        when(authorization.decide(same(subject), any(ObjectAccess.class))).thenReturn(new Decision(true, null, null));
+        when(handler.read(same(subject), any())).thenThrow(DataAdapterUpstreamAuthException.accessDenied("internal-target"));
+
+        http.perform(request(batch(read("registered", "panel", "frame", "registered"))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.results[0].status").value("forbidden"))
+            .andExpect(jsonPath("$.results[0].code").value("UPSTREAM_ACCESS_DENIED"))
+            .andExpect(jsonPath("$.results[0].params").doesNotExist())
+            .andExpect(jsonPath("$.results[0].payload").doesNotExist());
     }
 
     @Test
@@ -1324,12 +1458,12 @@ class WorkbenchPanelReadsTest {
         when(applications.admitOpenableEntry("app-a", "use", subject))
             .thenReturn(ApplicationCatalog.EntryOpenDecision.ALLOWED)
             .thenReturn(ApplicationCatalog.EntryOpenDecision.forbidden("ENTRY_FORBIDDEN", "No access to entry"))
-            .thenReturn(ApplicationCatalog.EntryOpenDecision.forbidden("OBJECT_FORBIDDEN", "The panel cannot be used"));
+            .thenReturn(new EntryOpenDecision(false, false, "OBJECT_FORBIDDEN", "The panel cannot be used", PANEL_USE_PARAMS));
         when(applications.admitOpenableEntry("other-app", "use", subject))
             .thenReturn(ApplicationCatalog.EntryOpenDecision.unavailable("PANEL_ENTRY_NOT_FOUND", "Panel entry not found"));
         when(applications.admitOpenableEntry("home", "home", "custom-home", subject))
             .thenReturn(ApplicationCatalog.EntryOpenDecision.ALLOWED)
-            .thenReturn(ApplicationCatalog.EntryOpenDecision.forbidden("OBJECT_FORBIDDEN", "The panel cannot be used"));
+            .thenReturn(new EntryOpenDecision(false, false, "OBJECT_FORBIDDEN", "The panel cannot be used", PANEL_USE_PARAMS));
 
         http.perform(request("""
                 {"kind":"admit-entry","applicationId":"app-a","useId":"use"}
@@ -1352,7 +1486,8 @@ class WorkbenchPanelReadsTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("forbidden"))
             .andExpect(jsonPath("$.code").value("OBJECT_FORBIDDEN"))
-            .andExpect(jsonPath("$.reason").value("The panel cannot be used"));
+            .andExpect(jsonPath("$.reason").value("The panel cannot be used"))
+            .andExpect(jsonPath("$.params", is(PANEL_USE_PARAMS)));
 
         http.perform(request("""
                 {"kind":"admit-entry","applicationId":"other-app","useId":"use"}
@@ -1390,7 +1525,7 @@ class WorkbenchPanelReadsTest {
             "frame", false);
         when(applications.panelPlacementAdmissions(same(subject)))
             .thenReturn((appId, useId) -> new PanelPlacementAdmission(detailRegistration, EntryOpenDecision.ALLOWED))
-            .thenReturn((appId, useId) -> new PanelPlacementAdmission(detailRegistration, EntryOpenDecision.forbidden("ENTRY_FORBIDDEN", "List entry denied")))
+            .thenReturn((appId, useId) -> new PanelPlacementAdmission(detailRegistration, new EntryOpenDecision(false, false, "OBJECT_FORBIDDEN", "The panel cannot be used", PANEL_USE_PARAMS)))
             .thenReturn((appId, useId) -> new PanelPlacementAdmission(detailRegistration, EntryOpenDecision.unavailable("PRODUCT_UNAVAILABLE", "Current product definition not found")))
             .thenReturn((appId, useId) -> new PanelPlacementAdmission(null, EntryOpenDecision.unavailable("PANEL_ENTRY_NOT_FOUND", "Panel entry not found")));
         when(authorization.decide(same(subject), any(ObjectAccess.class)))
@@ -1406,7 +1541,8 @@ class WorkbenchPanelReadsTest {
         http.perform(request(batch(item)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.results[0].status").value("forbidden"))
-            .andExpect(jsonPath("$.results[0].code").value("ENTRY_FORBIDDEN"));
+            .andExpect(jsonPath("$.results[0].code").value("OBJECT_FORBIDDEN"))
+            .andExpect(jsonPath("$.results[0].params", is(PANEL_USE_PARAMS)));
 
         http.perform(request(batch(item)))
             .andExpect(status().isOk())

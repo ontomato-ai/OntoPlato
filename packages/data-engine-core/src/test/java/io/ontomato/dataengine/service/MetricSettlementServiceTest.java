@@ -12,7 +12,9 @@ import io.ontomato.dataengine.bean.action.BusinessMeaning;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.function.FunctionFile;
 import io.ontomato.dataengine.bean.function.ReturnDef;
+import io.ontomato.dataengine.bean.function.Parameter;
 import io.ontomato.dataengine.bean.metricView.MetricView;
+import io.ontomato.dataengine.bean.metricView.MetricViewBinding;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.service.FunctionCodeExplanationService.ExplainedFunction;
 import io.ontomato.dataengine.service.agent.AgentHttpException;
@@ -35,6 +37,7 @@ class MetricSettlementServiceTest {
   private OntologyQueryService ontology;
   private OntologyGenerationService generation;
   private SubjectValueResolver subjects;
+  private MemberSubjectAttributeLookup memberSubjects;
   private CapabilityDefinitions definitions;
   private MetricSettlementService service;
   private User user;
@@ -47,7 +50,8 @@ class MetricSettlementServiceTest {
     metrics = mock(MetricViewService.class);
     ontology = mock(OntologyQueryService.class);
     generation = mock(OntologyGenerationService.class);
-    subjects = new SubjectValueResolver(mock(MemberSubjectAttributeLookup.class));
+    memberSubjects = mock(MemberSubjectAttributeLookup.class);
+    subjects = new SubjectValueResolver(memberSubjects);
     definitions = mock(CapabilityDefinitions.class);
     service = new MetricSettlementService(metrics, ontology, generation, subjects);
     ReflectionTestUtils.setField(service, "definitions", definitions);
@@ -377,6 +381,120 @@ class MetricSettlementServiceTest {
     verify(metrics, never()).saveAdoptedCandidate(any(), any(), any());
     verify(metrics, never()).saveAdoptedCandidate(any(), any(), any(), any());
     verifyNoInteractions(generation);
+  }
+
+  @Test
+  void settlesPublishedMetricWithRestoredChartParametersOrItsOwnedDatasetBinding() throws Exception {
+    when(memberSubjects.supportedAccountFields()).thenReturn(List.of("id"));
+    when(memberSubjects.attribute(any(User.class), eq("account"), eq("id"))).thenReturn("u-1");
+    var access = personalAccess();
+    var function = new Function();
+    var owner = new Parameter();
+    owner.setName("owner");
+    owner.setType(Parameter.TYPE_STRING);
+    owner.setValue("{{account.id}}");
+    var year = new Parameter();
+    year.setName("year");
+    year.setType(Parameter.TYPE_NUMBER);
+    function.setParameters(List.of(owner, year));
+    var metric = new MetricView();
+    metric.setId("published");
+    metric.setName("Published");
+    metric.setStatus(MetricView.STATUS_PUBLISHED);
+    metric.setFunction(function);
+    var binding = new MetricViewBinding();
+    binding.setId("binding");
+    binding.setParameters(JSONObject.of("owner", "{{account.id}}", "year", 2025));
+    metric.setBindings(List.of(binding));
+    var revision = OntologyQueryService.revision(metric);
+    when(ontology.metric(eq("published"), eq(revision), same(access))).thenReturn(metric);
+    var recipe = JSONObject.of("kind", "metric", "metricId", "published", "revision", revision,
+        "parameters", JSONObject.of("owner", "resolved-by-dataset", "year", 2026));
+    var result = service.settlePersonalInTransaction(JSONObject.of("recipe", recipe), access, "en");
+    assertEquals(new MetricSettlementService.PersonalMetric("published", revision,
+        JSONObject.of("owner", "{{account.id}}", "year", 2026)), result);
+
+    recipe.put("bindingId", "binding");
+    var bound = service.settlePersonalInTransaction(JSONObject.of("recipe", recipe), access, "en");
+    assertEquals(new MetricSettlementService.PersonalMetric("published", revision, binding.getParameters()), bound);
+    verify(ontology, times(2)).authorizeMetricInputs(metric, access);
+    verifyNoInteractions(metrics, generation);
+  }
+
+  @Test
+  void personalProgramRejectsMissingReceiptWithoutExplainingDraft() throws Exception {
+    var explanation = mock(FunctionCodeExplanationService.class);
+    ReflectionTestUtils.setField(service, "explanationService", explanation);
+    var error = assertThrows(org.springframework.web.server.ResponseStatusException.class,
+        () -> service.settlePersonalInTransaction(JSONObject.of("recipe",
+            JSONObject.of("kind", "files", "filesSha256", "hash", "code", MAIN_PY)), personalAccess(), "en"));
+    assertEquals(422, error.getStatusCode().value());
+    verifyNoInteractions(explanation, metrics, generation);
+  }
+
+  @Test
+  void personalProgramWithVerifiedEmptyRowsKeepsSeparateParameterSemantics() throws Exception {
+    var explanation = mock(FunctionCodeExplanationService.class);
+    var retrieval = mock(OntologyAgentStore.class);
+    var jobs = mock(QueryJobService.class);
+    var metricRows = mock(io.ontomato.dataengine.dao.MetricViewDao.class);
+    var functionRows = mock(io.ontomato.dataengine.dao.FunctionDao.class);
+    ReflectionTestUtils.setField(service, "explanationService", explanation);
+    ReflectionTestUtils.setField(service, "retrievalStore", retrieval);
+    ReflectionTestUtils.setField(service, "queryJobs", jobs);
+    ReflectionTestUtils.setField(service, "metricRows", metricRows);
+    ReflectionTestUtils.setField(service, "functionRows", functionRows);
+    var access = personalAccess();
+    var files = List.of(new FunctionFile("main.py", MAIN_PY));
+    var hash = FunctionPackage.hash(files);
+    var graph = sampleSourceAnalysis("value", "Value");
+    var labels = JSONObject.of("value", "Value");
+    when(explanation.acceptVerifiedReadSourceAnalysis(eq(files), anyList(), eq(graph), eq(labels), any(), eq("en")))
+        .thenReturn(new ExplainedFunction("verified", null, new BusinessMeaning(), graph, hash, Function.EXPLANATION_VERSION));
+    when(metrics.generateFromFunction(any())).thenAnswer(call -> {
+      Function function = call.getArgument(0);
+      var metric = new MetricView();
+      metric.setFunction(function);
+      metric.setName(function.getName());
+      metric.setDomainId(function.getDomainId());
+      return metric;
+    });
+    var saved = new java.util.ArrayList<MetricView>();
+    when(metricRows.personalCandidates("domain-a", "u-1", hash)).thenAnswer(call -> saved.stream()
+        .map(metric -> new Object[]{metric, metric.getFunction().getId()}).toList());
+    when(metricRows.save(any())).thenAnswer(call -> {
+      MetricView metric = call.getArgument(0);
+      metric.setId("metric-" + saved.size());
+      metric.getFunction().setId("function-" + saved.size());
+      saved.add(metric);
+      return metric;
+    });
+    when(functionRows.queryPersonal(any(), eq("domain-a"), eq("u-1"))).thenAnswer(call -> saved.stream()
+        .map(MetricView::getFunction).filter(function -> function.getId().equals(call.getArgument(0))).findFirst().orElseThrow());
+
+    List<String> ids = new java.util.ArrayList<>();
+    for (String warehouse : List.of("A", "B", "A")) {
+      String id = UUID.randomUUID().toString();
+      when(retrieval.rows(contains("ontology_retrieval_outputs"), eq(UUID.fromString(id)), eq("domain-a"),
+          eq("u-1"))).thenReturn(List.of(JSONObject.of("output_id", id)));
+      when(jobs.get(eq(id), any(User.class), eq("output"))).thenReturn(JSONObject.of("status", "completed", "result",
+          JSONObject.of("rows", new JSONArray(), "sourceAnalysis", graph, "recipe", JSONObject.of(
+              "kind", "files", "files", QuerySourceSnapshot.filesJson(files), "filesSha256", hash,
+              "parameters", JSONObject.of("warehouse", warehouse), "columnLabels", labels))));
+      ids.add(service.settlePersonalInTransaction(JSONObject.of("receiptId", id, "recipe",
+          JSONObject.of("kind", "files", "filesSha256", hash)), access, "en").metricId());
+    }
+    assertEquals(List.of("metric-0", "metric-1", "metric-0"), ids);
+    assertEquals(List.of("A", "B"), saved.stream()
+        .map(metric -> MetricViewBindings.values(metric.getFunction()).getString("warehouse")).toList());
+    assertTrue(saved.stream().allMatch(metric -> metric.isPersonal() && metric.getFunction().isPersonal()
+        && !metric.getFunction().isPublished()));
+    verify(explanation, never()).explainDraft(any(), any(), any(), any(), any(), any());
+  }
+
+  private QueryAccessService.Access personalAccess() {
+    return new QueryAccessService.Access(user, null, null, null, null, List.of(), ExecutionTarget.LIVE, null, null,
+        io.ontomato.dataengine.service.authorization.AuthorizationService.CredentialLimit.UNRESTRICTED, "tk", true);
   }
 
   private static JSONObject sampleSourceAnalysis(String key, String label) {

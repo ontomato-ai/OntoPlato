@@ -122,4 +122,43 @@ class FunctionCodeExplanationValidatorTest {
     assertEquals("FUNCTION_EXPLANATION_REQUIRED", assertThrows(OwnerRefusal.class,
         () -> FunctionCodeExplanationValidator.requireReady(function, List.of())).code());
   }
+
+  @Test
+  void callInterfaceSegmentNamesTheContractWithoutAddingConcreteWriteClasses() {
+    var valid = JSONObject.of(
+        "segs", JSONArray.of(JSONObject.of(
+            "id", "s1", "file", "main.py", "kind", "CALL_INTERFACE", "title", "Ensure linked entity",
+            "interfaceKey", "ILinkedEntity", "actionKey", "ensureLinked", "className", "OrderItem",
+            "codeRange", JSONObject.of("start", 1, "end", 2))),
+        "operations", JSONArray.of("Ensure linked entity through Interface"), "negativeEffect", "");
+    var accepted = FunctionCodeExplanationValidator.validate(
+        Function.OPERATION_WRITE, FILES, valid, null, SCHEMA);
+    assertEquals(List.of(), FunctionCodeExplanationValidator.validateWriteScope(
+        accepted.codeSegments(), SCHEMA));
+    var effect = ActionDefinitionProjector.project(action(accepted.codeSegments())).getJSONArray("effects").getJSONObject(0);
+    assertEquals("CALL_INTERFACE", effect.getString("kind"));
+    assertEquals("ILinkedEntity", effect.getString("interfaceKey"));
+    assertEquals("ensureLinked", effect.getString("actionKey"));
+    assertEquals("OrderItem", effect.getString("className"));
+
+    var missingAction = JSONObject.of(
+        "segs", JSONArray.of(JSONObject.of(
+            "id", "s1", "file", "main.py", "kind", "CALL_INTERFACE", "title", "Missing action",
+            "interfaceKey", "ILinkedEntity",
+            "codeRange", JSONObject.of("start", 1, "end", 2))),
+        "operations", JSONArray.of(), "negativeEffect", "");
+    assertThrows(OwnerRefusal.class, () ->
+        FunctionCodeExplanationValidator.validate(Function.OPERATION_WRITE, FILES, missingAction, null, SCHEMA));
+  }
+
+  private static io.ontomato.dataengine.bean.action.Action action(JSONArray segments) {
+    var action = new io.ontomato.dataengine.bean.action.Action();
+    action.setName("outer");
+    action.setDomainId("d1");
+    var function = new Function();
+    function.setOperation(Function.OPERATION_WRITE);
+    function.setCodeSegments(segments);
+    action.setFunction(function);
+    return action;
+  }
 }

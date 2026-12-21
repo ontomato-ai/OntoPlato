@@ -195,7 +195,8 @@ public final class MetricViewBindings {
       if (supplied != null && !supplied.isEmpty() && !supplied.equals(values))
         throw new IllegalArgumentException("A binding cannot be overridden with parameters");
     } else {
-      values = supplied == null ? new JSONObject() : new JSONObject(supplied);
+      values = metric.isPersonal() ? values(metric.getFunction()) : new JSONObject();
+      if (supplied != null) values.putAll(supplied);
       if (metric.getFunction().getParameters() != null) {
         for (Parameter p : metric.getFunction().getParameters())
           if (!values.containsKey(p.getName()) && OrganizationScope.fromReference(p.getValue()) != null)

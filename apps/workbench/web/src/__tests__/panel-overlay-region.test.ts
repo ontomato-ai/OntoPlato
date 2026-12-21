@@ -4,11 +4,12 @@ import { computed, createApp, defineComponent, h, nextTick, provide, ref, type C
 import ElementPlus, { ElMessage } from "element-plus";
 import { createI18n } from "vue-i18n";
 import publicEn from "@ontomato/platform-core/locales/en";
-import { dashboardChartFileSchema } from "@ontomato/contracts/dashboard";
+import { storedChartFileSchema } from "@ontomato/contracts/chart-data";
 import { definePanel } from "@ontomato/contracts/panel-manifest";
 import { createPanelOverlayRoot } from "@ontomato/panel-runtime";
 import { createDirectPanelInstance } from "@ontomato/panel-runtime/core/direct";
 import { panelContextKey, type PanelContext } from "@ontomato/panel-runtime/core/context";
+import { panelMemberKey, type PanelMemberContext } from "@ontomato/panel-runtime/core/member";
 import { createPanelText } from "@ontomato/panel-runtime/core/text";
 import { SdkDialog } from "../../../../../packages/apps-sdk/src/ui/SdkDialog";
 import { SdkDrawer } from "../../../../../packages/apps-sdk/src/ui/SdkDrawer";
@@ -38,7 +39,11 @@ async function flush() {
   await nextTick();
 }
 
-function mountInPanel(component: Component, props: Record<string, unknown>, options?: { panel?: boolean }) {
+function mountInPanel(
+  component: Component,
+  props: Record<string, unknown>,
+  options?: { panel?: boolean; member?: PanelMemberContext },
+) {
   const region = document.createElement("section");
   document.body.append(region);
   const overlay = createPanelOverlayRoot(`overlay-region-${++overlaySerial}`, () => true, () => region);
@@ -52,6 +57,7 @@ function mountInPanel(component: Component, props: Record<string, unknown>, opti
   const app = createApp(defineComponent({
     setup() {
       if (options?.panel !== false) provide(panelContextKey, panel);
+      if (options?.member) provide(panelMemberKey, () => options.member!);
       return () => h(component, props);
     },
   }));
@@ -85,29 +91,44 @@ it("routes ordinary dialogs and drawers into the page-region root and fullscreen
   }
 });
 
-const chartFile = dashboardChartFileSchema.parse({
-  name: "revenue.chart.json",
-  content: {
-    dataset: [{ id: "metric", dimensions: ["region", "amount"], source: [] }],
-    xAxis: { type: "category" },
-    yAxis: { type: "value" },
-    series: [{ id: "series-0", type: "bar", datasetId: "metric", encode: { x: "region", y: "amount" } }],
-    ontomato: { display: { formats: { amount: { kind: "number" } } } },
-  },
-}).content;
+const chartFile = storedChartFileSchema.parse({
+  dataset: [{ id: "metric", dimensions: ["region", "amount"], source: [] }],
+  xAxis: { type: "category" },
+  yAxis: { type: "value" },
+  series: [{ id: "series-0", type: "bar", datasetId: "metric", encode: { x: "region", y: "amount" } }],
+  ontomato: { display: { formats: { amount: { kind: "number" } } } },
+});
 const metric = {
   columns: [{ key: "region", label: "Region", type: "string" }, { key: "amount", label: "Amount", type: "number" }],
   rows: [{ region: "east", amount: 12 }],
   truncation: null,
 };
+/** A MetricChart member whose `result` datum (the projection's MetricView read) answered with `metric`. */
+function metricMember(): PanelMemberContext {
+  const answered = { status: "ready" as const, value: metric };
+  return {
+    key: "revenue",
+    projection: { componentId: "MetricChart", config: {} },
+    data: {
+      use: (name: string) => computed(() => {
+        if (name !== "result") throw new Error(`Unexpected member datum: ${name}`);
+        return answered;
+      }),
+      observe: (name: string) => { throw new Error(`Unexpected member observation: ${name}`); },
+      follow: () => {},
+      read: async () => answered,
+    },
+    inputs: computed(() => ({})),
+    operations: computed(() => ({ status: "ready" as const, value: {} })),
+  } as unknown as PanelMemberContext;
+}
 
 it("mounts the MetricChart zoom SdkDialog in the whole-window root and removes its test marker immediately on close", async () => {
   const mounted = mountInPanel(MetricChart as Component, {
     title: "Revenue",
-    fileOverride: chartFile,
-    metricOverride: metric,
+    chartFile,
     allowZoom: true,
-  });
+  }, { member: metricMember() });
   await vi.waitFor(() => expect(mounted.host.querySelector('[data-testid="metric-chart-zoom"]')).not.toBeNull());
   mounted.host.querySelector<HTMLButtonElement>('[data-testid="metric-chart-zoom"]')!.click();
   await vi.waitFor(() => expect(mounted.windowRoot.querySelector('[data-testid="metric-chart-zoom-modal"]')).not.toBeNull());
@@ -121,11 +142,10 @@ it("mounts the MetricChart zoom SdkDialog in the whole-window root and removes i
 
 it("falls back to document.body for the MetricChart zoom dialog outside a panel", async () => {
   const mounted = mountInPanel(MetricChart as Component, {
-    fileOverride: chartFile,
-    metricOverride: metric,
+    chartFile,
     allowZoom: true,
     zoomed: true,
-  }, { panel: false });
+  }, { panel: false, member: metricMember() });
   await vi.waitFor(() => expect(document.querySelector(".el-dialog.sdk-metric-chart-zoom-dialog")).not.toBeNull());
   expect(document.querySelector(".el-dialog.sdk-metric-chart-zoom-dialog")?.closest("[data-panel-overlay-root]")).toBeNull();
   expect(mounted.overlay.element.querySelector(".el-dialog")).toBeNull();

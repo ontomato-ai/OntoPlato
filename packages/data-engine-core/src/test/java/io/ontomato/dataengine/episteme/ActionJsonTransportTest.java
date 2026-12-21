@@ -40,15 +40,19 @@ class ActionJsonTransportTest {
         String large = "A".repeat(21 * 1024 * 1024);
         var body = JSONObject.of("id", "register-action", "param", JSONObject.of(
                 "payload", JSONObject.of("bytes", large).toJSONString(com.alibaba.fastjson2.JSONWriter.Feature.LargeObject), "idempotency_key", "request-1",
-                "nested", List.of(JSONObject.of("value", 1))));
+                "nested", List.of(JSONObject.of("value", 1)), "objectKey", null));
         MockMvcBuilders.standaloneSetup(controller).setMessageConverters(new ActionRequestConverter(new ObjectMapper()), new MappingJackson2HttpMessageConverter())
             .build().perform(post("/action/execute").header("Accept-Language", "zh-CN").header("tk", "test-session")
-                .contentType(MediaType.APPLICATION_JSON).content(body.toJSONString(com.alibaba.fastjson2.JSONWriter.Feature.LargeObject)))
+                .contentType(MediaType.APPLICATION_JSON).content(body.toJSONString(
+                        com.alibaba.fastjson2.JSONWriter.Feature.LargeObject,
+                        com.alibaba.fastjson2.JSONWriter.Feature.WriteMapNullValue)))
             .andExpect(status().isOk());
         assertNotNull(request.get());
         assertEquals(large, captured.get().getJSONObject("payload").getString("bytes"));
         assertEquals(1, captured.get().getJSONArray("nested").getJSONObject(0).getIntValue("value"));
         assertEquals("request-1", captured.get().getString("idempotency_key"));
+        assertTrue(captured.get().containsKey("objectKey"));
+        assertNull(captured.get().get("objectKey"));
     }
 
     @Test void delegatedAuthorizationRefusalsRemainForbidden() throws Exception {

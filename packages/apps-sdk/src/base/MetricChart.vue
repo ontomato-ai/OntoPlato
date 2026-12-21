@@ -3,7 +3,7 @@ import { computed, inject, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { fillChartFile } from "@ontomato/contracts/chart-data";
 import { chartValueText } from "@ontomato/contracts/chart-presentation";
-import type { chartProjectionTemplateSchema, DashboardMetricOutput } from "@ontomato/contracts/dashboard";
+import type { MetricOutput } from "@ontomato/contracts/metric-view";
 import { MetricChart as ChartView } from "@ontomato/foundation-ui/chart";
 import { DataState, type DataStateResult } from "@ontomato/foundation-ui/data-state";
 import { TablePreview, type TableData } from "@ontomato/foundation-ui/preview";
@@ -12,18 +12,15 @@ import { panelContextKey } from "@ontomato/panel-runtime/core/context";
 import { SdkDialog } from "../ui/SdkDialog";
 import { useDataStateLabels } from "@ontomato/panel-runtime/core/data-state-labels";
 
-/** The source card's chart file and saved parameters, as its owner hands them over. */
-type ChartTemplate = ReturnType<typeof chartProjectionTemplateSchema.parse>;
-
 type ChartPayload = {
   file: unknown;
-  metric: DashboardMetricOutput;
+  metric: MetricOutput;
 };
 
 /**
- * One chart, drawn as its source card draws it: the card's chart file (the member's `template`) filled with a
- * MetricView's output (its `result`) for the card's saved parameters with the values this panel binds laid over them,
- * which the card's owner works out for the reader. Supports toggling between the drawn chart and a formatted data
+ * One chart: the projection's stored chart file (`config.chartFile`) filled with its MetricView's output (the member's
+ * `result`, read as the reader with the parameters the projection binds). Preview and draft editing pass another chart
+ * file through the same `chartFile` prop. Supports toggling between the drawn chart and a formatted data
  * table (formatted with the chart file's declared `formats`, up to `tableMaxRows`), opening a fullscreen zoom modal
  * (`min(1100px, 92%) x min(720px, 92%)`), keeping the previous chart visible under a translucent overlay during
  * platform data-layer refreshes instead of flashing blank, and rendering truncation warnings either inline, as a compact
@@ -33,10 +30,8 @@ const props = withDefaults(
   defineProps<{
     /** Optional title shown in the zoom modal header. */
     title?: string;
-    /** Optional chart document override (used for preview/draft override or standalone rendering). */
-    fileOverride?: unknown;
-    /** Optional direct metric output override for standalone rendering outside a projection member. */
-    metricOverride?: DashboardMetricOutput | null;
+    /** The stored chart file (`storedChartFileSchema`) drawn with the output; a preview or draft passes its own. */
+    chartFile?: unknown;
     /** Current display mode: `"chart"` or `"table"` (formatted data overlay). */
     viewMode?: "chart" | "table";
     /** Show a compact hover toolbar with chart/table toggle and zoom buttons inside the chart box. */
@@ -54,8 +49,7 @@ const props = withDefaults(
   }>(),
   {
     title: "",
-    fileOverride: undefined,
-    metricOverride: undefined,
+    chartFile: undefined,
     viewMode: undefined,
     allowViewToggle: false,
     allowZoom: false,
@@ -97,13 +91,6 @@ function translate(key: string, fallback: string): string {
   return fallback;
 }
 
-const template = (() => {
-  try {
-    return useMemberData("template");
-  } catch {
-    return null;
-  }
-})();
 const output = (() => {
   try {
     return useMemberData("result");
@@ -119,7 +106,7 @@ const memberRefresh = (() => {
   }
 })();
 
-function toChartViewMetric(metric: DashboardMetricOutput) {
+function toChartViewMetric(metric: MetricOutput) {
   return {
     columns: metric.columns,
     rows: metric.rows,
@@ -128,31 +115,15 @@ function toChartViewMetric(metric: DashboardMetricOutput) {
 }
 
 const rawResult = computed<DataStateResult<ChartPayload>>(() => {
-  if (props.fileOverride != null && props.metricOverride) {
-    return { status: "ready", value: { file: props.fileOverride, metric: props.metricOverride } };
-  }
-  const tpl = template?.value;
+  const file = props.chartFile;
   const out = output?.value;
-  if (!tpl || !out) {
-    return { status: "empty" };
-  }
-  if (props.fileOverride == null && tpl.status !== "ready") return tpl as DataStateResult<ChartPayload>;
+  if (!out) return { status: "empty" };
   if (out.status !== "ready") return out as DataStateResult<ChartPayload>;
-  const effectiveFile = props.fileOverride
-    ?? (tpl.status === "ready" ? (tpl.value as unknown as ChartTemplate).chartFile.content : null);
-  if (!effectiveFile) return { status: "empty" };
-  return {
-    status: "ready",
-    value: { file: effectiveFile, metric: out.value as unknown as DashboardMetricOutput },
-  };
+  if (file == null) return { status: "empty" };
+  return { status: "ready", value: { file, metric: out.value as unknown as MetricOutput } };
 });
 
-const isRefreshing = computed(() =>
-  Boolean(
-    (template?.value.status === "ready" && template.value.refreshing)
-    || (output?.value.status === "ready" && output.value.refreshing),
-  ),
-);
+const isRefreshing = computed(() => Boolean(output?.value.status === "ready" && output.value.refreshing));
 
 const result = rawResult;
 
@@ -219,7 +190,7 @@ const tableSummary = computed<{
     return { table: { columns: [], rows: [] }, totalRows: 0, displayedRows: 0, capped: false };
   }
   const { file, metric } = payload;
-  const filled = fillChartFile<NonNullable<DashboardMetricOutput["truncation"]>>(file, {
+  const filled = fillChartFile<NonNullable<MetricOutput["truncation"]>>(file, {
     columns: metric.columns,
     rows: metric.rows,
     truncation: metric.truncation ?? undefined,

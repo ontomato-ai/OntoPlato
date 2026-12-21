@@ -193,11 +193,39 @@ The host supplies authorization and business parameters; do not accept user/doma
 ```python
 # ontomato-python:2
 from query_runtime import (parameters as params, query, insert, update, delete,
-                           createEdge, deleteEdge, appendVector, updateVector, deleteVector)
+                           createEdge, deleteEdge, appendVector, updateVector, deleteVector,
+                           callInterface)
 # 精确签名请先运行 ontoplato-capability-builder 技能的 `helpers` 命令。
 # query(dsl) 只接收一个 DSL 对象，不是类名；where 只用于 update/delete。
 ```
 Vector helper arguments carry text or fileBase64; they do not reference Java host files.
+
+### Interface 动作分派
+当 Action 映射到 Interface 的 `actionDef` 时，第一个参数必须是 `objectKey`，类型为 `TYPE_STRING`。
+创建流程中 `objectKey` 可以为 `None`，是否允许为空由该具体 Action 自己的 Python 业务逻辑判断。
+
+使用 `callInterface(interface_key, action_key, class_name, object_key=None, arguments=None)` 把 Interface 动作
+分派到 `class_name` 所映射的具体 Action。`arguments` 是除 `objectKey` 之外的命名参数对象，参数名称与类型
+必须与 Interface 契约一致，且不能包含 `objectKey`。平台会走正常的 Action 执行链路，因此内层 Action 保留
+自己的发布状态、权限、前置条件和冻结写入范围。跨 Action 没有共用事务：后续步骤失败时，先前 Action 已提交的
+外部写入不会自动回滚。
+宿主回调桥会为内层 Action 的 Praxis 调用保留原始调用凭据（交互登录令牌或后台 API Key），但不会把原始凭据
+暴露给 Action 代码。不要手工读取、打印或转发 `ONTOMATO_CALLER_TK` 或调用凭据请求头；`callInterface`
+由宿主侧完成透传。
+
+```python
+from query_runtime import callInterface
+
+result = callInterface(
+    "ILinkedEntity",
+    "ensureLinked",
+    "OrderItem",
+    object_key=None,
+    arguments={"targetId": params["target_id"]},
+)
+created = result.get("answer")
+created_key = created.get("objectKey") if isinstance(created, dict) else created
+```
 
 ### where 条件
 `where` 只属于 `update`/`delete`；精确结构见 `helpers` 输出。它不是 `query` 的参数。

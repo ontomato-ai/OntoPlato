@@ -12,6 +12,58 @@
 - `function.operation` 固定为 `OPERATION_READ`；`function.files` 按[编写函数包](../SKILL.md#编写函数包)编写，路径不带 `outputs/` 前缀；`function.parameters` 每项写 `name`、`type`、`description` 与 `value`（`value` 为试跑取值）。
 - **列名写在 `function.returnDef.columnLabels`**：`{输出键: 列名}`，键与函数输出的列键完全一致、不多不少；每个输出列写用户语言的列名（直接取自本体属性的列用本体显示名），保存与发布时保留并同步到 `returnDef.sourceAnalysis`，面板直接取用而不再另配表头词条；省略时回退显示键名。
 
+## 查询 Interface
+
+MetricView 不声明、不绑定 Interface 的读方法。需要按 Interface 查询时，直接在函数包的 DSL 中把对象 `class` 写为 Interface 名；无参纯 DSL 仍可直接提交单个 `.json` 文件，带参或需二次计算时在 Python 中调用 `query_runtime.query(dsl)`。
+
+- Interface 节点按其同源实现类展开，过滤、分组、排序、分页和图查询遵循 `ontoplato-query` 的 DSL 规范；不可跨数据源，当前不支持的适配器会在保存或执行时拒绝。
+- 投影只能使用 Interface 声明属性及身份字段 `__ontomato_interface`、`__ontomato_class`、`__ontomato_key`，不能直接投影某个具体实现类独有的属性。对象身份由 `__ontomato_class + __ontomato_key` 唯一确定，需要区分具体对象或稳定排序分页时显式投影并排序。
+- `columnLabels` 必须与实际输出键一一对应，包括选择输出的身份字段。权限由平台按各实现类分支独立应用。
+- MetricView 是读函数，不能调用 `callInterface`，也不能把 Interface 当作写目标；接口动作分派属于 Action 写侧。
+
+示例（在带参 Python MetricView 中查询 `Facility` Interface，并保留具体实现身份）：
+
+```python
+# ontomato-python:2
+import json
+from query_runtime import parameters, query
+
+facility = {
+    "idx": 0,
+    "variable": "facility",
+    "class": "Facility",
+    "conditions": {
+        "properties": {
+            "operator": "logic",
+            "and": [{"field": "code", "operator": "like", "value": parameters["code"]}],
+        }
+    },
+}
+dsl = {
+    "problem": "Facilities matching code",
+    "answer": {
+        "steps": [{
+            "graph": {"patterns": [{"objects": [facility]}], "pattern_logic": "and"},
+            "output": {
+                "to_user": True,
+                "fields": [
+                    {"variable": "facility", "field": "__ontomato_interface", "as": "interface_name"},
+                    {"variable": "facility", "field": "__ontomato_class", "as": "class_name"},
+                    {"variable": "facility", "field": "__ontomato_key", "as": "class_key"},
+                    {"variable": "facility", "field": "name", "as": "facility_name"},
+                ],
+                "sort": {"fields": [
+                    {"variable": "facility", "field": "__ontomato_class", "order": "asc"},
+                    {"variable": "facility", "field": "__ontomato_key", "order": "asc"},
+                ]},
+                "limit": {"count": 100, "offset": 0},
+            },
+        }],
+    },
+}
+print(json.dumps({"answer": query(dsl)}, ensure_ascii=False))
+```
+
 完整样例（一个参数；类名与字段名换成 `schema` 返回的真实名称）：
 
 ```json

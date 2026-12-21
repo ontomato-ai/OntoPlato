@@ -1,6 +1,6 @@
 ---
 name: ontoplato-model-builder
-description: "OntoPlato ontology modeling and data ingestion: connect a data source, build and maintain the ontomap and mappings, load business data into PostgreSQL/MySQL with proposal-gated schema changes, and handle test-data packages and vector resource rules. Use ontoplato-knowledge-governance / ontoplato-knowledge-submit for business knowledge and ontoplato-analyst / ontoplato-query for querying."
+description: "Build or adjust the business data model and bring in data: connect a database or other data source, create or change business objects, fields, links between objects, and business contracts shared by several object types, rename or re-describe them, load business records or propose new tables, and prepare test data and searchable document resources. Use ontoplato-knowledge-governance / ontoplato-knowledge-submit for business definitions and ontoplato-analyst / ontoplato-query for querying and checking data."
 compatibility: Node.js 24+
 ---
 
@@ -17,6 +17,7 @@ Run `node <this-skill>/scripts/ontomato.mjs <command>` from the workspace root. 
 | Inspect the current model | Check the adapter with `list-datasources` and definitions with `get-ontomap`. Use `ontoplato-query` to check values or relationships. Connectivity alone proves only reachability. |
 | Edit one existing class, attribute or relationship | Use `update-model` below and check the object returned by the service. |
 | Create or restructure the model | Read the [complete format and example](references/ontomap.md). Work from the current model and preserve unrelated definitions. `set-ontomap @ontomap.json` replaces the whole model. Read it back and check key relationships. It does not create tables or migrate records or permissions. |
+| Create or maintain an Interface | Read [Interface definitions and mappings](references/ontomap.md#interface-definitions-and-mappings). Interfaces and classes live in the same ontomap JSON but are maintained in separate UI areas; the script's single-object edit commands do not replace the Interface forms. For bulk changes, read with `get-ontomap`, edit, submit with `set-ontomap`, and read back. |
 | Connect or switch a data source | See [Connections and adapters](references/data-sources.md). Resolve table, relationship and resource dependencies first. For missing credentials direct the user to Data adapters in System settings. Never request passwords in chat. |
 | Import records, deploy a book modeling package or propose schema changes | See [Business data and schema proposals](references/import.md). `propose-schema` only produces a proposal. Do not claim the tables exist. |
 | Write vector resources or load test data | See [Vector resources and test data](references/vector-and-test-data.md). `import-test-data` clears the classes in the package and their vector resources. Use only in a designated test environment. |
@@ -33,6 +34,17 @@ node <this-skill>/scripts/ontomato.mjs update-model relationship '{"relationship
 
 Explain unsupported fields or service refusals. Do not switch to full replacement to evade a refusal. Hosted sessions use platform APIs. Direct business database access via `db-import` and `db-sql` requires an authorized standalone connection outside the platform.
 
+## Explaining Results and Blockers
+
+Tell the user which business objects, fields, or links changed, what they mean and are called, where their data comes from, whether the change is in effect, and who can use it next. Leave out the ontomap, Interfaces, `interfaceImplementations`, technical class and field names, adapter type codes, and internal IDs unless the user explicitly asks for technical details.
+
+When something cannot be done, first report the steps already completed, then explain the blocker from the HTTP status, `code`, `message`, and `params` in the error. Do not guess, and do not pass along `detail`, HTML, or stack traces:
+
+- **Hosted sessions cannot reach the business database directly**: Table creation and import stop at a proposal. Deliver the proposal with its SQL or CSV, state which steps remain, and that someone who can review and operate the business database must finish them outside the platform. This is the session's write boundary, not a missing platform capability.
+- **Insufficient permission (403)**: Name the missing permission from the structured 403 and follow "Read a refusal and point to the right person" in `ontoplato-permission` to tell whether to ask the object's author or the domain administrator.
+- **Source unreachable or adapter unsupported**: A failed connection test or expired credential is a connection problem; ask the user to check Data adapters in System settings. When `list-datasources` lacks the needed type, or an adapter refuses a capability (such as shared-contract queries), check [Connections and adapters](references/data-sources.md): for an adapter this deployment has not installed, ask an administrator to install it or develop one with `ontoplato-adapter-builder`. Only after `ontoplato-product-guide` confirms the current version truly lacks it, use `ontoplato-feedback` to draft feedback from this conversation and submit it after the user confirms.
+- A 5xx, timeout, or bad argument means only that this attempt failed; fix it and retry, and do not call it a platform limitation.
+
 ## Work through one ontology
 
 OntoPlato is an ontology platform: it describes a business domain and uses that shared meaning to connect data, answer questions, and provide business operations.
@@ -40,11 +52,14 @@ OntoPlato is an ontology platform: it describes a business domain and uses that 
 | Concept | Meaning |
 | --- | --- |
 | Class and object | A class describes a business object type, such as Employee or Department. An object is one instance, identified by its primary-key value. |
+| Interface | A shared business contract implemented by concrete classes. An Interface declares attributes, same-source relationships, and optional Action contracts. It is not a physical table, cannot be instantiated directly, and is not a Definition. Concrete classes declare implementation through `interfaceImplementations` and map attributes, relationships, and Actions. |
 | Attribute | A named property of an object, with a type and business meaning. Display names and descriptions explain a field; they do not replace its technical name. |
 | Relationship | A directed business connection, such as Employee **belongs to** Department. Its meaning is distinct from how a database stores or queries it. |
 | ontomap | The machine-readable definition of classes, attributes, relationships, descriptions, and data mappings. It describes the data; it is not the object records themselves. |
 | Resources and `vector` attributes | A `vector` attribute associates text or file resources with an object for semantic retrieval and display; the object column stores a JSON array of resource references. |
 | Capabilities on the ontology | Queries and analyses use these definitions. MetricViews expose reusable queries; Actions expose defined business operations; applications invoke those capabilities. They and business knowledge are managed separately from the ontomap JSON. |
+
+An Interface defines no read or write methods and does not inherit from another Interface. All implementations of one Interface must belong to the same data source, and Interface relationships and their mapped concrete relationships cannot cross data sources. MetricViews query Interfaces directly through Functions/DSL; Actions connect to an Interface through `actionDefs` and per-class `actions` mappings, not Interface methods.
 
 Classes and attributes must map to real structures in the selected data source. Relational sources implement relationships via column JOINs or link tables; graph sources use stored edges. A storage change does not by itself remove a business relationship. Resolve mapping, direction, and multiplicity from evidence; do not infer a valid join merely from similar column names. Some relationships require a link table or another prepared mapping.
 

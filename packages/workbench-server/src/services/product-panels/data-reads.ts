@@ -24,7 +24,7 @@ import { readProjectionComponent } from "./component-catalogue";
 import { resolvePinnedInputs } from "./input-wiring";
 import { PanelReadBatchCache, requireRegisteredPanelRoot, resolvePanelMemberPath, type PanelUseCollector } from "./member-path";
 import { unwrapReadDirective } from "./read-directive";
-import { RegisteredDataReadFailure, type PanelReadSelection } from "./registered-data-read";
+import { forbiddenReadResponse, RegisteredDataReadFailure, type PanelReadSelection } from "./registered-data-read";
 import { currentDefinition } from "./access";
 import { declaredPanelUpload } from "./direct-operations";
 import { resolveStagedUploads } from "./upload-store";
@@ -72,7 +72,7 @@ export async function resolveReadMember(
   const { uses, collect } = panelReadUseCollector(owner.domainId);
   const useCollector = collectUse ?? collect;
   const { panel, entry } = await requireRegisteredPanelRoot(owner, viewer, source, { batchCache, collectUse: useCollector });
-  const placement = await resolvePanelMemberPath(owner, viewer, panel, memberPath, entry, undefined, batchCache, undefined, useCollector);
+  const placement = await resolvePanelMemberPath(owner, viewer, panel, memberPath, entry, undefined, batchCache, undefined, useCollector, source);
   if (placement.kind !== "projection")
     throw new HttpError(403, "The member path does not select a projection", "PANEL_MEMBER_FORBIDDEN");
   const inputs = { ...request.inputs };
@@ -161,7 +161,12 @@ async function readParameters(
 
 function readSelection({ source, read }: DirectProjectionData, inputs: ReadInputs): PanelReadSelection {
   if ("type" in source) return {
-    kind: source.type.kind === "PlatformObjectType" ? "platform" : "customer", typeId: source.type.id, method: read,
+    kind: source.type.kind === "PlatformObjectType"
+      ? "platform"
+      : source.type.kind === "Interface"
+        ? "interface"
+        : "customer",
+    typeId: source.type.id, method: read,
   };
   const value = "literal" in source.object ? source.object.literal : inputs[source.object.input];
   if (value == null) throw new HttpError(400, "Select an object before reading its data", "PANEL_SELECTION_REQUIRED");
@@ -257,7 +262,7 @@ export function rowFallbackClassName(projection: ProductProjection, dataName: st
 export function panelMemberReadRefusal(error: unknown): ProductPanelReadResponse | undefined {
   if (error instanceof RegisteredDataReadFailure) return error.response;
   if (error instanceof HttpError && error.status === 403) {
-    return { status: "forbidden", reason: error.message || tApp("foundation.error.unauthorized") };
+    return forbiddenReadResponse(error, error.message || tApp("foundation.error.unauthorized"));
   }
   if (error instanceof HttpError && error.status === 401) {
     return {

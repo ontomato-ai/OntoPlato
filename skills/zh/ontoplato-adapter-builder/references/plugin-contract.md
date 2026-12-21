@@ -66,7 +66,8 @@ adapter-<name>/
 允许使用的产品公开契约类（严禁依赖 `service.*`、`controller.*`、其他 `dao.*`、产品私有模块或 Spring Bean）：
 
 - **核心扩展点**：`DataAdapterProvider`、`DataAdapter`、`DataAdapterConnection`、`DataAdapterConnectionField`、`DataAdapterPluginApi`、`DataAdapterPluginLoader`
-- **DSL 与校验辅助**：`DslExecutionMode`、`DslRowLimit`、`DslGrammarValidator`、`SqlDslChecks`、`LikePattern`、`DslContractViolationException`、`UnsupportedDataAdapterOperationException`（构造方法 `new UnsupportedDataAdapterOperationException(String adapterType, String operation)`）、`ConfigurationProblem`
+- **DSL 与校验辅助**：`DslExecutionMode`、`DslRowLimit`、`DslGrammarValidator`、`SqlDslChecks`、`SqlInterfaceReadCompiler`、`LikePattern`、`DslContractViolationException`、`UnsupportedDataAdapterOperationException`（构造方法 `new UnsupportedDataAdapterOperationException(String adapterType, String operation)`）、`ConfigurationProblem`
+- **Interface 共享测试**：`InterfaceReadContract`、`SqlInterfaceCompileContract`（均位于 `data-adapter-test-support`）
 - **写动作与沙箱（可选）**：`SandboxDataAdapter`、`SandboxTarget`、`SandboxCapability`、`JdbcSandboxArtifacts`、`KeyFieldGraphContract`、`OntologyRelation`
 - **签名参数与工具**：`io.ontomato.dataengine.config.DataRagConfig`、`io.ontomato.dataengine.config.BusinessConfig`、`io.ontomato.dataengine.dao.VectorResourceDao`、`UserDataPermission`、`DslUtil`（`getPrimaryKey`、`parseVectorAttr`、`setConditionTimeColumnToCorrectFormat`）
 
@@ -83,6 +84,7 @@ public interface DataAdapterProvider {
     DataAdapter create(DataAdapterConnection connection, DataRagConfig dataRagConfig, Map<String, Object> jsonRule);
 
     // 可选覆写（带默认实现）
+    default boolean supportsInterfaceReads();         // 默认 false；完整支持源侧 Interface 读后再返回 true
     default List<DataAdapterConnectionField> connectionFieldDefinitions();
     default DataAdapter create(BusinessConfig businessConfig, DataRagConfig dataRagConfig, Map<String, Object> jsonRule);
 }
@@ -120,6 +122,7 @@ public interface DataAdapterProvider {
 | `default boolean handlesTextCondition()` | 默认 `false`（引擎在调用 `executeDsl` 前校验 `conditions.text` 并改写为已解析字段上的 `like` 组合；引擎自处理全文条件时覆写为 `true`） |
 | `default boolean supportsTimeseriesCondition()` | 默认 `false`（引擎在调用 `executeDsl` 前以 `UNSUPPORTED_CONSTRUCT` 拒绝 `conditions.timeseries`；支持时序条件时覆写为 `true`） |
 | `default Optional<ClassNameRejection> rejectClassName(String className)` | 新建对象类名的唯一判定：不是普通标识符（`[A-Za-z_][A-Za-z0-9_]*`）就返回 `ClassNameRejection.IDENTIFIER`。只有类名写法不同的数据源才覆写（M3 覆写为 `/命名空间/类名`）；拒绝原因是语言包键加 `%s` 取值，文案要写明这个数据源要的格式 |
+| `default boolean supportsInterfaceReads()` | 默认 `false`；完整实现源侧 Interface 展开、关系映射、身份字段和分支权限后覆写为 `true`，且与 provider 的同名方法保持一致 |
 | `default boolean supportsSandbox()` / `default boolean supportsWriteActions()` | 默认 `false`（`supportsWriteActions()` 委托给 `supportsSandbox()`） |
 | `default boolean supportsSandbox(List<String> classes)` | 委托给 `supportsSandbox()` |
 | `default SandboxCapability probeSandboxPermission(String deployTag)` | 支持沙箱时经 `JdbcSandboxArtifacts.probe(...)` 探测，否则返回 `SandboxCapability.unsupported()` |

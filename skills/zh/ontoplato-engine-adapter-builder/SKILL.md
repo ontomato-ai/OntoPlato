@@ -30,7 +30,7 @@ compatibility: 需要 Node.js 24+、pnpm 9 与目标版本的 OntoPlato 源码�
 1. **`index.mjs` 跑在 `agent-runtime` 进程里，引擎只能跑在沙箱里。** 工厂和会话对象只做启动与翻译；引擎程序、模型请求、文件改动和命令都经 `request.sandbox.spawn` 在沙箱里进行。`index.mjs` 只引用 Node.js 内置模块和载荷内的相对路径，不导入 OntoPlato 的包：运行时从安装目录按路径导入它，平台包在那里解析不到。
 2. **会话错误只用上下文给的类，语义不混用。** 原生会话不存在才抛 `context.errors.NativeSessionMissing`，工具面变了而引擎不能原地更新才抛 `context.errors.NativeSessionRebuildRequired("tools-changed")`，其他失败照原样抛出。自己定义的同名类不会被运行时识别；把别的失败包装成这两种，会让运行时丢掉原生会话重建，用户的上下文就丢了。
 3. **每条输入都要按引擎的确认报 `input_consumed`，开头那条也一样。** 开头输入没报时，这次运行以出错结束；按文字匹配猜位置会把插话记错位置。引擎没有这类确认时，以引擎确实把这条输入交给模型的那个原生事件为准。
-4. **一轮的失败用返回值表达，取消的工具不报结束。** 引擎无法恢复的失败（包括进程退出）返回 `stopReason: "error"` 和可读说明，不抛异常；返回后不再报这一轮的事实。只有开始执行的工具才报 `tool_end`，且只在拿到真实结果时报；因取消而没有结果的保持未结束，由运行时记为结果未知，不替它报失败。
+4. **一轮的失败用返回值表达，取消的工具不报结束。** 引擎无法恢复的失败（包括进程退出）返回 `stopReason: "error"` 和可读说明，不抛异常；返回后不再报这一轮的事实。只有开始执行的工具才报 `tool_end`，且只在拿到真实结果时报；因取消而没有结果的保持未结束，由运行时记为结果未知，不替它报失败。取消由运行时决定和记录：一旦取消，这一轮一律记为取消，`startTurn` 的返回值被忽略，适配器只需尽快返回（见文档“建立、续接与关闭会话”的“取消”）。
 5. **模型只走本会话的网关租约。** 全部模型请求（包括压缩、标题等辅助调用）发到 `request.model.baseUrl`，带租约令牌和 `request.model.model`。不读宿主机的凭据、不配置上游地址或密钥。引擎自带的子智能体、联网搜索、向用户提问、插件市场等按 `CAPABILITIES.md` 关闭，审批在启动配置里设为不询问，不由适配器代用户点同意。
 6. **`engineId` 一经发布不改。** 会话第一次运行时记下引擎标识，市场包标识也绑定到它；换标识等于换了一个引擎，用过旧标识的会话不能再运行。
 
@@ -51,7 +51,7 @@ compatibility: 需要 Node.js 24+、pnpm 9 与目标版本的 OntoPlato 源码�
 按文档“建适配器目录”“写 `adapter.json` 声明”“实现 `index.mjs` 工厂”三节写。判断要点：
 
 - **工厂里先核对版本**：`context.apiVersion` 与适配器实现的版本不一致时抛异常，比带着不匹配的接口加载更早暴露问题。
-- **`installed()` 只探测，失败要可读**：用 `context.hostDir` 下的路径检查引擎程序存在且可执行。它返回 `true` 以外的值或抛异常，只让这一个引擎显示为失败，原因会显示在市场的运行态里，所以缺文件时的消息要写清缺什么。
+- **`installed()` 只探测，失败用抛出表达**：用 `context.hostDir` 下的路径检查引擎程序存在且可执行。缺东西时抛出写明缺什么的错误，市场运行态原样显示这条消息；返回 `false` 只得到通用原因，现场看不出缺什么。只带脚本、由沙箱里的 node 运行的引擎，探测什么、`architectures` 怎么写见文档“在沙箱里启动引擎程序”的“纯脚本引擎”。
 - **双架构按 `process.arch` 选**：运行时不传架构。载荷带 `bin/linux-amd64/`、`bin/linux-arm64/` 时，工厂按 `process.arch` 选同一相对路径，探测用 `hostDir`，启动用 `sandboxDir`。`adapter.json` 的 `architectures` 只写载荷真正带了的架构。
 - **`describeTool` 只给引擎自带的命令和文件改动工具分类**，读文件、检索等一律 `other`，平台工具不经过它。
 
@@ -64,6 +64,7 @@ compatibility: 需要 Node.js 24+、pnpm 9 与目标版本的 OntoPlato 源码�
 - **按发生顺序 `await` 每条事实**：引擎的事件并发到达时，排成一条队列依次上报（OpenCode 的会话用一条 Promise 链做到），不让后面的事实越过前面的。
 - **工具的请求、开始与结果是不同的事实**：`tool_start` 会结束当前这条助手消息。引擎在模型输出还没结束时就开始或执行完了工具，把这次调用的 `tool_start` 和 `tool_end` 先暂存，等本次模型输出结束再依次上报，否则后面的文字会被拆成另一条消息。
 - **一轮结束不留活着的子进程**；`close()` 只结束进程，原生文件留在磁盘上。
+- **先按最少的事实跑通**：哪些事实必须报、哪些可以省（`model_call_*`、`meta`、`usage`），见文档“最少要报的事实”，不为凑齐另造数据。
 
 ### 4. 测试
 
@@ -72,7 +73,7 @@ compatibility: 需要 Node.js 24+、pnpm 9 与目标版本的 OntoPlato 源码�
 ### 5. 打包、安装与选用
 
 1. **组装载荷**：引擎二进制不进 git。按 OpenCode 的 `assemble.sh` 与 `sources.lock` 的做法，记下每个架构的下载地址和 SHA-256，组装时下载、校验、核对 ELF 架构，再与适配器文件一起放进载荷。载荷里不能有符号链接，容量上限见文档“建适配器目录”。
-2. **打市场包**：按文档“打成市场包并校验”建包目录、写 `market.json`，再按上架文档执行 `market-cli stage`，退出码为 `0` 才往下走。
+2. **打市场包**：按文档“打成市场包并校验”建包目录、写 `market.json`，再按上架文档执行 `market-cli stage`，退出码为 `0` 才往下走。只为从文件安装时 `--source` 按上架文档选 `private`。
 3. **安装**：按文档“安装到部署并重启”从文件安装、执行 `docker compose restart agent-runtime`，在 **超管控制台 → 市场 → 已安装** 确认“本次启动运行态”为“已加载”。显示“失败”时按文档“回滚与排错”对照原因修正，发新版本号重新打包安装。
 4. **选用并跑通**：按文档“在智能体里选用并跑通一轮”在智能体的 **模型** 分区选这个 **执行引擎**，新开一个对话发消息。已有对话不会换引擎，验证必须用新对话。
 
@@ -93,7 +94,7 @@ compatibility: 需要 Node.js 24+、pnpm 9 与目标版本的 OntoPlato 源码�
 | `market-cli stage` 报 `Incompatible execution engine API version` | `adapter.json` 的 `apiVersion` 与运行 `market-cli` 的源码版本不一致，核对检出的是目标版本。 |
 | `market-cli stage` 报 `Manifest provides [...] must strictly equal [...]` | `market.json` 的 `provides` 不是恰好一项 `engineId`。 |
 | 运行态“失败”，原因含 `Cannot find package` 或 `Cannot find module` | `index.mjs` 导入了载荷外的包。改用 Node.js 内置模块，或把依赖放进载荷用相对路径导入。 |
-| 运行态“失败”，原因含 `installed() check must return boolean true` | `installed()` 没有返回 `true`。常见是按 `sandboxDir` 探测了文件，或二进制没有可执行位、架构目录与 `process.arch` 对不上。 |
+| 运行态“失败”，原因含 `installed() check must return boolean true` | `installed()` 没有返回 `true`。常见是按 `sandboxDir` 探测了文件，或二进制没有可执行位、架构目录与 `process.arch` 对不上。把它改为缺东西时抛出写明缺什么的错误，原因就会直接显示。 |
 | 对话报 `The engine did not confirm receipt of the opening input` | 开头输入没有报 `input_consumed`，见规则 3。 |
 | 续接时每次都新建了原生会话、上下文丢失 | `open` 把别的失败包装成了 `NativeSessionMissing`，或原生文件没写在 `request.directories.state`。 |
 | 取消后工具显示为失败 | 适配器为没有结果的工具报了 `tool_end`，见规则 4。 |

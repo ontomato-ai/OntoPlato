@@ -24,6 +24,7 @@ import io.ontomato.dataengine.dataAdapter.DataAdapterConnection;
 import io.ontomato.dataengine.dataAdapter.DataAdapterConnectionField;
 import io.ontomato.dataengine.dataAdapter.DataAdapterRegistry;
 import io.ontomato.dataengine.dataAdapter.FakeDataAdapterProvider;
+import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
@@ -32,6 +33,7 @@ import io.ontomato.dataengine.util.SpringBeanUtil;
 class BusinessConfigControllerGenericConnectionTest {
 
 	private final BusinessConfigService businessConfigService = mock(BusinessConfigService.class);
+	private final AdminService adminService = mock(AdminService.class);
 	private final BusinessConfig businessConfig = new BusinessConfig();
 	private final BusinessConfigController controller = new BusinessConfigController();
 
@@ -51,6 +53,8 @@ class BusinessConfigControllerGenericConnectionTest {
 
 		businessConfig.setDataAdapter("snowflake");
 		when(businessConfigService.get("d1")).thenReturn(businessConfig);
+		when(adminService.getJSONRule("d1")).thenReturn(JSONObject.of(
+				"classDef", List.of(), "relationship_rule", Map.of()));
 
 		DataAdapterRegistry registry = new DataAdapterRegistry(List.of(
 				new FakeDataAdapterProvider("snowflake", "Snowflake",
@@ -60,6 +64,7 @@ class BusinessConfigControllerGenericConnectionTest {
 		ReflectionTestUtils.setField(controller, "sandboxPermissions", mock(io.ontomato.dataengine.service.SandboxPermissionService.class));
 		ReflectionTestUtils.setField(controller, "businessConfigService", businessConfigService);
 		ReflectionTestUtils.setField(controller, "dataAdapterRegistry", registry);
+		ReflectionTestUtils.setField(controller, "adminService", adminService);
 	}
 
 	@Test

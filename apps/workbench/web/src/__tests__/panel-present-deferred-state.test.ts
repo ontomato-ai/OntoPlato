@@ -29,14 +29,14 @@ const panel = panelRecord("panel-deferred-entries", "Entries", definePanel({
     creating: { type: { kind: "scalar", type: "boolean" } },
     selectedClass: { type: { kind: "object", objectType: "platform:ObjectType" }, deepLink: true },
     chosen: { type: { kind: "object-union", objectTypes: ["platform:ObjectType", "platform:Action"] }, deepLink: true },
-    dashboardId: { type: { kind: "object", objectType: "platform:Dashboard" }, deepLink: true },
-    cardId: { type: { kind: "object", objectType: "platform:DashboardCard" }, deepLink: true },
+    boardId: { type: { kind: "object", objectType: "platform:ProductPanel" }, deepLink: true },
+    memberId: { type: { kind: "object", objectType: "platform:ProductProjection" }, deepLink: true },
   },
   members: {},
 }));
 panel.content = {
   ...panel.content,
-  html: `<div id="app"><span class="tab">{{ tab }}</span><span class="creating">{{ creating ? "yes" : "no" }}</span><span class="selected-class">{{ selectedClass }}</span><span class="chosen">{{ chosen }}</span><span class="dashboard-id">{{ dashboardId }}</span><span class="card-id">{{ cardId }}</span></div>`,
+  html: `<div id="app"><span class="tab">{{ tab }}</span><span class="creating">{{ creating ? "yes" : "no" }}</span><span class="selected-class">{{ selectedClass }}</span><span class="chosen">{{ chosen }}</span><span class="board-id">{{ boardId }}</span><span class="member-id">{{ memberId }}</span></div>`,
   module: `import { computed } from "vue";
 import { mountPanel, usePanelContext } from "@ontomato/sdk/panel";
 await mountPanel({ setup() {
@@ -46,8 +46,8 @@ await mountPanel({ setup() {
     creating: computed(() => instance.state.values.value.creating === true),
     selectedClass: computed(() => instance.state.values.value.selectedClass?.primaryKey ?? ""),
     chosen: computed(() => instance.state.values.value.chosen?.primaryKey ?? ""),
-    dashboardId: computed(() => instance.state.values.value.dashboardId?.primaryKey ?? ""),
-    cardId: computed(() => instance.state.values.value.cardId?.primaryKey ?? ""),
+    boardId: computed(() => instance.state.values.value.boardId?.primaryKey ?? ""),
+    memberId: computed(() => instance.state.values.value.memberId?.primaryKey ?? ""),
   };
 } });
 `,
@@ -323,14 +323,14 @@ it("normalizes flat object and object-union strings from present state into obje
     expect(display.page.value?.address).toContain("selectedClass=celestial_body");
     expect(display.page.value?.address).toContain("chosen=platform:Action~act-1");
 
-    const scoped = await display.present(presentFrame(`${ENTRY_PATH}?dashboardId=dash-2`, { cardId: "card-2" }));
+    const scoped = await display.present(presentFrame(`${ENTRY_PATH}?boardId=board-2`, { memberId: "member-2" }));
     expect(scoped).toMatchObject({ status: "opened", reason: "target_selected" });
     if (scoped.status !== "opened") throw new Error("expected the page to open");
     expect(scoped.error).toBeUndefined();
-    await vi.waitFor(() => expect(mounted.element.querySelector(".dashboard-id")?.textContent).toBe("dash-2"));
-    await vi.waitFor(() => expect(mounted.element.querySelector(".card-id")?.textContent).toBe("dash-2/card-2"));
-    expect(display.page.value?.address).toContain("dashboardId=dash-2");
-    expect(display.page.value?.address).toContain("cardId=card-2");
+    await vi.waitFor(() => expect(mounted.element.querySelector(".board-id")?.textContent).toBe("board-2"));
+    await vi.waitFor(() => expect(mounted.element.querySelector(".member-id")?.textContent).toBe("member-2"));
+    expect(display.page.value?.address).toContain("boardId=board-2");
+    expect(display.page.value?.address).toContain("memberId=member-2");
   } finally {
     mounted.app.unmount();
   }

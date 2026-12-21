@@ -58,7 +58,7 @@ async function openAt(conversationPath?: string): Promise<{ router: Router; wrap
           { path: "", name: "PlatformHome", redirect: start },
           { ...platformRoutes.chat, component: { template: "<div />" } },
           { ...platformRoutes.knowledge, component: { template: "<div />" } },
-          { ...platformRoutes.dashboards, component: { template: "<div />" } },
+          { ...platformRoutes.home, component: { template: "<div />" } },
           { path: "/episteme", component: { template: "<div />" }, meta: { preserveConversation: true } },
         ],
       },
@@ -72,9 +72,9 @@ async function openAt(conversationPath?: string): Promise<{ router: Router; wrap
     props: { defaultLogo: "", defaultBrandName: "Ontomato", conversationPath },
     global: { plugins: [i18n, ElementPlus, router], provide: {
       [platformPageAccessKey as symbol]: () => true,
-      // The assembly's own pages beside the conversation: dashboards, and no others.
+      // The assembly's own pages beside the conversation: the personal boards, and no others.
       [pilotPageKey as symbol]: () => (address: string) =>
-        address.startsWith("/dashboards") || address.startsWith("/episteme")
+        address.startsWith("/home") || address.startsWith("/episteme")
           ? { id: "page", component: defineComponent({ render: () => h("div") }), props: {} }
           : null,
     } },
@@ -102,10 +102,10 @@ describe("the pages an answer links", () => {
 
   it("opens the pages beside the conversation there, and leaves the address's page parameter to carry them", async () => {
     const { router, wrapper } = await openAt();
-    await openLink(wrapper, "#/dashboards?dashboardId=board-1");
+    await openLink(wrapper, "#/home?board=board-1");
 
     expect(router.currentRoute.value.path).toBe(platformRoutes.chat.path);
-    expect(router.currentRoute.value.query.page).toBe("/dashboards?dashboardId=board-1");
+    expect(router.currentRoute.value.query.page).toBe("/home?board=board-1");
   });
 
   it.each([undefined, platformRoutes.chat.path])("keeps a citation reader in the conversation through expand, collapse and close (%s)", async (conversationPath) => {

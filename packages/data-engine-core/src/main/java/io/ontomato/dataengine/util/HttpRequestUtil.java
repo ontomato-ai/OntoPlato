@@ -14,6 +14,7 @@ import io.ontomato.dataengine.dataAdapter.DslAdapterExecution;
 import io.ontomato.dataengine.dataAdapter.DslContractViolationException;
 import io.ontomato.dataengine.dataAdapter.DslExecutionMode;
 import io.ontomato.dataengine.dataAdapter.DslGrammarValidator;
+import io.ontomato.dataengine.service.OntologyInterfaceRegistry;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 
 import lombok.extern.slf4j.Slf4j;
@@ -66,7 +67,7 @@ public class HttpRequestUtil {
     		String domainId,
     		AdapterQueryContext queryContext) {
     	
-    	List<Map<String, Object>> classDefs = (List<Map<String, Object>>)jsonRule.get("classDef");
+		List<Map<String, Object>> classDefs = OntologyInterfaceRegistry.readTypes(jsonRule);
 		queryJson = DslUtil.normalizeClassNames(queryJson, classDefs);
 		List<JSONObject> dsls = JSON.parseArray(queryJson, JSONObject.class);
 		JSONObject originDsl = dsls.get(0);
@@ -134,7 +135,7 @@ public class HttpRequestUtil {
             String domainId,
             AdapterQueryContext queryContext) {
     	
-    	List<Map<String, Object>> classDefs = (List<Map<String, Object>>)jsonRule.get("classDef");
+		List<Map<String, Object>> classDefs = OntologyInterfaceRegistry.readTypes(jsonRule);
 		queryJson = DslUtil.normalizeClassNames(queryJson, classDefs);
 		DslGrammarValidator.validate(JSONArray.parseArray(queryJson).getJSONObject(0), classDefs);
 

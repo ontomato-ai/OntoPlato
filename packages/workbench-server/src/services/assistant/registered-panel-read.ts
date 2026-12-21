@@ -7,6 +7,6 @@ export async function readAssistantPanelMember(
   reader: PanelOperationActor, request: ProductPanelReadRequest,
 ): Promise<ProductPanelReadResponse> {
   const prepared = await prepareRegisteredDataReads(reader.credentials, [request], { owner: reader.owner });
-  const [response] = await runPreparedDataReads(reader.credentials, prepared);
+  const [response] = await runPreparedDataReads(prepared);
   return response!;
 }

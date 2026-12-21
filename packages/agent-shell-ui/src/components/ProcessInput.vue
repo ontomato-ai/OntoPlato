@@ -5,13 +5,15 @@ import { promptRefillKey, shellContextKey } from "../context";
 import MessageAttachments from "./MessageAttachments.vue";
 import QuestionAnswer from "./QuestionAnswer.vue";
 import UserPromptActions from "./UserPromptActions.vue";
+import SkillChips from "./SkillChips.vue";
+import type { AgentReferencedSkills } from "@ontomato/contracts/agent-runtime-skills";
 import { writtenUserText } from "../page-context";
 
 /**
  * A message the reader sent while the reply was running, in the process where the run took it in: on the right like the
  * reader's own messages, quieter than a new question. An answer to one of the agent's questions says that it is one.
  */
-const props = defineProps<{ text: string; answer: boolean; question?: string; attachments?: SentAttachment[] }>();
+const props = defineProps<{ text: string; answer: boolean; question?: string; attachments?: SentAttachment[]; referencedSkills?: AgentReferencedSkills }>();
 const refill = inject(promptRefillKey, null);
 const shell = inject(shellContextKey, null);
 const displayText = computed(() => props.answer || !shell ? props.text : writtenUserText(props.text, shell.labels.value));
@@ -21,10 +23,11 @@ const displayText = computed(() => props.answer || !shell ? props.text : written
   <div class="process-input" :class="{ 'with-actions': refill && !props.answer }">
     <MessageAttachments v-if="props.attachments" :files="props.attachments" />
     <div class="process-bubble">
+      <SkillChips v-if="props.referencedSkills?.length" class="process-skills" compact :items="props.referencedSkills" />
       <QuestionAnswer v-if="props.answer" :text="displayText" :question="props.question" />
       <template v-else>{{ displayText }}</template>
     </div>
-    <UserPromptActions v-if="refill && !props.answer" :text="displayText" @refill="refill" />
+    <UserPromptActions v-if="refill && !props.answer" :text="displayText" :referenced-skills="props.referencedSkills" @refill="refill" />
   </div>
 </template>
 
@@ -61,6 +64,9 @@ const displayText = computed(() => props.answer || !shell ? props.text : written
     opacity: 1;
     pointer-events: auto;
   }
+}
+.process-skills {
+  margin-bottom: 5px;
 }
 .process-bubble {
   max-width: min(85%, 620px);

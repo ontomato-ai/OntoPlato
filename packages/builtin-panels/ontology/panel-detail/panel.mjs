@@ -624,45 +624,6 @@ ${gridItems}
       void deletePanelOp.run();
     }
 
-    // PN-04: Bound "Set as personal home" operation on the currently viewed available panel.
-    const setAsHomeOp = usePanelOperation("setAsHome", "setAsHome", {
-      available: () =>
-        Boolean(selectedKey.value)
-        && recordReady.value
-        && !recordUnavailable.value
-        && !showEditForm.value,
-      onSettled: (answer) => {
-        if (!answer || answer.decision !== "confirm") return;
-        const outcome = answer.response?.kind === "dispatched" ? answer.response.outcome : null;
-        if (outcome?.kind === "success") {
-          notify({ kind: "success", text: outcome.message || t("action.setAsHomeDone") });
-        } else if (outcome?.message) {
-          notify({ kind: "error", text: outcome.message });
-        }
-      },
-      onError: (reason) => {
-        notify({ kind: "error", text: reason instanceof Error ? reason.message : String(reason) });
-      },
-    });
-    const setAsHomeDescriptor = computed(() =>
-      setAsHomeOp.state.value.status === "ready" ? (setAsHomeOp.state.value.value?.setAsHome ?? null) : null,
-    );
-    const canSetAsHome = computed(
-      () =>
-        Boolean(selectedKey.value)
-        && recordReady.value
-        && !recordUnavailable.value
-        && !showEditForm.value
-        && Boolean(setAsHomeDescriptor.value)
-        && !setAsHomeDescriptor.value.unavailable,
-    );
-    const setAsHomeRunning = computed(() => setAsHomeOp.running.value);
-
-    function runSetAsHome() {
-      if (!canSetAsHome.value) return;
-      void setAsHomeOp.run();
-    }
-
     // Copy / Save as template / Create from template dialog state aligned with detail entry conditions.
     const copyMode = computed(() => {
       const raw = values.value.copyMode;
@@ -881,9 +842,6 @@ ${gridItems}
       headerDraft,
       headerDraftLabels,
       shouldMountPreview,
-      canSetAsHome,
-      setAsHomeRunning,
-      runSetAsHome,
       canRunDelete,
       deleteRunning,
       runDeletePanel,
