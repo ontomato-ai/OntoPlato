@@ -201,7 +201,8 @@ public class OntologyModelPanelOperations {
         AttributeView view;
         if (target.draft()) {
             var body = convert(input.select("className", "name", "showName", "type", "attrDesc", "enable",
-                    "businessKey", "primaryKey", "options"), OntologyModelController.AttributeCreateRequest.class);
+                    "businessKey", "primaryKey", "options", "owner", "synonyms", "businessValue", "exposureRule",
+                    "retirementCondition", "designDecisions"), OntologyModelController.AttributeCreateRequest.class);
             String className = draftPrimaryKeyClass(input);
             if (!className.isEmpty()) replaced = primaryKeys(readAttributes(className, lang, request), null);
             access.require(OntologyModelController.Operations.CHANGE);
@@ -209,7 +210,8 @@ public class OntologyModelPanelOperations {
         } else {
             var key = attributeKey(target.primaryKey());
             boolean includePrimaryKey = input.submits("primaryKey");
-            var values = input.select("showName", "attrDesc", "enable", "businessKey", "primaryKey");
+            var values = input.select("showName", "attrDesc", "enable", "businessKey", "primaryKey", "owner",
+                    "synonyms", "businessValue", "exposureRule", "retirementCondition", "designDecisions");
             if (input.submittedFields() != null || includePrimaryKey && isTrue(input.values().path("primaryKey"))) {
                 var attributes = readAttributes(key.className(), lang, request);
                 var current = findAttribute(attributes, key.name());
@@ -217,7 +219,10 @@ public class OntologyModelPanelOperations {
                     if (current == null) throw OntologyModelException.notFound("ATTRIBUTE_NOT_FOUND",
                             text(lang, ERRORS + "namedAttributeNotFound", Map.of("name", key.name())));
                     values = input.edited(object("showName", current.showName(), "attrDesc", current.attrDesc(),
-                            "enable", current.enable(), "businessKey", current.businessKey(), "primaryKey", current.primaryKey()));
+                            "enable", current.enable(), "businessKey", current.businessKey(), "primaryKey", current.primaryKey(),
+                            "owner", current.owner(), "synonyms", current.synonyms(), "businessValue", current.businessValue(),
+                            "exposureRule", current.exposureRule(), "retirementCondition", current.retirementCondition(),
+                            "designDecisions", current.designDecisions()));
                 }
                 if (includePrimaryKey && isTrue(values.path("primaryKey")) && current != null && !current.primaryKey()) {
                     replaced = primaryKeys(attributes, key.name());
@@ -244,16 +249,18 @@ public class OntologyModelPanelOperations {
         var target = call.target();
         RelationshipView view;
         if (target.draft()) {
-            var body = convert(input.select("relationship", "fromclass", "toclass", "desc", "fromField", "toField"),
+            var body = convert(input.select("relationship", "fromclass", "toclass", "desc", "fromField", "toField",
+                    "owner", "synonyms", "designDecisions"),
                     RelationshipCreate.class);
             access.require(OntologyModelController.Operations.CHANGE);
             view = model.createRelationship(body, lang).getBody();
         } else {
             String id = target.primaryKey();
-            var values = input.select("desc", "fromField", "toField");
+            var values = input.select("desc", "fromField", "toField", "owner", "synonyms", "designDecisions");
             if (input.submittedFields() != null) {
                 var current = readRelationship(id, lang, request);
-                values = input.edited(object("desc", current.desc(), "fromField", current.fromField(), "toField", current.toField()));
+                values = input.edited(object("desc", current.desc(), "fromField", current.fromField(), "toField", current.toField(),
+                        "owner", current.owner(), "synonyms", current.synonyms(), "designDecisions", current.designDecisions()));
             }
             var body = convert(values.put("relationship", id), OntologyModelController.RelationshipUpdateRequest.class);
             access.require(OntologyModelController.Operations.CHANGE);
