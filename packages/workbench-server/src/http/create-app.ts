@@ -7,7 +7,7 @@ import { DOMAIN_COMPONENTS_PATH } from "@ontomato/contracts/domain-components";
 import { domainComponentsRouter } from "../api/routes/domain-components";
 import { governanceStatusRouter, governanceWindowsRouter } from "../api/routes/governance";
 import { agentChannelRouter } from "../api/routes/agent-channel";
-import { createHealthRouter } from "../api/routes/health";
+import { createBuildInfoRouter, createHealthRouter } from "../api/routes/health";
 import { createPraxisRouter } from "../api/routes/praxis";
 import { epistemeRouter } from "../api/routes/episteme";
 import { epistemeMcpRouter } from "../api/routes/episteme-mcp";
@@ -123,6 +123,7 @@ export function createWorkbenchApp(): Express {
   installDashboardChartProjectionReferences({ find: findChartProjectionsForCards, remove: deleteChartProjectionsForDashboards });
   bindRuntime();
   const app: Express = express();
+  app.disable("x-powered-by");
   const isDev = config.nodeEnv !== "production";
 
   app.use((req: Request, res: Response, next: NextFunction) => {
@@ -132,7 +133,17 @@ export function createWorkbenchApp(): Express {
       runWithLogContext({ requestId: generateRequestId(), correlationId: correlation }, next));
   });
   app.use(accessLogger);
+  const corsOrigins = new Set((process.env.ONTOMATO_CORS_ALLOWED_ORIGINS ?? "").split(",").map(origin => origin.trim())
+    .filter(origin => /^https?:\/\/(?:[A-Za-z0-9.-]+|\[[0-9a-fA-F:]+\])(?::[0-9]{1,5})?$/.test(origin)));
+  if (corsOrigins.size) app.use("/api", (_req, res, next) => {
+    res.vary("Origin");
+    next();
+  });
   app.use(cors((req, callback) => callback(null, {
+    origin: corsOrigins.has(req.headers.origin ?? "") ? req.headers.origin : false,
+    methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Accept-Language", "Authorization", "Content-Type", "tk", "X-API-Key", "X-Client-Id", "X-Requested-With", "X-Correlation-Id", "X-Ontomato-Session-Activity"],
+    maxAge: 600,
     exposedHeaders: [SERVER_NOW_HEADER, "X-Correlation-Id"],
     preflightContinue: req.headers["x-ontomato-callback-credential"] !== undefined,
   })));
@@ -228,6 +239,7 @@ export function createWorkbenchApp(): Express {
   app.use("/api", createProductPanelReadRouter(authenticate));
   app.use(APPLICATION_FILE_RESOURCES_PATH, applicationFileResourcesRouter);
   app.use("/api", authenticate);
+  app.use("/api/health/build", createBuildInfoRouter(requireDeploymentMaintenance));
   app.use("/api", (req, _res, next) => {
     const r = req as AuthenticatedRequest;
     runWithLogContext(
@@ -288,6 +300,10 @@ export function createWorkbenchApp(): Express {
   app.use("/api/observe", serviceLogsRouter);
   app.use("/api/observe", observeRouter);
   app.use("/api/workbench-appearance", workbenchAppearanceRouter);
+  app.use("/api", (_req, res) => sendProblem(res, 404, {
+    code: "NOT_FOUND",
+    correlationId: res.getHeader("X-Correlation-Id")?.toString(),
+  }));
   app.use(errorHandler);
 
   if (!isDev) mountWebDist(app);

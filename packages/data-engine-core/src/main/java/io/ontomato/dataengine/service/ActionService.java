@@ -91,6 +91,7 @@ public interface ActionService {
 	public List<Action> find(String question, String className, String domainId);
 
 	public byte[] exportActions(String lang) throws Exception;
+    byte[] exportActionsFor(User user) throws Exception;
 
 	public JSONObject reExplainActions(List<String> ids, boolean missingOnly, String lang) throws Exception;
 

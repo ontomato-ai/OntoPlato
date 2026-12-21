@@ -45,6 +45,9 @@ class SessionRestartTest {
     @BeforeEach
     void setUp() throws Exception {
         fixture = new DomainIdentityContractTest.Fixture();
+        when(storage.getById(any())).thenAnswer(call -> rows.get(call.getArgument(0)));
+        when(storage.findTokenState(any(), any(), any())).thenAnswer(call ->
+                java.util.Arrays.stream(call.getArguments()).map(rows::get).filter(java.util.Objects::nonNull).toList());
         when(storage.findUnexpired(anyLong())).thenAnswer(call -> {
             long cutoff = call.getArgument(0);
             return rows.values().stream()
@@ -111,6 +114,26 @@ class SessionRestartTest {
         restart();
         assertEquals(401, verify(loggedOut));
         assertEquals(401, verify(revoked));
+    }
+
+    @Test
+    void sharedStoreRecognizesNewSessionOnPeerAndRevokesItOnBothInstances() throws Exception {
+        var first = new SaTokenDaoImpl(storage, true);
+        var second = new SaTokenDaoImpl(storage, true);
+        first.afterPropertiesSet();
+        second.afterPropertiesSet();
+
+        SaManager.setSaTokenDao(first);
+        String token = fixture.login("alice", "A");
+
+        SaManager.setSaTokenDao(second);
+        assertEquals(200, verify(token));
+        fixture.request(token, "/sso/logout");
+        assertTrue(fixture.ssoController.logout().isSuccess());
+        assertEquals(401, verify(token));
+
+        SaManager.setSaTokenDao(first);
+        assertEquals(401, verify(token));
     }
 
     @Test

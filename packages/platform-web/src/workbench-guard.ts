@@ -1,13 +1,9 @@
 import { platformRoutes as routes } from "@ontomato/platform-shell/routes";
 import type { RouteLocationNormalized, Router } from "vue-router";
 import {
-  getToken,
-  hasApiKey,
   isAuthenticated,
   isSuperAdmin,
   platformAuth,
-  replaceDocument,
-  setApiKey,
 } from "@ontomato/platform-core/auth";
 
 /** 目标路由在工作台中的完整同源地址（含部署根与 hash），作为登录回跳。 */
@@ -26,12 +22,9 @@ export function installWorkbenchGuards(router: Router): void {
   router.beforeEach(async (to) => {
     if (to.name === routes.login.name || to.name === routes.callback.name) return true;
     const queryApiKey = to.query.apiKey;
-    if (!to.meta.service && typeof queryApiKey === "string" && queryApiKey && !getToken() && !hasApiKey()) {
-      setApiKey(queryApiKey);
-      const { apiKey: _consumed, ...query } = to.query;
-      const target = router.resolve({ path: to.path, query });
-      replaceDocument(workbenchAddress(target));
-      return false;
+    if (queryApiKey !== undefined || to.query.tk !== undefined) {
+      const { tk: _token, apiKey: _key, ...query } = to.query;
+      return { path: to.path, query, hash: to.hash, replace: true };
     }
     // 内置面板在登录后才从目录装配；首次打开时先走 Unknown，装配后在平台外框下。
     const platformEntry = to.name === routes.unknown.name || to.matched.some(record => record.name === routes.layout.name);

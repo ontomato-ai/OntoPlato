@@ -106,8 +106,7 @@ class IdentityLocalizedRefusalsTest {
         f.request(null, "/sso/verifyTicket");
         mvc.perform(post("/sso/verifyTicket")
                         .header("Accept-Language", "zh-CN")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
+                        .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.message").value(GovernancePanelCopy.of("zh-CN").get("auth.error.ticketRequired")));

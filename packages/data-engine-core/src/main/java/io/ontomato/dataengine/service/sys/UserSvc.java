@@ -49,6 +49,14 @@ public interface UserSvc {
     List<ApiKeyBatchResult> issueApiKeyBatch(List<String> userIds, boolean regenerate, String domainId);
     /** superAdmin only: enables or disables a global account without deleting it; built-in accounts are protected. */
     void setGlobalUserEnabled(String userId, boolean enabled);
+
+    void unlockGlobalAccount(String userId);
+
+    void revokeGlobalAccountSessions(String userId);
+
+    void configureGlobalAccountLifecycle(String userId, java.time.Instant expiresAt, Integer idleDays);
+
+    void replaceTemporaryPassword(String userId, String loginCode, String currentPassword, String newPassword);
     void deleteByIds(Set<String> userIds, String domainId);
     /** superAdmin only: active accounts other than superAdmin whose loginCode or userName contains the keyword (all when empty), with their domains. */
     Page<GlobalAccount> searchGlobalAccounts(String keyword, Integer pageNum, Integer pageSize);

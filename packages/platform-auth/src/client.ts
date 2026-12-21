@@ -21,7 +21,7 @@ import {
   type PlatformPages,
 } from "./paths";
 
-import { AUTH_KEY_EXPIRED, extractLoginPublicKey, passwordLoginBody } from "./password-login.mjs";
+import { AUTH_KEY_EXPIRED, challengeLoginBody, extractLoginChallenge, extractLoginPublicKey, passwordLoginBody } from "./password-login.mjs";
 
 export interface LoginDomain {
   id: string;
@@ -62,6 +62,8 @@ export type LoginFailure =
 
 export type LoginOutcome =
   | { status: "signedIn" }
+  | { status: "passwordChangeRequired"; message?: string }
+  | { status: "captchaRequired"; id: string; image: string; message?: string }
   /** 密码或外部票据已验证但需在凭据签发边界选域；此时不保存任何登录态。 */
   | { status: "chooseDomain"; domains: LoginDomain[]; selectionTicket?: string }
   | { status: "failed"; reason: LoginFailure; message?: string }
@@ -194,10 +196,10 @@ export function createPlatformAuth(apiBase: string, options?: PlatformAuthOption
     return locale ? { ...extra, "Accept-Language": locale } : extra;
   }
 
-  function postJson(path: string, body: unknown, signal?: AbortSignal) {
+  function postJson(path: string, body: unknown, signal?: AbortSignal, activity = false) {
     return fetch(`${sso}/${path}`, {
       method: "POST",
-      headers: requestHeaders(JSON_HEADERS),
+      headers: requestHeaders(activity ? { ...JSON_HEADERS, "X-Ontomato-Session-Activity": "1" } : JSON_HEADERS),
       body: JSON.stringify(body),
       signal,
     });
@@ -281,8 +283,8 @@ export function createPlatformAuth(apiBase: string, options?: PlatformAuthOption
     return { status: "signedIn" };
   }
 
-  async function fetchPublicKey(signal?: AbortSignal): Promise<{ ok: true; publicKey: string } | { ok: false; outcome: LoginOutcome }> {
-    const response = await fetch(`${sso}/publicKey`, {
+  async function fetchPublicKey(signal?: AbortSignal, login = false): Promise<{ ok: true; publicKey: string; challenge: string | null } | { ok: false; outcome: LoginOutcome }> {
+    const response = await fetch(`${sso}/publicKey${login ? "?purpose=login" : ""}`, {
       method: "GET",
       headers: requestHeaders({ "X-Requested-With": "XMLHttpRequest" }),
       signal,
@@ -299,7 +301,7 @@ export function createPlatformAuth(apiBase: string, options?: PlatformAuthOption
     }
     const publicKey = extractLoginPublicKey(data);
     if (!publicKey) return { ok: false, outcome: { status: "failed", reason: "badResponse" } };
-    return { ok: true, publicKey };
+    return { ok: true, publicKey, challenge: extractLoginChallenge(data) };
   }
 
   /** 向当前部署实例动态获取登录/改密传输 RSA 公钥（SPKI Base64）。 */
@@ -320,18 +322,25 @@ export function createPlatformAuth(apiBase: string, options?: PlatformAuthOption
     loginCode: string,
     password: string,
     domainId?: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    newPassword?: string,
+    captcha?: { captchaId: string; captcha: string },
   ): Promise<LoginOutcome> {
     try {
       const JSEncrypt = (await import("jsencrypt")).default;
       for (let attempt = 0; attempt < 2; attempt += 1) {
-        const keyResult = await fetchPublicKey(signal);
+        const keyResult = await fetchPublicKey(signal, true);
         if (!keyResult.ok) return keyResult.outcome;
         const encrypt = new JSEncrypt();
         encrypt.setPublicKey(keyResult.publicKey);
-        const body = passwordLoginBody(loginCode, password, domainId, (value) => encrypt.encrypt(value));
+        const body = keyResult.challenge
+          ? await challengeLoginBody(keyResult.publicKey, keyResult.challenge, loginCode, password, domainId, newPassword)
+          : passwordLoginBody(loginCode, password, domainId, (value) => encrypt.encrypt(value));
         if (!body) return { status: "failed", reason: "encryptFailed" };
-        const response = await postJson("doLogin", body, signal);
+        const encryptedNewPassword = !keyResult.challenge && newPassword ? encrypt.encrypt(newPassword) : undefined;
+        if (encryptedNewPassword === false) return { status: "failed", reason: "encryptFailed" };
+        const extensions = encryptedNewPassword ? { newPassword: encryptedNewPassword, ...captcha } : captcha;
+        const response = await postJson("doLogin", extensions ? { ...body, ...extensions } : body, signal);
         if (!response.ok) return failedResponseOutcome(response, signal);
         const text = await response.text();
         if (signal?.aborted) return { status: "cancelled" };
@@ -344,6 +353,14 @@ export function createPlatformAuth(apiBase: string, options?: PlatformAuthOption
         }
         if (data?.success === false && data?.data === AUTH_KEY_EXPIRED && attempt === 0) {
           continue;
+        }
+        if (data?.code === "AUTH_PASSWORD_CHANGE_REQUIRED") {
+          return { status: "passwordChangeRequired", message: data.message };
+        }
+        const verification = data?.code === 428 ? data.data?.captcha : null;
+        if (verification && typeof verification.id === "string" && typeof verification.image === "string"
+            && verification.image.length <= 80_000 && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(verification.image)) {
+          return { status: "captchaRequired", id: verification.id, image: verification.image, message: data.message };
         }
         if (data?.success === true && data.data?.requiresDomainSelection === true) {
           if (!isLoginDomains(data.data.domains)) return { status: "failed", reason: "badResponse" };
@@ -369,19 +386,20 @@ export function createPlatformAuth(apiBase: string, options?: PlatformAuthOption
   }
 
   /**
-   * 兑换既有外部认证回调带来的一次性票据：首次只认 `{ticket}`，多域二次兑换带 `{ticket, domainId}`；
+   * Redeem the browser handoff cookie, or send the in-memory domain selection ticket.
    * 成功形状与密码登录相同且 user 必须带 id/loginCode。应用之间不产生新票据。
    */
   async function loginWithTicket(
-    ticket: string,
+    ticket: string | null,
     domainIdOrSignal?: string | AbortSignal,
     maybeSignal?: AbortSignal
   ): Promise<LoginOutcome> {
-    if (!ticket) return { status: "failed", reason: "rejected" };
+    if (ticket === "") return { status: "failed", reason: "rejected" };
     const domainId = typeof domainIdOrSignal === "string" && domainIdOrSignal ? domainIdOrSignal : undefined;
     const signal = typeof domainIdOrSignal === "string" ? maybeSignal : domainIdOrSignal;
     try {
-      const response = await postJson("verifyTicket", domainId ? { ticket, domainId } : { ticket }, signal);
+      const body = domainId ? { ticket, domainId } : ticket === null ? {} : { ticket };
+      const response = await postJson("verifyTicket", body, signal);
       return await readIssued(response, signal, (data) => {
         const result = data?.data;
         return data?.success === true &&
@@ -408,6 +426,33 @@ export function createPlatformAuth(apiBase: string, options?: PlatformAuthOption
     if (!response.ok) throw new Error(`Application entry cookie failed (HTTP ${response.status})`);
   }
 
+  let activityListenerInstalled = false;
+  let activitySession: { token: string; interval: number; last: number } | null = null;
+
+  function enableForegroundActivity(token: string, timeout: unknown) {
+    if (typeof timeout !== "number" || timeout <= 0 || typeof document === "undefined") {
+      activitySession = null;
+      return;
+    }
+    if (activitySession?.token !== token) {
+      activitySession = { token, interval: Math.max(1, Math.min(60, Math.floor(timeout / 3))) * 1000, last: 0 };
+    }
+    if (activityListenerInstalled) return;
+    activityListenerInstalled = true;
+    const record = (event: Event) => {
+      const session = activitySession;
+      if (!event.isTrusted || document.visibilityState !== "visible" || !session || session.token !== getToken()) return;
+      const now = Date.now();
+      if (now - session.last < session.interval) return;
+      session.last = now;
+      void postJson("verify", { tk: session.token }, undefined, true).then(response => {
+        if (response.status === 401) expire(session.token);
+      }).catch(() => {});
+    };
+    document.addEventListener("pointerdown", record, { passive: true });
+    document.addEventListener("keydown", record, { passive: true });
+  }
+
   /**
    * 询问当前 token 是否仍有效：明确拒绝为 invalid，网络或 5xx 等无法下结论为 unreachable（不当作登出）。
    * 仅 API Key 时恒为 valid，不发请求。校验期间 token 被替换则返回 unreachable，旧结果不写新身份。
@@ -430,6 +475,7 @@ export function createPlatformAuth(apiBase: string, options?: PlatformAuthOption
       if (tk !== getToken()) return "unreachable";
       if (data?.success) {
         if (data.data && typeof data.data === "object" && !Array.isArray(data.data)) {
+          enableForegroundActivity(tk, data.data.idleTimeoutSeconds);
           setUserInfo(data.data as UserInfo);
         }
         await entryCookie("PUT");

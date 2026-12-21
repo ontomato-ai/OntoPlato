@@ -534,9 +534,9 @@ export function platformApi(client: PlatformClient) {
       createdApiKeySchema.parse((await client.post("/user/apiKeys/create", { name })).data),
     deleteOwnApiKey: (id: string) => client.post("/user/apiKeys/delete", { id }),
 
-    // Deployment health and build identity from the workbench server (`/api/health`).
+    // Build identity is available to deployment maintenance users.
     getHealth: async (): Promise<PlatformHealthInfo> =>
-      healthBuildSchema.parse(await client.get("/health", "")),
+      healthBuildSchema.parse(await client.get("/health/build", "")),
 
     // Deployment-level plugin and component package market, served by the workbench under `/api/market/deployment`.
     getMarketDeploymentSources: (): Promise<MarketDeploymentSourcesResponse> =>

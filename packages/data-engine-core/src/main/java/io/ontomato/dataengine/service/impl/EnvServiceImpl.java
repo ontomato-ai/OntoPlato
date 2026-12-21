@@ -159,10 +159,13 @@ public class EnvServiceImpl implements EnvService {
 		Map<String, String> headers = new HashMap<String, String>();
 		headers.put("Content-Type", "application/json;charset=utf-8");
 		for (int attempt = 0; attempt < 2; attempt++) {
-			String publicKey = fetchProductionPublicKey(baseUrl);
-			JSONObject param = new JSONObject();
-			param.put("loginCode", ProductionLoginCipher.encrypt(user, publicKey));
-			param.put("password", ProductionLoginCipher.encrypt(pwd, publicKey));
+			JSONObject key = fetchProductionPublicKey(baseUrl);
+			String publicKey = key.getString("publicKey");
+			String challenge = key.getString("challenge");
+			JSONObject param = challenge == null || challenge.isBlank()
+					? JSONObject.of("loginCode", ProductionLoginCipher.encrypt(user, publicKey),
+							"password", ProductionLoginCipher.encrypt(pwd, publicKey))
+					: ProductionLoginCipher.envelope(user, pwd, challenge, publicKey);
 			String result = HttpRequestUtil.postProductionEnv(baseUrl + "/sso/doLogin", headers, param);
 			JSONObject ret = JSONObject.parseObject(result);
 			if (ret != null && Boolean.FALSE.equals(ret.getBoolean("success"))
@@ -182,15 +185,15 @@ public class EnvServiceImpl implements EnvService {
 		throw new Exception("Production environment login failed after refreshing public key");
 	}
 
-	private String fetchProductionPublicKey(String baseUrl) throws Exception {
-		String result = HttpRequestUtil.getProductionEnv(baseUrl + "/sso/publicKey", Map.of());
+	private JSONObject fetchProductionPublicKey(String baseUrl) throws Exception {
+		String result = HttpRequestUtil.getProductionEnv(baseUrl + "/sso/publicKey?purpose=login", Map.of());
 		JSONObject ret = JSONObject.parseObject(result);
 		JSONObject data = ret == null ? null : ret.getJSONObject("data");
 		String publicKey = data == null ? null : data.getString("publicKey");
 		if (publicKey == null || publicKey.isBlank()) {
 			throw new Exception("Failed to fetch login public key from production environment");
 		}
-		return publicKey;
+		return data;
 	}
 	
 

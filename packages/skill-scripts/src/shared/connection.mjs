@@ -115,15 +115,15 @@ export function encryptRsaPkcs1(plain, publicKeyPem) {
     .toString("base64");
 }
 
-export async function fetchSsoPublicKey(
+async function fetchSsoKey(
   authBaseUrl,
-  { language = "en", fetchImpl = fetch } = {},
+  { language = "en", fetchImpl = fetch, forLogin = false } = {},
 ) {
   const base = trimSlash(authBaseUrl);
   if (!base) {
     throw new Error("Configure ONTOMATO_URL (or envUrl in application.yml) before signing in.");
   }
-  const keyRes = await fetchImpl(`${base}/publicKey`, {
+  const keyRes = await fetchImpl(`${base}/publicKey${forLogin ? "?purpose=login" : ""}`, {
     method: "GET",
     headers: language ? { "Accept-Language": language } : {},
     redirect: "error",
@@ -141,7 +141,11 @@ export async function fetchSsoPublicKey(
   if (!keyRes.ok || keyJson.success === false || !rawKey) {
     throw new Error(keyJson?.message ?? `Failed to fetch login public key (HTTP ${keyRes.status})`);
   }
-  return toPublicKeyPem(rawKey);
+  return { publicKey: rawKey, challenge: typeof keyJson.data.challenge === "string" ? keyJson.data.challenge : null };
+}
+
+export async function fetchSsoPublicKey(authBaseUrl, options) {
+  return toPublicKeyPem((await fetchSsoKey(authBaseUrl, options)).publicKey);
 }
 
 export async function authenticateWithSso(
@@ -159,8 +163,11 @@ export async function authenticateWithSso(
     throw new Error("Configure ONTOMATO_API_KEY, ONTOMATO_TK, or user/password in application.yml.");
   }
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    const publicKeyPem = await fetchSsoPublicKey(authBase, { language, fetchImpl });
-    const body = {
+    const { publicKey, challenge } = await fetchSsoKey(authBase, { language, fetchImpl, forLogin: true });
+    const publicKeyPem = toPublicKeyPem(publicKey);
+    const body = challenge ? encryptedLoginEnvelope(publicKeyPem, {
+      challenge, loginCode: cfg.user, password: cfg.password ?? "", domainId: cfg.domainId || undefined,
+    }) : {
       loginCode: encryptRsaPkcs1(cfg.user, publicKeyPem),
       password: encryptRsaPkcs1(cfg.password ?? "", publicKeyPem),
       ...(cfg.domainId ? { domainId: cfg.domainId } : {}),
@@ -201,6 +208,21 @@ export async function authenticateWithSso(
     return { tk: loginJson.data.tk };
   }
   throw new Error("Login failed after refreshing public key.");
+}
+
+function encryptedLoginEnvelope(publicKeyPem, credentials) {
+  const key = crypto.randomBytes(32);
+  const iv = crypto.randomBytes(12);
+  try {
+    const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+    const ciphertext = Buffer.concat([cipher.update(JSON.stringify(credentials), "utf8"), cipher.final(), cipher.getAuthTag()]);
+    const wrapped = crypto.publicEncrypt({
+      key: publicKeyPem, padding: crypto.constants.RSA_PKCS1_OAEP_PADDING, oaepHash: "sha256",
+    }, key);
+    return { envelope: { wrappedKey: wrapped.toString("base64"), iv: iv.toString("base64"), contents: ciphertext.toString("base64") } };
+  } finally {
+    key.fill(0);
+  }
 }
 
 export function resolveExternalUrls({ env = process.env, cwd = process.cwd(), skillDir, fileCfg } = {}) {

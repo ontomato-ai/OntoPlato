@@ -233,13 +233,15 @@ class ExternalIdentityAndTicketFlowTest {
             assertEquals(0, callbacks.get());
 
             var valid = begin(mvc);
-            String ticket = complete(mvc, path, valid, "one-use", "only-b");
+            Cookie ticket = complete(mvc, path, valid, "one-use", "only-b");
             assertInvalidFlow(mvc.perform(callback(path, valid.cookie(), valid.flow(), valid.state(), "new-proof", "only-b")), path);
-            var redeemed = redeem(mvc, ticket, null);
+            mvc.perform(post("/sso/verifyTicket").contentType("application/json")
+                    .content(JSON.writeValueAsString(Map.of("ticket", ticket.getValue())))).andExpect(status().isUnauthorized());
+            var redeemed = redeem(mvc, ticket);
             assertFalse(redeemed.get("requiresDomainSelection").asBoolean());
             assertEquals("B", redeemed.at("/user/domainId").asText());
-            mvc.perform(post("/sso/verifyTicket").contentType("application/json")
-                    .content(JSON.writeValueAsString(Map.of("ticket", ticket)))).andExpect(status().isUnauthorized());
+            mvc.perform(post("/sso/verifyTicket").cookie(ticket).contentType("application/json")
+                    .content("{}")).andExpect(status().isUnauthorized());
 
             var wrongStateAttempt = begin(mvc);
             var wrongState = mvc.perform(callback(path, wrongStateAttempt.cookie(), wrongStateAttempt.flow(),
@@ -251,8 +253,8 @@ class ExternalIdentityAndTicketFlowTest {
                     .andExpect(status().isFound()).andReturn().getResponse().getHeader("Location");
             assertTrue(replayResult.contains("errorCode=AUTH_FAILED"));
 
-            String domainTicket = complete(mvc, path, begin(mvc), "multi-use", "alice");
-            var choices = redeem(mvc, domainTicket, null);
+            Cookie domainTicket = complete(mvc, path, begin(mvc), "multi-use", "alice");
+            var choices = redeem(mvc, domainTicket);
             assertTrue(choices.get("requiresDomainSelection").asBoolean());
             var chosen = redeem(mvc, choices.get("selectionTicket").asText(), "A");
             assertEquals("A", chosen.at("/user/domainId").asText());
@@ -422,7 +424,7 @@ class ExternalIdentityAndTicketFlowTest {
     private static Started begin(MockMvc mvc) throws Exception {
         var response = mvc.perform(get("/sso/identity-plugins/example-login/login")
                 .header("User-Agent", "Mozilla/5.0 wxwork/4.1.0")
-                .param("redirect", "/#/workspace")).andExpect(status().isFound()).andReturn().getResponse();
+                .param("redirect", "/workbench/#/workspace")).andExpect(status().isFound()).andReturn().getResponse();
         var header = response.getHeader("Set-Cookie");
         assertTrue(header.contains("Path=/workbench/api/data-query/sso/identity-plugins/example-login/callback"));
         assertTrue(header.contains("HttpOnly"));
@@ -444,12 +446,24 @@ class ExternalIdentityAndTicketFlowTest {
                 .param("user", account);
     }
 
-    private static String complete(MockMvc mvc, String path, Started started, String proof, String account)
+    private static Cookie complete(MockMvc mvc, String path, Started started, String proof, String account)
             throws Exception {
-        String target = mvc.perform(callback(path, started.cookie(), started.flow(), started.state(), proof, account))
-                .andExpect(status().isFound()).andReturn().getResponse().getHeader("Location");
-        assertTrue(target.startsWith("/workbench/#/auth/callback?ticket="), target);
-        return target.substring(target.indexOf("ticket=") + "ticket=".length()).split("&", 2)[0];
+        var response = mvc.perform(callback(path, started.cookie(), started.flow(), started.state(), proof, account))
+                .andExpect(status().isFound()).andReturn().getResponse();
+        String target = response.getHeader("Location");
+        assertTrue(target.startsWith("/workbench/#/auth/callback?redirect="), target);
+        assertFalse(target.contains("ticket="));
+        Cookie cookie = response.getCookie("ontomato_login_handoff");
+        assertNotNull(cookie);
+        assertTrue(cookie.isHttpOnly() && cookie.getSecure());
+        assertEquals("/workbench/api/data-query/sso/verifyTicket", cookie.getPath());
+        return cookie;
+    }
+
+    private static com.fasterxml.jackson.databind.JsonNode redeem(MockMvc mvc, Cookie cookie) throws Exception {
+        var response = mvc.perform(post("/sso/verifyTicket").cookie(cookie).contentType("application/json")
+                .content("{}")).andExpect(status().isOk()).andReturn().getResponse();
+        return JSON.readTree(response.getContentAsString()).get("data");
     }
 
     private static com.fasterxml.jackson.databind.JsonNode redeem(MockMvc mvc, String ticket, String domain)

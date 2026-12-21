@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -211,6 +212,83 @@ public class UserController {
         SystemUtils.assertTrue(request != null && request.enabled() != null && request.enabled().isBoolean(),
                 "Parameter 'enabled' must not be empty");
         userSvc.setGlobalUserEnabled(request.userId(), request.enabled().asBoolean());
+        return R.ok(true);
+    }
+
+    public record GlobalAccountSecurityTarget(String userId) {}
+    public record GlobalAccountLifecycle(String userId, java.time.Instant expiresAt, Integer idleDays) {}
+    public record GlobalSecurityAuditQuery(Long before, String beforeId, Integer limit) {}
+
+    @Autowired(required = false)
+    private io.ontomato.dataengine.service.SecurityAudit securityAudit;
+    @Autowired(required = false)
+    private io.ontomato.dataengine.service.SecurityAuditJobs securityAuditJobs;
+
+    @Autowired
+    private io.ontomato.dataengine.service.sys.impl.AccountLifecycle scopedLifecycle;
+
+    public record DomainLifecycle(String id, java.time.Instant expiresAt, Integer idleDays) {}
+
+    @ManagementEndpoint(Operations.SAVE)
+    @PostMapping("/configureMemberLifecycle")
+    public R<Boolean> configureMemberLifecycle(@RequestBody DomainLifecycle policy, HttpServletRequest request) {
+        CredentialDelivery.requireInteractiveLogin(request);
+        scopedLifecycle.configureMember(SystemUtils.getCurUser().getDomainId(), policy.id(), policy.expiresAt(), policy.idleDays());
+        return R.ok(true);
+    }
+
+    @ManagementEndpoint(Operations.API_KEY_REVOKE)
+    @PostMapping("/configureServiceKeyLifecycle")
+    public R<Boolean> configureServiceKeyLifecycle(@RequestBody DomainLifecycle policy, HttpServletRequest request) {
+        CredentialDelivery.requireInteractiveLogin(request);
+        if (policy.idleDays() != null) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,
+                    "Service keys use an explicit expiration date");
+        }
+        scopedLifecycle.configureServiceKey(SystemUtils.getCurUser().getDomainId(), policy.id(), policy.expiresAt());
+        return R.ok(true);
+    }
+
+    @GetMapping("/securityAuditDailyReport")
+    public R<io.ontomato.dataengine.service.SecurityAuditJobs.DailyReport> securityAuditDailyReport(
+            @org.springframework.web.bind.annotation.RequestParam java.time.LocalDate day, HttpServletRequest request) {
+        CredentialDelivery.requireInteractiveLogin(request);
+        return R.ok(securityAuditJobs.readReport(day));
+    }
+
+    @PostMapping("/queryGlobalSecurityAudit")
+    public R<List<io.ontomato.dataengine.bean.AuditLog>> queryGlobalSecurityAudit(
+            @RequestBody GlobalSecurityAuditQuery body, HttpServletRequest request) {
+        CredentialDelivery.requireInteractiveLogin(request);
+        return R.ok(securityAudit.recentGlobalEvents(body.before(), body.beforeId(), body.limit()));
+    }
+
+    @PostMapping("/configureGlobalAccountLifecycle")
+    public R<Boolean> configureGlobalAccountLifecycle(@RequestBody GlobalAccountLifecycle body, HttpServletRequest request) {
+        return auditedGlobalAction(request, "account_lifecycle_update", body.userId(),
+                () -> userSvc.configureGlobalAccountLifecycle(body.userId(), body.expiresAt(), body.idleDays()));
+    }
+
+    @PostMapping("/unlockGlobalAccount")
+    public R<Boolean> unlockGlobalAccount(@RequestBody GlobalAccountSecurityTarget body, HttpServletRequest request) {
+        return auditedGlobalAction(request, "account_unlock", body.userId(), () -> userSvc.unlockGlobalAccount(body.userId()));
+    }
+
+    @PostMapping("/revokeGlobalAccountSessions")
+    public R<Boolean> revokeGlobalAccountSessions(@RequestBody GlobalAccountSecurityTarget body, HttpServletRequest request) {
+        return auditedGlobalAction(request, "revoke_sessions", body.userId(), () -> userSvc.revokeGlobalAccountSessions(body.userId()));
+    }
+
+    private R<Boolean> auditedGlobalAction(HttpServletRequest request, String event, String target, Runnable action) {
+        CredentialDelivery.requireInteractiveLogin(request);
+        String actor = SystemUtils.getCurUserId();
+        try {
+            action.run();
+        } catch (io.ontomato.dataengine.service.OwnerRefusal | org.springframework.web.server.ResponseStatusException refused) {
+            if (securityAudit != null) securityAudit.record(request, event, false, actor, null, null);
+            throw refused;
+        }
+        if (securityAudit != null) securityAudit.record(request, event, true, actor, null, target);
         return R.ok(true);
     }
 

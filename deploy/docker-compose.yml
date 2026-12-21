@@ -227,6 +227,7 @@ services:
       LEGACY_API_PREFIX: data-agent
       PUBLIC_BASE_PATH: ${PUBLIC_BASE_PATH:-}
       TRUSTED_PROXY_CIDR: ${TRUSTED_PROXY_CIDR:-127.0.0.1/32}
+      ONTOMATO_FRAME_ANCESTORS: ${ONTOMATO_FRAME_ANCESTORS:-}
     depends_on:
       workbench:
         condition: service_healthy

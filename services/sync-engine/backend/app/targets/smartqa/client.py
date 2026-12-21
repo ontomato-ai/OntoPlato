@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+import secrets
 from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urlparse
@@ -69,11 +70,11 @@ def rsa_encrypt_with_key(plaintext: str, public_key: str) -> str:
     return base64.b64encode(ciphertext).decode()
 
 
-async def fetch_login_public_key(client: httpx.AsyncClient, base_url: str) -> str:
-    """读取目标实例当前的登录 RSA 公钥；空串表示回退到内置公钥（老版本）。"""
-    for path in ("/api/auth/publicKey", "/api/sso/publicKey"):
+async def fetch_login_public_key(client: httpx.AsyncClient, base_url: str) -> tuple[str, str]:
+    """Return the instance key and its optional short-lived login challenge."""
+    for path in ("/api/auth/publicKey", "/api/sso/publicKey", "/sso/publicKey"):
         try:
-            response = await client.get(smartqa_join_url(base_url, path))
+            response = await client.get(smartqa_join_url(base_url, path), params={"purpose": "login"})
         except Exception:
             continue
         if response.status_code >= 400:
@@ -85,8 +86,28 @@ async def fetch_login_public_key(client: httpx.AsyncClient, base_url: str) -> st
         data = payload.get("data") if isinstance(payload, dict) else None
         key = data.get("publicKey") if isinstance(data, dict) else data
         if isinstance(key, str) and len(key) > 100:
-            return key.strip()
-    return ""
+            challenge = data.get("challenge") if isinstance(data, dict) else None
+            return key.strip(), challenge if isinstance(challenge, str) else ""
+    return "", ""
+
+
+def _challenge_login_body(public_key: str, credentials: dict[str, str]) -> dict[str, Any]:
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import padding
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    if public_key.startswith("-----BEGIN"):
+        rsa_key = serialization.load_pem_public_key(public_key.encode("ascii"))
+    else:
+        rsa_key = serialization.load_der_public_key(base64.b64decode(public_key))
+    key = AESGCM.generate_key(bit_length=256)
+    iv = secrets.token_bytes(12)
+    wrapped = rsa_key.encrypt(key, padding.OAEP(
+        mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None,
+    ))
+    contents = AESGCM(key).encrypt(iv, json.dumps(credentials, ensure_ascii=False).encode("utf-8"), None)
+    return {"envelope": {name: base64.b64encode(value).decode("ascii")
+                         for name, value in (("wrappedKey", wrapped), ("iv", iv), ("contents", contents))}}
 
 
 def smartqa_join_url(base: str, path: str) -> str:
@@ -448,23 +469,33 @@ async def _smartqa_login_attempt(
     所以只在确实拿到域 ID 时才提交该字段。
     """
 
-    login_key = await fetch_login_public_key(client, smartqa_endpoint_base(url))
-    encrypt = (lambda value: rsa_encrypt_with_key(value, login_key)) if login_key else rsa_encrypt_dataagent
-    body: dict[str, Any] = {
-        "loginCode": encrypt(str(username)),
-        "password": encrypt(str(password)),
-    }
     normalized_domain = str(domain_id or "").strip()
-    if normalized_domain:
-        body["domainId"] = normalized_domain
-    response = await client.post(
-        url,
-        json=body,
-        headers={
-            "Content-Type": "application/json",
-            "X-Requested-With": "XMLHttpRequest",
-        },
-    )
+    for attempt in range(2):
+        login_key, challenge = await fetch_login_public_key(client, smartqa_endpoint_base(url))
+        body: dict[str, Any] = {"loginCode": str(username), "password": str(password)}
+        if normalized_domain:
+            body["domainId"] = normalized_domain
+        if challenge:
+            body = _challenge_login_body(login_key, {**body, "challenge": challenge})
+        else:
+            encrypt = (lambda value: rsa_encrypt_with_key(value, login_key)) if login_key else rsa_encrypt_dataagent
+            body.update(loginCode=encrypt(body["loginCode"]), password=encrypt(body["password"]))
+        response = await client.post(
+            url,
+            json=body,
+            headers={
+                "Content-Type": "application/json",
+                "X-Requested-With": "XMLHttpRequest",
+            },
+        )
+        if attempt or not response.is_success or "AUTH_KEY_EXPIRED" not in response.text:
+            break
+        try:
+            expired = response.json()
+        except ValueError:
+            break
+        if not isinstance(expired, dict) or expired.get("success") is not False or expired.get("data") != "AUTH_KEY_EXPIRED":
+            break
     if response.status_code in {301, 302, 303, 307, 308}:
         return {
             "session": None,

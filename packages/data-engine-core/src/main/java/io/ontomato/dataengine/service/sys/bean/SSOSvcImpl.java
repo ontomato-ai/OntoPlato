@@ -6,14 +6,17 @@ import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.stereotype.Service;
 
 import cn.dev33.satoken.stp.SaTokenInfo;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.dev33.satoken.stp.parameter.SaLoginParameter;
-import cn.hutool.core.net.url.UrlBuilder;
 import io.ontomato.dataengine.config.SSOProps;
+import io.ontomato.dataengine.controller.sys.BrowserLoginHandoff;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.core.utils.Constants;
 import io.ontomato.dataengine.core.utils.UserEncryptUtil;
@@ -30,6 +33,8 @@ import io.ontomato.dataengine.service.sys.UserSvc;
 import io.ontomato.dataengine.service.sys.impl.DomainMembershipSvc;
 import io.ontomato.dataengine.service.sys.impl.DomainMembershipSvc.DomainOption;
 import io.ontomato.dataengine.service.sys.impl.LoginTicketStore;
+import io.ontomato.dataengine.service.sys.impl.LoginProtection;
+import io.ontomato.dataengine.service.sys.impl.AccountLifecycle;
 import io.ontomato.dataengine.service.sys.impl.LoginTicketStore.ConsumedTicket;
 import io.ontomato.dataengine.service.sys.impl.LoginTicketStore.DomainSelectionPayload;
 import io.ontomato.dataengine.util.SaTokenSession;
@@ -42,12 +47,20 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 public class SSOSvcImpl implements SSOSvc {
 
+
+    @Autowired
+    LoginTicketStore loginTickets = new LoginTicketStore();
+
     final UserSvc userSvc;
     final UserPermissionSvc userPermissionSvc;
     final SSOProps props;
     final IdentityPluginRegistry pluginRegistry;
     final ExternalIdentityResolver externalIdentityResolver;
     final DomainMembershipSvc domainMemberships;
+    @Autowired(required = false)
+    LoginProtection loginProtection;
+    @Autowired(required = false)
+    AccountLifecycle accountLifecycle;
 
     public SSOSvcImpl(UserSvc userSvc, UserPermissionSvc userPermissionSvc, SSOProps props) {
         this(userSvc, userPermissionSvc, props, IdentityPluginRegistry.empty(), null, null);
@@ -80,25 +93,48 @@ public class SSOSvcImpl implements SSOSvc {
 
     @Override
     public ResponseEntity<?> auth(HttpServletRequest request, String clientId, String deviceId, String back) {
+        String basePath = props.getPublicBasePath();
+        URI target;
+        try {
+            target = BrowserLoginHandoff.siteTarget(back == null || back.isBlank() ? props.getHomePageUrl() : back, basePath);
+        } catch (IllegalArgumentException invalidPath) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid sign-in return path");
+        }
         if (StpUtil.isLogin()) {
             SaTokenInfo tokenInfo = StpUtil.getTokenInfo();
-            String target = (back == null || back.isBlank()) ? props.getHomePageUrl() : back;
-            String ticket = LoginTicketStore.createTicket(tokenInfo.tokenValue);
-            URI location = UrlBuilder.of(target).addQuery("ticket", ticket).toURI();
+            String handle = loginTickets.createBrowserHandoff(loginTickets.createTicket(tokenInfo.tokenValue));
+            boolean secure = request.isSecure() || "https".equalsIgnoreCase(request.getHeader("X-Forwarded-Proto"));
             return ResponseEntity.status(HttpStatus.FOUND)
-                    .header(tokenInfo.tokenName, tokenInfo.tokenValue)
-                    .location(location)
+                    .header(HttpHeaders.SET_COOKIE, BrowserLoginHandoff.cookie(basePath, handle, secure,
+                            LoginTicketStore.LOGIN_TICKET_TIMEOUT_SECONDS).toString())
+                    .cacheControl(CacheControl.noStore())
+                    .location(BrowserLoginHandoff.callback(basePath, target))
                     .build();
         }
         return ResponseEntity.status(HttpStatus.FOUND)
-                .location(URI.create(props.getLoginPageUrl()))
+                .cacheControl(CacheControl.noStore())
+                .location(URI.create(props.getLoginPageUrl() + BrowserLoginHandoff.redirectQuery(target)))
                 .build();
     }
 
     @Override
     public User doLogin(String loginCode, String passwd, String domainId) {
-        loginCode = UserEncryptUtil.decrypt(loginCode);
-        passwd = UserEncryptUtil.decrypt(passwd);
+        return doLogin(loginCode, passwd, domainId, null);
+    }
+
+    @Override
+    public User doLogin(String loginCode, String passwd, String domainId, String newPassword) {
+        return authenticatePassword(UserEncryptUtil.decrypt(loginCode), UserEncryptUtil.decrypt(passwd), domainId,
+                newPassword == null ? null : UserEncryptUtil.decrypt(newPassword));
+    }
+
+    @Override
+    public User loginWithVerifiedChallenge(String loginCode, String password, String domainId, String newPassword) {
+        return authenticatePassword(loginCode, password, domainId, newPassword);
+    }
+
+    private User authenticatePassword(String loginCode, String passwd, String domainId, String newPassword) {
+        if (loginProtection != null) loginProtection.checkAccount(loginCode);
         User user = loadLocalUserByCredentials(loginCode, passwd);
         Set<String> restrictedAllowedDomains = Set.of();
         if (user == null) {
@@ -109,7 +145,20 @@ public class SSOSvcImpl implements SSOSvc {
             }
         }
         if (user == null) {
+            if (loginProtection != null) loginProtection.failure(loginCode);
             throw GovernanceRefusals.authInvalidCredentials();
+        }
+        if (loginProtection != null) {
+            loginProtection.checkAccount(loginCode);
+            loginProtection.clear(loginCode);
+        }
+        if (user instanceof UserDetail local && local.isPasswordChangeRequired()) {
+            if (newPassword == null) {
+                throw GovernanceRefusals.of("AUTH_PASSWORD_CHANGE_REQUIRED", "auth.error.passwordChangeRequired");
+            }
+            userSvc.replaceTemporaryPassword(local.getId(), loginCode, passwd, newPassword);
+        } else if (newPassword != null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No temporary password change is pending");
         }
 
         boolean superAdmin = SystemUtils.SUPER_ADMIN.equals(user.getId());
@@ -211,14 +260,14 @@ public class SSOSvcImpl implements SSOSvc {
             return issueSessionTicket(account.getId(), eligibleDomains.getFirst().id());
         }
         List<String> allowedIds = eligibleDomains.stream().map(DomainOption::id).toList();
-        String ticket = LoginTicketStore.createDomainSelectionTicket(
+        String ticket = loginTickets.createDomainSelectionTicket(
                 account.getId(), account.getLoginCode(), allowedIds, pluginId);
         return new PluginTicketIssueResult(ticket, true, LoginTicketStore.LOGIN_TICKET_TIMEOUT_SECONDS);
     }
 
     @Override
     public TicketRedemptionResult redeemTicket(String clientId, String deviceId, String ticket, String domainId) {
-        ConsumedTicket consumed = LoginTicketStore.consume(ticket);
+        ConsumedTicket consumed = loginTickets.consume(ticket);
         if (consumed == null) {
             return TicketRedemptionResult.invalid();
         }
@@ -254,7 +303,7 @@ public class SSOSvcImpl implements SSOSvc {
                 chosenDomain = currentDomains.getFirst().id();
             } else {
                 List<String> nextAllowedIds = currentDomains.stream().map(DomainOption::id).toList();
-                String nextTicket = LoginTicketStore.createDomainSelectionTicket(
+                String nextTicket = loginTickets.createDomainSelectionTicket(
                         selection.userId(), selection.loginCode(), nextAllowedIds, selection.pluginId());
                 return TicketRedemptionResult.chooseDomain(currentDomains, nextTicket);
             }
@@ -281,7 +330,7 @@ public class SSOSvcImpl implements SSOSvc {
                     GovernanceRefusals.currentCopy().get("auth.error.domainNotAuthorized"),
                     "The user is not authorized to access domain [" + domainId + "]");
         }
-        String ticket = LoginTicketStore.createTicket(signInDomainUser(detail));
+        String ticket = loginTickets.createTicket(signInDomainUser(detail));
         return new PluginTicketIssueResult(ticket, false, LoginTicketStore.LOGIN_TICKET_TIMEOUT_SECONDS);
     }
 
@@ -296,11 +345,20 @@ public class SSOSvcImpl implements SSOSvc {
     }
 
     private String signInDomainUser(UserDetail detail) {
+        Long policyTimeout = accountLifecycle == null ? null : accountLifecycle.signInTimeout(detail.getId());
+        Long memberTimeout = accountLifecycle == null ? null
+                : accountLifecycle.memberSignIn(detail.getId(), detail.getDomainId());
+        if (memberTimeout != null) policyTimeout = policyTimeout == null ? memberTimeout : Math.min(policyTimeout, memberTimeout);
         userPermissionSvc.populateRoles(detail);
         SaTokenSession.removeExpiredTokens(detail.getId());
-        StpUtil.login(detail.getId(), new SaLoginParameter().setIsShare(false).setIsConcurrent(true)
+        var login = new SaLoginParameter().setIsShare(false)
                 .setExtra("domainId", detail.getDomainId()).setExtra("loginCode", detail.getLoginCode()).setExtra("userName", detail.getUserName())
-                .setRightNowCreateTokenSession(true));
+                .setRightNowCreateTokenSession(true);
+        if (policyTimeout != null) {
+            long defaultTimeout = StpUtil.stpLogic.getConfigOrGlobal().getTimeout();
+            login.setTimeout(defaultTimeout > 0 ? Math.min(defaultTimeout, policyTimeout) : policyTimeout);
+        }
+        StpUtil.login(detail.getId(), login);
         StpUtil.getTokenSession().set(Constants.USER_KEY, detail);
         return StpUtil.getTokenValue();
     }
@@ -312,7 +370,7 @@ public class SSOSvcImpl implements SSOSvc {
 
     @Override
     public String verifyTicket(String clientId, String deviceId, String ticket) {
-        return LoginTicketStore.consumeTicket(ticket);
+        return loginTickets.consumeTicket(ticket);
     }
 
     @Override

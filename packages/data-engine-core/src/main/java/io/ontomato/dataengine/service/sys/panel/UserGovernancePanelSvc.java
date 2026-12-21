@@ -73,7 +73,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
-import java.util.regex.Pattern;
+import io.ontomato.dataengine.service.sys.PasswordPolicy;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -86,9 +86,6 @@ public class UserGovernancePanelSvc {
     private static final String USER_TYPE = "platform:User";
     private static final String ROLE_TYPE = "platform:Role";
     private static final String ORG_UNIT_TYPE = "platform:OrgUnit";
-    private static final Pattern UPPER = Pattern.compile("[A-Z]");
-    private static final Pattern LOWER = Pattern.compile("[a-z]");
-    private static final Pattern SPECIAL = Pattern.compile("[^A-Za-z0-9]");
 
     public enum MemberOperation {
         REMOVE("users.remove", false),
@@ -405,7 +402,8 @@ public class UserGovernancePanelSvc {
                     copy.get("user.error.passwordRequired"),
                     List.of(fieldError("/newPassword", "required", copy.get("user.error.passwordRequired"))));
         }
-        if (!isStrongPassword(newPassword)) {
+        var target = userDao.getById(userId);
+        if (!PasswordPolicy.isValid(newPassword, target == null ? null : target.getLoginCode())) {
             throw new GovernancePanelRefusal(
                     "USER_PASSWORD_WEAK",
                     copy.get("user.error.passwordWeak"),
@@ -1047,7 +1045,7 @@ public class UserGovernancePanelSvc {
             String pwd = values.getString("loginPasswd");
             if (pwd == null || pwd.isBlank()) {
                 errors.add(fieldError("/loginPasswd", "required", copy.get("user.error.passwordRequired")));
-            } else if (!isStrongPassword(pwd)) {
+            } else if (!PasswordPolicy.isValid(pwd, loginCode)) {
                 errors.add(fieldError("/loginPasswd", "invalid_format", copy.get("user.error.passwordWeak")));
             }
         }
@@ -1153,13 +1151,6 @@ public class UserGovernancePanelSvc {
     private boolean isBuiltInAccount(String userId) {
         return SystemUtils.SUPER_ADMIN.equals(userId) || !membershipDao.queryList(
                 CSysDomainMembership.builder().userIdEqual(userId).isAdmin(1).build()).isEmpty();
-    }
-
-    private static boolean isStrongPassword(String password) {
-        return password.length() >= 8
-                && UPPER.matcher(password).find()
-                && LOWER.matcher(password).find()
-                && SPECIAL.matcher(password).find();
     }
 
     private static boolean containsIgnoreCase(String text, String lowerNeedle) {

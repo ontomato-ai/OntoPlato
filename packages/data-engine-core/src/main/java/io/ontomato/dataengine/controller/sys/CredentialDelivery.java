@@ -6,7 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
-final class CredentialDelivery {
+public final class CredentialDelivery {
     static final String AGENT_EXECUTION_HEADER = "X-Ontomato-Agent-Execution";
 
     private CredentialDelivery() {}
@@ -20,7 +20,7 @@ final class CredentialDelivery {
     }
 
     /** A new credential goes only to the person signed in interactively: never to a Key, nor to an agent acting for them. */
-    static void requireInteractiveLogin(HttpServletRequest request) {
+    public static void requireInteractiveLogin(HttpServletRequest request) {
         requireHuman(request);
         if (!SaTokenSession.isInteractiveLogin()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,

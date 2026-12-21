@@ -17,5 +17,6 @@ export function sendError(res: Response, error: unknown, status?: number): void 
   const fallbackStatus = typeof providedStatus === "number" ? providedStatus : 500;
   const finalStatus = status ?? fallbackStatus;
   const problem = normalizeErrorBody(error, { status: finalStatus, source: "workbench" });
-  sendProblem(res, finalStatus, problem);
+  const { detail: _internalDetail, ...publicProblem } = problem;
+  sendProblem(res, finalStatus, publicProblem);
 }

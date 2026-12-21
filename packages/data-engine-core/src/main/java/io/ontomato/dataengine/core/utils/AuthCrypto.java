@@ -10,8 +10,13 @@ import java.security.SecureRandom;
 import java.security.interfaces.RSAPrivateCrtKey;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.RSAPublicKeySpec;
+import java.security.spec.MGF1ParameterSpec;
 import java.util.Base64;
 import javax.crypto.Cipher;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.OAEPParameterSpec;
+import javax.crypto.spec.PSource;
+import javax.crypto.spec.SecretKeySpec;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
@@ -141,6 +146,32 @@ public class AuthCrypto {
             return Base64.getEncoder().encodeToString(encryptedBytes);
         } catch (Exception e) {
             throw new IllegalStateException("Failed to encrypt payload with active RSA public key", e);
+        }
+    }
+
+    /** Opens the authenticated login envelope produced by the browser's Web Crypto API. */
+    public byte[] openLoginEnvelope(String wrappedKey, String iv, String contents) {
+        try {
+            var base64 = Base64.getDecoder();
+            if (iv.length() != 16 || wrappedKey.length() > 2048 || contents.length() > 8192) {
+                throw new IllegalArgumentException("Invalid login envelope");
+            }
+            byte[] nonce = base64.decode(iv);
+            if (nonce.length != 12) throw new IllegalArgumentException("Invalid login envelope");
+            Cipher wrapping = Cipher.getInstance("RSA/ECB/OAEPPadding");
+            wrapping.init(Cipher.DECRYPT_MODE, privateKey,
+                    new OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA256, PSource.PSpecified.DEFAULT));
+            byte[] key = wrapping.doFinal(base64.decode(wrappedKey));
+            try {
+                if (key.length != 32) throw new IllegalArgumentException("Invalid login envelope key");
+                Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+                cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, nonce));
+                return cipher.doFinal(base64.decode(contents));
+            } finally {
+                java.util.Arrays.fill(key, (byte) 0);
+            }
+        } catch (Exception invalid) {
+            throw new LoginCipherDecryptException(invalid);
         }
     }
 

@@ -34,8 +34,7 @@ import { usePlatformAdminContext } from "../context";
 import DomainOptionsPanel from "./DomainOptionsPanel.vue";
 
 /**
- * 既有外部认证回调（P/#/auth/callback）：一次性票据只兑换一次，兑换结束后从地址移除票据，
- * 成功走与密码登录相同的身份发布与落点；失败只给登录入口，不保存任何登录态。地址上的 tk/token 从不当作身份。
+ * The browser hands off sign-in with an HttpOnly cookie. Domain selection uses an in-memory ticket.
  */
 const { auth } = usePlatformAdminContext();
 const { t } = useI18n();
@@ -125,19 +124,9 @@ onMounted(async () => {
     return;
   }
 
-  // 票据重复出现不符合提交 {ticket} 的单字符串契约，直接判失败。
-  const tickets = query.getAll("ticket");
-  if (tickets.length !== 1 || !tickets[0]) {
-    removeTicket();
-    state.value = "failed";
-    errorMessage.value = t("signIn.loginFailed");
-    return;
-  }
-
-  const ticket = tickets[0];
   removeTicket();
   try {
-    const result = await auth.loginWithTicket(ticket, exchange.signal);
+    const result = await auth.loginWithTicket(null, exchange.signal);
     // 离开页面后的迟到结果不写状态、不导航（凭据写入本身已在兑换内按中止拦截）。
     if (!active) return;
     if (result.status === "signedIn") {

@@ -7,13 +7,11 @@ import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
@@ -21,7 +19,6 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -37,6 +34,7 @@ import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginException;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginRegistry;
 import io.ontomato.dataengine.service.sys.SSOSvc;
+import io.ontomato.dataengine.service.sys.impl.LoginTicketStore;
 import io.ontomato.dataengine.service.sys.panel.GovernanceRefusals;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
@@ -46,16 +44,22 @@ import lombok.extern.slf4j.Slf4j;
 @Owned
 @RequestMapping(IdentityPluginRegistry.REDIRECT_PATH + "/{id:" + IdentityPluginConfig.ID_PATTERN + "}")
 public class IdentityPluginRedirectController {
+
+
+    LoginTicketStore loginTickets = new LoginTicketStore();
+    private LoginTicketStore identityFlows;
+
+    @Autowired
+    void useSharedLoginState(LoginTicketStore store) {
+        loginTickets = store;
+        identityFlows = store;
+    }
     static final String COOKIE = "ontomato_identity_flow";
     private static final Duration LIFETIME = Duration.ofMinutes(10);
 
-    private record Flow(String pluginId, URI callback, String flowId, String flowParameter, String returnPath,
-            Map<String, String> protocolState, Instant expiresAt) {}
-
-    private final ConcurrentHashMap<String, Flow> flows = new ConcurrentHashMap<>();
+    public record Flow(String callback, String returnPath, Map<String, String> protocolState) {}
     private final IdentityPluginRegistry plugins;
     private final SSOSvc sso;
-    private final Clock clock;
     private final URI publicOrigin;
     private final String trustedGateway;
 
@@ -67,9 +71,9 @@ public class IdentityPluginRedirectController {
 
     public IdentityPluginRedirectController(IdentityPluginRegistry plugins, SSOSvc sso, Clock clock,
             String publicOrigin, String trustedGateway) {
+        this.identityFlows = new LoginTicketStore(clock);
         this.plugins = plugins;
         this.sso = sso;
-        this.clock = clock;
         this.publicOrigin = publicOrigin.isBlank() ? null : parseOrigin(publicOrigin.strip());
         this.trustedGateway = trustedGateway;
     }
@@ -77,7 +81,9 @@ public class IdentityPluginRedirectController {
     @GetMapping("/login")
     public ResponseEntity<Void> login(@PathVariable("id") String id,
             @RequestParam(value = "redirect", required = false) String returnPath, HttpServletRequest request) {
-        if (returnPath != null && !isLocalPath(returnPath)) {
+        try {
+            if (returnPath != null) BrowserLoginHandoff.siteTarget(returnPath, plugins.publicBasePath());
+        } catch (IllegalArgumentException invalidPath) {
             throw new IdentityPluginException(400, "INVALID_REQUEST", "The login return path must be site-relative");
         }
         URI callback = URI.create(origin(request) + callbackPath(id));
@@ -92,9 +98,8 @@ public class IdentityPluginRedirectController {
                     GovernanceRefusals.currentCopy().get("auth.error.externalServiceUnavailable"),
                     "Identity plugin [" + id + "] beginLogin returned an invalid redirect");
         }
-        String browser = UUID.randomUUID().toString();
-        flows.put(browser, new Flow(id, callback, flowId, start.flowParameter(), returnPath,
-                Map.copyOf(start.protocolState()), clock.instant().plus(LIFETIME)));
+        String browser = identityFlows.issue("identity-flow", flowBinding(id, start.flowParameter(), flowId),
+                new Flow(callback.toString(), returnPath, Map.copyOf(start.protocolState())), LIFETIME);
         return redirect(start.authorizationUri(), cookie(browser, callback.getRawPath())
                 .secure("https".equalsIgnoreCase(callback.getScheme())).maxAge(LIFETIME).build());
     }
@@ -103,33 +108,37 @@ public class IdentityPluginRedirectController {
     public ResponseEntity<Void> callback(@PathVariable("id") String id,
             @CookieValue(value = COOKIE, required = false) String browser,
             @RequestParam MultiValueMap<String, String> parameters) {
-        Flow flow = browser == null ? null : flows.get(browser);
-        if (flow == null || !flow.expiresAt().isAfter(clock.instant()) || !flow.pluginId().equals(id)
-                || !List.of(flow.flowId()).equals(parameters.get(flow.flowParameter()))
-                || !flows.remove(browser, flow)) {
+        Flow flow = parameters.entrySet().stream().limit(32)
+                .filter(entry -> entry.getValue().size() == 1 && entry.getValue().getFirst().matches("[0-9a-f]{32}"))
+                .map(entry -> identityFlows.consume("identity-flow", browser,
+                        flowBinding(id, entry.getKey(), entry.getValue().getFirst()), Flow.class))
+                .filter(Objects::nonNull).findFirst().orElse(null);
+        if (flow == null) {
             return completeInBrowser(id, "errorCode=INVALID_LOGIN_FLOW");
         }
 
-        String query;
         try {
             var verified = plugins.completeLogin(id,
-                    new CompleteRequest(flow.callback(), Map.copyOf(parameters), flow.protocolState()))
+                    new CompleteRequest(URI.create(flow.callback()), Map.copyOf(parameters), flow.protocolState()))
                     .orElseThrow(() -> new IdentityPluginException(401, "AUTH_FAILED", "External identity rejected"));
             var issued = sso.issuePluginLoginTicket(verified.identity(), id, verified.domainHint());
-            query = "ticket=" + encode(issued.ticket());
-            if (flow.returnPath() != null) {
-                query += "&redirect=" + encode(flow.returnPath());
-            }
+            String basePath = plugins.publicBasePath();
+            URI target = flow.returnPath() == null ? null : URI.create(flow.returnPath());
+            boolean secure = "https".equalsIgnoreCase(URI.create(flow.callback()).getScheme());
+            String handle = loginTickets.createBrowserHandoff(issued.ticket());
+            return ResponseEntity.status(302).location(BrowserLoginHandoff.callback(basePath, target))
+                    .cacheControl(CacheControl.noStore()).headers(headers -> {
+                        headers.add(HttpHeaders.SET_COOKIE, cookie("", callbackPath(id)).secure(secure).maxAge(Duration.ZERO).build().toString());
+                        headers.add(HttpHeaders.SET_COOKIE, BrowserLoginHandoff.cookie(basePath, handle, secure,
+                                issued.expiresInSeconds()).toString());
+                    }).build();
         } catch (IdentityPluginException e) {
-            query = "errorCode=" + encode(e.errorCode());
+            return completeInBrowser(id, "errorCode=" + encode(e.errorCode()));
         }
-        return completeInBrowser(id, query);
     }
 
-    @Scheduled(fixedDelay = 60_000)
-    void expireFlows() {
-        Instant now = clock.instant();
-        flows.values().removeIf(flow -> !flow.expiresAt().isAfter(now));
+    private static String flowBinding(String plugin, String parameter, String state) {
+        return plugin + ":" + parameter + ":" + state;
     }
 
     private URI origin(HttpServletRequest request) {
@@ -167,11 +176,6 @@ public class IdentityPluginRedirectController {
     private static boolean isWebAddress(URI uri) {
         return ("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))
                 && uri.getHost() != null && uri.getRawUserInfo() == null;
-    }
-
-    private static boolean isLocalPath(String path) {
-        return path.startsWith("/") && !path.startsWith("//") && !path.contains("\\")
-                && path.length() <= 2048 && path.chars().noneMatch(Character::isISOControl);
     }
 
     private static ResponseCookie.ResponseCookieBuilder cookie(String value, String path) {

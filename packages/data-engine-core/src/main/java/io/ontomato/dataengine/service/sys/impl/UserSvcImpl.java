@@ -11,6 +11,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -22,6 +23,8 @@ import io.ontomato.dataengine.dao.sys.*;
 import io.ontomato.dataengine.service.sys.OrganizationSvc;
 import io.ontomato.dataengine.service.sys.RoleSvc;
 import io.ontomato.dataengine.service.sys.UserSvc;
+import io.ontomato.dataengine.service.sys.PasswordPolicy;
+import cn.dev33.satoken.stp.StpUtil;
 import io.ontomato.dataengine.service.sys.bean.UserDetail;
 import io.ontomato.dataengine.service.sys.bean.DerivedPermissionAttribute;
 import io.ontomato.dataengine.service.sys.bean.PermissionAttributeCatalog;
@@ -93,8 +96,14 @@ public class UserSvcImpl implements UserSvc {
     @Override
     public UserDetail getUserByLoginCodeAndPassword(String loginCode, String pwd) {
         List<SysUser> users = userDao.queryList(1, 2, CSysUser.builder()
-                .loginCodeEqual(loginCode).loginPasswdEqual(pwd).active(1).enable(1).build());
-        return users.isEmpty() ? null : UserDetailFactory.from(users.getFirst());
+                .loginCodeEqual(loginCode).loginPasswds(List.of(pwd, PasswordPolicy.TEMPORARY_PREFIX + pwd))
+                .active(1).enable(1).build());
+        if (users.isEmpty()) return null;
+        SysUser account = users.getFirst();
+        UserDetail identity = UserDetailFactory.from(account);
+        identity.setPasswordChangeRequired(account.getLoginPasswd() != null
+                && account.getLoginPasswd().startsWith(PasswordPolicy.TEMPORARY_PREFIX));
+        return identity;
     }
 
     private SysUser account(String loginCode) {
@@ -177,7 +186,7 @@ public class UserSvcImpl implements UserSvc {
                     SystemUtils.assertParamNotEmpty(info.getLoginPasswd(), "loginPasswd");
                     SysUser user = SystemUtils.copy(info, SysUser.class);
                     user.setId(null);
-                    user.setLoginPasswd(pwd(info.getLoginPasswd()));
+                    user.setLoginPasswd(pwd(info.getLoginPasswd(), info.getLoginCode()));
                     user.setActive(1);
                     user.setEnable(1);
                     id = userDao.insert(user);
@@ -365,12 +374,50 @@ public class UserSvcImpl implements UserSvc {
             SysUser target = userDao.getById(userId);
             if (target == null || !Objects.equals(1, target.getActive())) throw GovernanceRefusals.userNotFound();
             if (!enabled && builtIn(userId)) throw GovernanceRefusals.userBuiltinDisableProtected();
+            if (enabled && accountLifecycle != null) accountLifecycle.requireCurrent(userId);
             SysUser update = new SysUser();
             update.setEnable(enabled ? 1 : 0);
             userDao.updateSelective(userId, update);
+            if (!enabled) StpUtil.logout(userId);
         } finally {
             SaTokenSession.invalidateAuthorizationCache();
         }
+    }
+
+    @Autowired(required = false)
+    private LoginProtection loginProtection;
+    @Autowired(required = false)
+    private AccountLifecycle accountLifecycle;
+    @org.springframework.beans.factory.annotation.Value("${ONTOMATO_TEMPORARY_PASSWORDS_ENABLED:false}")
+    private boolean markTemporaryPasswords;
+
+    @Override
+    public void unlockGlobalAccount(String userId) {
+        SysUser account = requireGlobalSecurityTarget(userId);
+        if (loginProtection != null) loginProtection.clear(account.getLoginCode());
+    }
+
+    @Override
+    public void revokeGlobalAccountSessions(String userId) {
+        requireGlobalSecurityTarget(userId);
+        StpUtil.logout(userId);
+    }
+
+    @Override
+    public void configureGlobalAccountLifecycle(String userId, java.time.Instant expiresAt, Integer idleDays) {
+        SysUser target = requireGlobalSecurityTarget(userId);
+        if (builtIn(userId) || (target.getUserOrigin() != null && target.getUserOrigin().startsWith("plugin:"))) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN,
+                    "This account is managed outside the account lifecycle policy");
+        }
+        accountLifecycle.configure(userId, expiresAt, idleDays);
+    }
+
+    private SysUser requireGlobalSecurityTarget(String userId) {
+        UserSvc.requireSuperAdmin();
+        SysUser target = SystemUtils.isEmpty(userId) ? null : userDao.getById(userId);
+        if (target == null || !Objects.equals(1, target.getActive())) throw GovernanceRefusals.userNotFound();
+        return target;
     }
 
     @Override
@@ -489,8 +536,23 @@ public class UserSvcImpl implements UserSvc {
             memberships.require(userId, domainId);
         }
         SysUser update = new SysUser();
-        update.setLoginPasswd(pwd(newPasswd));
+        update.setLoginPasswd(pwd(newPasswd, loginCodeOf(userId)));
         userDao.updateSelective(userId, update);
+        if (markTemporaryPasswords) StpUtil.logout(userId);
+    }
+
+    @Override
+    public void replaceTemporaryPassword(String userId, String loginCode, String currentPassword, String newPassword) {
+        PasswordPolicy.requireValid(newPassword, loginCode);
+        String oldHash = UserEncryptUtil.dbPasswdEnc(currentPassword);
+        String newHash = UserEncryptUtil.dbPasswdEnc(newPassword);
+        if (oldHash.equals(newHash)) throw GovernanceRefusals.of("USER_PASSWORD_WEAK", "user.error.passwordWeak");
+        int updated = jdbcTemplate.update("""
+                UPDATE sys_user SET login_passwd = ?, modify_time = now()
+                WHERE id = ? AND login_passwd = ? AND active = 1 AND enable = 1
+                """, newHash, userId, PasswordPolicy.TEMPORARY_PREFIX + oldHash);
+        if (updated != 1) throw GovernanceRefusals.authInvalidCredentials();
+        StpUtil.logout(userId);
     }
 
     @Override
@@ -503,6 +565,7 @@ public class UserSvcImpl implements UserSvc {
         if (external.size() + internal.size() != 1) return null;
         if (internal.size() == 1) return memberships.identity(internal.getFirst().getUserId(), internal.getFirst().getDomainId());
         SysApiKey key = external.getFirst();
+        if (accountLifecycle != null && !accountLifecycle.allowsServiceKey(key.getId())) return null;
         UserDetail member = memberships.identity(key.getUserId(), key.getDomainId());
         if (member != null) recordUse(key);
         return member;
@@ -756,7 +819,10 @@ public class UserSvcImpl implements UserSvc {
     }
 
 
-    private String pwd(String password) {
-        return UserEncryptUtil.dbPasswdEnc(UserEncryptUtil.decrypt(password));
+    private String pwd(String password, String loginCode) {
+        String plain = UserEncryptUtil.decrypt(password);
+        PasswordPolicy.requireValid(plain, loginCode);
+        String hash = UserEncryptUtil.dbPasswdEnc(plain);
+        return markTemporaryPasswords ? PasswordPolicy.TEMPORARY_PREFIX + hash : hash;
     }
 }

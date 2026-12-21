@@ -13,6 +13,7 @@ services:
       JAVA_UPSTREAM: host.docker.internal:${DEV_JAVA_PORT:-18087}
       PUBLIC_BASE_PATH: ${PUBLIC_BASE_PATH:-}
       WEB_MOUNT: ${PUBLIC_BASE_PATH:-}/
+      ONTOMATO_FRAME_ANCESTORS: ${ONTOMATO_FRAME_ANCESTORS:-}
     volumes:
       - ${DEV_PUBLIC_ROOT:?}/docker/gateway/docker-entrypoint.sh:/gateway-entrypoint.sh:ro
       - ${DEV_PUBLIC_ROOT:?}/docker/gateway/nginx.conf.template:/etc/nginx/templates/gateway.conf.template:ro

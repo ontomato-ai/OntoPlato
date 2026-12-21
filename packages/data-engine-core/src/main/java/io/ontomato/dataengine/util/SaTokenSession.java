@@ -82,8 +82,27 @@ public class SaTokenSession {
 
     private static SaSession verifiedSession(String token) {
         if (CommUtils.isEmpty(token)) return null;
+        if (StpUtil.getLoginIdByToken(token) == null) return null;
         SaSession session = StpUtil.stpLogic.getTokenSessionByToken(token, false);
-        return session != null && StpUtil.getLoginIdByToken(token) != null ? session : null;
+        if (session == null) return null;
+        if (session.get(API_KEY_HASH) == null && idleTimeout() > 0
+                && StpUtil.stpLogic.getTokenActiveTimeoutByToken(token) < 0) return null;
+        return session;
+    }
+
+    public static long idleTimeout() {
+        return StpUtil.stpLogic.getConfigOrGlobal().getActiveTimeout();
+    }
+
+    /** Called only after a foreground activity request has validated the current interactive login. */
+    public static void recordForegroundActivity(String token) {
+        long timeout = idleTimeout();
+        if (timeout <= 0 || StpUtil.stpLogic.getTokenActiveTimeoutByToken(token) < 0) return;
+        long last = StpUtil.stpLogic.getTokenLastActiveTime(token);
+        long minInterval = Math.max(1, Math.min(60, timeout / 3)) * 1000;
+        if (last > 0 && System.currentTimeMillis() - last >= minInterval) {
+            StpUtil.stpLogic.updateLastActiveToNow(token);
+        }
     }
 
     private static User sessionUser(SaSession session) {

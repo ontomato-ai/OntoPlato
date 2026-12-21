@@ -49,7 +49,7 @@ const projectId = computed(() => Number(projectStore.currentProjectId || 0) || n
 
 const fusionShell = import.meta.env.VITE_DATAGOV_SHELL === 'ontoplato'
 
-// 融合宿主传平台 token（tk），同步子应用要用它换治理会话，之后所有读写都走治理 API。
+// The fused shell exchanges the same-origin platform session for a governance session.
 const ready = ref(false)
 
 const allNavItems = [
@@ -74,19 +74,18 @@ function go(path) {
 }
 
 onMounted(async () => {
-  // 嵌入主平台时 token/projectId 通过 iframe query 传入；与老页面保持同一口径，
-  // 保证新版页面单独打开时也能完成鉴权与项目上下文。
   const params = new URLSearchParams(window.location.search)
-  const token = params.get('token') || params.get('access_token')
-  const platformToken = params.get('tk')
+  const platformToken = fusionShell ? localStorage.getItem('data_agent_token') : null
   const queryProjectId = params.get('projectId') || params.get('project_id')
-  if (token) localStorage.setItem('accessToken', token)
   if (queryProjectId) projectStore.setCurrentProject(Number(queryProjectId))
   // 平台 token 只能用于换治理会话；换到后覆盖 accessToken，读写都按治理身份执行。
   if (platformToken) {
     try {
       const query = queryProjectId ? `?projectId=${encodeURIComponent(queryProjectId)}` : ''
-      const response = await fetch(`/api/datagov-session${query}`, {
+      const mount = '/apps/app-datagov-workbench/sync/'
+      const position = window.location.pathname.indexOf(mount)
+      const prefix = position < 0 ? '' : window.location.pathname.slice(0, position)
+      const response = await fetch(`${prefix}/api/datagov-session${query}`, {
         method: 'POST',
         headers: { tk: platformToken },
       })

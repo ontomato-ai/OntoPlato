@@ -62,7 +62,8 @@ public class SaTokenIdentityService {
     public User getCurrentUser() {
         ApiKeyRequest apiKey = ApiKeyRequest.current();
         if (apiKey != null) return userPermissionSvc.populateRoles(apiKey.user());
-        return StpUtil.isLogin() ? SaTokenSession.getUserByToken(StpUtil.getTokenValue()) : null;
+        // The session reader checks the token mapping and active timeout itself.
+        return SaTokenSession.getVerifiedCurrentUser();
     }
 
     public User verifyWorkbenchPanelViewer() {

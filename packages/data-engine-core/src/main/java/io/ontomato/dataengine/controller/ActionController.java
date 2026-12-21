@@ -1011,6 +1011,43 @@ public class ActionController {
 		}
 	}
 
+    @Autowired
+    private io.ontomato.dataengine.service.sys.impl.LoginTicketStore exportGrants;
+    @Autowired
+    private io.ontomato.dataengine.config.SSOProps exportLinkSettings;
+
+    @PostMapping("/action/exportLink")
+    public ResponseEntity<Map<String, Object>> issueExportLink(jakarta.servlet.http.HttpServletRequest request) {
+        io.ontomato.dataengine.controller.sys.CredentialDelivery.requireInteractiveLogin(request);
+        if (SystemUtils.getCurUser() == null) {
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        }
+        String token = cn.dev33.satoken.stp.StpUtil.getTokenValue();
+        String grant = exportGrants.issue("action-export", "", token, java.time.Duration.ofSeconds(60));
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(Map.of("path", exportLinkSettings.getPublicBasePath() +
+                        "/api/data-query/action/exportDownload?grant=" + grant, "expiresInSeconds", 60));
+    }
+
+    @GetMapping("/action/exportDownload")
+    public ResponseEntity<byte[]> redeemExportLink(jakarta.servlet.http.HttpServletRequest request,
+            @RequestParam String grant) throws Exception {
+        if (!"GET".equals(request.getMethod())) {
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.METHOD_NOT_ALLOWED);
+        }
+        String token = exportGrants.consume("action-export", grant, "", String.class);
+        var issuer = token == null ? null : io.ontomato.dataengine.util.SaTokenSession.getUserByToken(token);
+        if (issuer == null) {
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        }
+        byte[] bytes = actionService.exportActionsFor(issuer);
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                .header("Referrer-Policy", "no-referrer")
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"actions.zip\"")
+                .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .body(bytes);
+    }
+
 	private static final long MAX_IMPORT_FILE_BYTES = 10L * 1024L * 1024L;
 
 	@PostMapping("/action/import")

@@ -24,4 +24,19 @@ public class SysSaTokenKVDaoJdbcImpl extends AbsJdbcBaseDao<SysSaTokenKV, CSysSa
                 new BeanPropertyRowMapper<>(SysSaTokenKV.class), now);
     }
 
+    @Override
+    public List<SysSaTokenKV> findTokenState(String mappingKey, String sessionKey, String activityKey) {
+        return getJdbcTemplate().query(tableDesc.selectSql + " WHERE id IN (?, ?, ?)",
+                (rs, index) -> new SysSaTokenKV(rs.getString("id"), rs.getString("val"), rs.getObject("timeout", Long.class)),
+                mappingKey, sessionKey, activityKey);
+    }
+
+    @Override
+    public List<String> searchUnexpiredKeys(String prefix, String keyword, int offset, int limit, boolean ascending, long now) {
+        String direction = ascending ? "ASC" : "DESC";
+        return getJdbcTemplate().queryForList("SELECT id FROM " + tableDesc.tableName
+                + " WHERE (timeout = -1 OR timeout > ?) AND starts_with(id, ?) AND strpos(id, ?) > 0"
+                + " ORDER BY id " + direction + " LIMIT ? OFFSET ?", String.class, now, prefix, keyword,
+                limit == -1 ? null : Math.max(0, limit), Math.max(0, offset));
+    }
 }

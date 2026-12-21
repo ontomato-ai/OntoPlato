@@ -8,6 +8,7 @@ import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import io.ontomato.dataengine.service.sys.impl.DomainMembershipSvc.DomainOption;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,13 +22,17 @@ import io.ontomato.dataengine.config.SSOProps;
 import io.ontomato.dataengine.controller.bean.LoginAuthVo;
 import io.ontomato.dataengine.core.bean.R;
 import io.ontomato.dataengine.core.bean.User;
-import io.ontomato.dataengine.core.utils.CommUtils;
 import io.ontomato.dataengine.core.utils.AuthCrypto;
 import io.ontomato.dataengine.core.utils.UserEncryptUtil;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginViews.PublicProvidersView;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginRegistry;
 import io.ontomato.dataengine.service.sys.SSOSvc;
 import io.ontomato.dataengine.service.sys.UserSvc;
+import io.ontomato.dataengine.service.sys.impl.LoginTicketStore;
+import io.ontomato.dataengine.service.sys.impl.LoginProtection;
+import io.ontomato.dataengine.service.sys.impl.LoginChallenge;
+import io.ontomato.dataengine.service.sys.impl.LoginCaptcha;
+import io.ontomato.dataengine.service.SecurityAudit;
 import io.ontomato.dataengine.service.sys.bean.UserDetail;
 import io.ontomato.dataengine.service.sys.panel.GovernanceRefusals;
 import io.ontomato.dataengine.util.ApiKeyUtil;
@@ -35,6 +40,7 @@ import io.ontomato.dataengine.util.SystemUtils;
 
 import cn.dev33.satoken.stp.StpUtil;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.Cookie;
 import io.ontomato.dataengine.util.SaTokenSession;
 
 /**
@@ -45,17 +51,26 @@ import io.ontomato.dataengine.util.SaTokenSession;
 @RequestMapping("/sso")
 public class SSOController {
 
+
+    @Autowired
+    LoginTicketStore loginTickets = new LoginTicketStore();
+
     public static record TokenParam(String clientId, String deviceId, String tk, String ticket, String domainId) {
         public TokenParam(String clientId, String deviceId, String tk, String ticket) {
             this(clientId, deviceId, tk, ticket, null);
         }
     }
 
-    public static record PublicKeyResult(String publicKey, String algorithm) {}
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public static record PublicKeyResult(String publicKey, String algorithm, String challenge) {}
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public static record LoginResult(boolean requiresDomainSelection, User user, String tk, String back,
-            List<DomainOption> domains, String selectionTicket) {
+            List<DomainOption> domains, String selectionTicket, LoginCaptcha.Challenge captcha) {
+        public LoginResult(boolean requiresDomainSelection, User user, String tk, String back,
+                List<DomainOption> domains, String selectionTicket) {
+            this(requiresDomainSelection, user, tk, back, domains, selectionTicket, null);
+        }
         public LoginResult(boolean requiresDomainSelection, User user, String tk, String back, List<DomainOption> domains) {
             this(requiresDomainSelection, user, tk, back, domains, null);
         }
@@ -66,6 +81,14 @@ public class SSOController {
     final UserSvc userSvc;
     final io.ontomato.dataengine.service.sys.UserPermissionSvc userPermissionSvc;
     final IdentityPluginRegistry pluginRegistry;
+    @Autowired(required = false)
+    LoginProtection loginProtection;
+    @Autowired(required = false)
+    LoginChallenge loginChallenge;
+    @Autowired(required = false)
+    LoginCaptcha loginCaptcha;
+    @Autowired(required = false)
+    SecurityAudit securityAudit;
 
     public SSOController(SSOProps props, SSOSvc ssoSvc, UserSvc userSvc,
             io.ontomato.dataengine.service.sys.UserPermissionSvc userPermissionSvc) {
@@ -102,9 +125,18 @@ public class SSOController {
      */
     @GetMapping("/publicKey")
     public ResponseEntity<R<PublicKeyResult>> publicKey() {
+        return publicKeyResponse(null);
+    }
+
+    @GetMapping(path = "/publicKey", params = "purpose=login")
+    public ResponseEntity<R<PublicKeyResult>> loginPublicKey() {
+        return publicKeyResponse(loginChallenge != null && loginChallenge.enabled() ? loginChallenge.issue() : null);
+    }
+
+    private ResponseEntity<R<PublicKeyResult>> publicKeyResponse(String challenge) {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
-                .body(R.of(new PublicKeyResult(UserEncryptUtil.publicKeyBase64(), AuthCrypto.RSA_ALGORITHM)));
+                .body(R.of(new PublicKeyResult(UserEncryptUtil.publicKeyBase64(), AuthCrypto.RSA_ALGORITHM, challenge)));
     }
     @GetMapping("/login")
     public ResponseEntity<?> login(@RequestParam(required = false) String clientId,
@@ -115,8 +147,51 @@ public class SSOController {
     }
     @PostMapping("/doLogin")
     public R<LoginResult> doLogin(@RequestBody LoginAuthVo requestVo, HttpServletRequest request) {
+        try {
+            R<LoginResult> result = passwordSignIn(requestVo, request);
+            if (securityAudit != null && result.getData().user() != null) {
+                User signedIn = result.getData().user();
+                securityAudit.record(request, "password_sign_in", true, signedIn.getId(), signedIn.getDomainId(), null);
+            }
+            return result;
+        } catch (io.ontomato.dataengine.service.OwnerRefusal | org.springframework.web.server.ResponseStatusException refused) {
+            if (securityAudit != null) {
+                boolean throttled = refused instanceof org.springframework.web.server.ResponseStatusException response
+                        && response.getStatusCode() == HttpStatus.TOO_MANY_REQUESTS;
+                securityAudit.record(request, throttled ? "password_sign_in_throttled" : "password_sign_in",
+                        false, null, null, null);
+            }
+            throw refused;
+        }
+    }
+
+    private R<LoginResult> passwordSignIn(LoginAuthVo requestVo, HttpServletRequest request) {
         CredentialDelivery.requireHuman(request);
-        User user = ssoSvc.doLogin(requestVo.getLoginCode(), requestVo.getPassword(), requestVo.getDomainId());
+        boolean sourceRisk = loginProtection != null && loginProtection.checkSource(request);
+        boolean verifyRisk = loginProtection != null && loginCaptcha != null && loginCaptcha.enabled();
+        LoginChallenge.Credentials credentials = loginChallenge != null && loginChallenge.enabled()
+                ? loginChallenge.consume(requestVo.getEnvelope()) : null;
+        if (verifyRisk) {
+            String loginCode = credentials == null ? UserEncryptUtil.decrypt(requestVo.getLoginCode()) : credentials.loginCode();
+            loginProtection.checkAccount(loginCode);
+            if (sourceRisk || loginProtection.captchaForAccount(loginCode)) {
+                String source = loginProtection.clientAddress(request);
+                if (!loginCaptcha.consume(source, loginCode, requestVo.getCaptchaId(), requestVo.getCaptcha())) {
+                    var challenge = loginCaptcha.issue(source, loginCode);
+                    return new R<>(false, 428, GovernanceRefusals.currentCopy().get("auth.error.captchaRequired"),
+                            new LoginResult(false, null, null, null, null, null, challenge));
+                }
+            }
+        }
+        User user;
+        if (credentials != null) {
+            user = ssoSvc.loginWithVerifiedChallenge(credentials.loginCode(), credentials.password(), credentials.domainId(),
+                    credentials.newPassword());
+        } else if (requestVo.getNewPassword() != null) {
+            user = ssoSvc.doLogin(requestVo.getLoginCode(), requestVo.getPassword(), requestVo.getDomainId(), requestVo.getNewPassword());
+        } else {
+            user = ssoSvc.doLogin(requestVo.getLoginCode(), requestVo.getPassword(), requestVo.getDomainId());
+        }
         if (!SystemUtils.SUPER_ADMIN.equals(user.getId()) && user.getDomainId() == null) {
             List<DomainOption> domains = userSvc.getDomainsByLoginCode(user.getLoginCode());
             if (user instanceof SSOSvc.RestrictedDomainLogin restricted && !restricted.allowedDomains().isEmpty()) {
@@ -131,30 +206,45 @@ public class SSOController {
         }
         String tk = StpUtil.getTokenInfo().tokenValue;
 
-        String back = (String) request.getSession().getAttribute("SSO_BACK_URL");
-        if (CommUtils.isEmpty(back)) {
-            back = props.getHomePageUrl();
-        }
-        return R.of(new LoginResult(false, user, tk, back, null));
+        return R.of(new LoginResult(false, user, tk, props.getHomePageUrl(), null));
     }
     @PostMapping("/verifyTicket")
     public ResponseEntity<R<LoginResult>> verifyTicket(@RequestBody(required = false) TokenParam token, HttpServletRequest request) {
         CredentialDelivery.requireHuman(request);
-        if (token == null || token.ticket() == null || token.ticket().isBlank()) {
+        if (token == null) {
             throw new org.springframework.web.server.ResponseStatusException(
                     HttpStatus.BAD_REQUEST, GovernanceRefusals.currentCopy().get("auth.error.ticketRequired"));
         }
-        SSOSvc.TicketRedemptionResult redeemed = ssoSvc.redeemTicket(
-                token.clientId, token.deviceId, token.ticket, token.domainId);
+        boolean browserHandoff = token.ticket() == null;
+        String ticket = token.ticket();
+        HttpHeaders headers = new HttpHeaders();
+        headers.setCacheControl(CacheControl.noStore());
+        if (browserHandoff) {
+            Cookie[] cookies = request.getCookies();
+            String handle = null;
+            if (cookies != null) {
+                for (Cookie cookie : cookies) {
+                    if (BrowserLoginHandoff.COOKIE.equals(cookie.getName())) {
+                        handle = cookie.getValue();
+                        break;
+                    }
+                }
+            }
+            ticket = loginTickets.consumeBrowserHandoff(handle);
+            boolean secure = request.isSecure() || "https".equalsIgnoreCase(request.getHeader("X-Forwarded-Proto"));
+            headers.add(HttpHeaders.SET_COOKIE, BrowserLoginHandoff.cookie(props.getPublicBasePath(), "", secure, 0).toString());
+        }
+        SSOSvc.TicketRedemptionResult redeemed = ticket == null ? SSOSvc.TicketRedemptionResult.invalid()
+                : ssoSvc.redeemTicket(token.clientId, token.deviceId, ticket, token.domainId);
         if (!redeemed.valid()) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(new R<>(
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).headers(headers).body(new R<>(
                     false, HttpStatus.UNAUTHORIZED.value(), GovernanceRefusals.currentCopy().get("auth.error.ticketInvalid")));
         }
         if (redeemed.requiresDomainSelection()) {
-            return ResponseEntity.status(HttpStatus.OK).body(R.of(new LoginResult(
+            return ResponseEntity.ok().headers(headers).body(R.of(new LoginResult(
                     true, null, null, null, redeemed.domains(), redeemed.selectionTicket())));
         }
-        return ResponseEntity.status(HttpStatus.OK).body(R.of(new LoginResult(
+        return ResponseEntity.ok().headers(headers).body(R.of(new LoginResult(
                 false, redeemed.user(), redeemed.tk(), null, null, null)));
     }
 
@@ -183,6 +273,12 @@ public class SSOController {
         public boolean isInteractiveLogin() {
             return interactiveLogin;
         }
+
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        public Long getIdleTimeoutSeconds() {
+            long timeout = SaTokenSession.idleTimeout();
+            return interactiveLogin && timeout > 0 ? timeout : null;
+        }
     }
 
     @PostMapping("/verify")
@@ -193,7 +289,12 @@ public class SSOController {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(new R<>(
                     false, HttpStatus.UNAUTHORIZED.value(), GovernanceRefusals.currentCopy().get("auth.error.credentialExpired")));
         }
-        return ResponseEntity.status(HttpStatus.OK).body(R.of(new VerifiedUser(user, SaTokenSession.isInteractiveToken(rawToken))));
+        boolean interactive = SaTokenSession.isInteractiveToken(rawToken);
+        if (interactive && "1".equals(request.getHeader("X-Ontomato-Session-Activity"))) {
+            CredentialDelivery.requireHuman(request);
+            SaTokenSession.recordForegroundActivity(rawToken);
+        }
+        return ResponseEntity.ok().body(R.of(new VerifiedUser(user, interactive)));
     }
     @PostMapping("/verifyByApiKey")
     public ResponseEntity<R<User>> verifyByApiKey(@RequestBody(required = false) TokenParam apiKey, HttpServletRequest request) {

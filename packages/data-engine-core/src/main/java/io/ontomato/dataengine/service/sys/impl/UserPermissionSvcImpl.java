@@ -158,8 +158,12 @@ public class UserPermissionSvcImpl implements UserPermissionSvc {
         return SaTokenSession.refreshCurUser();
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private AccountLifecycle accountLifecycle;
+
     @Override
     public User restoreLoginUser(String userId, String domainId) {
+        if (accountLifecycle != null && !accountLifecycle.allowsMember(userId, domainId)) return null;
         var context = findAuthorizationContext(userId, domainId);
         if (context == null) return null;
         context.user().setRoles(roleNames(context));

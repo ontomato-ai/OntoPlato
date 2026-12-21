@@ -7,5 +7,4 @@ export interface BuildInfo {
 export interface HealthResponse {
   status: "ok";
   timestamp: string;
-  build: BuildInfo;
 }

@@ -17,6 +17,7 @@ import io.ontomato.dataengine.dao.sys.SysRoleUserRlt;
 import io.ontomato.dataengine.dao.sys.SysRoleUserRltDao;
 import io.ontomato.dataengine.dao.sys.SysUser;
 import io.ontomato.dataengine.dao.sys.SysUserDao;
+import io.ontomato.dataengine.service.sys.PasswordPolicy;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -74,7 +75,12 @@ public class SuperAdminSeedImpl {
             superAdminUser.setId(sid);
             superAdminUser.setLoginCode("superAdmin");
             superAdminUser.setUserName("superAdmin");
-            superAdminUser.setLoginPasswd(authCrypto.hashPassword(initialPassword));
+            if (!PasswordPolicy.isValid(initialPassword, sid)) {
+                throw new IllegalStateException("The configured initial administrator password does not meet the password policy");
+            }
+            String passwordHash = authCrypto.hashPassword(initialPassword);
+            boolean temporary = environment.getProperty("ONTOMATO_TEMPORARY_PASSWORDS_ENABLED", Boolean.class, false);
+            superAdminUser.setLoginPasswd(temporary ? PasswordPolicy.TEMPORARY_PREFIX + passwordHash : passwordHash);
             superAdminUser.setActive(1);
             superAdminUser.setEnable(1);
             superAdminUser.setNotes("超级管理员");

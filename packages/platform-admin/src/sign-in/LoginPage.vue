@@ -49,6 +49,18 @@
                 />
               </div>
 
+              <div v-if="passwordChangeRequired" class="form-group">
+                <label for="login-new-password">{{ t("hotData.newPassword") }}</label>
+                <input id="login-new-password" v-model="newPassword" type="password"
+                  autocomplete="new-password" :disabled="loading" required />
+              </div>
+              <div v-if="captcha" class="form-group">
+                <label for="login-captcha">{{ captcha.prompt }}</label>
+                <img :src="captcha.image" :alt="captcha.prompt" width="166" height="48" />
+                <input id="login-captcha" v-model="captchaAnswer" type="text" maxlength="6"
+                  autocomplete="off" :disabled="loading" required />
+              </div>
+
               <p v-if="remembered" class="domain-hint">
                 {{ t("signIn.willEnter", { name: remembered.name }) }} ·
                 <button
@@ -133,6 +145,16 @@ const notice = query.get(LOGOUT_NOTICE) === "unconfirmed" ? t("signIn.logoutUnco
 
 const username = ref("");
 const password = ref("");
+const newPassword = ref("");
+const passwordChangeRequired = ref(false);
+const captcha = ref<{ id: string; image: string; prompt: string; domain?: LoginDomain }>();
+const captchaAnswer = ref("");
+watch(username, () => {
+  newPassword.value = "";
+  passwordChangeRequired.value = false;
+  captcha.value = undefined;
+  captchaAnswer.value = "";
+});
 const loading = ref(false);
 const errorMessage = ref("");
 // 非空即处于选域步骤。
@@ -187,7 +209,7 @@ function handleLogin() {
     errorMessage.value = t("signIn.loginRequire");
     return;
   }
-  return submit(remembered.value);
+  return submit(captcha.value?.domain ?? remembered.value);
 }
 
 function cancelDomainChoice() {
@@ -236,15 +258,41 @@ async function submit(domain?: LoginDomain): Promise<void> {
   loading.value = true;
   errorMessage.value = "";
   try {
-    const result = await auth.login(loginCode, password.value, domain?.id, controller.signal);
+    const answer = captcha.value ? { captchaId: captcha.value.id, captcha: captchaAnswer.value } : undefined;
+    const result = answer
+      ? await auth.login(loginCode, password.value, domain?.id, controller.signal, newPassword.value || undefined, answer)
+      : passwordChangeRequired.value
+        ? await auth.login(loginCode, password.value, domain?.id, controller.signal, newPassword.value)
+        : await auth.login(loginCode, password.value, domain?.id, controller.signal);
+    if (result.status === "captchaRequired") {
+      captcha.value = { id: result.id, image: result.image, prompt: result.message ?? t("signIn.loginRequire"), domain };
+      captchaAnswer.value = "";
+      domains.value = [];
+      loading.value = false;
+      return;
+    }
+    captcha.value = undefined;
+    captchaAnswer.value = "";
+    if (result.status === "passwordChangeRequired") {
+      passwordChangeRequired.value = true;
+      errorMessage.value = result.message ?? "";
+      loading.value = false;
+      return;
+    }
     if (result.status === "signedIn") {
       password.value = "";
+      newPassword.value = "";
       if (domain) rememberLastDomain(loginCode, domain);
       // 落点判定期间保持加载态，不先显示任何页面。
       await auth.completeSignIn(redirect, controller.signal);
       return;
     }
     if (result.status === "chooseDomain") {
+      if (passwordChangeRequired.value) {
+        password.value = newPassword.value;
+        newPassword.value = "";
+        passwordChangeRequired.value = false;
+      }
       // 只有带着记住的域提交时 remembered 才有值：后端要求重新选域说明该域已失效。
       if (remembered.value) {
         forgetLastDomain(loginCode);

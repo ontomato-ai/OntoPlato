@@ -46,6 +46,14 @@ public interface SSOSvc {
 
     User doLogin(String loginCode, String passwd, String domainId);
 
+    default User doLogin(String loginCode, String passwd, String domainId, String newPassword) {
+        return doLogin(loginCode, passwd, domainId);
+    }
+
+    default User loginWithVerifiedChallenge(String loginCode, String password, String domainId, String newPassword) {
+        throw new UnsupportedOperationException("Challenge sign-in is unavailable");
+    }
+
     default PluginTicketIssueResult issuePluginLoginTicket(VerifiedExternalIdentity identity, String pluginId, String domainHint) {
         throw new UnsupportedOperationException("issuePluginLoginTicket is not implemented");
     }

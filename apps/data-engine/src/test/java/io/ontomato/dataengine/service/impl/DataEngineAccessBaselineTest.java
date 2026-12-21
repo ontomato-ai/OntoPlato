@@ -255,7 +255,8 @@ class DataEngineAccessBaselineTest {
                 assertFalse(routes.isEmpty());
                 String actual = "Mapping\tSSO gate\tHandler gate\n" + String.join("\n", routes) + "\n";
                 try (var expected = getClass().getResourceAsStream("/" + SNAPSHOT)) {
-                    if (expected != null && actual.equals(new String(expected.readAllBytes(), StandardCharsets.UTF_8))) {
+                    if (expected != null && actual.equals(new String(expected.readAllBytes(), StandardCharsets.UTF_8)
+                            .replace("\r\n", "\n"))) {
                         return;
                     }
                     Path generated = Path.of("target", SNAPSHOT);
@@ -313,7 +314,9 @@ class DataEngineAccessBaselineTest {
         assertTrue(handler.hasMethodAnnotation(Owned.class) || handler.getBeanType().isAnnotationPresent(Owned.class),
                 () -> "No access rule for " + handler);
         if (SUPER_ADMIN_CONTROLLERS.contains(controller) || ("UserController".equals(controller)
-                && Set.of("setGlobalUserEnabled", "searchGlobalAccounts", "deleteGlobalByIds").contains(method))) {
+                && Set.of("setGlobalUserEnabled", "searchGlobalAccounts", "deleteGlobalByIds", "unlockGlobalAccount",
+                        "revokeGlobalAccountSessions", "configureGlobalAccountLifecycle", "queryGlobalSecurityAudit",
+                        "securityAuditDailyReport").contains(method))) {
             return "super-admin";
         }
         if ("SSOController".equals(controller)) {

@@ -111,7 +111,7 @@ class StartupContextProbe {
                     "--AGENT_RUNTIME_ONTOLOGY_TOKEN=startup-runtime-fixture",
                     "--SA_TOKEN_JWT_SECRET=startup-jwt-fixture",
                     "--ONTOMATO_AUTH_SALT=startup-auth-salt-fixture",
-                    "--ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD=startup-superadmin-fixture",
+                    "--ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD=Startup-Fixture29",
                     "--AGENT_RUNTIME_URL=http://127.0.0.1:" + runtime.getAddress().getPort())) {
           if (context.getEnvironment().getActiveProfiles().length != 0)
             throw new AssertionError(
@@ -168,7 +168,7 @@ class StartupContextProbe {
   /** Exercise fresh-domain installation through the real HTTP, identity and authorization stack. */
   private static void verifyEpisteme(int port, ServletWebServerApplicationContext context) throws Exception {
     String root = "http://127.0.0.1:" + port;
-    String platformToken = login(root, "superAdmin", "startup-superadmin-fixture", null);
+    String platformToken = login(root, "superAdmin", "Startup-Fixture29", null);
     var created = request(root, "/domain/create", platformToken, JSONObject.of(
         "domainName", "Knowledge bootstrap fixture", "domainDesc", "",
         "adminLoginCode", "knowledge-fixture-admin", "adminPassword",

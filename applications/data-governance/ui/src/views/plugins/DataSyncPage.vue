@@ -1,5 +1,4 @@
 <script setup>
-import { browserStorage as localStorage } from '@/utils/browserStorage.js'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { requestOntoPlatoSync } from '@/utils/ontoplatoSyncHandoff.js'
 
@@ -107,20 +106,19 @@ const activeConversationId = computed(() => {
 })
 const iframeUrl = computed(() => {
   const plugin = resolved.value?.plugin
-  const token = localStorage.getItem('accessToken') || ''
+  const credentialParams = new Set(['tk', 'token', 'access_token', 'accesstoken', 'apikey', 'api_key', 'ticket'])
   // The sync page is part of this application: it has one fixed address and
   // nothing about it comes from the hosted plugin manifest.
-  const syncAppPath = '/apps/app-datagov-workbench/sync/'
+  const mount = '/apps/app-datagov-workbench/'
+  const position = window.location.pathname.indexOf(mount)
+  const syncAppPath = (position < 0 ? '' : window.location.pathname.slice(0, position)) + mount + 'sync/'
   try {
     if (fusionSync && isDataSyncPluginRoute()) {
       // 直接落在「同步任务」：根路径重定向依赖构建开关，旧构建会落成空白。
       const syncUrl = new URL(syncAppPath + 'start', window.location.origin)
       syncUrl.searchParams.set('projectId', projectId.value || '')
-      // 不再启用只读桥接模式：子应用用平台 token 换治理会话后，读写都走治理 API。
-      // 同源，tk 仅供 /api/datagov-session 换票使用。
-      if (token) syncUrl.searchParams.set('tk', token)
       Object.entries(route.query || {}).forEach(([key, value]) => {
-        if (['token', 'access_token', 'hostOrigin', 'projectId', 'project_id'].includes(key)) return
+        if (credentialParams.has(key.toLowerCase()) || ['hostOrigin', 'projectId', 'project_id'].includes(key)) return
         if (syncUrl.searchParams.has(key) || value === undefined || value === null) return
         if (Array.isArray(value)) value.filter(item => item !== undefined && item !== null).forEach(item => syncUrl.searchParams.append(key, String(item)))
         else syncUrl.searchParams.set(key, String(value))
@@ -133,12 +131,30 @@ const iframeUrl = computed(() => {
       .replace(':projectId', encodeURIComponent(projectId.value || ''))
       .replace(':pluginKey', encodeURIComponent(pluginKey.value || ''))
     const parsed = new URL(url, window.location.origin)
+    if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) return ''
     if (window.location.protocol === 'https:' && parsed.protocol === 'http:') parsed.protocol = 'https:'
+    for (const key of [...parsed.searchParams.keys()]) {
+      if (credentialParams.has(key.toLowerCase())) parsed.searchParams.delete(key)
+    }
+    // Hash routers can carry query parameters too. Preserve the route and discard credentials.
+    const hashQueryStart = parsed.hash.indexOf('?')
+    if (hashQueryStart >= 0) {
+      const hashParams = new URLSearchParams(parsed.hash.slice(hashQueryStart + 1))
+      for (const key of [...hashParams.keys()]) {
+        if (credentialParams.has(key.toLowerCase())) hashParams.delete(key)
+      }
+      parsed.hash = parsed.hash.slice(0, hashQueryStart) + (hashParams.size ? '?' + hashParams : '')
+    } else if (parsed.hash.includes('=')) {
+      const hashParams = new URLSearchParams(parsed.hash.slice(1))
+      for (const key of [...hashParams.keys()]) {
+        if (credentialParams.has(key.toLowerCase())) hashParams.delete(key)
+      }
+      parsed.hash = hashParams.toString()
+    }
     if (!parsed.searchParams.get('projectId')) parsed.searchParams.set('projectId', projectId.value || '')
-    if (token && !parsed.searchParams.get('token')) parsed.searchParams.set('token', token)
     if (!parsed.searchParams.get('hostOrigin')) parsed.searchParams.set('hostOrigin', window.location.origin)
     Object.entries(route.query || {}).forEach(([key, value]) => {
-      if (parsed.searchParams.has(key)) return
+      if (credentialParams.has(key.toLowerCase()) || parsed.searchParams.has(key)) return
       if (Array.isArray(value)) {
         value.filter(item => item !== undefined && item !== null).forEach(item => {
           parsed.searchParams.append(key, String(item))

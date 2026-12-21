@@ -673,7 +673,11 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Owne
 
   @Override
 	public byte[] exportActions(String lang) throws Exception {
-		var user = SystemUtils.getCurUser();
+        return exportActionsFor(SystemUtils.getCurUser());
+    }
+
+    @Override
+    public byte[] exportActionsFor(User user) throws Exception {
     var subject = authorization.subject(user);
     List<Action> actions = queryList(null, null, null, user.getDomainId()).stream()
         .filter(action -> authorization.allowsDefinition(subject, action)).toList();

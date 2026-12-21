@@ -80,9 +80,6 @@ public class BaseControllerAdvice implements ResponseBodyAdvice<Object> {
         if (correlationId != null && !correlationId.isBlank()) {
             body.put("correlationId", correlationId);
         }
-        if (exception.detail() != null) {
-            body.put("detail", exception.detail());
-        }
         return body;
     }
 
@@ -143,16 +140,18 @@ public class BaseControllerAdvice implements ResponseBodyAdvice<Object> {
         // Unified logging
         log.error(exception.getMessage(), exception);
 //        int stateCode = HttpStatus.INTERNAL_SERVER_ERROR.value();
-        int stateCode = HttpStatus.OK.value();
+        int stateCode = HttpStatus.INTERNAL_SERVER_ERROR.value();
         int realCode = stateCode;
-        String message = exception.getMessage();
+        String message = "An internal error occurred";
         if (exception instanceof ResponseStatusException refusal) {
             realCode = refusal.getStatusCode().value();
             stateCode = realCode;
             message = refusal.getReason();
         }
         if (exception instanceof HttpMessageNotReadableException) {
-            message = "Invalid parameters!";
+            stateCode = HttpStatus.BAD_REQUEST.value();
+            realCode = stateCode;
+            message = "Invalid request body";
         }
 
         // Exception handling

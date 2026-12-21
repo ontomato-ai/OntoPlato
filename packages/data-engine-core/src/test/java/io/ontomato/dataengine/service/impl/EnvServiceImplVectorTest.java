@@ -264,7 +264,7 @@ class EnvServiceImplVectorTest {
 		prodSchema.put("data", schemaData);
 
 		mockedHttp = mockStatic(HttpRequestUtil.class);
-		mockedHttp.when(() -> HttpRequestUtil.getProductionEnv(eq("http://prod/sso/publicKey"), any()))
+		mockedHttp.when(() -> HttpRequestUtil.getProductionEnv(eq("http://prod/sso/publicKey?purpose=login"), any()))
 				.thenReturn("{\"data\":{\"publicKey\":\"fixture-key\"}}");
 		mockedHttp.when(() -> HttpRequestUtil.postProductionEnv(eq("http://prod/sso/doLogin"), any(), any()))
 				.thenReturn("{\"data\":{\"tk\":\"fixture-token\"}}");

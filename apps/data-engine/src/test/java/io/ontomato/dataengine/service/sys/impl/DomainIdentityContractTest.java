@@ -286,11 +286,12 @@ public class DomainIdentityContractTest {
         assertNull(SystemUtils.getCurUser().getDomainId());
         assertThrows(ServiceException.class, () -> f.domainSvc.create("NoPass", "", "nopass-admin", null));
         assertThrows(ServiceException.class, () -> f.domainSvc.create("BlankPass", "", "blank-admin", ""));
-        assertThrows(ServiceException.class,
-                () -> f.domainSvc.create("SpacesPass", "", "spaces-admin", UserEncryptUtil.encrypt("   ")));
+        assertEquals("USER_PASSWORD_WEAK", assertThrows(OwnerRefusal.class,
+                () -> f.domainSvc.create("SpacesPass", "", "spaces-admin", UserEncryptUtil.encrypt("   "))).code());
         org.mockito.Mockito.verifyNoInteractions(f.entryPolicies);
-        SysDomain created = f.domainSvc.create("Created", "", "created-admin", UserEncryptUtil.encrypt("created-admin-pw"));
-        assertNotNull(f.userSvc.getUserByLoginCodeAndPassword("created-admin", UserEncryptUtil.dbPasswdEnc("created-admin-pw")));
+        String initialPassword = "Fixture!64-Ready";
+        SysDomain created = f.domainSvc.create("Created", "", "created-admin", UserEncryptUtil.encrypt(initialPassword));
+        assertNotNull(f.userSvc.getUserByLoginCodeAndPassword("created-admin", UserEncryptUtil.dbPasswdEnc(initialPassword)));
         assertNull(f.userSvc.getUserByLoginCodeAndPassword("created-admin", UserEncryptUtil.dbPasswdEnc("admin")));
         assertNotNull(f.memberPolicy(created.getId()));
         List<SysRole> userRoles = f.roleSvc.getRolesByName(Set.of("user"), created.getId());
@@ -328,7 +329,7 @@ public class DomainIdentityContractTest {
         f.login("superAdmin", null);
         f.domainSvc.update("A", "Updated A", "");
         assertEquals("Updated A", ((UserDetail) SaTokenSession.getUserByToken(aToken)).getDomainName());
-        f.userSvc.resetUserPasswdByAdmin("superAdmin", UserEncryptUtil.encrypt("new-password"), null);
+        f.userSvc.resetUserPasswdByAdmin("superAdmin", UserEncryptUtil.encrypt("Fixture!28-New"), null);
         assertThrows(OwnerRefusal.class, () -> f.userSvc.deleteGlobalByIds(Set.of("superAdmin")));
         assertThrows(OwnerRefusal.class, () -> f.userSvc.deleteGlobalByIds(Set.of("admin-a")));
         f.domainSvc.delete("A");

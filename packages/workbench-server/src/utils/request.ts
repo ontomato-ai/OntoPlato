@@ -1,11 +1,11 @@
 import { Request } from "express";
 
 export function getTokenFromRequest(req: Request): string {
-  return String(req.header("tk") || "").trim() || String(req.query.tk || "").trim();
+  return String(req.header("tk") || "").trim();
 }
 
 export function getApiKeyFromRequest(req: Request): string {
-  return String(req.header("x-api-key") || "").trim() || String(req.query.apiKey || "").trim();
+  return String(req.header("x-api-key") || "").trim();
 }
 
 export function getLocaleFromRequest(req: Request): string {

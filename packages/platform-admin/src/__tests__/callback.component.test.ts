@@ -27,10 +27,10 @@ afterEach(() => {
 describe("SSO callback page", () => {
   it("exchanges the ticket once, removes it from the address and lands like a password sign-in", async () => {
     loginWithTicket.mockResolvedValue({ status: "signedIn" });
-    open(`#/auth/callback?ticket=t-1&redirect=${encodeURIComponent("/wenshu/#/chat")}`);
+    open(`#/auth/callback?redirect=${encodeURIComponent("/wenshu/#/chat")}`);
     await flushPromises();
     expect(loginWithTicket).toHaveBeenCalledOnce();
-    expect(loginWithTicket).toHaveBeenCalledWith("t-1", expect.any(AbortSignal));
+    expect(loginWithTicket).toHaveBeenCalledWith(null, expect.any(AbortSignal));
     expect(window.location.hash).toBe(`#/auth/callback?redirect=${encodeURIComponent("/wenshu/#/chat")}`);
     expect(completeSignIn).toHaveBeenCalledWith("/wenshu/#/chat", expect.any(AbortSignal));
   });
@@ -50,10 +50,11 @@ describe("SSO callback page", () => {
     expect(reload).toHaveBeenCalledOnce();
   });
 
-  it("a missing or repeated ticket fails without any exchange", async () => {
+  it("ignores legacy URL tickets and only attempts browser handoff", async () => {
+    loginWithTicket.mockResolvedValue({ status: "failed", reason: "rejected" });
     const root = open("#/auth/callback?ticket=a&ticket=b");
     await flushPromises();
-    expect(loginWithTicket).not.toHaveBeenCalled();
+    expect(loginWithTicket).toHaveBeenCalledWith(null, expect.any(AbortSignal));
     expect(window.location.hash).toBe("#/auth/callback");
     expect(root.querySelector('[role="alert"]')).not.toBeNull();
   });
@@ -63,7 +64,7 @@ describe("SSO callback page", () => {
     loginWithTicket
       .mockResolvedValueOnce({ status: "chooseDomain", domains, selectionTicket: "selection-1" })
       .mockResolvedValueOnce({ status: "signedIn" });
-    const root = open(`#/auth/callback?ticket=t-multi&redirect=${encodeURIComponent("/wenshu/#/chat")}`);
+    const root = open(`#/auth/callback?redirect=${encodeURIComponent("/wenshu/#/chat")}`);
     await flushPromises();
 
     expect(window.location.hash).toBe(`#/auth/callback?redirect=${encodeURIComponent("/wenshu/#/chat")}`);
@@ -72,7 +73,7 @@ describe("SSO callback page", () => {
       "Domain A",
       "Domain B",
     ]);
-    expect(loginWithTicket).toHaveBeenNthCalledWith(1, "t-multi", expect.any(AbortSignal));
+    expect(loginWithTicket).toHaveBeenNthCalledWith(1, null, expect.any(AbortSignal));
 
     root.querySelectorAll<HTMLButtonElement>(".domain-options button")[1].click();
     await flushPromises();

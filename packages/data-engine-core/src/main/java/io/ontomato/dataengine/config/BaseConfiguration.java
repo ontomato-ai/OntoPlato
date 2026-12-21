@@ -3,10 +3,10 @@ package io.ontomato.dataengine.config;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.HashSet;
-import java.util.Objects;
 import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -18,7 +18,6 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-import io.ontomato.dataengine.core.utils.CommUtils;
 import io.ontomato.dataengine.service.sys.bean.UserDetail;
 import io.ontomato.dataengine.util.ApiKeyRequest;
 import io.ontomato.dataengine.util.ApiKeyUtil;
@@ -38,20 +37,16 @@ import cn.dev33.satoken.filter.SaServletFilter;
 import cn.dev33.satoken.interceptor.SaInterceptor;
 import cn.dev33.satoken.jwt.StpLogicJwtForSimple;
 import cn.dev33.satoken.router.SaRouter;
-import cn.dev33.satoken.session.SaSession;
-import cn.dev33.satoken.session.SaSessionCustomUtil;
 import cn.dev33.satoken.spring.SaTokenContextRegister;
 import cn.dev33.satoken.spring.SpringMVCUtil;
 import cn.dev33.satoken.spring.pathmatch.SaPathMatcherHolder;
 import cn.dev33.satoken.stp.StpLogic;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.dev33.satoken.strategy.SaStrategy;
-import cn.dev33.satoken.util.SaFoxUtil;
 import cn.dev33.satoken.util.SaResult;
 
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginRegistry;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpSession;
 
 @Configuration
 // @EnableAsync
@@ -73,8 +68,8 @@ public class BaseConfiguration implements WebMvcConfigurer {
 
     @Bean
     @DependsOn("jdbcInitDb")
-    SaTokenDaoImpl saTokenDao(SysSaTokenKVDao kvDao) {
-        return new SaTokenDaoImpl(kvDao);
+    SaTokenDaoImpl saTokenDao(SysSaTokenKVDao kvDao, @Value("${SA_TOKEN_SHARED_STORE:false}") boolean sharedStore) {
+        return new SaTokenDaoImpl(kvDao, sharedStore);
     }
 
     @Bean
@@ -116,31 +111,6 @@ public class BaseConfiguration implements WebMvcConfigurer {
                         }
                     }
 
-                    // Cross-domain login handling
-                    String requestPath = SaHolder.getRequest().getRequestPath();
-                    String url = SaHolder.getRequest().getUrl();
-                    String loginPagePath = ssoProps.getLoginPageUrl();
-                    if (Objects.equals(requestPath, loginPagePath) || Objects.equals(url, ssoProps.getLoginPageUrl())) {
-                        String ticket = SaHolder.getRequest().getParam("ticket");
-                        if (ticket != null) {
-                            SaSession saSession = SaSessionCustomUtil.getSessionById(ticket);
-                            if (saSession != null) {
-                                String back = (String) saSession.get("SSO_BACK_URL");
-                                String clientId = (String) saSession.get("SSO_CLIENT_ID");
-
-                                HttpServletRequest source = (HttpServletRequest) SaHolder.getRequest().getSource();
-                                HttpSession session = source.getSession();
-
-                                if (!CommUtils.isEmpty(back)) {
-                                    session.setAttribute("SSO_BACK_URL", back);
-                                }
-                                if (!CommUtils.isEmpty(clientId)) {
-                                    session.setAttribute("SSO_CLIENT_ID", clientId);
-                                }
-                                SaSessionCustomUtil.deleteSessionById(ticket);
-                            }
-                        }
-                    }
                 }).setAuth(obj -> {
                     String requestPath = SaHolder.getRequest().getRequestPath();
 
@@ -161,8 +131,7 @@ public class BaseConfiguration implements WebMvcConfigurer {
                             SaRouter.back(SaResult.error(notLoggedIn).setCode(401).set("data", ssoProps.getAuthUrl()));
                         } else {
                             // Non-Ajax request, perform a redirect
-                            String back = SaFoxUtil.joinParam(SaHolder.getRequest().getUrl(), SpringMVCUtil.getRequest().getQueryString());
-                            SaHolder.getResponse().redirect("/sso/login?back=" + SaFoxUtil.encodeUrl(back));
+                            SaHolder.getResponse().redirect(ssoProps.getLoginPageUrl());
                             SaRouter.back();
                         }
                     }

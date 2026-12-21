@@ -1,150 +1,127 @@
 package io.ontomato.dataengine.service.sys.impl;
 
-import java.util.Arrays;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.Clock;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
-import io.ontomato.dataengine.core.utils.CommUtils;
+import com.alibaba.fastjson2.JSON;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
 
-import cn.dev33.satoken.session.SaSession;
-import cn.dev33.satoken.session.SaSessionCustomUtil;
-
-/**
- * One-time issuing and redemption of local login tickets (the sole owner).
- *
- * <p>A ticket here is the product's own one-time local login credential: on issuing, the already-established local login token
- * is written into a dedicated SaSession, and on redemption the token is taken out and the session deleted; it can be used only once and has a limited validity period.
- * A Service Ticket from an external CAS is not a ticket here and must not be passed straight into the redemption entry point.
- *
- * <p>Product boundary: one-time-ness holds within a single running instance -- the read and delete of a redemption run atomically under a process lock,
- * with the in-memory session as the source of truth; redemption does not create a new session for an invalid ticket. The session ID always concatenates a per-process random namespace
- * (the browser holds only the random ticket part); the namespace changes after a process restart, so an old ticket, even if
- * left behind by the asynchronous persistence of SaTokenDaoImpl 3.1.4 and read back on restart recovery, still has a session key in the old namespace
- * and naturally cannot match; unredeemed tickets become invalid after a restart, and consumed tickets never become valid again through asynchronous persistence or a restart.
- */
+/** Issues and atomically consumes purpose-bound, expiring login state. */
+@Component
 public final class LoginTicketStore {
-
-    /** Ticket validity period (seconds), consistent with the existing /sso/login redirect ticket */
     public static final int LOGIN_TICKET_TIMEOUT_SECONDS = 300;
-
-    /** Key that carries the login token in the ticket session */
-    static final String TOKEN_KEY = "TOKEN";
-
-    static final String KIND_KEY = "KIND";
-    static final String KIND_SESSION = "SESSION";
-    static final String KIND_DOMAIN_SELECTION = "DOMAIN_SELECTION";
-    static final String USER_ID_KEY = "USER_ID";
-    static final String LOGIN_CODE_KEY = "LOGIN_CODE";
-    static final String ALLOWED_DOMAINS_KEY = "ALLOWED_DOMAINS";
-    static final String PLUGIN_ID_KEY = "PLUGIN_ID";
+    private static final Duration TICKET_LIFETIME = Duration.ofSeconds(LOGIN_TICKET_TIMEOUT_SECONDS);
 
     public record DomainSelectionPayload(String userId, String loginCode, List<String> allowedDomainIds, String pluginId) {}
-
     public record ConsumedTicket(String token, DomainSelectionPayload domainSelection) {
-        public boolean isDomainSelection() {
-            return domainSelection != null;
+        public boolean isDomainSelection() { return domainSelection != null; }
+    }
+
+    private record LocalState(String json, String binding, Instant expiresAt) {}
+    private final JdbcTemplate jdbc;
+    private final Clock clock;
+    private static final ConcurrentHashMap<String, LocalState> LOCAL = new ConcurrentHashMap<>();
+
+    public LoginTicketStore() {
+        this(Clock.systemUTC());
+    }
+
+    public LoginTicketStore(Clock clock) {
+        this.jdbc = null;
+        this.clock = clock;
+    }
+
+    @Autowired
+    public LoginTicketStore(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+        this.clock = Clock.systemUTC();
+    }
+
+    public String createTicket(String token) {
+        return issue("login", "", new ConsumedTicket(token, null), TICKET_LIFETIME);
+    }
+
+    public String createBrowserHandoff(String ticket) {
+        return issue("browser", "", ticket, TICKET_LIFETIME);
+    }
+
+    public String consumeBrowserHandoff(String handle) {
+        return consume("browser", handle, "", String.class);
+    }
+
+    public String createDomainSelectionTicket(String userId, String loginCode, List<String> allowed, String pluginId) {
+        return issue("login", "", new ConsumedTicket(null, new DomainSelectionPayload(userId, loginCode,
+                allowed == null ? List.of() : List.copyOf(allowed), pluginId)), TICKET_LIFETIME);
+    }
+
+    public ConsumedTicket consume(String ticket) {
+        return consume("login", ticket, "", ConsumedTicket.class);
+    }
+
+    public String consumeTicket(String ticket) {
+        ConsumedTicket result = consume(ticket);
+        return result == null ? null : result.token();
+    }
+
+    public String issue(String purpose, String binding, Object payload, Duration ttl) {
+        String handle = UUID.randomUUID().toString();
+        String key = digest(handle);
+        String json = JSON.toJSONString(payload);
+        if (jdbc == null) {
+            LOCAL.put(purpose + key, new LocalState(json, binding, clock.instant().plus(ttl)));
+        } else {
+            jdbc.update("""
+                    INSERT INTO sys_one_time_state (key_digest, purpose, binding, payload, expires_at)
+                    VALUES (?, ?, ?, ?, now() + ? * interval '1 second')
+                    """, key, purpose, binding, json, ttl.toSeconds());
         }
+        return handle;
     }
 
-    /** Single-instance redemption lock: makes the read and delete of the same ticket atomic so that only one concurrent redemption succeeds */
-    private static final Object CONSUME_LOCK = new Object();
-
-    /**
-     * Per-process random namespace. Session ID = namespace + ticket, concatenated the same way for create/read/delete;
-     * the browser gets only the ticket part and cannot construct or reuse a session of another process (including this process before a restart).
-     */
-    private static final String SESSION_NAMESPACE = UUID.randomUUID().toString() + ":";
-
-    private LoginTicketStore() {
-    }
-
-    /**
-     * Session ID concatenation. A package-visible test seam, not a public extension surface: this class is final and the method is not public,
-     * so cross-package code cannot call it; production callers always go through create/consume. Tests use it through SaTokenDao
-     * to observe session presence and the limited validity period.
-     */
-    static String sessionId(String ticket) {
-        return SESSION_NAMESPACE + ticket;
-    }
-
-    /**
-     * Issues a one-time ticket for an already-established local login.
-     *
-     * @param token the already-established local login token
-     * @return the one-time ticket
-     */
-    public static String createTicket(String token) {
-        String ticket = UUID.randomUUID().toString();
-        SaSession session = SaSessionCustomUtil.getSessionById(sessionId(ticket), true);
-        session.set(KIND_KEY, KIND_SESSION);
-        session.set(TOKEN_KEY, token);
-        session.updateTimeout(LOGIN_TICKET_TIMEOUT_SECONDS);
-        return ticket;
-    }
-
-    /**
-     * Issues a one-time domain-selection continuation ticket for redirect login when an authenticated user belongs
-     * to multiple eligible domains. Holds no active Sa-Token session yet.
-     */
-    public static String createDomainSelectionTicket(String userId, String loginCode,
-            List<String> allowedDomainIds, String pluginId) {
-        String ticket = UUID.randomUUID().toString();
-        SaSession session = SaSessionCustomUtil.getSessionById(sessionId(ticket), true);
-        session.set(KIND_KEY, KIND_DOMAIN_SELECTION);
-        session.set(USER_ID_KEY, userId);
-        session.set(LOGIN_CODE_KEY, loginCode);
-        session.set(ALLOWED_DOMAINS_KEY, allowedDomainIds == null ? "" : String.join("\n", allowedDomainIds));
-        session.set(PLUGIN_ID_KEY, pluginId == null ? "" : pluginId);
-        session.updateTimeout(LOGIN_TICKET_TIMEOUT_SECONDS);
-        return ticket;
-    }
-
-    /**
-     * Redeems a one-time ticket of either kind ({@code SESSION} or {@code DOMAIN_SELECTION}) atomically under the
-     * single-instance lock. Returns null when the ticket is empty, missing, expired or already consumed.
-     */
-    public static ConsumedTicket consume(String ticket) {
-        if (CommUtils.isEmpty(ticket)) {
-            return null;
+    public <T> T consume(String purpose, String handle, String binding, Class<T> type) {
+        if (handle == null || !handle.matches("[0-9a-f-]{36}")) return null;
+        String key = digest(handle);
+        if (jdbc == null) {
+            LocalState state = LOCAL.get(purpose + key);
+            return state != null && state.expiresAt().isAfter(clock.instant()) && binding.equals(state.binding())
+                    && LOCAL.remove(purpose + key, state) ? JSON.parseObject(state.json(), type) : null;
         }
-        synchronized (CONSUME_LOCK) {
-            SaSession session = SaSessionCustomUtil.getSessionById(sessionId(ticket), false);
-            if (session == null) {
-                return null;
-            }
-            String kind = (String) session.get(KIND_KEY);
-            String token = (String) session.get(TOKEN_KEY);
-            String userId = (String) session.get(USER_ID_KEY);
-            String loginCode = (String) session.get(LOGIN_CODE_KEY);
-            String allowedRaw = (String) session.get(ALLOWED_DOMAINS_KEY);
-            String pluginId = (String) session.get(PLUGIN_ID_KEY);
-            SaSessionCustomUtil.deleteSessionById(sessionId(ticket));
-
-            if (KIND_DOMAIN_SELECTION.equals(kind)) {
-                if (CommUtils.isEmpty(userId)) {
-                    return null;
-                }
-                List<String> allowed = (allowedRaw == null || allowedRaw.isEmpty())
-                        ? List.of()
-                        : Arrays.stream(allowedRaw.split("\n")).filter(s -> !s.isBlank()).toList();
-                return new ConsumedTicket(null, new DomainSelectionPayload(userId, loginCode, allowed, pluginId));
-            }
-            if (CommUtils.isEmpty(token)) {
-                return null;
-            }
-            return new ConsumedTicket(token, null);
-        }
+        var rows = jdbc.queryForList("""
+                DELETE FROM sys_one_time_state
+                WHERE key_digest = ? AND purpose = ? AND binding = ? AND expires_at > now()
+                RETURNING payload
+                """, String.class, key, purpose, binding);
+        return rows.isEmpty() ? null : JSON.parseObject(rows.getFirst(), type);
     }
 
-    /**
-     * Redeems a one-time SESSION ticket. Returns null when the session does not exist, the ticket is empty,
-     * is a domain-selection ticket, or the session has no token.
-     *
-     * @param ticket the one-time ticket (external input submitted by the browser, possibly empty)
-     * @return the corresponding local login token, or null when invalid
-     */
-    public static String consumeTicket(String ticket) {
-        ConsumedTicket consumed = consume(ticket);
-        return consumed == null ? null : consumed.token();
+    @Scheduled(initialDelay = 60_000, fixedDelay = 60_000)
+    void cleanExpired() {
+        if (jdbc == null) return;
+        jdbc.update("""
+                DELETE FROM sys_one_time_state WHERE key_digest IN (
+                    SELECT key_digest FROM sys_one_time_state WHERE expires_at <= now()
+                    ORDER BY expires_at LIMIT 1000 FOR UPDATE SKIP LOCKED
+                )
+                """);
+    }
+
+    private static String digest(String value) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException failure) {
+            throw new IllegalStateException(failure);
+        }
     }
 }

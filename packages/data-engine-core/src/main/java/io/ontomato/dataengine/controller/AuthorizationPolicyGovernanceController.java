@@ -127,6 +127,7 @@ public class AuthorizationPolicyGovernanceController {
                 input.entryIds() == null ? Set.of() : input.entryIds(), locale);
     }
 
+    @ManagementEndpoint(value = AuthorizationPolicies.CHANGE, enforced = false)
     @PostMapping("/entries:grant")
     public GrantEntriesResult grantEntries(HttpServletRequest request, @RequestBody GrantEntriesRequest input) {
         var ctx = authorization.resolveSubject(actor(request));

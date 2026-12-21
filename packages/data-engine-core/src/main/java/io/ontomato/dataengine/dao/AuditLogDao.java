@@ -80,6 +80,12 @@ public class AuditLogDao {
 				AUDIT_ROW, domainId, id));
 	}
 
+	public List<AuditLog> recentGlobalSecurityEvents(long before, String beforeId, int limit) {
+		return jdbcTemplate.query("SELECT " + COLUMNS + " FROM " + TABLE_NAME
+				+ " WHERE domain_id IS NULL AND bussiness = 'SECURITY' AND (operate_time, id) < (?, ?)"
+				+ " ORDER BY operate_time DESC, id DESC LIMIT ?", AUDIT_ROW, before, beforeId, limit);
+	}
+
 	public Page<AuditLog> queryPage(int pageNum, int pageSize, String bussiness, String operation, String domainId) {
 		Page<AuditLog> page = new Page<AuditLog>();
 		page.setPageNum(pageNum);

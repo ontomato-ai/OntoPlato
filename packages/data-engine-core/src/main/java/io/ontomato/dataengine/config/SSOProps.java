@@ -17,6 +17,7 @@ public class SSOProps {
     String loginPageUrl = "/#/login";
     /** Service home page URL */
     String homePageUrl = "/";
+    String publicBasePath = "";
 //    /** Single sign-out URL */
 //    String sloUrl;
     /**

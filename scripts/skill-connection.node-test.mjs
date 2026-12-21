@@ -123,7 +123,7 @@ test("authenticateWithSso encrypts with RSA PKCS#1 v1.5, retries AUTH_KEY_EXPIRE
 
   let loginCalls = 0;
   await withServer((req, res) => {
-    if (req.url === "/api/data-query/sso/publicKey") {
+    if (req.url === "/api/data-query/sso/publicKey?purpose=login") {
       jsonReply(res, 200, { success: true, data: { publicKey: rawBody } });
       return;
     }
@@ -407,7 +407,7 @@ test("entries/domain-config.mjs Client authenticates via connection.mjs RSA SSO"
   process.env.TEST_DC_PASS = "dc-secret";
   try {
     await withServer((req, res) => {
-      if (req.url === "/api/data-query/sso/publicKey") {
+      if (req.url === "/api/data-query/sso/publicKey?purpose=login") {
         jsonReply(res, 200, { success: true, data: { publicKey } });
       } else if (req.url === "/api/data-query/sso/doLogin") {
         const user = crypto
@@ -446,7 +446,7 @@ test("entry scripts work directly from src/ across callback and external modes",
       jsonReply(res, 200, { agents: [{ id: "a1", name: "A" }], nextCursor: null });
     } else if (req.url === "/api/assistant/executions/run-1/workbench/api/assistant/agent-definitions") {
       jsonReply(res, 200, { agents: [{ id: "a2", name: "B" }], nextCursor: null });
-    } else if (req.url === "/diagnosisEvidence/health?" || req.url === "/api/observe/evidence/health?") {
+    } else if (req.url === "/diagnosisEvidence/health" || req.url === "/api/observe/evidence/health") {
       jsonReply(res, 200, { ok: true });
     } else if (req.url === "/read") {
       jsonReply(res, 200, { status: "ready", received: req.body });
@@ -524,7 +524,7 @@ test("entry scripts work directly from src/ across callback and external modes",
           ONTOMATO_SESSION_ID: "sess-ops",
         },
       });
-      assert.equal(requests.at(-1).url, "/diagnosisEvidence/health?");
+      assert.equal(requests.at(-1).url, "/diagnosisEvidence/health");
       assert.equal(requests.at(-1).headers["x-ontomato-callback-credential"], "ops-cb");
       assert.equal(requests.at(-1).headers.tk, undefined);
 
@@ -532,7 +532,7 @@ test("entry scripts work directly from src/ across callback and external modes",
         cwd,
         env: { ...baseEnv, ONTOMATO_WORKBENCH_URL: base, ONTOMATO_TK: "ext-ops-tk" },
       });
-      assert.equal(requests.at(-1).url, "/api/observe/evidence/health?");
+      assert.equal(requests.at(-1).url, "/api/observe/evidence/health");
       assert.equal(requests.at(-1).headers.tk, "ext-ops-tk");
 
       // 4. entries/page-operator.mjs

@@ -35,6 +35,8 @@ async def test_new_version_login_resubmits_with_selected_domain_id():
     calls: list[dict] = []
 
     async def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(404)
         body = _login_body(request)
         calls.append(body)
         if not body.get("domainId"):
@@ -80,6 +82,8 @@ async def test_login_uses_configured_domain_id_on_first_attempt():
     calls: list[dict] = []
 
     async def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(404)
         calls.append(_login_body(request))
         return httpx.Response(200, json={"success": True, "code": 200, "data": {"tk": "token-bound"}})
 
@@ -157,6 +161,9 @@ async def test_legacy_version_login_still_returns_token_without_domain():
     calls: list[str] = []
 
     async def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            assert request.url.params["purpose"] == "login"
+            return httpx.Response(404)
         calls.append(request.url.path)
         if request.url.path in {"/v1/sso/doLogin", "/sso/doLogin"}:
             return httpx.Response(404, json={"message": "not found"})
@@ -297,6 +304,8 @@ async def test_domain_options_come_from_domain_less_login_on_new_version():
     seen: list[str] = []
 
     async def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(404)
         seen.append(request.url.path)
         return httpx.Response(200, json={
             "success": True,

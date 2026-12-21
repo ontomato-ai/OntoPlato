@@ -3,6 +3,7 @@ package io.ontomato.dataengine.controller.bean;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import io.ontomato.dataengine.service.sys.impl.LoginChallenge.Envelope;
 import lombok.Data;
 
 @Schema(name = "Login authentication request Vo")
@@ -19,7 +20,10 @@ public class LoginAuthVo {
     private String password;
 
     private String domainId;
+    private String newPassword;
+    private Envelope envelope;
 
-    @Schema(description = "Captcha") // not implemented
+    private String captchaId;
+    @Schema(description = "Answer to the login verification image")
     private String captcha;
 }

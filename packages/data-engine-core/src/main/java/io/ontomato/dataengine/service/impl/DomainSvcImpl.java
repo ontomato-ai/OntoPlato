@@ -14,7 +14,7 @@ import io.ontomato.dataengine.dao.sys.CSysDomainMembership;
 import io.ontomato.dataengine.dao.sys.SysDomainMembership;
 import io.ontomato.dataengine.service.sys.impl.DomainMembershipSvc;
 
-import io.ontomato.dataengine.core.exception.ServiceException;
+import io.ontomato.dataengine.service.sys.PasswordPolicy;
 import io.ontomato.dataengine.core.utils.UserEncryptUtil;
 import io.ontomato.dataengine.dao.sys.CSysDomain;
 import io.ontomato.dataengine.dao.sys.CSysUser;
@@ -90,6 +90,8 @@ public class DomainSvcImpl {
 
     @Autowired(required = false)
     private DomainDeletionCleanupRecovery cleanupRecovery;
+    @org.springframework.beans.factory.annotation.Value("${ONTOMATO_TEMPORARY_PASSWORDS_ENABLED:false}")
+    private boolean markTemporaryPasswords;
     
     public SysDomain create(String domainName, String domainDesc, String adminLoginCode, String adminPassword) {
         requireSuperAdmin();
@@ -97,9 +99,7 @@ public class DomainSvcImpl {
         SystemUtils.assertParamNotEmpty(adminLoginCode, "adminLoginCode");
         SystemUtils.assertParamNotEmpty(adminPassword, "adminPassword");
         String plainAdminPassword = UserEncryptUtil.decrypt(adminPassword);
-        if (plainAdminPassword == null || plainAdminPassword.isBlank()) {
-            throw new ServiceException("Parameter 'adminPassword' cannot be empty");
-        }
+        PasswordPolicy.requireValid(plainAdminPassword, adminLoginCode);
 
         // 1. SysDomain
         SysDomain domain = new SysDomain();
@@ -111,7 +111,8 @@ public class DomainSvcImpl {
         SysUser adminUser = new SysUser();
         adminUser.setLoginCode(adminLoginCode);
         adminUser.setUserName(adminLoginCode);
-        adminUser.setLoginPasswd(UserEncryptUtil.dbPasswdEnc(plainAdminPassword));
+        String hash = UserEncryptUtil.dbPasswdEnc(plainAdminPassword);
+        adminUser.setLoginPasswd(markTemporaryPasswords ? PasswordPolicy.TEMPORARY_PREFIX + hash : hash);
         adminUser.setActive(1);
         adminUser.setEnable(1);
         adminUser.setNotes("domain管理员");

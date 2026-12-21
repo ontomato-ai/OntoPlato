@@ -6,6 +6,7 @@ DELETE /platform/applications/entry-cookie	public	handler-owned
 DELETE /platform/applications/{id}	login-or-service-token	handler-owned
 DELETE /platform/triggers/{id}	login-or-service-token	handler-owned
 GET /action/export	login-or-service-token	handler-owned
+GET /action/exportDownload	public	handler-owned
 GET /action/sandboxCapability	login-or-service-token	handler-owned
 GET /admin/getAllClassNames	login-or-service-token	domain-operation:ontology-model.read
 GET /admin/getDatasetDesc	login-or-service-token	domain-operation:ontology-model.read
@@ -111,6 +112,7 @@ GET /sso/login	public	handler-owned
 GET /sso/logout	public	handler-owned
 GET /sso/providers	public	handler-owned
 GET /sso/publicKey	public	handler-owned
+GET /sso/publicKey [purpose=login]	public	handler-owned
 GET /testEnv/importSchema	login-or-service-token	domain-operation:test-environment.change
 GET /testEnv/mode	login-or-service-token	domain-operation:test-environment.read
 GET /user/apiKeys	login-or-service-token	handler-owned
@@ -118,6 +120,7 @@ GET /user/getCur	login-or-service-token	handler-owned
 GET /user/getPermissionAttributeNames	login-or-service-token	domain-operation:members.permission-attributes.read
 GET /user/getPermissionAttributeSources	login-or-service-token	domain-operation:members.permission-attributes.read
 GET /user/refreshCurUserPermission	login-or-service-token	handler-owned
+GET /user/securityAuditDailyReport	login-or-service-token	super-admin
 GET /vectorResource/resource/{indexName}/{fileName}	public	handler-owned
 PATCH /ontology/ai/sessions/{id}	login-or-service-token	handler-owned
 POST /abcProgram/execute	login-or-service-token	domain-operation:programs.execute
@@ -125,6 +128,7 @@ POST /action/definitionForm	login-or-service-token	handler-owned
 POST /action/delete	login-or-service-token	handler-owned
 POST /action/execute	login-or-service-token	handler-owned
 POST /action/execute [application/json]	login-or-service-token	handler-owned
+POST /action/exportLink	login-or-service-token	handler-owned
 POST /action/find	login-or-service-token	handler-owned
 POST /action/form	login-or-service-token	handler-owned
 POST /action/generateFromNatureLanguage	login-or-service-token	handler-owned
@@ -514,6 +518,9 @@ POST /testEnv/importData	login-or-service-token	domain-operation:test-environmen
 POST /user/addMember	login-or-service-token	domain-operation:members.add
 POST /user/apiKeys/create	login-or-service-token	handler-owned
 POST /user/apiKeys/delete	login-or-service-token	handler-owned
+POST /user/configureGlobalAccountLifecycle	login-or-service-token	super-admin
+POST /user/configureMemberLifecycle	login-or-service-token	domain-operation:members.save
+POST /user/configureServiceKeyLifecycle	login-or-service-token	domain-operation:members.api-keys.revoke
 POST /user/deleteByIds	login-or-service-token	domain-operation:members.remove
 POST /user/deleteGlobalByIds	login-or-service-token	super-admin
 POST /user/deletePermissionAttributeSource	login-or-service-token	domain-operation:members.permission-attributes.define
@@ -523,12 +530,15 @@ POST /user/getUserInfoPage	login-or-service-token	domain-operation:members.read
 POST /user/importPermissionAttributes	login-or-service-token	domain-operation:members.permission-attributes.import
 POST /user/importUserBatch	login-or-service-token	domain-operation:members.import
 POST /user/issueApiKeyBatch	login-or-service-token	domain-operation:members.api-keys.issue-batch
+POST /user/queryGlobalSecurityAudit	login-or-service-token	super-admin
 POST /user/resetUserPasswdByAdmin	login-or-service-token	super-admin-or-domain-operation:members.password.reset
 POST /user/revokeApiKey	login-or-service-token	domain-operation:members.api-keys.revoke
+POST /user/revokeGlobalAccountSessions	login-or-service-token	super-admin
 POST /user/saveOrUpdate	login-or-service-token	domain-operation:members.save
 POST /user/savePermissionAttributeSource	login-or-service-token	domain-operation:members.permission-attributes.define
 POST /user/searchGlobalAccounts	login-or-service-token	super-admin
 POST /user/setGlobalUserEnabled	login-or-service-token	super-admin
+POST /user/unlockGlobalAccount	login-or-service-token	super-admin
 POST /vectorResource/delete	login-or-service-token	handler-owned
 POST /vectorResource/rebuildIndex	login-or-service-token	domain-operation:settings.vectors.change
 POST /vectorResource/upload	login-or-service-token	handler-owned

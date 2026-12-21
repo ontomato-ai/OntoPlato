@@ -35,5 +35,8 @@ public class UserDetail implements User {
 
     private int isAdmin;
 
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private boolean passwordChangeRequired;
+
 
 }

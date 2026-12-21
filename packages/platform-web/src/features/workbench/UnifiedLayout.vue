@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, type Component } from "vue";
-import { useRoute, useRouter } from "vue-router";
-import { getApiKey, getToken, isAuthenticated, platformAuth, setApiKey } from "@ontomato/platform-core/auth";
+import { getApiKey, getToken, isAuthenticated, platformAuth } from "@ontomato/platform-core/auth";
 import BusinessWorkbench from "./components/BusinessWorkbench.vue";
 import { workbenchI18n } from "@ontomato/platform-core/i18n";
 import { PageLoadingPlaceholder } from "@ontomato/platform-shell";
@@ -13,25 +12,16 @@ import { PageLoadingPlaceholder } from "@ontomato/platform-shell";
  * 整页送去登录页，这里只恢复已有身份。
  */
 const props = defineProps<{ conversationPanel?: Component }>();
-const route = useRoute();
-const router = useRouter();
 
 /** 登录态确认后才挂载工作台，未认证账号被分流时不先发出域内请求。 */
 const authenticated = ref(false);
 
 /**
- * 恢复已有身份：地址带 apiKey 且无 token 时以该 Key 进入；有 token 时向服务端校验，明确无效才走失效出口，
+ * 恢复已有身份：有凭据时向服务端校验，明确无效才走失效出口，
  * 网络或服务端异常保留身份（随后的业务请求自行报错）。
  */
 const checkAuth = async (stillCurrent: () => boolean) => {
-  const queryApiKey = route.query.apiKey as string | undefined;
-  if (queryApiKey && !getToken()) {
-    setApiKey(queryApiKey);
-    await platformAuth().fetchUserByApiKey();
-    const newQuery = { ...route.query };
-    delete (newQuery as any).apiKey;
-    router.replace({ query: newQuery });
-  } else if (!isAuthenticated()) {
+  if (!isAuthenticated()) {
     platformAuth().requireLogin();
     return;
   } else {
