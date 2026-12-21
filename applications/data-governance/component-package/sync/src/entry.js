@@ -109,9 +109,10 @@ export default defineComponent({
     }
 
     async function applyParam(param, value) {
-      const applied = param.set(value)
-      if (applied && typeof applied.then === 'function') await applied
+      if (!await param.set(value)) throw new Error('未切换同步目标，操作已取消')
       await nextTick()
+      if (param.value.value?.primaryKey !== value.primaryKey || param.value.value?.className !== value.className)
+        throw new Error('同步目标已变更，请重新选择')
     }
 
     async function waitOperation(operation, what) {
@@ -188,8 +189,7 @@ export default defineComponent({
           await applyParam(batchTarget, batchRef(match[1]))
           // The operation descriptor is re-admitted for the new target; wait until its availability read settles.
           await waitOperation(deleteRecord, '删除同步记录')
-          await deleteRecord.run({})
-          return { id: Number(match[1]) }
+          return writeResultData(await deleteRecord.run({}), '删除同步记录')
         }
         throw new Error(`该同步操作尚未迁移到平台投影读法：${method} ${path}`)
       },
@@ -211,7 +211,9 @@ export default defineComponent({
         })
         router.afterEach((to) => { activePath.value = to.path })
         await router.push({ path: '/runs', query: readInitialRouteQuery() })
+        if (!router) return
         await router.isReady()
+        if (!host.value || !router) return
         inner = createApp({ name: 'GewuDataSyncRuntime', render: () => h(RouterView) })
         inner.use(pinia)
         inner.use(router)
@@ -240,7 +242,7 @@ export default defineComponent({
       error,
       activePath,
       go,
-      originalStyles: `${EMITTED_STYLES}${HOST_STYLES}${ResetCss}${ThemeCss}`,
+      originalStyles: `${EMITTED_STYLES}${HOST_STYLES}@scope (.gewu-data-sync-root) { ${ResetCss}${ThemeCss.replaceAll(':root', ':scope')} }`,
     }
   },
 })

@@ -798,8 +798,8 @@ async function readProgress(){
  }catch(e){notice.value=e.message}
 }
 const activeWorkbenchPageContext=computed(()=>{
-  const data=rightActivePanel.value==='ontology.data',tab=data?'data':'objects'
-  const node=data?sourcePage.value?.selectedNode:current.value
+  const data=rightActivePanel.value==='ontology.data',sync=rightActivePanel.value==='sync.plugin',tab=sync?'sync':data?'data':'objects'
+  const node=sync?null:data?sourcePage.value?.selectedNode:current.value
   return {module:'project_workbench',projectId:Number(nativeModelContext.value.projectId||changeProjectId.value||0),
    routeName:'project-workbench',routePath:location.hash.slice(1).split('?')[0],
    entityType:node?.nodeType||node?.type||null,entityId:node?.id||null,
@@ -920,16 +920,17 @@ import {buildProjectModuleNavItems} from '@/utils/projectWorkspaceNavigation'
 const t=$t
 ${shell(730,740,'WORKBENCH_MODULE_MENU')}
 ${shell(883,896,'SHELL_MENU_ICONS')}
-const navItems=computed(()=>buildProjectModuleNavItems())
+const navItems=computed(()=>buildProjectModuleNavItems().map(item=>item.key==='project-remote-plugin'?{...item,panelKey:'sync.plugin'}:item))
 ${shell(904,917,'shellMenuItems')}
 ${shell(935,939,'formatShellMenuCount')}
 const shellRollback=null
 const shellMenuAnchor=item=>item.key
 const railShortLabel=item=>Array.from(item.label).slice(0,2).join('')
-const isConnected=item=>['ontology.model','ontology.data'].includes(item.panelKey)
+const slots=useSlots()
+const isConnected=item=>['ontology.model','ontology.data'].includes(item.panelKey)||(item.panelKey==='sync.plugin'&&!!slots.sync)
 const shellMenuCount=item=>isConnected(item)?'':t('待接入')
 const rightMaximized=ref(false),shellLayout=reactive({leftWidth:210,leftVisible:true,rightVisible:true,openPanels:['ontology.model'],rightWidth:720,centerWidth:940})
-const selectedKey=computed(()=>shellLayout.rightVisible?(rightActivePanel.value==='ontology.data'?'workbench-data':'workbench-ontology'):null)
+const selectedKey=computed(()=>shellLayout.rightVisible?shellMenuItems.value.find(item=>item.panelKey===rightActivePanel.value)?.key:null)
 const showFullRail=computed(()=>shellLayout.leftVisible)
 const SHELL_LEFT_COLLAPSED=60
 ${shell(382,387,'shellLeftStyle').replaceAll('shellLayout.value','shellLayout')}
@@ -2026,6 +2027,9 @@ ${shell(3030,3035,'shell-resizer')}
 ${shell(3038,3052,'WorkbenchWindowHost')}
 ${shell(3056,3072,'toggleRightMaximized')}
 ${shell(3075,3079,'shell-right-route').replace(/:key="[^"]+"/,'').replace('rightShowsRoutePanel','true')}
+<div v-if="shellLayout.openPanels.includes('sync.plugin')" v-show="rightActivePanel==='sync.plugin'" class="gewu-source-panel-slot">
+ <slot name="sync" :key="syncRefreshKey" />
+</div>
 <div class="gewu-source-panel-slot" v-if="sourceVisited" v-show="rightActivePanel==='ontology.data'">
  <ModelingSource :changes="workbenchChanges" @records="openChangeTodoCenter([], 'records')" @structure="openTreeStructureChanges" @reload-changes="refreshChangeTodoCenter" :active="rightActivePanel==='ontology.data'" ref="sourcePage" :member="member" :bridge="bridge" :resources="resources" @model="fromTable" @locate="locate" @action="handleSourceAiAction"/>
 </div>
@@ -2953,9 +2957,10 @@ const sourcePlugin={name:'gewu-source-binding',enforce:'pre',resolveId(id){const
 const loadModel=bind.load;
 bind.load=function(id){const code=loadModel.call(this,id);if(id!==moduleId)return code;
  return code.replace('<script setup>',`<script setup>
+import { useSlots } from 'vue'
 import ModelingSource from './ModelingSource.vue'
-const sourcePage=ref(null),sourceVisited=ref(false)
-function handleSelectPanel(key){if(!['ontology.model','ontology.data'].includes(key))return;if(!shellLayout.openPanels.includes(key))shellLayout.openPanels.push(key);rightActivePanel.value=key;shellLayout.rightVisible=true;if(key==='ontology.data')sourceVisited.value=true}
+const sourcePage=ref(null),sourceVisited=ref(false),syncRefreshKey=ref(0)
+function handleSelectPanel(key){if(!shellMenuItems.value.some(x=>x.panelKey===key&&isConnected(x)))return;if(!shellLayout.openPanels.includes(key))shellLayout.openPanels.push(key);rightActivePanel.value=key;shellLayout.rightVisible=true;if(key==='ontology.data')sourceVisited.value=true}
 function handleCloseOtherPanels(key){handleSelectPanel(key);shellLayout.openPanels=[key];if(key==='ontology.model')sourceVisited.value=false}
 async function fromTable({table,source}){if(!Number(source)){notice.value='无法确定来源，请重新选择';return}openDirectMappingModal(source,table||'')}
 function handleSourceAiAction(payload={}){const action=String(payload.key||''),name=String(payload.sourceNode?.title||payload.sourceNode?.name||'当前数据源');if(action==='semantic_recognition')return startSemanticRecognitionForDatasource(payload.sourceId);if(action!=='extract_knowledge')return;const prompt='请只读提取数据源「'+name+'」中的对象、关系、术语、规则和流程候选；区分已核验与推测内容，未经确认不要写入知识资产。';input.value=(payload.sourceId?'数据源编号 '+payload.sourceId+'：':'')+prompt;rightMaximized.value=false;shellLayout.rightVisible=true;notice.value='知识提取'+' AI 指令已填入输入框，请确认后发送'}`).replace("item=>item.panelKey==='ontology.model'","item=>['ontology.model','ontology.data'].includes(item.panelKey)")
@@ -2965,7 +2970,7 @@ function handleSourceAiAction(payload={}){const action=String(payload.key||''),n
  .replace('shellLayout.rightVisible=true;selected.value=item.key;',"handleSelectPanel('ontology.model');selected.value=item.key;")
  .replace('function handleClosePanel(){if(shellLayout.rightVisible)layoutStore.toggleRight()}',`function handleClosePanel(key){if(!shellLayout.openPanels.includes(key))return;if(shellLayout.openPanels.length===1){layoutStore.toggleRight();if(key==='ontology.data')sourceVisited.value=false;shellLayout.openPanels=['ontology.model'];rightActivePanel.value='ontology.model';return}shellLayout.openPanels=shellLayout.openPanels.filter(x=>x!==key);if(key==='ontology.data')sourceVisited.value=false;handleSelectPanel(shellLayout.openPanels[0])}`)
  .replace('const handleCloseAllPanels=handleClosePanel',"function handleCloseAllPanels(){sourceVisited.value=false;shellLayout.openPanels=['ontology.model'];rightActivePanel.value='ontology.model';shellLayout.rightVisible=false;rightMaximized.value=false}")
- .replace('async function handleRefreshPanel(){try{',"async function handleRefreshPanel(key){if((key||rightActivePanel.value)==='ontology.data')return sourcePage.value?.refresh();if(!isPlatform.value)return syncWorking().catch(e=>notice.value=e.message);try{")
+ .replace('async function handleRefreshPanel(){try{',"async function handleRefreshPanel(key){if((key||rightActivePanel.value)==='sync.plugin'){syncRefreshKey.value++;return}if((key||rightActivePanel.value)==='ontology.data')return sourcePage.value?.refresh();if(!isPlatform.value)return syncWorking().catch(e=>notice.value=e.message);try{")
 
 };
 const sourceTransform=bind.transform;

@@ -64,6 +64,9 @@ function stageGeWuModelingSdk(repoRoot, context) {
   const destination = join(context, "workspace", GEWU_MODELING_SDK_OUTPUT);
   mkdirSync(dirname(destination), { recursive: true });
   cpSync(source, destination);
+  for (const file of ["gewu-data-sync.js", "GewuDataSync.vue"]) {
+    cpSync(join(dirname(source), file), join(dirname(destination), file));
+  }
 }
 
 async function copyTools(repoRoot, context) {

@@ -1,0 +1,58 @@
+{
+  "manifest": {
+    "state": {
+      "batchTarget": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:SyncBatch"
+        },
+        "external": true,
+        "deepLink": false
+      },
+      "target": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:SyncTarget"
+        },
+        "external": true,
+        "deepLink": false
+      },
+      "syncModel": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:SyncModel"
+        }
+      }
+    },
+    "members": {
+      "sync": {
+        "inputs": {
+          "batchTarget": {
+            "state": "batchTarget"
+          },
+          "target": {
+            "state": "target"
+          },
+          "syncModel": {
+            "state": "syncModel"
+          }
+        },
+        "target": {
+          "projectionId": "builtin-product-gewu-data-sync-state"
+        }
+      }
+    }
+  },
+  "content": {
+    "messages": {
+      "zh-CN": {
+        "panel.name": "格物 · 数据同步",
+        "panel.description": "数据同步任务、批次详情、目标、候选版本与发布预检。通过平台投影和具名操作接入格物数据同步。"
+      },
+      "en": {
+        "panel.name": "GeWu Data Sync",
+        "panel.description": "GeWu synchronization batches, targets and release wizard."
+      }
+    }
+  }
+}

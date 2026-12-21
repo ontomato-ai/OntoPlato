@@ -1,0 +1,162 @@
+[
+  {
+    "id": "builtin-product-gewu-data-sync-state",
+    "input": {
+      "name": "格物 · 数据同步任务",
+      "description": "数据同步任务、批次详情、目标、候选版本与发布预检。通过平台投影和具名操作接入格物数据同步。",
+      "visibility": "platform",
+      "componentId": "@ontomato/sdk:GewuDataSync",
+      "inputs": {
+        "batchTarget": {
+          "kind": "object",
+          "objectType": "platform:SyncBatch"
+        },
+        "target": {
+          "kind": "object",
+          "objectType": "platform:SyncTarget"
+        },
+        "syncModel": {
+          "kind": "object",
+          "objectType": "platform:SyncModel"
+        }
+      },
+      "outputs": {},
+      "data": {
+        "syncRuns": {
+          "source": {
+            "type": {
+              "kind": "PlatformObjectType",
+              "id": "platform:SyncBatch"
+            }
+          },
+          "read": "list",
+          "params": {}
+        },
+        "syncTargets": {
+          "source": {
+            "type": {
+              "kind": "PlatformObjectType",
+              "id": "platform:SyncTarget"
+            }
+          },
+          "read": "list",
+          "params": {}
+        },
+        "syncBatch": {
+          "source": {
+            "object": {
+              "input": "batchTarget"
+            }
+          },
+          "read": "record",
+          "params": {}
+        },
+        "syncBatchProgress": {
+          "source": {
+            "object": {
+              "input": "batchTarget"
+            }
+          },
+          "read": "progress",
+          "params": {}
+        },
+        "syncModels": {
+          "source": {
+            "type": {
+              "kind": "PlatformObjectType",
+              "id": "platform:SyncModel"
+            }
+          },
+          "read": "list",
+          "params": {}
+        },
+        "syncReleaseCandidates": {
+          "source": {
+            "object": {
+              "input": "syncModel"
+            }
+          },
+          "read": "releaseCandidates",
+          "params": {}
+        },
+        "syncPreflight": {
+          "source": {
+            "type": {
+              "kind": "PlatformObjectType",
+              "id": "platform:SyncBatch"
+            }
+          },
+          "read": "preflight",
+          "params": {}
+        },
+        "syncExecution": {
+          "source": {
+            "object": {
+              "input": "batchTarget"
+            }
+          },
+          "read": "execution",
+          "params": {}
+        },
+        "syncTargetPreflight": {
+          "source": {
+            "object": {
+              "input": "target"
+            }
+          },
+          "read": "structurePreflight",
+          "params": {}
+        },
+        "syncSmartqaStatus": {
+          "source": {
+            "type": {
+              "kind": "PlatformObjectType",
+              "id": "platform:SyncTarget"
+            }
+          },
+          "read": "smartqaDomainStatus",
+          "params": {}
+        }
+      },
+      "config": {},
+      "operations": {
+        "deleteRecord": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "sync.batches.deleteRecord"
+          },
+          "target": {
+            "input": "batchTarget"
+          }
+        },
+        "createRecord": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "sync.releases.create"
+          },
+          "target": {
+            "input": "target"
+          }
+        },
+        "cancelRecord": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "sync.releases.cancel"
+          },
+          "target": {
+            "input": "batchTarget"
+          }
+        },
+        "prepareRebuildTarget": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "sync.releases.prepareRebuildTarget"
+          },
+          "target": {
+            "input": "target"
+          }
+        }
+      }
+    }
+  }
+]

@@ -1,5 +1,7 @@
 <div id="app" class="gewu-builtin-workbench">
-  <projection slot="modeling"></projection>
+  <projection slot="modeling">
+    <template #sync><projection slot="syncPanel"></projection></template>
+  </projection>
 </div>
 <style>
   .gewu-builtin-workbench,

@@ -18,6 +18,7 @@
     "./preview": "./src/entries/preview.ts",
     "./chat": "./src/entries/chat.ts",
     "./gewu-modeling": "./src/entries/gewu-modeling.ts",
+    "./gewu-data-sync": "./src/entries/gewu-data-sync.ts",
     "./report-actions": "./src/chat/ReportArtifactActions.vue",
     "./echarts": "./src/entries/echarts.js"
   },

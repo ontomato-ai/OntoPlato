@@ -32,10 +32,23 @@ const css = cssFiles.map(name => fs.readFileSync(path.join(dist, name), 'utf8'))
 let code = fs.readFileSync(jsFile, 'utf8')
 const marker = '__GEWU_SYNC_STYLES_PLACEHOLDER__'
 if (!code.includes(marker)) throw new Error('style placeholder missing from the built module')
-code = code.replace(`'${marker}'`, () => JSON.stringify(css))
+code = code.replace(new RegExp(`['"]${marker}['"]`), () => JSON.stringify(css))
+if (code.includes(marker) || !css) throw new Error('sync component styles missing')
 for (const name of cssFiles) fs.rmSync(path.join(dist, name))
 fs.writeFileSync(jsFile, code)
 
-const componentPath = path.join(here, 'component.mjs')
-fs.writeFileSync(componentPath, code)
-console.log(`component.mjs written (${code.length} bytes); styles inlined (${css.length} bytes)`)
+if (process.argv.includes('--sdk')) {
+  // The domain installer normally pairs the module with component.html.
+  // For the SDK the same pair must be compiled as a Vue component.
+  const out = path.join(repoRoot, 'packages/apps-sdk/src/generated')
+  fs.mkdirSync(out, { recursive: true })
+  const template = fs.readFileSync(path.join(here, 'component.html'), 'utf8')
+  const module = code.replace(/from ["']@ontomato\/sdk\/panel["']/g, 'from "@ontomato/panel-runtime/core/member"')
+  if (module === code || module.includes('@ontomato/sdk/panel')) throw new Error('Unexpected sync SDK dependencies')
+  fs.writeFileSync(path.join(out, 'gewu-data-sync.js'), module)
+  fs.writeFileSync(path.join(out, 'GewuDataSync.vue'),
+    `<script>\nimport sync from './gewu-data-sync.js'\nexport default { ...sync, inheritAttrs: false }\n</script>\n<template>\n${template}\n</template>\n`)
+} else {
+  fs.writeFileSync(path.join(here, 'component.mjs'), code)
+}
+console.log(`sync component written (${code.length} bytes); styles inlined (${css.length} bytes)`)
