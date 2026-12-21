@@ -1367,6 +1367,25 @@ const components: readonly ComponentMetadata[] = [
     meaning:
       "Hosts the fused GeWu ontology modeling workbench in a native platform projection. The component reuses the DataGov Vue workbench and its original modeling canvas; data, permissions and named operations come from the projection and the current page context.",
     bindsElement: ["platform:ObjectType", "platform:Relationship", "platform:AgentSession"],
+    data: {
+      nodes: { results: ["panelRecordList"], required: true },
+      edges: { results: ["panelRecordList"], required: true },
+      attributes: { results: ["panelRecordList"], required: true },
+      candidates: { results: ["panelRecordList"], required: true },
+      sessions: { results: ["panelRecordList"], required: true },
+    },
+    inputs: {
+      attrTarget: { kind: "object", objectType: "platform:Attribute" },
+      edgeTarget: { kind: "object", objectType: "platform:Relationship" },
+      nodeTarget: { kind: "object", objectType: "platform:ObjectType" },
+      agentTarget: { kind: "object", objectType: "platform:AgentDefinition" },
+      archiveTarget: { kind: "object", objectType: "platform:AgentSession" },
+      sessionTarget: { kind: "object", objectType: "platform:AgentSession" },
+    },
+    outputs: {
+      selectedEdge: { kind: "object", objectType: "platform:Relationship" },
+      selectedNode: { kind: "object", objectType: "platform:ObjectType" },
+    },
     configProps: [],
   }),
 ];
