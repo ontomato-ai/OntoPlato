@@ -74,6 +74,11 @@ jobs:
           npm install --global pnpm@9.15.9
           pnpm install --frozen-lockfile
 
+      - name: Install fused UI build dependencies
+        run: |
+          (cd applications/data-governance/ui && npm ci --legacy-peer-deps --no-audit --no-fund)
+          (cd services/sync-engine/frontend && npm ci --legacy-peer-deps --no-audit --no-fund)
+
       - uses: docker/setup-buildx-action@v4
 
       - name: Log in to the registry
