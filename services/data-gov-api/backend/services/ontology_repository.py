@@ -2564,6 +2564,9 @@ class OntologyRepository:
                 identity_attribute_targets.append((entity, identity_rule))
             entity.evidence_refs = _as_list(item.get("evidence_refs") or entity.evidence_refs)
             entity.quality_status = item.get("quality_status") or entity.quality_status or "draft"
+            if "governance_spec" in item:
+                raw_governance = item.get("governance_spec")
+                entity.governance_spec = dict(raw_governance) if isinstance(raw_governance, Mapping) else {}
             changed.append(entity_key)
         await self.db.flush()
         for index, (entity, identity_rule) in enumerate(identity_attribute_targets):
@@ -3437,6 +3440,9 @@ class OntologyRepository:
                     attr.reviewed_by = int(item.get("reviewed_by"))
                 if item.get("reviewed_at") is not None:
                     attr.reviewed_at = item.get("reviewed_at")
+            if "governance_spec" in item:
+                raw_governance = item.get("governance_spec")
+                attr.governance_spec = dict(raw_governance) if isinstance(raw_governance, Mapping) else {}
             changed.append(
                 {
                     "entity_key": entity.entity_key,
@@ -4667,6 +4673,9 @@ class OntologyRepository:
             rel.source_scope_hash = lifecycle.get("source_scope_hash")
             rel.schema_fingerprint = lifecycle.get("schema_fingerprint")
             rel.quality_status = item.get("quality_status") or rel.quality_status or "draft"
+            if "governance_spec" in item:
+                raw_governance = item.get("governance_spec")
+                rel.governance_spec = dict(raw_governance) if isinstance(raw_governance, Mapping) else {}
             if rel.relationship_definition:
                 from services.object_relationship_service import compile_object_relationship
                 compilation = await compile_object_relationship(self.db, project_id=project_id, ontology_id=ontology_id,
@@ -10530,6 +10539,7 @@ class OntologyRepository:
             "source_refs": item.source_refs or [],
             "identity_rule": working_identity_projection(item),
             "evidence_refs": item.evidence_refs or [],
+            "governance_spec": item.governance_spec or {},
             "created_at": item.created_at,
             "updated_at": item.updated_at,
         }
@@ -10590,6 +10600,7 @@ class OntologyRepository:
             "entity_type": entity.entity_type,
             "domain_id": entity.domain_id,
             "quality_status": entity.quality_status,
+            "governance_spec": entity.governance_spec or {},
             "attributes": [
                 {
                     "id": item.id,
@@ -10601,6 +10612,7 @@ class OntologyRepository:
                     "source_fields": self._compact_source_fields(item.source_field_refs),
                     "mapping_status": item.mapping_status,
                     "quality_status": item.quality_status,
+                    "governance_spec": item.governance_spec or {},
                 }
                 for item in attributes
             ],
@@ -10623,6 +10635,7 @@ class OntologyRepository:
                     "cardinality": item.cardinality,
                     "direction": item.direction,
                     "quality_status": item.quality_status,
+                    "governance_spec": item.governance_spec or {},
                 }
                 for item in relationships
             ],
@@ -10820,6 +10833,7 @@ class OntologyRepository:
             "required": item.required,
             "constraint_spec": getattr(item, "constraint_spec", None) or {},
             "generation_spec": getattr(item, "generation_spec", None) or {},
+            "governance_spec": getattr(item, "governance_spec", None) or {},
             "description": item.description,
             "source_table": first_source.get("table_name") or first_source.get("table"),
             "source_field": source_field,
@@ -10921,6 +10935,7 @@ class OntologyRepository:
             "decision_reason": item.decision_reason,
             "source_scope_hash": item.source_scope_hash,
             "schema_fingerprint": item.schema_fingerprint,
+            "governance_spec": getattr(item, "governance_spec", None) or {},
             "quality_status": item.quality_status,
             "created_at": item.created_at,
             "updated_at": item.updated_at,
@@ -11116,4 +11131,3 @@ class OntologyRepository:
             "coverage_rate": round(handled / total * 100, 1) if total else 0.0,
             "version": 1,
         }
-
