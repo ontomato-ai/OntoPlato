@@ -247,9 +247,18 @@ async function load() {
       api.application.getSmartqaDomainStatus(projectId.value).catch(() => null),
     ])
     const targetPayload = unwrap(targetRows)
-    targets.value = Array.isArray(targetPayload?.items)
+    let items = Array.isArray(targetPayload?.items)
       ? targetPayload.items
       : (Array.isArray(targetPayload) ? targetPayload : [])
+    // 无感同步：当前平台域配置了数据源时自动生成数据库目标，不让用户先点「添加目标系统」
+    if (!items.some(isDataTarget)) {
+      try {
+        const ensured = unwrap(await api.application.ensurePlatformTarget(projectId.value))
+        if (ensured?.id && !items.some(item => item.id === ensured.id)) items = [...items, ensured]
+        else if (ensured?.id) items = items.map(item => item.id === ensured.id ? ensured : item)
+      } catch { /* 平台未配置数据源时保持普通添加入口 */ }
+    }
+    targets.value = items
     domainStatus.value = unwrap(domain) || null
     loadStructures()
   } catch (err) {

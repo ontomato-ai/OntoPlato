@@ -1151,6 +1151,9 @@ class OntologyModelingDraft(Base):
 class OntologyEntity(Base):
     """结构化本体对象。"""
     __tablename__ = "ontology_entities"
+    # V2.0 governance metadata (owner, synonyms, core/extended, capability tags, lifecycle/process metadata).
+    # Kept as one additive JSON carrier so older rows and importers need no backfill.
+    governance_spec = Column(JSON, nullable=True)
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     ontology_id = Column(Integer, ForeignKey("ontology_models.id", ondelete="CASCADE"), nullable=False)
@@ -1192,6 +1195,7 @@ class OntologyEntity(Base):
 class OntologyAttribute(Base):
     """结构化本体属性。"""
     __tablename__ = "ontology_attributes"
+    governance_spec = Column(JSON, nullable=True)
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     ontology_id = Column(Integer, ForeignKey("ontology_models.id", ondelete="CASCADE"), nullable=False)
@@ -1256,6 +1260,7 @@ class OntologyAttribute(Base):
 class OntologyRelationship(Base):
     """结构化本体关系。"""
     __tablename__ = "ontology_relationships"
+    governance_spec = Column(JSON, nullable=True)
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     ontology_id = Column(Integer, ForeignKey("ontology_models.id", ondelete="CASCADE"), nullable=False)
