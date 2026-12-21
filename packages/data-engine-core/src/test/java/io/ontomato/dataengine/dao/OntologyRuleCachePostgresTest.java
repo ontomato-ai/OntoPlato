@@ -125,11 +125,34 @@ class OntologyRuleCachePostgresTest extends PostgresTestDatabase {
 			OntologyRuleDraft draft = dao.queryForUpdate(DOMAIN);
 			draft.put("datasetdesc", "rolled back");
 			dao.save(draft, DOMAIN);
+			assertEquals("rolled back", dao.query(DOMAIN).get("datasetdesc"));
+			assertEquals(2L, ((OntologyRuleSnapshot) dao.query(DOMAIN)).revision());
 			throw new IllegalStateException("rollback");
 		}));
 
 		assertEquals("before", dao.query(DOMAIN).get("datasetdesc"));
 		assertEquals(1L, ((OntologyRuleSnapshot) dao.query(DOMAIN)).revision());
+	}
+
+	@Test
+	void writeIsVisibleToLaterReadsInTheSameTransactionBeforeItCommits() {
+		JSONRuleDao dao = wiredDao();
+		dao.initialize(rule("before"), DOMAIN);
+		TransactionTemplate transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+
+		transaction.executeWithoutResult(status -> {
+			OntologyRuleDraft draft = dao.queryForUpdate(DOMAIN);
+			draft.put("datasetdesc", "inside transaction");
+			dao.save(draft, DOMAIN);
+
+			OntologyRuleSnapshot current = assertInstanceOf(OntologyRuleSnapshot.class, dao.query(DOMAIN));
+			assertEquals(2L, current.revision());
+			assertEquals("inside transaction", current.get("datasetdesc"));
+		});
+
+		OntologyRuleSnapshot committed = assertInstanceOf(OntologyRuleSnapshot.class, dao.query(DOMAIN));
+		assertEquals(2L, committed.revision());
+		assertEquals("inside transaction", committed.get("datasetdesc"));
 	}
 
 	private JSONRuleDao wiredDao() {

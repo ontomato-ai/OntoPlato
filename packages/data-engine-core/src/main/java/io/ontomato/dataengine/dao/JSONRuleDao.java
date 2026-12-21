@@ -49,6 +49,7 @@ public class JSONRuleDao {
 	private final ConcurrentHashMap<String, OntologyRuleSnapshot> ruleCache = new ConcurrentHashMap<>();
 	private final ConcurrentHashMap<String, Object> domainLocks = new ConcurrentHashMap<>();
 	private final AtomicBoolean refreshing = new AtomicBoolean();
+	private final Object transactionSnapshotsKey = new Object();
 
 	@PostConstruct
 	public void initIndex() {
@@ -141,7 +142,7 @@ public class JSONRuleDao {
 			if (updated == null) throw revisionConflict(domainId, expectedRevision);
 			revision = updated;
 		}
-		if (cacheEnabled) cacheAfterCommit(domainId, OntologyRuleSnapshot.of(revision, jsonRule));
+		if (cacheEnabled) recordWrite(domainId, OntologyRuleSnapshot.of(revision, jsonRule));
 	}
 
 	private static OntologyModelException revisionConflict(String domainId, long expectedRevision) {
@@ -157,7 +158,7 @@ public class JSONRuleDao {
 						+ "ON CONFLICT (id) DO NOTHING RETURNING revision",
 				(rs, rowNum) -> rs.getLong(1), domainId, content);
 		if (!revisions.isEmpty() && cacheEnabled) {
-			cacheAfterCommit(domainId, OntologyRuleSnapshot.of(revisions.getFirst(), jsonRule));
+			recordWrite(domainId, OntologyRuleSnapshot.of(revisions.getFirst(), jsonRule));
 		}
 	}
 
@@ -216,6 +217,18 @@ public class JSONRuleDao {
 
 	public OntologyRuleSnapshot snapshot(String domainId) {
 		if (!cacheEnabled) return loadSnapshot(domainId);
+		Map<String, OntologyRuleSnapshot> transactionSnapshots = transactionSnapshots();
+		if (transactionSnapshots != null) {
+			OntologyRuleSnapshot bound = transactionSnapshots.get(domainId);
+			if (bound != null) return bound;
+			OntologyRuleSnapshot loaded = cachedSnapshot(domainId);
+			if (loaded != null) transactionSnapshots.put(domainId, loaded);
+			return loaded;
+		}
+		return cachedSnapshot(domainId);
+	}
+
+	private OntologyRuleSnapshot cachedSnapshot(String domainId) {
 		OntologyRuleSnapshot cached = ruleCache.get(domainId);
 		if (cached != null) return cached;
 		return loadAndCache(domainId);
@@ -271,7 +284,9 @@ public class JSONRuleDao {
 		}
 	}
 
-	private void cacheAfterCommit(String domainId, OntologyRuleSnapshot snapshot) {
+	private void recordWrite(String domainId, OntologyRuleSnapshot snapshot) {
+		Map<String, OntologyRuleSnapshot> transactionSnapshots = transactionSnapshots();
+		if (transactionSnapshots != null) transactionSnapshots.put(domainId, snapshot);
 		if (!TransactionSynchronizationManager.isSynchronizationActive()) {
 			cache(domainId, snapshot);
 			return;
@@ -282,6 +297,33 @@ public class JSONRuleDao {
 				cache(domainId, snapshot);
 			}
 		});
+	}
+
+	/**
+	 * Snapshots bound to the active transaction give writes inside it read-your-writes
+	 * semantics without publishing uncommitted rules to other requests. The binding is
+	 * discarded on rollback and suspended independently for REQUIRES_NEW transactions.
+	 */
+	@SuppressWarnings("unchecked")
+	private Map<String, OntologyRuleSnapshot> transactionSnapshots() {
+		if (!TransactionSynchronizationManager.isActualTransactionActive()
+				|| !TransactionSynchronizationManager.isSynchronizationActive()) {
+			return null;
+		}
+		Map<String, OntologyRuleSnapshot> snapshots =
+				(Map<String, OntologyRuleSnapshot>) TransactionSynchronizationManager.getResource(transactionSnapshotsKey);
+		if (snapshots != null) return snapshots;
+		snapshots = new HashMap<>();
+		TransactionSynchronizationManager.bindResource(transactionSnapshotsKey, snapshots);
+		TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+			@Override
+			public void afterCompletion(int status) {
+				if (TransactionSynchronizationManager.hasResource(transactionSnapshotsKey)) {
+					TransactionSynchronizationManager.unbindResource(transactionSnapshotsKey);
+				}
+			}
+		});
+		return snapshots;
 	}
 
 	private static Long expectedRevision(Map<String, Object> jsonRule) {
