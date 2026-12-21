@@ -13,6 +13,7 @@ import io.ontomato.dataengine.bean.workflow.GrantScope;
 import io.ontomato.dataengine.bean.workflow.Workflow;
 import io.ontomato.dataengine.bean.workflow.WorkflowDirectoryEntry;
 import io.ontomato.dataengine.bean.workflow.WorkflowStep;
+import io.ontomato.dataengine.bean.action.Action;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.dao.WorkflowDao;
@@ -159,12 +160,14 @@ class WorkflowCountBoundaryTest {
         workflow.setName("Approval");
         workflow.setCreatedBy("creator");
         when(workflows.queryList(null, "domain")).thenReturn(List.of(workflow));
-        when(workflowDao.queryLastEventPrincipal("wf-7", Workflow.EVENT_ACTIVATED)).thenReturn("reviewer");
+        when(workflowDao.lastEventPrincipals(Set.of("wf-7"), Workflow.EVENT_ACTIVATED))
+                .thenReturn(Map.of("wf-7", "reviewer"));
         var subject = new SubjectContext(new VerifiedIdentity("domain", "member", CredentialLimit.UNRESTRICTED),
                 null, Map.of(), Set.of(), Set.of());
 
         assertEquals(List.of(new WorkflowController.WorkflowProvenance("Approval", "creator", "reviewer")),
                 controller().workflowInstanceProvenance().handler().read(subject, Map.of("domainId", "outside")));
+        verify(workflowDao, never()).queryLastEventPrincipal(any(), any());
         verifyNoInteractions(actions, subjects, grants, management);
     }
 
@@ -322,6 +325,48 @@ class WorkflowCountBoundaryTest {
             assertEquals(new WorkbenchPanelRead.RowOperationAvailability(null), outcomes.get(id).get("workflows.delete"));
         }
         verifyNoInteractions(grants, subjects);
+    }
+
+    @Test
+    void workflowListUsesDisplayIdentitiesScopedActionFactsAndBatchedReviewers() {
+        var controller = controller();
+        var authorization = mock(AuthorizationService.class);
+        var subject = new SubjectContext(new VerifiedIdentity("domain", "member", CredentialLimit.UNRESTRICTED),
+                null, Map.of(), Set.of(), Set.of());
+        ReflectionTestUtils.setField(controller, "authorization", authorization);
+        LangService messages = (locale, key) -> key.substring("panels.workflow.".length());
+        ReflectionTestUtils.setField(controller, "langService", messages);
+        when(authorization.decide(eq(subject), any(AuthorizationService.Management.class)))
+                .thenReturn(new AuthorizationService.Decision(true, null, null));
+        when(subjects.activeMemberIdentitiesInDomain("domain"))
+                .thenReturn(List.of(new MemberSubjectDirectory.MemberIdentity("m", "member", "Member")));
+        when(grants.grantsInDomain("domain")).thenReturn(List.of());
+        var action = new Action();
+        action.setId("act");
+        action.setName("Approve order");
+        action.setStatus(Action.STATUS_PUBLISHED);
+        when(actions.listVisibleDirectoryEntries(subject, Set.of("act"))).thenReturn(List.of(action));
+        var step = new WorkflowStep();
+        step.setActionId("act");
+        var workflow = workflow("wf", "ACTIVE", false);
+        workflow.setCreatedBy("m");
+        workflow.setSteps(List.of(step));
+        when(workflows.queryList(null, "domain")).thenReturn(List.of(workflow));
+        when(workflowDao.lastEventPrincipals(Set.of("wf"), Workflow.EVENT_ACTIVATED))
+                .thenReturn(Map.of("wf", "m"));
+
+        var rows = (List<?>) controller.workflowPanelList().handler().read(subject, Map.of());
+        var fields = ((JSONObject) rows.getFirst()).getJSONObject("fields");
+        assertEquals("Member", fields.getString("createdBy"));
+        assertEquals("Member", fields.getString("reviewedBy"));
+        assertTrue(fields.getString("stepsSummary").contains("Approve order"));
+
+        verify(subjects).activeMemberIdentitiesInDomain("domain");
+        verify(subjects, never()).subjectsInDomain(any());
+        verify(actions).listVisibleDirectoryEntries(subject, Set.of("act"));
+        verify(actions, never()).listVisibleDefinitions(any(), any(), any());
+        verify(workflowDao).lastEventPrincipals(Set.of("wf"), Workflow.EVENT_ACTIVATED);
+        verify(workflowDao, never()).queryLastEventPrincipal(any(), any());
     }
 
     @Test
