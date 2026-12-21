@@ -22427,6 +22427,7 @@ async def adapter_batch_write_ontology(db, *, payload, conversation=None, sessio
             "domain_key": str(item.get("domain_key") or item.get("domain") or "").strip(),
             "identity_rule": item.get("identity_rule") or {},
             "source_refs": item.get("source_refs") or [],
+            **({"governance_spec": item["governance_spec"]} if "governance_spec" in item else {}),
         })
         for attr in item.get("attributes") or []:
             if not isinstance(attr, dict):
@@ -22443,6 +22444,7 @@ async def adapter_batch_write_ontology(db, *, payload, conversation=None, sessio
                 "source_field_refs": attr.get("source_field_refs") or {},
                 **{key: attr[key] for key in ("constraint_spec", "value_domain", "mapping_intent", "description") if key in attr},
                 **({"generation_spec": attr.get("generation_spec")} if isinstance(attr.get("generation_spec"), dict) else {}),
+                **({"governance_spec": attr["governance_spec"]} if "governance_spec" in attr else {}),
                 **({"existing_attribute": True} if attr.get("existing_attribute") else {}),
             })
 
