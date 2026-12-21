@@ -1,22 +1,31 @@
-# 格物 · 数据同步（B 模块）
+# 格物 · 数据同步
 
-`feature-datagov-fusion-fix` 分支上格物原生数据同步模块的源码。它复用原版数据同步前端（`services/sync-engine/frontend` 的 Vue 组件、CSS、交互与口径），以平台产品层接入：
+系统内置链路：`app-datagov-workbench` → `builtin-product-datagov-workbench` 的
+`syncPanel` → `builtin-product-gewu-data-sync` → `builtin-product-gewu-data-sync-state`
+→ `@ontomato/sdk:GewuDataSync`。入口在格物三栏的右侧工作台，不需要安装域组件、iframe 或浏览器开关。
 
-- `applications/data-governance/component-package/sync/`（本目录）：域组件源码。`src/entry.js` 把原版同步视图（`SyncRunsV2` 列表/详情、`StartSyncV2` 概览、`SyncWizardV2` 数据发布向导）包进嵌套 Vue 应用，用 memory history 承接原路由；`src/request-bridge.js` 把原 `@/utils/request` 的调用转发给面板上下文提供的 `gewu.dataSync.ops.v1`，模块内不直连网络。组件 id：`domain-component:32b5d889-fc93-446f-b6f8-94987a222182`。
-- `applications/data-governance/projections/datagov-data-sync-state.json`：绑定该域组件的投影。
-- `applications/data-governance/panels/datagov-data-sync/`：格物应用侧的同步面板（原 `datagov-workbench-native` 的 sync 槽位已指向 `panelId: "datagov-data-sync"`，A 的 application.json 无需改动）；`panel.mjs` 负责平台会话交换与同源治理代理请求，并向域组件 `provide` ops。
+组件使用原 `services/sync-engine/frontend` 的列表、详情、概览及向导，在独立 Pinia 和内存路由中运行。
+请求适配器只调用投影声明的读取和具名操作。授权、项目归属和写入确认由现有平台及治理服务处理，
+不从浏览器获取服务凭据。不把 API 派发、流程执行缺少读取契约的情况显示成零条。
+创建目标、测试连接与自动创建目标不属于这四个操作，不得在打开页面时写入。
 
-## 构建域组件
+## 构建和升级
+
+从仓库根目录执行（须已安装工作区及建模前端依赖）：
 
 ```sh
-cd services/sync-engine/frontend && npm ci --legacy-peer-deps
-cd ../../../applications/data-governance/component-package/sync && node build.mjs
+(cd services/sync-engine/frontend && npm ci --legacy-peer-deps)
+node applications/data-governance/component-package/modeling/builtin/build-sdk-entry.mjs
+npm run check:builtin-catalog
+node --test applications/data-governance/component-package/sync/builtin.node-test.mjs
 ```
 
-构建产物写入本目录的 `component.mjs`（作为域组件登记源码，仓库内保留一份可直接登记的产物）。登记时使用 `component register <this-directory>`；面板与投影通过平台产品目录接口登记，或由 A 的格物应用登记流程统一发布（B 不改 A 的 `application.json` / 组件总清单 / 整应用发布配置）。
+构建 Workbench 镜像时会同时生成两个 SDK 组件（同步的 `--sdk` 不覆盖域组件 `component.mjs`）。
+目录改动还需同步构建 Data Engine；保持工作台和目录来自兼容的代码版本。
+旧域投影仅作为接口契约对照，不能作为内置资源再登记一次。
 
-开发环境可在浏览器 `localStorage` 里用 `gewu.dataSync.apiBase` 指向独立的治理 API 代理（不改源码内默认值）；该分支正式默认走 `/apps/app-datagov-workbench/api`。
-
-面板 ops 默认处于只读窗口：非 GET 请求在发出前被拒绝（只读预检 POST 例外）。只有在已具备可信发布回执、获批隔离目标且经过确认的窗口，才在该浏览器设置 `localStorage["gewu.dataSync.writes"] = "on"` 放开写入；不要把它当作长期开关。
-
-范围、验证与缺口见 `docs/design/2026-12-20-datasync-fusion-fix-b.md`。
+主栈服务名为 data-gov-api / sync-engine 时可叠加本目录 `compose.sync.yml`；
+使用独立 DataGov 编排时沿用 `deploy/docker-compose.datagov.yml` 内的服务名与变量。
+只在后端包含项目访问及域归属校验时启用。升级前核对迁移版本；不允许以关闭鉴权代替配置。
+确认目标列表走治理插件代理且成功；任务摘要还需核实同步服务 active-summary 返回成功，
+不能用宿主 HTTP 200 代替。验收首先只读，目标与批次为空时不自动造数据。
