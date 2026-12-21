@@ -46,6 +46,11 @@ export const EXPECTED_SKILLS = [
   "ontoplato-report",
   "ontoplato-workflow-admin",
   "ontoplato-workflow-operator",
+  "gewu-mapping-rule-design",
+  "gewu-ontology-direct-mapping",
+  "gewu-ontology-incremental-modeling",
+  "gewu-ontology-modeling",
+  "gewu-ontology-modeling-report",
 ];
 
 export const EXPECTED_MANIFEST_SKILLS = new Set([
@@ -70,6 +75,11 @@ export const EXPECTED_MANIFEST_SKILLS = new Set([
   "ontoplato-permission",
   "ontoplato-product-guide",
   "ontoplato-query",
+  "gewu-mapping-rule-design",
+  "gewu-ontology-direct-mapping",
+  "gewu-ontology-incremental-modeling",
+  "gewu-ontology-modeling",
+  "gewu-ontology-modeling-report",
 ]);
 
 export const RUNTIME_ONLY_ARTIFACTS = new Set([
