@@ -778,6 +778,16 @@ export const application = {
     projectId,
   }),
 
+  // 无感同步：进入数据同步页时按当前平台域配置的数据源幂等确保一个数据库目标
+  ensurePlatformTarget: (projectId, targetType = '') => request({
+    url: '/v1/application/targets/platform-auto',
+    method: 'POST',
+    params: { project_id: projectId, target_type: targetType },
+    data: {},
+    silentError: true,
+    projectId,
+  }),
+
   // ── API 数据源增量同步（2026-10-24：入口收进一键同步弹框的「API 数据源」TAB）──
   // 这些路由属于主后端（data-access/api-sources），远程 UI 同源经主后端代理访问。
   listApiSourceBindings: (projectId, params = {}) => request({
