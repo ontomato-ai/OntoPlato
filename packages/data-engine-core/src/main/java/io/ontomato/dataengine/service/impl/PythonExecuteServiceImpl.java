@@ -118,6 +118,8 @@ public class PythonExecuteServiceImpl implements PythonExecuteService {
     }
     if (workbenchInternalUrl != null && !workbenchInternalUrl.isBlank()) {
       callbacks.put("praxis", workbenchInternalUrl.replaceAll("/+$", "") + "/api/praxis");
+      if (authority.action() != null && (authority.target() == null || !authority.target().testing()))
+        callbacks.put("knowledge", workbenchInternalUrl.replaceAll("/+$", "") + "/api/episteme");
     } else if (praxisBaseUrl != null && !praxisBaseUrl.isBlank()) {
       callbacks.put("praxis", praxisBaseUrl.replaceAll("/+$", ""));
     }

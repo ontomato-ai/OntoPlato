@@ -6,11 +6,34 @@ import static org.mockito.Mockito.*;
 
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.service.impl.PythonExecuteServiceImpl;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 class RuntimePythonClientTest {
+  @Test
+  void actionTrialsDoNotReceiveTheKnowledgeUploadCallback() throws Exception {
+    RuntimeCodeClient runtime = mock(RuntimeCodeClient.class);
+    when(runtime.pythonHelper()).thenReturn("# private fixture helper");
+    when(runtime.execution(anyString(), anyString()))
+        .thenReturn(JSONObject.of("status", "stopped", "exitCode", 0, "outputs", List.of()));
+    QueryGrantService grants = mock(QueryGrantService.class);
+    when(grants.issueExecution(any(), anyString(), anyLong())).thenReturn("trial-grant");
+    var executor = new PythonExecuteServiceImpl(runtime, grants);
+    org.springframework.test.util.ReflectionTestUtils.setField(executor, "workbenchInternalUrl", "http://workbench:3000");
+    executor.execute(
+        "trial-session", "# ontomato-python:2\nprint('trial')", 1, "en",
+        PythonAuthority.write("user", "domain", "sandbox")
+            .withAction(new ActionRuntimeGrant("domain", "user", "action-1", null, null))
+            .withCallerToken("caller-token")
+            .withTarget(ExecutionTarget.actionTrial("sandbox", List.of(), Long.MAX_VALUE)),
+        new JSONObject(), Map.of());
+    var request = ArgumentCaptor.forClass(Object.class);
+    verify(runtime).request(anyString(), anyString(), anyString(), anyString(), request.capture(), anyString());
+    assertFalse(JSONObject.from(request.getValue()).getJSONObject("callbacks").containsKey("knowledge"));
+  }
+
   @org.junit.jupiter.api.BeforeEach
   void cancellationOwner() throws Exception {
     var entrance = new BackendSessionEntrance();
@@ -97,7 +120,9 @@ class RuntimePythonClientTest {
         "# ontomato-python:2\nfrom query_runtime import query",
         1,
         "en",
-        PythonAuthority.read("user", "domain").withCallerToken("caller-session-token"),
+        PythonAuthority.read("user", "domain")
+            .withAction(new ActionRuntimeGrant("domain", "user", "action-1", null, null))
+            .withCallerToken("caller-session-token"),
         JSONObject.parseObject("{\"date\":null}"),
         Map.of());
     assertTrue(result.getResult().contains("null"));
@@ -125,10 +150,13 @@ class RuntimePythonClientTest {
     assertEquals(
         "http://workbench:3000/api/praxis",
         body.getJSONObject("callbacks").getString("praxis"));
+    assertEquals(
+        "http://workbench:3000/api/episteme",
+        body.getJSONObject("callbacks").getString("knowledge"));
     assertFalse(body.getJSONObject("environment").getJSONObject("values").containsKey("ONTOMATO_ONTOLOGY_URL"));
     assertFalse(body.getJSONObject("environment").getJSONObject("values").containsKey("ONTOMATO_PRAXIS_URL"));
     assertEquals("user", body.getJSONObject("attribution").getString("actorUserId"));
-    assertEquals("user-read", body.getJSONObject("attribution").getString("callerKind"));
+    assertEquals("action", body.getJSONObject("attribution").getString("callerKind"));
     var files = body.getJSONArray("files").stream().map(JSONObject::from).toList();
     assertTrue(files.stream().filter(file -> "parameters.json".equals(file.getString("path")))
         .findFirst().orElseThrow().getString("content").contains("null"));

@@ -67,6 +67,45 @@ def _praxis_call(method, path, body=None, query=None):
     return result
 
 
+def knowledge_upload(file_path, metadata, idempotency_key, wait=False):
+    """Upload one Action file to the current caller's knowledge space.
+
+    The host callback retains the original caller credential. Action code never
+    reads or forwards that credential. ``file_path`` must name a staged Action
+    upload under ``_uploads/`` and ``metadata`` follows the knowledge upload
+    contract (at minimum ``space_id`` and ``title``).
+    """
+    base = os.environ.get("ONTOMATO_KNOWLEDGE_URL", "").rstrip("/")
+    local_token = os.environ.get("ONTOMATO_KNOWLEDGE_CALLBACK_TOKEN", "").strip()
+    if not base or not local_token:
+        raise RuntimeError("Knowledge upload is unavailable for this Action execution")
+    source = Path(file_path)
+    if not source.is_file() or not source.parts or source.parts[0] != "_uploads":
+        raise ValueError("Knowledge uploads must use a staged Action file under _uploads/")
+    if not isinstance(metadata, dict):
+        raise ValueError("Knowledge upload metadata must be an object")
+    key = str(idempotency_key or "").strip()
+    if not key or len(key) > 200:
+        raise ValueError("Knowledge upload requires an idempotency key of at most 200 characters")
+    with source.open("rb") as stream:
+        response = requests.post(
+            base + "/upload",
+            params={"wait": "true" if wait else "false"},
+            files={"files": (source.name, stream)},
+            data={"metadata": json.dumps(metadata, ensure_ascii=False)},
+            headers={"Accept-Language": os.environ.get("ONTOMATO_LANGUAGE", "en"),
+                     "Idempotency-Key": key, "tk": local_token},
+            timeout=120,
+            allow_redirects=False,
+        )
+    if not response.ok:
+        raise RuntimeError("Knowledge upload failed (%s): %s" % (response.status_code, response.text))
+    result = response.json()
+    if result.get("error") or result.get("success") is False:
+        raise RuntimeError(str(result.get("error") or result.get("message")))
+    return result
+
+
 def praxis_list_runs(status=None, limit=None, target_class=None, target_id=None):
     """List Run summaries visible through the product Praxis entry.
 

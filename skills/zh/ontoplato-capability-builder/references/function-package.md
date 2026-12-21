@@ -54,6 +54,28 @@ Java uses the accepted column source graph to mask the final output and checks
 that the output column keys match. Query truncation is recorded through the
 runtime so the caller can report a partial result.
 
+## Upload a document to the knowledge base
+
+An Action with a `TYPE_FILE` parameter can use the host-managed helper to upload its staged
+file under the current caller's identity. Do not send the file bytes to a direct HTTP endpoint
+or read/forward caller credentials:
+
+```python
+from query_runtime import knowledge_upload, parameters
+
+result = knowledge_upload(
+    parameters["document_file"],
+    {"space_id": parameters["space_id"], "title": parameters["title"]},
+    idempotency_key=parameters["request_id"],
+)
+```
+
+The helper accepts only a file staged under `_uploads/`, a metadata object, and a stable
+idempotency key. Knowledge-space contribution permission and upload limits are checked by the
+existing knowledge upload service. `wait=True` waits for ingestion; the default returns the
+background processing result. Action trials do not receive this callback and cannot write into
+a live knowledge space.
+
 ## Interface action dispatch
 
 An Interface declares Action contracts in `actionDefs`; each implementing class
