@@ -208,9 +208,12 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
        && (!schemaName||(t.schema_name||t.schemaName)===schemaName))
      if(tables.length!==1)throw Error('表不存在或需要明确指定 schema')
      const table=tables[0]
-     return {sourceId:id,tableName,columns:(table.columns||table.fields||[]).map(c=>({
-       name:c.column_name||c.name||c.field_name||null,type:c.data_type||c.type||null,
-       label:c.column_comment||c.comment||c.alias||null,primaryKey:c.is_primary_key??c.is_pk??null
+     return {sourceId:id,tableName,schema:table.schema_name||table.schemaName||null,
+       label:table.table_comment||table.comment||table.table_alias||null,
+       columns:(table.columns||table.fields||[]).map(c=>({
+       name:c.name||c.field_name||c.column_name||null,type:c.type||c.data_type||c.column_type||null,
+       label:c.display_name||c.semantic_name||c.comment||c.column_comment||c.alias||null,
+       primaryKey:c.primary_key??c.is_primary_key??c.is_pk??null,nullable:c.nullable??null
      }))}
    },
    async conversationAgentId(){

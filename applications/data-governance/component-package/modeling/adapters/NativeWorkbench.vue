@@ -157,6 +157,7 @@ import {
 } from '@/views/project-workbench/workbenchConfig.js'
 
 const props = defineProps({
+  draftView: { type: Boolean, default: false },
   graph: { type: Object, default: () => ({ classes: [], relationships: [], domains: [] }) },
   graphTree: { type: Array, default: () => [] },
   expandedKeys: { type: Array, default: () => [] },
@@ -184,7 +185,8 @@ const props = defineProps({
   detailSections: { type: Array, default: () => [] },
   detailTitle: { type: String, default: '' },
 })
-const emit = defineEmits([
+const notify = defineEmits([
+  'draft-blocked',
   'tree-expand', 'tree-select', 'ontology-row-action', 'ontology-lock-batch',
   'ontology-lock-manage', 'modeling-action', 'workbench-primary-action',
   'update:view-mode', 'update:relation-domain-filter', 'update:domain-frames',
@@ -197,6 +199,17 @@ const emit = defineEmits([
   'edit-object', 'delete-object', 'close-detail', 'detail-action',
   'tree-action', 'module-action', 'publish-version',
 ])
+
+// Never dispatch an action against a similarly named working-copy object
+// while the tree is showing a source proposal or a session draft.
+const viewEvents = new Set([
+  'tree-expand','tree-select','select-node','select-relation','open-detail','close-detail',
+  'update:relation-domain-filter','update:domain-frames','toggle-maximize','open-modeling-canvas',
+])
+function emit(name,...args) {
+  if (!props.draftView || viewEvents.has(name)) return notify(name,...args)
+  if (!['layout-change','save-layout-request','reload-layout'].includes(name)) notify('draft-blocked')
+}
 
 // Mirrors ProjectWorkbench.vue leftWidth/leftPanelState/workbenchStyle and the native resize handlers.
 const ontologyGraphRef = ref(null)

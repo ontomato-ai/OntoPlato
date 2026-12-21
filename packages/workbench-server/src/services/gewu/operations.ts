@@ -12,6 +12,16 @@ const argsSchema = z.object({ args: z.array(runtimeJsonValueSchema).max(8) }).st
 const fileSchema = z.object({ file: panelFileInputSchema }).strict();
 const resultSchema = z.object({ result: z.unknown() }).strict();
 const withoutImpact = new Set(["saveLayout", "saveModelingDraft", "uploadSourceFile"]);
+const sessionDraft = z.object({
+  project_id: z.number().int().positive(), ontology_id: z.number().int().positive(),
+  draft_key: z.string().regex(/^gewu-session-[a-zA-Z0-9_-]{1,128}$/),
+  merge: z.literal(true), replace: z.literal(false), title: z.string(),
+  expected_revision: z.number().int().nonnegative(),
+  payload: z.object({
+    objects: z.array(z.object({ class_name: z.string().min(1), attributes: z.array(z.record(z.unknown())).min(1) }).passthrough()).min(1),
+    domains: z.array(z.record(z.unknown())).optional(), scope_hash: z.string().optional(), include_relationships: z.boolean().optional(),
+  }).strict(),
+}).strict();
 
 function rejectScope(): never {
   throw new HttpError(400, "无法核对格物项目或请求目标", "GEWU_SCOPE_INVALID");
@@ -67,7 +77,27 @@ export async function invokeGeWu(host: PanelOperationHost, name: string, input: 
     const file = input.file as PanelUploadedFile;
     result = await method({ name: file.name, blob: await panelUploadedBlob(file, host.locale) });
   } else {
-    result = await method(...argsSchema.parse(input).args);
+    const { args } = argsSchema.parse(input);
+    if (name === "saveModelingDraft" && String((args[1] as { draft_key?: unknown })?.draft_key).startsWith("gewu-session-")) {
+      const draft = sessionDraft.parse(args[1]);
+      if (draft.project_id !== session?.projectId || draft.ontology_id !== args[0]) rejectScope();
+      const permission = await methods.readPermissionSnapshot!() as {
+        current_user?: { is_superuser?: boolean };
+        project_permissions?: Record<string, string[] | { permissions?: string[] }>;
+      };
+      const entry = permission.project_permissions?.[draft.project_id];
+      const codes = Array.isArray(entry) ? entry : entry?.permissions;
+      if (permission.current_user?.is_superuser !== true && !codes?.includes("ontology.model.edit"))
+        throw new HttpError(403, "没有工作稿编辑权限", "GEWU_DRAFT_FORBIDDEN");
+      const latest = await methods.readModelingDraft!(args[0], { draft_key: draft.draft_key }) as {
+        success: boolean; draft_exists: boolean; draft: { project_id: number; ontology_id: number; draft_key: string; revision: number };
+      };
+      if (!latest.success || latest.draft?.project_id !== draft.project_id || latest.draft.ontology_id !== args[0]
+          || latest.draft.draft_key !== draft.draft_key || typeof latest.draft_exists !== "boolean") rejectScope();
+      if ((latest.draft_exists ? latest.draft.revision : 0) !== draft.expected_revision)
+        throw new HttpError(409, "会话草稿已有更新，请重新读取后合并", "GEWU_DRAFT_CHANGED");
+    }
+    result = await method(...args);
   }
   return runtimeJsonValueSchema.parse(result ?? null);
 }
@@ -87,6 +117,18 @@ function operation(name: string, write: boolean): PanelServerOperation {
   return {
     ...common, effect: "write", labelKey: "panels.gewu.write", targetSchema: z.null(),
     inputSchema: name === "uploadSourceFile" ? fileSchema : argsSchema, resultSchema,
+    async prepareCall(_host, call, { agentRun }) {
+      if (!agentRun) return call;
+      if (name !== "saveModelingDraft") rejectScope();
+      const { args } = argsSchema.parse(call.input);
+      const draft = sessionDraft.parse(args[1]);
+      if (args.length !== 2 || args[0] !== draft.ontology_id || draft.draft_key !== "gewu-session-" + agentRun.sessionId)
+        rejectScope();
+      return call;
+    },
+    describeConfirmation: name === "saveModelingDraft" ? async () => ({
+      summary: "保存格物建模草稿，不应用到本体，不发布版本。",
+    }) : undefined,
     uploads: name === "uploadSourceFile" ? [{ input: "/file", accept: "any", maxBytes: 52428800 }] : undefined,
     inspectImpact: withoutImpact.has(name) ? undefined : {
       handlerRef: id + ".inspect-impact",

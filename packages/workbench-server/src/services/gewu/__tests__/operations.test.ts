@@ -45,6 +45,20 @@ describe("native GeWu product bindings", () => {
     });
   });
 
+  it("reads the DataGov column dialect, without forwarding samples or connection metadata", async () => {
+    const column = { name: "id", type: "integer", display_name: "客户ID", primary_key: true, nullable: false, sample: 123 };
+    const methods = modelingMethods({ projectId: 7 }, async () => ({ tables: [
+      { table_name: "customer", schema_name: "a", columns: [column] },
+      { table_name: "customer", schema_name: "b", columns: [{ ...column, primary_key: false }] },
+    ] }));
+    await expect(methods.tableSchema!(2, "customer")).rejects.toThrow("schema");
+    await expect(methods.tableSchema!(2, "customer", "a")).resolves.toEqual({
+      sourceId: 2, tableName: "customer", schema: "a", label: null,
+      columns: [{ name: "id", type: "integer", label: "客户ID", primaryKey: true, nullable: false }],
+    });
+    await expect(methods.tableSchema!(2, "customer", "b")).resolves.toMatchObject({ columns: [{ primaryKey: false }] });
+  });
+
   it("uses the executor's project and never forwards a cross-project draft", async () => {
     vi.stubEnv("DATAGOV_ASSERTION_SECRET", "unit-test-only");
     vi.stubEnv("DATAGOV_API_URL", "http://fixture.invalid");
@@ -57,6 +71,38 @@ describe("native GeWu product bindings", () => {
       code: "GEWU_SCOPE_INVALID",
     });
     expect(call).toHaveBeenCalledTimes(3);
+  });
+
+  it("binds agent saves to a session, checks scope and revision, and only calls the draft endpoint", async () => {
+    vi.stubEnv("DATAGOV_ASSERTION_SECRET", "unit-test-only");
+    vi.stubEnv("DATAGOV_API_URL", "http://fixture.invalid");
+    const draft = { project_id: 7, ontology_id: 1, draft_key: "gewu-session-example", expected_revision: 2,
+      payload: { objects: [{ class_name: "Order", attributes: [{ name_en: "id" }] }] }, title: "draft", merge: true, replace: false };
+    const op = gewuOperations.find(o=>o.handlerRef === "gewu.saveModelingDraft")!;
+    if (op.effect !== "write" || !op.prepareCall) throw Error("missing session guard");
+    const input = { args: [1, draft] };
+    const request = { target: null, input };
+    const agentRun = { sessionId: "example", runId: "run", toolCallId: "tool" };
+    await expect(op.prepareCall(host, request, { agentRun })).resolves.toEqual(request);
+    await expect(op.prepareCall(host, request, { agentRun: { ...agentRun, sessionId: "other" } })).rejects.toThrow();
+    let revision = 3, permitted = false;
+    const writes: unknown[] = [];
+    vi.stubGlobal("fetch", async (url: string | URL, options: RequestInit) => {
+      const path = new URL(url).pathname;
+      if (path.endsWith("/platform/session")) return Response.json({ access_token: "mock", project_id: 7 });
+      if (path.endsWith("/permission-snapshot")) return Response.json({ data: { project_permissions: { 7: permitted ? ["ontology.model.edit"] : [] } } });
+      if (path.endsWith("/modeling-drafts/read")) return Response.json({ data: { success: true, draft_exists: true, draft: { ...draft, revision } } });
+      expect(path).toBe("/api/v1/ontology/1/modeling-drafts");
+      writes.push(JSON.parse(String(options.body)));
+      return Response.json({ data: { success: true, draft: { ...draft, revision: revision + 1 } } });
+    });
+    const save = () => invokeGeWu(host, "saveModelingDraft", input);
+    await expect(save()).rejects.toMatchObject({ code: "GEWU_DRAFT_FORBIDDEN" });
+    permitted = true;
+    await expect(save()).rejects.toMatchObject({ code: "GEWU_DRAFT_CHANGED" });
+    revision = 2;
+    await expect(save()).resolves.toMatchObject({ draft: { revision: 3 } });
+    expect(writes).toEqual([draft]);
   });
 
   it("refuses preview writes and requires impact review for formal actions", async () => {

@@ -38,6 +38,61 @@ export function proposalGraph(p){
     relationship_key:r.candidate_key,from_class:names.get(r.source_table),to_class:names.get(r.target_table),
     relation_name:r.predicate_zh||r.predicate||r.candidate_key}))})
 }
+// A page_action read is not a saved revision. Render its real source projection
+// separately from the working model, including in the read-only manual canvas.
+export function sourcePreview(receipt,scope,tables){
+  const p=unwrap(receipt)
+  if(p?.success!==true||p.project_id!==scope.projectId||p.ontology_id!==scope.ontologyId||
+    p.datasource_id!==scope.sourceId||!Array.isArray(p.entities)||!p.entities.length)
+    throw Error('没有匹配当前项目、本体和来源的直映提案')
+  const seen=new Set(),classes=new Set()
+  for(const e of p.entities){
+    const matches=tables.filter(t=>Number(t.datasourceId)===p.datasource_id&&t.tableName===e.table_name)
+    if(matches.length!==1||!e.class_name||classes.has(e.class_name)||seen.has(e.table_name)||
+      !Array.isArray(e.attributes)||e.source_refs?.some(r=>Number(r.datasource_id)!==p.datasource_id||r.table_name!==e.table_name))
+      throw Error('提案引用的来源已变化或不唯一，请刷新工作台')
+    const fields=new Set(matches[0].fields.map(f=>f.name))
+    if(e.attributes.some(a=>!fields.has(a.name_en)))throw Error('提案字段不在当前表结构中，请刷新工作台')
+    seen.add(e.table_name)
+    classes.add(e.class_name)
+  }
+  const relationships=(p.relationships||[]).filter(r=>seen.has(r.source_table)&&seen.has(r.target_table))
+  const graph=proposalGraph({...p,relationships,domains:p.domains||[]})
+  const definitions=graph.classes.flatMap(c=>c.attributes.map(a=>({
+    id:'preview:'+c.class_name+':'+a.attr_key,source:a.source_field_refs[0],source_fields:a.source_field_refs,
+    target:{class_name:c.class_name,attribute_name:a.attr_key},semantic_mapping:{mapping_type:'direct'}
+  })))
+  return {preview:true,sourceName:p.datasource_name||String(p.datasource_id),definitions,graph}
+}
+
+export function sessionDraftArgs(session,ctx,tables,args){
+  if(!ctx.loaded||!ctx.canEdit||!ctx.projectId||!ctx.ontologyId||!/^[a-zA-Z0-9_-]{1,128}$/.test(session||''))
+    throw Error('当前会话或工作稿没有建模权限')
+  const [payload,revision]=args
+  if(args.length!==2||!Number.isSafeInteger(revision)||revision<0||!Array.isArray(payload?.objects)||!payload.objects.length||
+    Object.keys(payload).some(k=>!['objects','domains','include_relationships','scope_hash'].includes(k)))
+    throw Error('请使用原建模草稿对象和当前修订号，不支持直接应用、重映射或修改工作稿')
+  const names=new Set()
+  for(const obj of payload.objects){
+    if(!obj.class_name||names.has(obj.class_name)||!Array.isArray(obj.attributes)||!obj.attributes.length)
+      throw Error('草稿对象缺少标识、属性或重名')
+    names.add(obj.class_name)
+    const fields=new Set()
+    for(const a of obj.attributes){
+      const key=a.existing_attr_key||a.name_en
+      const refs=Array.isArray(a.source_field_refs)?a.source_field_refs:[a.source_field_refs]
+      if(!key||fields.has(key)||!refs.length)throw Error('请核对属性名与来源')
+      fields.add(key)
+      for(const ref of refs){
+        const matches=tables.filter(t=>Number(t.datasourceId)===Number(ref?.datasource_id)&&t.tableName===ref?.table_name)
+        if(matches.length!==1||!matches[0].fields.some(f=>f.name===ref.field_name))
+          throw Error('请核对当前建模范围内的来源表和字段')
+      }
+    }
+  }
+  return [ctx.ontologyId,{project_id:ctx.projectId,ontology_id:ctx.ontologyId,
+    draft_key:'gewu-session-'+session,title:'格物会话建模草稿',merge:true,replace:false,expected_revision:revision,payload}]
+}
 // Only a verified, session-bound backend draft may drive this view. Never parse chat output.
 export function sessionDraftView(receipt,projectId,ontologyId){
   const d=receipt?.draft

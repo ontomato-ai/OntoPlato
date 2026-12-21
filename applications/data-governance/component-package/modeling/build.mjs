@@ -98,7 +98,7 @@ import {createUuid} from '@/utils/uuid.js'
 import {createWorkbenchRefreshOrchestrator,dispatchBusinessRefreshOnce} from '@/utils/businessRefresh.js'
 import {buildDatasourceHarnessPayload} from '@/utils/dataAccessWorkbench.js'
 import {buildProjectWideAiExecutionContext} from '@/views/project-workbench/workbenchMappingActions.js'
-import {modelGraph,sessionDraftView,proposalsFor,proposalConflicts,assertWritable} from '${chatContextPath}'
+import {modelGraph,sessionDraftView,sessionDraftArgs,sourcePreview,proposalsFor,proposalConflicts,assertWritable} from '${chatContextPath}'
 import { TableOutlined } from '@ant-design/icons-vue'
 import AModal from 'ant-design-vue/es/modal'
 import AInput from 'ant-design-vue/es/input'
@@ -197,7 +197,7 @@ watch(isPlatform,async (active,_,onCleanup)=>{
 const sessionDraft=ref(null),sessionDraftEnabled=ref(false)
 const graph=computed(()=>isPlatform.value?(platformGraph.value||modelGraph(null)):sessionDraft.value?.graph||workingGraph.value)
 const selected=ref(null),resources=computed(()=>resourceList(graph.value).map(r=>isPlatform.value?r:{...r,ref:{className:'working',primaryKey:r.id}}))
-const graphKey=computed(()=>graphMode.value+':'+(nativeOntologyModel.value?.updated_at||'')+':'+(sessionDraft.value?.revision||0))
+const graphKey=computed(()=>graphMode.value+':'+(nativeOntologyModel.value?.updated_at||'')+':'+(sessionDraft.value?.stamp||sessionDraft.value?.revision||0))
 const directMappingOpen=ref(false),wizardSource=ref(0),wizardTable=ref('')
 let wizardEpoch=0
 const wizardProposals=new Map()
@@ -832,12 +832,69 @@ async function syncSessionDraft(){
   if(view)handleSelectPanel('ontology.model')
  }catch(e){if(ticket===sessionReadEpoch){sessionDraft.value=null;notice.value=e.message}}
 }
-watch([id,sessionDraftEnabled,nativeModelContext,isPlatform],()=>{
+watch([id,sessionDraftEnabled,()=>nativeModelContext.value.projectId,()=>nativeModelContext.value.ontologyId,isPlatform],()=>{
  sessionDraft.value=null
  void syncSessionDraft()
 },{flush:'sync'})
 watch([manualOpen,directMappingOpen],()=>void syncSessionDraft(),{flush:'sync'})
 onBeforeUnmount(()=>{sessionReadEpoch++})
+// Scope every live receipt to the initiating conversation. Never replace the
+// actual working copy, derive a graph from chat text or persist preview layout.
+let canvasEpoch=0
+function showCanvasView(view){
+ ++canvasEpoch
+ selected.value=null;detailKey.value='';relationDomainFilter.value='';treeExpanded.value=[]
+ graphViewMode.value='semantic'
+ sessionDraft.value=view?{...view,stamp:'live-'+canvasEpoch}:null
+ handleSelectPanel('ontology.model')
+}
+function canvasScope(){
+ const ctx=nativeModelContext.value
+ return [id.value,ctx.projectId,ctx.ontologyId,isPlatform.value,manualOpen.value,directMappingOpen.value].join(':')
+}
+watch(canvasScope,()=>{canvasEpoch++},{flush:'sync'})
+const liveCanvas={
+ ready(name){
+  const ctx=nativeModelContext.value
+  return !!(id.value&&ctx.loaded&&ctx.ontologyId&&ctx.projectId&&!isPlatform.value&&!switching.value&&
+    !manualOpen.value&&!directMappingOpen.value&&(name!=='saveModelingDraft'||ctx.canEdit))
+ },
+ prepare(name,input){
+  const epoch=canvasEpoch,ctx=nativeModelContext.value,key=id.value
+  const {projectId,ontologyId}=ctx
+  const draft_key='gewu-session-'+key
+  const refArgs=[ontologyId,{project_id:projectId,ontology_id:ontologyId,draft_key}]
+  let args=refArgs,sourceId
+  if(name==='directMappingProposal'){
+   sourceId=Number(input?.[0]?.datasource_id)
+   if(!manualTables.value.some(t=>Number(t.datasourceId)===sourceId)||
+     (input[0].ontology_id!=null&&Number(input[0].ontology_id)!==ontologyId)||
+     (input[0].project_id!=null&&Number(input[0].project_id)!==projectId))throw Error('数据源或模型与当前工作台不符')
+   args=[{project_id:projectId,ontology_id:ontologyId,datasource_id:sourceId,include_expected_match:false}]
+  }else if(name==='saveModelingDraft'){
+   args=sessionDraftArgs(key,ctx,manualTables.value,input)
+  }else if(input?.length)throw Error('读取及编译当前会话草稿请传空 args')
+  return {args,async receive(data){
+   if(epoch!==canvasEpoch||!liveCanvas.ready(name))return
+   if(name==='directMappingProposal'){
+    showCanvasView(sourcePreview(data,{projectId,ontologyId,sourceId},manualTables.value))
+    return
+   }
+   if(name==='previewModelingDraft')return
+   const saved=name==='saveModelingDraft'
+   const result=saved?await requireBridge().readModelingDraft(...refArgs):data
+   if(epoch!==canvasEpoch||!liveCanvas.ready(name))return
+   if(result?.draft?.draft_key!==draft_key||saved&&(!data?.success||data.draft?.revision!==result.draft.revision))
+    throw Error('会话草稿回读不一致，请重新读取')
+   const view=sessionDraftView(result,projectId,ontologyId)
+   if(view||!sessionDraft.value?.preview)showCanvasView(view)
+  }}
+ }
+}
+onMounted(()=>{
+ const detach=bridge?.attachCanvas?.(liveCanvas)
+ onBeforeUnmount(()=>{canvasEpoch++;detach?.()})
+})
 function onRunProgress(snapshot){
  if(sessionDraftEnabled.value){void syncSessionDraft();return}
  const {projectId,ontologyId}=nativeModelContext.value
@@ -1127,7 +1184,7 @@ const detailRelation=computed(()=>{const key=String(detailKey.value||'');return 
 const safeSections=computed(()=>{
  const c=detailObject.value,rel=detailRelation.value
  const info=(title,items)=>({title,type:'info',items})
- const canEdit=Boolean(nativeModelContext.value.loaded&&nativeModelContext.value.canEditStructure)
+ const canEdit=Boolean(!sessionDraft.value&&nativeModelContext.value.loaded&&nativeModelContext.value.canEditStructure)
  if(rel){
   const from=String(rel.from_class||rel.fromClass||rel.fromclass||''),to=String(rel.to_class||rel.toClass||rel.toclass||''),label=String(rel.edge_alias||rel.relation_name||rel.showName||rel.desc||rel.relationship_key||''),key=String(rel.relationship_key||rel.relation_key||rel.id||'')
   return [info('基本信息',[{label:'关系标识',value:key},{label:'关系名称',value:label||'—'},{label:'方向',value:(from||'—')+' → '+(to||'—'),wide:true},{label:'说明',value:rel.desc||rel.description||'—',wide:true}]),info('连接与基数',[{label:'起点属性',value:rel.fromField||rel.from_field||'—'},{label:'终点属性',value:rel.toField||rel.to_field||'—'},{label:'基数',value:rel.cardinality||rel.relation_cardinality||'平台未返回'}]),{title:'关系操作',type:'actions',actions:[{key:'edit_ontology_relation',label:'编辑关系',type:'primary',disabled:!canEdit},{key:'delete_ontology_relation',label:'删除关系',danger:true,disabled:!canEdit}]}]
@@ -1726,6 +1783,7 @@ function workingStamp(){
 }
 let publishRequest=0
 async function openReleasePublishModal(){
+ if(sessionDraft.value)return antMessage.warning('请先返回工作稿，预览及会话草稿不能发布。')
  const {projectId,ontologyId,canPublish}=nativeModelContext.value
  if(isPlatform.value||!ontologyId||!nativeOntologyModel.value)return antMessage.warning('请先完成本体建模，再发布本体版本')
  if(!canPublish)return antMessage.info('当前账号缺少直接发布工作稿所需的权限')
@@ -1973,8 +2031,13 @@ ${shell(3075,3079,'shell-right-route').replace(/:key="[^"]+"/,'').replace('right
 </div>
 <div class="gewu-source-panel-slot" style="flex-direction:column" v-show="rightActivePanel==='ontology.model'">
  <div v-if="nativeModelContext.error&&!isPlatform" role="alert">{{nativeModelContext.error}}</div>
- <div v-if="sessionDraft&&!isPlatform" role="status">会话草稿 · 修订 {{sessionDraft.revision}} · 未写入正式本体</div>
+ <a-space v-if="sessionDraft&&!isPlatform" role="status">
+  <span>{{sessionDraft.preview?'直映预览 · '+sessionDraft.sourceName:'会话草稿 · 修订 '+sessionDraft.revision}} · 未写入正式本体</span>
+  <a-button type="link" size="small" @click="showCanvasView(null)">返回工作稿</a-button>
+ </a-space>
  <NativeWorkbench :key="graphKey"
+  :draft-view="!!sessionDraft"
+  @draft-blocked="antMessage.warning('当前为只读会话视图，请先返回工作稿。')"
   ref="graphRef"
   :graph="graph"
   :graph-tree="graphTree"
@@ -1982,25 +2045,25 @@ ${shell(3075,3079,'shell-right-route').replace(/:key="[^"]+"/,'').replace('right
   :selected-keys="nativeTreeSelectedKeys"
   :view-mode="graphViewMode"
   :relation-domain-filter="relationDomainFilter"
-  :saved-positions="graphSavedPositions"
+  :saved-positions="sessionDraft?{}:graphSavedPositions"
   :domain-frames="domainFrames"
   :selected-object-name="current?.focus||''"
   :selected-relation-key="current?.ref?.className==='platform:Relationship'?current.ref.primaryKey:''"
   :selected-relation-group-key="''"
   :relation-neighborhood-depth="0"
   :governance-issue-flags="{}"
-  :ontology-locks="nativeLocks"
+  :ontology-locks="sessionDraft?[]:nativeLocks"
   :affected-class-names="[]"
-  :ontology-id="nativeModelContext.loaded ? nativeModelContext.ontologyId : 0"
-  :ontology-model="nativeOntologyModel"
+  :ontology-id="!sessionDraft && nativeModelContext.loaded ? nativeModelContext.ontologyId : 0"
+  :ontology-model="sessionDraft?null:nativeOntologyModel"
   :detail-open="Boolean(nativeDetailNode)"
   :detail-node="nativeDetailNode"
   :detail-sections="safeSections"
   :detail-title="nativeDetailNode?.title||''"
   :can-edit-structure="!sessionDraft && nativeModelContext.loaded && nativeModelContext.canEditStructure"
   :can-create-object="!sessionDraft && nativeModelContext.loaded && nativeModelContext.canCreateObject"
-  :relation-editing-supported="nativeModelContext.relationEditingSupported"
-  :modeling-scope-can-edit="nativeModelContext.modelingScopeCanEdit"
+  :relation-editing-supported="!sessionDraft && nativeModelContext.relationEditingSupported"
+  :modeling-scope-can-edit="!sessionDraft && nativeModelContext.modelingScopeCanEdit"
   :project-id="nativeModelContext.loaded ? nativeModelContext.projectId : 0"
   @tree-expand="treeExpanded=$event"
   @tree-select="selectTree"

@@ -1,5 +1,5 @@
 import {mountPanel,usePanelContext,usePanelOperation} from '@ontomato/sdk/panel';
-import {provide} from 'vue';
+import {provide,shallowRef} from 'vue';
 await mountPanel({ setup(){
  const ctx=usePanelContext();
  const targets={...{"newObjectType":"draft","editObjectType":"platform:ObjectType","newRelationship":"draft","editRelationship":"platform:Relationship","newAttribute":"draft","editAttribute":"platform:Attribute","deleteObjectType":"platform:ObjectType","deleteAttribute":"platform:Attribute","deleteRelationship":"platform:Relationship"},createSession:'platform:AgentDefinition',send:'platform:AgentSession',answer:'platform:AgentSession',cancel:'platform:AgentSession',rename:'platform:AgentSession',stageFile:'platform:AgentSession',archiveTitle:'platform:AgentSession'};
@@ -18,14 +18,37 @@ await mountPanel({ setup(){
    return outcome.data.result
  }
  const write=name=>(...args)=>submit(name,{args})
- // The live page exposes only scoped evidence and draft reads, not
- // credential forms, administrative actions or formal publication.
+ // Keep the mounted agent surface distinct from the human form commands.
+ // No model commit, lock, mapping, source administration or release entry.
  for(const name of ['sourceOverview','tableSchema','readOntologyModel','readMappings',
-   'readModelingScope','readGovernanceTodos','readWorkbenchCoverage','listModelingDrafts',
-   'readModelingDraft','previewModelingDraft','manualCanvasPreview','directMappingProposal']){
+   'readModelingScope','readGovernanceTodos','readWorkbenchCoverage','manualCanvasPreview']){
    usePanelOperation('modeling','gewu_'+name)
  }
+ const canvas=shallowRef(null)
+ for(const name of ['directMappingProposal','readModelingDraft','previewModelingDraft','saveModelingDraft']){
+   const receipts=new WeakMap()
+   usePanelOperation('modeling','gewu_'+name,{
+     available:()=>!!canvas.value?.ready(name),
+     prepareInput(input){
+       if(!canvas.value?.ready(name))throw Error('当前会话未连接建模画布')
+       const call=canvas.value.prepare(name,input.args)
+       receipts.set(call.args,call.receive)
+       return {args:call.args}
+     },
+     async onSettled(result,{input}){
+       const delivery=receipts.get(input.args)
+       if(!delivery)throw Error('无法确认建模操作所属的画布，请重新读取')
+       receipts.delete(input.args)
+       if(result.kind==='json')await delivery(result.value)
+       else if(result.response?.outcome?.kind==='success')await delivery(result.response.outcome.data.result)
+     }
+   })
+ }
  const methods={
+   attachCanvas(target){
+     canvas.value=target
+     return ()=>{if(canvas.value===target)canvas.value=null}
+   },
    listProjectChanges:read('listProjectChanges'),
    composerOptions:read('composerOptions'),
    conversationAgentId:read('conversationAgentId'),

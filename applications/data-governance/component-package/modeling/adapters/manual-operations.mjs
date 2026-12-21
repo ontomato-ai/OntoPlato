@@ -51,7 +51,11 @@ export function manualOperations(bridge,initial) {
       previewData:(id,p)=>bridge.previewSource({sourceId:id,tableName:p.table_name,schemaName:p.schema_name,tableRef:p.table_ref,limit:p.limit||8}),
       getModelingScope:pid=>{check(pid);return bridge.readModelingScope()},
       previewModelingScopeImpact:(payload,pid)=>{check(pid);return bridge.previewModelingScopeImpact(payload)},
-      updateModelingScope:(payload,pid)=>{check(pid);return bridge.updateModelingScope(payload)},
+      updateModelingScope:(payload,pid)=>{
+        check(pid)
+        if(initial.sessionDraft)throw Error('会话草稿不能修改正式建模范围')
+        return bridge.updateModelingScope(payload)
+      },
       recognizeConnectionStructure:unavailable('连接结构识别')
     },
     ontology:{
