@@ -103,6 +103,10 @@ def platform_datasource_candidates(project_id: int, target_type: str = "") -> li
         if c["source_id"] in seen:
             continue
         seen.add(c["source_id"]); unique.append(c)
+    # Prefer a directly reachable host. Docker-internal aliases such as "postgres" resolve to
+    # other containers on the sync network and are kept as alternatives but never defaulted.
+    local_aliases = {"localhost", "127.0.0.1", "0.0.0.0", "postgres", "mysql", "host.docker.internal"}
+    unique.sort(key=lambda c: (0 if c["host"].lower() not in local_aliases else 1, c.get("label") or ""))
     return unique
 
 
