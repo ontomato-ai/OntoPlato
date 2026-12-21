@@ -198,6 +198,12 @@ async def platform_session(payload: PlatformSessionRequest, db: AsyncSession = D
     claim_domain, _, claim_user = subject_claim.partition(":")
     await _assert_platform_member(domain_claim or claim_domain, claim_user or subject_claim, str(claims.get("login") or ""))
     subject = str(claims["sub"])
+    # Parallel workbench reads can establish the same domain session on different
+    # API workers. Serialize provisioning before checking membership or role grants.
+    await db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:scope, 0))"),
+        {"scope": "datagov:platform-session:" + (domain_claim or claim_domain)},
+    )
     username = _local_username(claims)
     created = False
 
@@ -294,12 +300,13 @@ async def platform_session(payload: PlatformSessionRequest, db: AsyncSession = D
     if claims.get("platformAdmin") is True and not user.is_superuser:
         user.is_superuser = True
     binding = (await db.execute(
-        select(UserRole).where(
+        # NULL scope IDs may have duplicate historical grants. Only existence matters.
+        select(UserRole.id).where(
             UserRole.user_id == user.id,
             UserRole.role_id == role.id,
             UserRole.scope_type == "system",
             UserRole.scope_id.is_(None),
-        )
+        ).limit(1)
     )).scalar_one_or_none()
     if binding is None:
         db.add(UserRole(user_id=user.id, role_id=role.id, scope_type="system", scope_id=None))
