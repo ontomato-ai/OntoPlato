@@ -4,6 +4,8 @@ import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { useMember, useMemberOperation, useMemberParam } from '@ontomato/sdk/panel'
 import {
   Alert, Button, Collapse, CollapsePanel, Drawer, Empty, Input, InputSearch, Modal,
+  Checkbox, Form, FormItem, InputNumber, InputPassword, Radio, RadioButton, RadioGroup,
+  Space, Steps, Switch, Textarea, message,
   Pagination, Popconfirm, Progress, Select, Spin, Table, TabPane, Tabs, Tag, Tooltip,
 } from 'ant-design-vue'
 import ResetCss from 'ant-design-vue/dist/reset.css?inline'
@@ -30,6 +32,8 @@ const HOST_STYLES = `
 
 const ANTD_COMPONENTS = [
   Alert, Button, Collapse, CollapsePanel, Drawer, Empty, Input, InputSearch, Modal,
+  Checkbox, Form, FormItem, InputNumber, InputPassword, Radio, RadioButton, RadioGroup,
+  Space, Steps, Switch, Textarea,
   Pagination, Popconfirm, Progress, Select, Spin, Table, TabPane, Tabs, Tag, Tooltip,
 ]
 
@@ -68,6 +72,8 @@ export default defineComponent({
     const host = ref(null)
     const error = ref('')
     const activePath = ref('/runs')
+    const runsWarning = ref('')
+    const targetWarning = ref('')
     const member = useMember()
     const batchTarget = useMemberParam('batchTarget')
     const targetParam = useMemberParam('target')
@@ -109,9 +115,10 @@ export default defineComponent({
     }
 
     async function applyParam(param, value) {
-      const applied = param.set(value)
-      if (applied && typeof applied.then === 'function') await applied
+      if (!await param.set(value)) throw new Error('未切换同步目标，操作已取消')
       await nextTick()
+      if (param.value.value?.primaryKey !== value.primaryKey || param.value.value?.className !== value.className)
+        throw new Error('同步目标已变更，请重新选择')
     }
 
     async function waitOperation(operation, what) {
@@ -137,8 +144,35 @@ export default defineComponent({
     const platformBridge = {
       async request({ method, url, params, body }) {
         const path = String(url || '').split('?')[0]
-        if (method === 'GET' && path === '/v1/data-sync/runs') return await readValue('syncRuns')
-        if (method === 'GET' && path === '/v1/application/targets') return await readValue('syncTargets')
+        if (method === 'GET' && path === '/v1/data-sync/runs') {
+          try {
+            const result = await readValue('syncRuns')
+            // The host's compact summary deliberately returns HTTP 200 on
+            // plugin outages. Never present its fallback zero as a real count.
+            if (result?.unavailable || !Array.isArray(result?.items)) throw new Error('同步服务不可用')
+            runsWarning.value = ''
+            return result
+          } catch (cause) {
+            runsWarning.value = '同步记录暂时无法读取，当前数量不代表实际批次。请刷新重试。'
+            throw cause
+          }
+        }
+        if (method === 'GET' && path === '/v1/application/targets') {
+          try {
+            const result = await readValue('syncTargets')
+            targetWarning.value = ''
+            return result
+          } catch (cause) {
+            targetWarning.value = '目标系统读取失败，请刷新重试。'
+            throw cause
+          }
+        }
+        if (method === 'POST' && path === '/v1/application/targets/platform-auto') {
+          throw new Error('平台未声明自动创建目标的操作，请使用已配置的同步目标')
+        }
+        if (method !== 'GET' && /^\/v1\/application\/targets(?:\/\d+)?(?:\/test)?$/.test(path)) {
+          throw new Error('当前投影未开放目标配置、连接测试或删除，请联系管理员配置同步目标。')
+        }
         if (method === 'GET' && /^\/v1\/ontology\/?$/.test(path)) return await readValue('syncModels')
         let match = path.match(/^\/v1\/ontology\/(\d+)\/release-candidates$/)
         if (method === 'GET' && match) {
@@ -188,8 +222,7 @@ export default defineComponent({
           await applyParam(batchTarget, batchRef(match[1]))
           // The operation descriptor is re-admitted for the new target; wait until its availability read settles.
           await waitOperation(deleteRecord, '删除同步记录')
-          await deleteRecord.run({})
-          return { id: Number(match[1]) }
+          return writeResultData(await deleteRecord.run({}), '删除同步记录')
         }
         throw new Error(`该同步操作尚未迁移到平台投影读法：${method} ${path}`)
       },
@@ -206,19 +239,39 @@ export default defineComponent({
             { path: '/runs', component: SyncRunsV2 },
             { path: '/start', component: StartSyncV2 },
             { path: '/start/data', component: { render: () => h(SyncWizardV2, { mode: 'data' }) } },
-            { path: '/:pathMatch(.*)*', redirect: '/runs' },
+            { path: '/start/semantic', component: { render: () => h(SyncWizardV2, { mode: 'semantic' }) } },
           ],
         })
-        router.afterEach((to) => { activePath.value = to.path })
+        router.beforeEach(to => {
+          if (to.matched.length) return true
+          message.warning('该功能尚未接入同步投影，当前页面已保留。')
+          return false
+        })
+        router.afterEach((to, _from, failure) => { if (!failure) activePath.value = to.path })
         await router.push({ path: '/runs', query: readInitialRouteQuery() })
+        if (!router) return
         await router.isReady()
-        inner = createApp({ name: 'GewuDataSyncRuntime', render: () => h(RouterView) })
+        if (!host.value || !router) return
+        inner = createApp({
+          name: 'GewuDataSyncRuntime',
+          render: () => {
+            const list = activePath.value === '/runs'
+            const warning = list ? runsWarning.value : targetWarning.value
+            return [
+              warning && h(Alert, { type: 'warning', message: warning, showIcon: true }),
+              !list && h(Alert, { type: 'info', message: '使用已有同步目标。当前投影未开放创建目标和连接测试。' }),
+              h(RouterView),
+            ]
+          },
+        })
         inner.use(pinia)
         inner.use(router)
         installAntdComponents(inner)
         // The platform read resolves the governance project from the reader's domain; the original store only
         // needs a positive number so its watchers load the list.
-        useProjectStore(pinia).setCurrentProject(1)
+        // Keep the view's activation marker local to this nested Pinia. The
+        // original setter would overwrite the host's currentProjectId storage.
+        useProjectStore(pinia).$patch({ currentProjectId: 1, currentProject: { id: 1 } })
         inner.mount(host.value)
       } catch (cause) {
         error.value = cause?.message || '数据同步加载失败'
@@ -240,7 +293,7 @@ export default defineComponent({
       error,
       activePath,
       go,
-      originalStyles: `${EMITTED_STYLES}${HOST_STYLES}${ResetCss}${ThemeCss}`,
+      originalStyles: `${EMITTED_STYLES}${HOST_STYLES}@scope (.gewu-data-sync-root) { ${ResetCss}${ThemeCss.replaceAll(':root', ':scope')} }`,
     }
   },
 })

@@ -24,6 +24,7 @@ const LAZY: Record<string, () => Promise<Component>> = {
   AgentPicker: () => import("./chat/AgentPicker.vue").then((module) => module.default),
   AgentAvatar: () => import("@ontomato/agent-shell-ui").then((module) => module.AgentAvatar),
   GewuModelingWorkbench: () => import("./entries/gewu-modeling").then((module) => module.GewuModelingWorkbench),
+  GewuDataSync: () => import("./entries/gewu-data-sync").then((module) => module.GewuDataSync),
 };
 
 /** A component already fetched, by ID, so a second projection of the same one draws at once. */

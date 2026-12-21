@@ -11,6 +11,7 @@
       "selectedEdge": { "type": { "kind": "object", "objectType": "platform:Relationship" } }
     },
     "members": {
+      "syncPanel": { "target": { "panelId": "builtin-product-gewu-data-sync" } },
       "modeling": {
         "target": { "projectionId": "builtin-product-gewu-modeling-session" },
         "inputs": {

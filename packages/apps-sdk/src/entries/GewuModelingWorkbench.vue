@@ -38,5 +38,7 @@ provide("gewu.presentation", () => {
 </script>
 
 <template>
-  <BuiltinWorkbench v-bind="$attrs" />
+  <BuiltinWorkbench v-bind="$attrs">
+    <template v-if="$slots.sync" #sync><slot name="sync" /></template>
+  </BuiltinWorkbench>
 </template>

@@ -10,7 +10,21 @@ const syncSrc = path.join(syncFrontend, 'src')
 
 export default defineConfig({
   root: here,
-  plugins: [vue()],
+  plugins: [{
+    name: 'gewu-sync-read-availability',
+    enforce: 'pre',
+    transform(code, id) {
+      if (!id.replaceAll('\\', '/').endsWith('/views/v2/SyncRunsV2.vue')) return
+      // These auxiliary lists catch missing reads as []. Do not report a
+      // false zero or route users back to the same view via a catch-all.
+      for (const key of ['apiDispatches', 'flowTasks']) {
+        const count = `count: ${key}.value.length`
+        if (!code.includes(count)) throw new Error(`Missing source option: ${key}`)
+        code = code.replace(count, "count: '未接入', disabled: true")
+      }
+      return code.replace('Promise.allSettled([loadTargets(), loadFlow(), loadApiDispatches()])', 'loadTargets()')
+    },
+  }, vue()],
   resolve: {
     alias: [
       { find: /^@\/utils\/request(?:\.ts)?$/, replacement: path.join(here, 'src/request-bridge.js') },
