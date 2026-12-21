@@ -55,7 +55,7 @@ x-datagov-sync-environment: &datagov-sync-environment
   DATA_SYNC_DATABASE_URL: ${DATAGOV_SYNC_DATABASE_URL:-postgresql://${POSTGRES_USER:-ontoplato}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set}@postgres:5432/${DATAGOV_SYNC_DB:-datasync}}
   DATA_SYNC_SOURCE_DATABASE_URL: ${DATAGOV_SYNC_SOURCE_DATABASE_URL:-postgresql://${POSTGRES_USER:-ontoplato}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set}@postgres:5432/${DATAGOV_DB:-datagov}}
   # Read the domain data adapter (PostgreSQL/MySQL target) from OntoPlato business_config
-  PLATFORM_DATABASE_URL: postgresql://${POSTGRES_USER:-ontoplato}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD not set}@postgres:5432/${AGENT_RUNTIME_DATABASE:-${POSTGRES_DB:-ontoplato}}
+  PLATFORM_DATABASE_URL: postgresql://${POSTGRES_USER:-ontoplato}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD not set}@postgres:5432/${DATA_ENGINE_DB:-ontoplato_engine}
   MAIN_BACKEND_API_BASE: http://datagov-backend:8080/api/v1
   HOST_PLATFORM_API_BASE: http://datagov-backend:8080/api/v1
   DATA_SYNC_INTERNAL_TOKEN: ${DATAGOV_SYNC_INTERNAL_TOKEN:?DATAGOV_SYNC_INTERNAL_TOKEN is not set}

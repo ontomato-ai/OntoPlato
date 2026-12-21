@@ -3696,7 +3696,20 @@ async def _ensure_platform_datasource_target(project_id: int, target_type: str =
         if row:
             return BaseResponse(data={**public_target_dict(row), "available": True, "auto_created": True})
         raise
-    return BaseResponse(message="已自动添加当前平台数据源目标", data={**(created.data or {}), "available": True, "auto_created": True, "reused": False})
+    created_row = dict(created.data or {})
+    created_id = int(created_row.get("id") or 0)
+    if created_id:
+        # 无感就绪：创建后立即验证并保存连接状态，页面不再要求用户先点「测试连接」。
+        try:
+            await run_target_connection_test(project_id, created_id)
+            # 只回公开视图：get_target_detail 会带解密后的凭据，不能直接返回给浏览器。
+            with db_conn() as conn:
+                row = conn.execute("select * from publish_targets where project_id=? and id=?", (project_id, created_id)).fetchone()
+            if row:
+                created_row = public_target_dict(row)
+        except HTTPException as exc:
+            created_row["connection_test_error"] = str(exc.detail)
+    return BaseResponse(message="已自动添加当前平台数据源目标", data={**created_row, "available": True, "auto_created": True, "reused": False})
 
 def _payload_dict(payload: BaseModel, *, exclude_unset: bool = False) -> Dict[str, Any]:
     if hasattr(payload, "model_dump"):
