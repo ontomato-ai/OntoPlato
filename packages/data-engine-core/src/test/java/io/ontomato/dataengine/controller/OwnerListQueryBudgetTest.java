@@ -94,9 +94,9 @@ class OwnerListQueryBudgetTest {
     var controller = new ActionController(mock(AgentExecutionScope.class));
     setField(controller, "actionService", actionService(size));
     setField(controller, "authorization", new ActionAuthorization(authorization, null));
-    setField(controller, "actionTrialStore", new ActionTrialStore(jdbc, withJdbc(new JSONRuleDao()), messages));
-    when(jdbc.queryForObject(contains(" FROM json_rule "), eq(String.class), eq(DOMAIN)))
-        .thenReturn("{\"classDef\":[]}");
+    var rules = mock(JSONRuleDao.class);
+    when(rules.query(DOMAIN)).thenReturn(Map.of("classDef", List.of()));
+    setField(controller, "actionTrialStore", new ActionTrialStore(jdbc, rules, messages));
     stubFunctions(size, Function.OPERATION_WRITE);
     var names = directoryNames(size, false);
 

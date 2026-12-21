@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -96,7 +97,11 @@ class OntologyModelServiceImplTest {
 	@BeforeEach
 	void wire() {
 		rule = JSON.parseObject(RULE);
-		when(jsonRuleDao.query("d1")).thenReturn(rule);
+		when(jsonRuleDao.query("d1")).thenAnswer(invocation -> rule);
+		doAnswer(call -> {
+			rule = JSON.parseObject(JSON.toJSONString(call.getArgument(0)));
+			return null;
+		}).when(jsonRuleDao).save(any(), eq("d1"));
 		when(user.getDomainId()).thenReturn("d1");
 		when(user.getId()).thenReturn("u1");
 		when(user.getUserName()).thenReturn("User");
