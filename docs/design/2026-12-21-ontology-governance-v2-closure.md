@@ -20,7 +20,7 @@
 
 ## 2. 平台承载（data-gov）：`governance_spec`
 
-`ontology_entities`、`ontology_attributes`、`ontology_relationships` 增加可选 JSON 列 `governance_spec`（迁移 `20261221_ontology_governance_spec`，`down_revision=20261205_relation_review`）。
+`ontology_entities`、`ontology_attributes`、`ontology_relationships` 增加可选 JSON 列 `governance_spec`（迁移 `20261221_gov_spec`，`down_revision=20261205_relation_review`）。
 
 约定键（对象类 / 关系也可只使用相关子集）：
 
@@ -35,7 +35,11 @@
 
 Input schema 已做类型校验和归一化；未知扩展键保留，旧调用方无需提交该字段。模型列允许 NULL，旧数据读取为 `{}`。
 
-CRUD/仓储层的 create、update、full/compact read 均透传该字段。Alembic 迁移已加入版本图，但本轮没有在真实数据库上执行升级；上线前需在有备份的本地/测试库验证。
+CRUD/仓储层的 create、update、full/compact read 均透传该字段。
+
+迁移已在一次性本地 PostgreSQL 16 实例（Docker，不在 155）验证：先 `stamp 20261205_relation_review` + 只建三张最小样式表 → `upgrade head` → `downgrade -1` → `upgrade head`；三列均正确出现/移除/恢复，既有 `ontology_entities` 行在降级/升级中保留。此次验证发现原 revision id（33 字符）超过常见 Alembic `version_num varchar(32)` 宽度，已缩短为 `20261221_gov_spec`（迁移文件 `20261221_gov_spec.py`）。
+
+注意：从**全新空库**直接运行整条 Alembic 历史链会在首个历史迁移 `20260529_p0_3_core_tables` 因 `users` 表不存在失败（历史基线问题，非本次迁移引入）；本次只对目标迁移做了 stamped-baseline 的真库验证。上线前仍应在有完整基线/备份的数据库演练完整升级。
 
 ## 3. 平台承载（data-engine 原生表单）
 
@@ -60,6 +64,8 @@ CRUD/仓储层的 create、update、full/compact read 均透传该字段。Alemb
 - Skill parity：31 skills / 133 markdown pairs（`check-parity.mjs`）
 - `tests/test_ontology_governance_skill.py`、`test_ontology_governance_spec.py`、`test_ontology_governance_v2_review.py`：全部通过
 - Java：`OntologyModelServiceImplTest`、`OntologyModelControllerTest`、`OntologyModelPanelReadsTest`：124 passed（2026-12-21 本轮）
+- 本地临时 PostgreSQL 迁移：`20261205_relation_review → 20261221_gov_spec` 的 upgrade / downgrade / re-upgrade 全部 exit 0；三张表的 `governance_spec` 列均为 nullable `json`，既有行保留
+- 治理相关 Python 测试含 `test_ontology_governance_tools.py` 共 12 passed；`ontology-modeling` / `gewu-ontology-modeling` Skill parity 31 skills / 133 pairs
 - 未触碰 155 服务器；未在这些提交中执行 155 实际部署/数据库升级。
 
 ## 6. 尚未闭环、不要误判为已实现
@@ -67,5 +73,5 @@ CRUD/仓储层的 create、update、full/compact read 均透传该字段。Alemb
 - 状态变更记录、流程定义状态机、状态词汇表目前是**主卡规则 + 生命周期文本/结构化扩展位**，还没有独立的平台对象/操作/校验器。
 - 暴露视图投影（按部门/智能体）、权限边界与核心锁定的强制评审流程、季度指标持久化与统计任务尚未实现；`coreLocked` 只是治理标记，不会阻止写入。
 - `Attribute`/`Relationship` 在 data-engine 的 I18n 标签仍使用 zh/en 直接标签；data-gov 治理元数据尚无专门前端编辑页。
-- 迁移未在真实数据库执行；Java 变更新增表单字段，尚未在重新构建的 GeWu 镜像或 155 页面做端到端验证。
-- data-gov AI 工具层是否把 `governance_spec` 从 Agent 输出解析并传入 CRUD 尚未逐工具确认，当前保证的是 API/Pydantic/仓储层。
+- 完整空库历史迁移链仍未跑通（首个历史迁移依赖既有 `users` 表）；Java 变更新增表单字段，尚未在重新构建的 GeWu 镜像或本地页面做端到端验证。
+- `write_ontology` 的 entities/attributes/relationships 与 batch_write 实体/属性允许字段已透传 `governance_spec`；其他 data-gov 工具入口仍未逐个确认。

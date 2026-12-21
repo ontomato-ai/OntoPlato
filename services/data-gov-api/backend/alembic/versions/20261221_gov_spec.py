@@ -2,7 +2,7 @@
 from alembic import op
 import sqlalchemy as sa
 
-revision = "20261221_ontology_governance_spec"
+revision = "20261221_gov_spec"
 down_revision = "20261205_relation_review"
 branch_labels = None
 depends_on = None
