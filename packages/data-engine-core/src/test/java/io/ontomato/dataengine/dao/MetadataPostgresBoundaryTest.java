@@ -13,7 +13,8 @@ class MetadataPostgresBoundaryTest extends PostgresTestDatabase {
         JSONRuleDao dao = wire(new JSONRuleDao());
         dao.initIndex();
         String ordinary = "{\"classDef\":[{\"className\":\"Other\",\"attrs\":[{\"name\":\"permissionField\",\"type\":\"varchar\"}]}]}";
-        jdbc.update("INSERT INTO json_rule VALUES (?, ?), (?, ?)", "d1", JSONRuleDaoRetiredPermissionFieldTest.STORED, "d2", ordinary);
+        jdbc.update("INSERT INTO json_rule (id, content) VALUES (?, ?), (?, ?)", "d1",
+                JSONRuleDaoRetiredPermissionFieldTest.STORED, "d2", ordinary);
         dao.initIndex();
         assertEquals(JSON.parseObject(JSONRuleDaoRetiredPermissionFieldTest.EXPECTED), dao.query("d1"));
         assertEquals(ordinary, jdbc.queryForObject("SELECT content FROM json_rule WHERE id = 'd2'", String.class));
@@ -34,7 +35,7 @@ class MetadataPostgresBoundaryTest extends PostgresTestDatabase {
                 ], "relationship_rule":{"contains":{"fromclass":"Floor","toclass":"Room"}, " " : {}}}
                 """;
         var empty = "{\"classDef\":[],\"relationship_rule\":{}}";
-        jdbc.update("INSERT INTO json_rule VALUES (?, ?), (?, ?)", "populated", populated, "empty", empty);
+        jdbc.update("INSERT INTO json_rule (id, content) VALUES (?, ?), (?, ?)", "populated", populated, "empty", empty);
 
         assertEquals(Map.of("objectTypes", 2, "attributes", 3, "relationships", 1), dao.countMetadata("populated"));
         assertEquals(Map.of("objectTypes", 0, "attributes", 0, "relationships", 0), dao.countMetadata("empty"));

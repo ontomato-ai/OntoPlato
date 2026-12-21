@@ -44,6 +44,7 @@ import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.DataAdapterQueryContexts;
 import io.ontomato.dataengine.service.OntologyInterfaceRegistry;
 import io.ontomato.dataengine.service.OntologyModelService;
+import io.ontomato.dataengine.service.OntologyRuleDraft;
 import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.dataAdapter.DslExecutionMode;
 import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
@@ -94,7 +95,7 @@ public class AdminServiceImpl implements AdminService {
 	@Override
 	public void setDataSetDesc(String dataSetDesc, User user) {
 		if (dataSetDesc !=null && !"".equals(dataSetDesc)) {
-			Map<String, Object> jsonRule = getJSONRule(user.getDomainId());
+			Map<String, Object> jsonRule = mutableJSONRule(user.getDomainId());
 			jsonRule.put("datasetdesc", dataSetDesc);
 			writeJSONRule(jsonRule, user.getDomainId());
 			
@@ -116,7 +117,7 @@ public class AdminServiceImpl implements AdminService {
 	
 	@Override
 	public void setClassAttrTimeFormat(String className, String attr, String format, User user) {
-		Map<String, Object> jsonRule = getJSONRule(user.getDomainId());
+		Map<String, Object> jsonRule = mutableJSONRule(user.getDomainId());
 		List<Map<String, Object>> classDefs = (List<Map<String, Object>>)jsonRule.get("classDef");
 		for (Map<String, Object> classDef : classDefs) {
 			if (classDef.get("className").equals(className)) {
@@ -149,7 +150,7 @@ public class AdminServiceImpl implements AdminService {
 	
 	@Override
 	public void addBucketIndicator(String className, String attrName, String indicatorName, String indicatorDesc, String indicatorUnit, String lang, User user) throws Exception {
-		Map<String, Object> jsonRule = getJSONRule(user.getDomainId());
+		Map<String, Object> jsonRule = mutableJSONRule(user.getDomainId());
 		List<Map<String, Object>> classDefs = (List<Map<String, Object>>)jsonRule.get("classDef");
 		Map<String, Object> classDef = null;
 		for (Map<String, Object> cd : classDefs) {
@@ -210,7 +211,7 @@ public class AdminServiceImpl implements AdminService {
 	
 	@Override
 	public void delBucketIndicator(String className, String attrName, String indicatorName, User user) {
-		Map<String, Object> jsonRule = getJSONRule(user.getDomainId());
+		Map<String, Object> jsonRule = mutableJSONRule(user.getDomainId());
 		List<Map<String, Object>> classDefs = (List<Map<String, Object>>)jsonRule.get("classDef");
 		Map<String, Object> classDef = null;
 		for (Map<String, Object> cd : classDefs) {
@@ -262,7 +263,7 @@ public class AdminServiceImpl implements AdminService {
 	
 	@Override
 	public void setBucketIndicatorDesc(String className, String attr, String indicator, String desc, User user) {
-		Map<String, Object> jsonRule = getJSONRule(user.getDomainId());
+		Map<String, Object> jsonRule = mutableJSONRule(user.getDomainId());
 		List<Map<String, Object>> classDefs = (List<Map<String, Object>>)jsonRule.get("classDef");
 		for (Map<String, Object> classDef : classDefs) {
 			if (classDef.get("className").equals(className)) {
@@ -303,7 +304,7 @@ public class AdminServiceImpl implements AdminService {
 	
 	@Override
 	public void setBucketIndicatorUnit(String className, String attr, String indicator, String unit, User user) {
-		Map<String, Object> jsonRule = getJSONRule(user.getDomainId());
+		Map<String, Object> jsonRule = mutableJSONRule(user.getDomainId());
 		List<Map<String, Object>> classDefs = (List<Map<String, Object>>)jsonRule.get("classDef");
 		for (Map<String, Object> classDef : classDefs) {
 			if (classDef.get("className").equals(className)) {
@@ -362,6 +363,10 @@ public class AdminServiceImpl implements AdminService {
 	@Override
 	public Map<String, Object> getJSONRule(String domainId) {
 		return requireInitializedRule(jsonRuleDao.query(domainId), domainId);
+	}
+
+	private Map<String, Object> mutableJSONRule(String domainId) {
+		return OntologyRuleDraft.copyForUpdate(getJSONRule(domainId));
 	}
 
 	@Override
