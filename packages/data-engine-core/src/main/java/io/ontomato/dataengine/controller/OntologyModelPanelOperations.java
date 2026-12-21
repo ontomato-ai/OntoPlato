@@ -170,7 +170,8 @@ public class OntologyModelPanelOperations {
     private Receipt saveObjectType(Call call, String lang, HttpServletRequest request) {
         var input = saveInput(call);
         var target = call.target();
-        var values = input.select("className", "primaryKeyName", "showName", "classDesc");
+        var values = input.select("className", "primaryKeyName", "showName", "classDesc",
+                "owner", "synonyms", "modelTier", "coreLocked", "capabilityTags", "lifecycleNotes", "designDecisions");
         if (target.draft()) {
             var body = convert(values, ObjectTypeCreate.class);
             access.require(OntologyModelController.Operations.CHANGE);
@@ -180,7 +181,10 @@ public class OntologyModelPanelOperations {
         String id = target.primaryKey();
         if (input.submittedFields() != null) {
             var current = readObjectType(id, lang, request);
-            values = input.edited(object("showName", current.showName(), "classDesc", current.classDesc()));
+            values = input.edited(object("showName", current.showName(), "classDesc", current.classDesc(),
+                    "owner", current.owner(), "synonyms", current.synonyms(), "modelTier", current.modelTier(),
+                    "coreLocked", current.coreLocked(), "capabilityTags", current.capabilityTags(),
+                    "lifecycleNotes", current.lifecycleNotes(), "designDecisions", current.designDecisions()));
         }
         values.remove("primaryKeyName");
         values.put("className", id);

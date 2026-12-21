@@ -794,9 +794,15 @@ class OntologyModelServiceImplTest {
 	void theFieldLabelsNameEachModelFieldWithTheLabelItsFormShows() {
 		var labels = service.fieldLabels("en");
 
-		assertEquals(Map.of("className", "Admin.form.className", "primaryKeyCount", "Admin.form.primaryKey",
-				"primaryKeyName", "Admin.form.primaryKeyName",
-				"showName", "Admin.form.showName", "classDesc", "Admin.form.businessDesc"), labels.objectType());
+		assertEquals(Map.ofEntries(
+				Map.entry("className", "Admin.form.className"), Map.entry("primaryKeyCount", "Admin.form.primaryKey"),
+				Map.entry("primaryKeyName", "Admin.form.primaryKeyName"),
+				Map.entry("showName", "Admin.form.showName"), Map.entry("classDesc", "Admin.form.businessDesc"),
+				Map.entry("owner", "Owner"), Map.entry("synonyms", "Synonyms (comma-separated)"),
+				Map.entry("modelTier", "Model tier (core / extended)"), Map.entry("coreLocked", "Core locked"),
+				Map.entry("capabilityTags", "Capability tags (comma-separated)"),
+				Map.entry("lifecycleNotes", "Lifecycle notes (state lines, history source, history start date)"),
+				Map.entry("designDecisions", "Design decisions")), labels.objectType());
 		assertEquals(Map.of("relationship", "Admin.form.relationship", "fromclass", "Admin.form.fromclass",
 				"fromField", "Admin.form.fromField", "toclass", "Admin.form.toclass", "toField", "Admin.form.toField",
 				"desc", "Admin.form.relationDesc"), labels.relationship());
@@ -817,12 +823,15 @@ class OntologyModelServiceImplTest {
 	void theObjectTypeFormOpensAnEditWithItsNameReadOnlyAndTheStoredValues() {
 		var form = service.objectTypeForm(open("object", "platform:ObjectType", "Device"), user.getDomainId(), "en");
 
-		assertEquals(List.of("/showName", "/className", "/classDesc"), paths(form));
+		assertEquals(List.of("/showName", "/className", "/classDesc", "/owner", "/synonyms", "/modelTier",
+				"/coreLocked", "/capabilityTags", "/lifecycleNotes", "/designDecisions"), paths(form));
 		assertTrue(fieldOf(form, "/className").get("readOnly").asBoolean());
 		assertFalse(fieldOf(form, "/showName").get("readOnly").asBoolean());
 		assertEquals(80, fieldOf(form, "/showName").get("control").get("maxLength").asInt());
 		assertEquals(400, fieldOf(form, "/classDesc").get("control").get("maxLength").asInt());
-		assertEquals(Map.of("className", "Device", "showName", "Device", "classDesc", ""), form.values());
+		assertEquals(Map.of("className", "Device", "showName", "Device", "classDesc", "", "owner", "",
+				"synonyms", "", "modelTier", "", "coreLocked", false, "capabilityTags", "", "lifecycleNotes", "",
+				"designDecisions", ""), form.values());
 		assertEquals("Admin.form.className", fieldOf(form, "/className").get("label").asText());
 		assertEquals(List.of("className", "showName"), texts(form.save().bodySchema().get("required")));
 		assertEquals("POST", form.save().method());
@@ -833,7 +842,8 @@ class OntologyModelServiceImplTest {
 	void theObjectTypeFormOpensTheCreateTargetWithDefaultsAndThePrimaryKeyName() {
 		var form = service.objectTypeForm(open("draft", "platform:ObjectType", null), user.getDomainId(), "en");
 
-		assertEquals(List.of("/className", "/primaryKeyName", "/showName", "/classDesc"), paths(form));
+		assertEquals(List.of("/className", "/primaryKeyName", "/showName", "/classDesc", "/owner", "/synonyms",
+				"/modelTier", "/coreLocked", "/capabilityTags", "/lifecycleNotes", "/designDecisions"), paths(form));
 		assertTrue(form.fields().stream().noneMatch(field -> field.get("readOnly").asBoolean()));
 		assertEquals(80, fieldOf(form, "/className").get("control").get("maxLength").asInt());
 		assertEquals("Admin.form.exampleClassName", fieldOf(form, "/className").get("control").get("placeholder").asText());
@@ -842,7 +852,11 @@ class OntologyModelServiceImplTest {
 		assertEquals(80, fieldOf(form, "/showName").get("control").get("maxLength").asInt());
 		assertEquals("Admin.form.exampleShowName", fieldOf(form, "/showName").get("control").get("placeholder").asText());
 		assertEquals("Admin.form.objectDescPlaceholder", fieldOf(form, "/classDesc").get("control").get("placeholder").asText());
-		assertEquals(Map.of("className", "", "primaryKeyName", "", "showName", "", "classDesc", ""), form.values());
+		assertEquals(Map.ofEntries(
+				Map.entry("className", ""), Map.entry("primaryKeyName", ""), Map.entry("showName", ""),
+				Map.entry("classDesc", ""), Map.entry("owner", ""), Map.entry("synonyms", ""),
+				Map.entry("modelTier", ""), Map.entry("coreLocked", false), Map.entry("capabilityTags", ""),
+				Map.entry("lifecycleNotes", ""), Map.entry("designDecisions", "")), form.values());
 		assertEquals(List.of("className", "primaryKeyName", "showName"),
 				texts(form.save().bodySchema().get("required")));
 		assertEquals("/ontology/model/object-type/create", form.save().path());
@@ -991,8 +1005,11 @@ class OntologyModelServiceImplTest {
 		var checked = service.objectTypeForm(new FormRequest(new FormTarget("draft", "platform:ObjectType", null),
 				Map.of("className", " Pump ", "primaryKeyName", "pump_no", "showName", "Pump", "classDesc", " A pump "),
 				null), user.getDomainId(), "en");
-		assertEquals(Map.of("className", "Pump", "primaryKeyName", "pump_no", "showName", "Pump", "classDesc",
-				"A pump"), checked.values());
+		assertEquals(Map.ofEntries(
+				Map.entry("className", "Pump"), Map.entry("primaryKeyName", "pump_no"), Map.entry("showName", "Pump"),
+				Map.entry("classDesc", "A pump"), Map.entry("owner", ""), Map.entry("synonyms", ""),
+				Map.entry("modelTier", ""), Map.entry("coreLocked", false), Map.entry("capabilityTags", ""),
+				Map.entry("lifecycleNotes", ""), Map.entry("designDecisions", "")), checked.values());
 		verify(jsonRuleDao, never()).save(any(), any());
 	}
 
@@ -1000,8 +1017,9 @@ class OntologyModelServiceImplTest {
 	void anObjectTypeEditDraftChecksTheUpdateAndNormalizesTheTargetIdentity() {
 		var checked = service.objectTypeForm(new FormRequest(new FormTarget("object", "platform:ObjectType", "Device"),
 				Map.of("className", "Whatever", "showName", " Devices ", "classDesc", "A device"), null), user.getDomainId(), "en");
-		assertEquals(Map.of("className", "Device", "showName", "Devices", "classDesc", "A device"),
-				checked.values());
+		assertEquals(Map.of("className", "Device", "showName", "Devices", "classDesc", "A device",
+				"owner", "", "synonyms", "", "modelTier", "", "coreLocked", false,
+				"capabilityTags", "", "lifecycleNotes", "", "designDecisions", ""), checked.values());
 
 		var refused = assertThrows(OntologyModelException.class,
 				() -> service.objectTypeForm(new FormRequest(new FormTarget("object", "platform:ObjectType", "Device"),
@@ -1287,6 +1305,32 @@ class OntologyModelServiceImplTest {
 
 	private static Map<String, Object> firstAttr(Map<String, Object> classDef) {
 		return ((List<Map<String, Object>>) classDef.get("attrs")).get(0);
+	}
+
+	@Test
+	void objectTypeGovernanceMetadataRoundTripsThroughSaveAndForm() {
+		var created = service.createObjectType(new ObjectTypeCreate("Instrument", "instrument_no", "Instrument", "设备",
+				"资产部", "设备，设施", "core", true, "可巡检, 有生命周期",
+				"当前状态：运行状态；历史来源：审计表", "设备统一对象"), user, "en");
+		assertEquals("资产部", created.owner());
+		assertEquals("设备，设施", created.synonyms());
+		assertEquals("core", created.modelTier());
+		assertEquals(true, created.coreLocked());
+		assertEquals("可巡检, 有生命周期", created.capabilityTags());
+		assertEquals("当前状态：运行状态；历史来源：审计表", created.lifecycleNotes());
+		assertEquals("设备统一对象", created.designDecisions());
+
+		var form = service.objectTypeForm(open("object", "platform:ObjectType", "Instrument"), user.getDomainId(), "en");
+		assertEquals("资产部", form.values().get("owner"));
+		assertEquals("core", form.values().get("modelTier"));
+		assertEquals(true, form.values().get("coreLocked"));
+		assertTrue(form.fields().stream().anyMatch(field -> "/owner".equals(field.get("path").asText())));
+
+		// Legacy edits carrying only the original fields keep stored governance metadata.
+		var updated = service.updateObjectType("Instrument", new ObjectTypeUpdate("Instruments", "设备描述"), user, "en");
+		assertEquals("资产部", updated.owner());
+		assertEquals(true, updated.coreLocked());
+		assertEquals("设备统一对象", updated.designDecisions());
 	}
 
 	private static List<Object> primaryKeyNames(Map<String, Object> classDef) {
