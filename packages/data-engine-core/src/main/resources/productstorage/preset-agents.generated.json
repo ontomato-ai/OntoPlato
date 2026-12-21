@@ -354,6 +354,41 @@
             "kind": "provider",
             "provider": "platform"
           },
+          "name": "gewu-mapping-rule-design"
+        },
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
+          "name": "gewu-ontology-direct-mapping"
+        },
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
+          "name": "gewu-ontology-incremental-modeling"
+        },
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
+          "name": "gewu-ontology-modeling"
+        },
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
+          "name": "gewu-ontology-modeling-report"
+        },
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
           "name": "ontoplato-page-operator"
         }
       ],

@@ -39,6 +39,7 @@ import { marketPanelOperations } from "../market/panel-capability";
 import { builderProjectOperations } from "../app-builder/project-operations";
 import { personalBoardOperations } from "../personal-board/operations";
 import { skillOperations } from "../skills/panel-operation-owner";
+import { gewuOperations } from "../gewu/operations";
 import { dataSyncOperations } from "../data-sync/operations";
 import { productCatalogOperations } from "./product-catalog-operation-owner";
 import { HttpError } from "../../utils/errors";
@@ -288,6 +289,7 @@ const registrations: readonly PanelServerOperation[] = [
   ...sandboxEgressOperations,
   ...skillOperations,
   ...dataSyncOperations,
+  ...gewuOperations,
 ];
 const jsonSchema = (schema: z.ZodTypeAny) => cachedZodToJsonSchema(schema, { effectStrategy: "input" });
 const runtimeJsonSchema = (schema: z.ZodTypeAny) => cachedZodToRuntimeJsonSchema(schema, { effectStrategy: "input" });

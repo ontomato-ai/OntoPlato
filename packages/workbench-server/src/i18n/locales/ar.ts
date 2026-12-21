@@ -106,6 +106,8 @@ export const ar = {
   "panels.dataSync.batchLabel": "سجل المزامنة",
   "panels.dataSync.impact.deleteRecord": "حذف سجل المزامنة «{name}»؟ ستُحذف سجلات الدفعة ومهامها ونتائجها معه، ولا يمكن التراجع عن ذلك.",
   "panels.dataSync.messages.recordDeleted": "تم حذف سجل المزامنة «{name}»",
+  "panels.gewu.read": "Read GeWu modeling data",
+  "panels.gewu.write": "Update GeWu workbench",
   "panels.dataSync.operations.createRelease": "إنشاء تشغيل مزامنة",
   "panels.dataSync.operations.cancelRelease": "إلغاء تشغيل المزامنة",
   "panels.dataSync.impact.createRelease": "إنشاء وتشغيل مزامنة على الهدف المحدد. تتم الكتابات عبر عملية المنصة المسماة وتأكيدها.",

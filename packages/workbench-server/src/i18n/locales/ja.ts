@@ -106,6 +106,8 @@ export const ja = {
   "panels.dataSync.batchLabel": "同期記録",
   "panels.dataSync.impact.deleteRecord": "同期記録「{name}」を削除しますか？このバッチのログ、タスク、結果も削除され、元に戻せません。",
   "panels.dataSync.messages.recordDeleted": "同期記録「{name}」を削除しました",
+  "panels.gewu.read": "Read GeWu modeling data",
+  "panels.gewu.write": "Update GeWu workbench",
   "panels.dataSync.operations.createRelease": "同期実行を作成",
   "panels.dataSync.operations.cancelRelease": "同期実行をキャンセル",
   "panels.dataSync.impact.createRelease": "選択したターゲットで同期実行を作成して開始します。書き込みはプラットフォームの名前付き操作と確認で制御されます。",

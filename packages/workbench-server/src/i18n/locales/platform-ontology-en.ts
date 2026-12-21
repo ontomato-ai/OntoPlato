@@ -35,6 +35,8 @@ export const platformOntologyEn = {
   "panels.dataSync.batchLabel": "Sync record",
   "panels.dataSync.impact.deleteRecord": "Delete sync record \"{name}\"? Its logs, tasks and results are removed with it. This cannot be undone.",
   "panels.dataSync.messages.recordDeleted": "Sync record \"{name}\" deleted",
+  "panels.gewu.read": "Read GeWu modeling data",
+  "panels.gewu.write": "Update GeWu workbench",
   "panels.dataSync.operations.createRelease": "Create sync run",
   "panels.dataSync.operations.cancelRelease": "Cancel sync run",
   "panels.dataSync.impact.createRelease": "Create and run a synchronization on the selected target. Writes are controlled by the named platform operation and its confirmation.",

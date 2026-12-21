@@ -106,6 +106,8 @@ export const de = {
   "panels.dataSync.batchLabel": "Synchronisierungsdatensatz",
   "panels.dataSync.impact.deleteRecord": "Synchronisierungsdatensatz „{name}“ löschen? Protokolle, Aufgaben und Ergebnisse dieses Stapels werden mitgelöscht. Dies kann nicht rückgängig gemacht werden.",
   "panels.dataSync.messages.recordDeleted": "Synchronisierungsdatensatz „{name}“ gelöscht",
+  "panels.gewu.read": "Read GeWu modeling data",
+  "panels.gewu.write": "Update GeWu workbench",
   "panels.dataSync.operations.createRelease": "Synchronisierungslauf erstellen",
   "panels.dataSync.operations.cancelRelease": "Synchronisierungslauf abbrechen",
   "panels.dataSync.impact.createRelease": "Erstellt und startet eine Synchronisierung für das ausgewählte Ziel. Schreibvorgänge werden durch die benannte Plattformaktion und ihre Bestätigung gesteuert.",

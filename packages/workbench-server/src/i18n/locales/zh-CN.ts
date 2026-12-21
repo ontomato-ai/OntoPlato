@@ -215,6 +215,8 @@ export const zhCN = {
   "panels.dataSync.batchLabel": "同步记录",
   "panels.dataSync.impact.deleteRecord": "确定删除同步记录「{name}」吗？该批次的日志、任务与结果会一并删除，且无法撤销。",
   "panels.dataSync.messages.recordDeleted": "已删除同步记录「{name}」",
+  "panels.gewu.read": "读取格物建模数据",
+  "panels.gewu.write": "更新格物工作台",
   "panels.dataSync.operations.createRelease": "创建同步任务",
   "panels.dataSync.operations.cancelRelease": "取消同步运行",
   "panels.dataSync.impact.createRelease": "将在所选目标上创建并执行一次同步任务，写入由平台具名操作与确认控制。",

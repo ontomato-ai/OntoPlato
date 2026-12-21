@@ -212,6 +212,8 @@ export const zhTW = {
   "panels.dataSync.batchLabel": "同步記錄",
   "panels.dataSync.impact.deleteRecord": "確定刪除同步記錄「{name}」嗎？該批次的日誌、任務與結果會一併刪除，且無法復原。",
   "panels.dataSync.messages.recordDeleted": "已刪除同步記錄「{name}」",
+  "panels.gewu.read": "读取格物建模数据",
+  "panels.gewu.write": "更新格物工作台",
   "panels.dataSync.operations.createRelease": "建立同步任務",
   "panels.dataSync.operations.cancelRelease": "取消同步執行",
   "panels.dataSync.impact.createRelease": "將在所選目標上建立並執行一次同步任務，寫入由平台具名操作與確認控制。",

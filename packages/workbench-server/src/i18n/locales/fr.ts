@@ -106,6 +106,8 @@ export const fr = {
   "panels.dataSync.batchLabel": "Enregistrement de synchronisation",
   "panels.dataSync.impact.deleteRecord": "Supprimer l’enregistrement de synchronisation « {name} » ? Ses journaux, tâches et résultats seront aussi supprimés. Cette action est irréversible.",
   "panels.dataSync.messages.recordDeleted": "Enregistrement de synchronisation « {name} » supprimé",
+  "panels.gewu.read": "Read GeWu modeling data",
+  "panels.gewu.write": "Update GeWu workbench",
   "panels.dataSync.operations.createRelease": "Créer une exécution de synchronisation",
   "panels.dataSync.operations.cancelRelease": "Annuler l’exécution de synchronisation",
   "panels.dataSync.impact.createRelease": "Créer et lancer une synchronisation sur la cible sélectionnée. Les écritures sont contrôlées par l’opération nommée de la plateforme et sa confirmation.",

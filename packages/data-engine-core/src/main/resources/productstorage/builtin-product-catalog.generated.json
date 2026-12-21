@@ -7001,7 +7001,7 @@
       "definition": {
         "content": {
           "html": "<div id=\"app\" class=\"gewu-builtin-workbench\">\n  <projection slot=\"modeling\"></projection>\n</div>\n<style>\n  .gewu-builtin-workbench,\n  .gewu-builtin-workbench > .sdk-panel-member {\n    display: flex;\n    width: 100%;\n    height: 100%;\n    min-width: 0;\n    min-height: 0;\n    overflow: hidden;\n  }\n</style>\n",
-          "module": "import {mountPanel,usePanelContext} from '@ontomato/sdk/panel';\nimport {provide} from 'vue';\nawait mountPanel({ setup(){\n const ctx=usePanelContext();\n let placement\n async function readPlacement(){\n    const e=ctx.currentEntry?.value\n    const path=location.hash.slice(1).split('?')[0]\n    if(!path.startsWith('/applications/'))return null\n    if(placement?.page.path===path)return placement\n    const r=await fetch('/api/product-panels/application-entry?'+new URLSearchParams({path}),{headers:dgPlatformHeaders()})\n    if(!r.ok)return null\n    const {pageSkillContext:page,use,applicationId}=await r.json()\n    if(!page||!use||page.path!==path||page.applicationId!==applicationId||page.useId!==use.id||page.panelId!==use.panelId||page.panelId!=='builtin-product-datagov-workbench')return null\n    if(e?.applicationId&&e.applicationId!==applicationId)return null\n    if(ctx.instance.pageSkill?.useId&&ctx.instance.pageSkill.useId!==page.useId)return null\n    placement={page:ctx.instance.pageSkill||page,defaultAgent:use.defaultAgent}\n    return placement\n }\n const targets={...{\"newObjectType\":\"draft\",\"editObjectType\":\"platform:ObjectType\",\"newRelationship\":\"draft\",\"editRelationship\":\"platform:Relationship\",\"newAttribute\":\"draft\",\"editAttribute\":\"platform:Attribute\",\"deleteObjectType\":\"platform:ObjectType\",\"deleteAttribute\":\"platform:Attribute\",\"deleteRelationship\":\"platform:Relationship\"},createSession:'platform:AgentDefinition',send:'platform:AgentSession',answer:'platform:AgentSession',cancel:'platform:AgentSession',rename:'platform:AgentSession',stageFile:'platform:AgentSession',archiveTitle:'platform:AgentSession'};\n const dg={token:'',projectId:0,expiresAt:0,pending:null};\n function dgPlatformHeaders(){const headers={'Content-Type':'application/json'};try{const tk=localStorage.getItem('data_agent_token');if(tk)headers.tk=tk;const key=localStorage.getItem('data_agent_apikey');if(key)headers['x-api-key']=key}catch{}return headers}\n async function ensureDg(force=false){const fresh=dg.token&&dg.expiresAt&&Date.now()<dg.expiresAt-5000;if(!force&&fresh)return dg;if(!force&&dg.pending)return dg.pending;dg.pending=(async()=>{const r=await fetch('/api/datagov-session',{method:'POST',headers:dgPlatformHeaders(),body:'{}',credentials:'same-origin'});if(!r.ok)throw Error('数据治理会话不可用（HTTP '+r.status+'）');const b=await r.json();if(!b?.accessToken)throw Error('平台未返回数据治理访问凭据');dg.token=b.accessToken;dg.projectId=Number(b.projectId||0);dg.expiresAt=Number(b.expiresAt||0)*1000||Date.now()+240000;if(!dg.projectId){const r2=await fetch('/apps/app-datagov-workbench/api/v1/projects',{headers:{Authorization:'Bearer '+dg.token,Accept:'application/json'}});const p=await r2.json().catch(()=>null);const list=Array.isArray(p)?p:(p?.data?.projects||p?.data||p?.projects||[]);if(list?.length>1)throw Error('存在多个可用项目，需先指定当前格物项目');dg.projectId=Number(list?.[0]?.id||0)}if(!dg.projectId)throw Error('当前账号没有可访问的数据治理项目');return dg})();try{return await dg.pending}finally{dg.pending=null}}\n const asArray=value=>{try{if(Array.isArray(value))return value;if(typeof value==='string'){const parsed=JSON.parse(value);return Array.isArray(parsed)?parsed:[]}if(value&&typeof value==='object')return Object.values(value).flatMap(item=>Array.isArray(item)?item:[item]).filter(Boolean)}catch{}return []}\n const relationTableName=value=>String(value?.table_name||value?.tableName||value?.source_table||value?.sourceTable||value?.from_table||value?.fromTable||value?.table||'').trim()\n async function dgGet(path,retry=true){await ensureDg();const r=await fetch('/apps/app-datagov-workbench/api'+path,{headers:{Authorization:'Bearer '+dg.token,Accept:'application/json'}});if(r.status===401&&retry){await ensureDg(true);return dgGet(path,false)}const text=await r.text();let p=null;try{p=text?JSON.parse(text):null}catch{p=text}if(!r.ok||Number(p?.code)>=400||p?.success===false)throw Error(p?.message||p?.detail||('数据治理请求失败（HTTP '+r.status+'）'));return p?.data??p}\n async function dgRequest(path,options={},retry=true){await ensureDg();const r=await fetch('/apps/app-datagov-workbench/api'+path,{...options,headers:{Authorization:'Bearer '+dg.token,Accept:'application/json',...(options.body?{'Content-Type':'application/json'}:{}),...(options.headers||{})}});if(r.status===401&&retry){await ensureDg(true);return dgRequest(path,options,false)}const text=await r.text();let p=null;try{p=text?JSON.parse(text):null}catch{p=text}if(!r.ok||Number(p?.code)>=400||p?.success===false)throw Error(p?.message||p?.detail||('数据治理请求失败（HTTP '+r.status+'）'));return p?.data??p}\n async function readDataSources(){await ensureDg();const pid=dg.projectId;const ontologyPayload=await dgGet('/v1/ontology/?project_id='+pid).catch(()=>[]);const ontologyRows=Array.isArray(ontologyPayload)?ontologyPayload:(ontologyPayload?.ontologies||ontologyPayload?.items||[]);let active=ontologyRows.length===1?ontologyRows[0]:null;if(ontologyRows.length>1){const project=await dgGet('/v1/projects/'+pid);active=ontologyRows.find(x=>Number(x.id)===Number(project?.config?.active_ontology_id));if(!active)throw Error('多个本体未指定活动工作稿，请先选择当前模型')}const ontologyId=Number(active?.id||0)||null;const payload=await dgGet('/v1/data-access/sources?project_id='+pid);const list=payload?.sources||payload?.data?.sources||[];const modelingScope=await dgGet('/v1/data-access/modeling-scope?project_id='+pid).then(payload=>({...payload,loaded:true})).catch(()=>({revision:0,items:[],can_edit:false,inline_preview:false,loaded:false}));const sources=await Promise.all(list.map(async source=>{const schemaPayload=await dgGet('/v1/data-access/sources/'+source.id+'/tables?project_id='+pid).catch(()=>({tables:[]}));const tables=schemaPayload?.tables||schemaPayload?.data?.tables||[];const topLevelForeignKeys=asArray(schemaPayload?.foreign_keys??schemaPayload?.data?.foreign_keys??schemaPayload?.foreignKeys??schemaPayload?.data?.foreignKeys);const normalizedTables=tables.map(table=>{const tableName=String(table?.table_name||table?.tableName||table?.name||'').trim();const tableForeignKeys=asArray(table?.relations??table?.foreign_keys??table?.foreignKeys??table?.references);const inheritedForeignKeys=topLevelForeignKeys.filter(fk=>{const sourceTable=relationTableName(fk);return !sourceTable||sourceTable===tableName});return {...table,foreign_keys:tableForeignKeys.length?tableForeignKeys:inheritedForeignKeys}});return {...source,relationshipFacts:schemaPayload?.source_relationship_facts||schemaPayload?.data?.source_relationship_facts||[],tables:normalizedTables}}));return {sources,modelingScope,projectId:pid,ontologyId}}\n async function readMappings(ontologyId){await ensureDg();if(!Number(ontologyId))throw Error('缺少本体模型标识，无法读取字段映射');return dgGet('/v1/ontology/'+encodeURIComponent(ontologyId)+'/mapping-definitions?project_id='+dg.projectId)}\n async function manualCanvasPreview(payload){await ensureDg();const q=new URLSearchParams({project_id:String(dg.projectId)});const body={...(payload||{}),project_id:Number(dg.projectId)||dg.projectId};return dgRequest('/v1/ontology/manual-canvas-preview?'+q.toString(),{method:'POST',body:JSON.stringify(body)})}\n async function listModelingDrafts(ontologyId){await ensureDg();if(!Number(ontologyId))throw Error('缺少本体模型标识，无法读取建模草稿');const q=new URLSearchParams({project_id:String(dg.projectId)});return dgGet('/v1/ontology/'+encodeURIComponent(ontologyId)+'/modeling-drafts?'+q.toString())}\n async function saveModelingDraft(ontologyId,payload){await ensureDg();if(!Number(ontologyId))throw Error('缺少本体模型标识，无法保存建模草稿');const q=new URLSearchParams({project_id:String(dg.projectId)});const body={...(payload||{}),project_id:Number(dg.projectId)||dg.projectId,ontology_id:Number(ontologyId)||0};return dgRequest('/v1/ontology/'+encodeURIComponent(ontologyId)+'/modeling-drafts?'+q.toString(),{method:'POST',body:JSON.stringify(body)})}\n async function readModelingDraft(ontologyId,payload){await ensureDg();if(!Number(ontologyId))throw Error('缺少本体模型标识，无法读取建模草稿');const q=new URLSearchParams({project_id:String(dg.projectId)});const body={...(payload||{}),project_id:Number(dg.projectId)||dg.projectId,ontology_id:Number(ontologyId)||0};return dgRequest('/v1/ontology/'+encodeURIComponent(ontologyId)+'/modeling-drafts/read?'+q.toString(),{method:'POST',body:JSON.stringify(body)})}\n async function previewModelingDraft(ontologyId,payload){await ensureDg();if(!Number(ontologyId))throw Error('缺少本体模型标识，无法预览建模草稿');const q=new URLSearchParams({project_id:String(dg.projectId)});const body={...(payload||{}),project_id:Number(dg.projectId)||dg.projectId,ontology_id:Number(ontologyId)||0};return dgRequest('/v1/ontology/'+encodeURIComponent(ontologyId)+'/modeling-drafts/preview?'+q.toString(),{method:'POST',body:JSON.stringify(body)})}\n async function applyModelingDraft(ontologyId,payload){await ensureDg();if(!Number(ontologyId))throw Error('缺少本体模型标识，无法应用建模草稿');const q=new URLSearchParams({project_id:String(dg.projectId)});const body={...(payload||{}),project_id:Number(dg.projectId)||dg.projectId,ontology_id:Number(ontologyId)||0};return dgRequest('/v1/ontology/'+encodeURIComponent(ontologyId)+'/modeling-drafts/apply?'+q.toString(),{method:'POST',body:JSON.stringify(body)})}\n async function discardModelingDraft(ontologyId,payload){await ensureDg();if(!Number(ontologyId))throw Error('缺少本体模型标识，无法放弃建模草稿');const q=new URLSearchParams({project_id:String(dg.projectId)});const body={...(payload||{}),project_id:Number(dg.projectId)||dg.projectId,ontology_id:Number(ontologyId)||0};return dgRequest('/v1/ontology/'+encodeURIComponent(ontologyId)+'/modeling-drafts/discard?'+q.toString(),{method:'POST',body:JSON.stringify(body)})}\n async function readLayout(ontologyId,viewKey='default'){await ensureDg();if(!Number(ontologyId))throw Error('缺少本体模型标识，无法读取布局');const q=new URLSearchParams({project_id:String(dg.projectId),view_key:String(viewKey||'default')});return dgGet('/v1/ontology/'+encodeURIComponent(ontologyId)+'/layout?'+q.toString())}\n async function saveLayout(ontologyId,layout,viewKey='default'){await ensureDg();if(!Number(ontologyId))throw Error('缺少本体模型标识，无法保存布局');const raw=layout||{};const nodes=Array.isArray(raw.nodes)?Object.fromEntries(raw.nodes.filter(item=>item&&item.id).map(item=>[String(item.id),{x:Number(item.x)||0,y:Number(item.y)||0}])):(raw.nodes&&typeof raw.nodes==='object'?raw.nodes:{});const q=new URLSearchParams({project_id:String(dg.projectId),view_key:String(viewKey||'default')});return dgRequest('/v1/ontology/'+encodeURIComponent(ontologyId)+'/layout?'+q.toString(),{method:'PUT',body:JSON.stringify({...raw,nodes})})}\n async function readLocks(ontologyId){await ensureDg();if(!Number(ontologyId))throw Error('缺少本体模型标识，无法读取锁定清单');return dgGet('/v1/ontology/'+encodeURIComponent(ontologyId)+'/locks?project_id='+dg.projectId)}\n async function lockTargets(ontologyId,payload){await ensureDg();return dgRequest('/v1/ontology/'+encodeURIComponent(ontologyId)+'/locks?project_id='+dg.projectId,{method:'POST',body:JSON.stringify(payload||{})})}\n async function unlockTargets(ontologyId,payload){await ensureDg();return dgRequest('/v1/ontology/'+encodeURIComponent(ontologyId)+'/locks/unlock?project_id='+dg.projectId,{method:'POST',body:JSON.stringify(payload||{})})}\n async function validateRelation(ontologyId,relationshipKey,checkScope='sample'){await ensureDg();const q=new URLSearchParams({project_id:String(dg.projectId),check_scope:String(checkScope||'sample')});return dgRequest('/v1/ontology/'+encodeURIComponent(ontologyId)+'/relations/'+encodeURIComponent(relationshipKey)+'/validate?'+q.toString(),{method:'POST',body:'{}'})}\n async function readOntologyModel(ontologyId){await ensureDg();if(!Number(ontologyId))throw Error('缺少本体模型标识，无法读取本体模型');return dgGet('/v1/ontology/'+encodeURIComponent(ontologyId)+'?project_id='+dg.projectId)}\n async function readGovernanceTodos(ontologyId,details=true){await ensureDg();const q=new URLSearchParams({project_id:String(dg.projectId),details:details?'true':'false'});return dgGet('/v1/ontology/'+encodeURIComponent(ontologyId)+'/governance-todos?'+q.toString())}\n async function readWorkbenchCoverage(ontologyId){await ensureDg();const q=new URLSearchParams({project_id:String(dg.projectId)});return dgGet('/v1/ontology/'+encodeURIComponent(ontologyId)+'/workbench-coverage?'+q.toString())}\n async function readWorkbenchChecks(ontologyId,details=true){await ensureDg();const q=new URLSearchParams({project_id:String(dg.projectId),details:details?'true':'false'});return dgGet('/v1/ontology/'+encodeURIComponent(ontologyId)+'/workbench-checks?'+q.toString())}\n async function startWorkbenchCheck(ontologyId,acknowledgeActiveAi=false){await ensureDg();const q=new URLSearchParams({project_id:String(dg.projectId),details:'true',acknowledge_active_ai:acknowledgeActiveAi?'true':'false'});return dgRequest('/v1/ontology/'+encodeURIComponent(ontologyId)+'/workbench-checks?'+q.toString(),{method:'POST',body:'{}'})}\n async function setWorkbenchIssueDisposition(ontologyId,payload){await ensureDg();const q=new URLSearchParams({project_id:String(dg.projectId)});return dgRequest('/v1/ontology/'+encodeURIComponent(ontologyId)+'/workbench-issue-dispositions?'+q.toString(),{method:'POST',body:JSON.stringify(payload||{})})}\n async function updateQualityFindingStatus(findingId,status){await ensureDg();const q=new URLSearchParams({project_id:String(dg.projectId)});return dgRequest('/v1/quality/findings/'+encodeURIComponent(findingId)+'/status?'+q.toString(),{method:'PATCH',body:JSON.stringify({status:String(status||'acknowledged')})})}\n async function readSourceChanges(sourceId){await ensureDg();const q=new URLSearchParams({project_id:String(dg.projectId),source_id:String(sourceId||'')});return dgGet('/v1/data-access/changes?'+q.toString())}\n async function readLatestQualityReport(sourceId){await ensureDg();const q=new URLSearchParams({project_id:String(dg.projectId),datasource_id:String(sourceId||'')});return dgGet('/v1/quality/reports/latest?'+q.toString())}\n async function createSqlDataset(payload){await ensureDg();const q=new URLSearchParams({project_id:String(dg.projectId)});return dgRequest('/v1/data-access/sql-datasets?'+q.toString(),{method:'POST',body:JSON.stringify(payload||{})})}\n async function apiRead(path,query={}){await ensureDg();const q=new URLSearchParams({project_id:String(dg.projectId)});for(const [k,v] of Object.entries(query||{})){if(v!==undefined&&v!==null&&v!=='')q.set(k,String(v))}return dgGet(path+'?'+q.toString())}\n async function apiPost(path,payload={},query={}){await ensureDg();const q=new URLSearchParams({project_id:String(dg.projectId)});for(const [k,v] of Object.entries(query||{})){if(v!==undefined&&v!==null&&v!=='')q.set(k,String(v))}return dgRequest(path+'?'+q.toString(),{method:'POST',body:JSON.stringify(payload||{})})}\n async function readLifecycleSummary(ontologyId){if(!Number(ontologyId))throw Error('缺少本体模型标识');return apiRead('/v1/ontology/'+encodeURIComponent(ontologyId)+'/lifecycle-summary')}\n async function listReleaseCandidates(ontologyId){if(!Number(ontologyId))throw Error('缺少本体模型标识');return apiRead('/v1/ontology/'+encodeURIComponent(ontologyId)+'/release-candidates')}\n async function getReleaseCandidate(candidateId,ontologyId=0){await ensureDg();let oid=Number(ontologyId||0);if(!oid){const rows=await dgGet('/v1/ontology/?project_id='+String(dg.projectId)).catch(()=>[]);const list=Array.isArray(rows)?rows:(rows?.ontologies||rows?.items||[]);oid=Number(list[0]?.id||0)}if(!oid)throw Error('缺少本体模型标识');const payload=await listReleaseCandidates(oid);const list=Array.isArray(payload)?payload:(payload?.release_candidates||payload?.candidates||payload?.items||[]);return list.find(item=>Number(item.id)===Number(candidateId))||null}\n async function getNextReleaseVersion(ontologyId){if(!Number(ontologyId))throw Error('缺少本体模型标识');return apiRead('/v1/ontology/'+encodeURIComponent(ontologyId)+'/next-release-version')}\n async function listValidationSnapshots(candidateId){if(!Number(candidateId))throw Error('缺少发布候选标识');return apiRead('/v1/ontology/release-candidates/'+encodeURIComponent(candidateId)+'/validation-snapshots')}\n async function getValidationSnapshot(snapshotId){if(!Number(snapshotId))throw Error('缺少校验快照标识');return apiRead('/v1/ontology/release-validation-snapshots/'+encodeURIComponent(snapshotId))}\n async function listValidationFindings(snapshotId,params={}){if(!Number(snapshotId))throw Error('缺少校验快照标识');return apiRead('/v1/ontology/release-validation-snapshots/'+encodeURIComponent(snapshotId)+'/findings',params)}\n async function getDestinationStatus(candidateId){if(!Number(candidateId))throw Error('缺少发布候选标识');return apiRead('/v1/ontology/release-candidates/'+encodeURIComponent(candidateId)+'/destination-status')}\n async function readVersions(ontologyId,params={}){if(!Number(ontologyId))throw Error('缺少本体模型标识');return apiRead('/v1/ontology/'+encodeURIComponent(ontologyId)+'/versions',params)}\n async function getVersionDetail(ontologyId,versionId,params={}){if(!Number(ontologyId)||!versionId)throw Error('缺少本体或版本标识');return apiRead('/v1/ontology/'+encodeURIComponent(ontologyId)+'/versions/'+encodeURIComponent(versionId),params)}\n async function readRollbackRecords(ontologyId){if(!Number(ontologyId))throw Error('缺少本体模型标识');return apiRead('/v1/ontology/'+encodeURIComponent(ontologyId)+'/rollback-records')}\n async function diffOntology(ontologyId,params={}){if(!Number(ontologyId))throw Error('缺少本体模型标识');return apiRead('/v1/ontology/'+encodeURIComponent(ontologyId)+'/diff',params)}\n async function getReleasePackage(ontologyId){if(!Number(ontologyId))throw Error('缺少本体模型标识');return apiRead('/v1/ontology/'+encodeURIComponent(ontologyId)+'/release-package')}\n async function getWaiverDetail(waiverId){if(!Number(waiverId))throw Error('缺少豁免记录标识');return apiRead('/v1/ontology/release-waivers/'+encodeURIComponent(waiverId))}\n async function createReleaseCandidate(ontologyId,payload={}){if(!Number(ontologyId))throw Error('缺少本体模型标识');return apiPost('/v1/ontology/'+encodeURIComponent(ontologyId)+'/release-candidates',payload,{version:payload.version,description:payload.description})}\n async function startCandidateValidation(candidateId){if(!Number(candidateId))throw Error('缺少发布候选标识');return apiPost('/v1/ontology/release-candidates/'+encodeURIComponent(candidateId)+'/validations',{})}\n async function confirmReleaseCandidate(candidateId,payload={}){if(!Number(candidateId))throw Error('缺少发布候选标识');const {comment='',...binding}=payload||{};return apiPost('/v1/ontology/release-candidates/'+encodeURIComponent(candidateId)+'/confirm',binding,{comment})}\n async function publishReleaseCandidate(candidateId,payload={}){if(!Number(candidateId))throw Error('缺少发布候选标识');return apiPost('/v1/ontology/release-candidates/'+encodeURIComponent(candidateId)+'/publish',payload||{})}\n async function confirmAndPublishReleaseCandidate(candidateId,payload={}){if(!Number(candidateId))throw Error('缺少发布候选标识');return apiPost('/v1/ontology/release-candidates/'+encodeURIComponent(candidateId)+'/confirm-and-publish',payload||{})}\n async function cancelReleaseCandidate(candidateId){if(!Number(candidateId))throw Error('缺少发布候选标识');return apiPost('/v1/ontology/release-candidates/'+encodeURIComponent(candidateId)+'/cancel',{})}\n async function publishCurrent(ontologyId,payload={}){if(!Number(ontologyId))throw Error('缺少本体模型标识');return apiPost('/v1/ontology/'+encodeURIComponent(ontologyId)+'/publish-current',payload||{})}\n async function publishOntology(ontologyId,payload={}){if(!Number(ontologyId))throw Error('缺少本体模型标识');return apiPost('/v1/ontology/'+encodeURIComponent(ontologyId)+'/publish',payload||{},{version:payload.version,description:payload.description})}\n async function createReleaseWaiver(candidateId,payload={}){if(!Number(candidateId))throw Error('缺少发布候选标识');return apiPost('/v1/ontology/release-candidates/'+encodeURIComponent(candidateId)+'/waivers',payload||{})}\n async function revokeReleaseWaiver(waiverId,payload={}){if(!Number(waiverId))throw Error('缺少豁免记录标识');return apiPost('/v1/ontology/release-waivers/'+encodeURIComponent(waiverId)+'/revoke',payload||{})}\n async function initializeDestination(candidateId,targetId,payload={}){if(!Number(candidateId)||!targetId)throw Error('缺少发布候选或目标标识');return apiPost('/v1/ontology/release-candidates/'+encodeURIComponent(candidateId)+'/destinations/'+encodeURIComponent(targetId)+'/initialize',payload||{},{fingerprint:payload.fingerprint})}\n async function rollbackOntology(ontologyId,payload={}){if(!Number(ontologyId))throw Error('缺少本体模型标识');return apiPost('/v1/ontology/'+encodeURIComponent(ontologyId)+'/rollback',{}, {target_version:payload.target_version,target_version_id:payload.target_version_id})}\n async function listInstanceExtractionVersions(datasourceId,tableName){await ensureDg();return apiRead('/v1/data-access/sql-datasets/extraction-versions',{datasource_id:datasourceId,table_name:tableName})}\n async function extractionDependencies(datasourceId,tableName,offset=0,limit=25){await ensureDg();return apiRead('/v1/data-access/sql-datasets/'+encodeURIComponent(datasourceId)+'/instance-versions/'+encodeURIComponent(tableName)+'/dependencies',{offset,limit})}\n async function previewCanvasCompositionDataset(payload={}){await ensureDg();return apiPost('/v1/data-access/canvas-composition-datasets/preview',{...payload,project_id:Number(dg.projectId)||dg.projectId})}\n async function createCanvasCompositionDataset(payload={},expectedResult=''){await ensureDg();return apiPost('/v1/data-access/canvas-composition-datasets',payload||{},{expected_result:expectedResult})}\n async function previewInstanceDataset(payload={}){await ensureDg();return apiPost('/v1/data-access/sql-datasets',{...payload,preview:true})}\n async function previewData(sourceId,params={}){await ensureDg();return apiRead('/v1/data-access/sources/'+encodeURIComponent(sourceId)+'/preview',params||{})}\n async function previewSource(table){await ensureDg();const q=new URLSearchParams({project_id:String(dg.projectId),table_name:table.tableName,schema_name:table.schemaName||'public',limit:'8'});if(table.tableRef)q.set('table_ref',table.tableRef);return dgGet('/v1/data-access/sources/'+table.sourceId+'/preview?'+q.toString())}\n async function relationshipRequest(path,method='POST',body){await ensureDg();return dgRequest(path+'?project_id='+String(dg.projectId),{method,body:body===undefined?undefined:JSON.stringify(body)})}\n async function updateRelationship(data){return relationshipRequest('/v1/data-access/relationships','PUT',data)}\n async function deleteRelationship(data){return relationshipRequest('/v1/data-access/relationships','DELETE',data)}\n async function confirmRelationships(candidates){return relationshipRequest('/v1/data-access/relationships/confirm','POST',{candidates})}\n async function previewModelingScopeImpact(data){return relationshipRequest('/v1/data-access/modeling-scope/impact','POST',data)}\n async function updateModelingScope(data){return relationshipRequest('/v1/data-access/modeling-scope','PATCH',data)}\n async function readConnectors(){await ensureDg();const payload=await dgGet('/v1/data-access/connectors?project_id='+String(dg.projectId));return payload?.connectors||payload?.data?.connectors||payload||[]}\n async function saveDatasource(values,sourceId=0){await ensureDg();const pid=String(dg.projectId);const path=sourceId?'/v1/data-access/sources/'+sourceId+'?project_id='+pid:'/v1/data-access/sources?project_id='+pid;return dgRequest(path,{method:sourceId?'PUT':'POST',body:JSON.stringify(values)})}\n async function testDatabaseConnection(payload){return dgRequest('/v1/data-access/sources/test-database-connection',{method:'POST',body:JSON.stringify(payload)})}\n async function testApiSource(payload){return dgRequest('/v1/data-access/api-sources/test-connection',{method:'POST',body:JSON.stringify(payload)})}\n async function discoverApiSourceResources(payload){return dgRequest('/v1/data-access/api-sources/discover',{method:'POST',body:JSON.stringify(payload)})}\n async function fetchApiSourceSchema(payload){return dgRequest('/v1/data-access/api-sources/schema',{method:'POST',body:JSON.stringify(payload)})}\n async function previewApiSource(payload){return dgRequest('/v1/data-access/api-sources/preview',{method:'POST',body:JSON.stringify(payload)})}\n async function uploadSourceFile(file){await ensureDg();const fd=new FormData();fd.append('file',file);const r=await fetch('/apps/app-datagov-workbench/api/v1/data-access/sources/upload-file?project_id='+String(dg.projectId),{method:'POST',headers:{Authorization:'Bearer '+dg.token,Accept:'application/json'},body:fd});const text=await r.text();let body=null;try{body=text?JSON.parse(text):null}catch{body=text}if(!r.ok)throw Error(body?.message||body?.detail||('文件上传失败（HTTP '+r.status+'）'));return body?.data??body}\n async function sourceAction(action,source={}){await ensureDg();const pid=String(dg.projectId);const id=source.id;switch(action){case'recognize_schema':return dgRequest('/v1/data-access/sources/'+id+'/recognize-structure?project_id='+pid,{method:'POST'});case'test_connection':return dgRequest('/v1/data-access/sources/'+id+'/test-connection?project_id='+pid,{method:'POST'});case'scan_source_changes':return dgRequest('/v1/data-access/schema-drift/scan?project_id='+pid+'&datasource_id='+id+'&force=true&trigger=manual',{method:'POST'});case'configure_source_change_policy':return dgGet('/v1/data-access/source-change-policy?project_id='+pid+'&source_id='+id);case'scan_source_identity':return dgGet('/v1/data-access/sources/'+id+'/identity-readiness?project_id='+pid+'&scan=true');case'scan_data_change':return dgRequest('/v1/data-access/sources/'+id+'/scan-data-change?project_id='+pid,{method:'POST'});case'start_source_cdc':return dgRequest('/v1/data-access/sources/'+id+'/cdc?project_id='+pid,{method:'POST',body:'{}'});case'pause_source_cdc':case'resume_source_cdc':case'stop_source_cdc':return dgRequest('/v1/data-access/sources/'+id+'/cdc/'+action.replace('_source_cdc','')+'?project_id='+pid,{method:'POST'});case'delete_datasource':return dgRequest('/v1/data-access/sources/'+id+'?project_id='+pid+'&purge_files=true',{method:'DELETE'});case'batch_delete_datasource':return dgRequest('/v1/data-access/sources/batch-delete?project_id='+pid,{method:'POST',body:JSON.stringify({datasource_ids:source.ids,purge_files:true})});default:throw Error('暂未接入该数据源操作') }}\n \n async function directMappingProposal(payload={}){await ensureDg();const body={...(payload||{}),project_id:Number(payload?.project_id||dg.projectId)||Number(dg.projectId)};return apiPost('/v1/ontology/direct-mapping-proposal',body)}\n async function directMappingCommit(payload={}){await ensureDg();const body={...payload,project_id:Number(dg.projectId)};return apiPost('/v1/ontology/direct-mapping-commit',body)}\n async function manualModelingDraft(payload={}){await ensureDg();return apiPost('/v1/ontology/manual-modeling-draft',{project_id:Number(payload?.project_id||dg.projectId)||Number(dg.projectId),ontology_id:Number(payload?.ontology_id||0),datasource_id:Number(payload?.datasource_id||0)})}\n async function manualCanvasCommit(payload={}){await ensureDg();return apiPost('/v1/ontology/manual-canvas-commit',{...(payload||{}),project_id:Number(payload?.project_id||dg.projectId)||Number(dg.projectId),ontology_id:Number(payload?.ontology_id||0)})}\n async function saveMapping(ontologyId,payload={}){await ensureDg();if(!Number(ontologyId))throw Error('缺少本体模型标识');return dgRequest('/v1/ontology/'+encodeURIComponent(ontologyId)+'/mapping-definitions?project_id='+dg.projectId,{method:'PUT',body:JSON.stringify(payload||{})})}\n async function deleteMapping(ontologyId,mappingId,reason=''){await ensureDg();if(!Number(ontologyId)||!mappingId)throw Error('缺少映射标识');const q=new URLSearchParams({project_id:String(dg.projectId)});if(reason)q.set('reason',String(reason));return dgRequest('/v1/ontology/'+encodeURIComponent(ontologyId)+'/mapping-definitions/'+encodeURIComponent(mappingId)+'?'+q.toString(),{method:'DELETE'})}\n async function mappingTransformAdvice(ontologyId,payload={}){await ensureDg();if(!Number(ontologyId))throw Error('缺少本体模型标识');return apiPost('/v1/ontology/'+encodeURIComponent(ontologyId)+'/mapping-transform-advice',payload||{})}\n async function createAttribute(ontologyId,className,payload={}){await ensureDg();if(!Number(ontologyId)||!className)throw Error('缺少本体或对象标识');return apiPost('/v1/ontology/'+encodeURIComponent(ontologyId)+'/classes/'+encodeURIComponent(className)+'/attributes',payload||{})}\n async function updateAttribute(ontologyId,className,attrName,payload={}){await ensureDg();if(!Number(ontologyId)||!className||!attrName)throw Error('缺少本体、对象或属性标识');return dgRequest('/v1/ontology/'+encodeURIComponent(ontologyId)+'/classes/'+encodeURIComponent(className)+'/attributes/'+encodeURIComponent(attrName)+'?project_id='+dg.projectId,{method:'PUT',body:JSON.stringify(payload||{})})}\n async function deleteAttribute(ontologyId,className,attrName){await ensureDg();if(!Number(ontologyId)||!className||!attrName)throw Error('缺少本体、对象或属性标识');return dgRequest('/v1/ontology/'+encodeURIComponent(ontologyId)+'/classes/'+encodeURIComponent(className)+'/attributes/'+encodeURIComponent(attrName)+'?project_id='+dg.projectId,{method:'DELETE'})}\n async function fetchAttributeTypeOptions(ontologyId,attributeId){await ensureDg();if(!Number(ontologyId)||!attributeId)throw Error('缺少本体或属性标识');return apiRead('/v1/ontology/'+encodeURIComponent(ontologyId)+'/attributes/'+encodeURIComponent(attributeId)+'/type-options')}\n const modelPath=(oid,kind,key)=>{\n  if(!Number.isSafeInteger(Number(oid))||Number(oid)<=0||!['classes','relations'].includes(kind))throw Error('无效的本体目标')\n  const base='/v1/ontology/'+Number(oid)+'/'+kind\n  if(key===undefined)return base\n  if(!String(key||'').trim()||['.','..'].includes(String(key)))throw Error('缺少操作目标')\n  return base+'/'+encodeURIComponent(key)\n }\n async function changeModelItem(method,oid,kind,key,data){\n  if(key==null)throw Error('缺少操作目标')\n  await ensureDg()\n  return dgRequest(modelPath(oid,kind,key)+'?project_id='+encodeURIComponent(dg.projectId),{method,...(method==='PUT'?{body:JSON.stringify(data)}:{})})\n }\n async function createObjectType(ontologyId,payload={}){await ensureDg();if(!Number(ontologyId))throw Error('缺少本体模型标识');return apiPost('/v1/ontology/'+encodeURIComponent(ontologyId)+'/classes',payload||{})}\n async function createDomain(ontologyId,payload={}){await ensureDg();if(!Number(ontologyId))throw Error('缺少本体模型标识');return apiPost('/v1/ontology/'+encodeURIComponent(ontologyId)+'/domains',payload||{})}\n async function saveDomain(ontologyId,domainId,payload={}){await ensureDg();if(!Number(ontologyId)||!domainId)throw Error('缺少本体或业务域标识');return dgRequest('/v1/ontology/'+encodeURIComponent(ontologyId)+'/domains/'+encodeURIComponent(domainId)+'?project_id='+dg.projectId,{method:'PUT',body:JSON.stringify(payload||{})})}\n async function deleteDomain(ontologyId,domainId){await ensureDg();if(!Number(ontologyId)||!domainId)throw Error('缺少本体或业务域标识');return dgRequest('/v1/ontology/'+encodeURIComponent(ontologyId)+'/domains/'+encodeURIComponent(domainId)+'?project_id='+dg.projectId,{method:'DELETE'})}\n async function jointInspect(payload={}){await ensureDg();return apiPost('/v1/data-access/sql-datasets/joint-preparations/inspect',payload||{})}\n async function jointStart(payload={}){await ensureDg();return apiPost('/v1/data-access/sql-datasets/joint-preparations',payload||{})}\n async function jointStatus(runId){await ensureDg();if(!runId)throw Error('缺少联合抽取作业标识');return apiRead('/v1/data-access/sql-datasets/joint-preparations/'+encodeURIComponent(runId))}\n async function jointRetry(runId,payload={}){await ensureDg();if(!runId)throw Error('缺少联合抽取作业标识');return apiPost('/v1/data-access/sql-datasets/joint-preparations/'+encodeURIComponent(runId)+'/retry',payload||{})}\n const mappingPath=(id,key)=>'/v1/ontology/'+encodeURIComponent(id)+'/mapping-definitions/'+encodeURIComponent(key)\n async function listProjectChanges(){\n  await ensureDg()\n  const projectId=dg.projectId,body=await apiRead('/v1/data-access/changes')\n  const changes=body?.changes||body?.data?.changes||body\n  if(!projectId||projectId!==dg.projectId||!Array.isArray(changes))throw Error('变更记录加载失败')\n  return {projectId:Number(projectId),changes}\n }\n const sourceChanges=(()=>{\n  async function request({url,method,params,data}){\n   await ensureDg()\n   if(!Number(params?.project_id)||Number(params.project_id)!==Number(dg.projectId)||!/^\\/v1\\/data-access\\/changes\\/(?!\\.{1,2}(?:\\/|$))[^/?#]+(?:\\/[a-z-]+)?$/.test(url))throw Error('变更目标与当前项目不匹配')\n   const {project_id,...query}=params\n   if(method==='GET')return apiRead(url,query)\n   if(method!=='POST')throw Error('不支持的变更操作')\n   const q=new URLSearchParams({project_id:String(dg.projectId)})\n   for(const [k,v] of Object.entries(query))if(v!=null)q.set(k,String(v))\n   return dgRequest(url+'?'+q,{method,body:JSON.stringify(data)},false)\n  }\n  return Object.freeze({\n  getChange: (changeId, projectId) => request({ url: `/v1/data-access/changes/${encodeURIComponent(changeId)}`, method: 'GET', params: projectId ? { project_id: projectId } : {} }),\n  getChangeRows: (changeId, projectId, params = {}) => request({\n    url: `/v1/data-access/changes/${encodeURIComponent(changeId)}/rows`,\n    method: 'GET',\n    params: projectId ? { project_id: projectId, ...params } : params,\n    silentError: true,\n  }),\n  getSourceChangeRenameCandidates: (changeId, projectId) => request({\n    url: `/v1/data-access/changes/${encodeURIComponent(changeId)}/rename-candidates`,\n    method: 'GET',\n    params: { project_id: projectId },\n    silentError: true,\n  }),\n  bindSourceChangeRename: (changeId, projectId, counterpartChangeId, confirmationReason = '') => request({\n    url: `/v1/data-access/changes/${encodeURIComponent(changeId)}/rename-binding`,\n    method: 'POST',\n    params: { project_id: projectId },\n    silentError: true,\n    data: {\n      counterpart_change_id: counterpartChangeId,\n      confirmation_reason: confirmationReason,\n    },\n  }),\n  previewSourceChangeImpact: (changeId, projectId) => request({ url: `/v1/data-access/changes/${encodeURIComponent(changeId)}/impact-preview`, method: 'POST', params: { project_id: projectId } }),\n  approveSourceChange: (changeId, projectId, expectedSnapshotId, confirmationReason) => request({\n    url: `/v1/data-access/changes/${encodeURIComponent(changeId)}/approve`,\n    method: 'POST',\n    params: {\n      project_id: projectId,\n      ...(expectedSnapshotId ? { expected_snapshot_id: expectedSnapshotId } : {}),\n    },\n    data: { confirmation_reason: confirmationReason },\n  }),\n  applySourceChange: (changeId, projectId, expectedSnapshotId) => request({\n    url: `/v1/data-access/changes/${encodeURIComponent(changeId)}/apply`,\n    method: 'POST',\n    params: { project_id: projectId, expected_snapshot_id: expectedSnapshotId },\n  }),\n  createSourceChangeSync: (changeId, projectId) => request({\n    url: `/v1/data-access/changes/${encodeURIComponent(changeId)}/sync`,\n    method: 'POST',\n    params: { project_id: projectId },\n  }),\n  rejectSourceChange: (changeId, projectId, reason = '') => request({\n    url: `/v1/data-access/changes/${encodeURIComponent(changeId)}/reject`,\n    method: 'POST',\n    params: { project_id: projectId },\n    data: reason ? { reason } : undefined,\n  }),\n  handleChange: (changeId, projectId, action) => request({ url: `/v1/data-access/changes/${encodeURIComponent(changeId)}/handle`, method: 'POST', params: { project_id: projectId, action } }),\n  })\n })()\n provide('gewu.modeling.ops.v1',Object.freeze({\n   listProjectChanges,sourceChanges,\n   async composerOptions(agentId){\n    // Read the platform's form descriptor only. Never persist the form or send it to chat.\n    const request=async(path,body)=>{\n     const r=await fetch('/api/assistant/'+path,{headers:dgPlatformHeaders(),...(body?{method:'POST',body:JSON.stringify(body)}:{})})\n     if(!r.ok)throw Error('无法读取智能体配置（HTTP '+r.status+'）')\n     return r.json()\n    }\n    const form=await request('agent-definitions/form',{target:{kind:'object',objectType:'platform:AgentDefinition',primaryKey:agentId},changedField:null})\n    const selection=form.values?.modelSelection\n    const options=form.fields?.find(f=>f.path==='/modelSelection')?.control?.options||[]\n    const models=Array.from(new Set(options.filter(o=>!o.disabled&&o.value?.modelId).map(o=>o.value.modelId)))\n    const domainDefault=options.find(o=>!o.disabled&&!o.value?.modelId&&!o.value?.reasoningLevel)?.label||''\n    const catalog=await request('agent-skills?agentTarget='+encodeURIComponent(agentId)).catch(()=>null)\n    const key=skill=>JSON.stringify([skill?.namespace,skill?.name])\n    const enabled=new Set((form.values?.skills||[]).map(key))\n    const skills=(catalog?.skills||[]).filter(x=>enabled.has(key(x.skill))).map(({skill,title,description})=>({\n     type:'skill',key:'skill:'+key(skill),id:skill.name,label:title||skill.name,subtitle:description||'',metadata:{skill}\n    }))\n    return {skills,skillError:!catalog,models,domainDefault,selection:selection?.modelId||null,loaded:!!selection&&!!options.length}\n   },\n   currentPage:async()=> (await readPlacement())?.page||null,\n   async conversationAgentId(){\n    const entry=await readPlacement()\n    if(!entry)return null\n    const target=entry.defaultAgent\n    if(target?.kind==='id')return target.id\n    if(target?.kind!=='preset')return null\n    const r=await fetch('/api/assistant/agents?'+new URLSearchParams({applicationId:entry.page.applicationId}),{headers:dgPlatformHeaders()})\n    if(!r.ok)return null\n    return (await r.json()).presetAgentIds?.[target.agentKind]||null\n   },\n   readCanvasProject:async()=>{await ensureDg();const r=await apiRead('/v1/projects/'+encodeURIComponent(dg.projectId));const p=r?.data||r;return {id:p.id,name:p.name||p.project_name}},\n   readModelingScope:()=>apiRead('/v1/data-access/modeling-scope'),\n   readCompositionDrafts:id=>apiRead('/v1/ontology/'+encodeURIComponent(id)+'/composition-drafts'),\n   validateCanvasIdentity:data=>apiPost('/v1/ontology/identity-rule/validate',data),\n   previewCompoundMapping:(pid,id,key,data)=>apiPost(mappingPath(id,key)+'/compound-preview',data),\n   readMappingTrial:(id,key,run)=>apiRead(mappingPath(id,key)+'/rule-canvas/trial-results',{run_id:run}),\n   compareMappingTrial:(id,key,run)=>apiPost(mappingPath(id,key)+'/rule-canvas/trial-comparison',{},{run_id:run}),\n   validateMappingRuleCanvas:(id,key,data)=>apiPost(mappingPath(id,key)+'/rule-canvas/validate',data),\n   refresh:()=>ctx.refreshObjects(),\n   readDataSources,\n   readPermissionSnapshot:()=>dgGet('/v1/auth/permission-snapshot'),\n   readMappings,\n   manualCanvasPreview,\n   listWizardSources:()=>apiRead('/v1/data-access/sources'),\n   async readWizardDraft(id,source){await ensureDg();return apiPost('/v1/ontology/manual-modeling-draft',{project_id:Number(dg.projectId),ontology_id:Number(id),datasource_id:Number(source||0)})},\n   async readExpectedMatch(id,relationships){await ensureDg();return apiPost('/v1/ontology/direct-mapping-expected-match',{project_id:Number(dg.projectId),datasource_id:Number(id),relationships})},\n   directMappingProposal,\n   directMappingCommit,\n   manualModelingDraft,\n   manualCanvasCommit,\n   saveMapping,\n   deleteMapping,\n   mappingTransformAdvice,\n   createAttribute,\n   updateAttribute,\n   deleteAttribute,\n   fetchAttributeTypeOptions,\n   createObjectType,\n   updateObjectType:(id,key,data)=>changeModelItem('PUT',id,'classes',key,data),\n   deleteObjectType:(id,key)=>changeModelItem('DELETE',id,'classes',key),\n   validateClassIdentity:(id,key,data)=>apiPost(modelPath(id,'classes',key)+'/identity-rule/validate',data),\n   createModelRelation:(id,data)=>apiPost(modelPath(id,'relations'),{...data,ontology_id:Number(id)}),\n   updateModelRelation:(id,key,data)=>changeModelItem('PUT',id,'relations',key,data),\n   deleteModelRelation:(id,key)=>changeModelItem('DELETE',id,'relations',key),\n   previewModelRelation:(id,data)=>apiPost('/v1/ontology/'+Number(id)+'/relationship-edit-preview',data),\n   readModelRelationValidation:(id,key,scope)=>apiRead(modelPath(id,'relations',key)+'/validate',{check_scope:scope||'sample'}),\n   createDomain,\n   saveDomain,\n   deleteDomain,\n   jointInspect,\n   jointStart,\n   jointStatus,\n   jointRetry,\n   listModelingDrafts,\n   saveModelingDraft,\n   readModelingDraft,\n   previewModelingDraft,\n   applyModelingDraft,\n   discardModelingDraft,\n   readLayout,\n   saveLayout,\n   readLocks,\n   lockTargets,\n   unlockTargets,\n   validateRelation,\n   readOntologyModel,\n   readGovernanceTodos,\n   readWorkbenchCoverage,\n   readWorkbenchChecks,\n   startWorkbenchCheck,\n   setWorkbenchIssueDisposition,\n   updateQualityFindingStatus,\n   readSourceChanges,\n   readLatestQualityReport,\n   createSqlDataset,\n   readLifecycleSummary,\n   listReleaseCandidates,\n   getReleaseCandidate,\n   getNextReleaseVersion,\n   listValidationSnapshots,\n   getValidationSnapshot,\n   listValidationFindings,\n   getDestinationStatus,\n   readVersions,\n   getVersionDetail,\n   readRollbackRecords,\n   diffOntology,\n   getReleasePackage,\n   getWaiverDetail,\n   createReleaseCandidate,\n   startCandidateValidation,\n   confirmReleaseCandidate,\n   publishReleaseCandidate,\n   confirmAndPublishReleaseCandidate,\n   cancelReleaseCandidate,\n   publishCurrent,\n   publishOntology,\n   createReleaseWaiver,\n   revokeReleaseWaiver,\n   initializeDestination,\n   rollbackOntology,\n   listInstanceExtractionVersions,\n   extractionDependencies,\n   previewCanvasCompositionDataset,\n   createCanvasCompositionDataset,\n   previewInstanceDataset,\n   previewData,\n   readConnectors,\n   previewSource,\n   sourceAction,\n   saveDatasource,\n   testDatabaseConnection,\n   testApiSource,\n   discoverApiSourceResources,\n   fetchApiSourceSchema,\n   previewApiSource,\n   uploadSourceFile,\n   updateRelationship,\n   deleteRelationship,\n   confirmRelationships,\n   previewModelingScopeImpact,\n   updateModelingScope,\n   testSource(draft,sourceId){const inst=ctx.instance;return inst.readOperation(inst.operationIdOf('modeling','testSource'),{input:{draft,parameters:{sourceId}}})},\n   saveSource(values){return saveDatasource(values)},\n   upload(key,file){\n     const inst=ctx.instance;\n     if(!key||!file?.size||file.size>52428800)throw new Error('附件或会话无效');\n     return inst.uploadFile(inst.operationIdOf('modeling','stageFile'),file,{input:'/file',target:{kind:'object',objectType:'platform:AgentSession',primaryKey:key}});\n   },\n   run(name,call){\n     if(!Object.hasOwn(targets,name)||(targets[name]==='draft'?call?.target?.kind!=='draft':call?.target?.kind!=='object'||call.target.objectType!==targets[name]||!call.target.primaryKey))throw new Error('无效的操作目标');\n     const inst=ctx.instance,slot='modeling',path=inst.memberPathOf(slot);\n     return inst.writeOperation(inst.operationIdOf(slot,name),{call},path.length>1||path[0]?.selection?{memberPath:path}:undefined);\n   }\n }));return {};\n}});",
+          "module": "import {mountPanel,usePanelContext} from '@ontomato/sdk/panel';\r\nimport {provide} from 'vue';\r\nawait mountPanel({ setup(){\r\n const ctx=usePanelContext();\r\n const targets={...{\"newObjectType\":\"draft\",\"editObjectType\":\"platform:ObjectType\",\"newRelationship\":\"draft\",\"editRelationship\":\"platform:Relationship\",\"newAttribute\":\"draft\",\"editAttribute\":\"platform:Attribute\",\"deleteObjectType\":\"platform:ObjectType\",\"deleteAttribute\":\"platform:Attribute\",\"deleteRelationship\":\"platform:Relationship\"},createSession:'platform:AgentDefinition',send:'platform:AgentSession',answer:'platform:AgentSession',cancel:'platform:AgentSession',rename:'platform:AgentSession',stageFile:'platform:AgentSession',archiveTitle:'platform:AgentSession'};\r\n const inst=ctx.instance\r\n const op=name=>inst.operationIdOf('modeling','gewu_'+name)\r\n const read=name=>async(...args)=>{\r\n   const response=await inst.readOperation(op(name),{input:{args}})\r\n   if(response.kind!=='json')throw Error('未收到格物数据')\r\n   return response.value\r\n }\r\n async function submit(name,input){\r\n   const answer=await inst.writeOperation(op(name),{call:{target:null,input}})\r\n   if(answer.decision==='cancel')throw Error('已取消操作')\r\n   const outcome=answer.response?.outcome\r\n   if(outcome?.kind!=='success')throw Error(answer.response?.message||outcome?.message||'格物操作未完成')\r\n   return outcome.data.result\r\n }\r\n const write=name=>(...args)=>submit(name,{args})\r\n const methods={\r\n   listProjectChanges:read('listProjectChanges'),\r\n   composerOptions:read('composerOptions'),\r\n   conversationAgentId:read('conversationAgentId'),\r\n   readCanvasProject:read('readCanvasProject'),\r\n   readModelingScope:read('readModelingScope'),\r\n   readCompositionDrafts:read('readCompositionDrafts'),\r\n   validateCanvasIdentity:read('validateCanvasIdentity'),\r\n   previewCompoundMapping:read('previewCompoundMapping'),\r\n   readMappingTrial:read('readMappingTrial'),\r\n   compareMappingTrial:read('compareMappingTrial'),\r\n   validateMappingRuleCanvas:read('validateMappingRuleCanvas'),\r\n   readDataSources:read('readDataSources'),\r\n   readPermissionSnapshot:read('readPermissionSnapshot'),\r\n   readMappings:read('readMappings'),\r\n   manualCanvasPreview:read('manualCanvasPreview'),\r\n   listWizardSources:read('listWizardSources'),\r\n   readWizardDraft:read('readWizardDraft'),\r\n   readExpectedMatch:read('readExpectedMatch'),\r\n   directMappingProposal:read('directMappingProposal'),\r\n   directMappingCommit:write('directMappingCommit'),\r\n   manualModelingDraft:read('manualModelingDraft'),\r\n   manualCanvasCommit:write('manualCanvasCommit'),\r\n   saveMapping:write('saveMapping'),\r\n   deleteMapping:write('deleteMapping'),\r\n   mappingTransformAdvice:read('mappingTransformAdvice'),\r\n   createAttribute:write('createAttribute'),\r\n   updateAttribute:write('updateAttribute'),\r\n   deleteAttribute:write('deleteAttribute'),\r\n   fetchAttributeTypeOptions:read('fetchAttributeTypeOptions'),\r\n   createObjectType:write('createObjectType'),\r\n   updateObjectType:write('updateObjectType'),\r\n   deleteObjectType:write('deleteObjectType'),\r\n   validateClassIdentity:read('validateClassIdentity'),\r\n   createModelRelation:write('createModelRelation'),\r\n   updateModelRelation:write('updateModelRelation'),\r\n   deleteModelRelation:write('deleteModelRelation'),\r\n   previewModelRelation:read('previewModelRelation'),\r\n   readModelRelationValidation:read('readModelRelationValidation'),\r\n   createDomain:write('createDomain'),\r\n   saveDomain:write('saveDomain'),\r\n   deleteDomain:write('deleteDomain'),\r\n   jointInspect:read('jointInspect'),\r\n   jointStart:write('jointStart'),\r\n   jointStatus:read('jointStatus'),\r\n   jointRetry:write('jointRetry'),\r\n   listModelingDrafts:read('listModelingDrafts'),\r\n   saveModelingDraft:write('saveModelingDraft'),\r\n   readModelingDraft:read('readModelingDraft'),\r\n   previewModelingDraft:read('previewModelingDraft'),\r\n   applyModelingDraft:write('applyModelingDraft'),\r\n   discardModelingDraft:write('discardModelingDraft'),\r\n   readLayout:read('readLayout'),\r\n   saveLayout:write('saveLayout'),\r\n   readLocks:read('readLocks'),\r\n   lockTargets:write('lockTargets'),\r\n   unlockTargets:write('unlockTargets'),\r\n   validateRelation:read('validateRelation'),\r\n   readOntologyModel:read('readOntologyModel'),\r\n   readGovernanceTodos:read('readGovernanceTodos'),\r\n   readWorkbenchCoverage:read('readWorkbenchCoverage'),\r\n   readWorkbenchChecks:read('readWorkbenchChecks'),\r\n   startWorkbenchCheck:write('startWorkbenchCheck'),\r\n   setWorkbenchIssueDisposition:write('setWorkbenchIssueDisposition'),\r\n   updateQualityFindingStatus:write('updateQualityFindingStatus'),\r\n   readSourceChanges:read('readSourceChanges'),\r\n   readLatestQualityReport:read('readLatestQualityReport'),\r\n   createSqlDataset:write('createSqlDataset'),\r\n   readLifecycleSummary:read('readLifecycleSummary'),\r\n   listReleaseCandidates:read('listReleaseCandidates'),\r\n   getReleaseCandidate:read('getReleaseCandidate'),\r\n   getNextReleaseVersion:read('getNextReleaseVersion'),\r\n   listValidationSnapshots:read('listValidationSnapshots'),\r\n   getValidationSnapshot:read('getValidationSnapshot'),\r\n   listValidationFindings:read('listValidationFindings'),\r\n   getDestinationStatus:read('getDestinationStatus'),\r\n   readVersions:read('readVersions'),\r\n   getVersionDetail:read('getVersionDetail'),\r\n   readRollbackRecords:read('readRollbackRecords'),\r\n   diffOntology:read('diffOntology'),\r\n   getReleasePackage:read('getReleasePackage'),\r\n   getWaiverDetail:read('getWaiverDetail'),\r\n   createReleaseCandidate:write('createReleaseCandidate'),\r\n   startCandidateValidation:write('startCandidateValidation'),\r\n   confirmReleaseCandidate:write('confirmReleaseCandidate'),\r\n   publishReleaseCandidate:write('publishReleaseCandidate'),\r\n   confirmAndPublishReleaseCandidate:write('confirmAndPublishReleaseCandidate'),\r\n   cancelReleaseCandidate:write('cancelReleaseCandidate'),\r\n   publishCurrent:write('publishCurrent'),\r\n   publishOntology:write('publishOntology'),\r\n   createReleaseWaiver:write('createReleaseWaiver'),\r\n   revokeReleaseWaiver:write('revokeReleaseWaiver'),\r\n   initializeDestination:write('initializeDestination'),\r\n   rollbackOntology:write('rollbackOntology'),\r\n   listInstanceExtractionVersions:read('listInstanceExtractionVersions'),\r\n   extractionDependencies:read('extractionDependencies'),\r\n   previewCanvasCompositionDataset:read('previewCanvasCompositionDataset'),\r\n   createCanvasCompositionDataset:write('createCanvasCompositionDataset'),\r\n   previewInstanceDataset:read('previewInstanceDataset'),\r\n   previewData:read('previewData'),\r\n   readConnectors:read('readConnectors'),\r\n   previewSource:read('previewSource'),\r\n   sourceAction:write('sourceAction'),\r\n   saveDatasource:write('saveDatasource'),\r\n   testDatabaseConnection:read('testDatabaseConnection'),\r\n   testApiSource:read('testApiSource'),\r\n   discoverApiSourceResources:read('discoverApiSourceResources'),\r\n   fetchApiSourceSchema:read('fetchApiSourceSchema'),\r\n   previewApiSource:read('previewApiSource'),\r\n   updateRelationship:write('updateRelationship'),\r\n   deleteRelationship:write('deleteRelationship'),\r\n   confirmRelationships:write('confirmRelationships'),\r\n   previewModelingScopeImpact:read('previewModelingScopeImpact'),\r\n   updateModelingScope:write('updateModelingScope'),\r\n   sourceChanges:{\r\n     getChange:read('getChange'),\r\n     getChangeRows:read('getChangeRows'),\r\n     getSourceChangeRenameCandidates:read('getSourceChangeRenameCandidates'),\r\n     bindSourceChangeRename:write('bindSourceChangeRename'),\r\n     previewSourceChangeImpact:read('previewSourceChangeImpact'),\r\n     approveSourceChange:write('approveSourceChange'),\r\n     applySourceChange:write('applySourceChange'),\r\n     createSourceChangeSync:write('createSourceChangeSync'),\r\n     rejectSourceChange:write('rejectSourceChange'),\r\n     handleChange:write('handleChange'),\r\n   },\r\n   async uploadSourceFile(file){\r\n     const {uploadId}=await inst.uploadFile(op('uploadSourceFile'),file,{input:'/file'})\r\n     return submit('uploadSourceFile',{file:{kind:'upload',uploadId}})\r\n   },\r\n   currentPage:async()=>inst.pageSkill,\r\n   refresh:()=>ctx.refreshObjects(),\r\n   testSource(draft,sourceId){const inst=ctx.instance;return inst.readOperation(inst.operationIdOf('modeling','testSource'),{input:{draft,parameters:{sourceId}}})},\r\n   saveSource(values){return methods.saveDatasource(values)},\r\n   upload(key,file){\r\n     const inst=ctx.instance;\r\n     if(!key||!file?.size||file.size>52428800)throw new Error('附件或会话无效');\r\n     return inst.uploadFile(inst.operationIdOf('modeling','stageFile'),file,{input:'/file',target:{kind:'object',objectType:'platform:AgentSession',primaryKey:key}});\r\n   },\r\n   run(name,call){\r\n     if(!Object.hasOwn(targets,name)||(targets[name]==='draft'?call?.target?.kind!=='draft':call?.target?.kind!=='object'||call.target.objectType!==targets[name]||!call.target.primaryKey))throw new Error('无效的操作目标');\r\n     const inst=ctx.instance,slot='modeling',path=inst.memberPathOf(slot);\r\n     return inst.writeOperation(inst.operationIdOf(slot,name),{call},path.length>1||path[0]?.selection?{memberPath:path}:undefined);\r\n   }\r\n }\r\n provide('gewu.modeling.ops.v1',Object.freeze(methods))\r\n return {}\r\n}})\r\n",
           "messages": {
             "zh-CN": {
               "panel.name": "格物工作台",
@@ -63501,6 +63501,750 @@
             },
             "target": {
               "input": "edgeTarget"
+            }
+          },
+          "gewu_listProjectChanges": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.listProjectChanges"
+            }
+          },
+          "gewu_composerOptions": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.composerOptions"
+            }
+          },
+          "gewu_conversationAgentId": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.conversationAgentId"
+            }
+          },
+          "gewu_readCanvasProject": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readCanvasProject"
+            }
+          },
+          "gewu_readModelingScope": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readModelingScope"
+            }
+          },
+          "gewu_readCompositionDrafts": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readCompositionDrafts"
+            }
+          },
+          "gewu_validateCanvasIdentity": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.validateCanvasIdentity"
+            }
+          },
+          "gewu_previewCompoundMapping": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.previewCompoundMapping"
+            }
+          },
+          "gewu_readMappingTrial": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readMappingTrial"
+            }
+          },
+          "gewu_compareMappingTrial": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.compareMappingTrial"
+            }
+          },
+          "gewu_validateMappingRuleCanvas": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.validateMappingRuleCanvas"
+            }
+          },
+          "gewu_readDataSources": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readDataSources"
+            }
+          },
+          "gewu_readPermissionSnapshot": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readPermissionSnapshot"
+            }
+          },
+          "gewu_readMappings": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readMappings"
+            }
+          },
+          "gewu_manualCanvasPreview": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.manualCanvasPreview"
+            }
+          },
+          "gewu_listWizardSources": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.listWizardSources"
+            }
+          },
+          "gewu_readWizardDraft": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readWizardDraft"
+            }
+          },
+          "gewu_readExpectedMatch": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readExpectedMatch"
+            }
+          },
+          "gewu_directMappingProposal": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.directMappingProposal"
+            }
+          },
+          "gewu_directMappingCommit": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.directMappingCommit"
+            }
+          },
+          "gewu_manualModelingDraft": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.manualModelingDraft"
+            }
+          },
+          "gewu_manualCanvasCommit": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.manualCanvasCommit"
+            }
+          },
+          "gewu_saveMapping": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.saveMapping"
+            }
+          },
+          "gewu_deleteMapping": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.deleteMapping"
+            }
+          },
+          "gewu_mappingTransformAdvice": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.mappingTransformAdvice"
+            }
+          },
+          "gewu_createAttribute": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.createAttribute"
+            }
+          },
+          "gewu_updateAttribute": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.updateAttribute"
+            }
+          },
+          "gewu_deleteAttribute": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.deleteAttribute"
+            }
+          },
+          "gewu_fetchAttributeTypeOptions": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.fetchAttributeTypeOptions"
+            }
+          },
+          "gewu_createObjectType": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.createObjectType"
+            }
+          },
+          "gewu_updateObjectType": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.updateObjectType"
+            }
+          },
+          "gewu_deleteObjectType": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.deleteObjectType"
+            }
+          },
+          "gewu_validateClassIdentity": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.validateClassIdentity"
+            }
+          },
+          "gewu_createModelRelation": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.createModelRelation"
+            }
+          },
+          "gewu_updateModelRelation": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.updateModelRelation"
+            }
+          },
+          "gewu_deleteModelRelation": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.deleteModelRelation"
+            }
+          },
+          "gewu_previewModelRelation": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.previewModelRelation"
+            }
+          },
+          "gewu_readModelRelationValidation": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readModelRelationValidation"
+            }
+          },
+          "gewu_createDomain": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.createDomain"
+            }
+          },
+          "gewu_saveDomain": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.saveDomain"
+            }
+          },
+          "gewu_deleteDomain": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.deleteDomain"
+            }
+          },
+          "gewu_jointInspect": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.jointInspect"
+            }
+          },
+          "gewu_jointStart": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.jointStart"
+            }
+          },
+          "gewu_jointStatus": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.jointStatus"
+            }
+          },
+          "gewu_jointRetry": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.jointRetry"
+            }
+          },
+          "gewu_listModelingDrafts": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.listModelingDrafts"
+            }
+          },
+          "gewu_saveModelingDraft": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.saveModelingDraft"
+            }
+          },
+          "gewu_readModelingDraft": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readModelingDraft"
+            }
+          },
+          "gewu_previewModelingDraft": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.previewModelingDraft"
+            }
+          },
+          "gewu_applyModelingDraft": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.applyModelingDraft"
+            }
+          },
+          "gewu_discardModelingDraft": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.discardModelingDraft"
+            }
+          },
+          "gewu_readLayout": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readLayout"
+            }
+          },
+          "gewu_saveLayout": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.saveLayout"
+            }
+          },
+          "gewu_readLocks": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readLocks"
+            }
+          },
+          "gewu_lockTargets": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.lockTargets"
+            }
+          },
+          "gewu_unlockTargets": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.unlockTargets"
+            }
+          },
+          "gewu_validateRelation": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.validateRelation"
+            }
+          },
+          "gewu_readOntologyModel": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readOntologyModel"
+            }
+          },
+          "gewu_readGovernanceTodos": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readGovernanceTodos"
+            }
+          },
+          "gewu_readWorkbenchCoverage": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readWorkbenchCoverage"
+            }
+          },
+          "gewu_readWorkbenchChecks": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readWorkbenchChecks"
+            }
+          },
+          "gewu_startWorkbenchCheck": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.startWorkbenchCheck"
+            }
+          },
+          "gewu_setWorkbenchIssueDisposition": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.setWorkbenchIssueDisposition"
+            }
+          },
+          "gewu_updateQualityFindingStatus": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.updateQualityFindingStatus"
+            }
+          },
+          "gewu_readSourceChanges": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readSourceChanges"
+            }
+          },
+          "gewu_readLatestQualityReport": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readLatestQualityReport"
+            }
+          },
+          "gewu_createSqlDataset": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.createSqlDataset"
+            }
+          },
+          "gewu_readLifecycleSummary": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readLifecycleSummary"
+            }
+          },
+          "gewu_listReleaseCandidates": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.listReleaseCandidates"
+            }
+          },
+          "gewu_getReleaseCandidate": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.getReleaseCandidate"
+            }
+          },
+          "gewu_getNextReleaseVersion": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.getNextReleaseVersion"
+            }
+          },
+          "gewu_listValidationSnapshots": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.listValidationSnapshots"
+            }
+          },
+          "gewu_getValidationSnapshot": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.getValidationSnapshot"
+            }
+          },
+          "gewu_listValidationFindings": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.listValidationFindings"
+            }
+          },
+          "gewu_getDestinationStatus": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.getDestinationStatus"
+            }
+          },
+          "gewu_readVersions": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readVersions"
+            }
+          },
+          "gewu_getVersionDetail": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.getVersionDetail"
+            }
+          },
+          "gewu_readRollbackRecords": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readRollbackRecords"
+            }
+          },
+          "gewu_diffOntology": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.diffOntology"
+            }
+          },
+          "gewu_getReleasePackage": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.getReleasePackage"
+            }
+          },
+          "gewu_getWaiverDetail": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.getWaiverDetail"
+            }
+          },
+          "gewu_createReleaseCandidate": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.createReleaseCandidate"
+            }
+          },
+          "gewu_startCandidateValidation": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.startCandidateValidation"
+            }
+          },
+          "gewu_confirmReleaseCandidate": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.confirmReleaseCandidate"
+            }
+          },
+          "gewu_publishReleaseCandidate": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.publishReleaseCandidate"
+            }
+          },
+          "gewu_confirmAndPublishReleaseCandidate": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.confirmAndPublishReleaseCandidate"
+            }
+          },
+          "gewu_cancelReleaseCandidate": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.cancelReleaseCandidate"
+            }
+          },
+          "gewu_publishCurrent": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.publishCurrent"
+            }
+          },
+          "gewu_publishOntology": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.publishOntology"
+            }
+          },
+          "gewu_createReleaseWaiver": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.createReleaseWaiver"
+            }
+          },
+          "gewu_revokeReleaseWaiver": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.revokeReleaseWaiver"
+            }
+          },
+          "gewu_initializeDestination": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.initializeDestination"
+            }
+          },
+          "gewu_rollbackOntology": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.rollbackOntology"
+            }
+          },
+          "gewu_listInstanceExtractionVersions": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.listInstanceExtractionVersions"
+            }
+          },
+          "gewu_extractionDependencies": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.extractionDependencies"
+            }
+          },
+          "gewu_previewCanvasCompositionDataset": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.previewCanvasCompositionDataset"
+            }
+          },
+          "gewu_createCanvasCompositionDataset": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.createCanvasCompositionDataset"
+            }
+          },
+          "gewu_previewInstanceDataset": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.previewInstanceDataset"
+            }
+          },
+          "gewu_previewData": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.previewData"
+            }
+          },
+          "gewu_readConnectors": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readConnectors"
+            }
+          },
+          "gewu_previewSource": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.previewSource"
+            }
+          },
+          "gewu_sourceAction": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.sourceAction"
+            }
+          },
+          "gewu_saveDatasource": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.saveDatasource"
+            }
+          },
+          "gewu_testDatabaseConnection": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.testDatabaseConnection"
+            }
+          },
+          "gewu_testApiSource": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.testApiSource"
+            }
+          },
+          "gewu_discoverApiSourceResources": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.discoverApiSourceResources"
+            }
+          },
+          "gewu_fetchApiSourceSchema": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.fetchApiSourceSchema"
+            }
+          },
+          "gewu_previewApiSource": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.previewApiSource"
+            }
+          },
+          "gewu_uploadSourceFile": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.uploadSourceFile"
+            }
+          },
+          "gewu_updateRelationship": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.updateRelationship"
+            }
+          },
+          "gewu_deleteRelationship": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.deleteRelationship"
+            }
+          },
+          "gewu_confirmRelationships": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.confirmRelationships"
+            }
+          },
+          "gewu_previewModelingScopeImpact": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.previewModelingScopeImpact"
+            }
+          },
+          "gewu_updateModelingScope": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.updateModelingScope"
+            }
+          },
+          "gewu_getChange": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.getChange"
+            }
+          },
+          "gewu_getChangeRows": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.getChangeRows"
+            }
+          },
+          "gewu_getSourceChangeRenameCandidates": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.getSourceChangeRenameCandidates"
+            }
+          },
+          "gewu_bindSourceChangeRename": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.bindSourceChangeRename"
+            }
+          },
+          "gewu_previewSourceChangeImpact": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.previewSourceChangeImpact"
+            }
+          },
+          "gewu_approveSourceChange": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.approveSourceChange"
+            }
+          },
+          "gewu_applySourceChange": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.applySourceChange"
+            }
+          },
+          "gewu_createSourceChangeSync": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.createSourceChangeSync"
+            }
+          },
+          "gewu_rejectSourceChange": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.rejectSourceChange"
+            }
+          },
+          "gewu_handleChange": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.handleChange"
             }
           }
         },

@@ -82,6 +82,11 @@ export const presetAgentDefinitions = {
     skills: [] as readonly RuntimeSkillSelection[],
     builtInSkills: [
       { ...platformSkillRef("ontoplato-gewu-modeling"), preload: true },
+      platformSkillRef("gewu-mapping-rule-design"),
+      platformSkillRef("gewu-ontology-direct-mapping"),
+      platformSkillRef("gewu-ontology-incremental-modeling"),
+      platformSkillRef("gewu-ontology-modeling"),
+      platformSkillRef("gewu-ontology-modeling-report"),
       DEFAULT_PAGE_OPERATOR_SKILL,
     ],
     supportedCallbacks: ["page-control"] as readonly OntoplatoSkillCallback[],
