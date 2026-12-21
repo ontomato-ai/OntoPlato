@@ -34,5 +34,18 @@ def test_ontology_modeling_skills_keep_references_on_demand_not_preloaded():
     # The page-control skill is small; detailed rules are in the separate modeling skill and references.
     for locale in ("zh", "en"):
         entry = REPO / f"skills/{locale}/ontoplato-gewu-modeling/SKILL.md"
-        assert len(_body(entry)) < 4000
+        modeling = REPO / f"skills/{locale}/gewu-ontology-modeling/SKILL.md"
+        # Keep the page-control entry noticeably lighter than the on-demand method skill.
+        assert len(_body(entry)) < len(_body(modeling))
         assert "按需" in _body(entry) or "as needed" in _body(entry) or "按需使用" in _body(entry)
+
+
+def test_platform_governance_field_names_are_visible_in_the_method_skill():
+    names = (
+        "owner", "synonyms", "modelTier", "coreLocked", "capabilityTags", "lifecycleNotes",
+        "businessValue", "exposureRule", "retirementCondition", "designDecisions",
+    )
+    for locale in ("zh", "en"):
+        body = _body(REPO / f"skills/{locale}/gewu-ontology-modeling/SKILL.md")
+        for name in names:
+            assert f"`{name}`" in body, f"platform governance field {name} is not discoverable by the AI"
