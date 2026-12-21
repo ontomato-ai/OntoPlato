@@ -6,6 +6,27 @@ This package is based on `e7c6fd21d` and contains the product changes, database 
 
 The project team must validate the customer plug-in, target model, deployment topology, proxy policy, and peak load in the customer environment.
 
+## Configuration
+
+The configuration template is [`deploy/.env.example`](../../../deploy/.env.example). Project deployments should place the required values in `.env`. Do not commit real secrets.
+
+| Variable | Default | Project guidance |
+| --- | --- | --- |
+| `SA_TOKEN_SHARED_STORE` | `false` | Set `true` on every replica sharing PostgreSQL, with the same `SA_TOKEN_JWT_SECRET` |
+| `SA_TOKEN_TIMEOUT` | `15552000` | Total session lifetime in seconds |
+| `SA_TOKEN_ACTIVE_TIMEOUT` | `-1` | Idle timeout in seconds. `-1` disables it |
+| `SA_TOKEN_MAX_LOGIN_COUNT` | `-1` | Maximum concurrent sessions. `-1` means unlimited |
+| `ONTOMATO_LOGIN_PROTECTION_ENABLED` | `false` | Set `true` for account and source login-failure protection |
+| `ONTOMATO_LOGIN_CAPTCHA_ENABLED` | `false` | Set `true` for risk-triggered CAPTCHA together with login protection |
+| `ONTOMATO_LOGIN_CHALLENGE_ENABLED` | `false` | Set `true` after all clients are migrated to the short-lived challenge protocol |
+| `ONTOMATO_ACCOUNT_LIFECYCLE_ENABLED` | `false` | Set `true` for global-account, domain-member, and service-key lifecycle policies |
+| `ONTOMATO_SECURITY_AUDIT_ENABLED` | `false` | Set `true` for security audit, alert outbox, and offline reports |
+| `ONTOMATO_SECURITY_ALERT_WEBHOOK` | empty | Optional HTTPS receiver without credentials, query parameters, or fragments |
+| `ONTOMATO_CORS_ALLOWED_ORIGINS` | empty | Use an exact origin list such as `https://portal.example.com` |
+| `ONTOMATO_TEMPORARY_PASSWORDS_ENABLED` | `false` | Set `true` to force a password change on first use of temporary passwords |
+
+All replicas must share PostgreSQL, `SA_TOKEN_JWT_SECRET`, and the relevant authentication salts. Restart every Java instance after changing these values and confirm that migrations completed. HSTS remains an HTTPS termination-layer setting. Customer plug-in and target-model endpoints are configured in their own deployment settings.
+
 ## Implemented scope
 
 | ID | Product implementation |

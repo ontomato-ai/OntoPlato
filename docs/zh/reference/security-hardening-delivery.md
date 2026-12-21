@@ -6,6 +6,27 @@
 
 客户插件联调、目标模型、客户部署拓扑、现场代理策略和峰值负载由项目侧在客户环境完成。
 
+## 配置项
+
+配置模板位于 [`deploy/.env.example`](../../../deploy/.env.example)。以下配置需要由项目部署环境按需写入 `.env`，不要把真实密钥提交到代码仓库。
+
+| 配置项 | 默认值 | 项目环境建议 |
+| --- | --- | --- |
+| `SA_TOKEN_SHARED_STORE` | `false` | 多实例共享 PostgreSQL 时所有实例设为 `true`，并保持相同 `SA_TOKEN_JWT_SECRET` |
+| `SA_TOKEN_TIMEOUT` | `15552000` | 总会话时长，按客户策略设置，单位为秒 |
+| `SA_TOKEN_ACTIVE_TIMEOUT` | `-1` | 空闲超时，按客户策略设置，单位为秒。`-1` 表示不启用 |
+| `SA_TOKEN_MAX_LOGIN_COUNT` | `-1` | 并发会话上限。`-1` 表示不限制 |
+| `ONTOMATO_LOGIN_PROTECTION_ENABLED` | `false` | 启用账号和来源登录失败保护时设为 `true` |
+| `ONTOMATO_LOGIN_CAPTCHA_ENABLED` | `false` | 启用风险验证码时设为 `true`，同时启用登录保护 |
+| `ONTOMATO_LOGIN_CHALLENGE_ENABLED` | `false` | 启用短时登录挑战时设为 `true`，迁移所有客户端后再启用强校验 |
+| `ONTOMATO_ACCOUNT_LIFECYCLE_ENABLED` | `false` | 启用全局账号、域成员和服务密钥生命周期策略时设为 `true` |
+| `ONTOMATO_SECURITY_AUDIT_ENABLED` | `false` | 启用安全审计、告警队列和离线日报时设为 `true` |
+| `ONTOMATO_SECURITY_ALERT_WEBHOOK` | 空 | 可选 HTTPS 告警接收地址，不包含用户名、密码、查询参数或片段 |
+| `ONTOMATO_CORS_ALLOWED_ORIGINS` | 空 | 填写精确来源列表，例如 `https://portal.example.com` |
+| `ONTOMATO_TEMPORARY_PASSWORDS_ENABLED` | `false` | 需要首次使用临时口令强制改密时设为 `true` |
+
+多实例必须共享 PostgreSQL、`SA_TOKEN_JWT_SECRET` 和相关认证盐值。启用配置后需要重启所有 Java 实例并确认迁移已完成。HSTS 仍由客户 HTTPS 终止层配置，客户插件和目标模型地址不放入上述安全配置项。
+
 ## 已实现范围
 
 | 编号 | 产品侧实现 |
