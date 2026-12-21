@@ -286,6 +286,20 @@ class WorkflowDaoDuckDbTest {
     }
 
     @Test
+    void latestEventPrincipalsAreReadForTheNamedWorkflowsInOneBatch() {
+        dao.initIndex();
+        insertEvent("e1", "w1", Workflow.EVENT_ACTIVATED, "U1", 100);
+        insertEvent("e2", "w1", Workflow.EVENT_DEACTIVATED, "U2", 200);
+        insertEvent("e3", "w1", Workflow.EVENT_ACTIVATED, "U3", 300);
+        insertEvent("e4", "w2", Workflow.EVENT_ACTIVATED, "U4", 150);
+        insertEvent("e5", "w3", Workflow.EVENT_ACTIVATED, "U5", 400);
+
+        assertEquals(Map.of("w1", "U3", "w2", "U4"),
+                dao.lastEventPrincipals(List.of("w1", "w2"), Workflow.EVENT_ACTIVATED));
+        assertEquals(Map.of(), dao.lastEventPrincipals(List.of(), Workflow.EVENT_ACTIVATED));
+    }
+
+    @Test
     void aWorkflowWithNoRecordedCreatorReadsBackAsAbsent() {
         dao.initIndex();
         // Rows written before provenance existed must stay readable; absence is not an error.
@@ -300,6 +314,13 @@ class WorkflowDaoDuckDbTest {
                 "SELECT steps FROM workflow_version WHERE workflow_id = 'w1' AND version = ?",
                 String.class, version);
         return rows.isEmpty() ? List.of() : WorkflowDao.parseSteps(rows.getFirst());
+    }
+
+    private void insertEvent(String id, String workflowId, String event, String principal, long timestamp) {
+        jdbc.update("INSERT INTO workflow_event "
+                        + "(id, workflow_id, domain_id, version, event, principal_id, create_timestamp) "
+                        + "VALUES (?, ?, ?, 1, ?, ?, ?)",
+                id, workflowId, "d1", event, principal, timestamp);
     }
 
     private Workflow workflow(String id, WorkflowStep... steps) {
