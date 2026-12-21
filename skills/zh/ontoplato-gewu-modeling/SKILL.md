@@ -21,3 +21,6 @@ compatibility: 仅在 OntoPlato 格物应用的活动页面中使用，需要平
 - 只执行当前投影声明并且当前用户有权使用的具名操作。平台不提供相应操作或授权时，说明缺少的能力，不绕过权限或调用后端接口。
 - 本体工作稿修改、映射保存、候选检查和正式发布是不同操作。不得把工作稿变化描述为正式发布，也不得在没有用户明确要求和平台确认流程时发布或回滚。
 - 工具失败、权限拒绝、刷新冲突或回读不一致时保留原状态并报告具体结果；不要用模拟成功状态替代实际回读。
+
+## 当前工作台的只读操作
+本轮若提供 page_action，查询数据源清单时直接调用 page_action，参数 {"operation":"modeling.gewu_sourceOverview","input":{"args":[]}}，返回当前项目、模型及各源可见表名和数量。不要猜测后台 URL。核对单表字段使用 modeling.gewu_tableSchema，args 为 [来源ID,表名,schema名]。回读本体和映射分别用 modeling.gewu_readOntologyModel 和 modeling.gewu_readMappings，args 为 [本体ID]。仅在工具真实返回时使用结果，不能把无权或请求失败当作 0。

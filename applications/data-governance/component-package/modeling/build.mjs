@@ -160,6 +160,7 @@ import {provide} from 'vue'
 const member=useMember()
 const archiveTarget=useMemberParam('archiveTarget')
 const bridge=inject('gewu.modeling.ops.v1',null)
+const presentation=inject('gewu.presentation',()=>({}))
 const canvasSession=ref(null)
 function requireBridge(){if(!bridge)throw new Error('请从格物本体建模面板打开会话');return bridge}
 const host={refreshObjects:()=>requireBridge().refresh(),instance:{
@@ -1889,7 +1890,7 @@ async function changeGraphView(mode){if(mode!=='process'){graphViewMode.value=mo
 async function submitChat(text,context){
  if(busy.value||loading.value||switching.value){notice.value='请稍后再发送，草稿已保留';return}
  input.value=text
- if(question.value||isPlatform.value)return send()
+ if(question.value||isPlatform.value)return send(presentation())
  const task=context||prefill.value||{}
  const page=activeWorkbenchPageContext.value
  const executionContext={...buildPageExecutionContextEvidence(task.module||'ontology_modeling'),...task}
@@ -1902,7 +1903,7 @@ async function submitChat(text,context){
  try{pageSkillContext=await bridge?.currentPage?.()}catch(e){notice.value=e.message;return}
  if(sessionKey!==id.value||input.value!==text||busy.value||switching.value||page.projectId!==scopeId.value)return
  if(!pageSkillContext){notice.value='无法核对建模页面来源，未发送';return}
- return send({variables,pageSkillContext})
+ return send({variables,pageSkillContext,...presentation()})
 }
 function handleAdviceActionSelected(action){
  if(!action.prompt)return

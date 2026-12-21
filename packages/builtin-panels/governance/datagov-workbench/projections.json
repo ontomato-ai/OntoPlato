@@ -1051,6 +1051,18 @@
             "kind": "PlatformOperation",
             "id": "gewu.handleChange"
           }
+        },
+        "gewu_sourceOverview": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.sourceOverview"
+          }
+        },
+        "gewu_tableSchema": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.tableSchema"
+          }
         }
       },
       "config": {}

@@ -1,4 +1,4 @@
-import {mountPanel,usePanelContext} from '@ontomato/sdk/panel';
+import {mountPanel,usePanelContext,usePanelOperation} from '@ontomato/sdk/panel';
 import {provide} from 'vue';
 await mountPanel({ setup(){
  const ctx=usePanelContext();
@@ -18,6 +18,13 @@ await mountPanel({ setup(){
    return outcome.data.result
  }
  const write=name=>(...args)=>submit(name,{args})
+ // The live page exposes only scoped evidence and draft reads, not
+ // credential forms, administrative actions or formal publication.
+ for(const name of ['sourceOverview','tableSchema','readOntologyModel','readMappings',
+   'readModelingScope','readGovernanceTodos','readWorkbenchCoverage','listModelingDrafts',
+   'readModelingDraft','previewModelingDraft','manualCanvasPreview','directMappingProposal']){
+   usePanelOperation('modeling','gewu_'+name)
+ }
  const methods={
    listProjectChanges:read('listProjectChanges'),
    composerOptions:read('composerOptions'),

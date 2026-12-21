@@ -251,3 +251,6 @@ DeepAgents 原生 `task` 子代理适合短生命周期的研究、审查、对�
 先核对 readDataSources、readPermissionSnapshot、readOntologyModel 和 readMappings。用 previewSource 核对真实来源。
 按实际声明的输入调用相应操作；先查草稿再分批建模、预览和回读，遇到版本冲突先重新读取。只对有歧义的决策提问，不增加逐批采纳步骤。
 未获明确授权及确认不得执行正式映射、发布、回滚或删除；只有草稿不等于已发布。任何未提供的工具或未成功的调用，明确告知限制。
+
+## 当前工作台的只读操作
+本轮若提供 page_action，查询数据源清单时直接调用 page_action，参数 {"operation":"modeling.gewu_sourceOverview","input":{"args":[]}}，返回当前项目、模型及各源可见表名和数量。不要猜测后台 URL。核对单表字段使用 modeling.gewu_tableSchema，args 为 [来源ID,表名,schema名]。回读本体和映射分别用 modeling.gewu_readOntologyModel 和 modeling.gewu_readMappings，args 为 [本体ID]。仅在工具真实返回时使用结果，不能把无权或请求失败当作 0。
