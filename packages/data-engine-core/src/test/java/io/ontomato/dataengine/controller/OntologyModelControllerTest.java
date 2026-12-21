@@ -520,6 +520,28 @@ class OntologyModelControllerTest {
 	}
 
 	@Test
+	void panelObjectTypeSaveCarriesGovernanceFieldsToTheOwner() throws Exception {
+		var access = mock(ManagementRequestAccess.class);
+		var view = new ObjectTypeView("Instrument", "Instrument display", "仪器", 1, 0, 0, Map.of(), List.of());
+		when(service.createObjectType(any(), eq(user), eq("en"))).thenReturn(view);
+		var draft = object("target", object("kind", "draft"), "input", object("values",
+				object("className", "Instrument", "primaryKeyName", "instrument_no", "showName", "Instrument",
+						"classDesc", "仪器", "owner", "设备管理部", "synonyms", "设备,仪器",
+						"modelTier", "core", "coreLocked", true, "capabilityTags", "可巡检,有生命周期",
+						"lifecycleNotes", "状态线：运行状态；历史来源：审计表", "designDecisions", "业务方确认")));
+		panel(access, "platform:ObjectType.save/write", draft, 200);
+		var captured = ArgumentCaptor.forClass(ObjectTypeCreate.class);
+		verify(service).createObjectType(captured.capture(), eq(user), eq("en"));
+		assertEquals("设备管理部", captured.getValue().owner());
+		assertEquals("设备,仪器", captured.getValue().synonyms());
+		assertEquals("core", captured.getValue().modelTier());
+		assertEquals(true, captured.getValue().coreLocked());
+		assertEquals("可巡检,有生命周期", captured.getValue().capabilityTags());
+		assertEquals("状态线：运行状态；历史来源：审计表", captured.getValue().lifecycleNotes());
+		assertEquals("业务方确认", captured.getValue().designDecisions());
+	}
+
+	@Test
 	void panelAttributeDraftAndPrimaryKeyActionReportTheOldAndNewKeys() throws Exception {
 		var access = mock(ManagementRequestAccess.class);
 		var options = List.of(new AttributeOption(1, "Small", "info"));
