@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {sessionDraftView,sourcePreview,sessionDraftArgs} from './source-context.mjs'
-import {manualOperations} from './manual-operations.mjs'
+import {manualOperations,canvasChildBridge} from './manual-operations.mjs'
 import {invokeModeling} from '../builtin/modeling-tool.mjs'
 
 const source = {datasource_id: 12, table_name: 'orders', field_name: 'order_id'}
@@ -24,6 +24,14 @@ test('live direct proposal is a read-only graph, never a persisted revision',asy
   assert.throws(()=>sourcePreview(data,ctx,[...tables,...tables]))
   assert.throws(()=>sourcePreview(data,ctx,[{...tables[0],fields:[]}]))
   const ops=manualOperations({}, {...ctx,sessionDraft:view})
+  assert.equal(view.sourceId,12)
+  assert.throws(()=>ops.ontology.readModelingDraft(71,101,{draftKey:'remapping'}))
+  assert.deepEqual(ops.ontology.getLayout(71,101,{}),{nodes:{}})
+  const original={previewData:async()=>true,createAttribute:async()=>true,createSqlDataset:async()=>true,saveMapping:async()=>true}
+  const child=canvasChildBridge(original,{sessionDraft:view})
+  assert.equal(canvasChildBridge(original,{}),original)
+  assert.equal(await child.previewData(),true)
+  for(const name of ['createAttribute','saveMapping','createSqlDataset'])await assert.rejects(child[name](),/会话预览/)
   assert.throws(()=>ops.dataAccess.updateModelingScope({},71))
   await assert.rejects(ops.ontology.commitManualCanvas(71,{ontologyId:101}),/会话草稿/)
 })

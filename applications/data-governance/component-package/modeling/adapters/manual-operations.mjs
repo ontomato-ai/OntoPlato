@@ -1,4 +1,15 @@
 import {assertWritable} from './source-context.mjs'
+// Native modal components inject the bridge independently of manualOperations.
+// Give a preview subtree only read methods, including when dialogs teleport.
+export function canvasChildBridge(bridge,session){
+  if(!session.sessionDraft)return bridge
+  const readable=new Set(['readLayout','previewModelRelation','readModelRelationValidation',
+    'previewCompoundMapping','fetchAttributeTypeOptions','mappingTransformAdvice',
+    'listInstanceExtractionVersions','previewInstanceDataset','previewCanvasCompositionDataset',
+    'previewData','previewSource','extractionDependencies','jointInspect','jointStatus'])
+  const stop=async()=>{throw Error('当前为会话预览，不能更改工作稿、共享草稿或数据源。请先返回工作稿。')}
+  return Object.freeze(Object.fromEntries(Object.keys(bridge).map(k=>[k,readable.has(k)?bridge[k]:stop])))
+}
 // Per-mount snapshot: an open canvas cannot accidentally pick up another
 // workspace's tables, permissions or layout keys.
 export function manualOperations(bridge,initial) {
@@ -70,14 +81,17 @@ export function manualOperations(bridge,initial) {
         if(!Array.isArray(rows))throw Error('无法识别字段映射数据')
         return {mapping_definitions:rows}
       }),
-      getCompositionDrafts:bound(oid=>bridge.readCompositionDrafts(oid)),
-      getLayout:bound((oid,params)=>bridge.readLayout(oid,params.view_key)),
+      getCompositionDrafts:bound(oid=>initial.sessionDraft?{drafts:[]}:bridge.readCompositionDrafts(oid)),
+      getLayout:bound((oid,params)=>initial.sessionDraft?{nodes:{}}:bridge.readLayout(oid,params.view_key)),
       saveLayout:bound((oid,data,key)=>{
         if(initial.sessionDraft)throw Error('会话草稿不覆盖工作稿布局')
         if(!key?.startsWith('manual-union-v1-'))throw Error('无法确认合并草稿的对象范围')
         return bridge.saveLayout(oid,data,key)
       }),
-      readModelingDraft:bound((oid,opts)=>bridge.readModelingDraft(oid,draft(oid,opts))),
+      readModelingDraft:bound((oid,opts)=>{
+        if(initial.sessionDraft)throw Error('会话预览不加载共享重映射草稿')
+        return bridge.readModelingDraft(oid,draft(oid,opts))
+      }),
       saveModelingDraft:bound(async(oid,opts)=>{
         if(initial.sessionDraft)throw Error('不能将会话草稿写入共享重映射草稿')
         const revision=Number(opts.expectedRevision)

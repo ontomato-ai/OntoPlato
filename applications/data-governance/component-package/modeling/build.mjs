@@ -2384,10 +2384,12 @@ const profileAlias=()=>null
  if(id.endsWith('/manual-canvas/ManualWorkspace.vue')){
   code=code.replace("import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'",`
 import {inject as injectCanvasOps, provide as provideCanvasOps} from 'vue'
-import {manualOperations} from '${manualOpsPath}'
+import {manualOperations,canvasChildBridge} from '${manualOpsPath}'
 const hostCanvas=defineProps({session:{type:Object,required:true},bounds:Object})
 const leaveCanvas=defineEmits(['leave','sources'])
-const api=manualOperations(injectCanvasOps('gewu.modeling.ops.v1'),hostCanvas.session)
+const canvasBridge=injectCanvasOps('gewu.modeling.ops.v1')
+const api=manualOperations(canvasBridge,hostCanvas.session)
+provideCanvasOps('gewu.modeling.ops.v1',canvasChildBridge(canvasBridge,hostCanvas.session))
 provideCanvasOps('gewu.canvas.ops',api)
 const useRoute=()=>({params:{projectId:hostCanvas.session.projectId},query:hostCanvas.session.query})
 const useRouter=()=>({push:target=>leaveCanvas(target.path?.endsWith('/data-access')?'sources':'leave')})
@@ -2395,6 +2397,14 @@ const useRouter=()=>({push:target=>leaveCanvas(target.path?.endsWith('/data-acce
     .replace("import { useDataAccessStore } from '@/stores/data-access'", "const useDataAccessStore=()=>({createDataSource:async()=>{throw Error('请在数据源菜单接入数据源')},deleteDataSource:async()=>{throw Error('请在数据源菜单管理数据源')}})")
     .replace(/onBeforeRouteLeave\(async \(\) => \{[\s\S]*?\n\}\)/,'')
     .replace('class="mcv" @keydown','class="mcv" :style="hostCanvas.bounds" @keydown')
+    .replace('<strong>手动建模画布</strong>',"<strong>{{ hostCanvas.session.sessionDraft ? '只读建模预览' : '手动建模画布' }}</strong>")
+    .replace("dataset?.projectName || (loadError", "hostCanvas.session.sessionDraft ? '未写入工作稿' : dataset?.projectName || (loadError")
+    .replace('>已映射 {{ overallStats.ok }}',">{{ hostCanvas.session.sessionDraft ? '预览映射' : '已映射' }} {{ overallStats.ok }}")
+    .replace('activeTableKey.value = data.tables[0]?.key', 'activeTableKey.value = data.tables.find(t=>String(t.datasourceId)===String(hostCanvas.session.sessionDraft?.sourceId))?.key || data.tables[0]?.key')
+    .replace(':disabled="saving || loading || !!dirtyCount" @click="openSharedRemapping"', ':disabled="!!hostCanvas.session.sessionDraft || saving || loading || !!dirtyCount" @click="openSharedRemapping"')
+    .replace(':disabled="!dirtyCount || saving"', ':disabled="!!hostCanvas.session.sessionDraft || !dirtyCount || saving"')
+    .replace('function canChangeCanvasStructure() {', "function canChangeCanvasStructure() {\n  if(hostCanvas.session.sessionDraft){message.info('当前为会话预览，请返回工作稿后再修改结构');return false}")
+    .replace('async function saveAll() {', "async function saveAll() {\n  if(hostCanvas.session.sessionDraft){message.info('当前为会话预览，未写入工作稿');return}")
     .replace('item => item.tableName.toLowerCase() === queryTable.toLowerCase()', 'item => (!route.query.source || String(item.datasourceId)===String(route.query.source)) && item.tableName.toLowerCase() === queryTable.toLowerCase()')
     .replace("title: '应用画布改动？'", "title: '确认将以下映射、属性和关系变更写入本体工作稿？'")
     .replace('await loadCanvasDataset(projectId.value','await loadCanvasDataset(api,projectId.value')

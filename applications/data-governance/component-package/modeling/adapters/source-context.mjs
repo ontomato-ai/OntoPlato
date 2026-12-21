@@ -62,7 +62,7 @@ export function sourcePreview(receipt,scope,tables){
     id:'preview:'+c.class_name+':'+a.attr_key,source:a.source_field_refs[0],source_fields:a.source_field_refs,
     target:{class_name:c.class_name,attribute_name:a.attr_key},semantic_mapping:{mapping_type:'direct'}
   })))
-  return {preview:true,sourceName:p.datasource_name||String(p.datasource_id),definitions,graph}
+  return {preview:true,sourceId:p.datasource_id,sourceName:p.datasource_name||String(p.datasource_id),definitions,graph}
 }
 
 export function sessionDraftArgs(session,ctx,tables,args){
