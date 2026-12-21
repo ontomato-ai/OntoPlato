@@ -3,8 +3,8 @@
     {
       "id": "builtin-product-datagov-workbench",
       "input": {
-        "name": "Metron workbench",
-        "description": "Ontology data governance workspace"
+        "name": "GeWu Workbench",
+        "description": "Native data governance and ontology modeling workbench"
       }
     }
   ]

@@ -1358,6 +1358,17 @@ const components: readonly ComponentMetadata[] = [
       "Edits an ordered multi-file code bundle (`Array<{ path, content }>`) with a file tab bar and syntax-highlighted editor; pins the entry file (`main.py`) first, protects it from rename or deletion, validates added or renamed `.py`/`.json` relative paths, and switches cleanly to read-only presentation. In a panel, write `<file-bundle-editor>` in the template without an import, or receive it automatically from an owner form field with control `{ kind: \"code-files\" }`.",
     configProps: ["modelValue", "disabled", "readOnly", "entryPath", "minHeight"],
   }),
+  defineComponentMeta({
+    componentId: "GewuModelingWorkbench",
+    module: "@ontomato/sdk/gewu-modeling",
+    exportName: "GewuModelingWorkbench",
+    role: "presentation",
+    group: "workbench",
+    meaning:
+      "Hosts the fused GeWu ontology modeling workbench in a native platform projection. The component reuses the DataGov Vue workbench and its original modeling canvas; data, permissions and named operations come from the projection and the current page context.",
+    bindsElement: ["platform:ObjectType", "platform:Relationship", "platform:AgentSession"],
+    configProps: [],
+  }),
 ];
 
 const ownerReads = [

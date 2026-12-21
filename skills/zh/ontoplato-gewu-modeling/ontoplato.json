@@ -1,0 +1,5 @@
+{
+  "callbacks": ["page-control"],
+  "selectionScope": "system-only",
+  "surface": "internal"
+}

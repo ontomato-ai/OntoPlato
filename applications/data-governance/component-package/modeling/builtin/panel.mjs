@@ -4,13 +4,10 @@ import { inject, provide } from 'vue'
 await mountPanel({
   setup() {
     const ctx = usePanelContext()
-    const host = inject('gewu.entry.v1', null)
-    if (!host) throw new Error('格物内置服务未装配')
     const inst = ctx.instance
     inst.state.setState({ adapterTarget: { className: 'platform:DataAdapterConfig', primaryKey: 'domain' } })
     const op = name => inst.operationIdOf('modeling', name)
     provide('gewu.modeling.ops.v1', Object.freeze({
-      ...host,
       refresh: () => ctx.refreshObjects(),
       testSource: (draft, sourceId) => inst.readOperation(op('testSource'), { input: { draft, parameters: { sourceId } } }),
       saveSource: values => inst.writeOperation(op('saveSource'), { call: {

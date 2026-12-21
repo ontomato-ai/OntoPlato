@@ -26,6 +26,7 @@ export function installAppsSdkRuntime(): void {
       "@ontomato/sdk/code": () => import("./entries/code") as Promise<Record<string, unknown>>,
       "@ontomato/sdk/preview": () => import("./entries/preview") as Promise<Record<string, unknown>>,
       "@ontomato/sdk/chat": () => import("./entries/chat") as Promise<Record<string, unknown>>,
+      "@ontomato/sdk/gewu-modeling": () => import("./entries/gewu-modeling") as Promise<Record<string, unknown>>,
     },
   });
 }

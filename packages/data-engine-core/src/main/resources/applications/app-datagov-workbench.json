@@ -44,6 +44,7 @@
         "path": "/metron",
         "icon": "governance",
         "pageComposer": "none",
+        "defaultAgent": { "kind": "preset", "agentKind": "gewu-modeling" },
         "names": {
           "zh-CN": "格物",
           "zh-TW": "格物",

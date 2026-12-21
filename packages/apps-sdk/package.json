@@ -17,6 +17,7 @@
     "./code": "./src/entries/code.ts",
     "./preview": "./src/entries/preview.ts",
     "./chat": "./src/entries/chat.ts",
+    "./gewu-modeling": "./src/entries/gewu-modeling.ts",
     "./report-actions": "./src/chat/ReportArtifactActions.vue",
     "./echarts": "./src/entries/echarts.js"
   },
@@ -24,7 +25,7 @@
     "test": "node --test '*.node-test.mjs' 'examples/**/*.node-test.mjs' 'src/**/*.node-test.mjs' && node --import tsx scripts/panel-runtime-reference.mjs --check",
     "generate:panel-runtime-reference": "node --import tsx scripts/panel-runtime-reference.mjs",
     "check:panel-runtime-reference": "node --import tsx scripts/panel-runtime-reference.mjs --check",
-    "typecheck": "vue-tsc --noEmit"
+    "typecheck": "node ../../applications/data-governance/component-package/modeling/builtin/build-sdk-entry.mjs && vue-tsc --noEmit"
   },
   "dependencies": {
     "@ontomato/agent-shell-ui": "workspace:*",

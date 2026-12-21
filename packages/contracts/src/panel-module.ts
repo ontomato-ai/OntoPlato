@@ -46,6 +46,7 @@ export const componentOfficialSpecifiers = [
   "@ontomato/sdk/code",
   "@ontomato/sdk/preview",
   "@ontomato/sdk/chat",
+  "@ontomato/sdk/gewu-modeling",
 ] as const;
 
 export type ComponentOfficialSpecifier = typeof componentOfficialSpecifiers[number];

@@ -2898,6 +2898,19 @@ for(const x of ['.mmw-steps','.mmw-source-grid','.composer-model-chip','.skill-m
 const esbuild=ui('esbuild');
 const packed=await esbuild.build({stdin:{contents:`import Original from 'gewu-sfc';export default {name:'GewuModeling',inheritAttrs:false,components:{Original},setup(){return {originalStyles:${JSON.stringify(css)}}}}`,resolveDir:root},plugins:[{name:'sfc',setup(ctx){ctx.onResolve({filter:/^gewu-sfc$/},()=>({path:'view',namespace:'sfc'}));ctx.onLoad({filter:/.*/,namespace:'sfc'},()=>({contents:chunk.code,resolveDir:root}))}}],write:false,bundle:true,format:'esm',minify:true,legalComments:'none',external:chunk.imports});
 const module=packed.outputFiles[0].text;
+const sdkComponentOut=process.env.MODELING_SDK_COMPONENT_OUT
+if(sdkComponentOut){
+const sdkSource=["import Original from 'gewu-sfc';","import{defineComponent,h,Fragment}from'vue';","const styles="+JSON.stringify(css)+";","export const GewuModelingWorkbench=defineComponent({name:'GewuModelingWorkbench',inheritAttrs:false,setup(_,ctx){return()=>h(Fragment,null,[h('style',{type:'text/css'},styles),h(Original,{...ctx.attrs},ctx.slots)])}})"] .join('\n')
+const sdkPacked=await esbuild.build({stdin:{contents:sdkSource,resolveDir:root},plugins:[{name:'sfc',setup(ctx){ctx.onResolve({filter:/^gewu-sfc$/},()=>({path:'view',namespace:'sfc'}));ctx.onLoad({filter:/.*/,namespace:'sfc'},()=>({contents:chunk.code,resolveDir:root}))}}],write:false,bundle:true,format:'esm',minify:true,legalComments:'none',external:chunk.imports});
+const sdkModule=sdkPacked.outputFiles[0].text.replaceAll('from"@ontomato/sdk/panel"','from"../entries/panel"')
+assert(sdkModule.includes('GewuModelingWorkbench'),'SDK component export was not generated')
+assert(!sdkModule.includes('from"@ontomato/sdk/panel"'),'SDK built-in component must resolve panel primitives through this SDK package')
+const sdkOut=resolve(sdkComponentOut)
+mkdirSync(dirname(sdkOut),{recursive:true})
+writeFileSync(sdkOut,sdkModule)
+if(sdkOut.endsWith('.js'))writeFileSync(sdkOut.replace(/\.js$/,'.d.ts'),'import type { Component } from "vue";\nexport declare const GewuModelingWorkbench: Component;\n')
+console.log({sdkComponentOut:sdkOut,sdkComponentBytes:Buffer.byteLength(sdkModule)})
+}
 // Reject environment-bound code and verify the original graph filter keeps both nodes and the relationship.
 assert(!/fetch\s*\(|XMLHttpRequest|\/api\/|\/apps\/|data_agent_(?:token|apikey)|\bapp-[0-9a-f]{8}-[0-9a-f-]{27,}\b/.test(module), 'Modeling component must not contain environment-bound APIs or IDs');
 assert(!/scopeId\s*=\s*\d{10,}/.test(module), 'Modeling scope must be injected by the host');
