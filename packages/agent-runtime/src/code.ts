@@ -56,13 +56,14 @@ const PRAXIS_HEADERS = [...CALLBACK_HEADERS, "x-ontomato-domain-id",
 const CALLER_TOKEN_HEADER = "x-ontomato-caller-token";
 const CALLER_APIKEY_HEADER = "x-ontomato-caller-apikey";
 const INTERFACE_CALL_SUFFIX = "/writeFunctionOperation/callInterface";
+const KNOWLEDGE_UPLOAD_PATH = "/upload";
 
 type PraxisCredential =
   | { kind: "token"; value: string }
   | { kind: "apiKey"; value: string };
 
 /** Only the host knows upstream grants and caller credentials. Each worker gets per-execution local tokens. */
-export function bindCodeCallbacks(request: Pick<CodeExecutionRequest, "callbacks" | "environment">, runId: string) {
+export function bindCodeCallbacks(request: Pick<CodeExecutionRequest, "callbacks" | "environment">, runId: string, domainId?: string) {
   const {
     ONTOMATO_TK: grant,
     ONTOMATO_CALLER_TK: rawCallerToken,
@@ -82,6 +83,8 @@ export function bindCodeCallbacks(request: Pick<CodeExecutionRequest, "callbacks
   delete environment.ONTOMATO_ONTOLOGY_URL;
   delete environment.ONTOMATO_TK;
   delete environment.ONTOMATO_PRAXIS_URL;
+  delete environment.ONTOMATO_KNOWLEDGE_URL;
+  delete environment.ONTOMATO_KNOWLEDGE_CALLBACK_TOKEN;
   delete environment.ONTOMATO_CALLER_TK;
   delete environment.ONTOMATO_CALLER_APIKEY;
   const ontology = request.callbacks?.ontology && grant
@@ -97,7 +100,11 @@ export function bindCodeCallbacks(request: Pick<CodeExecutionRequest, "callbacks
     ? { baseUrl: request.callbacks.praxis, credential, localToken: randomUUID() }
     : undefined;
   if (praxis) environment.ONTOMATO_CALLER_TK = praxis.localToken;
-  return { environment, callbacks: { ontology, praxis, callerCredential: ontology ? credential : undefined } };
+  const knowledge = request.callbacks?.knowledge && credential && domainId
+    ? { baseUrl: request.callbacks.knowledge, credential, domainId, localToken: randomUUID() }
+    : undefined;
+  if (knowledge) environment.ONTOMATO_KNOWLEDGE_CALLBACK_TOKEN = knowledge.localToken;
+  return { environment, callbacks: { ontology, praxis, knowledge, callerCredential: ontology ? credential : undefined } };
 }
 
 type CodeCallbacks = ReturnType<typeof bindCodeCallbacks>["callbacks"];
@@ -154,6 +161,7 @@ async function handleCodeCallback(
   let baseUrl: string | undefined;
   let ontology: CodeCallbacks["ontology"];
   let praxis: CodeCallbacks["praxis"];
+  let knowledge: CodeCallbacks["knowledge"];
   let suffix = "";
   if (incomingUrl.pathname === "/ontology" || incomingUrl.pathname.startsWith("/ontology/")) {
     ontology = callbacks.ontology;
@@ -173,6 +181,20 @@ async function handleCodeCallback(
     }
     baseUrl = praxis.baseUrl;
     suffix = incomingUrl.pathname.slice("/praxis".length) || "/";
+  } else if (incomingUrl.pathname === "/knowledge" || incomingUrl.pathname.startsWith("/knowledge/")) {
+    knowledge = callbacks.knowledge;
+    if (!knowledge || req.headers.tk !== knowledge.localToken) {
+      res.writeHead(403);
+      res.end("A local execution credential is required");
+      return;
+    }
+    suffix = incomingUrl.pathname.slice("/knowledge".length) || "/";
+    if (req.method !== "POST" || suffix !== KNOWLEDGE_UPLOAD_PATH) {
+      res.statusCode = 403;
+      res.end("Only knowledge document uploads are available through this callback");
+      return;
+    }
+    baseUrl = knowledge.baseUrl;
   }
   if (!baseUrl) {
     res.statusCode = 404;
@@ -212,21 +234,33 @@ async function handleCodeCallback(
     } else {
       headers.set("x-api-key", praxis.credential.value);
     }
+  } else if (knowledge) {
+    headers.set("x-ontomato-domain-id", knowledge.domainId);
+    if (knowledge.credential.kind === "token") {
+      headers.set("tk", knowledge.credential.value);
+      headers.set("authorization", "Bearer " + knowledge.credential.value);
+    } else {
+      headers.set("x-api-key", knowledge.credential.value);
+    }
   }
-  const body = await readRequestBody(req);
+  const body = knowledge
+    ? (Readable.toWeb(req) as ReadableStream<Uint8Array>)
+    : await readRequestBody(req);
   const client = new AbortController();
   const onClose = () => {
     if (!res.writableFinished) client.abort();
   };
   res.once("close", onClose);
   try {
-    const upstream = await fetch(target, {
+    const init: RequestInit & { duplex?: "half" } = {
       method: req.method,
       headers,
       redirect: "manual",
-      body: body ? (body as Uint8Array<ArrayBuffer>) : undefined,
+      body: body ? (body as BodyInit) : undefined,
       signal: AbortSignal.any([runSignal, client.signal]),
-    });
+    };
+    if (knowledge && body) init.duplex = "half";
+    const upstream = await fetch(target, init);
     res.statusCode = upstream.status;
     callbackResponseHeaders(upstream.headers, (name, value) => res.setHeader(name, value));
     if (upstream.body) {
@@ -433,7 +467,7 @@ export class CodeExecutor {
     const directory = path.join(parent, execution.id);
     const outputs: Record<string, string> = {};
     let identity: Awaited<ReturnType<typeof workerIdentity>> | undefined;
-    const { callbacks, environment } = bindCodeCallbacks(request, execution.id);
+    const { callbacks, environment } = bindCodeCallbacks(request, execution.id, scope.domainId);
     let callbackBridge: Awaited<ReturnType<typeof openCodeCallbackBridge>> | undefined;
     let loopbackEgress: { url: string; close: () => Promise<void> } | undefined;
     let codeSandbox: Awaited<ReturnType<typeof openCodeSandbox>> | undefined;
@@ -492,7 +526,7 @@ export class CodeExecutor {
         libraries.push(dest);
       }
 
-      if (callbacks.ontology || callbacks.praxis) {
+      if (callbacks.ontology || callbacks.praxis || callbacks.knowledge) {
         callbackBridge = await openCodeCallbackBridge(callbacks, signal);
       }
 
@@ -525,6 +559,9 @@ export class CodeExecutor {
             : {}),
           ...(callbacks.praxis && codeSandbox.callbackBaseUrl
             ? { ONTOMATO_PRAXIS_URL: `${codeSandbox.callbackBaseUrl}/praxis` }
+            : {}),
+          ...(callbacks.knowledge && codeSandbox.callbackBaseUrl
+            ? { ONTOMATO_KNOWLEDGE_URL: `${codeSandbox.callbackBaseUrl}/knowledge` }
             : {}),
           // Enforce proxy routing after Action env vars so sandbox proxy variables cannot be overridden.
           ...(codeSandbox.egressProxyUrl ? egressProxyEnvironment(codeSandbox.egressProxyUrl) : {}),
@@ -593,6 +630,9 @@ export class CodeExecutor {
             : {}),
           ...(callbacks.praxis && callbackBridge
             ? { ONTOMATO_PRAXIS_URL: `${callbackBridge.baseUrl}/praxis` }
+            : {}),
+          ...(callbacks.knowledge && callbackBridge
+            ? { ONTOMATO_KNOWLEDGE_URL: `${callbackBridge.baseUrl}/knowledge` }
             : {}),
           // Enforce proxy routing after Action env vars so sandbox proxy variables cannot be overridden.
           ...(loopbackEgress && this.egress ? egressProxyEnvironment(loopbackEgress.url) : {}),
@@ -709,6 +749,7 @@ export class CodeExecutor {
       ...Object.values(request.environment.secrets),
       callbacks.ontology?.localToken,
       callbacks.praxis?.localToken,
+      callbacks.knowledge?.localToken,
     ]
       .filter((value): value is string => typeof value === "string" && value.length > 0)
       .sort((left, right) => right.length - left.length);
