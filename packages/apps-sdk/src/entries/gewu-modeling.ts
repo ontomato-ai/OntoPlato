@@ -1,1 +1,1 @@
-export { GewuModelingWorkbench } from "../generated/gewu-modeling.js";
+export { default as GewuModelingWorkbench } from "./GewuModelingWorkbench.vue";
