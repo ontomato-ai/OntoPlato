@@ -722,6 +722,7 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 				}
 			}
 		}
+		validateGovernanceTier(modelTier, Boolean.TRUE.equals(raw.coreLocked()), errors, lang);
 		fail(errors, lang);
 		return new CheckedObjectTypeCreate(new ObjectTypeCreate(className, primaryKeyName, showName, classDesc,
 				owner, synonyms, modelTier, Boolean.TRUE.equals(raw.coreLocked()), capabilityTags, lifecycleNotes,
@@ -738,15 +739,34 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 		required(errors, "showName", showName, langService.get(lang, "Admin.class.nameRequired"));
 		fail(errors, lang);
 		Map<String, Object> classDef = requireClass(rule, owner, lang);
+		String nextOwner = raw.owner() == null ? text(classDef.get("owner")) : trim(raw.owner());
+		String nextSynonyms = raw.synonyms() == null ? text(classDef.get("synonyms")) : trim(raw.synonyms());
+		String nextModelTier = raw.modelTier() == null
+				? text(classDef.get("modelTier")).toLowerCase(java.util.Locale.ROOT)
+				: trim(raw.modelTier()).toLowerCase(java.util.Locale.ROOT);
+		Boolean nextCoreLocked = raw.coreLocked() == null
+				? Boolean.TRUE.equals(classDef.get("coreLocked")) : raw.coreLocked();
+		String nextCapabilityTags = raw.capabilityTags() == null ? text(classDef.get("capabilityTags")) : trim(raw.capabilityTags());
+		String nextLifecycleNotes = raw.lifecycleNotes() == null ? text(classDef.get("lifecycleNotes")) : trim(raw.lifecycleNotes());
+		String nextDesignDecisions = raw.designDecisions() == null ? text(classDef.get("designDecisions")) : trim(raw.designDecisions());
+		validateGovernanceTier(nextModelTier, Boolean.TRUE.equals(nextCoreLocked), errors, lang);
+		fail(errors, lang);
 		return new CheckedObjectTypeUpdate(owner, classDef,
 				new ObjectTypeUpdate(showName, classDesc,
-						raw.owner() == null ? text(classDef.get("owner")) : trim(raw.owner()),
-						raw.synonyms() == null ? text(classDef.get("synonyms")) : trim(raw.synonyms()),
-						raw.modelTier() == null ? text(classDef.get("modelTier")) : trim(raw.modelTier()).toLowerCase(java.util.Locale.ROOT),
-						raw.coreLocked() == null ? Boolean.TRUE.equals(classDef.get("coreLocked")) : raw.coreLocked(),
-						raw.capabilityTags() == null ? text(classDef.get("capabilityTags")) : trim(raw.capabilityTags()),
-						raw.lifecycleNotes() == null ? text(classDef.get("lifecycleNotes")) : trim(raw.lifecycleNotes()),
-						raw.designDecisions() == null ? text(classDef.get("designDecisions")) : trim(raw.designDecisions())));
+						nextOwner, nextSynonyms, nextModelTier, nextCoreLocked, nextCapabilityTags,
+						nextLifecycleNotes, nextDesignDecisions));
+	}
+
+	private static void validateGovernanceTier(String modelTier, boolean coreLocked, List<ObjectNode> errors,
+			String lang) {
+		if (!modelTier.isEmpty() && !"core".equals(modelTier) && !"extended".equals(modelTier)) {
+			errors.add(field("modelTier", "invalid_option",
+					governanceLabel(lang, "模型层级只能是 core 或 extended", "Model tier must be core or extended")));
+		}
+		if (coreLocked && !"core".equals(modelTier)) {
+			errors.add(field("coreLocked", "invalid_option",
+					governanceLabel(lang, "只有 core 对象才能标记为已锁定", "Only a core object can be locked")));
+		}
 	}
 
 	private CheckedAttributeCreate checkedAttributeCreate(Map<String, Object> rule, String className,

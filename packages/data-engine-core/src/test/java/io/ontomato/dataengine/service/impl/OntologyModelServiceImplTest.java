@@ -1346,6 +1346,14 @@ class OntologyModelServiceImplTest {
 	}
 
 	@Test
+	void objectTypeGovernanceTierAndCoreLockAreValidated() {
+		assertThrows(OntologyModelException.class, () -> service.createObjectType(new ObjectTypeCreate("BadTier", "id",
+				"Bad tier", "", null, null, "gold", false, null, null, null), user, "en"));
+		assertThrows(OntologyModelException.class, () -> service.createObjectType(new ObjectTypeCreate("LockedWrong",
+				"id", "Locked wrong", "", null, null, "extended", true, null, null, null), user, "en"));
+	}
+
+	@Test
 	void attributeGovernanceMetadataRoundTripsAndLegacyUpdatesPreserveIt() {
 		var created = service.createAttribute("Device", new AttributeCreate("calibration_status", "校准状态", "varchar",
 				"设备校准状态", true, false, false, null, "设备管理部", "校准状态,校验证书状态",
