@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   PRESET_AGENTS_CATALOG_PATH,
   PRESET_AGENTS_CATALOG_RELATIVE_PATH,
@@ -15,7 +15,7 @@ const TSX_LOADER = join(REPO_ROOT, "packages/contracts/node_modules/tsx/dist/loa
 const GENERATOR_SCRIPT = join(HERE, "generate-preset-agents-catalog.mjs");
 
 function runGenerator(args = []) {
-  return execFileSync(process.execPath, ["--import", TSX_LOADER, GENERATOR_SCRIPT, ...args], {
+  return execFileSync(process.execPath, ["--import", pathToFileURL(TSX_LOADER).href, GENERATOR_SCRIPT, ...args], {
     cwd: REPO_ROOT,
     encoding: "utf8",
   });
@@ -51,4 +51,20 @@ test("preset-agents.generated.json contains the shipped platform presets with un
   assert.equal(retrieval.applicationId, null);
   assert.deepEqual(retrieval.definition.skills, []);
   assert.equal(retrieval.builtInSkills.length, 2);
+});
+
+test("gewu-modeling exposes the ontology modeling method skill as an available built-in without preloading it", () => {
+  const catalog = JSON.parse(readFileSync(PRESET_AGENTS_CATALOG_PATH, "utf8"));
+  const gewu = catalog.presets.find((item) => item.kind === "gewu-modeling");
+  assert.ok(gewu, "Missing gewu-modeling preset");
+  const method = (gewu.builtInSkills ?? []).find(
+    (skill) => skill.namespace?.kind === "provider" && skill.namespace?.provider === "platform"
+      && skill.name === "gewu-ontology-modeling",
+  );
+  assert.ok(method, "gewu-modeling should expose the ontology modeling method skill");
+  assert.equal(method.preload ?? false, false);
+  assert.equal(
+    (gewu.builtInSkills ?? []).some((skill) => skill.name === "ontoplato-gewu-modeling" && skill.preload === true),
+    true,
+  );
 });

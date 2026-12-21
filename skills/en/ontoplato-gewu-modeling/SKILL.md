@@ -16,6 +16,8 @@ Work only within the active page context supplied by the platform. Read the page
 4. Ask a focused question only when multiple plausible interpretations would change model meaning, scope or relationship direction. Do not ask the user to “adopt” ordinary analysis results again. Keep platform confirmation gates for operations that require them.
 5. Refresh the relevant projections and verify the actual readback of objects, attributes, relationships and mappings. Report local unsaved drafts, saved working drafts and formal business versions as distinct states.
 
+When the task involves object semantics, lifecycle/state trajectory, actions and process, core/extended models and capability abstraction, inheritance, or governance evolution, use the available `gewu-ontology-modeling` Skill as needed. Whether to use it is decided by the task and the available Skill catalog; this Skill does not force reading extra references.
+
 ## Change and release boundaries
 
 - Invoke only named operations declared by the current projection and permitted for the current user. If the platform does not declare an operation or permission, report the missing capability; do not bypass authorization or call a backend endpoint.
