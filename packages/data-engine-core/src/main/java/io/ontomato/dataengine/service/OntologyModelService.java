@@ -121,29 +121,51 @@ public interface OntologyModelService {
 	}
 
 	record AttributeCreate(String name, String showName, String type, String attrDesc, Boolean enable,
-			Boolean businessKey, Boolean primaryKey, List<AttributeOption> options) {
+			Boolean businessKey, Boolean primaryKey, List<AttributeOption> options, String owner, String synonyms,
+			String businessValue, String exposureRule, String retirementCondition, String designDecisions) {
 		public AttributeCreate(String name, String showName, String type, String attrDesc, Boolean enable,
 				Boolean businessKey, Boolean primaryKey) {
-			this(name, showName, type, attrDesc, enable, businessKey, primaryKey, null);
+			this(name, showName, type, attrDesc, enable, businessKey, primaryKey, null,
+					null, null, null, null, null, null);
+		}
+
+		public AttributeCreate(String name, String showName, String type, String attrDesc, Boolean enable,
+				Boolean businessKey, Boolean primaryKey, List<AttributeOption> options) {
+			this(name, showName, type, attrDesc, enable, businessKey, primaryKey, options,
+					null, null, null, null, null, null);
 		}
 	}
 
 	record AttributeUpdate(String showName, String attrDesc, Boolean enable, Boolean businessKey, Boolean primaryKey,
-			List<AttributeOption> options) {
+			List<AttributeOption> options, String owner, String synonyms, String businessValue, String exposureRule,
+			String retirementCondition, String designDecisions) {
 		public AttributeUpdate(String showName, String attrDesc, Boolean enable, Boolean businessKey) {
-			this(showName, attrDesc, enable, businessKey, null, null);
+			this(showName, attrDesc, enable, businessKey, null, null, null, null, null, null, null, null);
 		}
 
 		public AttributeUpdate(String showName, String attrDesc, Boolean enable, Boolean businessKey, Boolean primaryKey) {
-			this(showName, attrDesc, enable, businessKey, primaryKey, null);
+			this(showName, attrDesc, enable, businessKey, primaryKey, null, null, null, null, null, null, null);
+		}
+
+		public AttributeUpdate(String showName, String attrDesc, Boolean enable, Boolean businessKey, Boolean primaryKey,
+				List<AttributeOption> options) {
+			this(showName, attrDesc, enable, businessKey, primaryKey, options, null, null, null, null, null, null);
 		}
 	}
 
 	record RelationshipCreate(String relationship, String fromclass, String toclass, String desc, String fromField,
-			String toField) {
+			String toField, String owner, String synonyms, String designDecisions) {
+		public RelationshipCreate(String relationship, String fromclass, String toclass, String desc, String fromField,
+				String toField) {
+			this(relationship, fromclass, toclass, desc, fromField, toField, null, null, null);
+		}
 	}
 
-	record RelationshipUpdate(String desc, String fromField, String toField) {
+	record RelationshipUpdate(String desc, String fromField, String toField, String owner, String synonyms,
+			String designDecisions) {
+		public RelationshipUpdate(String desc, String fromField, String toField) {
+			this(desc, fromField, toField, null, null, null);
+		}
 	}
 
 	record ObjectTypeView(String className, String showName, String classDesc, int attributeCount,
@@ -176,18 +198,37 @@ public interface OntologyModelService {
 
 	record AttributeView(String className, String name, String showName, String type, String attrDesc,
 			boolean enable, boolean businessKey, boolean primaryKey,
-			@JsonInclude(JsonInclude.Include.NON_EMPTY) List<AttributeOption> options) {
+			@JsonInclude(JsonInclude.Include.NON_EMPTY) List<AttributeOption> options,
+			String owner, String synonyms, String businessValue, String exposureRule, String retirementCondition,
+			String designDecisions) {
 		public AttributeView(String className, String name, String showName, String type, String attrDesc,
 				boolean enable, boolean businessKey, boolean primaryKey) {
-			this(className, name, showName, type, attrDesc, enable, businessKey, primaryKey, List.of());
+			this(className, name, showName, type, attrDesc, enable, businessKey, primaryKey, List.of(),
+					"", "", "", "", "", "");
+		}
+
+		public AttributeView(String className, String name, String showName, String type, String attrDesc,
+				boolean enable, boolean businessKey, boolean primaryKey, List<AttributeOption> options) {
+			this(className, name, showName, type, attrDesc, enable, businessKey, primaryKey, options,
+					"", "", "", "", "", "");
 		}
 	}
 
 	record RelationshipView(String relationship, String fromclass, String toclass, String desc, String fromField,
-			String toField, String fromShowName, String toShowName) {
+			String toField, String fromShowName, String toShowName, String owner, String synonyms,
+			String designDecisions) {
 		public RelationshipView {
 			fromShowName = fromShowName == null ? "" : fromShowName;
 			toShowName = toShowName == null ? "" : toShowName;
+			owner = owner == null ? "" : owner;
+			synonyms = synonyms == null ? "" : synonyms;
+			designDecisions = designDecisions == null ? "" : designDecisions;
+		}
+
+		public RelationshipView(String relationship, String fromclass, String toclass, String desc, String fromField,
+				String toField, String fromShowName, String toShowName) {
+			this(relationship, fromclass, toclass, desc, fromField, toField, fromShowName, toShowName,
+					"", "", "");
 		}
 	}
 
