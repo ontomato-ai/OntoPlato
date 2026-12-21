@@ -1463,12 +1463,51 @@ class OntologyValidationResponse(BaseModel):
 
 # ============ 本体类 CRUD Schema ============
 
+def _normalize_governance_spec(value: Any) -> Dict[str, Any]:
+    """Normalize optional V2.0 governance metadata while preserving unknown extension keys."""
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise ValueError("governance_spec must be an object")
+    out = dict(value)
+    for key in ("synonyms", "capability_tags"):
+        if key not in out:
+            continue
+        raw = out[key]
+        if raw is None:
+            out[key] = []
+        elif isinstance(raw, str):
+            out[key] = [item.strip() for item in raw.replace("，", ",").replace("；", ",").replace(";", ",").replace("\n", ",").split(",") if item.strip()]
+        elif isinstance(raw, (list, tuple)):
+            if any(not isinstance(item, str) for item in raw):
+                raise ValueError(f"governance_spec.{key} must be a list of strings")
+            out[key] = [item.strip() for item in raw if item.strip()]
+        else:
+            raise ValueError(f"governance_spec.{key} must be a string or list of strings")
+    for key in ("owner", "exposure_rule", "retirement_condition"):
+        if key in out and out[key] is not None and not isinstance(out[key], str):
+            raise ValueError(f"governance_spec.{key} must be a string")
+    if "model_tier" in out and out["model_tier"] not in (None, "", "core", "extended"):
+        raise ValueError("governance_spec.model_tier must be core or extended")
+    if "core_locked" in out and out["core_locked"] is not None and not isinstance(out["core_locked"], bool):
+        raise ValueError("governance_spec.core_locked must be a boolean")
+    if "lifecycle" in out and out["lifecycle"] is not None and not isinstance(out["lifecycle"], dict):
+        raise ValueError("governance_spec.lifecycle must be an object")
+    return out
+
+
 class OntologyClassBase(BaseSchema):
     """本体类基础"""
     governance_spec: Dict[str, Any] = Field(
         default_factory=dict,
         description="V2.0 治理元数据：synonyms/owner/model_tier/core_locked/capability_tags/lifecycle/design_decisions/exposure_views 等",
     )
+
+    @field_validator("governance_spec", mode="before")
+    @classmethod
+    def normalize_governance_spec(cls, value: Any) -> Dict[str, Any]:
+        return _normalize_governance_spec(value)
+
     entity_type: str = Field(default="business_entity", validation_alias=AliasChoices("entity_type", "type"), description=_ONTOLOGY_ENTITY_TYPE_DESCRIPTION)
     class_name: str = Field(..., min_length=1, max_length=100, description="类名 (PascalCase)")
     class_alias: str = Field(..., min_length=1, max_length=200, description="类显示别名")
@@ -1508,6 +1547,12 @@ class OntologyClassCreate(OntologyClassBase):
 class OntologyClassUpdate(BaseModel):
     """更新本体类"""
     governance_spec: Optional[Dict[str, Any]] = None
+
+    @field_validator("governance_spec", mode="before")
+    @classmethod
+    def normalize_governance_spec(cls, value: Any) -> Optional[Dict[str, Any]]:
+        return None if value is None else _normalize_governance_spec(value)
+
     identity_decision: Optional[str] = None
     identity_decision_ref: Optional[str] = None
     entity_type: Optional[str] = Field(default=None, validation_alias=AliasChoices("entity_type", "type"), description=_ONTOLOGY_ENTITY_TYPE_DESCRIPTION)
@@ -1562,6 +1607,12 @@ class OntologyClassResponse(OntologyClassBase):
 class OntologyRelationBase(BaseSchema):
     """本体关系基础"""
     governance_spec: Dict[str, Any] = Field(default_factory=dict, description="V2.0 治理元数据（同义词、负责人、设计决策等）")
+
+    @field_validator("governance_spec", mode="before")
+    @classmethod
+    def normalize_governance_spec(cls, value: Any) -> Dict[str, Any]:
+        return _normalize_governance_spec(value)
+
     edge_name: str = Field(..., min_length=1, max_length=100, description="关系英文名称")
     edge_alias: str = Field(..., min_length=1, max_length=200, description="关系中文语义名称")
     from_class: str = Field(..., description="源类名")
@@ -1604,6 +1655,12 @@ class OntologyRelationCreate(OntologyRelationBase):
 class OntologyRelationUpdate(BaseModel):
     """更新本体关系"""
     governance_spec: Optional[Dict[str, Any]] = None
+
+    @field_validator("governance_spec", mode="before")
+    @classmethod
+    def normalize_governance_spec(cls, value: Any) -> Optional[Dict[str, Any]]:
+        return None if value is None else _normalize_governance_spec(value)
+
     edge_name: Optional[str] = None
     edge_alias: Optional[str] = None
     from_class: Optional[str] = None
@@ -1648,6 +1705,12 @@ class OntologyRelationResponse(OntologyRelationBase):
 class OntologyAttributeBase(BaseSchema):
     """本体属性基础"""
     governance_spec: Dict[str, Any] = Field(default_factory=dict, description="V2.0 治理元数据（同义词、负责人、暴露规则、清退条件等）")
+
+    @field_validator("governance_spec", mode="before")
+    @classmethod
+    def normalize_governance_spec(cls, value: Any) -> Dict[str, Any]:
+        return _normalize_governance_spec(value)
+
     name: str = Field(..., min_length=1, max_length=100, description="属性名称")
     alias: str = Field(..., min_length=1, max_length=200, description="属性显示别名")
     type: str = Field(default="string", description="数据类型: string, int, float, boolean, date, datetime, json")
@@ -1678,6 +1741,12 @@ class OntologyAttributeCreate(OntologyAttributeBase):
 class OntologyAttributeUpdate(BaseModel):
     """更新本体属性"""
     governance_spec: Optional[Dict[str, Any]] = None
+
+    @field_validator("governance_spec", mode="before")
+    @classmethod
+    def normalize_governance_spec(cls, value: Any) -> Optional[Dict[str, Any]]:
+        return None if value is None else _normalize_governance_spec(value)
+
     alias: Optional[str] = None
     type: Optional[str] = None
     description: Optional[str] = None
