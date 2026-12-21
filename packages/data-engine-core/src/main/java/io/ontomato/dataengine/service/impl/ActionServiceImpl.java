@@ -1207,6 +1207,13 @@ public class ActionServiceImpl implements ActionService, ActionRuntimeGrant.Gran
   }
 
   @Override
+  public List<Action> listVisibleDirectoryEntries(SubjectContext subject, Set<String> ids) {
+    if (ids == null || ids.isEmpty()) return List.of();
+    return actionDao.definitionDirectoryEntries(subject.identity().domainId(), ids).stream()
+        .filter(action -> authorization.allowsDefinition(subject, action)).toList();
+  }
+
+  @Override
   public JSONObject definitionForm(JSONObject request, String lang, SubjectContext subject) {
     String domainId = subject.identity().domainId();
     JSONObject target = request.getJSONObject("target");

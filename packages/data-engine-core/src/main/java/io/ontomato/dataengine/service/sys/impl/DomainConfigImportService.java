@@ -283,6 +283,7 @@ public class DomainConfigImportService {
                                 WHERE item ->> 'kind' = 'application' AND item ->> 'id' = builtins.id)))
                         """.formatted(BUILTIN_APPLICATIONS) : "to_jsonb(t)";
                 case METRIC_VIEW, FUNCTION -> "to_jsonb(t) - 'scope'";
+                case JSON_RULE -> "to_jsonb(t) - 'revision' - 'updated_at'";
                 case OBJECT_POLICY_GRANT -> "CASE WHEN " + RETAINED
                         + " THEN to_jsonb(t) || '{\"retained_asset_target\":true}'::jsonb ELSE to_jsonb(t) END";
                 default -> "to_jsonb(t)";

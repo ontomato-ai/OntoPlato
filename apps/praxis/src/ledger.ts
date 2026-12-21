@@ -155,13 +155,13 @@ export class Ledger {
   /**
    * Serialise ordinary Run admission for one workflow target across Praxis instances.
    *
-   * Trigger dispatch keeps its explicit run id as the idempotency coordinate; this lock is for
-   * callers whose retry carries only the workflow and business object.
+   * A request ID lets one business target have many independent starts. Callers without
+   * a request ID retain the existing target-based retry coordinate.
    */
   async withRunStartLock<T>(
     domainId: string,
     workflowId: string,
-    target: { targetClass: string; targetId: string },
+    target: { targetClass: string; targetId: string; requestId?: string },
     work: () => Promise<T>,
   ): Promise<T> {
     const key = JSON.stringify([
@@ -170,6 +170,7 @@ export class Ledger {
       workflowId,
       target.targetClass,
       target.targetId,
+      ...(target.requestId ? [target.requestId] : []),
     ]);
     return this.withAdvisoryLock(key, work);
   }
@@ -743,6 +744,7 @@ export class Ledger {
       requester?: string;
       targetClass?: string;
       targetId?: string;
+      requestId?: string;
       limit?: number;
     },
   ): Promise<
@@ -781,6 +783,14 @@ export class Ledger {
       where.push(
         `(r.acts_on_class = $${params.length - 1} AND r.acts_on_id = $${params.length})`,
       );
+    }
+    if (filter.requestId) {
+      params.push(filter.requestId);
+      // Use only inputs frozen at start. A legacy Case payload may have been edited after start.
+      where.push(`r.trigger_ref IS NULL AND r.trigger_key IS NULL AND
+        COALESCE(r.runtime_inputs->>'startRequestId',
+                 r.runtime_inputs->'nodeInputs'->(r.model->>'startNode')->>'request_id')
+          = $${params.length}`);
     }
     params.push(Math.min(Number(filter.limit ?? 50), 200));
     const sql = `SELECT r.id, r.template_ref, r.template_version, r.status, r.requester,

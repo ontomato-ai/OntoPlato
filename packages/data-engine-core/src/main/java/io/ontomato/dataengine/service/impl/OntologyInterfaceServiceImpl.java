@@ -21,6 +21,7 @@ import io.ontomato.dataengine.service.OntologyInterfaceRegistry;
 import io.ontomato.dataengine.service.OntologyInterfaceService;
 import io.ontomato.dataengine.service.OntologyModelException;
 import io.ontomato.dataengine.service.OntologyModelService;
+import io.ontomato.dataengine.service.OntologyRuleDraft;
 import io.ontomato.dataengine.service.OntologyModelService.FormDescription;
 import io.ontomato.dataengine.service.OntologyModelService.FormRequest;
 import io.ontomato.dataengine.service.OntologyModelService.FormSave;
@@ -1321,7 +1322,7 @@ public class OntologyInterfaceServiceImpl implements OntologyInterfaceService {
     }
 
     private Map<String, Object> rule(User user) {
-        return rule(user.getDomainId());
+        return OntologyRuleDraft.copyForUpdate(rule(user.getDomainId()));
     }
 
     private void write(User user, Map<String, Object> rule) {
