@@ -306,6 +306,69 @@ describe("data-sync platform named operations", () => {
     initiator: actor, executor: actor, locale: "zh-CN", requestWorkbench: vi.fn(), request: vi.fn(),
   } as unknown as PanelOperationHost & { initiator: typeof actor; executor: typeof actor };
   const target = { kind: "object", objectType: SYNC_BATCH, primaryKey: "6" };
+  const useTarget = dataSyncOperations.find(item => item.handlerRef === "sync.targets.usePlatformTarget")!;
+  const candidate = { candidate_key: "a".repeat(64), label: "供应链", target_type: "postgresql", database: "demo", schema: "public" };
+  const platformTarget = { kind: "object", objectType: SYNC_TARGET, primaryKey: candidate.candidate_key } as const;
+  const choice = { request: { query: { candidate_key: candidate.candidate_key } } };
+  function offer(items = [candidate], manage = true) {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ project_permissions: { 7: manage ? ["data_sync.manage"] : [] } }))
+      .mockResolvedValueOnce(jsonResponse({ data: { items: items.map(item => ({ ...item, username: "private", host: "internal" })) } }));
+  }
+  const previewTarget = () => useTarget.inspectImpact!.inspect(host, [{ target: platformTarget, input: choice }]);
+  const targetPosts = () => fetchMock.mock.calls.filter(([url]) => String(url).includes("/platform-auto"));
+
+  it("projects only public choices and binds just the reviewed destination once per intent", async () => {
+    mockSessions();
+    offer();
+    const plan = await registration(SYNC_TARGET, "platformTargets").plan(context({ params: { request: {} } }));
+    expect(await plan.present([], context())).toEqual({ canManage: true, items: [candidate], protectedCount: 0 });
+    offer();
+    const impact = await previewTarget();
+    expect(impact?.objects[0]?.label).toContain("供应链");
+    expect(targetPosts()).toHaveLength(0);
+    if (!("targetInput" in useTarget) || !useTarget.targetInput) throw Error("missing platform target");
+    offer();
+    const receipt = { id: 23, auto_created: true, last_test_status: "success", candidate_key: candidate.candidate_key };
+    fetchMock.mockResolvedValueOnce(jsonResponse({ data: { ...receipt, config: { private: true } } }));
+    const apply = () => useTarget.execute(host, platformTarget, choice, "same-choice", impact?.basis);
+    const [first, second] = await Promise.all([apply(), apply()]);
+    expect(first).toEqual(second);
+    expect(first).toMatchObject({ kind: "success", data: receipt, affected: { objects: [{ primaryKey: "23" }] } });
+    expect(JSON.stringify(first)).not.toContain("private");
+    expect(targetPosts()).toHaveLength(1);
+    expect(String(targetPosts()[0]![0])).toContain("/platform-auto?project_id=7&candidate_key=" + candidate.candidate_key);
+    expect(targetPosts()[0]![1]).toMatchObject({ method: "POST" });
+    expect(targetPosts()[0]![1].body).toBeUndefined();
+  });
+
+  it("rejects forged parameters, denied management, stale choices and execution without confirmation", async () => {
+    mockSessions();
+    if (!("targetInput" in useTarget) || !useTarget.targetInput) throw Error("missing platform target");
+    for (const key of ["host", "project_id", "source_id", "password"]) {
+      expect(useTarget.inputSchema.safeParse({ request: { query: { ...choice.request.query, [key]: "other" } } }).success).toBe(false);
+    }
+    offer([candidate], false);
+    await expect(previewTarget()).rejects.toMatchObject({ status: 403 });
+    offer();
+    const impact = await previewTarget();
+    offer([]);
+    await expect(useTarget.execute(host, platformTarget, choice, "stale", impact?.basis)).rejects.toMatchObject({ status: 409 });
+    offer();
+    await expect(useTarget.execute(host, platformTarget, choice, "no-basis", undefined)).rejects.toMatchObject({ status: 409 });
+    expect(targetPosts()).toHaveLength(0);
+  });
+
+  it("does not report success when the service returns an untested or different destination", async () => {
+    mockSessions();
+    if (!("targetInput" in useTarget) || !useTarget.targetInput) throw Error("missing platform target");
+    offer();
+    const impact = await previewTarget();
+    for (const receipt of [{ available: false }, { id: 5, candidate_key: "b".repeat(64), last_test_status: "success", auto_created: false }]) {
+      offer();
+      fetchMock.mockResolvedValueOnce(jsonResponse({ data: receipt }));
+      await expect(useTarget.execute(host, platformTarget, choice, "invalid", impact?.basis)).rejects.toMatchObject({ status: 502 });
+    }
+  });
   const certify = dataSyncOperations.find(item => item.handlerRef === "sync.api.certifyBinding")!;
   const binding = { kind: "object", objectType: syncFeatures.api.type, primaryKey: "3" } as const;
   const rows = ["销售机会", "销售拜访", "事务日志"].map((name, i) => ({

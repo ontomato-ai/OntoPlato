@@ -159,3 +159,43 @@ async def test_post_body_project_id_is_checked_too(monkeypatch):
     assert response.status_code == 404
     assert recorded == [3]
     assert calls["proxy"] == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("allowed", [True, False])
+async def test_platform_target_binding_checks_project_management(monkeypatch, allowed):
+    async def permission(self, user, code, scope, project):
+        assert (user.id, code, scope, project) == (7, "data_sync.manage", "project", 2)
+        return allowed
+
+    middleware, calls = _middleware(
+        monkeypatch, user=SimpleNamespace(id=7), verify_impl=lambda *_: None,
+        proxy_impl=lambda *_: JSONResponse({"proxied": True}),
+    )
+    monkeypatch.setattr("app.services.authz.authorization_service.AuthorizationService.has_permission", permission)
+    path = "/api/v1/application/targets/platform-auto"
+    for query in (b"", b"project_id=1&project_id=2", b"project_id=2&projectId=3"):
+        assert (await middleware.dispatch(_request("POST", path, query), _call_next)).status_code == 400
+    assert calls == {"verify": [], "proxy": []}
+    response = await middleware.dispatch(_request("POST", path), _call_next)
+    assert response.status_code == (200 if allowed else 403)
+    assert len(calls["proxy"]) == int(allowed)
+
+
+def test_upgrade_discards_persisted_iframe_but_keeps_sync_api(monkeypatch):
+    from plugins.remote_service import RemotePluginService
+    from plugins.contracts import match_api_proxy_claim
+
+    service = RemotePluginService()
+    name = service.DATA_SYNC_PLUGIN_NAME
+    old = {"name": name, "state_enabled": True, "ui": True,
+           "frontend_entries": [{"render": "iframe"}], "integration": {"ui_proxy": {"enabled": True}},
+           "remote": {"ui_entry": "/old-sync", "ui_base_url": "/old-sync"}}
+    monkeypatch.setattr(service, "load_registry", lambda: {name: old})
+    sync = next(item for item in service.list_plugins() if item["name"] == name)
+    assert not sync["frontend_entries"] and not sync["integration"]["ui_proxy"]["enabled"]
+    assert "ui_entry" not in sync["remote"]
+    assert sync["integration"]["context"]["resources"] == ["publication_plan"]
+    for method, suffix in [("GET", "platform-datasource"), ("POST", "platform-auto")]:
+        match = match_api_proxy_claim([sync], "/api/v1/application/targets/" + suffix, method)
+        assert match and match[2] == "/application/targets/" + suffix

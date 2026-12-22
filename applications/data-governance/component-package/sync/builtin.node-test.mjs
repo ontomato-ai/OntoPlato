@@ -115,7 +115,13 @@ test('overview remains the landing page except for task deep links', () => {
   assert.match(start, /:disabled="!semanticTargets\.length"/)
   assert.match(start, />开始语义发布<\/a-button>/)
   assert.match(start, /disabled title="[^"]+">添加目标<\/a-button>/)
-  assert.match(start, /startFlow\('data'\)/)
+  assert.match(start, /@click="startData"/)
+  assert.match(start, /startFlow\('data', receipt.id\)/)
+  assert.doesNotMatch(embedSyncView('TargetsV2.vue', view('TargetsV2.vue')), /ensurePlatformTarget/)
+  const state = product('builtin-product-gewu-data-sync-state').definition
+  assert.equal(state.data.platformTargets.source.type.id, 'platform:SyncTarget')
+  assert.equal(state.operations.usePlatformTarget.operation.id, 'sync.targets.usePlatformTarget')
+  assert.equal(state.operations.usePlatformTarget.target.input, 'platformTarget')
   assert.match(start, /@container gewu-sync \(max-width: 980px\)/)
 })
 

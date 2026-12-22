@@ -58,10 +58,20 @@ class ModelingTest(IsolatedAsyncioTestCase):
                            input=dict(operation="read_field_mappings", project_id=71, ontology_id=101))
         self.assertIsInstance(model.input, ReadOntologyModel)
         self.assertIsInstance(mappings.input, ReadMappings)
+        # Ordinary reads accept positive IDs. It is the isolated scope, not the read schema,
+        # which excludes the production project and any other project outside the binding.
+        scope = json.dumps(dict(domain="d", user="u", project_id=71, ontology_id=101, datasource_ids=[3]))
         for operation in ("read_ontology_model", "read_field_mappings"):
-            with self.assertRaises(ValueError):
-                Request(aud="gewu.modeling.v1", domain="d", user="u", request_id=uuid.uuid4(),
-                        input=dict(operation=operation, project_id=1, ontology_id=101))
+            for project_id in (0, -1, "1", True):
+                with self.assertRaises(ValueError):
+                    Request(aud="gewu.modeling.v1", domain="d", user="u", request_id=uuid.uuid4(),
+                            input=dict(operation=operation, project_id=project_id, ontology_id=101))
+            for project_id in (1, 72):
+                outside = Request(aud="gewu.modeling.v1", domain="d", user="u", request_id=uuid.uuid4(),
+                                  input=dict(operation=operation, project_id=project_id, ontology_id=101))
+                with self.assertRaises(HTTPException) as denied:
+                    isolation_for(outside, scope)
+                self.assertEqual(denied.exception.status_code, 403)
 
     async def run_op(self, op, user=5):
         return await execute_draft(None, op, user, service=self.service, lock=self.lock)
