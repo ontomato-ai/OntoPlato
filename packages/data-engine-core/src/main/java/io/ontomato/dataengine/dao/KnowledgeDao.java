@@ -175,8 +175,8 @@ public class KnowledgeDao extends BaseDao {
     /** Replace one platform-owned namespace and leave every user-authored row untouched. */
     public int replacePlatformSemantics(String domainId, String source, List<KnowledgeService.PlatformSemantic> assets) {
         return retrievalGate.write(domainId, () -> {
-            jdbcTemplate.queryForObject("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", Long.class,
-                    domainId + ":" + source);
+            jdbcTemplate.execute("SELECT pg_advisory_xact_lock(hashtextextended('" +
+                    (domainId + ":" + source).replace("'", "''") + "', 0))");
             List<PreparedSemantic> prepared = new ArrayList<>();
             Set<String> retained = new HashSet<>();
             for (KnowledgeService.PlatformSemantic asset : assets) {
