@@ -27,9 +27,9 @@ import org.springframework.web.multipart.MultipartFile;
 public final class ActionExecutionFiles {
   private ActionExecutionFiles() {}
 
-  /** Stable reason surfaced to agents when an Action declares {@code TYPE_FILE} parameters. */
+  /** Compatibility text retained for older clients; file Actions are now available in Agent conversations. */
   public static final String AGENT_UNAVAILABLE_REASON =
-      "This action requires file upload parameters and must be run from an application panel by a user.";
+      "This action requires a file upload parameter.";
 
   private static final int MAX_FILENAME_LENGTH = 180;
 

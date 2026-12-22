@@ -363,7 +363,7 @@ function explainActionError(message) {
   if (/frozen|publishedIsFrozen/i.test(text))
     return "A published action is frozen. Create a new action instead of editing this one.";
   if (/AGENT_UPLOAD_UNSUPPORTED|requires file upload|file upload/i.test(text))
-    return "This action requires a file upload and cannot be invoked directly by an agent; ask the user to run it from an application panel.";
+    return "This action requires a file upload. Attach the file and retry the Action.";
   return text;
 }
 async function executeStandaloneAction(baseUrl, headers, id, parameters, files = []) {
@@ -1042,18 +1042,18 @@ function actionFailure(actionId, message) {
     } : {}
   };
 }
-async function executeAction(actionId, param) {
+async function executeAction(actionId, param, files = []) {
   if (DRY) {
     console.log(JSON.stringify({
       dryRun: true,
       method: "POST",
       path: "/action/execute",
-      multipart: { id: actionId, param: param || {} }
+      multipart: { id: actionId, param: param || {}, files }
     }, null, 2));
     return { ok: true, dryRun: true };
   }
   await login();
-  const out = await executeStandaloneAction(BASE, authHeaders(), actionId, param);
+  const out = await executeStandaloneAction(BASE, authHeaders(), actionId, param, files);
   return out.ok ? { ok: true, result: out.result } : { ...actionFailure(actionId, out.message), error: out.error };
 }
 function rowsOf(data) {
@@ -1064,6 +1064,14 @@ function rowsOf(data) {
 function requireArg(args, index, usage) {
   if (!args[index]) die(msg(`\u7528\u6CD5: ${usage}`, `Usage: ${usage}`));
   return args[index];
+}
+function takeOption(args, name) {
+  const index = args.indexOf(name);
+  if (index < 0) return null;
+  const value = args[index + 1];
+  if (!value || value.startsWith("--")) die(msg(`\u9009\u9879 ${name} \u9700\u8981\u4E00\u4E2A\u503C`, `Option ${name} requires a value`));
+  args.splice(index, 2);
+  return value;
 }
 async function myActions() {
   const [user, actions] = await Promise.all([
@@ -1288,9 +1296,11 @@ async function main() {
   } else if (cmd === "tick") {
     console.log(JSON.stringify(await praxis("POST", `/runs/${encodeURIComponent(requireArg(args, 0, "tick <runId>"))}/tick`, {}), null, 2));
   } else if (cmd === "run") {
-    const actionId = requireArg(args, 0, "run <actionId> <paramJson|@file>");
+    const actionId = requireArg(args, 0, "run <actionId> <paramJson|@file> [--file <path> ...]");
     const param = args[1] ? readJsonArg(args[1]) : {};
-    const { error, ...out } = await executeAction(actionId, param);
+    const files = [];
+    for (let file = takeOption(args, "--file"); file != null; file = takeOption(args, "--file")) files.push(file);
+    const { error, ...out } = await executeAction(actionId, param, files);
     console.log(JSON.stringify(out, null, 2));
     if (error) reportError(error, 2);
   } else if (cmd === "decide") {

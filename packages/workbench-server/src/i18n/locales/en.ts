@@ -687,7 +687,7 @@ export const en = {
   "skills.diagnostics.sourceUnavailable": "A skill source could not be resolved. The list may be incomplete.",
   "skills.diagnostics.item": "{skill} · {resource}. {reason}",
   "skills.diagnostics.itemField": "{skill} · {resource} · {field}. {reason}",
-  "panels.upload.agentUnsupported": "This operation needs a file upload. Agents cannot upload files directly yet; ask the reader to upload the file on the page.",
+  "panels.upload.agentUnsupported": "This operation needs a file upload. Attach the file in the conversation and retry the Action.",
   "panels.upload.notFound": "The uploaded file has expired or was uploaded for another operation. Choose the file again.",
   "panels.upload.fileRequired": "Choose a file to upload.",
   "panels.upload.typeUnsupported": "This file type is not accepted. Accepted types: {extensions}.",

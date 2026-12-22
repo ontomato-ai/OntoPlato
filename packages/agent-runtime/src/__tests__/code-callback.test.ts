@@ -188,6 +188,36 @@ it("keeps API keys outside the worker and injects x-api-key on Praxis callbacks"
   }
 });
 
+it("returns a simulated knowledge receipt for Action trials without forwarding upload bytes", async () => {
+  const { environment, callbacks } = bindCodeCallbacks({
+    callbacks: {
+      ontology: "https://ontology.example.org",
+      knowledge: "https://workbench.example.org/api/episteme",
+      knowledgeTrial: true,
+    },
+    environment: { values: {}, secrets: { ONTOMATO_TK: "host-grant", ONTOMATO_CALLER_TK: "caller-token" } },
+  }, "run-trial", "domain-trial");
+  const bridge = await openCodeCallbackBridge(callbacks, new AbortController().signal);
+  const upstream = vi.fn();
+  vi.stubGlobal("fetch", upstream);
+  try {
+    const response = await workerFetch(bridge.baseUrl + "/knowledge/upload?wait=false", {
+      method: "POST",
+      body: "multipart-test-file-bytes",
+      headers: { tk: environment.ONTOMATO_KNOWLEDGE_CALLBACK_TOKEN!, "content-type": "multipart/form-data; boundary=test" },
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      success: true,
+      trial: true,
+      documents: [{ id: "action-trial-upload", status: "simulated" }],
+    });
+    expect(upstream).not.toHaveBeenCalled();
+  } finally {
+    await bridge.close();
+  }
+});
+
 it("preserves a token-only caller on Interface callbacks without exposing a Praxis token", async () => {
   const { environment, callbacks } = bindCodeCallbacks({
     callbacks: { ontology: "https://ontology.example.org" },

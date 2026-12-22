@@ -15,6 +15,14 @@
 
 用 `action get <id>` 看解释、试跑和发布状态。写入范围由平台解读，不手填。解释没有覆盖实际写入时，检查代码与 `explanationError`，按需运行 `action re-explain --id <id>`。
 
+## 智能体对话中执行文件型 Action
+
+用户在当前对话附带的文件由运行时放在 `inputs/` 下，并在附件说明中给出确切路径。从 `work/` 目录执行命令时，在路径前加 `../`。执行已发布、当前用户获准调用的 Action 时，将文件路径通过 `--file` 传给 `action execute`；多个文件按 `TYPE_FILE` 参数声明顺序排列。宿主仍执行 Action 授权、文件大小与参数校验，并以当前会话调用者身份处理上传。不要从其他会话、磁盘猜路径，也不要读取或转发调用者凭据。
+
+```bash
+node <this-skill>/scripts/capability.mjs action execute <actionId> '{"space_id":"space-1","title":"Uploaded guide","idempotency_key":"upload-1"}' --file ../inputs/guide.md
+```
+
 定义写法：顶层写 `name`、`description` 与内嵌的 `function`；操作既有对象的动作写 `target: {className, keyParameter}`（`keyParameter` 是 `function.parameters` 里声明为 `TYPE_STRING` 的参数），创建新对象的动作不写 `target`。`function.operation` 为 `OPERATION_WRITE`；函数包按[编写函数包](../SKILL.md#编写函数包)编写，路径不带 `outputs/` 前缀，入参从 `query_runtime.parameters` 读取。编排 Praxis 流程的动作，先读 `ontoplato-workflow-admin` 技能的 `references/praxis-helpers.md`；平台在宿主侧绑定交互登录令牌或后台 API Key，并向沙箱注入当次执行专用的 `ONTOMATO_CALLER_TK` 回调令牌，该令牌和任何原始调用凭据都绝不写入参数、日志、本体对象或返回值。若动作需要访问外部或企业内网 HTTP/HTTPS 服务，必须沿用运行时注入的 `HTTP_PROXY`/`HTTPS_PROXY` 环境变量，严禁在代码中显式关闭代理（例如 `urllib.request.ProxyHandler({})`、`requests` 的 `trust_env=False` 或 `proxies={}`）——沙箱内无直连外网路由且平台不做透明拦截；未限定 HTTP 方法的放行规则按 `CONNECT` 原样转发 HTTPS，代码自带私有 CA（`cafile` / `verify`）校验照常生效。
 
 ## 作为 Interface 动作契约的具体实现
