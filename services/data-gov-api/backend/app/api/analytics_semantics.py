@@ -6,13 +6,17 @@
 from __future__ import annotations
 
 from typing import Any, Literal
+import hashlib
+import logging
+import httpx
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import delete, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
+from app.config import settings
 from app.deps import get_current_user
 from app.models import AnalyticsSemanticAsset, BusinessQuestion, User
 from app.schemas_base import BaseResponse
@@ -28,6 +32,7 @@ from app.services.authz.project_access import verify_project_access
 from .ontology._common import _ensure_global_ontology_edit
 
 router = APIRouter(prefix="/analytics-semantics", tags=["analytics-semantics"])
+logger = logging.getLogger(__name__)
 
 AssetType = Literal["term", "rule", "metric"]
 VALID_ASSET_TYPES = {"term", "rule", "metric"}
@@ -72,6 +77,25 @@ class AnalyticsSemanticSyncPayload(BaseModel):
     dry_run: bool = False
     delete_remote: bool = False
     name: str | None = None
+
+
+class NativeSemanticPublishRequest(BaseModel):
+    project_id: int = Field(..., gt=0)
+
+
+def _platform_knowledge_id(project_id: int, asset_id: int) -> str:
+    return "semantic_" + hashlib.sha256(f"{project_id}:{asset_id}".encode()).hexdigest()[:32]
+
+
+def _platform_semantic_text(row: AnalyticsSemanticAsset) -> str:
+    kind = {"term": "业务术语", "rule": "业务规则"}.get(row.asset_type, "问数语义")
+    lines = [f"【{kind}】{row.name.strip()}"]
+    if str(row.description or "").strip():
+        lines.append("定义：" + str(row.description).strip())
+    aliases = [str(item).strip() for item in _as_list(row.aliases) if str(item).strip()]
+    if aliases:
+        lines.append("同义词：" + "、".join(aliases))
+    return "\n".join(lines)
 
 
 def _as_list(value: Any) -> list[Any]:
@@ -297,6 +321,71 @@ async def publish_analytics_semantics_to_smartqa(
     if not payload.dry_run:
         await db.commit()
     return BaseResponse.ok(message=result.get("summary") or ("问数系统发布预览完成" if payload.dry_run else "已同步到问数系统"), data=result)
+
+
+@router.get("/native-status", response_model=BaseResponse)
+async def native_semantic_status(
+    project_id: int = Query(..., gt=0),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await verify_project_access(project_id, current_user, db)
+    count = await db.scalar(select(func.count(AnalyticsSemanticAsset.id)).where(
+        AnalyticsSemanticAsset.project_id == project_id,
+        AnalyticsSemanticAsset.asset_type.in_(["term", "rule"]),
+        AnalyticsSemanticAsset.status.in_(["confirmed", "active", "published", "enabled", "approved", "synced"]),
+    ))
+    return BaseResponse.ok(data={"destination": "ontoplato", "ready": True, "source_count": int(count or 0)})
+
+
+@router.post("/publish-native", response_model=BaseResponse)
+async def publish_analytics_semantics_native(
+    payload: NativeSemanticPublishRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Project confirmed terms/rules into OntoPlato's domain knowledge index."""
+    if payload.project_id <= 0:
+        raise HTTPException(status_code=400, detail="project_id is required")
+    project = await verify_project_access(payload.project_id, current_user, db)
+    await _ensure_global_ontology_edit(db, current_user, payload.project_id)
+    rows = (await db.execute(select(AnalyticsSemanticAsset).where(
+        AnalyticsSemanticAsset.project_id == payload.project_id,
+        AnalyticsSemanticAsset.asset_type.in_(["term", "rule"]),
+        AnalyticsSemanticAsset.status.in_(["confirmed", "active", "published", "enabled", "approved", "synced"]),
+    ).order_by(AnalyticsSemanticAsset.id))).scalars().all()
+    domain_id = str((project.config or {}).get("platform_domain_id") or "").strip()
+    if not domain_id:
+        raise HTTPException(status_code=409, detail="当前项目没有 OntoPlato 平台域，无法发布问数语义")
+    token = str(settings.ONTOMATO_QUERY_SERVICE_TOKEN or "").strip()
+    if not token:
+        raise HTTPException(status_code=503, detail="OntoPlato 内部问数服务凭据未配置")
+    assets = [{"id": _platform_knowledge_id(payload.project_id, int(row.id)), "asset_type": row.asset_type,
+               "name": row.name, "description": row.description or "", "aliases": _as_list(row.aliases)}
+              for row in rows]
+    body = {"project_id": payload.project_id, "domain_id": domain_id, "assets": [
+        {**item, "text": _platform_semantic_text(row)} for item, row in zip(assets, rows, strict=True)
+    ]}
+    url = str(settings.DATA_ENGINE_INTERNAL_URL or "").rstrip("/") + "/internal/platform/semantic-publications"
+    try:
+        async with httpx.AsyncClient(timeout=90.0) as client:
+            response = await client.post(url, headers={
+                "X-Ontomato-Query-Service-Token": token,
+                "X-Ontoplato-Domain-Id": domain_id,
+            }, json=body)
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail=f"OntoPlato 内部问数服务不可用：{str(exc)[:240]}") from exc
+    try:
+        result = response.json()
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"OntoPlato 内部问数服务返回非 JSON：HTTP {response.status_code}") from exc
+    if response.status_code >= 400 or result.get("success") is False:
+        raise HTTPException(status_code=502, detail=str(result.get("message") or result.get("detail") or "OntoPlato 内部问数语义发布失败"))
+    return BaseResponse.ok(message="问数语义已发布到 OntoPlato", data={
+        "destination": "ontoplato", "project_id": payload.project_id,
+        "published_count": int((result.get("data") or {}).get("published_count", len(rows))),
+        "skipped_count": int((result.get("data") or {}).get("skipped_count", 0)),
+    })
 
 
 @router.post("/smartqa/diff", response_model=BaseResponse)

@@ -33,19 +33,8 @@
     <div v-if="targets.length" class="v2-overview-meta">
       <span>
         目标系统 <strong>{{ targets.length }}</strong>
-        <em>数据 {{ dataTargets.length }} · 问数 {{ semanticTargets.length }}</em>
+        <em>数据 {{ dataTargets.length }} · 问数目标由 OntoPlato 内置</em>
       </span>
-      <span>
-        问数语义 <strong>{{ domainStateLabel }}</strong>
-        <em>{{ domainStateHint }}</em>
-      </span>
-      <a-button
-        v-if="!semanticTargets.length || !domainStatus?.enabled"
-        type="link"
-        size="small"
-        class="v2-inline-link"
-        @click="goSemanticConfig"
-      >去配置 →</a-button>
     </div>
 
     <template v-if="!loading || targets.length">
@@ -91,15 +80,12 @@
             <span class="v2-task-icon">◈</span>
             <div>
               <h3>问数语义发布</h3>
-              <span v-if="!semanticTargets.length" class="v2-task-state">待添加问数目标</span>
+          <span class="v2-task-state">OntoPlato 内置，可直接发布</span>
             </div>
           </div>
-          <p class="v2-task-desc">把 ontomap、业务术语、业务知识推送到问数系统（SmartQA）。</p>
+          <p class="v2-task-desc">把已确认的业务术语与规则发布到 OntoPlato 问数知识索引，不需要添加目标。</p>
           <div class="v2-task-footer">
-            <a-button
-              :type="semanticTargets.length ? 'default' : 'primary'"
-              @click="semanticTargets.length ? startFlow('semantic') : openTargetAdd('smart_qa')"
-            >{{ semanticTargets.length ? '开始语义发布' : '添加问数目标' }}</a-button>
+            <a-button type="primary" :loading="semanticPublishing" @click="publishNativeSemantics">发布到 OntoPlato</a-button>
           </div>
         </article>
       </section>
@@ -110,7 +96,7 @@
       <header class="hub-section-head">
         <div>
           <h3>目标系统</h3>
-          <span>数据发布、问数语义和 API 源派发都依赖它。</span>
+          <span>数据发布与 API 源派发使用外部目标；问数语义由 OntoPlato 内置承接。</span>
         </div>
         <a-button type="primary" size="small" @click="openTargetAdd()">添加目标</a-button>
       </header>
@@ -128,7 +114,6 @@ import { useProjectStore } from '@/stores/project'
 import api from '@/api'
 import {
   isDataTarget,
-  isSemanticTarget,
   unwrap,
 } from './v2Utils.js'
 import TargetsV2 from './TargetsV2.vue'
@@ -141,13 +126,14 @@ const projectId = computed(() => Number(projectStore.currentProjectId || 0) || n
 const loading = ref(false)
 const error = ref('')
 const targets = ref([])
-const domainStatus = ref(null)
+const semanticStatus = ref(null)
 const platformItems = ref([])
 const platformError = ref('')
 const canManage = ref(false)
 const binding = ref(false)
 const targetRevision = ref(0)
 const choice = ref(undefined)
+const semanticPublishing = ref(false)
 let disposed = false
 onBeforeUnmount(() => { disposed = true })
 const targetsManager = ref(null)
@@ -155,7 +141,6 @@ const targetsManager = ref(null)
 const targetsExpanded = ref(true)
 
 const dataTargets = computed(() => targets.value.filter(isDataTarget))
-const semanticTargets = computed(() => targets.value.filter(item => isSemanticTarget(item)))
 
 // 结构预检：只拦「所有数据库目标都不可用」这一种情况；部分可用时照常发布，
 // 目标选择页会把需升级的目标标出来，不能让一个坏目标连坐其他目标。
@@ -269,32 +254,37 @@ async function handleBlockedTargets() {
     ]))),
   })
 }
-const domainStateLabel = computed(() => {
-  if (!semanticTargets.value.length) return '未配置'
-  if (!domainStatus.value) return '未知'
-  if (!domainStatus.value.enabled) return '未启用'
-  const binding = domainStatus.value.binding
-  return binding ? '已绑定' : '待创建'
-})
-const domainStateHint = computed(() => {
-  if (!semanticTargets.value.length) return '问数语义发布不可用；数据发布不受影响'
-  if (!domainStatus.value) return '未读取到业务域状态'
-  if (!domainStatus.value.enabled) return '已添加问数目标，但默认业务域未启用'
-  const binding = domainStatus.value.binding
-  return binding ? String(binding.domain_name || binding.domain_id || '-') : '首次同步时自动创建'
-})
-
 function openTargetAdd(type = '') {
   targetsManager.value?.openAdd(type)
 }
 
-function goSemanticConfig() {
-  openTargetAdd('smart_qa')
+async function publishNativeSemantics() {
+  if (semanticPublishing.value || loading.value || !projectId.value) return
+  const project = projectId.value
+  semanticPublishing.value = true
+  error.value = ''
+  try {
+    const status = unwrap(await api.application.getNativeSemanticStatus(project))
+    semanticStatus.value = status
+    if (!status?.ready) throw Error('OntoPlato 问数语义发布暂不可用')
+    if (!status.source_count) {
+      error.value = '当前项目没有已确认的业务术语或规则可发布'
+      return
+    }
+    const result = unwrap(await api.application.publishNativeSemantics(project))
+    if (project !== projectId.value) return
+    semanticStatus.value = { ...status, source_count: result?.published_count ?? status.source_count }
+    error.value = `已发布 ${result?.published_count ?? 0} 项问数语义到 OntoPlato`
+  } catch (err) {
+    error.value = err?.message || '问数语义发布失败'
+  } finally {
+    semanticPublishing.value = false
+  }
 }
 
 function startFlow(mode, targetId) {
   const path = mode === 'semantic' ? '/start/semantic' : '/start/data'
-  const candidates = mode === 'semantic' ? semanticTargets.value : dataTargets.value
+  const candidates = mode === 'semantic' ? [] : dataTargets.value
   const preferred = targetId ? candidates.find(item => item.id === targetId) : candidates.find(item => item.is_primary) || candidates[0]
   if (!preferred) return
   return router.push({
@@ -312,7 +302,7 @@ async function load() {
     platformError.value = ''
     const [targetRows, domain, platform] = await Promise.all([
       api.application.getTargets(project),
-      api.application.getSmartqaDomainStatus(project).catch(() => null),
+      api.application.getNativeSemanticStatus(project).catch(() => null),
       api.application.getPlatformTargets(project).then(unwrap).catch(() => {
         platformError.value = '平台目标读取失败，请刷新重试。已配置的目标仍可使用。'
         return null
@@ -324,7 +314,7 @@ async function load() {
     platformItems.value = Array.isArray(platform?.items) ? platform.items : []
     if (platform?.protectedCount) platformError.value = '部分连接由平台加密管理，当前同步服务不能直接绑定，请使用已配置的目标。'
     canManage.value = platform?.canManage === true
-    domainStatus.value = unwrap(domain) || null
+    semanticStatus.value = unwrap(domain) || null
     structureById.value = {}
     await loadStructures()
     if (!selectedChoice.value || selectedChoice.value.disabled) {

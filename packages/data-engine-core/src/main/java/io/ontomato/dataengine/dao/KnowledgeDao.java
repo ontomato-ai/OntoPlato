@@ -2,6 +2,7 @@ package io.ontomato.dataengine.dao;
 
 import com.alibaba.fastjson2.JSON;
 import com.pgvector.PGvector;
+import io.ontomato.dataengine.service.KnowledgeService;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.ai.EmbeddingService;
 import io.ontomato.dataengine.service.vector.VectorRetrievalGate;
@@ -12,11 +13,15 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import java.sql.Timestamp;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.*;
 
 @Slf4j
 @Component("knowledgeDao")
 public class KnowledgeDao extends BaseDao {
+
+    private static final java.util.regex.Pattern PLATFORM_SEMANTIC_ID = java.util.regex.Pattern.compile("[A-Za-z0-9_-]{1,160}");
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -165,6 +170,60 @@ public class KnowledgeDao extends BaseDao {
         if (saved == 0) {
             throw new IllegalArgumentException("knowledge_id '" + knowledgeId + "' belongs to another domain");
         }
+    }
+
+    /** Replace one platform-owned namespace and leave every user-authored row untouched. */
+    public int replacePlatformSemantics(String domainId, String source, List<KnowledgeService.PlatformSemantic> assets) {
+        return retrievalGate.write(domainId, () -> {
+            jdbcTemplate.queryForObject("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", Long.class,
+                    domainId + "\u0000" + source);
+            List<PreparedSemantic> prepared = new ArrayList<>();
+            Set<String> retained = new HashSet<>();
+            for (KnowledgeService.PlatformSemantic asset : assets) {
+                if (asset == null || asset.id() == null || !PLATFORM_SEMANTIC_ID.matcher(asset.id()).matches()
+                        || asset.type() == null || !Set.of("term", "rule").contains(asset.type())
+                        || asset.title() == null || asset.title().isBlank() || asset.text() == null || asset.text().isBlank()) {
+                    throw new IllegalArgumentException("Invalid platform semantic asset");
+                }
+                String id = platformSemanticId(domainId, source, asset.id());
+                retained.add(id);
+                String text = asset.text().trim();
+                prepared.add(new PreparedSemantic(id, asset.title().trim(), text, asset.type(),
+                        new PGvector(embeddingService.embedding(text, domainId))));
+            }
+            int written = 0;
+            for (PreparedSemantic item : prepared) {
+                written += writeKnowledge(item.id(), domainId, item.title(), item.text(),
+                        List.of("platform_semantic", "platform_semantic_owner:" + source, item.type(), source), 0, 1,
+                        new Timestamp(System.currentTimeMillis()), item.vector());
+            }
+            String ownerTag = "platform_semantic_owner:" + source;
+            if (retained.isEmpty()) {
+                jdbcTemplate.update("DELETE FROM " + TABLE_NAME + " WHERE domain_id = ? AND knowledge_tags LIKE ?", domainId, "%\"" + ownerTag + "\"%");
+            } else {
+                jdbcTemplate.update("DELETE FROM " + TABLE_NAME + " WHERE domain_id = ? AND knowledge_tags LIKE ? AND knowledge_id NOT IN (" +
+                        String.join(",", java.util.Collections.nCopies(retained.size(), "?")) + ")",
+                        concat(new Object[]{domainId, "%\"" + ownerTag + "\"%"}, retained.toArray()).toArray());
+            }
+            return written;
+        });
+    }
+
+    private static String platformSemanticId(String domainId, String source, String assetId) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(
+                    (domainId + "\u0000" + source + "\u0000" + assetId).getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder("ps_");
+            for (byte b : digest) hex.append(String.format("%02x", b));
+            return hex.substring(0, 64);
+        } catch (Exception e) { throw new IllegalStateException("Unable to derive semantic id", e); }
+    }
+
+    private record PreparedSemantic(String id, String title, String text, String type, PGvector vector) {}
+
+    private static List<Object> concat(Object[] head, Object[] tail) {
+        List<Object> result = new ArrayList<>(head.length + tail.length);
+        result.addAll(Arrays.asList(head)); result.addAll(Arrays.asList(tail)); return result;
     }
 
     private int writeKnowledge(String knowledgeId, String domainId,

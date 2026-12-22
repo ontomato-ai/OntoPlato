@@ -116,14 +116,14 @@
           "read": "structurePreflight",
           "params": {}
         },
-        "syncSmartqaStatus": {
+        "syncNativeSemanticStatus": {
           "source": {
             "type": {
               "kind": "PlatformObjectType",
               "id": "platform:SyncTarget"
             }
           },
-          "read": "smartqaDomainStatus",
+          "read": "nativeSemanticStatus",
           "params": {}
         },
         "platformTargets": {
@@ -204,6 +204,10 @@
           "target": {
             "input": "target"
           }
+        },
+        "publishNativeSemantics": {
+          "operation": { "kind": "PlatformOperation", "id": "sync.tools.publishSemantics" },
+          "target": { "literal": null }
         },
         "usePlatformTarget": {
           "operation": { "kind": "PlatformOperation", "id": "sync.targets.usePlatformTarget" },

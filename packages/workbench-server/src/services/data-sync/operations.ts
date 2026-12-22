@@ -236,8 +236,36 @@ export const prepareSyncRebuildTargetOperation: PanelWriteServerOperation = {
   },
 };
 
-export const dataSyncOperations: readonly PanelWriteServerOperation[] = [
-  ...featureActions,
-  deleteSyncBatchOperation, createSyncReleaseOperation, cancelSyncReleaseOperation, prepareSyncRebuildTargetOperation,
-];
+const nativeSemanticInput = z.object({ project_id: z.number().int().positive() }).strict();
 
+export const publishNativeSemanticsOperation: PanelWriteServerOperation = {
+  handlerRef: "sync.tools.publishSemantics",
+  binding: { kind: "PlatformOperation", id: "sync.tools.publishSemantics" },
+  labelKey: "panels.dataSync.operations.publishSemantics",
+  kind: "action",
+  effect: "write",
+  batch: false,
+  targetSchema: z.null(),
+  inputSchema: nativeSemanticInput,
+  resultSchema: looseObjectSchema,
+  async execute({ locale, executor }, _target, input, intentId) {
+    const { project_id } = nativeSemanticInput.parse(input);
+    const { projectId } = await import("./governance-session").then(({ governanceSession }) => governanceSession(executor.owner));
+    if (project_id !== projectId) throw new HttpError(403, "问数语义发布项目与当前会话不一致", "SEMANTIC_PROJECT_SCOPE_INVALID");
+    const receipt = await oncePerIntent(executor.owner, "sync.tools.publishSemantics", String(projectId), intentId,
+      () => governanceApi(executor.owner, "POST", "/analytics-semantics/publish-native", { body: { project_id: projectId } }));
+    const data = receipt && typeof receipt === "object" && !Array.isArray(receipt)
+      ? receipt as Record<string, RuntimeJsonValue> : {};
+    return {
+      kind: "success",
+      data,
+      message: tForLocale(locale ?? executor.credentials.locale, "panels.dataSync.messages.semanticsPublished"),
+    };
+  },
+};
+
+export const dataSyncOperations: readonly PanelWriteServerOperation[] = [
+  ...featureActions.filter(operation => operation.binding.id !== "sync.tools.publishSemantics" && operation.binding.id !== "sync.tools.pullSemantics"),
+  deleteSyncBatchOperation, createSyncReleaseOperation, cancelSyncReleaseOperation, prepareSyncRebuildTargetOperation,
+  publishNativeSemanticsOperation,
+];

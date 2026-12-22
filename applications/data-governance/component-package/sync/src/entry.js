@@ -130,6 +130,7 @@ export default defineComponent({
     const createRecord = useMemberOperation('createRecord')
     const cancelRecord = useMemberOperation('cancelRecord')
     const prepareRebuildTarget = useMemberOperation('prepareRebuildTarget')
+    const publishNativeSemanticsOperation = useMemberOperation('publishNativeSemantics')
     let inner = null
     let activeBridge = null
     let router = null
@@ -184,6 +185,7 @@ export default defineComponent({
       throw new Error(outcome?.message || `${what}失败`)
     }
 
+
     // Route the original views' axios-shaped calls onto the member's platform reads and named operations.
     // No synchronization request leaves the browser from this component.
     const platformBridge = {
@@ -227,6 +229,14 @@ export default defineComponent({
             targetWarning.value = '目标系统读取失败，请刷新重试。'
             throw cause
           }
+        }
+        if (method === 'GET' && path === '/v1/analytics-semantics/native-status') {
+          return await readValue('syncNativeSemanticStatus')
+        }
+        if (method === 'POST' && path === '/v1/analytics-semantics/publish-native') {
+          await waitOperation(publishNativeSemanticsOperation, '发布问数语义')
+          const result = await publishNativeSemanticsOperation.run({ project_id: Number(body?.project_id || 0) })
+          return writeResultData(result, '发布问数语义')
         }
         if (method !== 'GET' && /^\/v1\/application\/targets(?:\/\d+)?(?:\/test)?$/.test(path)) {
           throw new Error('当前投影未开放目标配置、连接测试或删除，请联系管理员配置同步目标。')

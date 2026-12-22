@@ -44,6 +44,8 @@ class Settings(BaseSettings):
 
     # Database
     DATABASE_URL: str = "postgresql+asyncpg://datagov:datagov@localhost:5432/datagov"
+    DATA_ENGINE_INTERNAL_URL: str = "http://data-engine:18087"
+    ONTOMATO_QUERY_SERVICE_TOKEN: str = ""
     DATABASE_POOL_SIZE: int = 12
     # 主后端是所有同步任务读取外部库的唯一出口。多个批次并发时必须在
     # 建连接前限流，否则源库连接数被打满后会出现 Connection refused；

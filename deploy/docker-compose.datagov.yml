@@ -41,6 +41,8 @@ x-datagov-backend-environment: &datagov-backend-environment
   DATA_SYNC_SERVICE_AUTO_ENABLE: "true"
   DATA_SYNC_SERVICE_PUBLIC_BASE_URL: http://datagov-sync-api:19081
   PLUGIN_RUNTIME_CONTEXT_BASE_URL: http://datagov-backend:8080
+  DATA_ENGINE_INTERNAL_URL: http://data-engine:18087
+  ONTOMATO_QUERY_SERVICE_TOKEN: ${ONTOMATO_QUERY_SERVICE_TOKEN:?ONTOMATO_QUERY_SERVICE_TOKEN is not set}
   FILE_STORAGE_PATH: /app/storage
   STORAGE_ROOT: /app/storage
   UPLOAD_DIR: /app/uploads

@@ -136,10 +136,10 @@ export const dataSyncDataReadRegistrations: readonly RegisteredDataReadRegistrat
   },
   {
     typeId: SYNC_TARGET,
-    method: "smartqaDomainStatus",
+    method: "nativeSemanticStatus",
     plan: context => ({
       reads: [],
-      present: async () => governanceApi(context.owner, "GET", "/application/smartqa/domain-status"),
+      present: async () => governanceApi(context.owner, "GET", "/analytics-semantics/native-status"),
     }),
   },
   {

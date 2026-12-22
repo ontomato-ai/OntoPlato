@@ -72,8 +72,11 @@ public class AdminController {
 	@Autowired
 	private AdminService adminService;
 
-	@Autowired
-	private KnowledgeService knowledgeService;
+    @Autowired
+    private KnowledgeService knowledgeService;
+
+    @Autowired
+    private io.ontomato.dataengine.service.WorkbenchServiceAuthentication workbenchAuthentication;
 
 	@Autowired
 	private SaTokenIdentityService identityService;
@@ -698,6 +701,61 @@ public class AdminController {
 
     private Map<String, KnowledgeEntity> readKnowledgeEntries(String domainId) {
         return knowledgeService.getBussinessKnowledge(domainId);
+    }
+
+    /** Internal DataGov publication into OntoPlato's native Q&A knowledge index. */
+    @PostMapping("/internal/platform/semantic-publications")
+    @ResponseBody
+    public JSONObject publishPlatformSemantics(jakarta.servlet.http.HttpServletRequest request,
+            @RequestBody JSONObject body) {
+        workbenchAuthentication.authenticate(request);
+        String domainId = body.getString("domain_id");
+        Integer projectId = body.getInteger("project_id");
+        if (domainId == null || domainId.isBlank() || projectId == null || projectId <= 0) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "domain_id and project_id are required");
+        }
+        String expectedDomain = request.getHeader("X-Ontoplato-Domain-Id");
+        if (expectedDomain != null && !expectedDomain.isBlank() && !expectedDomain.equals(domainId)) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.FORBIDDEN, "Platform domain does not match the request");
+        }
+        var raw = body.getJSONArray("assets");
+        List<KnowledgeService.PlatformSemantic> assets = new ArrayList<>();
+        if (raw != null) {
+            for (Object value : raw) {
+                if (!(value instanceof Map<?, ?> rawItem)) {
+                    throw new org.springframework.web.server.ResponseStatusException(
+                            org.springframework.http.HttpStatus.BAD_REQUEST, "Every semantic asset must be an object");
+                }
+                JSONObject item = new JSONObject();
+                rawItem.forEach((key, val) -> item.put(String.valueOf(key), val));
+                String id = item.getString("id");
+                String type = item.getString("type");
+                String title = item.getString("name");
+                if (id == null || id.isBlank() || type == null || !Set.of("term", "rule").contains(type)
+                        || title == null || title.isBlank()) {
+                    throw new org.springframework.web.server.ResponseStatusException(
+                            org.springframework.http.HttpStatus.BAD_REQUEST, "Semantic asset id, type and name are required");
+                }
+                StringBuilder text = new StringBuilder("【业务").append("term".equals(type) ? "术语" : "规则")
+                        .append("】").append(title.trim());
+                appendSemanticText(text, "定义", item.getString("description"));
+                appendSemanticText(text, "同义词", item.getJSONArray("aliases") == null ? null
+                        : String.join("、", item.getJSONArray("aliases").toJavaList(String.class)));
+                appendSemanticText(text, "计算口径", item.getString("expression"));
+                appendSemanticText(text, "条件", item.getJSONArray("conditions") == null ? null
+                        : item.getJSONArray("conditions").toJSONString());
+                assets.add(new KnowledgeService.PlatformSemantic(id, type, title.trim(), text.toString()));
+            }
+        }
+        int count = knowledgeService.replacePlatformSemantics(domainId, projectId, assets);
+        return JSONObject.of("success", true, "data", JSONObject.of("project_id", projectId,
+                "domain_id", domainId, "published_count", count));
+    }
+
+    private static void appendSemanticText(StringBuilder text, String label, String value) {
+        if (value != null && !value.isBlank()) text.append("\n").append(label).append("：").append(value.trim());
     }
 
     private JSONObject readKnowledgeForm(String lang, String domainId, Map<String, Object> request) {

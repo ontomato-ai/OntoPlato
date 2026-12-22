@@ -88,8 +88,6 @@ export const syncActions: readonly SyncAction[] = [
   action("tools", "publishStructure", "同步命名空间的本体结构", "Sync ontology structure", "/application/onn-sync-runs"),
   action("tools", "createNamespace", "创建命名空间", "Create namespace", ns),
   action("tools", "publishOntomap", "推送 ontomap", "Publish ontomap", ontology + "/jsonrule/run", { query: ["namespace_id", "jsonrule_format"] }),
-  action("tools", "publishSemantics", "同步选定的术语或知识", "Publish semantic assets", semantics + "/publish-to-smartqa", { projectBody: true }),
-  action("tools", "pullSemantics", "从问数同步术语或知识", "Pull semantic assets", semantics + "/sync-from-smartqa", { projectBody: true }),
   action("tools", "createSemantic", "添加术语或知识", "Add semantic asset", semantics, { projectBody: true }),
   action("tools", "generateExport", "生成 MQL 导出", "Generate MQL export", archive + "/generate"),
   action("tools", "cancelExport", "取消 MQL 导出", "Cancel MQL export", archive + "/:id/cancel"),
