@@ -732,6 +732,7 @@ public class AdminController {
                 rawItem.forEach((key, val) -> item.put(String.valueOf(key), val));
                 String id = item.getString("id");
                 String type = item.getString("type");
+                if (type == null) type = item.getString("asset_type");
                 String title = item.getString("name");
                 if (id == null || id.isBlank() || type == null || !Set.of("term", "rule").contains(type)
                         || title == null || title.isBlank()) {

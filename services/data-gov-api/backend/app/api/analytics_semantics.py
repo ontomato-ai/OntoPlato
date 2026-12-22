@@ -360,7 +360,7 @@ async def publish_analytics_semantics_native(
     token = str(settings.ONTOMATO_QUERY_SERVICE_TOKEN or "").strip()
     if not token:
         raise HTTPException(status_code=503, detail="OntoPlato 内部问数服务凭据未配置")
-    assets = [{"id": _platform_knowledge_id(payload.project_id, int(row.id)), "asset_type": row.asset_type,
+    assets = [{"id": _platform_knowledge_id(payload.project_id, int(row.id)), "type": row.asset_type,
                "name": row.name, "description": row.description or "", "aliases": _as_list(row.aliases)}
               for row in rows]
     body = {"project_id": payload.project_id, "domain_id": domain_id, "assets": [
