@@ -1388,5 +1388,11 @@ function executeOwner(handler: PanelWriteServerOperation, host: PanelOperationHo
 /** Exact human owner, independent of readable/admin access and of any old run's liveness. */
 export async function ownPanelSettings(owner: AssistantOwner, root: AgentSessionRef) {
   const actor = await readAgentSessionActor(root, owner.domainId);
-  if (!isDeepStrictEqual((await restoreAgentCaller(actor,owner.domainId,true)).owner,owner)) throw new HttpError(403,"Only the session owner may change confirmation","FORBIDDEN");
+  // The request identity may carry platform membership metadata while the
+  // restored agent identity intentionally contains only the canonical subject.
+  // DataGov has no separate membership concept; ownership is the OntoPlato
+  // user in the current domain. Do not deep-compare transport metadata.
+  const restoredOwner = (await restoreAgentCaller(actor, owner.domainId, true)).owner;
+  if (restoredOwner.userId !== owner.userId || restoredOwner.domainId !== owner.domainId)
+    throw new HttpError(403,"Only the session owner may change confirmation","FORBIDDEN");
 }
