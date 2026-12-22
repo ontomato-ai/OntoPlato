@@ -4,6 +4,8 @@ Read this page to map business objects, connect an ontology to an existing data 
 
 ## Review the target domain's existing ontology before making changes
 
+Ontology manager catalogs align their search fields, control heights, and list spacing so switching pages keeps the layout stable. The Actions catalog shows its total once, in the list footer.
+
 Sign in with a domain account that has permission to manage models and data sources, then open **Ontology manager → Facts → Ontology graph** in the target domain. First inspect which classes, attributes, and relationships already exist so you do not create duplicate classes or break existing mappings.
 
 Ontology graph, Object types, Attributes, Relation types, and Visual modeling support **Model layer**:

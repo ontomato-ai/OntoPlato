@@ -732,8 +732,10 @@ describe("builtin actions catalog panel (actions)", () => {
     expect(header.querySelectorAll("button")).toHaveLength(0);
     expect(catalogFixture.manifest.members).not.toHaveProperty("newAction");
 
-    // Hit count stays visible next to the search box; description stays single-line and origin is plain text.
-    expect(element.querySelector(".ac-count")?.textContent?.trim()).toBe("2 items");
+    // The total is rendered once by the standard list footer.
+    expect(element.querySelectorAll(".sdk-object-list-page-total")).toHaveLength(1);
+    expect(element.querySelector(".sdk-object-list-page-total")?.textContent).toContain("2");
+    expect(element.querySelector(".sdk-object-list-status-bar")).toBeNull();
     const catalogProjection = catalogFixture.projections.get(catalogSource.manifest.members.catalog.id);
     const catalogColumns = (catalogProjection?.config as { columns?: Array<Record<string, unknown>> } | undefined)?.columns ?? [];
     expect(catalogColumns.find((col) => col.key === "label")?.wrap).toBeUndefined();

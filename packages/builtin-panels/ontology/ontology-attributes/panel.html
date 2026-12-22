@@ -11,12 +11,11 @@
   }
   .attrs-catalog {
     min-width: 0;
-    padding: var(--spacing-lg) var(--page-gutter) var(--page-content-gap);
   }
   .attrs-toolbar {
     display: flex;
     flex-wrap: wrap;
-    min-height: 40px;
+    min-height: var(--control-height);
     align-items: center;
     gap: var(--spacing-sm);
   }
@@ -36,7 +35,7 @@
     font-size: var(--text-sm);
   }
   .attrs-table-host {
-    margin-top: var(--spacing-lg);
+    margin-top: var(--spacing-sm);
     min-width: 0;
   }
   .attrs-table-host .sdk-object-list { gap: 0; }
@@ -131,9 +130,6 @@
     </page-header>
     <div class="attrs-catalog sdk-table-page-body">
       <div class="attrs-toolbar">
-          <sdk-select class="model-layer-control" :model-value="modelLayer" :aria-label="t('modelLayer.label')" :title="modelLayerHint" @update:model-value="setModelLayer">
-            <sdk-option v-for="option in modelLayerOptions" :key="option.value" :label="option.label" :value="option.value"></sdk-option>
-          </sdk-select>
         <sdk-input
           class="attrs-search"
           v-model="search"
@@ -145,6 +141,9 @@
             <svg class="attrs-search-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
           </template>
         </sdk-input>
+          <sdk-select class="model-layer-control" :model-value="modelLayer" :aria-label="t('modelLayer.label')" :title="modelLayerHint" @update:model-value="setModelLayer">
+            <sdk-option v-for="option in modelLayerOptions" :key="option.value" :label="option.label" :value="option.value"></sdk-option>
+          </sdk-select>
         <div class="attrs-owner">
           <projection slot="ownerPicker"></projection>
         </div>
