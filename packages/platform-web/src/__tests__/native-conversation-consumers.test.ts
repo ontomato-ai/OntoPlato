@@ -837,6 +837,27 @@ it.each([
   expect(suite.router.currentRoute.value.query).toEqual({});
 });
 
+it("keeps the first submitted question visible until the accepted history arrives", async () => {
+  const suite = await mountConsumer();
+  await vi.waitFor(() => expect(suite.input().element.disabled).toBe(false));
+  let releaseHistory!: () => void;
+  suite.historyRead.set(created, new Promise<void>(resolve => { releaseHistory = resolve; }));
+  const question = "Keep this question visible during the first history read";
+  await suite.type(question);
+  await suite.submit();
+  await vi.waitFor(() => expect(suite.reads("history").some(read =>
+    (read.inputs?.sessionTarget as { primaryKey?: string } | undefined)?.primaryKey === created,
+  )).toBe(true));
+  await flushPromises();
+  expect(suite.center().text()).toContain(question);
+  releaseHistory();
+  await vi.waitFor(() => {
+    expect(suite.center().text()).toContain(question);
+    expect(suite.input().element.disabled).toBe(false);
+  });
+  expect(suite.center().findAll(".user-turn")).toHaveLength(1);
+});
+
 it("keeps a refused first session and refreshes its admitted title even after selecting another row", async () => {
   const suite = await mountConsumer();
   await vi.waitFor(() => expect(suite.input().element.disabled).toBe(false));

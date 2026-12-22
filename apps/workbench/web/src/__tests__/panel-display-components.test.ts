@@ -391,6 +391,35 @@ describe("RecordTemplate", () => {
 });
 
 describe("InfoBanner", () => {
+  it("keeps optional banners hidden during loading and reveals read failures", async () => {
+    let finishRead!: (response: ProductPanelReadResponse) => void;
+    const response = new Promise<ProductPanelReadResponse>((resolve) => { finishRead = resolve; });
+    const projection: DirectProjection = {
+      ...meta,
+      id: "optional-access-banner",
+      name: "Access notice",
+      componentId: "@ontomato/sdk:InfoBanner",
+      inputs: {},
+      outputs: {},
+      config: { hideWhenEmpty: true },
+      data: {
+        result: {
+          source: { object: { literal: { className: METRIC_VIEW, primaryKey: "mv-access" } } },
+          read: "result",
+          params: {},
+        },
+      },
+    };
+    const { container, reads } = mountProjection(projection, () => response);
+    await vi.waitFor(() => { expect(reads.length).toBeGreaterThan(0); });
+    expect(container.querySelector("aside.sdk-info-banner")).toBeNull();
+
+    finishRead({ status: "error", error: { code: "READ_FAILED", detail: "Access read failed" } });
+    await vi.waitFor(() => {
+      expect(container.querySelector("aside.sdk-info-banner")?.getAttribute("data-state")).toBe("error");
+    });
+  });
+
   it("renders static tones with semantic ARIA roles and supports bound metric result fixed template", async () => {
     const warn = mountStandalone(InfoBanner, {
       tone: "warning",
