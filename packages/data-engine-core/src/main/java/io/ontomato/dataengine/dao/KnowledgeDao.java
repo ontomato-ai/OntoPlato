@@ -6,6 +6,7 @@ import io.ontomato.dataengine.service.KnowledgeService;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.ai.EmbeddingService;
 import io.ontomato.dataengine.service.vector.VectorRetrievalGate;
+import io.ontomato.dataengine.dao.VectorRebuildStateDao;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,6 +32,9 @@ public class KnowledgeDao extends BaseDao {
 
     @Autowired
     private VectorRetrievalGate retrievalGate;
+
+    @Autowired
+    private VectorRebuildStateDao vectorRebuildStateDao;
 
     private static final String TABLE_NAME = "knowledgeindex";
     public static final int TITLE_MAX_LENGTH = 500;
@@ -205,6 +209,8 @@ public class KnowledgeDao extends BaseDao {
                         String.join(",", java.util.Collections.nCopies(retained.size(), "?")) + ")",
                         concat(new Object[]{domainId, "%\"" + ownerTag + "\"%"}, retained.toArray()).toArray());
             }
+            // Once the final owned row is gone, clear the project's vector capability record too.
+            if (retained.isEmpty()) vectorRebuildStateDao.deleteIfEmpty(domainId);
             return written;
         });
     }

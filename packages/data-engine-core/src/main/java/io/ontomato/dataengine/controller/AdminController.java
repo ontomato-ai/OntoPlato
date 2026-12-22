@@ -707,10 +707,10 @@ public class AdminController {
     @PostMapping("/internal/platform/semantic-publications")
     @ResponseBody
     public JSONObject publishPlatformSemantics(jakarta.servlet.http.HttpServletRequest request,
-            @RequestBody JSONObject body) {
+            @RequestBody Map<String, Object> body) {
         workbenchAuthentication.authenticate(request);
-        String domainId = body.getString("domain_id");
-        Integer projectId = body.getInteger("project_id");
+        String domainId = stringValue(body.get("domain_id"));
+        Integer projectId = numberValue(body.get("project_id"));
         if (domainId == null || domainId.isBlank() || projectId == null || projectId <= 0) {
             throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.BAD_REQUEST, "domain_id and project_id are required");
@@ -720,20 +720,22 @@ public class AdminController {
             throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.FORBIDDEN, "Platform domain does not match the request");
         }
-        var raw = body.getJSONArray("assets");
+        Object rawValue = body.get("assets");
         List<KnowledgeService.PlatformSemantic> assets = new ArrayList<>();
-        if (raw != null) {
+        if (rawValue != null) {
+            if (!(rawValue instanceof List<?> raw)) {
+                throw new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.BAD_REQUEST, "assets must be an array");
+            }
             for (Object value : raw) {
                 if (!(value instanceof Map<?, ?> rawItem)) {
                     throw new org.springframework.web.server.ResponseStatusException(
                             org.springframework.http.HttpStatus.BAD_REQUEST, "Every semantic asset must be an object");
                 }
-                JSONObject item = new JSONObject();
-                rawItem.forEach((key, val) -> item.put(String.valueOf(key), val));
-                String id = item.getString("id");
-                String type = item.getString("type");
-                if (type == null) type = item.getString("asset_type");
-                String title = item.getString("name");
+                String id = stringValue(rawItem.get("id"));
+                String type = stringValue(rawItem.get("type"));
+                if (type == null) type = stringValue(rawItem.get("asset_type"));
+                String title = stringValue(rawItem.get("name"));
                 if (id == null || id.isBlank() || type == null || !Set.of("term", "rule").contains(type)
                         || title == null || title.isBlank()) {
                     throw new org.springframework.web.server.ResponseStatusException(
@@ -741,12 +743,16 @@ public class AdminController {
                 }
                 StringBuilder text = new StringBuilder("【业务").append("term".equals(type) ? "术语" : "规则")
                         .append("】").append(title.trim());
-                appendSemanticText(text, "定义", item.getString("description"));
-                appendSemanticText(text, "同义词", item.getJSONArray("aliases") == null ? null
-                        : String.join("、", item.getJSONArray("aliases").toJavaList(String.class)));
-                appendSemanticText(text, "计算口径", item.getString("expression"));
-                appendSemanticText(text, "条件", item.getJSONArray("conditions") == null ? null
-                        : item.getJSONArray("conditions").toJSONString());
+                appendSemanticText(text, "定义", stringValue(rawItem.get("description")));
+                Object aliasValue = rawItem.get("aliases");
+                String aliases = aliasValue instanceof List<?> values
+                        ? values.stream().map(AdminController::stringValue).filter(java.util.Objects::nonNull)
+                                .filter(valueText -> !valueText.isBlank()).collect(java.util.stream.Collectors.joining("、"))
+                        : null;
+                appendSemanticText(text, "同义词", aliases);
+                appendSemanticText(text, "计算口径", stringValue(rawItem.get("expression")));
+                appendSemanticText(text, "条件", rawItem.get("conditions") == null ? null
+                        : com.alibaba.fastjson2.JSON.toJSONString(rawItem.get("conditions")));
                 assets.add(new KnowledgeService.PlatformSemantic(id, type, title.trim(), text.toString()));
             }
         }
@@ -757,6 +763,19 @@ public class AdminController {
 
     private static void appendSemanticText(StringBuilder text, String label, String value) {
         if (value != null && !value.isBlank()) text.append("\n").append(label).append("：").append(value.trim());
+    }
+
+    private static String stringValue(Object value) {
+        return value == null ? null : String.valueOf(value);
+    }
+
+    private static Integer numberValue(Object value) {
+        if (value instanceof Number number) return number.intValue();
+        if (value instanceof String text) {
+            try { return Integer.valueOf(text); }
+            catch (NumberFormatException ignored) { return null; }
+        }
+        return null;
     }
 
     private JSONObject readKnowledgeForm(String lang, String domainId, Map<String, Object> request) {
