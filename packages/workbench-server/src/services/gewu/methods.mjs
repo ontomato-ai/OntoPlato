@@ -132,7 +132,50 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
  async function uploadSourceFile(file) {
    const body = new FormData()
    body.append('file', file.blob, file.name)
-   return dgRequest('/v1/data-access/sources/upload-file',{method:'POST',body})
+   const uploaded = await dgRequest('/v1/data-access/sources/upload-file',{method:'POST',body})
+   const detected = String(uploaded?.detected_type || '').toLowerCase()
+   // Structured chat/page uploads must become real project data sources so the
+   // modeling CLI can read their tables and bind source fields. Documents stay
+   // on the existing conversation-attachment path.
+   if (!['excel', 'csv', 'json', 'parquet', 'sql'].includes(detected)) return uploaded
+   const filePath = String(uploaded?.file_path || uploaded?.object_key || '')
+   if (!filePath) throw new Error('文件上传后缺少文件路径，未创建数据源')
+   const fileName = String(file.name || uploaded?.filename || '上传文件')
+   const created = await dgRequest('/v1/data-access/sources?project_id='+String(dg.projectId), {
+     method: 'POST',
+     body: JSON.stringify({
+       name: fileName.replace(/\.[^.]+$/, '') || fileName,
+       type: detected,
+       description: '由格物会话或数据源页面上传并确定性接入',
+       tags: [],
+       config: {
+         file_path: filePath, object_key: filePath, file_id: uploaded?.file_id || null,
+         file_name: fileName, original_filename: fileName,
+         file_type: file.blob?.type || '',
+         upload_source: 'gewu.native.upload',
+         ingestion_status: 'template_pending', parse_mode: 'template',
+         template_layout: null, file_parse_status: 'pending', file_parse_error: null,
+         manual_parse: true, sheet_names: [],
+       },
+     }),
+   })
+   const datasource = created?.datasource || created?.source || (created?.id ? created : null)
+   if (!datasource?.id) throw new Error('文件已上传，但未收到数据源编号')
+   const started = await dgRequest('/v1/file-onboarding/template-ingest', {
+     method: 'POST',
+     body: JSON.stringify({ project_id: Number(dg.projectId), datasource_id: Number(datasource.id) }),
+   })
+   let job = started?.job || started
+   const jobId = String(job?.job_id || '')
+   // The caller needs tables, not merely a queued row. Wait for the existing
+   // deterministic onboarding worker; keep the receipt if it is still running.
+   for (let i = 0; jobId && i < 60 && !['completed','succeeded','failed','cancelled'].includes(String(job?.status || '').toLowerCase()); i++) {
+     await new Promise(resolve => setTimeout(resolve, 1000))
+     job = (await dgRequest('/v1/file-onboarding/jobs/' + encodeURIComponent(jobId)))?.job || job
+   }
+   const status = String(job?.status || '').toLowerCase()
+   if (['failed','cancelled'].includes(status)) throw new Error('数据源已创建，但解析失败：' + (job?.error || '请到数据源页面重试'))
+   return { ...uploaded, datasource, onboarding: job }
  }
  async function sourceAction(action,source={}){const pid=String(dg.projectId);const id=action==='batch_delete_datasource'?null:sourceId(source.id);switch(action){case'recognize_schema':return dgRequest('/v1/data-access/sources/'+id+'/recognize-structure?project_id='+pid,{method:'POST'});case'test_connection':return dgRequest('/v1/data-access/sources/'+id+'/test-connection?project_id='+pid,{method:'POST'});case'scan_source_changes':return dgRequest('/v1/data-access/schema-drift/scan?project_id='+pid+'&datasource_id='+id+'&force=true&trigger=manual',{method:'POST'});case'configure_source_change_policy':return dgGet('/v1/data-access/source-change-policy?project_id='+pid+'&source_id='+id);case'scan_source_identity':return dgGet('/v1/data-access/sources/'+id+'/identity-readiness?project_id='+pid+'&scan=true');case'scan_data_change':return dgRequest('/v1/data-access/sources/'+id+'/scan-data-change?project_id='+pid,{method:'POST'});case'start_source_cdc':return dgRequest('/v1/data-access/sources/'+id+'/cdc?project_id='+pid,{method:'POST',body:'{}'});case'pause_source_cdc':case'resume_source_cdc':case'stop_source_cdc':return dgRequest('/v1/data-access/sources/'+id+'/cdc/'+action.replace('_source_cdc','')+'?project_id='+pid,{method:'POST'});case'delete_datasource':return dgRequest('/v1/data-access/sources/'+id+'?project_id='+pid+'&purge_files=true',{method:'DELETE'});case'batch_delete_datasource':return dgRequest('/v1/data-access/sources/batch-delete?project_id='+pid,{method:'POST',body:JSON.stringify({datasource_ids:source.ids,purge_files:true})});default:throw Error('暂未接入该数据源操作') }}
 
