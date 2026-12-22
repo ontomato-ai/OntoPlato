@@ -44,29 +44,27 @@ Installed skills follow the OntoPlato instance they connect to, so updating the 
 | `ontoplato-data-retrieval` | 数据提取 | OntoPlato Data Retrieval | Deliver verified `.dataset.json` files from DSL or Python packages | `callbacks: ["retrieval-session"]` (the retriever's own session; runs that cannot provide it do not load the skill), `selectionScope: "system-only"`, `surface: "internal"` |
 | `ontoplato-chart` | 图表制作 | OntoPlato Chart | Generate `.chart.json` charts, WGS-84 point maps, and China province choropleths | — |
 | `ontoplato-report` | 深度分析与报告 | Deep Analysis & Report | Multi-angle root-cause, comparison, and anomaly analysis in chat, or evidence-based Markdown reports with self-review and on-demand PPTX decks | — |
-| `ontoplato-feedback` | 产品反馈 | Product Feedback | Draft and submit product issues, feature requests, or verified platform capability gaps after user confirmation | `surface: "internal"` |
-| `ontoplato-product-guide` | 产品说明 | Product guide | Answer product capability, usage, deployment, configuration, and release-note questions from bundled docs | `surface: "internal"` |
+| `ontoplato-feedback` | 产品反馈 | Product Feedback | Organize and anonymously submit product issues or feature requests after user confirmation | — |
+| `ontoplato-product-guide` | 产品说明 | Product guide | Answer product capability, usage, deployment, configuration, and release-note questions from bundled docs | — |
 | `ontoplato-knowledge-submit` | 知识提交 | OntoPlato Knowledge Submit | Submit user-confirmed business scope as pending business knowledge | `callbacks: ["knowledge-submit"]`, `selectionScope: "all"`, `surface: "internal"` |
-| `ontoplato-knowledge-governance` | 知识治理 | OntoPlato Knowledge Governance | Audit ontology/knowledge, extract source-backed knowledge, and track work records | `callbacks: ["governance"]`, `selectionScope: "all"`, `surface: "internal"` |
-| `ontoplato-model-builder` | 本体建模 | OntoPlato Model Builder | Connect data sources, build/update ontomap definitions, and import business/vector data | `surface: "internal"` |
-| `ontoplato-book-modeling` | 文献建模 | OntoPlato Book Modeling | Build sourced book/document ontologies (Excel, Markdown guide, import package) | `surface: "internal"` |
-| `ontoplato-capability-builder` | 动作与指标开发 | OntoPlato Capability Builder | Author, trial, explain, publish, and quality-check Action, MetricView, and Function packages | `callbacks: []`, `selectionScope: "all"` |
+| `ontoplato-knowledge-governance` | 知识治理 | OntoPlato Knowledge Governance | Audit ontology/knowledge, extract source-backed knowledge, and track work records | `callbacks: ["governance"]`, `selectionScope: "all"` |
+| `ontoplato-model-builder` | 本体建模 | OntoPlato Model Builder | Connect data sources, build/update ontomap definitions, and import business/vector data | — |
+| `ontoplato-book-modeling` | 文献建模 | OntoPlato Book Modeling | Build sourced book/document ontologies (Excel, Markdown guide, import package) | — |
+| `ontoplato-capability-builder` | 动作与指标开发 | OntoPlato Capability Builder | Author, trial, explain, publish, and quality-check Action, MetricView, and Function packages | `callbacks: []`, `selectionScope: "system-only"` |
 | `ontoplato-workflow-admin` | 流程编排 | OntoPlato Workflow Admin | Orchestrate and activate Workflow v2 graphs, Cases, Praxis multiSource ledgers, and Triggers | — |
 | `ontoplato-workflow-operator` | 业务办理 | OntoPlato Workflow Operator | Discover and execute assigned workflow steps/Actions or temporary workflows | — |
-| `ontoplato-permission` | 权限配置 | OntoPlato Permission | Configure users, organizations, roles, row/column policies, API keys, and directory sync | `surface: "internal"` |
-| `ontoplato-domain-config` | 域配置迁移 | OntoPlato Domain Config | Export, copy, publish, and restore the 20 domain configuration tables across domains | `surface: "internal"` |
+| `ontoplato-permission` | 权限配置 | OntoPlato Permission | Configure users, organizations, roles, row/column policies, API keys, and directory sync | — |
+| `ontoplato-domain-config` | 域配置迁移 | OntoPlato Domain Config | Export, copy, publish, and restore the 20 domain configuration tables across domains | — |
 | `ontoplato-app-builder` | 应用构建 | OntoPlato App Builder | Decompose requirements across layers, coordinate atomic skills, and assemble/preview/publish applications | `callbacks: []`, `selectionScope: "system-only"` |
-| `ontoplato-panel-builder` | 面板构建 | OntoPlato Panel Builder | Select SDK base components, author custom domain components, projections, and panels, and run `panel check` | `callbacks: []`, `selectionScope: "all"`, `surface: "internal"` |
+| `ontoplato-panel-builder` | 面板构建 | OntoPlato Panel Builder | Select SDK base components, author custom domain components, projections, and panels, and run `panel check` | `callbacks: []`, `selectionScope: "system-only"` |
 | `ontoplato-page-operator` | 页面操作 | OntoPlato Page Operator | Discover live pages, read projections, fill forms, and run declared page operations | `callbacks: ["page-control"]`, `selectionScope: "all"`, `surface: "internal"` |
-| `ontoplato-agent-builder` | 智能体配置 | OntoPlato Agent Builder | Create and edit agent definitions via live page tools or direct CLI | `surface: "internal"` |
-| `ontoplato-dashboard` | 仪表盘管理 | OntoPlato Dashboard | Headless CLI for reading, linking, creating, and updating saved dashboards | `surface: "internal"` |
-| `ontoplato-ops-diagnosis` | 质量诊断 | OntoPlato Quality Diagnosis | Diagnose service or Q&A faults using authorized read-only evidence | `callbacks: ["diagnosis-evidence"]`, `selectionScope: "all"`, `surface: "internal"` |
-| `ontoplato-adapter-builder` | 适配器开发 | OntoPlato Adapter Builder | Develop and test standalone data-adapter plugins against the DataAdapter contract | `surface: "internal"` |
-| `ontoplato-identity-plugin-builder` | 身份插件开发 | OntoPlato Identity Plugin Builder | Develop, test, build, and install identity plugins for external password sign-in, redirect SSO, and directory sync | `surface: "internal"` |
-| `ontoplato-engine-adapter-builder` | 执行引擎适配器开发 | OntoPlato Engine Adapter Builder | Develop, test, pack, and install execution engine adapters that connect a new coding Agent engine, then select it in an agent | `surface: "internal"` |
-| `ontoplato-demo` | 示例演练 | OntoPlato Demo | Generate and populate domain demonstration datasets and scenarios | `surface: "internal"` |
-
-Omitted fields use the defaults `callbacks: []`, `selectionScope: "all"` and `surface: "intent"`. The default Assistant of a new domain mounts every built-in skill that its runs can serve, except `system-only` ones, and preloads only `ontoplato-analyst`. Its empty-conversation hints show up to six `intent` skills that are not preloaded (currently `ontoplato-report`, `ontoplato-chart`, `ontoplato-capability-builder`, `ontoplato-workflow-admin` and `ontoplato-workflow-operator`). `internal` skills stay mounted and remain available from the `/` menu and through natural-language routing. Neither the catalog nor the hints grant access: the owning service checks the current user's permissions on every call.
+| `ontoplato-agent-builder` | 智能体配置 | OntoPlato Agent Builder | Create and edit agent definitions via live page tools or direct CLI | — |
+| `ontoplato-dashboard` | 仪表盘管理 | OntoPlato Dashboard | Headless CLI for reading, linking, creating, and updating saved dashboards | — |
+| `ontoplato-ops-diagnosis` | 质量诊断 | OntoPlato Quality Diagnosis | Diagnose service or Q&A faults using authorized read-only evidence | `callbacks: ["diagnosis-evidence"]`, `selectionScope: "system-only"` |
+| `ontoplato-adapter-builder` | 适配器开发 | OntoPlato Adapter Builder | Develop and test standalone data-adapter plugins against the DataAdapter contract | — |
+| `ontoplato-identity-plugin-builder` | 身份插件开发 | OntoPlato Identity Plugin Builder | Develop, test, build, and install identity plugins for external password sign-in, redirect SSO, and directory sync | — |
+| `ontoplato-engine-adapter-builder` | 执行引擎适配器开发 | OntoPlato Engine Adapter Builder | Develop, test, pack, and install execution engine adapters that connect a new coding Agent engine, then select it in an agent | — |
+| `ontoplato-demo` | 示例演练 | OntoPlato Demo | Generate and populate domain demonstration datasets and scenarios | — |
 
 ## Maintenance and Parity Checks
 

@@ -31,84 +31,7 @@
               "kind": "provider",
               "provider": "platform"
             },
-            "name": "ontoplato-adapter-builder"
-          },
-          {
-            "namespace": {
-              "kind": "provider",
-              "provider": "platform"
-            },
-            "name": "ontoplato-agent-builder"
-          },
-          {
-            "namespace": {
-              "kind": "provider",
-              "provider": "platform"
-            },
-            "name": "ontoplato-book-modeling"
-          },
-          {
-            "namespace": {
-              "kind": "provider",
-              "provider": "platform"
-            },
-            "name": "ontoplato-capability-builder"
-          },
-          {
-            "namespace": {
-              "kind": "provider",
-              "provider": "platform"
-            },
-            "name": "ontoplato-chart"
-          },
-          {
-            "namespace": {
-              "kind": "provider",
-              "provider": "platform"
-            },
-            "name": "ontoplato-dashboard"
-          },
-          {
-            "namespace": {
-              "kind": "provider",
-              "provider": "platform"
-            },
-            "name": "ontoplato-demo"
-          },
-          {
-            "namespace": {
-              "kind": "provider",
-              "provider": "platform"
-            },
-            "name": "ontoplato-domain-config"
-          },
-          {
-            "namespace": {
-              "kind": "provider",
-              "provider": "platform"
-            },
-            "name": "ontoplato-engine-adapter-builder"
-          },
-          {
-            "namespace": {
-              "kind": "provider",
-              "provider": "platform"
-            },
-            "name": "ontoplato-feedback"
-          },
-          {
-            "namespace": {
-              "kind": "provider",
-              "provider": "platform"
-            },
-            "name": "ontoplato-identity-plugin-builder"
-          },
-          {
-            "namespace": {
-              "kind": "provider",
-              "provider": "platform"
-            },
-            "name": "ontoplato-knowledge-governance"
+            "name": "ontoplato-query"
           },
           {
             "namespace": {
@@ -122,35 +45,7 @@
               "kind": "provider",
               "provider": "platform"
             },
-            "name": "ontoplato-model-builder"
-          },
-          {
-            "namespace": {
-              "kind": "provider",
-              "provider": "platform"
-            },
-            "name": "ontoplato-ops-diagnosis"
-          },
-          {
-            "namespace": {
-              "kind": "provider",
-              "provider": "platform"
-            },
-            "name": "ontoplato-page-operator"
-          },
-          {
-            "namespace": {
-              "kind": "provider",
-              "provider": "platform"
-            },
-            "name": "ontoplato-panel-builder"
-          },
-          {
-            "namespace": {
-              "kind": "provider",
-              "provider": "platform"
-            },
-            "name": "ontoplato-permission"
+            "name": "ontoplato-report"
           },
           {
             "namespace": {
@@ -164,21 +59,21 @@
               "kind": "provider",
               "provider": "platform"
             },
-            "name": "ontoplato-query"
+            "name": "ontoplato-feedback"
           },
           {
             "namespace": {
               "kind": "provider",
               "provider": "platform"
             },
-            "name": "ontoplato-report"
+            "name": "ontoplato-chart"
           },
           {
             "namespace": {
               "kind": "provider",
               "provider": "platform"
             },
-            "name": "ontoplato-workflow-admin"
+            "name": "ontoplato-page-operator"
           },
           {
             "namespace": {

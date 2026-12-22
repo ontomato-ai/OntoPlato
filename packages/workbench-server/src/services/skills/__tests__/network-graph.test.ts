@@ -36,7 +36,7 @@ for (const [lang, heading] of [["en", "Chart Builder"], ["zh", "图表生成"]] 
   );
   await fs.writeFile(
     path.join(opsDir, "ontoplato.json"),
-    JSON.stringify({ callbacks: ["diagnosis-evidence"], selectionScope: "all", surface: "internal" }),
+    JSON.stringify({ callbacks: ["diagnosis-evidence"], selectionScope: "system-only" }),
   );
 }
 
@@ -98,8 +98,8 @@ it("lists platform skills under provider platform and domain skills from storage
     expect(enChart?.selectionRestricted).toBeUndefined();
 
     const enOps = enRegistry.getSkillById("ontoplato-ops-diagnosis");
-    expect(enOps?.config).toEqual({ callbacks: ["diagnosis-evidence"], selectionScope: "all", surface: "internal" });
-    expect(enOps?.selectionRestricted).toBeUndefined();
+    expect(enOps?.config).toEqual({ callbacks: ["diagnosis-evidence"], selectionScope: "system-only", surface: "intent" });
+    expect(enOps?.selectionRestricted).toBe(true);
 
     const custom = enRegistry.getSkillById("custom-domain-skill");
     if (domain === "first") {

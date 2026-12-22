@@ -1,5 +1,4 @@
 {
   "callbacks": [],
-  "selectionScope": "all",
-  "surface": "intent"
+  "selectionScope": "system-only"
 }

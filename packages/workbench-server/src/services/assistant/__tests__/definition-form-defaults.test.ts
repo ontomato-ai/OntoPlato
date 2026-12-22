@@ -1,12 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AssistantAgentDefinition } from "@ontomato/contracts/assistant-chat";
-import { platformSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import { AGENT_DEFINITION } from "@ontomato/contracts/panel-client-requests";
 import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
 import { prepareAgentDefinitionFormFromFacts } from "../definition-form";
 import { presetAgentDefinitions } from "../preset-definitions";
 import { defaultSystemPrompt } from "../prompts";
-import { readAssistantSkillView } from "../skills";
 import { findPanelFormOption } from "@ontomato/contracts/form-fields";
 import { panelFormDescriptionSchema } from "@ontomato/contracts/panel-projection";
 import { assistantDescription, assistantName, storedAssistantDescription, storedAssistantName } from "../labels";
@@ -23,33 +21,6 @@ vi.mock("../../../platform/agent-runtime/engine-selection", async (importOrigina
   };
 });
 
-const mockPublicSkill = (name: string, config: { selectionScope: "all" | "system-only"; callbacks: readonly string[] }) => ({
-  skill: platformSkillRef(name),
-  source: { kind: "public" as const, path: `/skills/${name}` },
-  config,
-});
-
-const defaultMockRegistryEntries = [
-  mockPublicSkill("ontoplato-chart", { selectionScope: "all", callbacks: [] }),
-  mockPublicSkill("ontoplato-analyst", { selectionScope: "all", callbacks: [] }),
-  mockPublicSkill("ontoplato-capability-builder", { selectionScope: "all", callbacks: [] }),
-  mockPublicSkill("ontoplato-ops-diagnosis", { selectionScope: "all", callbacks: ["diagnosis-evidence"] }),
-  mockPublicSkill("ontoplato-app-builder", { selectionScope: "system-only", callbacks: [] }),
-  mockPublicSkill("ontoplato-data-retrieval", { selectionScope: "all", callbacks: ["retrieval-session"] }),
-  {
-    skill: { namespace: { scope: "domain", domainId: "domain-a" }, name: "custom-domain-skill" },
-    source: { kind: "domain" as const, revision: 1 },
-    config: { selectionScope: "all" as const, callbacks: [] as const },
-  },
-];
-
-const expectedRegularDefaultSkills = [
-  { ...platformSkillRef("ontoplato-analyst"), preload: true },
-  platformSkillRef("ontoplato-capability-builder"),
-  platformSkillRef("ontoplato-chart"),
-  platformSkillRef("ontoplato-ops-diagnosis"),
-];
-
 vi.mock("../skills", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../skills")>();
   return {
@@ -58,7 +29,6 @@ vi.mock("../skills", async (importOriginal) => {
       options: [],
       hasSkill: () => true,
       isSkillSelectable: () => true,
-      registry: { getSkills: () => defaultMockRegistryEntries },
     })),
   };
 });
@@ -276,10 +246,7 @@ describe("agent definition form defaultValue rules", () => {
       expect(byPath.get("/description")?.defaultValue).toBe(assistantDescription({ kind, description: preset.description }, "zh-CN"));
       expect(byPath.get("/modelSelection")?.defaultValue).toEqual({ modelId: null });
       expect(byPath.get("/systemPrompt")?.defaultValue).toBe(defaultSystemPrompt(kind, "zh-CN"));
-      expect(byPath.get("/skills")?.defaultValue).toEqual(
-        kind === "regular" ? expectedRegularDefaultSkills : preset.skills,
-      );
-      expect(form.values.skills).toEqual([]);
+      expect(byPath.get("/skills")?.defaultValue).toEqual(preset.skills);
 
       if (preset.delegationTargets.length > 0) {
         expect(byPath.get("/delegationTargets")?.defaultValue).toEqual([{ providerId: "ontology", agentId: RETRIEVAL_AGENT_ID }]);
@@ -298,60 +265,6 @@ describe("agent definition form defaultValue rules", () => {
       });
     },
   );
-
-  it("keeps a saved regular preset's custom skill selection and derives the same /skills defaultValue on open and model refresh", async () => {
-    const skills = [platformSkillRef("ontoplato-chart")];
-    const definition = storedDefinition({ skills });
-    const opened = await prepareAgentDefinitionFormFromFacts(
-      { target: { kind: "object", objectType: AGENT_DEFINITION, primaryKey: definition.id }, changedField: null },
-      definition, owner, credentials, "regular",
-    ).present(facts);
-    expect(opened.values.skills).toEqual(skills);
-    expect(opened.fields.find((field) => field.path === "/skills")?.defaultValue).toEqual(expectedRegularDefaultSkills);
-
-    const refreshed = await prepareAgentDefinitionFormFromFacts(
-      {
-        target: { kind: "object", objectType: AGENT_DEFINITION, primaryKey: definition.id },
-        values: { ...opened.values, modelSelection: { modelId: "deepseek-chat" } },
-        changedField: "/modelSelection",
-      },
-      definition, owner, credentials, "regular",
-    ).present(facts);
-    expect(refreshed.fields.find((field) => field.path === "/skills")?.defaultValue).toEqual(expectedRegularDefaultSkills);
-
-    vi.mocked(readAssistantSkillView).mockResolvedValueOnce({
-      options: [],
-      hasSkill: (ref: { name: string }) => ref.name !== "ontoplato-ops-diagnosis",
-      isSkillSelectable: () => true,
-      registry: { getSkills: () => defaultMockRegistryEntries },
-    } as never);
-    const restrictedRefresh = await prepareAgentDefinitionFormFromFacts(
-      {
-        target: { kind: "object", objectType: AGENT_DEFINITION, primaryKey: definition.id },
-        values: { ...opened.values, modelSelection: { modelId: "deepseek-chat" } },
-        changedField: "/modelSelection",
-      },
-      definition, owner, credentials, "regular",
-    ).present(facts);
-    expect(restrictedRefresh.fields.find((field) => field.path === "/skills")?.defaultValue).toEqual([
-      { ...platformSkillRef("ontoplato-analyst"), preload: true },
-      platformSkillRef("ontoplato-capability-builder"),
-      platformSkillRef("ontoplato-chart"),
-    ]);
-
-    vi.mocked(readAssistantSkillView).mockClear();
-    const analysisRefresh = await prepareAgentDefinitionFormFromFacts(
-      {
-        target: { kind: "object", objectType: AGENT_DEFINITION, primaryKey: definition.id },
-        values: { ...opened.values, modelSelection: { modelId: "deepseek-chat" } },
-        changedField: "/modelSelection",
-      },
-      definition, owner, credentials, "analysis",
-    ).present(facts);
-    expect(readAssistantSkillView).not.toHaveBeenCalled();
-    expect(analysisRefresh.fields.find((field) => field.path === "/skills")?.defaultValue)
-      .toEqual(presetAgentDefinitions.analysis.skills);
-  });
 
   it.each(["regular", "analysis", "knowledge-governance"] as const)(
     "stores the shipped name and description when a renamed preset %s is reset and saved, so they follow the reader's language",

@@ -49,26 +49,14 @@ export const EXPECTED_SKILLS = [
 ];
 
 export const EXPECTED_MANIFEST_SKILLS = new Set([
-  "ontoplato-adapter-builder",
-  "ontoplato-agent-builder",
   "ontoplato-app-builder",
-  "ontoplato-book-modeling",
   "ontoplato-capability-builder",
-  "ontoplato-dashboard",
   "ontoplato-data-retrieval",
-  "ontoplato-demo",
-  "ontoplato-domain-config",
-  "ontoplato-engine-adapter-builder",
-  "ontoplato-feedback",
-  "ontoplato-identity-plugin-builder",
   "ontoplato-knowledge-governance",
   "ontoplato-knowledge-submit",
-  "ontoplato-model-builder",
   "ontoplato-ops-diagnosis",
   "ontoplato-page-operator",
   "ontoplato-panel-builder",
-  "ontoplato-permission",
-  "ontoplato-product-guide",
   "ontoplato-query",
 ]);
 

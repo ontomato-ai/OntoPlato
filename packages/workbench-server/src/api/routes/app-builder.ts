@@ -14,6 +14,7 @@ const sourcePublicationSchema = workspaceImportSchema.pick({ files: true }).stri
 export const appBuilderRouter = Router();
 appBuilderRouter.get("/app-builder/type-table", wrap(async (req, res) => {
   const { owner, credentials } = context(req);
+  await assertAppBuilderAccess(credentials);
   const { readPanelTypeTable } = await import("../../services/product-panels/type-table");
   res.json(await readPanelTypeTable(owner, credentials));
 }));
