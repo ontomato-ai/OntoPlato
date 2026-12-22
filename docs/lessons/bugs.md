@@ -28,3 +28,5 @@
 - 根因：平台会话桥签发的断言只有 `platformAdmin:false`，没有携带平台域管理员事实；数据治理桥只认全局 `platformAdmin`，其余用户统一给 `system_viewer`（仅 `audit.view`），导致 `GET /api/v1/ontology/` 返回 403，模型上下文加载失败后 `projectId=0`。
 - 修复：`governance-session.ts` 查 `sys_domain_membership.is_admin` 并在签名断言中增加 `domainAdmin`；`platform_bridge.py` 对 `domainAdmin` 仅为其域对应项目授予 `project_admin` 作用域（`scope_type=project`）；当平台撤销域管理员时只回收桥自动创建的授权（`granted_reason=platform_domain_admin`），不触碰手工授权。
 - 防再犯：平台身份桥新增角色事实必须显式签名并按项目作用域映射；不要用全局管理员或普通 viewer 角色代替域管理员，也不能让客户端自行声明角色。
+
+- 2026-12-22: 155 native GeWu chat files were session workspace attachments, not data sources. Template import also failed because compose env pointed DATA_GOV storage at /app/storage while API/worker share datagov_api_data at /app/uploads. Import structured chat attachments through uploadSourceFile and keep storage path/mount aligned.
