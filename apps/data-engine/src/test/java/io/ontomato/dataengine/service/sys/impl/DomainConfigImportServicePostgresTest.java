@@ -10,6 +10,9 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.metricView.MetricView;
+import io.ontomato.dataengine.config.BusinessConfig;
+import io.ontomato.dataengine.dataAdapter.DataAdapter;
+import io.ontomato.dataengine.dataAdapter.DataAdapterRegistry;
 import io.ontomato.dataengine.core.bean.Entity;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.core.db.jdbc.AbsJdbcBaseDao;
@@ -22,6 +25,7 @@ import io.ontomato.dataengine.dao.sys.*;
 import io.ontomato.dataengine.dao.sys.impl.*;
 import io.ontomato.dataengine.episteme.EpistemeStartupReconciler;
 import io.ontomato.dataengine.service.BuiltinProductIds;
+import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.productstorage.GovernedProductStorageService;
 import io.ontomato.dataengine.productstorage.RailDefaults;
 import io.ontomato.dataengine.productstorage.ProductStorageTypes;
@@ -135,6 +139,17 @@ class DomainConfigImportServicePostgresTest {
         actionDao.initIndex();
         var langService = mock(LangService.class);
         when(langService.get(anyString(), anyString())).thenAnswer(call -> call.getArgument(1));
+        ReflectionTestUtils.setField(admin, "langService", langService);
+        var interfaceAdapter = mock(DataAdapter.class);
+        when(interfaceAdapter.supportsInterfaceReads()).thenReturn(true);
+        var adapters = mock(DataAdapterRegistry.class);
+        when(adapters.create(any(BusinessConfig.class), anyMap())).thenReturn(interfaceAdapter);
+        ReflectionTestUtils.setField(admin, "dataAdapterRegistry", adapters);
+        var businessConfig = mock(BusinessConfig.class);
+        when(businessConfig.getDataAdapter()).thenReturn("postgresql");
+        var businessConfigs = mock(BusinessConfigService.class);
+        when(businessConfigs.get(anyString())).thenReturn(businessConfig);
+        ReflectionTestUtils.setField(admin, "businessConfigService", businessConfigs);
         var actions = new ActionServiceImpl(new io.ontomato.dataengine.service.authorization.DomainCoauthorValidator(
                 new MemberPrincipalDirectory(jdbc)));
         ReflectionTestUtils.setField(actions, "actionDao", actionDao);
@@ -773,6 +788,86 @@ class DomainConfigImportServicePostgresTest {
                 imports.preflight(new ImportRequest(DOMAIN, withForeignTrigger, targetTablesNow), actor, Locale.ENGLISH));
         assertTrue(triggerPreflightErr.getMessage().contains("no owner registration for TRIGGER, key source-trigger-1"),
                 triggerPreflightErr::getMessage);
+    }
+
+    @Test
+    void releaseImportRemapsInterfaceActionMappings() throws Exception {
+        seedFullDomainFixture();
+        jdbc.update("UPDATE json_rule SET content = ? WHERE id = ?", """
+                {
+                  "classDef": [{
+                    "className": "Employee",
+                    "attrs": [
+                      {"name": "id", "type": "varchar", "enable": true, "primaryKey": true},
+                      {"name": "name", "type": "varchar", "enable": true, "primaryKey": false}
+                    ]
+                  }],
+                  "relationship_rule": {},
+                  "interfaceDefs": [
+                    {
+                      "name": "EmployeeWriter",
+                      "attrs": [{"name": "id", "type": "varchar", "required": true}],
+                      "relationships": [],
+                      "actionDefs": [{
+                        "name": "updateEmployee",
+                        "required": true,
+                        "parameters": [
+                          {"name": "objectKey", "type": "TYPE_STRING"},
+                          {"name": "empId", "type": "TYPE_STRING"}
+                        ]
+                      }]
+                    },
+                    {
+                      "name": "EmployeeAuditor",
+                      "attrs": [{"name": "id", "type": "varchar", "required": true}],
+                      "relationships": [],
+                      "actionDefs": [{
+                        "name": "auditEmployee",
+                        "required": true,
+                        "parameters": [
+                          {"name": "objectKey", "type": "TYPE_STRING"},
+                          {"name": "empId", "type": "TYPE_STRING"}
+                        ]
+                      }]
+                    }
+                  ],
+                  "interfaceImplementations": [
+                    {
+                      "interface": "EmployeeWriter",
+                      "className": "Employee",
+                      "attributes": {"id": "id"},
+                      "relationships": {},
+                      "actions": {"updateEmployee": "act-1"}
+                    },
+                    {
+                      "interface": "EmployeeAuditor",
+                      "className": "Employee",
+                      "attributes": {"id": "id"},
+                      "relationships": {},
+                      "actions": {"auditEmployee": {"actionId": "act-1"}}
+                    }
+                  ]
+                }
+                """, DOMAIN);
+
+        var release = makeReleaseBundleFrom(backup(), "source-domain");
+        ImportResult result = replace(release);
+        String mappedAction = result.idMap().get("action").stream()
+                .filter(mapping -> "act-1".equals(mapping.from()))
+                .map(DomainConfigImportService.IdMapping::to)
+                .findFirst()
+                .orElseThrow();
+        assertNotEquals("act-1", mappedAction);
+
+        JsonNode importedRule = json.readTree(jdbc.queryForObject(
+                "SELECT content FROM json_rule WHERE id = ?", String.class, DOMAIN));
+        JsonNode implementations = importedRule.path("interfaceImplementations");
+        assertEquals(mappedAction, implementations.get(0).path("actions").path("updateEmployee").asText());
+        assertEquals(mappedAction, implementations.get(1).path("actions").path("auditEmployee").path("actionId").asText());
+        assertEquals(1L, jdbc.queryForObject("SELECT count(*) FROM action WHERE id = ? AND domain_id = ?",
+                Long.class, mappedAction, DOMAIN));
+        assertEquals(0L, jdbc.queryForObject("SELECT count(*) FROM action WHERE id = 'act-1' AND domain_id = ?",
+                Long.class, DOMAIN));
     }
 
     private void insertGrant(String domain, String policyId, String kind, String key, String verb, String scopeJson) {
