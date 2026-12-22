@@ -113,6 +113,21 @@ async function call(owner: ProductOwner, spec: SyncEndpoint & { name: string }, 
     if (Object.keys(args).length) invalid();
     return platformTargets(owner, projectId);
   }
+  if (spec.name === "syncTargets") {
+    // Native fused sync is read-first. Provision the platform-configured
+    // internal Q&A target once, server-side, so opening the page never asks
+    // the project user to enter a destination or confirm a target again.
+    // The governance endpoint is idempotent; absent system defaults are not
+    // an error for ordinary saved targets.
+    try {
+      await governanceApi(owner, "POST", "/integrations/smartqa/targets/ensure", {
+        query: { project_id: projectId },
+      });
+    } catch {
+      // Keep the existing target listing available when no platform default
+      // is configured or the project only has manually saved targets.
+    }
+  }
   if (spec.name === "syncContext") return { projectId };
   if (spec.admin && !(await permissions(owner)).current_user.is_superuser)
     throw new HttpError(403, "同步编排需要项目管理员权限", "SYNC_ADMIN_REQUIRED");
