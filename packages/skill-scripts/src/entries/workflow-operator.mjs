@@ -297,18 +297,18 @@ function actionFailure(actionId, message) {
   };
 }
 
-async function executeAction(actionId, param) {
+async function executeAction(actionId, param, files = []) {
   if (DRY) {
     console.log(JSON.stringify({
       dryRun: true,
       method: 'POST',
       path: '/action/execute',
-      multipart: { id: actionId, param: param || {} },
+      multipart: { id: actionId, param: param || {}, files },
     }, null, 2));
     return { ok: true, dryRun: true };
   }
   await login();
-  const out = await executeStandaloneAction(BASE, authHeaders(), actionId, param);
+  const out = await executeStandaloneAction(BASE, authHeaders(), actionId, param, files);
   return out.ok ? { ok: true, result: out.result } : { ...actionFailure(actionId, out.message), error: out.error };
 }
 
@@ -554,9 +554,11 @@ async function main() {
   } else if (cmd === 'tick') {
     console.log(JSON.stringify(await praxis('POST', `/runs/${encodeURIComponent(requireArg(args, 0, 'tick <runId>'))}/tick`, {}), null, 2));
   } else if (cmd === 'run') {
-    const actionId = requireArg(args, 0, 'run <actionId> <paramJson|@file>');
+    const actionId = requireArg(args, 0, 'run <actionId> <paramJson|@file> [--file <path> ...]');
     const param = args[1] ? readJsonArg(args[1]) : {};
-    const { error, ...out } = await executeAction(actionId, param);
+    const files = [];
+    for (let file = takeOption(args, '--file'); file != null; file = takeOption(args, '--file')) files.push(file);
+    const { error, ...out } = await executeAction(actionId, param, files);
     console.log(JSON.stringify(out, null, 2));
     if (error) reportError(error, 2);
   } else if (cmd === 'decide') {

@@ -112,14 +112,16 @@ public class PythonExecuteServiceImpl implements PythonExecuteService {
                   authority.identity(),
                   com.alibaba.fastjson2.JSONWriter.Feature.WriteMapNullValue)));
     Map<String, String> values = new java.util.HashMap<>();
-    Map<String, String> callbacks = new java.util.HashMap<>();
+    Map<String, Object> callbacks = new java.util.HashMap<>();
     if (runtime.ontologyUrl() != null && !runtime.ontologyUrl().isBlank()) {
       callbacks.put("ontology", runtime.ontologyUrl());
     }
     if (workbenchInternalUrl != null && !workbenchInternalUrl.isBlank()) {
       callbacks.put("praxis", workbenchInternalUrl.replaceAll("/+$", "") + "/api/praxis");
-      if (authority.action() != null && (authority.target() == null || !authority.target().testing()))
+      if (authority.action() != null)
         callbacks.put("knowledge", workbenchInternalUrl.replaceAll("/+$", "") + "/api/episteme");
+      if (authority.action() != null && authority.target() != null && authority.target().testing())
+        callbacks.put("knowledgeTrial", true);
     } else if (praxisBaseUrl != null && !praxisBaseUrl.isBlank()) {
       callbacks.put("praxis", praxisBaseUrl.replaceAll("/+$", ""));
     }

@@ -23,7 +23,7 @@ function explainActionError(message) {
   if (/frozen|publishedIsFrozen/i.test(text))
     return "A published action is frozen. Create a new action instead of editing this one.";
   if (/AGENT_UPLOAD_UNSUPPORTED|requires file upload|file upload/i.test(text))
-    return "This action requires a file upload and cannot be invoked directly by an agent; ask the user to run it from an application panel.";
+    return "This action requires a file upload. Attach the file and retry the Action.";
   return text;
 }
 

@@ -15,6 +15,14 @@ Include every class read or written in `sample.objDatas` using its technical nam
 
 Use `action get <id>` for explanation, trial and publication status. The platform derives the write scope. If it misses a write, check the code and `explanationError` and use `action re-explain --id <id>` as needed.
 
+## Run file Actions in Agent conversations
+
+Files the user attaches to the current conversation are stored under `inputs/`; the attachment note provides the exact path. From the `work/` directory, prefix that path with `../`. To run a published Action the current user may execute, pass the path with `--file`. Bind multiple files in the declared `TYPE_FILE` parameter order. The host still checks Action grants, file limits and parameters, and executes under the current conversation caller. Do not guess paths, use files from another conversation, or read or forward caller credentials.
+
+```bash
+node <this-skill>/scripts/capability.mjs action execute <actionId> '{"space_id":"space-1","title":"Uploaded guide","idempotency_key":"upload-1"}' --file ../inputs/guide.md
+```
+
 Definition: write `name`, `description`, and an embedded `function` at the top level. An Action that changes an existing object writes `target: {className, keyParameter}` (`keyParameter` names a `TYPE_STRING` parameter declared in `function.parameters`); an Action that creates objects omits `target`. `function.operation` is `OPERATION_WRITE`; write the package as in "Authoring function packages" above, with paths without the `outputs/` prefix, reading inputs from `query_runtime.parameters`. For an Action that drives a Praxis workflow, read `references/praxis-helpers.md` in the `ontoplato-workflow-admin` skill first. The host binds either an interactive login token or a background API key and injects a per-execution `ONTOMATO_CALLER_TK` callback token; never put that token or any original caller credential into parameters, logs, ontology objects, or return values. When an Action calls external or private-network HTTP/HTTPS services, it must honor the runtime-injected `HTTP_PROXY`/`HTTPS_PROXY` environment variables—never disable proxies explicitly (for example `urllib.request.ProxyHandler({})`, `requests` `trust_env=False`, or `proxies={}`), because isolated sandboxes have no direct network route and the platform does not perform transparent interception; rules without HTTP method restrictions pass HTTPS verbatim via `CONNECT`, so custom private CA verification (`cafile` / `verify`) works unmodified.
 
 ## Implementing an Interface Action contract

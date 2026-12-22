@@ -444,7 +444,7 @@ function describeOperation({ name, projectionId, members, label, binding, owner,
   const summary = `${heading}, kind ${handler.kind}, handlerRef ${handler.handlerRef}, target ${target}.${suffix}`;
   if (declaration.uploads?.length) {
     const inputs = declaration.uploads.map(upload => `\`${upload.input}\``).join(", ");
-    return `${summary} Takes files the reader uploads on the page (inputs ${inputs}). Agents cannot upload files directly: ask the reader to use the page's upload control.`;
+    return `${summary} Takes files attached by the user (inputs ${inputs}). In an Agent conversation, pass the attached file to the Action; the host validates and streams it under the caller's identity.`;
   }
   if (handler.kind !== "form.save") {
     return `${summary}${operationInputSuffix(declaration.inputSchema)}${declaration.batch ? " Batch-capable." : ""}`;

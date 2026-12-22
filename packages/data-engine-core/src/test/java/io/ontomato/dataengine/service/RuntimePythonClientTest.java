@@ -13,7 +13,7 @@ import org.mockito.ArgumentCaptor;
 
 class RuntimePythonClientTest {
   @Test
-  void actionTrialsDoNotReceiveTheKnowledgeUploadCallback() throws Exception {
+  void actionTrialsReceiveAnExplicitSimulatedKnowledgeUploadCallback() throws Exception {
     RuntimeCodeClient runtime = mock(RuntimeCodeClient.class);
     when(runtime.pythonHelper()).thenReturn("# private fixture helper");
     when(runtime.execution(anyString(), anyString()))
@@ -31,7 +31,9 @@ class RuntimePythonClientTest {
         new JSONObject(), Map.of());
     var request = ArgumentCaptor.forClass(Object.class);
     verify(runtime).request(anyString(), anyString(), anyString(), anyString(), request.capture(), anyString());
-    assertFalse(JSONObject.from(request.getValue()).getJSONObject("callbacks").containsKey("knowledge"));
+    JSONObject callbacks = JSONObject.from(request.getValue()).getJSONObject("callbacks");
+    assertEquals("http://workbench:3000/api/episteme", callbacks.getString("knowledge"));
+    assertTrue(callbacks.getBooleanValue("knowledgeTrial"));
   }
 
   @org.junit.jupiter.api.BeforeEach
@@ -153,6 +155,7 @@ class RuntimePythonClientTest {
     assertEquals(
         "http://workbench:3000/api/episteme",
         body.getJSONObject("callbacks").getString("knowledge"));
+    assertFalse(body.getJSONObject("callbacks").containsKey("knowledgeTrial"));
     assertFalse(body.getJSONObject("environment").getJSONObject("values").containsKey("ONTOMATO_ONTOLOGY_URL"));
     assertFalse(body.getJSONObject("environment").getJSONObject("values").containsKey("ONTOMATO_PRAXIS_URL"));
     assertEquals("user", body.getJSONObject("attribution").getString("actorUserId"));

@@ -73,8 +73,9 @@ result = knowledge_upload(
 The helper accepts only a file staged under `_uploads/`, a metadata object, and a stable
 idempotency key. Knowledge-space contribution permission and upload limits are checked by the
 existing knowledge upload service. `wait=True` waits for ingestion; the default returns the
-background processing result. Action trials do not receive this callback and cannot write into
-a live knowledge space.
+background processing result. Action trials receive a simulated upload receipt and never forward
+the file to a live knowledge space. Trials validate sandboxed Action logic, not live upload
+authorization.
 
 ## Interface action dispatch
 
