@@ -104,6 +104,7 @@ const BUNDLED_SCRIPTS = [
   { skill: "ontoplato-capability-builder", entry: "entries/capability-builder.mjs", out: "scripts/generation.mjs" },
   { skill: "ontoplato-capability-builder", entry: "entries/capability-cli.mjs", out: "scripts/capability.mjs" },
   { skill: "ontoplato-chart", entry: "chart/entry.mjs", out: "scripts/index.mjs", minify: true },
+  { skill: "ontoplato-dashboard", entry: "dashboard/cli.mjs", out: "scripts/dashboard-pages.mjs", minify: true },
   { skill: "ontoplato-model-builder", entry: "shared/client.mjs", out: "scripts/client.mjs" },
   { skill: "ontoplato-model-builder", entry: "entries/model-builder.mjs", out: "scripts/ontomato.mjs" },
   { skill: "ontoplato-workflow-admin", entry: "entries/workflow-admin.mjs", out: "scripts/client.mjs" },
@@ -443,7 +444,7 @@ async function main() {
     }
   }
 
-  // 4. Copy third-party licenses for ontoplato-chart.
+  // 4. Copy third-party licenses for ontoplato-chart and ontoplato-dashboard.
   const zodLicensePath = path.join(path.dirname(resolveModule("zod/package.json")), "LICENSE");
   const zodLicense = fs.readFileSync(zodLicensePath);
   const chinaProvincesReadme = fs.readFileSync(
@@ -458,6 +459,11 @@ async function main() {
     writeOrCheck(
       path.join(SKILLS_ROOT, lang, "ontoplato-chart/licenses/china-provinces-README.md"),
       chinaProvincesReadme,
+      stale,
+    );
+    writeOrCheck(
+      path.join(SKILLS_ROOT, lang, "ontoplato-dashboard/licenses/zod-LICENSE.txt"),
+      zodLicense,
       stale,
     );
   }

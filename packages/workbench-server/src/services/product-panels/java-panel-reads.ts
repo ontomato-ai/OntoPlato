@@ -1,4 +1,3 @@
-import { EXECUTION_CONTEXT_HEADER } from "@ontomato/contracts/execution-context";
 import { APPLICATION_SHARE_HEADER } from "@ontomato/contracts/application-share-links";
 import { z } from "zod";
 import { errorBodyParamsSchema } from "@ontomato/contracts/error-body";
@@ -39,7 +38,6 @@ export interface JavaPanelRead {
     position?: string | number;
   };
   timeoutMs?: number;
-  personalPlacement?: { panelId: string; projectionId: string };
 }
 
 /**
@@ -64,8 +62,6 @@ const viewerSchema = z.object({
   userId: z.string().min(1),
   domainId: z.string().min(1),
   userName: z.string().nullish(),
-  membershipId: z.string().min(1).nullish().transform(value => value ?? undefined),
-  membershipSeq: z.number().int().positive().nullish().transform(value => value ?? undefined),
   interactiveLogin: z.boolean().optional(),
 });
 export type JavaPanelViewer = z.infer<typeof viewerSchema>;
@@ -135,13 +131,12 @@ export interface PreparedOwnerReadFacts {
   present(viewer: JavaPanelViewer, facts: readonly JavaPanelReadResult[]): unknown | Promise<unknown>;
 }
 
-function narrowingHeaders(credentials: AssistantCredentials, scoped: boolean) {
+function narrowingHeaders(credentials: AssistantCredentials) {
   const headers = credentials.headers ?? {};
   return {
-    ...(headers[EXECUTION_CONTEXT_HEADER] !== undefined && { [EXECUTION_CONTEXT_HEADER]: headers[EXECUTION_CONTEXT_HEADER] }),
-    ...(scoped && headers["X-Ontomato-Retrieval-Caller-Id"] !== undefined
+    ...(headers["X-Ontomato-Retrieval-Caller-Id"] !== undefined
       && { "X-Ontomato-Retrieval-Caller-Id": headers["X-Ontomato-Retrieval-Caller-Id"] }),
-    ...(scoped && headers[AGENT_EXECUTION_HEADER] !== undefined && { [AGENT_EXECUTION_HEADER]: headers[AGENT_EXECUTION_HEADER] }),
+    ...(headers[AGENT_EXECUTION_HEADER] !== undefined && { [AGENT_EXECUTION_HEADER]: headers[AGENT_EXECUTION_HEADER] }),
   };
 }
 
@@ -156,7 +151,7 @@ async function requestJavaPanelReads<T>(
   const { token, apiKey, locale } = credentials;
   const headers = buildBackendHeaders(token, undefined, locale, token ? undefined : apiKey, {
     ...productGovernanceServiceHeaders(),
-    ...narrowingHeaders(credentials, scoped),
+    ...(scoped ? narrowingHeaders(credentials) : {}),
     ...(credentials.headers?.[APPLICATION_SHARE_HEADER] !== undefined && {
       [APPLICATION_SHARE_HEADER]: credentials.headers[APPLICATION_SHARE_HEADER],
     }),

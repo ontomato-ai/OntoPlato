@@ -999,10 +999,10 @@ export function toProductProjectionPanelRecord<Row extends ProductProjectionSumm
   const word = (key: string) => tForLocale(language, `panels.productCatalog.projection.${key}`);
   const catalogWord = (key: string) => tForLocale(language, `panels.productCatalog.${key}`);
   const isDetail = "data" in row;
+  const isChart = row.componentId === METRIC_CHART_COMPONENT && row.visibility !== "platform";
   const isBuiltin = row.visibility === "platform" || isBuiltinProductId(row.id);
   const componentDisplay = details.componentLabel || shortComponentName(row.componentId);
   const ownerDisplay = row.ownerId === null ? word("platformOwner") : (details.ownerLabel ?? "");
-  const isChart = row.componentId === METRIC_CHART_COMPONENT;
   const kindLabel = word(isChart ? "kindChart" : "kindStandard");
   const kindTone = isChart ? "warning" : "info";
   const boundObjectTypes = isDetail ? projectionBoundObjectTypes(row) : (row.objectTypes ?? []);
@@ -1059,9 +1059,9 @@ export function toProductProjectionPanelRecord<Row extends ProductProjectionSumm
         canEdit: row.editable,
         canViewPermissions: details.canViewPermissions ?? row.editable,
         canDelete: row.editable,
-        canCopy: row.editable,
-        isChart,
+        canCopy: row.editable && !isChart,
         isBuiltin,
+        isChart,
         revision: row.revision,
         usedByCount: details.usedByCount ?? 0,
         hiddenUsedByCount: details.hiddenUsedByCount ?? 0,
@@ -1135,11 +1135,12 @@ export function createProductProjectionReadAdapter(
     }
   }
 
-  async function describeForm(id: string, values: Record<string, unknown>, editable: boolean, revision: number) {
+  async function describeForm(id: string, values: Record<string, unknown>, editable: boolean, revision: number, chart = false) {
     const { field, fields } = formFields(viewer.locale, editable, values.visibility === "platform");
+    if (chart) return formResult("projection", id, fields, values, revision);
     const schema = directProjectionPortsSchema.shape;
     const components = await content.components();
-    const candidates = [...components].filter(([, item]) => item.declaration.data !== undefined);
+    const candidates = [...components].filter(([key, item]) => key !== METRIC_CHART_COMPONENT && item.declaration.data !== undefined);
     const component = typeof values.componentId === "string" ? components.get(values.componentId)?.declaration : undefined;
     return formResult("projection", id, [
       ...fields,
@@ -1393,11 +1394,12 @@ export function createProductProjectionReadAdapter(
     async form(primaryKey: string, params: FormParams) {
       const projection = await rawRecord(primaryKey);
       const { componentId, data, config, inputs, outputs, operations, conversationEntry } = projection;
-      const values = {
+      const chart = componentId === METRIC_CHART_COMPONENT && projection.visibility !== "platform";
+      const values = chart ? { ...commonValues(projection), componentId } : {
         ...commonValues(projection), componentId, data, config, inputs, outputs,
         ...(operations !== undefined && { operations }), ...(conversationEntry !== undefined && { conversationEntry }),
       };
-      return describeForm(primaryKey, { ...values, ...params.values }, projection.editable, projection.revision);
+      return describeForm(primaryKey, { ...values, ...params.values }, projection.editable, projection.revision, chart);
     },
   };
 }

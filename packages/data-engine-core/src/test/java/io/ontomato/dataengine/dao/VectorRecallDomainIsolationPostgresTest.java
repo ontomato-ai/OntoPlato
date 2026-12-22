@@ -69,7 +69,7 @@ class VectorRecallDomainIsolationPostgresTest extends PostgresTestDatabase {
         ReflectionTestUtils.setField(dao, "embeddingService", dualDomainEmbedding());
         ReflectionTestUtils.setField(dao, "retrievalGate", passthroughGate());
         new MetricViewSchema(jdbc).initialize();
-        jdbc.execute("CREATE TABLE function (id VARCHAR(64) PRIMARY KEY, domain_id VARCHAR(64), operation VARCHAR(32), scope text DEFAULT 'domain')");
+        jdbc.execute("CREATE TABLE function (id VARCHAR(64) PRIMARY KEY, domain_id VARCHAR(64), operation VARCHAR(32))");
         return dao;
     }
 

@@ -248,7 +248,7 @@ public final class ObjectAuthorizationController {
         var user = identity.getCurrentUser();
         if (user == null || !user.isEnable() || blank(user.getId()) || blank(user.getDomainId()))
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "An active user in a domain is required.");
-        return new VerifiedIdentity(user.getDomainId(), identity.workbenchSubjectId(user), QueryGrantService.limit(request), identity.interactiveLogin(request, user));
+        return new VerifiedIdentity(user.getDomainId(), identity.workbenchSubjectId(user), QueryGrantService.limit(request));
     }
 
     private static GovernancePanelCopy copy(HttpServletRequest request) {

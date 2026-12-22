@@ -374,7 +374,7 @@ class QueryPermissionPolicyTest {
     var metrics = mock(MetricViewService.class);
     when(metrics.queryForRetrieval(eq("domain"), eq(""), isNull(), isNull(), anyInt()))
         .thenReturn(List.of(broken, unknown, valid));
-    when(metrics.requireExecutableForAccess(eq("valid"), any())).thenReturn(valid);
+    when(metrics.requireExecutable(eq("valid"), any())).thenReturn(valid);
     var admin = mock(AdminService.class);
     when(admin.getJSONRule("domain")).thenReturn(Map.of("classDef", definitions()));
     var ontology = new OntologyQueryService(admin, null, metrics, null);

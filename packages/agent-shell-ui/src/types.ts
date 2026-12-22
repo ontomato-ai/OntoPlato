@@ -16,7 +16,6 @@ import type { PanelQuestionDispatchResponse } from "@ontomato/contracts/panel-ag
 import type { PageSkillContext } from "@ontomato/contracts/page-context";
 import type { InlineMarkdownNode } from "./artifacts";
 import type { UserAttachment } from "@ontomato/contracts/user-attachments";
-import type { AgentReferencedSkills, RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import type { PlatformErrorBody } from "@ontomato/contracts/error-body";
 import type { ErrorDisplayLabels } from "@ontomato/foundation-ui/data-state";
 import type { AttachmentRefusalReason, AttachmentTray } from "./composer-attachments";
@@ -52,8 +51,6 @@ export interface RegisteredConversation {
   sendError: PlatformErrorBody | null;
   pendingInput: string | null;
   pendingInputAnswer?: boolean;
-  /** Display details of the skill references the pending user input carries. */
-  pendingInputSkills?: AgentReferencedSkills;
   historyRevision: number;
 }
 
@@ -65,7 +62,7 @@ export type ObserveTaskProcess = (
 
 export interface RegisteredConversationActions {
   /** `attachments` holds the files the message carries; they are uploaded once the conversation exists, then cleared. */
-  send(text: string, attachments?: AttachmentTray, referencedSkills?: RuntimeSkillRef[]): Promise<string | null>;
+  send(text: string, attachments?: AttachmentTray): Promise<string | null>;
   cancel(): void | Promise<void>;
   retry(): void | Promise<void>;
   loadOlder(): void | Promise<void>;
@@ -365,20 +362,6 @@ export interface ShellLabels {
   pageAgentUnavailable: string;
   /** The files and images the reader attaches to a message. */
   attachments: AttachmentLabels;
-  /** The composer's lightweight trigger opening the skill menu. */
-  skillMenu?: string;
-  /** The skill menu's accessible name and the empty conversation's skill hint caption. */
-  availableSkills?: string;
-  /** Empty state of the filtered skill menu. */
-  skillMenuEmpty?: string;
-  /** Marks a skill already selected in the skill menu. */
-  skillSelected?: string;
-  /** Explains that skill references still need the reader's own request before sending. */
-  skillRequiresMessage?: string;
-  /** Shown when the host's available-skills read fails so failure is never disguised as an empty list. */
-  skillLoadFailed?: string;
-  /** Removes one referenced skill chip, naming it. */
-  removeSkill?: (title: string) => string;
   /** A composer floating over a page folds into a round button, and opens again from it. */
   collapseComposer: string;
   expandComposer: string;

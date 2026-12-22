@@ -57,7 +57,6 @@ class GlobalAccountDeletionTest {
                 SysUserPermissionAttr.class, SysApiKey.class)) {
             jdbc.execute(AbsJdbcBaseDao.get(table).ddl());
         }
-        io.ontomato.dataengine.test.EmptyLockTables.createPersonalTables(jdbc);
         SysUserDao realUsers = new SysUserDaoJdbcImpl(jdbc);
         SysDomainMembershipDao memberDao = new SysDomainMembershipDaoJdbcImpl(jdbc);
         DomainMembershipSvc memberships = new DomainMembershipSvc(memberDao,
@@ -100,23 +99,16 @@ class GlobalAccountDeletionTest {
                 + " || (SELECT COUNT(*) FROM sys_role_user_rlt WHERE user_id = 'alice') || '/'"
                 + " || (SELECT COUNT(*) FROM sys_org_membership WHERE user_id = 'alice') || '/'"
                 + " || (SELECT COUNT(*) FROM sys_user_permission_attr WHERE user_id = 'alice')";
-        var personalTables = List.of("governed_product_object", "metric_view", "function");
-        for (String table : personalTables) {
-            jdbc.update("INSERT INTO " + table + " VALUES ('A','alice','personal'), ('B','alice','personal'),"
-                    + " ('A','alice','domain'), ('A','other','personal'), ('outside','alice','personal')");
-        }
         assertEquals("1/2/2/2/2", jdbc.queryForObject(rows, String.class));
 
         assertThrows(IllegalStateException.class, () -> failing.deleteGlobalAccounts(Set.of("alice")));
         assertEquals("1/2/2/2/2", jdbc.queryForObject(rows, String.class), "nothing of either domain is lost");
         assertNotNull(memberships.get("alice", "A"));
-        for (String table : personalTables) assertEquals(5, jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class));
 
         new UserSvcImpl(realUsers, roles, attrs, organization, memberships, memberDao, new io.ontomato.dataengine.dao.sys.impl.SysApiKeyDaoJdbcImpl(jdbc), transactions, jdbc,
                 org.mockito.Mockito.mock(io.ontomato.dataengine.service.PlatformEvents.class), GovernanceProviders.noop(), org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class), io.ontomato.dataengine.test.NoDerivedAttributes.sources())
                 .deleteGlobalAccounts(Set.of("alice"));
         assertEquals("0/0/0/0/0", jdbc.queryForObject(rows, String.class));
-        for (String table : personalTables) assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class));
     }
 
     /**
@@ -136,7 +128,6 @@ class GlobalAccountDeletionTest {
                 SysOrgGrantScope.class, SysUserPermissionAttr.class, SysApiKey.class)) {
             jdbc.execute(AbsJdbcBaseDao.get(table).ddl());
         }
-        io.ontomato.dataengine.test.EmptyLockTables.createPersonalTables(jdbc);
         jdbc.update("INSERT INTO sys_domain (id, name) VALUES ('A', 'A')");
         SysUserDao realUsers = new SysUserDaoJdbcImpl(jdbc);
         SysDomainMembershipDao memberDao = new SysDomainMembershipDaoJdbcImpl(jdbc);

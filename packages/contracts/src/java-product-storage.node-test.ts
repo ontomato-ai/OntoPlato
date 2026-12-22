@@ -1,18 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  JAVA_PERSONAL_PRODUCT_STORAGE_PATHS,
   JAVA_PRODUCT_STORAGE_PATHS,
-  personalMetricPlaceholder,
-  personalProductBatchUpsertRequestSchema,
-  personalProductBatchUpsertResponseSchema,
-  personalProductDeleteRequestSchema,
-  personalProductDeleteResponseSchema,
-  personalProductGetRequestSchema,
-  personalProductGetResponseSchema,
-  personalProductListRequestSchema,
-  personalProductListResponseSchema,
-  storedProductRecordSchema,
   productStorageBatchUpsertRequestSchema,
   productStorageBatchUpsertResponseSchema,
   productStorageDeleteRequestSchema,
@@ -45,7 +34,6 @@ const sampleRecord = {
   storageVersion: "123456",
   createdAt: "2026-12-01T00:00:00.000Z",
   updatedAt: "2026-12-02T00:00:00.000Z",
-  scope: "domain" as const,
   definition: { name: "Sales panel", manifest: { state: {}, members: {} } },
   references: [
     { targetKind: "PROJECTION" as const, targetId: "proj-1", usage: "member.projection" as const },
@@ -262,71 +250,4 @@ test("validates policy-catalog request/response contracts", () => {
   };
   assert.deepEqual(productStoragePolicyCatalogResponseSchema.parse(res), res);
   assert.equal(productStoragePolicyCatalogResponseSchema.safeParse({ ...res, agents: [] }).success, false);
-});
-
-test("stored records read their scope, defaulting to domain, while public writes cannot send one", () => {
-  const { scope: _scope, ...withoutScope } = sampleRecord;
-  assert.equal(storedProductRecordSchema.parse(withoutScope).scope, "domain");
-  assert.equal(storedProductRecordSchema.parse({ ...sampleRecord, scope: "personal" }).scope, "personal");
-  assert.equal(storedProductRecordSchema.safeParse({ ...sampleRecord, scope: "shared" }).success, false);
-  const upsert = {
-    domainId: "univ_demo", kind: "PANEL", id: "panel-1", ownerId: "user-1", name: "Sales panel",
-    expectedRevision: null, definition: {}, references: [],
-  };
-  assert.equal(productStorageUpsertRequestSchema.safeParse(upsert).success, true);
-  assert.equal(productStorageUpsertRequestSchema.safeParse({ ...upsert, scope: "personal" }).success, false);
-  const { domainId: _domainId, ...item } = upsert;
-  assert.equal(productStorageBatchUpsertRequestSchema.safeParse({ domainId: "univ_demo", items: [{ ...item, scope: "personal" }] }).success, false);
-});
-
-test("personal storage has its own four endpoints and never takes owner, app owner, coauthors, publication or scope", () => {
-  assert.deepEqual(JAVA_PERSONAL_PRODUCT_STORAGE_PATHS, {
-    get: "/internal/product-storage/personal/get",
-    list: "/internal/product-storage/personal/list",
-    batchUpsert: "/internal/product-storage/personal/batch-upsert",
-    delete: "/internal/product-storage/personal/delete",
-  });
-  const personal = { ...sampleRecord, scope: "personal" as const };
-
-  assert.ok(personalProductGetRequestSchema.safeParse({
-    domainId: "univ_demo", keys: [{ kind: "PANEL", id: "panel-1" }, { kind: "PROJECTION", id: "proj-1" }], includeDependencies: true,
-  }).success);
-  for (const keys of [[], [{ kind: "COMPONENT", id: "c" }]])
-    assert.equal(personalProductGetRequestSchema.safeParse({ domainId: "univ_demo", keys }).success, false);
-  assert.deepEqual(personalProductGetResponseSchema.parse({
-    items: [{ ...personal, personalDependencies: [{ kind: "METRIC", id: "metric-1", name: "Revenue" }] }],
-  }).items[0].personalDependencies, [{ kind: "METRIC", id: "metric-1", name: "Revenue" }]);
-
-  assert.ok(personalProductListRequestSchema.safeParse({ domainId: "univ_demo", kind: "PROJECTION", includeDefinition: true }).success);
-  assert.equal(personalProductListRequestSchema.safeParse({ domainId: "univ_demo", kind: "PANEL", ownerIds: ["other"] }).success, false);
-  assert.equal(personalProductListResponseSchema.parse({ items: [personal], total: 1 }).items[0].scope, "personal");
-
-  const placeholder = personalMetricPlaceholder("revenue");
-  const item = {
-    kind: "PROJECTION", id: "proj-1", name: "Revenue", expectedRevision: null,
-    definition: { data: { result: { source: { object: { literal: { className: "platform:MetricView", primaryKey: placeholder } } } } } },
-    references: [{ targetKind: "METRIC", targetId: placeholder, usage: "projection.metric" }],
-  };
-  const settlement = {
-    metricRefKey: "revenue",
-    source: { sessionId: "session-1", runId: "run-1", artifactId: "artifact-1" },
-    question: "Revenue by region", recipe: { kind: "dsl" },
-  };
-  const batch = { domainId: "univ_demo", items: [item], personalMetrics: [settlement] };
-  assert.ok(personalProductBatchUpsertRequestSchema.safeParse(batch).success);
-  for (const forbidden of [
-    { ownerId: "user-1" }, { ownerAppId: "app-1" }, { coauthorIds: [] }, { firstPublication: { access: "private" } }, { scope: "personal" },
-  ]) assert.equal(personalProductBatchUpsertRequestSchema.safeParse({ ...batch, items: [{ ...item, ...forbidden }] }).success, false);
-  assert.equal(personalProductBatchUpsertRequestSchema.safeParse({ ...batch, personalMetrics: [settlement, settlement] }).success, false);
-  assert.equal(personalProductBatchUpsertRequestSchema.safeParse({ ...batch, items: [{ ...item, kind: "COMPONENT" }] }).success, false);
-  assert.equal(personalProductBatchUpsertRequestSchema.safeParse({ ...batch, items: [] }).success, false);
-  assert.deepEqual(personalProductBatchUpsertResponseSchema.parse({
-    records: [personal], metricIds: { revenue: "metric-1" },
-  }).metricIds, { revenue: "metric-1" });
-
-  assert.ok(personalProductDeleteRequestSchema.safeParse({ domainId: "univ_demo", kind: "PANEL", id: "panel-1", expectedRevision: 2 }).success);
-  assert.equal(personalProductDeleteRequestSchema.safeParse({ domainId: "univ_demo", kind: "PANEL", id: "panel-1", ownerId: "u" }).success, false);
-  assert.deepEqual(personalProductDeleteResponseSchema.parse({
-    deleted: [{ kind: "PANEL", id: "panel-1" }, { kind: "PROJECTION", id: "proj-1" }, { kind: "METRIC", id: "metric-1" }],
-  }).deleted.length, 3);
 });

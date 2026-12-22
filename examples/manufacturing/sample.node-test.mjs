@@ -62,39 +62,34 @@ test('client rejects embedded credentials and does not leak response bodies',asy
   finally {globalThis.fetch=original;}
 });
 
-test('experience pins the registered artifacts to personal boards through the registered pin operation',async()=>{
+test('experience saves registered artifact IDs after generation and queries every card',async()=>{
   const {runExperience}=await import('./lib/experience.mjs');
   const plans=['growth','supply','equipment'];
   const metrics={monthly_regions:'metric-monthly',inventory:'metric-stock',open_work:'metric-work'};
   const artifacts=[{id:'report',path:'outputs/reports/manufacturing/report.md'},{id:'ppt',path:'outputs/reports/manufacturing/report.pptx'},...plans.map(key=>({id:`registered-${key}`,path:`outputs/${key}.chart.json`})),...Object.values(metrics).map(id=>({id:`registered-${id}`,path:`outputs/metrics/random-${id}.dataset.json`}))];
-  const boards=[];const pins=[];let lastPin=null;let order=null;
-  const client={url:'https://example.com',async request(route,body,method){
+  const boards=new Map();let queried=0;
+  const client={url:'https://example.com',async request(route,body){
     if(route.endsWith('/chain'))return {settled:true};
     if(route==='/api/assistant/sessions/session')return {latestRun:{run:{id:'actual-run'},artifacts}};
     if(route.includes('/artifacts/')){const id=route.split('/').at(-2);return {recipe:{kind:'metric',metricId:id.replace('registered-','')}};}
-    if(route==='/api/platform/home/boards'&&method==='PUT'){order=body;return {boards,selectedPanelId:body.selectedPanelId};}
-    if(route==='/api/platform/home/boards')return {boards,selectedPanelId:null};
-    if(route==='/api/panel-operations/intents'){
-      // Only the agent conversation's registered pin runs, with the artifact reference and the target alone.
-      assert.deepEqual({applicationId:body.applicationId,useId:body.useId,operationId:body.operationId,target:body.call.target},{applicationId:'agents',useId:'agents',operationId:'chat.pinToBoard',target:null});
-      lastPin=body.call.input;return {intentId:`intent-${pins.length}`};
+    if(route==='/api/dashboards')return [...boards.values()];
+    if(route==='/api/dashboards/create-from-dataset'){
+      assert.ok(body.datasetArtifactId.startsWith('registered-'));
+      const id=`board-${boards.size}`,groupId=`group-${boards.size}`;boards.set(id,{id,name:body.name,groups:[{id:groupId,title:body.name,charts:[],metrics:[],tables:[{id:'table'}]}]});return {id,groupId};
     }
-    if(route.endsWith('/dispatch')){
-      const input=lastPin;pins.push(input);
-      assert.ok(input.artifactId.startsWith('registered-'));
-      assert.equal(input.runId,'actual-run');
-      assert.deepEqual(Object.keys(input).filter(k=>!['sessionId','runId','artifactId','kind','boardPanelId','boardName'].includes(k)),[]);
-      let panelId=input.boardPanelId;
-      if(!panelId){panelId=`board-${boards.length}`;boards.push({panelId,name:input.boardName,description:'',scope:'personal',layoutKind:'standard',revision:1,editable:true,available:true});}
-      return {kind:'dispatched',intentId:'x',outcome:{kind:'success',data:{panelId,groupId:'g',projectionIds:['p'],createdBoard:!input.boardPanelId}}};
+    if(route==='/api/dashboards/add-chart-file'){
+      assert.ok(body.source.artifactId.startsWith('registered-'));
+      assert.equal(body.source.runId,'actual-run');
+      boards.get(body.target.dashboardId).groups[0].charts.push({id:'chart'});return {};
     }
+    if(route==='/api/dashboards/query-card'){queried++;return {rows:[{value:1}]};}
+    if(route==='/api/dashboards/modifyLayout')return {};
+    if(route.startsWith('/api/dashboards/'))return boards.get(route.split('/').at(-1));
     if(route.startsWith('/api/platform/home/'))return {};
     throw Error(`Unexpected ${route}`);
   }};
   const state={agentId:'agent',metrics,experience:{sessionId:'session',runId:'requested-run',status:'submitted'}};
   await runExperience(client,state,()=>{});
-  assert.equal(pins.length,6);
-  assert.deepEqual(pins.map(p=>p.kind),['dataset','chart','dataset','chart','dataset','chart']);
+  assert.equal(queried,6);
   assert.equal(state.experience.status,'verified');
-  assert.deepEqual(order,{panelIds:['board-0','board-1','board-2'],selectedPanelId:'board-0'});
 });

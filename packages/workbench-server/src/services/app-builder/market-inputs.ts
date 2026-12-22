@@ -172,7 +172,7 @@ function referenceKey(type: SiteReference["type"], path: readonly Segment[], par
     case "AGENT": return path.includes("defaultAgent") || path[1] === "agents" ||
       (parent?.kind === "id" && key === "id") || key === "primaryKey";
     case "SKILL": return path[0] === "delivery" && path[1] === "skills";
-    case "METRIC": return parent?.className === "platform:MetricView" && key === "primaryKey";
+    case "METRIC": return key === "metricId" || (parent?.className === "platform:MetricView" && key === "primaryKey");
     default: return key === "primaryKey";
   }
 }
@@ -518,7 +518,7 @@ export function validateApplicationProvides(pack: Pick<InspectedApplicationPacka
 export function canDisableApplicationUsePoint(location: string): boolean {
   const [file, pointer] = location.split("#");
   return /^projections\/[^/]+\.json$/u.test(file) &&
-      (pointer.startsWith("/operations/") || pointer.startsWith("/data/") || pointer === "/componentId") ||
+      (pointer.startsWith("/operations/") || pointer.startsWith("/data/") || pointer === "/componentId" || pointer === "/metricId") ||
     /^panels\/[^/]+\/panel\.json$/u.test(file) && /^\/manifest\/members\/[^/]+\/target\/projectionId$/u.test(pointer);
 }
 

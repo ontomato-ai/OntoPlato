@@ -314,40 +314,6 @@ class FunctionUnificationContractTest {
   }
 
   @Test
-  void oneShotKeepsVerifiedColumnLineageWhenTheQueryReturnsNoRows() throws Exception {
-    var ontology = mock(OntologyQueryService.class);
-    when(ontology.rule(any())).thenReturn(Map.of("classDef", classDefs()));
-    var python = mock(PythonExecuteService.class);
-    var tracker = new ExecutedQueryTracker();
-    var explainer = mock(FunctionCodeExplanationService.class);
-    String runId = java.util.UUID.randomUUID().toString();
-    var files = List.of(new FunctionFile("main.py", "# ontomato-python:2\nprint('{}')"));
-    var dsl = JSONObject.parseObject(PURE_DSL);
-    var labels = JSONObject.of("avg_salary", "Average salary");
-    var analysis = FunctionPackage.toSourceAnalysis(JSONArray.of(JSONObject.of(
-        "key", "avg_salary", "transform", "Average salary",
-        "sources", JSONArray.of(JSONObject.of("className", "Employee", "attrName", "salary", "use", "aggregate")))),
-        labels, classDefs());
-    when(python.executeFiles(anyString(), eq(files), eq(1), eq("en"), any(), any())).thenAnswer(call -> {
-      PythonAuthority authority = call.getArgument(4);
-      tracker.record(authority.executionId(), dsl, QuerySourceAnalysis.fromDsl(dsl, classDefs()));
-      var execution = new PythonExecuteResult();
-      execution.setResult("{\"answer\":[]}");
-      return execution;
-    });
-    when(explainer.explainOneShotColumns(eq(files), argThat(queries -> queries.size() == 1), eq(Set.of()),
-        eq(labels), eq(DOMAIN), eq(runId), eq("en"))).thenReturn(analysis);
-    var permission = new UserDataPermission();
-    permission.setFullData(true);
-    var access = new QueryAccessService.Access(new QueryAccessService.GrantUser("u1", DOMAIN),
-        permission, null, null, null);
-    var result = FunctionPackageExecution.executeOneShot(runId, files, new JSONObject(),
-        labels, access, "en", 1, ontology, python, tracker, explainer);
-    assertTrue(result.rows().isEmpty());
-    assertEquals(analysis, result.analysis());
-  }
-
-  @Test
   void oneShotRunsFileExplanationConcurrentlyWithPythonExecution() throws Exception {
     var ontology = mock(OntologyQueryService.class);
     when(ontology.rule(any())).thenReturn(Map.of("classDef", classDefs()));

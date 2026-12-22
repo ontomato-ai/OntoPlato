@@ -311,10 +311,6 @@ POST /internal/product-storage/market-installations/upgrade-inventory	login-or-s
 POST /internal/product-storage/market-installations/{instanceId}/delete	login-or-service-token	handler-owned
 POST /internal/product-storage/market-installations/{instanceId}/get	login-or-service-token	handler-owned
 POST /internal/product-storage/migrate-owner-apps	login-or-service-token	service-token
-POST /internal/product-storage/personal/batch-upsert	login-or-service-token	service-token-and-user
-POST /internal/product-storage/personal/delete	login-or-service-token	service-token-and-user
-POST /internal/product-storage/personal/get	login-or-service-token	service-token-and-user
-POST /internal/product-storage/personal/list	login-or-service-token	service-token-and-user
 POST /internal/product-storage/platform-component-packages/delete	login-or-service-token	service-token
 POST /internal/product-storage/platform-component-packages/get	login-or-service-token	service-token
 POST /internal/product-storage/platform-component-packages/list	login-or-service-token	service-token

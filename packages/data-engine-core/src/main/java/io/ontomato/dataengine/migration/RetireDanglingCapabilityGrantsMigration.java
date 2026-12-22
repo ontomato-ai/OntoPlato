@@ -28,12 +28,12 @@ public record RetireDanglingCapabilityGrantsMigration(JdbcTemplate jdbc) impleme
         removed += retireMissing("ACTION", "action",
                 "SELECT 1 FROM action a WHERE a.domain_id = g.domain_id AND a.id = g.target_key");
         removed += retireMissing("METRIC", "metric_view",
-                "SELECT 1 FROM metric_view m WHERE m.scope = 'domain' AND m.domain_id = g.domain_id AND m.id = g.target_key");
+                "SELECT 1 FROM metric_view m WHERE m.domain_id = g.domain_id AND m.id = g.target_key");
         removed += retireMissing("READ_FUNCTION", "function",
-                "SELECT 1 FROM function f WHERE f.scope = 'domain' AND f.domain_id = g.domain_id AND f.id = g.target_key AND f.operation = '"
+                "SELECT 1 FROM function f WHERE f.domain_id = g.domain_id AND f.id = g.target_key AND f.operation = '"
                         + Function.OPERATION_READ + "'");
         removed += retireMissing("WRITE_FUNCTION", "function",
-                "SELECT 1 FROM function f WHERE f.scope = 'domain' AND f.domain_id = g.domain_id AND f.id = g.target_key AND f.operation = '"
+                "SELECT 1 FROM function f WHERE f.domain_id = g.domain_id AND f.id = g.target_key AND f.operation = '"
                         + Function.OPERATION_WRITE + "'");
         removed += retireMissing("WORKFLOW", "workflow",
                 "SELECT 1 FROM workflow w WHERE w.domain_id = g.domain_id AND w.id = g.target_key");

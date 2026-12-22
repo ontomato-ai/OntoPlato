@@ -1,71 +1,75 @@
-import { beforeEach, expect, it, vi } from "vitest";
-import { HttpError } from "../../../utils/errors";
-
-const mocks = vi.hoisted(() => ({ artifact: vi.fn(), content: vi.fn(), resolve: vi.fn(), dataset: vi.fn(), describe: vi.fn() }));
-vi.mock("../../assistant/service", () => ({ assistantService: mocks }));
-vi.mock("../../personal-board/metric-client", () => ({ BoardMetricClient: class { describe = mocks.describe; } }));
-import { prepareChartImport } from "../import";
-
-const owner = { domainId: "domain", userId: "caller" };
-const source = { sessionId: "session", runId: "run", artifactId: "chart" };
-const artifact = { id: "chart", sessionId: source.sessionId, runId: source.runId, path: "outputs/chart.chart.json" };
-const metric = {
-  id: "metric", name: "Current metric", status: "PUBLISHED", revision: "r1", outputColumns: [{ key: "name" }, { key: "value" }],
-};
-
-function chart(reference: Record<string, unknown>) {
-  return {
-    dataset: [{ id: "metric", dimensions: ["name", "value"], source: [{ name: "Archived", value: 999 }] }],
-    series: [{ id: "main", type: "bar", datasetId: "metric", encode: { x: "name", y: "value" } }], ontomato: reference,
-  };
+import {beforeEach,expect,it,vi} from "vitest";
+const mocks=vi.hoisted(()=>({artifact:vi.fn(),content:vi.fn(),resolve:vi.fn(),datasets:vi.fn(),describe:vi.fn(),settle:vi.fn()}));
+vi.mock("../../assistant/service",()=>({assistantService:{artifact:mocks.artifact,content:mocks.content,resolve:mocks.resolve}}));
+vi.mock("../../dashboard/create-from-analysis",()=>({resolveDashboardDatasets:mocks.datasets}));
+vi.mock("../../dashboard/metric-client",()=>({DashboardMetricClient:class{describe=mocks.describe;settle=mocks.settle;}}));
+import {prepareChartImport} from "../import";
+import {HttpError} from "../../../utils/errors";
+const owner={domainId:"domain",userId:"reader"};
+const source={sessionId:"session",runId:"run",artifactId:"chart"};
+function file(reference:Record<string,unknown>={metric:{metricId:"metric",parameters:{year:2026}}}){
+  return {dataset:[{id:"metric",dimensions:["name","value"],source:[{name:"Archived",value:999}]}],series:[{id:"main",type:"bar",datasetId:"metric",encode:{x:"name",y:"value"}}],ontomato:reference};
 }
-
-beforeEach(() => {
+beforeEach(()=>{
   vi.resetAllMocks();
-  mocks.artifact.mockResolvedValue(artifact);
-  mocks.content.mockResolvedValue(Buffer.from(JSON.stringify(chart({ metric: { metricId: "metric", parameters: { year: 2026 } } }))));
-  mocks.describe.mockResolvedValue({ metric });
+  mocks.artifact.mockResolvedValue({...source,id:"chart",path:"outputs/chart.chart.json"});
+  mocks.content.mockResolvedValue(Buffer.from(JSON.stringify(file())));
+  mocks.describe.mockResolvedValue({id:"metric",name:"Current metric",status:"PENDING_REVIEW",revision:"revision",outputColumns:[{key:"name"},{key:"value"}]});
 });
-
-it("returns the stored drawing and executable metric reference", async () => {
-  const result = await prepareChartImport(owner, { token: "caller" }, source);
-  expect(result.query).toEqual({ metricId: "metric", parameters: { year: 2026 } });
-  expect(result.chartFile.dataset[0].source).toEqual([]);
-  expect(result.chartFile.ontomato).not.toHaveProperty("metric");
-  expect(result.metric).toEqual({ name: metric.name, status: metric.status, revision: metric.revision });
-  expect(mocks.artifact).toHaveBeenCalledWith(source.sessionId, source.artifactId, owner);
+it("imports an executable candidate using its drawing without checking old snapshot numbers",async()=>{
+  const imported=await prepareChartImport(owner,{token:"caller"},source);
+  expect(imported.query).toEqual({kind:"metric",metricId:"metric",parameters:{year:2026}});
+  expect(imported.file.content.dataset[0].source).toEqual([]);
+  expect(imported.file.content.ontomato).not.toHaveProperty("metric");
+  expect(imported.metric.status).toBe("PENDING_REVIEW");
+  expect(mocks.settle).not.toHaveBeenCalled();
+  expect(mocks.artifact).toHaveBeenCalledWith("session","chart",owner);
 });
-
-it("resolves a dataset's named metric binding within the chart's run", async () => {
-  const path = "outputs/accepted.dataset.json";
-  mocks.content.mockResolvedValue(Buffer.from(JSON.stringify(chart({ dataset: { path } }))));
-  mocks.resolve.mockResolvedValue({ artifact: { ...artifact, id: "accepted", path } });
-  mocks.dataset.mockResolvedValue({ payload: {
-    title: "Accepted", execution: { receiptId: "receipt" }, recipe: { kind: "metric", metricId: "metric", revision: "r1", bindingId: "quarter", parameters: {} },
-  } });
-  mocks.describe.mockResolvedValue({ metric, parameters: { quarter: 4 } });
-  expect((await prepareChartImport(owner, {}, source)).query).toEqual({ metricId: "metric", parameters: { quarter: 4 } });
-  expect(mocks.describe).toHaveBeenCalledWith("metric", "quarter");
-  expect(mocks.resolve).toHaveBeenCalledWith(source.sessionId, source.runId, path, owner);
+it("resolves a dataset within the chart's run and settles its accepted recipe with only required columns",async()=>{
+  mocks.content.mockResolvedValue(Buffer.from(JSON.stringify(file({dataset:{path:"datasets/accepted.json"}}))));
+  mocks.resolve.mockResolvedValue({artifact:{id:"accepted"}});
+  const recipe={kind:"metric",metricId:"metric",revision:"old",parameters:{year:2026}};
+  mocks.datasets.mockResolvedValue({datasets:[{subQuestion:"Accepted question",recipe}]});
+  mocks.settle.mockResolvedValue({metricId:"metric",parameters:{year:2026}});
+  const imported=await prepareChartImport(owner,{},source);
+  expect(mocks.resolve).toHaveBeenCalledWith("session","run","datasets/accepted.json",owner);
+  expect(mocks.datasets).toHaveBeenCalledWith("session",["accepted"],owner);
+  expect(mocks.settle).toHaveBeenCalledWith({question:"Accepted question",recipe,outputShape:{cardKind:"chart",columns:["name","value"]}});
+  expect(imported.file.content.series[0].type).toBe("bar");
+  expect(imported.file.content.ontomato).not.toHaveProperty("dataset");
 });
-
-it("refuses a chart whose columns do not match the metric", async () => {
-  mocks.describe.mockResolvedValue({ metric: { ...metric, outputColumns: [{ key: "name" }] } });
-  await expect(prepareChartImport(owner, {}, source)).rejects.toMatchObject({ status: 422, details: { missingColumns: ["value"] } });
+it("rejects absent source references before settlement or metric lookup",async()=>{
+  mocks.content.mockResolvedValue(Buffer.from(JSON.stringify(file({}))));
+  await expect(prepareChartImport(owner,{},source)).rejects.toMatchObject({status:422,code:"METRIC_REFERENCE_REQUIRED",details:{fields:["ontomato.metric","ontomato.dataset"]}});
+  expect(mocks.describe).not.toHaveBeenCalled();expect(mocks.settle).not.toHaveBeenCalled();
 });
-
-it("does not read an artifact from another run", async () => {
-  mocks.artifact.mockResolvedValue({ ...artifact, runId: "other" });
-  await expect(prepareChartImport(owner, {}, source)).rejects.toMatchObject({ status: 404 });
+it("retains missing columns and file paths in a mismatch",async()=>{
+  mocks.describe.mockResolvedValue({name:"Metric",status:"PUBLISHED",revision:"r",outputColumns:[{key:"name"}]});
+  await expect(prepareChartImport(owner,{},source)).rejects.toMatchObject({status:422,code:"CARD_OUTPUT_MISMATCH",details:{metricId:"metric",missingColumns:["value"],issues:[expect.objectContaining({path:["series",0,"encode","y"]})]}});
+});
+it("does not read an artifact from another run",async()=>{
+  mocks.artifact.mockResolvedValue({runId:"another",path:"chart.chart.json"});
+  await expect(prepareChartImport(owner,{},source)).rejects.toMatchObject({status:404});
   expect(mocks.content).not.toHaveBeenCalled();
 });
-
-it("propagates capability denial", async () => {
-  mocks.describe.mockRejectedValue(new HttpError(403, "Denied", "FORBIDDEN"));
-  await expect(prepareChartImport(owner, {}, source)).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+it("propagates capability denial rather than returning an empty import",async()=>{
+  mocks.describe.mockRejectedValue(new HttpError(403,"Denied","FORBIDDEN"));
+  await expect(prepareChartImport(owner,{},source)).rejects.toMatchObject({status:403,code:"FORBIDDEN"});
 });
-
-it("reports malformed JSON as a chart file boundary error", async () => {
-  mocks.content.mockResolvedValue(Buffer.from("{invalid"));
-  await expect(prepareChartImport(owner, {}, source)).rejects.toMatchObject({ status: 422, code: "INVALID_CHART_FILE" });
+it("stops when the workspace path has no accepted artifact",async()=>{
+  mocks.content.mockResolvedValue(Buffer.from(JSON.stringify(file({dataset:{path:"missing.json"}}))));
+  mocks.resolve.mockResolvedValue({artifact:null});
+  await expect(prepareChartImport(owner,{},source)).rejects.toMatchObject({status:404});
+  expect(mocks.settle).not.toHaveBeenCalled();
+});
+it("reports malformed JSON as a chart file boundary error",async()=>{
+  mocks.content.mockResolvedValue(Buffer.from("{"));
+  await expect(prepareChartImport(owner,{},source)).rejects.toMatchObject({status:422,code:"INVALID_CHART_FILE"});
+});
+it("does not settle an unaccepted dataset",async()=>{
+  mocks.content.mockResolvedValue(Buffer.from(JSON.stringify(file({dataset:{path:"unaccepted.json"}}))));
+  mocks.resolve.mockResolvedValue({artifact:{id:"unaccepted"}});
+  mocks.datasets.mockRejectedValue(new HttpError(422,"Dataset was not accepted","DATASET_NOT_ACCEPTED"));
+  await expect(prepareChartImport(owner,{},source)).rejects.toMatchObject({code:"DATASET_NOT_ACCEPTED"});
+  expect(mocks.settle).not.toHaveBeenCalled();
 });

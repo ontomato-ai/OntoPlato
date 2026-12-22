@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { agentReferencedSkillsSchema } from "./agent-runtime-skills";
 import { agentNotificationSchema } from "./agent-channel";
 import {
   runtimeJsonObjectSchema,
@@ -7,7 +6,6 @@ import {
   runtimeKeySchema,
   runtimeSequenceSchema,
   runtimeToolOutcomeSchema,
-  boardEditTargetSchema,
 } from "./agent-runtime-values";
 import { userAttachmentsSchema } from "./user-attachments";
 
@@ -122,8 +120,6 @@ export const runtimeUserMessageSchema = z
     ]),
     /** Files the user uploaded with this message; the runtime turns them into model content when it hands the message to the engine. */
     attachments: userAttachmentsSchema.optional(),
-    referencedSkills: agentReferencedSkillsSchema.optional(),
-    boardEditTarget: boardEditTargetSchema.optional(),
     timestamp: runtimeSequenceSchema,
   })
   .strict();

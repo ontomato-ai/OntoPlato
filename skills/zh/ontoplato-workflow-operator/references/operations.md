@@ -33,7 +33,7 @@ node <this-skill>/scripts/client.mjs find "采购审批" [className]    # 在已
 node <this-skill>/scripts/client.mjs action <actionId>             # 查看动作完整参数（类型/枚举/说明/logic）
 ```
 
-- `inbox` 是“我的待办”的**唯一来源**，直接返回当前登录主体在 Praxis 中的全部待办（含 `workflowName`、`nodeName`、`requester`、`actsOn`、`runId`、`workItemId`）。平台生成的“我的待办”指标视图仅供问数与个人看板使用，不是待办命令来源。`inbox` 可能包含 `kind="workItem"`、`kind="agentQuestion"` 和旧固定步骤兼容项；办理优先使用包含 `runId + workItemId` 的 WorkItem。
+- `inbox` 是“我的待办”的**唯一来源**，直接返回当前登录主体在 Praxis 中的全部待办（含 `workflowName`、`nodeName`、`requester`、`actsOn`、`runId`、`workItemId`）。平台生成的“我的待办”指标视图仅供问数与仪表盘使用，不是待办命令来源。`inbox` 可能包含 `kind="workItem"`、`kind="agentQuestion"` 和旧固定步骤兼容项；办理优先使用包含 `runId + workItemId` 的 WorkItem。
 - `my-actions` 返回当前用户和独立动作候选的标识、名称、说明、状态、审批模式、目标与参数。`find` 只按关键词和可选类名筛选这些候选。
 - **严禁靠反复试跑或 `--dry-run` 探测参数**：先从 `my-actions` 或 `action <actionId>` 读取真实参数定义。
 - `workItemId` 不是业务对象 ID，也不是 NodeInstance ID。`run_id` Action 参数仍是业务对象 ID。

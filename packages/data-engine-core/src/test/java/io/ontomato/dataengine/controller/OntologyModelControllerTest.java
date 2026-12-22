@@ -169,54 +169,11 @@ class OntologyModelControllerTest {
 				}
 				"""));
 
-		List<Map<String, Object>> interfaces = controller.interfaceTypes("en", null);
+		List<Map<String, Object>> interfaces = controller.interfaceTypes("en");
 
 		assertEquals(1, interfaces.size());
 		assertEquals("Facility", interfaces.get(0).get("name"));
 		assertFalse(interfaces.get(0).containsKey("methods"));
-		assertEquals(List.of(), interfaces.get(0).get("actionDefs"));
-		assertEquals(List.of("airport"), interfaces.get(0).get("implementations"));
-	}
-
-	@Test
-	void interfaceTypesRestrictImplementationsToAgentClassScope() {
-		OntologyAgentAccess agentAccess = mock(OntologyAgentAccess.class);
-		OntologyModelController scopedController = new OntologyModelController(new AgentExecutionScope(agentAccess));
-		AdminService admin = mock(AdminService.class);
-		ReflectionTestUtils.setField(scopedController, "adminService", admin);
-		var scopedUser = new io.ontomato.dataengine.service.QueryAccessService.GrantUser("exec-user", DOMAIN);
-		var permission = new io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission();
-		permission.setFullData(true);
-		when(user.getId()).thenReturn("exec-user");
-		when(agentAccess.scopedQuery(any(), eq("11111111-1111-1111-1111-111111111111"))).thenReturn(
-				new io.ontomato.dataengine.service.QueryAccessService.Access(
-						scopedUser, permission, null, null, System.currentTimeMillis() + 60_000, List.of("airport"))
-						.withExecution("exec-user", "exec-user"));
-		when(admin.getJSONRule(DOMAIN)).thenReturn(JSON.parseObject("""
-				{
-				  "classDef": [
-				    {"className": "airport", "attrs": [{"name": "name", "type": "varchar"}]},
-				    {"className": "secret_site", "attrs": [{"name": "name", "type": "varchar"}]}
-				  ],
-				  "relationship_rule": {},
-				  "interfaceDefs": [
-				    {"name": "Facility", "showName": "Facility", "desc": "", "attrs": [], "relationships": [], "actionDefs": []},
-				    {"name": "SecretOnly", "showName": "SecretOnly", "desc": "", "attrs": [], "relationships": [], "actionDefs": []}
-				  ],
-				  "interfaceImplementations": [
-				    {"interface": "Facility", "className": "airport", "attributes": {}},
-				    {"interface": "Facility", "className": "secret_site", "attributes": {}},
-				    {"interface": "SecretOnly", "className": "secret_site", "attributes": {}}
-				  ]
-				}
-				"""));
-		var request = new org.springframework.mock.web.MockHttpServletRequest();
-		request.addHeader("X-Ontomato-Retrieval-Caller-Id", "11111111-1111-1111-1111-111111111111");
-
-		List<Map<String, Object>> interfaces = scopedController.interfaceTypes("en", request);
-
-		assertEquals(1, interfaces.size());
-		assertEquals("Facility", interfaces.get(0).get("name"));
 		assertEquals(List.of("airport"), interfaces.get(0).get("implementations"));
 	}
 

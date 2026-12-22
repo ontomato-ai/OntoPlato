@@ -181,7 +181,6 @@ public class MetricViewController {
 			JSONObject values = submittedValues(param, user.getDomainId(), lang);
             var acceptedFunction = Function.fromAsset(values);
             MetricView metricView = values.to(MetricView.class);
-            metricView.setScope(MetricView.SCOPE_DOMAIN);
             metricView.setFunction(acceptedFunction);
 			metricView.setDomainId(user.getDomainId());
 			// The saved Function belongs to the caller's domain whatever the request says; the DAO keys the vector write by it.

@@ -1,13 +1,6 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, expect, it } from "vitest";
-import { platformSkillRef } from "@ontomato/contracts/agent-runtime-skills";
+import { expect, it } from "vitest";
 import { createCodexPlugin } from "../adapters/codex";
 import { preloadedSkillDocument } from "../skills";
-import { cleanupPiRuns, startPiSession } from "./fixtures/pi-runtime-run";
-
-afterEach(cleanupPiRuns);
 
 it("prepends the mounted location to the SKILL.md body without its frontmatter", () => {
   const document = "---\nname: fixture-skill\ndescription: Fixture\n---\nUse scripts/run.mjs.\n";
@@ -28,27 +21,4 @@ it("uses the Codex skill catalog location rather than its source mount", () => {
     { workspace: "/workspace", state: "/native", skills: [] },
     "fixture-skill",
   )).toBe("/native/home/.agents/skills/fixture-skill");
-});
-
-it("sends the skill body and explicit instruction to PI only on the selected turn", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "runtime-explicit-skill-"));
-  const name = "fixture-skill";
-  const skillDocument = "---\nname: fixture-skill\ndescription: Fixture\n---\nUse the turn-only method.\n";
-  try {
-    await writeFile(join(directory, "SKILL.md"), skillDocument);
-    const mounted = { skill: platformSkillRef(name), digest: "a".repeat(64), description: "Fixture", directory, skillDocument };
-    const session = await startPiSession({ language: "en", gateway: () => ({ kind: "answer", text: "Done" }) });
-    await session.runTurn("First", [mounted]);
-    await session.runTurn("Second", [{ ...mounted, preload: true, explicitlyReferenced: true }]);
-    await session.runTurn("Third", [mounted]);
-
-    const prompts = session.requests.map(({ messages }) => messages.find(({ role }) => role === "system")?.content);
-    expect(prompts).toHaveLength(3);
-    expect(prompts[0]).not.toContain("Use the turn-only method");
-    expect(prompts[1]).toContain("The user explicitly selected this skill for this turn.");
-    expect(prompts[1]).toContain("Use the turn-only method");
-    expect(prompts[2]).toBe(prompts[0]);
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
 });

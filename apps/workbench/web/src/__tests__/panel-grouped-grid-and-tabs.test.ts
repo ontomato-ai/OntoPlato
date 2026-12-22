@@ -5,11 +5,11 @@ import { createI18n } from "vue-i18n";
 import ElementPlus from "element-plus";
 import publicEn from "@ontomato/platform-core/locales/en";
 import { englishMessages, managerMessageTree } from "@ontomato/platform-core/ontology-i18n";
-import { storedChartFileSchema } from "@ontomato/contracts/chart-data";
+import { dashboardChartFileSchema } from "@ontomato/contracts/dashboard";
 import { definePanel, type DirectPanelManifest } from "@ontomato/contracts/panel-manifest";
 import type { DirectProjection } from "@ontomato/contracts/product-panels";
 import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
-import { METRIC_VIEW, PERSONAL_BOARD, PRODUCT_PANEL, TRIGGER } from "@ontomato/contracts/platform-object-types";
+import { DASHBOARD, DASHBOARD_CARD, TRIGGER } from "@ontomato/contracts/platform-object-types";
 import { panelRowOperationKey } from "@ontomato/contracts/panel-projection";
 import { createDirectPanelInstance, type MemberDataState, type PanelMemberReadRequest } from "@ontomato/panel-runtime/core/direct";
 import { projectionKey } from "@ontomato/panel-runtime/core/context";
@@ -96,7 +96,7 @@ function mountDirect(
 it("ObjectList layout='tabs' renders selectable horizontal tabs, #tabs-extra slot, rowActions, and overflow scroll controls", async () => {
   const manifest = definePanel({
     state: {
-      selected: { type: { kind: "object", objectType: PERSONAL_BOARD } },
+      selected: { type: { kind: "object", objectType: DASHBOARD } },
     },
     members: {
       boards: {
@@ -114,7 +114,7 @@ it("ObjectList layout='tabs' renders selectable horizontal tabs, #tabs-extra slo
       componentId: "@ontomato/sdk:ObjectList",
       data: {
         rows: {
-          source: { type: { kind: "PlatformObjectType", id: PERSONAL_BOARD } },
+          source: { type: { kind: "PlatformObjectType", id: DASHBOARD } },
           read: "list",
           params: {},
         },
@@ -130,7 +130,7 @@ it("ObjectList layout='tabs' renders selectable horizontal tabs, #tabs-extra slo
         },
       },
       inputs: {},
-      outputs: { selected: { kind: "object", objectType: PERSONAL_BOARD } },
+      outputs: { selected: { kind: "object", objectType: DASHBOARD } },
     },
   };
 
@@ -142,9 +142,9 @@ it("ObjectList layout='tabs' renders selectable horizontal tabs, #tabs-extra slo
     projections,
     () =>
       ready([
-        { primaryKey: "b1", className: PERSONAL_BOARD, label: "Executive Overview", fields: { name: "Executive Overview" } },
-        { primaryKey: "b2", className: PERSONAL_BOARD, label: "Operations Weekly", fields: { name: "Operations Weekly" } },
-        { primaryKey: "b3", className: PERSONAL_BOARD, label: "Very Long Tab Label That Truncates Cleanly", fields: { name: "Very Long Tab Label That Truncates Cleanly" } },
+        { primaryKey: "b1", className: DASHBOARD, label: "Executive Overview", fields: { name: "Executive Overview" } },
+        { primaryKey: "b2", className: DASHBOARD, label: "Operations Weekly", fields: { name: "Operations Weekly" } },
+        { primaryKey: "b3", className: DASHBOARD, label: "Very Long Tab Label That Truncates Cleanly", fields: { name: "Very Long Tab Label That Truncates Cleanly" } },
       ]),
     (inst) =>
       h(
@@ -176,7 +176,7 @@ it("ObjectList layout='tabs' renders selectable horizontal tabs, #tabs-extra slo
   // Clicking second tab updates `selected` state through the standard ObjectList selection mechanism.
   tabs[1]!.click();
   await flush();
-  expect(instance.state.values.value.selected).toEqual({ className: PERSONAL_BOARD, primaryKey: "b2" });
+  expect(instance.state.values.value.selected).toEqual({ className: DASHBOARD, primaryKey: "b2" });
   expect(tabs[1]!.classList.contains("chosen")).toBe(true);
 
   // Trailing #tabs-extra slot is rendered inline beside tabs.
@@ -203,8 +203,8 @@ it("ObjectList layout='tabs' renders selectable horizontal tabs, #tabs-extra slo
 it("GroupedGrid renders groups (preserving empty groups), sections, slots, selection sync, and emits layout-change only on user drag/resize", async () => {
   const manifest = definePanel({
     state: {
-      board: { type: { kind: "object", objectType: PRODUCT_PANEL } },
-      selectedCard: { type: { kind: "object", objectType: METRIC_VIEW } },
+      board: { type: { kind: "object", objectType: DASHBOARD } },
+      selectedCard: { type: { kind: "object", objectType: DASHBOARD_CARD } },
     },
     members: {
       grid: {
@@ -229,7 +229,7 @@ it("GroupedGrid renders groups (preserving empty groups), sections, slots, selec
         },
         rows: {
           source: { object: { input: "target" } },
-          read: "memberRows",
+          read: "cards",
           params: {},
         },
       },
@@ -241,11 +241,11 @@ it("GroupedGrid renders groups (preserving empty groups), sections, slots, selec
         sections: [{ key: "summary" }, { key: "visual" }],
       },
       inputs: {
-        target: { kind: "object", objectType: PRODUCT_PANEL },
-        selected: { kind: "object", objectType: METRIC_VIEW },
+        target: { kind: "object", objectType: DASHBOARD },
+        selected: { kind: "object", objectType: DASHBOARD_CARD },
       },
       outputs: {
-        selected: { kind: "object", objectType: METRIC_VIEW },
+        selected: { kind: "object", objectType: DASHBOARD_CARD },
       },
     },
   };
@@ -261,7 +261,7 @@ it("GroupedGrid renders groups (preserving empty groups), sections, slots, selec
       if (req.dataName === "record") {
         return ready({
           primaryKey: "b1",
-          className: PRODUCT_PANEL,
+          className: DASHBOARD,
           label: "Board 1",
           fields: {
             groups: {
@@ -277,13 +277,13 @@ it("GroupedGrid renders groups (preserving empty groups), sections, slots, selec
       return ready([
         {
           primaryKey: "b1:c1",
-          className: METRIC_VIEW,
+          className: DASHBOARD_CARD,
           label: "Visual Card",
           fields: { groupId: "g1", groupTitle: "Group One", kind: "visual", order: 0, colSpan: 6, rowSpan: 2 },
         },
         {
           primaryKey: "b1:m1",
-          className: METRIC_VIEW,
+          className: DASHBOARD_CARD,
           label: "Summary Tile",
           fields: { groupId: "g1", groupTitle: "Group One", kind: "summary", order: 0, colSpan: 3, rowSpan: 1 },
         },
@@ -305,8 +305,8 @@ it("GroupedGrid renders groups (preserving empty groups), sections, slots, selec
         },
       ),
     {
-      board: { className: PRODUCT_PANEL, primaryKey: "b1" },
-      selectedCard: { className: METRIC_VIEW, primaryKey: "b1:c1" },
+      board: { className: DASHBOARD, primaryKey: "b1" },
+      selectedCard: { className: DASHBOARD_CARD, primaryKey: "b1:c1" },
     },
   );
 
@@ -335,7 +335,7 @@ it("GroupedGrid renders groups (preserving empty groups), sections, slots, selec
   const summaryTile = container.querySelector<HTMLElement>('[data-primary-key="b1:m1"]')!;
   summaryTile.click();
   await flush();
-  expect(instance.state.values.value.selectedCard).toEqual({ className: METRIC_VIEW, primaryKey: "b1:m1" });
+  expect(instance.state.values.value.selectedCard).toEqual({ className: DASHBOARD_CARD, primaryKey: "b1:m1" });
   expect(layoutChanges).toHaveLength(0);
 
   // Dragging group g2 before group g1 emits structured layout-change once
@@ -605,17 +605,29 @@ it("GroupedGrid fixed-member mode mounts without data.rows, reads/writes typed l
   expect(instance.outputs.canvas?.hiddenCount).toBe(1);
 });
 
-it("MetricChart draws its chartFile prop, follows a new file, honours minHeight and exposes refresh()", async () => {
-  const chart = (type: string) => storedChartFileSchema.parse({
-    dataset: [{ id: "metric", dimensions: ["k", "v"], source: [] }],
-    xAxis: { type: "category" },
-    yAxis: { type: "value" },
-    series: [{ id: "s0", type, datasetId: "metric", encode: { x: "k", y: "v" } }],
-    ontomato: { display: { formats: { v: { kind: "number" } } } },
+it("MetricChart supports fileOverride, minHeight, and exposed refresh()", async () => {
+  const savedFile = dashboardChartFileSchema.parse({
+    name: "saved.chart.json",
+    content: {
+      dataset: [{ id: "metric", dimensions: ["k", "v"], source: [] }],
+      xAxis: { type: "category" },
+      yAxis: { type: "value" },
+      series: [{ id: "s0", type: "bar", datasetId: "metric", encode: { x: "k", y: "v" } }],
+      ontomato: { display: { formats: { v: { kind: "number" } } } },
+    },
   });
-  const savedFile = chart("bar");
-  const draftFile = chart("line");
+  const draftFile = dashboardChartFileSchema.parse({
+    name: "draft.chart.json",
+    content: {
+      dataset: [{ id: "metric", dimensions: ["k", "v"], source: [] }],
+      xAxis: { type: "category" },
+      yAxis: { type: "value" },
+      series: [{ id: "s0", type: "line", datasetId: "metric", encode: { x: "k", y: "v" } }],
+      ontomato: { display: { formats: { v: { kind: "number" } } } },
+    },
+  }).content;
 
+  const template = shallowRef<MemberDataState>({ status: "ready", value: { chartFile: savedFile } as never });
   const result = shallowRef<MemberDataState>({
     status: "ready",
     value: {
@@ -632,7 +644,7 @@ it("MetricChart draws its chartFile prop, follows a new file, honours minHeight 
     inputs: computed(() => ({})),
     operations: computed(() => ({ status: "ready" as const, value: {} })),
     data: {
-      use: () => computed(() => result.value),
+      use: (name) => computed(() => (name === "template" ? template.value : result.value)),
       observe: (name) => { throw new Error(`Unexpected member observation: ${name}`); },
       follow: () => {},
       read: () => { throw new Error("unexpected read"); },
@@ -640,7 +652,7 @@ it("MetricChart draws its chartFile prop, follows a new file, honours minHeight 
     },
   };
 
-  const fileRef = ref(savedFile);
+  const overrideRef = ref<typeof draftFile | null>(null);
   const chartCompRef = ref<{ refresh: () => void } | null>(null);
   const el = document.createElement("div");
   document.body.append(el);
@@ -648,7 +660,7 @@ it("MetricChart draws its chartFile prop, follows a new file, honours minHeight 
     setup: () => () =>
       h(MetricChart, {
         ref: chartCompRef,
-        chartFile: fileRef.value,
+        fileOverride: overrideRef.value,
         minHeight: "220px",
       }),
   });
@@ -663,8 +675,8 @@ it("MetricChart draws its chartFile prop, follows a new file, honours minHeight 
   expect(el.querySelector<HTMLElement>(".sdk-metric-chart")?.style.minHeight).toBe("220px");
   expect(el.querySelector(".mock-echart")?.getAttribute("data-series-type")).toBe("bar");
 
-  // A preview passes another file through the same prop.
-  fileRef.value = draftFile;
+  // Switch to draft fileOverride
+  overrideRef.value = draftFile;
   await flush();
   expect(el.querySelector(".mock-echart")?.getAttribute("data-series-type")).toBe("line");
 

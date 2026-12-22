@@ -22,8 +22,6 @@ const artifact = (path: string): RuntimeArtifact => ({
   createdAt: "2026-12-10T00:00:00.000Z",
 });
 
-const pinned = { panelId: "board-99", groupId: "g1", projectionIds: ["p1"], createdBoard: false };
-
 const OperationButtonStub = defineComponent({
   name: "OperationButton",
   props: {
@@ -35,68 +33,70 @@ const OperationButtonStub = defineComponent({
   setup(props, { emit }) {
     return () => h("button", {
       "data-op": props.operation,
-      "data-parameters": JSON.stringify(props.parameters ?? null),
       type: "button",
-      onClick: () => emit("done", { kind: "success", data: pinned }),
+      onClick: () => emit("done", { kind: "success", data: { id: "dash-99", name: "Q4" } }),
     }, props.label);
   },
 });
 
 describe("ReportArtifactActions", () => {
-  it("offers PDF for reports and Pin to board for reports, charts and datasets, then opens the board in panel mode", async () => {
+  it("renders report operations only for report.md files and opens the created dashboard in panel mode", async () => {
     const navigate = vi.fn(async () => undefined);
     const notify = vi.fn();
-    const provide = { [panelContextKey as symbol]: { navigate, notify } };
-    const mountFor = (path: string) => mount(ReportArtifactActions, {
-      props: { artifact: artifact(path), title: "Q4 Sales", pdfOperation: true, pinOperation: true },
+    const provide = {
+      [panelContextKey as symbol]: {
+        navigate,
+        notify,
+        entryMenu: { value: { panelUses: [{ panelId: "builtin-product-dashboards", path: "/dashboards" }] } },
+      },
+    };
+
+    const nonReport = mount(ReportArtifactActions, {
+      props: { artifact: artifact("outputs/data.dataset.json"), title: "Data", pdfOperation: true, dashboardOperation: true },
       global: { plugins: [i18n], provide, stubs: { OperationButton: OperationButtonStub } },
     });
+    expect(nonReport.findAll("button")).toHaveLength(0);
 
-    expect(mountFor("outputs/notes.md").findAll("button")).toHaveLength(0);
-    expect(mountFor("outputs/data.dataset.json").findAll("button").map((b) => b.attributes("data-op"))).toEqual(["pinToBoard"]);
-    const chart = mountFor("outputs/sales.chart.json").find("button");
-    expect(JSON.parse(chart.attributes("data-parameters")!)).toEqual({
-      sessionId: "sess-1", runId: "run-1", artifactId: "art-1", kind: "chart", title: "Q4 Sales",
+    const report = mount(ReportArtifactActions, {
+      props: { artifact: artifact("outputs/reports/q4/report.md"), title: "Q4 Sales", pdfOperation: true, dashboardOperation: true },
+      global: { plugins: [i18n], provide, stubs: { OperationButton: OperationButtonStub } },
     });
-
-    const report = mountFor("outputs/reports/q4/report.md");
     const buttons = report.findAll("button");
-    expect(buttons.map((b) => b.attributes("data-op"))).toEqual(["downloadReportPdf", "pinToBoard"]);
-    expect(JSON.parse(buttons[1]!.attributes("data-parameters")!)).toMatchObject({ kind: "report", artifactId: "art-1" });
+    expect(buttons.map((b) => b.attributes("data-op"))).toEqual(["downloadReportPdf", "createReportDashboard"]);
 
     await buttons[1]!.trigger("click");
-    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith("/home?board=board-99"));
-    expect(notify).toHaveBeenCalledWith({ kind: "success", text: en.conversationResults.pinnedToBoard });
+    expect(notify).toHaveBeenCalledWith({ kind: "success", text: en.conversationResults.dashboardSaved });
+    expect(navigate).toHaveBeenCalledWith("/dashboards?dashboardId=dash-99");
   });
 
   it("supports host-shell callback mode including Create PPT only for reports when createPpt is supplied", async () => {
     const downloadPdf = vi.fn(async () => undefined);
-    const pinToBoard = vi.fn(async () => ({ ...pinned, skipped: 1 }));
+    const createDashboard = vi.fn(async () => ({ id: "dash-42" }));
     const createPpt = vi.fn(async () => undefined);
 
     const nonReport = mount(ReportArtifactActions, {
-      props: { artifact: artifact("outputs/notes.md"), title: "Notes", downloadPdf, pinToBoard, createPpt },
+      props: { artifact: artifact("outputs/notes.md"), title: "Notes", downloadPdf, createDashboard, createPpt },
       global: { plugins: [i18n] },
     });
     expect(nonReport.findAll("button")).toHaveLength(0);
 
     const withoutPpt = mount(ReportArtifactActions, {
-      props: { artifact: artifact("outputs/reports/q4/report.md"), title: "Q4 Sales", downloadPdf, pinToBoard },
+      props: { artifact: artifact("outputs/reports/q4/report.md"), title: "Q4 Sales", downloadPdf, createDashboard },
       global: { plugins: [i18n] },
     });
     expect(withoutPpt.findAll("button").map((b) => b.text())).toEqual([
       en.conversationResults.pdf,
-      en.conversationResults.pinToBoard,
+      en.conversationResults.dashboard,
     ]);
 
     const report = mount(ReportArtifactActions, {
-      props: { artifact: artifact("outputs/reports/q4/report.md"), title: "Q4 Sales", downloadPdf, pinToBoard, createPpt },
+      props: { artifact: artifact("outputs/reports/q4/report.md"), title: "Q4 Sales", downloadPdf, createDashboard, createPpt },
       global: { plugins: [i18n] },
     });
     const buttons = report.findAll("button");
     expect(buttons.map((b) => b.text())).toEqual([
       en.conversationResults.pdf,
-      en.conversationResults.pinToBoard,
+      en.conversationResults.dashboard,
       en.conversationResults.ppt,
     ]);
 
@@ -104,8 +104,8 @@ describe("ReportArtifactActions", () => {
     expect(downloadPdf).toHaveBeenCalledWith("art-1");
 
     await buttons[1]!.trigger("click");
-    await vi.waitFor(() => expect(report.emitted("openBoard")).toEqual([["board-99"]]));
-    expect(pinToBoard).toHaveBeenCalledWith({ sessionId: "sess-1", runId: "run-1", artifactId: "art-1", kind: "report", title: "Q4 Sales" });
+    await vi.waitFor(() => expect(report.emitted("openDashboard")).toEqual([["dash-42"]]));
+    expect(createDashboard).toHaveBeenCalledWith("art-1", "Q4 Sales");
 
     await buttons[2]!.trigger("click");
     expect(createPpt).toHaveBeenCalledWith(

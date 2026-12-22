@@ -13,11 +13,10 @@ import { runtimeStartRunRequestSchema, type RuntimeRun } from "@ontomato/contrac
 import type { RuntimeAgentEvent, RuntimeEventEnvelope, RuntimeToolResult } from "@ontomato/contracts/agent-runtime-events";
 import type { RuntimeMessage, RuntimeToolResultMessage } from "@ontomato/contracts/agent-runtime-messages";
 import type { RuntimeStopReason } from "@ontomato/contracts/agent-runtime-values";
-import type { HarnessDirectories, HarnessProcess } from "../../adapters/contract";
+import type { HarnessProcess } from "../../adapters/contract";
 import { piPlugin } from "../../adapters/pi";
 import { ArtifactFiles } from "../../files";
 import { AgentRuntime } from "../../runtime";
-import type { InstalledSkill } from "../../skills";
 import type { Scope } from "../../store";
 
 /**
@@ -143,15 +142,12 @@ export async function startPiSession(options: {
   let currentSessionHandle: Awaited<ReturnType<typeof piPlugin.open>> | null = null;
   let runCounter = 0;
 
-  async function runTurn(text: string, skills: InstalledSkill[] = []) {
+  async function runTurn(text: string) {
     const runId = randomUUID();
     const streamId = randomUUID();
     const request = runtimeStartRunRequestSchema.parse({
       language: options.language,
-      definition: {
-        systemPrompt: "", modelId: null, externalMcp: [], sandbox: { limits: {} },
-        skills: skills.map(({ skill, digest, preload, explicitlyReferenced }) => ({ skill, digest, preload, explicitlyReferenced })),
-      },
+      definition: { systemPrompt: "", modelId: null, skills: [], externalMcp: [], sandbox: { limits: {} } },
       input: { role: "user", content: text, timestamp: ++runCounter },
     });
     const run: RuntimeRun = {
@@ -167,7 +163,7 @@ export async function startPiSession(options: {
       stopReason: null,
       errorMessage: null,
       answerMessageId: null,
-      resolvedSkills: skills.map(({ directory: _directory, skillDocument: _document, ...version }) => version),
+      resolvedSkills: [],
       environment: { values: {}, secretNames: [] },
     };
     const active = {
@@ -237,11 +233,8 @@ export async function startPiSession(options: {
         stopped: async () => {},
       },
       sessionEngines: {
-        open: async (_s: Scope, _sid: string, openReq: Omit<Parameters<typeof piPlugin.open>[0], "prompt"> & { prompt: (dirs: HarnessDirectories) => { system: string } }) => {
-          const directories = {
-            state: runStateDir, workspace,
-            skills: skills.map(({ skill, directory }) => ({ name: skill.name, directory })),
-          };
+        open: async (_s: Scope, _sid: string, openReq: Parameters<typeof piPlugin.open>[0] & { prompt: (dirs: { state: string; workspace: string; skills: [] }) => { system: string } }) => {
+          const directories = { state: runStateDir, workspace, skills: [] as [] };
           const handle = await piPlugin.open({
             sessionId,
             domainId: scope.domainId,
@@ -305,7 +298,7 @@ export async function startPiSession(options: {
       { supportsVision: false },
       randomUUID(),
       request,
-      skills,
+      [],
       options.presentationCallback,
     );
     return { run, persisted };

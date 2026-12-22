@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { flushPromises } from "@vue/test-utils";
 import { expect, it, vi } from "vitest";
 import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
-import { analyst, boardPage, deferred, directoryValue, mountRegisteredConsumer, remember, retired, sales, sessionRow } from "./registered-consumer";
+import { analyst, deferred, directoryValue, mountRegisteredConsumer, retired, sales, sessionRow } from "./registered-consumer";
 
 const eventually = vi.waitFor;
 function spent(query: Record<string, unknown>) {
@@ -232,109 +232,4 @@ it("clears the reported send failure once the conversation accepts a send again"
   member.input().element.closest("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
   await eventually(() => expect(member.operations("send"), member.trace()).toHaveLength(2));
   await eventually(() => expect(member.publicState()?.sendError ?? null, member.trace()).toBeNull());
-});
-
-const handedSkill = { namespace: { kind: "provider", provider: "platform" }, name: "report-writer" } as const;
-const otherSkill = { namespace: { kind: "provider", provider: "platform" }, name: "chart-maker" } as const;
-
-it("sends a page-foot handoff's skill references with its prompt in the conversation it continues", async () => {
-  const held = sessionRow(sales.id, "Held conversation");
-  remember(held);
-  const member = await mountRegisteredConsumer({
-    query: { agentId: sales.id, prompt: "Analyze this page", page: boardPage, skills: JSON.stringify([handedSkill]) },
-    sessions: [held],
-  });
-  await eventually(() => expect(member.operations("send"), member.trace()).toHaveLength(1));
-  // The references go through the same handoff as the text: no conversation of their own is created for them, and
-  // the one send carries the page's context and presentation binding beside them.
-  expect(member.operations("createSession")).toEqual([]);
-  expect(member.operations("send")).toMatchObject([{ call: { target: { primaryKey: held.id } } }]);
-  const input = member.operations("send")[0]!.call.input as Record<string, unknown>;
-  expect(input.message).toBe(`Analyze this page\n\nCurrent page: Sales board (${boardPage})`);
-  expect(input.referencedSkills).toEqual([handedSkill]);
-  expect(input.presentationBinding).toMatchObject({ initialPage: { kind: "page", url: boardPage } });
-  const query = member.router.currentRoute.value.query;
-  spent(query);
-  expect(query).not.toHaveProperty("skills");
-});
-
-it("gives a failed handoff's skill references back as chips beside its text", async () => {
-  const member = await mountRegisteredConsumer({
-    query: { agentId: sales.id, prompt: "Linked text B", skills: JSON.stringify([handedSkill]) },
-    sendFailure: {},
-  });
-  await eventually(() => expect(member.operations("send"), member.trace()).toHaveLength(1));
-  expect(member.operations("send")[0]?.call.input).toMatchObject({ referencedSkills: [handedSkill] });
-  await eventually(() => expect(member.publicState()?.draft, member.trace()).toBe("Linked text B"));
-  await eventually(() => expect(member.publicState()?.referencedSkills, member.trace())
-    .toMatchObject([{ skill: handedSkill }]));
-});
-
-it.each([
-  { label: "different text and same skill", existingText: "Draft A", handoffText: "Linked text B", handoffSkill: handedSkill },
-  { label: "empty text and same skill", existingText: "", handoffText: "Linked text B", handoffSkill: handedSkill },
-  { label: "same text and different skill", existingText: "Analyze this", handoffText: "Analyze this", handoffSkill: otherSkill },
-  { label: "same text and same skill", existingText: "Analyze this", handoffText: "Analyze this", handoffSkill: handedSkill },
-])("keeps the composer's own draft and chip when a handoff sends $label", async ({ existingText, handoffText, handoffSkill }) => {
-  const held = sessionRow(sales.id, "Held conversation");
-  remember(held);
-  const member = await mountRegisteredConsumer({
-    query: { agentId: sales.id, sessionId: held.id },
-    sessions: [held],
-    availableSkills: [
-      { skill: handedSkill, title: "Report writer", description: "Writes a report", preload: false, surface: "intent" },
-      { skill: otherSkill, title: "Chart maker", description: "Builds a chart", preload: false, surface: "intent" },
-    ],
-  });
-  await eventually(() => expect(member.selectedAgent()).toBe(sales.id));
-  await eventually(() => expect(member.publicState()?.sessionId).toBe(held.id));
-  await eventually(() => expect(member.center().find(".composer-skill-trigger").exists()).toBe(true));
-  await member.center().get(".composer-skill-trigger").trigger("click");
-  await eventually(() => expect(document.body.querySelector(".skill-menu-option")).not.toBeNull());
-  document.body.querySelector<HTMLButtonElement>(".skill-menu-option")!.click();
-  await eventually(() => expect(member.publicState()?.referencedSkills).toMatchObject([{ skill: handedSkill }]));
-  if (existingText) {
-    await member.input().setValue(existingText);
-    await eventually(() => expect(member.publicState()?.draft).toBe(existingText));
-  }
-
-  await member.arrive({ agentId: sales.id, prompt: handoffText, skills: JSON.stringify([handoffSkill]) });
-  await eventually(() => expect(member.operations("send"), member.trace()).toHaveLength(1));
-  expect(member.operations("send")[0]?.call.input).toMatchObject({
-    message: handoffText,
-    referencedSkills: [handoffSkill],
-  });
-  await flushPromises();
-  expect(member.publicState()?.draft ?? "").toBe(existingText);
-  expect(member.publicState()?.referencedSkills).toMatchObject([{ skill: handedSkill }]);
-});
-
-it("keeps a skill chip chosen while a mirrored handoff is still creating its new session", async () => {
-  const createGate = deferred<void>();
-  const member = await mountRegisteredConsumer({
-    query: { agentId: sales.id, prompt: "Analyze this", skills: JSON.stringify([handedSkill]) },
-    createWait: createGate.promise,
-    availableSkills: [
-      { skill: handedSkill, title: "Report writer", description: "Writes a report", preload: false, surface: "intent" },
-    ],
-  });
-  try {
-    await eventually(() => expect(member.operations("createSession"), member.trace()).toHaveLength(1));
-    await eventually(() => expect(member.publicState()?.draft).toBe("Analyze this"));
-    await eventually(() => expect(member.center().find(".composer-skill-trigger").exists()).toBe(true));
-    await member.center().get(".composer-skill-trigger").trigger("click");
-    await eventually(() => expect(document.body.querySelector(".skill-menu-option")).not.toBeNull());
-    document.body.querySelector<HTMLButtonElement>(".skill-menu-option")!.click();
-    await eventually(() => expect(member.publicState()?.referencedSkills).toMatchObject([{ skill: handedSkill }]));
-  } finally {
-    createGate.resolve();
-  }
-  await eventually(() => expect(member.operations("send"), member.trace()).toHaveLength(1));
-  expect(member.operations("send")[0]?.call.input).toMatchObject({
-    message: "Analyze this",
-    referencedSkills: [handedSkill],
-  });
-  await flushPromises();
-  expect(member.publicState()?.draft).toBe("Analyze this");
-  expect(member.publicState()?.referencedSkills).toMatchObject([{ skill: handedSkill }]);
 });

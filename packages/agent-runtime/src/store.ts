@@ -163,7 +163,7 @@ export class RuntimeStore {
       // Additive changes to version 2, applied to fresh and existing schemas alike.
       await c.query(`ALTER TABLE ${this.table("runs")} ADD COLUMN IF NOT EXISTS log_context jsonb NOT NULL DEFAULT '{}'`);
       await c.query(`ALTER TABLE ${this.table("sessions")} ADD COLUMN IF NOT EXISTS engine text,
-        ADD COLUMN IF NOT EXISTS engine_ref text, ADD COLUMN IF NOT EXISTS engine_context_digest text`);
+        ADD COLUMN IF NOT EXISTS engine_ref text`);
       await c.query(`CREATE TABLE IF NOT EXISTS ${this.table("code_executions")} (
         host_id text NOT NULL, domain_id text NOT NULL, id uuid NOT NULL,
         fingerprint text NOT NULL, execution jsonb NOT NULL, outputs jsonb NOT NULL DEFAULT '{}',
@@ -680,20 +680,19 @@ export class RuntimeStore {
   }
   async sessionEngine(scope: Scope, id: string) {
     const { rows: [row] } = await this.pool.query(
-      `SELECT engine,engine_ref,engine_context_digest,latest_run_id FROM ${this.table("sessions")} WHERE host_id=$1 AND domain_id=$2 AND id=$3`,
+      `SELECT engine,engine_ref,latest_run_id FROM ${this.table("sessions")} WHERE host_id=$1 AND domain_id=$2 AND id=$3`,
       [...values(scope), id],
     );
     if (!row) missing();
     return {
       engine: (row.engine ?? (row.latest_run_id ? defaultEngineId : null)) as string | null,
       engineRef: row.engine_ref as string | null,
-      contextDigest: row.engine_context_digest as string | null,
     };
   }
-  async saveEngineRef(scope: Scope, id: string, engineRef: string | null, contextDigest: string | null) {
+  async saveEngineRef(scope: Scope, id: string, engineRef: string) {
     await this.pool.query(
-      `UPDATE ${this.table("sessions")} SET engine_ref=$4,engine_context_digest=$5 WHERE host_id=$1 AND domain_id=$2 AND id=$3`,
-      [...values(scope), id, engineRef, contextDigest],
+      `UPDATE ${this.table("sessions")} SET engine_ref=$4 WHERE host_id=$1 AND domain_id=$2 AND id=$3`,
+      [...values(scope), id, engineRef],
     );
   }
   async run(

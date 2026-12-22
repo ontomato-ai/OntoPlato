@@ -73,27 +73,10 @@ export const ONTOPLATO_SKILL_CALLBACKS = [
 export const ontoplatoSkillCallbackSchema = z.enum(ONTOPLATO_SKILL_CALLBACKS);
 export const ontoplatoSkillSelectionScopeSchema = z.enum(["all", "system-only"]);
 
-export const skillSurfaceSchema = z.enum(["intent", "internal"]);
-export const agentAvailableSkillSchema = z.object({
-  skill: runtimeSkillRefSchema,
-  title: z.string(),
-  description: z.string(),
-  preload: z.boolean(),
-  surface: skillSurfaceSchema,
-}).strict();
-export type AgentAvailableSkill = z.infer<typeof agentAvailableSkillSchema>;
-
-export const agentReferencedSkillsSchema = z.array(z.object({
-  skill: runtimeSkillRefSchema,
-  title: z.string().optional(),
-}).strict());
-export type AgentReferencedSkills = z.infer<typeof agentReferencedSkillsSchema>;
-
 export const ontoplatoSkillConfigSchema = z
   .object({
     callbacks: z.array(ontoplatoSkillCallbackSchema).default([]),
     selectionScope: ontoplatoSkillSelectionScopeSchema.default("all"),
-    surface: skillSurfaceSchema.default("intent"),
   })
   .strict();
 
@@ -105,7 +88,6 @@ export const runtimeSkillVersionSchema = z
     skill: runtimeSkillRefSchema,
     digest: z.string().regex(/^[a-f0-9]{64}$/),
     preload: z.boolean().optional(),
-    explicitlyReferenced: z.boolean().optional(),
   })
   .strict();
 export const runtimeRegisteredSkillSchema = runtimeSkillVersionSchema.extend({

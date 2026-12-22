@@ -12,16 +12,6 @@ import lombok.Data;
 
 @Data
 public class Function {
-    public static final String SCOPE_DOMAIN = "domain";
-    public static final String SCOPE_PERSONAL = "personal";
-
-    private String scope = SCOPE_DOMAIN;
-
-    @com.fasterxml.jackson.annotation.JsonIgnore
-    public boolean isPersonal() {
-        return SCOPE_PERSONAL.equals(scope);
-    }
-
 	
 	public static final String OPERATION_READ = "OPERATION_READ";
 	public static final String OPERATION_WRITE = "OPERATION_WRITE";
@@ -90,7 +80,6 @@ public class Function {
         function.setExplanationError(null);
         function.setFrozenWriteClasses(null);
         function.setPublished(true);
-        function.setScope(SCOPE_DOMAIN);
         return function;
     }
 

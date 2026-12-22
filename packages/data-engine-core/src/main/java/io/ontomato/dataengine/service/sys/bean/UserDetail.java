@@ -6,7 +6,6 @@ import io.ontomato.dataengine.core.bean.User;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
-import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 @Data
@@ -35,12 +34,6 @@ public class UserDetail implements User {
     private String domainName;
 
     private int isAdmin;
-
-    @Getter(onMethod_ = @com.fasterxml.jackson.annotation.JsonIgnore)
-    private String membershipId;
-
-    @Getter(onMethod_ = @com.fasterxml.jackson.annotation.JsonIgnore)
-    private Long membershipSeq;
 
 
 }

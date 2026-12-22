@@ -2,7 +2,7 @@
 import { computed, inject } from "vue";
 import { useI18n } from "vue-i18n";
 import { applicationIconKeys } from "@ontomato/contracts/application-icons";
-import type { MetricOutput } from "@ontomato/contracts/metric-view";
+import type { DashboardMetricOutput } from "@ontomato/contracts/dashboard";
 import type { PanelFieldTone, PanelRecordFieldValue } from "@ontomato/contracts/panel-projection";
 import { appIcon } from "@ontomato/foundation-ui/icons";
 import { panelContextKey, projectionKey } from "@ontomato/panel-runtime/core/context";
@@ -288,7 +288,7 @@ const resolved = computed<ResolvedCard>(() => {
   }
 
   if (boundDatum.name === "result") {
-    const output = current.value as unknown as MetricOutput;
+    const output = current.value as unknown as DashboardMetricOutput;
     const row = extractMetricRow(output, props.rowIndex);
     if (!row) {
       return { state: "empty", ref: null, title: "", subtitle: "", icon: "", badge: "", badgeTone: undefined };

@@ -5,7 +5,7 @@ import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { EXECUTION_CONTEXT_HEADER, previewExecutionContextHeader } from "@ontomato/contracts/execution-context";
+import { EXECUTION_CONTEXT_HEADER } from "@ontomato/contracts/execution-context";
 import { productPanelReadResponseSchema } from "@ontomato/contracts/panel-host";
 import express from "express";
 import pg from "pg";
@@ -97,8 +97,8 @@ beforeAll(async () => {
     expect(req.header("tk")).toBe("alice");
     expect(req.header("Accept-Language")).toBe("en");
     expect(req.header("X-Ontomato-Query-Service-Token")).toBe("fixture-service");
-    // Candidate reads run under preview execution context so unregistered candidates never exercise personal privileges.
-    expect(req.header(EXECUTION_CONTEXT_HEADER)).toBe(previewExecutionContextHeader);
+    // A candidate's read is the reader's own live read: it carries no preview identity.
+    expect(req.header(EXECUTION_CONTEXT_HEADER)).toBeUndefined();
     expect(req.body).toEqual({
       kind: "read",
       viewer: { userId: "alice", domainId: "domain" },

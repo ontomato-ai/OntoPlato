@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class RailDefaults {
     public static final String APPLICATION = "application";
     public static final String AGENT = "agent";
-    private static final List<String> FACTORY_APPLICATIONS = List.of("schedules", "browser", "episteme", "app-datagov-workbench");
+    private static final List<String> FACTORY_APPLICATIONS = List.of("dashboards", "schedules", "browser", "episteme", "app-datagov-workbench");
     private static final List<String> FACTORY_AGENTS = List.of("regular", "analysis", "knowledge-governance");
     private static final Pattern AGENT_ID = Pattern.compile("[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}");
 
@@ -41,14 +41,6 @@ public class RailDefaults {
     @PostConstruct
     void createTable() {
         ensureTable(jdbc);
-        jdbc.update("""
-                UPDATE domain_rail_default SET items = (
-                    SELECT COALESCE(jsonb_agg(item ORDER BY ordinal), '[]'::jsonb)
-                    FROM jsonb_array_elements(items) WITH ORDINALITY AS entries(item, ordinal)
-                    WHERE item <> '{"kind":"application","id":"dashboards"}'::jsonb
-                )
-                WHERE items @> '[{"kind":"application","id":"dashboards"}]'::jsonb
-                """);
     }
 
     public static void ensureTable(JdbcTemplate jdbc) {

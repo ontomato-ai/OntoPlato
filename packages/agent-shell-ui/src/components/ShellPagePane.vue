@@ -8,8 +8,6 @@ import type { ShellFeatureDeclaration } from "../types";
 import ShellComposer from "./ShellComposer.vue";
 import type { AttachmentTray } from "../composer-attachments";
 import type { ComposerEntry } from "../page-composer-entry";
-import type { AgentReferencedSkills, RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
-import type { AvailableSkillsState } from "../referenced-skills";
 import { conversationSendErrorDisplayLabels } from "../conversation-send-error";
 
 /**
@@ -36,12 +34,9 @@ const props = defineProps<{
   disabled: boolean;
   /** The files the message carries, kept by the shell across the composer's redraws. */
   tray: AttachmentTray;
-  /** The current agent's available skills; undefined while the host has not answered yet, null when its read failed. */
-  availableSkills?: AvailableSkillsState;
 }>();
-const emit = defineEmits<{ send: [text: string, attachments: AttachmentTray, referencedSkills?: RuntimeSkillRef[]]; stop: []; expand: []; collapse: []; close: []; menu: [] }>();
+const emit = defineEmits<{ send: [text: string, attachments: AttachmentTray]; stop: []; expand: []; collapse: []; close: []; menu: [] }>();
 const draft = defineModel<string>("draft");
-const referencedSkills = defineModel<AgentReferencedSkills>("referencedSkills", { default: () => [] });
 const shell = inject(shellContextKey)!;
 const labels = computed(() => shell.labels.value);
 const sendErrorLabels = computed(() => props.sendError
@@ -58,7 +53,7 @@ const paired = computed(() => props.feature?.withConversation === true);
     <template v-if="paired && view === 'full'" #dock>
       <div class="pane-dock">
         <slot name="questions-dock" />
-        <ShellComposer :key="draftScope" v-model:draft="draft" v-model:referenced-skills="referencedSkills" :available-skills="availableSkills" floating :busy="busy" :sending="sending" :disabled="disabled" :labels="labels" :tray="tray" :entry="entry" @send="(text, skills) => skills?.length ? emit('send', text, tray, skills) : emit('send', text, tray)" @stop="emit('stop')">
+        <ShellComposer :key="draftScope" v-model:draft="draft" floating :busy="busy" :sending="sending" :disabled="disabled" :labels="labels" :tray="tray" :entry="entry" @send="emit('send', $event, tray)" @stop="emit('stop')">
           <template v-if="slots['composer-context']" #context><slot name="composer-context" /></template>
         </ShellComposer>
         <ErrorDisplay v-if="sendError" class="pane-send-error" :error="sendError" :labels="sendErrorLabels" />

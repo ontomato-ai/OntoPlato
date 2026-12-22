@@ -28,6 +28,9 @@ const mocks = vi.hoisted(() => ({
   retire: vi.fn(),
   panelUsers: vi.fn(),
   panelsUsingProjection: vi.fn(),
+  homePanelId: vi.fn(),
+  readHomePanel: vi.fn(),
+  saveHomePanel: vi.fn(),
 }));
 vi.mock("../../../infrastructure/product-storage-client", async original => ({
   ...await original<typeof import("../../../infrastructure/product-storage-client")>(),
@@ -61,8 +64,18 @@ vi.mock("../used-by", async importOriginal => ({
   ...await importOriginal<typeof import("../used-by")>(),
   panelUsers: mocks.panelUsers, panelsUsingProjection: mocks.panelsUsingProjection,
 }));
+vi.mock("../../platform-home/store", () => ({
+  platformHomeStore: { homePanelId: mocks.homePanelId },
+}));
+vi.mock("../../platform-home/service", async original => ({
+  ...await original<typeof import("../../platform-home/service")>(),
+  readHomePanel: mocks.readHomePanel,
+  saveHomePanel: mocks.saveHomePanel,
+}));
+
 import { listCurrentProducts, listProjectionFilterFacets } from "../catalog";
 import { createProductPanelReadAdapter, createProductProjectionReadAdapter, productCatalogueDataReadRegistrations } from "../catalog-reads";
+import { readHomePanelRecord } from "../../platform-home/panel-reads";
 
 const owner = { domainId: "domain", userId: "author" };
 const credentials = { token: "reader-token", locale: "en" };
@@ -111,7 +124,7 @@ function toStoredRecord(kind: GovernedProductKind, row: CurrentProductRow): Stor
     name: typeof row.definition.name === "string" ? row.definition.name : "",
     status: "ACTIVE",
     revision: row.revision,
-    scope: "domain" as const, storageVersion: String(row.revision),
+    storageVersion: String(row.revision),
     definition: row.definition,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -177,6 +190,9 @@ beforeEach(() => {
   mocks.retire.mockReset();
   mocks.panelUsers.mockReset().mockResolvedValue({ panels: [], applicationEntries: [], applicationFrames: [], classNames: [], hiddenCount: 0 });
   mocks.panelsUsingProjection.mockReset().mockResolvedValue({ panels: [], hiddenCount: 0 });
+  mocks.homePanelId.mockReset().mockResolvedValue(null);
+  mocks.readHomePanel.mockReset().mockResolvedValue(null);
+  mocks.saveHomePanel.mockReset().mockResolvedValue(undefined);
 });
 
 it("lists visible broken panels without search or pagination and exposes a revision only when removable", async () => {
@@ -369,6 +385,82 @@ it("allows the author to confirm and delete a broken panel after its Grants are 
     enforceUserAuthorization: true,
   }, credentials);
   await expect(adapter.record("author-panel")).rejects.toMatchObject({ status: 404 });
+});
+
+it("uses the panel ID only for an inaccessible or missing home panel and exposes other label errors", async () => {
+  const operation = panelServerOperation("productPanels.setAsHome");
+  if (operation.effect !== "write" || operation.kind !== "action" || !operation.targetLabel)
+    throw new Error("Missing home panel label");
+  const label = (primaryKey: string) => operation.targetLabel!(host, { kind: "object", objectType: PRODUCT_PANEL, primaryKey }, {});
+
+  mocks.decide.mockResolvedValueOnce([{ allowed: true }, { allowed: false }]);
+  await expect(label("healthy-panel")).resolves.toBe("Orders");
+  await expect(label("hidden-panel")).resolves.toBe("hidden-panel");
+  await expect(label("missing-panel")).resolves.toBe("missing-panel");
+  for (const error of [new HttpError(500, "Panel read failed"), new Error("Request timed out")]) {
+    mocks.getStored.mockRejectedValueOnce(error);
+    await expect(label("healthy-panel")).rejects.toBe(error);
+  }
+});
+
+it("resolves ProductPanel.homePanel across default, usable custom, and unavailable custom states, and updates via setAsHome/resetHome", async () => {
+  const defaultHome = panelRecordSchema.parse(await readHomePanelRecord(owner, credentials));
+  expect(defaultHome).toMatchObject({
+    primaryKey: "default",
+    className: PRODUCT_PANEL,
+    outputs: { isCustomHome: false, panelId: "", unavailable: false },
+  });
+
+  mocks.homePanelId.mockResolvedValueOnce("healthy-panel");
+  mocks.readHomePanel.mockResolvedValueOnce({
+    id: "healthy-panel",
+    name: "Orders",
+    description: "",
+    revision: 4,
+    editable: true,
+    visibility: "private",
+    content: healthyDefinition.content,
+    manifest: healthyDefinition.manifest,
+  });
+  const customHome = panelRecordSchema.parse(await readHomePanelRecord(owner, credentials));
+  expect(customHome).toMatchObject({
+    primaryKey: "healthy-panel",
+    label: "Orders",
+    outputs: { isCustomHome: true, panelId: "healthy-panel", unavailable: false },
+  });
+
+  mocks.homePanelId.mockResolvedValueOnce("hidden-panel");
+  mocks.readHomePanel.mockRejectedValueOnce(new HttpError(403, "Use Grant required", "PRODUCT_FORBIDDEN"));
+  const forbiddenHome = panelRecordSchema.parse(await readHomePanelRecord(owner, credentials));
+  expect(forbiddenHome).toMatchObject({
+    primaryKey: "hidden-panel",
+    outputs: { isCustomHome: true, panelId: "hidden-panel", unavailable: true },
+  });
+  expect(forbiddenHome.fields.unavailableReason).toBeTruthy();
+
+  const setAsHome = panelServerOperation("productPanels.setAsHome");
+  const resetHome = panelServerOperation("productPanels.resetHome");
+  if (setAsHome.effect !== "write" || setAsHome.kind !== "action" || setAsHome.targetInput === undefined) throw new Error("Missing productPanels.setAsHome");
+  if (resetHome.effect !== "write" || resetHome.kind !== "action" || resetHome.targetInput !== undefined) throw new Error("Missing productPanels.resetHome");
+
+  await expect(setAsHome.execute(host, { kind: "object", objectType: PRODUCT_PANEL, primaryKey: "healthy-panel" }, {}, "set-home")).resolves.toMatchObject({
+    kind: "success",
+    affected: { objectTypes: [PRODUCT_PANEL], objects: [{ objectType: PRODUCT_PANEL, primaryKey: "healthy-panel" }] },
+  });
+  expect(mocks.saveHomePanel).toHaveBeenCalledWith(owner, credentials, "healthy-panel");
+
+  mocks.saveHomePanel.mockRejectedValueOnce(new HttpError(403, "Use Grant required", "PRODUCT_FORBIDDEN"));
+  await expect(setAsHome.execute(host, { kind: "object", objectType: PRODUCT_PANEL, primaryKey: "hidden-panel" }, {}, "set-hidden")).resolves.toMatchObject({
+    kind: "refusal",
+    code: "PRODUCT_FORBIDDEN",
+  });
+
+  await expect(resetHome.execute(host, null, {}, "reset-home")).resolves.toMatchObject({
+    kind: "success",
+    data: { homePanelId: null },
+    affected: { objectTypes: [PRODUCT_PANEL], objects: [{ objectType: PRODUCT_PANEL, primaryKey: "default" }] },
+  });
+  expect(mocks.saveHomePanel).toHaveBeenCalledWith(owner, credentials, null);
 });
 
 it("builds local referenceGraph payloads for panels and projections (PN-03, PJ-06)", async () => {

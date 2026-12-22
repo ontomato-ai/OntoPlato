@@ -115,7 +115,6 @@ class DomainConfigImportServicePostgresTest {
         jdbc.execute("CREATE TABLE business_config (id varchar PRIMARY KEY, content text)");
         jdbc.execute("CREATE TABLE sys_application (id varchar(128) PRIMARY KEY, domain_id varchar(128), kind varchar(16))");
         RailDefaults.ensureTable(jdbc);
-        io.ontomato.dataengine.productstorage.GovernedProductStorageSchema.ensureTables(jdbc);
         new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
                 new org.springframework.core.io.ClassPathResource("triggers.sql")).execute(database.dataSource());
 
@@ -304,36 +303,6 @@ class DomainConfigImportServicePostgresTest {
         assertEquals("[1,2]", jdbc.queryForObject("SELECT knowledge_vector::text FROM knowledgeindex", String.class));
         assertEquals(json.readTree("[null,\"\"]"),
                 json.readTree(jdbc.queryForObject("SELECT knowledge_tags FROM knowledgeindex", String.class)));
-    }
-
-    @Test
-    void privateMetricFunctionAndBindingStayInPlaceAcrossPackageReplacement() throws Exception {
-        jdbc.update("""
-                INSERT INTO function(id, domain_id, created_by, operation, published, scope)
-                VALUES ('private-function', ?, 'owner', 'OPERATION_READ', FALSE, 'personal')
-                """, DOMAIN);
-        jdbc.update("""
-                INSERT INTO metric_view(id, domain_id, created_by, function_id, status, scope)
-                VALUES ('private-metric', ?, 'owner', 'private-function', 'PUBLISHED', 'personal')
-                """, DOMAIN);
-        jdbc.update("""
-                INSERT INTO metric_view_binding(id, metric_view_id, parameters)
-                VALUES ('private-binding', 'private-metric', '{"warehouse":"A"}'::jsonb)
-                """);
-        insertGrant(DOMAIN, POLICY, "METRIC", "private-metric", "USE", "null");
-        insertGrant(DOMAIN, POLICY, "READ_FUNCTION", "private-function", "USE", "null");
-        var bundle = backup();
-        assertEquals(0, bundle.path("excluded").path("metric_view").intValue());
-        assertTrue(tables(bundle).withArray("object_policy_grant").isEmpty());
-        assertTrue(tables(bundle).withArray("function").isEmpty());
-        assertTrue(tables(bundle).withArray("metric_view").isEmpty());
-        assertTrue(tables(bundle).withArray("metric_view_binding").isEmpty());
-
-        replace(bundle);
-        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM function WHERE id = 'private-function'", Integer.class));
-        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM metric_view WHERE id = 'private-metric'", Integer.class));
-        assertEquals("A", jdbc.queryForObject(
-                "SELECT parameters->>'warehouse' FROM metric_view_binding WHERE id = 'private-binding'", String.class));
     }
 
     @Test
@@ -907,7 +876,7 @@ class DomainConfigImportServicePostgresTest {
 
     private void seedFullDomainFixture() {
         jdbc.update("INSERT INTO domain_rail_default(domain_id, items) VALUES (?, ?::jsonb)", DOMAIN,
-                "[{\"kind\":\"application\",\"id\":\"schedules\"}]");
+                "[{\"kind\":\"application\",\"id\":\"dashboards\"}]");
         jdbc.update("INSERT INTO json_rule(id, content) VALUES (?, ?)", DOMAIN, """
                 {"classDef":[{"className":"Employee","attrs":[
                   {"name":"id","type":"varchar","enable":true,"primaryKey":true},

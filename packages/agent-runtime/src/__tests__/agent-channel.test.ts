@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { platformSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import { agentTasksSnapshotSchema } from "@ontomato/contracts/agent-tasks";
 import { readSseData } from "@ontomato/contracts/sse";
 import { codeLimitsSchema } from "@ontomato/contracts/agent-runtime-code";
@@ -8,8 +7,6 @@ import { MID_ROUND_RESULT_NOTIFICATION_FACT } from "@ontomato/contracts/agent-vi
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentChannel } from "../channel";
 import { ChannelStore, type ChannelBinding } from "../channel-store";
-import { HarnessRegistry } from "../adapters/registry";
-import { ModelGatewayClient } from "../gateway-client";
 import { AgentRuntime } from "../runtime";
 import type { HarnessSession, HarnessTurnHost } from "../adapters/contract";
 import { openSkillCallback } from "../skill-callback";
@@ -207,97 +204,6 @@ it.each([
   expect(starts).toHaveBeenCalledTimes(refused ? 0 : 1);
   if (!refused) expect((starts.mock.calls[0]?.[5] as RuntimeStartRunRequest).executionActor ?? null)
     .toEqual(provider === null ? null : { userId: provider, domainId: scope.domainId });
-});
-
-it("queues each skill-referencing input for its own prepare instead of steering an active run", async () => {
-  const { port, runtime, prepares, intents, receipts, starts } = presentationAdmission(runId);
-  runtime.acceptsInput = vi.fn().mockReturnValue(true);
-  runtime.inputReceived = vi.fn();
-  const active: AgentRunIntent = {
-    id: runId, session: source.session, channel: humanChannel, inputId,
-    status: "running", language: "en", createdAt: new Date(0).toISOString(), error: null, cancelled: false,
-  };
-  intents.set(runId, active);
-  const inputs = [
-    { ...userInput, referencedSkills: [{ skill: platformSkillRef("report"), title: "Report" }] },
-    { ...userInput, referencedSkills: [{ skill: platformSkillRef("analysis"), title: "Analysis" }] },
-  ];
-  const ids = [inputId, randomUUID()];
-  for (const [index, message] of inputs.entries()) {
-    const id = ids[index]!;
-    const accepted = await port.request(scope, sessionId, id, {
-      ...humanChannel, root: { session: source.session, runId: id },
-    }, message, "en", undefined, initiatingCredential);
-    expect(accepted.delivery).toMatchObject({ runId: id, delivery: "run", status: "starting" });
-    expect(receipts.get(id)?.message).toEqual(message);
-  }
-  expect(prepares).toHaveLength(0);
-  expect(runtime.inputReceived).not.toHaveBeenCalled();
-  for (const id of ids) await port.prepare(intents.get(id)!);
-  expect(prepares.map(({ input }) => input)).toEqual(inputs);
-  expect(starts.mock.calls.map(call => (call[5] as RuntimeStartRunRequest).input)).toEqual(inputs);
-});
-
-const boardEditInput = { ...userInput, boardEditTarget: { panelId: "board-a", expectedRevision: 2 } };
-
-it("queues a second board edit independently of an active board edit", async () => {
-  const { port, runtime, intents, receipts } = presentationAdmission(runId);
-  runtime.acceptsInput = vi.fn().mockReturnValue(true);
-  runtime.inputReceived = vi.fn();
-  intents.set(runId, {
-    id: runId, session: source.session, channel: humanChannel, inputId: runId,
-    status: "running", language: "en", createdAt: new Date(0).toISOString(), error: null, cancelled: false,
-  });
-  receipts.set(runId, { ...receipt(boardEditInput), id: runId, runId, sessionId, intentId: runId });
-  const second = { ...boardEditInput, boardEditTarget: { panelId: "board-b", expectedRevision: 3 } };
-  const accepted = await port.request(scope, sessionId, inputId, {
-    ...humanChannel, root: { session: source.session, runId: inputId },
-  }, second, "en", undefined, initiatingCredential);
-  expect(accepted.delivery).toMatchObject({ runId: inputId, delivery: "run", status: "starting" });
-  expect(receipts.get(runId)?.message).toEqual(boardEditInput);
-  expect(receipts.get(inputId)?.message).toEqual(second);
-  expect(runtime.inputReceived).not.toHaveBeenCalled();
-  await expect(port.request(scope, sessionId, inputId, humanChannel,
-    boardEditInput, "en", undefined, initiatingCredential))
-    .rejects.toMatchObject({ status: 409, code: "IDEMPOTENCY_CONFLICT" });
-});
-
-it("does not steer an ordinary message into a waiting board edit", async () => {
-  const { port } = presentationAdmission(runId);
-  await port.request(scope, sessionId, inputId, humanChannel, boardEditInput, "en", undefined, initiatingCredential);
-  const next = randomUUID();
-  const accepted = await port.request(scope, sessionId, next, humanChannel, userInput, "en", undefined, initiatingCredential);
-  expect(accepted.delivery).toMatchObject({ runId: next, delivery: "run" });
-});
-
-it("reads a board edit target back from the stored message in its run snapshot", async () => {
-  const store = new RuntimeStore("postgresql://fixture.example/runtime", "fixture");
-  let storedMessage: string | undefined;
-  const query = vi.fn(async (sql: string, args?: unknown[]) => {
-    if (sql.startsWith("UPDATE")) return { rows: [{ message_seq: "1" }] };
-    if (sql.startsWith("INSERT")) storedMessage = JSON.stringify(args![5]);
-    if (sql.startsWith("SELECT")) return { rows: [{ id: inputId, runId, seq: "1", context_seq: "1", message: JSON.parse(storedMessage!) }] };
-    return { rows: [] };
-  });
-  vi.spyOn(store, "transaction").mockImplementation(fn => fn({ query } as never));
-  vi.spyOn(store.pool, "query").mockImplementation(query as never);
-  const runtime = new AgentRuntime({
-    store, root: os.tmpdir(), hosts: [], modelRuntimeToken: "fixture-runtime-token",
-    gateway: new ModelGatewayClient("http://gateway.example", "http://gateway.example"),
-    engineRegistry: new HarnessRegistry([]), openEngineSandbox: vi.fn(),
-  });
-  vi.spyOn(store, "run").mockResolvedValue({ run: { ...run, status: "stopped" }, seq: 1, streamId: runId });
-  vi.spyOn(store, "toolEvents").mockResolvedValue([]);
-  vi.spyOn(store, "runPresentation").mockResolvedValue(new Map());
-  vi.spyOn(store, "artifacts").mockResolvedValue([]);
-  vi.spyOn(runtime.channel.facts, "pendingQuestions").mockResolvedValue([]);
-  try {
-    await runtime.channel.facts.receive(scope, sessionId, boardEditInput, { id: inputId, outputRunId: runId });
-    const snapshot = await runtime.snapshot(scope, runId);
-    expect(snapshot.messages).toMatchObject([{ runId, message: { boardEditTarget: boardEditInput.boardEditTarget } }]);
-  } finally {
-    await store.close();
-  }
 });
 
 it("keeps the conversation's viewId across follow-up runs, scopes initialPage to the opening run, and clears on session delete", async () => {
@@ -606,30 +512,6 @@ it("drops a submitted presentation binding at the credentialFrom HTTP entry", as
     expect(response.status).toBe(202);
     expect(request.mock.calls[0]?.at(-1)).toBeUndefined();
   } finally {
-    await new Promise<void>(done => server.close(() => done()));
-  }
-});
-
-it("rejects a board edit target on a reply at runtime HTTP admission", async () => {
-  const { runtime, channel: port } = channel();
-  runtime.options.hosts = [{ id: scope.hostId, token: "fixture-host-token", providers: [context.agent.providerId] }];
-  Object.assign(runtime, { channel: port });
-  const request = vi.spyOn(port, "request");
-  const server = createRuntimeHttp(runtime).listen(0, "127.0.0.1");
-  await new Promise<void>(done => server.once("listening", done));
-  try {
-    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1/channel/sessions/${sessionId}/runs`;
-    const response = await fetch(url, {
-      method: "POST", headers: { authorization: "Bearer fixture-host-token", "Content-Type": "application/json",
-        "x-domain-id": scope.domainId, "x-correlation-id": "fixture", "idempotency-key": inputId },
-      body: JSON.stringify({ channel: humanChannel, input: boardEditInput, language: "en",
-        credential: initiatingCredential, replyTo: runId }),
-    });
-    expect(response.status).toBe(400);
-    expect(await response.json()).toMatchObject({ error: { code: "INVALID_REQUEST" } });
-    expect(request).not.toHaveBeenCalled();
-  } finally {
-    server.closeAllConnections();
     await new Promise<void>(done => server.close(() => done()));
   }
 });
@@ -1847,24 +1729,22 @@ it.each(["native","external"])("forwards %s caller language to each provider wit
 
 it.each(["running","preparing"])("web input joins the %s execution and reaches the shared steer preparation",async phase=>{
   const {runtime,channel:port}=channel();
-  const steerId = randomUUID();
   const message={role:"user" as const,content:"Use the current period",timestamp:2};
-  const record={id:steerId,runId:null,intentId:null,messageSeq:9,contextSeq:null,message};
+  const record={id:inputId,runId:null,intentId:null,messageSeq:9,contextSeq:null,message};
   runtime.store.session=vi.fn().mockResolvedValue({activeRunId:phase==="running"?runId:null});
   runtime.acceptsInput=vi.fn(()=>phase==="running");runtime.inputReceived=vi.fn();
   vi.spyOn(port.facts,"binding").mockResolvedValue({agent:context.agent,actor:context.actor,parent:null});
-  vi.spyOn(port.facts, "receipt").mockImplementation(async (_scope, id) =>
-    id === inputId ? { ...receipt(userInput), sessionId, intentId: runId } : null);
+  vi.spyOn(port.facts,"receipt").mockResolvedValue(null);
   vi.mocked(port.facts.waiting).mockResolvedValue(phase==="preparing"?runId:null);
   vi.spyOn(port.facts,"receive").mockResolvedValue(record);
   const reserve=vi.spyOn(port.facts,"reserve");
-  const result=await port.request(scope,sessionId,steerId,context,message,"en",undefined,{token:"initiating-token",apiKey:null});
+  const result=await port.request(scope,sessionId,inputId,context,message,"en",undefined,{token:"initiating-token",apiKey:null});
   expect(result.delivery).toMatchObject({runId,delivery:"steer",status:phase==="running"?"running":"starting"});
   expect(reserve).not.toHaveBeenCalled();
   vi.spyOn(port.facts,"pending").mockResolvedValue([record]);
-  const fetch=vi.fn(async(_url:unknown,init:{body?:string})=>{expect(JSON.parse(init.body!)).toMatchObject({mode:"steer",inputId:steerId,input:message,runId});return Response.json({accepted:true});});
+  const fetch=vi.fn(async(_url:unknown,init:{body?:string})=>{expect(JSON.parse(init.body!)).toMatchObject({mode:"steer",inputId,input:message,runId});return Response.json({accepted:true});});
   vi.stubGlobal("fetch",fetch);
-  expect(await port.prepareSteer(scope, run, record)).toMatchObject({ id: steerId, message });
+  expect(await port.prepareSteer(scope, run, record)).toMatchObject({ id: inputId, message });
 });
 
 it("web input after sealing reserves one next intent without preparing against the closing run",async()=>{
@@ -2467,72 +2347,6 @@ it("does not coalesce a new human message ahead of an intervening unattended que
     unattendedQueuedId,
     secondHumanId,
   ]);
-});
-
-it.each(["message", "answer"] as const)("keeps a queued %s after a skill reference is rejected at prepare", async (first) => {
-  const { runtime, port, send, finish, starts, intents, receipts } = currentRun(humanChannel, "running");
-  // The active run is finishing and cannot accept more input.
-  runtime.acceptsInput = vi.fn().mockReturnValue(false);
-  const questionId = randomUUID();
-  const question: AgentNotification = {
-    role: "notification", kind: "agent-question", recipient: "user", source,
-    content: "Which period?", timestamp: 1,
-  };
-  vi.mocked(port.facts.question).mockResolvedValue(question);
-  vi.spyOn(port.facts, "userQuestion").mockResolvedValue({
-    scope, sessionId, record: { id: questionId, runId, messageSeq: 1, contextSeq: null, message: question },
-  });
-  vi.mocked(port.facts.pendingQuestions).mockResolvedValue([{
-    requestId: questionId, source, message: question.content, defaultAssumption: "Use the current quarter",
-  }]);
-
-  const selected = { ...userInput, referencedSkills: [{ skill: platformSkillRef("report") }] };
-  const message = { ...userInput, content: "Also include the latest totals" };
-  const answer: AgentNotification = {
-    role: "notification", kind: "agent-answer", source: { kind: "user" }, replyTo: questionId,
-    content: "This quarter", timestamp: 2, respondent: humanChannel.actor,
-  };
-  const messageId = randomUUID();
-  const answerId = randomUUID();
-  const followUps = first === "message" ? [[messageId, message], [answerId, answer]] as const
-    : [[answerId, answer], [messageId, message]] as const;
-  await send(nextRunId, humanChannel, selected);
-  for (const [id, input] of followUps) await send(id, humanChannel, input);
-
-  const provider = globalThis.fetch;
-  vi.stubGlobal("fetch", async (url: string, init: NonNullable<Parameters<typeof fetch>[1]>) => {
-    if (url.endsWith("/prepare")) {
-      const request = JSON.parse(String(init.body)) as AgentPrepareRequest;
-      if (request.runId === nextRunId) {
-        return Response.json({ error: { code: "FORBIDDEN", message: "Skill removed" } }, { status: 403 });
-      }
-      if (request.mode === "steer") return Response.json({ accepted: true });
-    }
-    return provider(url, init);
-  });
-  starts.mockImplementation(async (_host, _scope, _sessionId, id) => {
-    const intent = intents.get(id)!;
-    intent.status = "running";
-    receipts.get(intent.inputId)!.runId = id;
-    return {} as never;
-  });
-
-  const rejected = await finish();
-  expect(rejected?.id).toBe(nextRunId);
-  const prepare = vi.spyOn(port, "prepare");
-  await expect(port.prepare(rejected!)).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
-  expect(intents.get(nextRunId)?.status).toBe("failed");
-  expect(prepare.mock.calls.map(([intent]) => intent.inputId)).toEqual([nextRunId, followUps[0][0]]);
-  await prepare.mock.results[1]!.value;
-
-  const [[, , , followingRunId, , started]] = starts.mock.calls;
-  expect(started).toMatchObject({ input: followUps[0][1] });
-  const pending = await port.facts.pending(scope, sessionId, undefined, followingRunId);
-  expect(pending.map(row => row.id)).toEqual([followUps[1][0]]);
-  const followingRun = { ...run, id: followingRunId, channel: intents.get(followingRunId)!.channel };
-  await expect(port.prepareSteer(scope, followingRun, pending[0]!)).resolves.toMatchObject({
-    id: followUps[1][0], message: { content: expect.stringContaining(followUps[1][1].content) },
-  });
 });
 
 it("ChannelStore.waiting queries tail starting intent (DESC) while claimNext queries head (ASC) and skips deleted rows", async () => {

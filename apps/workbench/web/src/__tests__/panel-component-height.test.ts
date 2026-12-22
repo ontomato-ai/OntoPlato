@@ -11,13 +11,14 @@ import type { DirectProjection, ProductProjection } from "@ontomato/contracts/pr
 import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
 import {
   BUSINESS_KNOWLEDGE,
-  METRIC_VIEW,
+  DASHBOARD_CARD,
   OBJECT_TYPE,
   ONTOLOGY_TYPE,
   RELATIONSHIP,
   TRIGGER,
   USER,
 } from "@ontomato/contracts/platform-object-types";
+import { dashboardCardPrimaryKey } from "@ontomato/contracts/dashboard";
 import { panelModuleFor, type DirectPanelMount } from "../../../../../packages/apps-sdk/src/direct";
 import { createDirectPanelInstance, type PanelMemberReadRequest } from "@ontomato/panel-runtime/core/direct";
 import { createPanelText } from "@ontomato/panel-runtime/core/text";
@@ -362,23 +363,19 @@ it("re-measures and re-fits RecordGraph and InstanceGraph when their container s
 });
 
 it("passes height='100%' from SDK MetricChart to the inner chart view instead of viewport units", async () => {
-  const metric = { object: { literal: { className: METRIC_VIEW, primaryKey: "m-sales" } } };
+  const card = { object: { literal: { className: DASHBOARD_CARD, primaryKey: dashboardCardPrimaryKey({ dashboardId: "b", cardId: "c" }) } } };
   const chartProj: ProductProjection = {
     ...meta,
     id: "chart-1",
     name: "Sales",
     componentId: "@ontomato/sdk:MetricChart",
+    metricId: "m-sales",
     inputs: {},
     outputs: {},
-    config: {
-      chartFile: {
-        dataset: [{ id: "metric", dimensions: ["label", "value"], source: [] }],
-        series: [{ id: "s1", type: "bar", datasetId: "metric", encode: { x: "label", y: "value" } }],
-        ontomato: {},
-      },
-    },
+    config: {},
     data: {
-      result: { source: metric, read: "result", params: {} },
+      template: { source: card, read: "chartTemplate", params: {} },
+      result: { source: card, read: "result", params: {} },
     },
   };
   const manifest = definePanel({
@@ -388,14 +385,30 @@ it("passes height='100%' from SDK MetricChart to the inner chart view instead of
   const { element } = mountDirect(
     manifest,
     { [chartProj.id]: chartProj },
-    () => ({
-      status: "ready",
-      value: {
-        columns: [],
-        rows: [],
-        truncation: null,
-      } as never,
-    }),
+    (req) =>
+      req.dataName === "template"
+        ? {
+            status: "ready",
+            value: {
+              chartFile: {
+                name: "sales.chart.json",
+                content: {
+                  dataset: [{ id: "metric", dimensions: ["label", "value"], source: [] }],
+                  series: [{ id: "s1", type: "bar", datasetId: "metric", encode: { x: "label", y: "value" } }],
+                  ontomato: {},
+                },
+              },
+              parameters: {},
+            } as never,
+          }
+        : {
+            status: "ready",
+            value: {
+              columns: [],
+              rows: [],
+              truncation: null,
+            } as never,
+          },
     `<Projection slot="chart" style="height: 480px" />`,
   );
 

@@ -17,8 +17,10 @@ import {
   resolvePanelAssetContext,
 } from "../../services/application-assets/panel-assets";
 import { applicationAssetsStore } from "../../services/application-assets/store";
+import { platformHomeStore } from "../../services/platform-home/store";
 import { admitEntryViaJava } from "../../services/product-panels/java-panel-reads";
 import { requireRegisteredPanelRoot, resolvePanelMemberPath } from "../../services/product-panels/member-path";
+import { panelDefinition } from "../../services/product-panels/render-definitions";
 import { readApplicationPreviewAsset } from "../../services/app-builder/preview-service";
 import { readWorkspaceCandidateAsset } from "../../services/workspaces/panel-candidate";
 
@@ -61,9 +63,10 @@ async function requireAdmittedApplicationEntry(
   applicationId: string,
   useId: string,
   credentials: ReturnType<typeof context>["credentials"],
+  panelId?: string,
 ) {
   const decision = await admitEntryViaJava(
-    { applicationId, useId },
+    { applicationId, useId, ...(panelId !== undefined && { panelId }) },
     credentials,
   );
   if (decision.status === "ready") return decision.viewer;
@@ -149,7 +152,7 @@ applicationAssetsRouter.get("/preview/workspace/:workspaceId/*", wrap(async (req
   sendAssetBytes(res, asset);
 }));
 
-/** Current published asset manifest for an admitted application entry or nested mount. */
+/** Current published asset manifest for an admitted application entry (or verified personal home / nested mount). */
 applicationAssetsRouter.get("/:appId", wrap(async (req, res) => {
   const { owner, credentials } = context(req);
   const appId = productCurrentIdParamsSchema.shape.id.parse(req.params.appId);
@@ -161,6 +164,36 @@ applicationAssetsRouter.get("/:appId", wrap(async (req, res) => {
       owner, credentials, hostingAppId, use, sourceKind ?? "registered", memberPath,
     );
     const resolved = await resolvePanelAssetContext(owner.domainId, hostingAppId, panel, { useOwningApplication });
+    if (entryApp !== undefined && entryApp !== appId && resolved?.assetApplicationId !== appId) {
+      throw new HttpError(404, "Application asset not found", "NOT_FOUND");
+    }
+    res.set("Cache-Control", "no-store").json(
+      applicationAssetManifestResponseSchema.parse({
+        applicationId: resolved?.assetApplicationId ?? appId,
+        assets: resolved?.applicationAssets ?? {},
+      }),
+    );
+    return;
+  }
+
+  if (hostingAppId === "home" && use === "home") {
+    const homePanelId = await platformHomeStore.homePanelId(owner);
+    if (homePanelId === null) {
+      if (entryApp !== undefined && entryApp !== appId) {
+        throw new HttpError(404, "Application asset not found", "NOT_FOUND");
+      }
+      const viewer = await requireAdmittedApplicationEntry("home", "home", credentials);
+      const assets = await applicationAssetsStore.listManifest(viewer.domainId, "home");
+      res.set("Cache-Control", "no-store").json(
+        applicationAssetManifestResponseSchema.parse({ applicationId: "home", assets }),
+      );
+      return;
+    }
+    const viewer = await requireAdmittedApplicationEntry("home", "home", credentials, homePanelId);
+    const row = await findCurrentProduct(viewer.domainId, "panel", homePanelId);
+    if (!row) throw new HttpError(404, "Current product definition not found", "PRODUCT_UNAVAILABLE");
+    const panel = panelDefinition(row, false);
+    const resolved = await resolvePanelAssetContext(viewer.domainId, "home", panel, { useOwningApplication: true });
     if (entryApp !== undefined && entryApp !== appId && resolved?.assetApplicationId !== appId) {
       throw new HttpError(404, "Application asset not found", "NOT_FOUND");
     }
@@ -201,6 +234,23 @@ applicationAssetsRouter.get("/:appId/:digest/*", wrap(async (req, res) => {
         throw new HttpError(404, "Application asset not found", "NOT_FOUND");
       }
       await requireCrossHostPanelAssetAuthorization(domainId, panel, appId, assetPath);
+    }
+  } else if (hostingAppId === "home" && use === "home") {
+    const homePanelId = await platformHomeStore.homePanelId(owner);
+    if (homePanelId === null) {
+      if (hostingAppId !== appId) {
+        throw new HttpError(404, "Application asset not found", "NOT_FOUND");
+      }
+      const viewer = await requireAdmittedApplicationEntry("home", "home", credentials);
+      domainId = viewer.domainId;
+    } else {
+      const viewer = await requireAdmittedApplicationEntry("home", "home", credentials, homePanelId);
+      domainId = viewer.domainId;
+      if (hostingAppId !== appId) {
+        const row = await findCurrentProduct(domainId, "panel", homePanelId);
+        if (!row) throw new HttpError(404, "Current product definition not found", "PRODUCT_UNAVAILABLE");
+        await requireCrossHostPanelAssetAuthorization(domainId, panelDefinition(row, false), appId, assetPath);
+      }
     }
   } else {
     if (hostingAppId !== appId) {

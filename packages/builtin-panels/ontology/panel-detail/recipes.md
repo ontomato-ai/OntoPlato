@@ -9,7 +9,7 @@
 ## 页面现在显示什么
 
 - **单行页头**（`<page-header>`）：
-  - **查看态**：左侧「返回面板」（跳 `/ontology/panels`）+ 面板标题与可见性状态（`headerTitle`，`ObjectHeader`）；右侧提供主操作「编辑」（仅可编辑且非不可用时显示）+「更多」菜单（复制、另存为模板、从模板创建、红色语义「删除」）；不可用面板直接展示红色「删除」按钮。
+  - **查看态**：左侧「返回面板」（跳 `/ontology/panels`）+ 面板标题与可见性状态（`headerTitle`，`ObjectHeader`）；右侧提供「设为个人首页」（`setAsHome.setAsHome`，对应 `productPanels.setAsHome`）、主操作「编辑」（仅可编辑且非不可用时显示）+「更多」菜单（复制、另存为模板、从模板创建、红色语义「删除」）；不可用面板直接展示红色「删除」按钮。
   - **编辑态**：右侧收口为单一退出动作「取消」与主按钮「保存」（由 `usePanelFormDraft("form")` 与 `formBack` 驱动，不再并排出现取消与放弃）；点击「取消」、按 Escape 或离开页面时若有未保存改动，统一经过一次平台未保存确认（`confirmLeaveUnsaved`）。
 - **查看态六个页签**（`tab`）：
   1. **概览**（`overview`）：`overviewSummary`（`ObjectSummary`）展示 ID、名称、说明、所属人、共享范围、模板用途、权限、修订号与创建/更新时间。

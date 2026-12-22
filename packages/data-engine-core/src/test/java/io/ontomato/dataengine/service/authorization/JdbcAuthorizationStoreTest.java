@@ -272,12 +272,12 @@ class JdbcAuthorizationStoreTest {
     void storedFunctionAndMetricFactsFollowThePersistedDirectionDomainAndStatus() {
         jdbc.execute("""
                 CREATE TABLE function (id text, domain_id text, operation text,
-                    published boolean, created_by text, coauthor_ids text, scope text DEFAULT 'domain')
+                    published boolean, created_by text, coauthor_ids text)
                 """);
         jdbc.update("""
-                INSERT INTO function(id, domain_id, operation, published, created_by, coauthor_ids) VALUES ('reader', 'domain', 'OPERATION_READ', true, 'author', '["collaborator"]')
+                INSERT INTO function VALUES ('reader', 'domain', 'OPERATION_READ', true, 'author', '["collaborator"]')
                 """);
-        jdbc.update("INSERT INTO function(id, domain_id, operation, published, created_by, coauthor_ids) VALUES ('writer', 'domain', 'OPERATION_WRITE', false, 'author', '[]')");
+        jdbc.update("INSERT INTO function VALUES ('writer', 'domain', 'OPERATION_WRITE', false, 'author', '[]')");
         var read = new ObjectTarget("domain", Kind.READ_FUNCTION, "reader");
         var write = new ObjectTarget("domain", Kind.WRITE_FUNCTION, "writer");
         assertTrue(store.registeredTarget(read));
@@ -291,19 +291,9 @@ class JdbcAuthorizationStoreTest {
             assertNull(store.storedOwnerFacts(mismatched));
         }
 
-        jdbc.execute("CREATE TABLE metric_view (id text, domain_id text, status text, created_by text, coauthor_ids text, scope text DEFAULT 'domain')");
-        jdbc.update("INSERT INTO metric_view(id, domain_id, status, created_by, coauthor_ids) VALUES ('generated', 'domain', 'PUBLISHED', 'workflow-author', '[]')");
-        jdbc.update("INSERT INTO metric_view(id, domain_id, status, created_by, coauthor_ids) VALUES ('pending', 'domain', 'PENDING_REVIEW', 'author', '[]')");
-        jdbc.update("INSERT INTO metric_view (id, domain_id, status, created_by, coauthor_ids, scope)"
-                + " VALUES ('personal', 'domain', 'PUBLISHED', 'author', '[]', 'personal')");
-        jdbc.update("INSERT INTO function (id, domain_id, operation, published, created_by, coauthor_ids, scope)"
-                + " VALUES ('personal', 'domain', 'OPERATION_READ', false, 'author', '[]', 'personal')");
-        for (Kind kind : List.of(Kind.METRIC, Kind.READ_FUNCTION)) {
-            var personal = new ObjectTarget("domain", kind, "personal");
-            assertFalse(store.registeredTarget(personal));
-            assertTrue(store.storedOwnerFacts(personal).personal());
-            assertFalse(store.publishedObjectFacts("domain", kind).containsKey("personal"));
-        }
+        jdbc.execute("CREATE TABLE metric_view (id text, domain_id text, status text, created_by text, coauthor_ids text)");
+        jdbc.update("INSERT INTO metric_view VALUES ('generated', 'domain', 'PUBLISHED', 'workflow-author', '[]')");
+        jdbc.update("INSERT INTO metric_view VALUES ('pending', 'domain', 'PENDING_REVIEW', 'author', '[]')");
         var generated = new ObjectTarget("domain", Kind.METRIC, "generated");
         assertTrue(store.registeredTarget(generated));
         assertEquals(new OwnerFacts("workflow-author", DefinitionState.PUBLISHED), store.storedOwnerFacts(generated));
@@ -313,8 +303,8 @@ class JdbcAuthorizationStoreTest {
 
     @Test
     void retainedProductFunctionIsRestoredAsAReadGrantWithoutChangingWriteValidation() {
-        jdbc.execute("CREATE TABLE function (id text, domain_id text, operation text, scope text DEFAULT 'domain')");
-        jdbc.update("INSERT INTO function(id, domain_id, operation) VALUES ('product', 'domain', 'OPERATION_PRODUCT')");
+        jdbc.execute("CREATE TABLE function (id text, domain_id text, operation text)");
+        jdbc.update("INSERT INTO function VALUES ('product', 'domain', 'OPERATION_PRODUCT')");
         var policies = new AuthorizationPolicies(store, null, null, null, null);
         var legacy = new ObjectGrant("editors", new ObjectTarget("domain", Kind.READ_FUNCTION, "product"), Verb.USE, null);
         var write = new ObjectGrant("editors", new ObjectTarget("domain", Kind.WRITE_FUNCTION, "product"), Verb.EDIT, null);
@@ -328,8 +318,8 @@ class JdbcAuthorizationStoreTest {
 
     @Test
     void effectiveFunctionGrantsExcludeMissingTargetsAndDirectionMismatchesWhileRawRowsRemainEditable() {
-        jdbc.execute("CREATE TABLE function (id text, domain_id text, operation text, scope text DEFAULT 'domain')");
-        jdbc.update("INSERT INTO function(id, domain_id, operation) VALUES ('reader', 'domain', ?), ('writer', 'domain', ?)",
+        jdbc.execute("CREATE TABLE function (id text, domain_id text, operation text)");
+        jdbc.update("INSERT INTO function VALUES ('reader', 'domain', ?), ('writer', 'domain', ?)",
                 AuthorizationPolicies.functionOperation(Kind.READ_FUNCTION), AuthorizationPolicies.functionOperation(Kind.WRITE_FUNCTION));
         var read = new ObjectGrant("editors", new ObjectTarget("domain", Kind.READ_FUNCTION, "reader"), Verb.USE, null);
         var wrongKind = new ObjectGrant("editors", new ObjectTarget("domain", Kind.WRITE_FUNCTION, "reader"), Verb.EDIT, null);

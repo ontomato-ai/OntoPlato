@@ -24,8 +24,6 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 public class SaTokenSession {
 
     public static final String API_KEY_HASH = "API_KEY_HASH";
-    /** Persisted independently from UserDetail because membership fields on UserDetail are @JsonIgnore. */
-    public static final String MEMBERSHIP_ID = "MEMBERSHIP_ID";
 
     /** Discard the current request snapshot when a permission change commits. */
     public static void invalidateAuthorizationCache() {
@@ -148,20 +146,11 @@ public class SaTokenSession {
         var permissions = SpringBeanUtil.getBean(UserPermissionSvc.class);
         String keyHash = (String) session.get(API_KEY_HASH);
         if (keyHash == null) {
-            User restored = permissions.restoreLoginUser(captured.getId(), captured.getDomainId());
-            return sameMembership(session, captured, restored) ? restored : null;
+            return permissions.restoreLoginUser(captured.getId(), captured.getDomainId());
         }
         var current = SpringBeanUtil.getBean(UserSvc.class).getUserByApiKeyHash(keyHash);
-        if (!sameMembership(session, captured, current) || !Objects.equals(captured.getId(), current.getId())
+        if (current == null || !Objects.equals(captured.getId(), current.getId())
                 || !Objects.equals(captured.getDomainId(), current.getDomainId())) return null;
         return permissions.populateRoles(current);
-    }
-
-    private static boolean sameMembership(SaSession session, User captured, User current) {
-        if (current == null) return false;
-        if (captured.getDomainId() == null) return current.getDomainId() == null;
-        String boundMembershipId = session.get(MEMBERSHIP_ID) instanceof String id ? id : null;
-        return boundMembershipId != null && !boundMembershipId.isBlank()
-                && Objects.equals(boundMembershipId, current.getMembershipId());
     }
 }

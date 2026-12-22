@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  chartDisplaySchema, chartFileSchema, chartFormatSchema, fillChartFile, splitChartFileForStorage, validateStoredChartFile, legacyChartToFile, validateChartFile,
+  chartFileSchema, chartFormatSchema, fillChartFile, splitChartFileForStorage, validateStoredChartFile, legacyChartToFile, validateChartFile,
   type ChartFile, type ChartOption, type ChartRow, type FilledChart, type LegacyChartSpec,
 } from "./index";
 import { chartAxisBounds, chartBrandColors } from "../chart-presentation";
+import { dashboardPresentationSchema } from "../dashboard";
 
 const map = { resource: "china-provinces", coordinateSystem: "WGS-84", regionsMatched: true };
 function make(input: LegacyChartSpec): ChartFile {
@@ -265,8 +266,8 @@ test("filled options can use the shared brand and axis functions without mutatin
   assert.equal(presented.series[0].itemStyle.color, "red");
   assert.ok(presented.xAxis.axisLabel.width > 0);
 });
-test("chart display requires an explicit percentage scale", () => {
-  assert.equal(chartDisplaySchema.safeParse({ sort: [{ field: "x", order: "asc" }], formats: { y: { kind: "percent", scale: 100 } } }).success, true);
+test("dashboard uses the same display contract and explicit percentage scale", () => {
+  assert.equal(dashboardPresentationSchema.safeParse({ name: "Card", sort: [{ field: "x", order: "asc" }], formats: { y: { kind: "percent", scale: 100 } } }).success, true);
   assert.equal(chartFormatSchema.safeParse({ kind: "percent" }).success, false);
 });
 

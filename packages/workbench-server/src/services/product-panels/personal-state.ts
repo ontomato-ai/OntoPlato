@@ -17,7 +17,7 @@ async function personalFields(
   names: string[], { client, admitEntry }: { client?: PoolClient; admitEntry?: boolean } = {},
 ) {
   const { panel: root, entry } = await requireRegisteredPanelRoot(owner, viewer, request.source, { client, admitEntry });
-  const scope = await resolvePanelMemberPath(owner, viewer, root, request.memberPath, entry, client, undefined, undefined, undefined, request.source);
+  const scope = await resolvePanelMemberPath(owner, viewer, root, request.memberPath, entry, client);
   if (scope.kind !== "panel")
     throw new HttpError(400, "Personal state belongs to a panel instance", "PANEL_PERSONAL_FIELD_INVALID");
 

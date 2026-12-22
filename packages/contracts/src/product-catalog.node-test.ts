@@ -149,16 +149,13 @@ test("platform projections bind declared types and runtime state instead of stor
   const metricChartBuiltin = {
     ...base,
     componentId: "@ontomato/sdk:MetricChart",
-    inputs: { target: { kind: "object", objectType: "platform:MetricView" } },
-    data: { result: { source: { object: { input: "target" } }, read: "result", params: {} } },
-    config: { chartFile: {
-      dataset: [{ id: "metric", dimensions: ["name", "value"], source: [] }],
-      series: [{ id: "main", type: "bar", datasetId: "metric", encode: { x: "name", y: "value" } }],
-      ontomato: {},
-    } },
+    inputs: { target: { kind: "object", objectType: "platform:DashboardCard" } },
+    data: {
+      template: { source: { object: { input: "target" } }, read: "chartTemplate", params: {} },
+      result: { source: { object: { input: "target" } }, read: "result", params: {} },
+    },
   };
   assert.equal(builtinProductProjectionInputSchema.safeParse(metricChartBuiltin).success, true);
-  assert.equal(builtinProductProjectionInputSchema.safeParse({ ...metricChartBuiltin, config: {} }).success, false);
   const platformOperation = { operation: { kind: "PlatformOperation", id: "triggers.runNow" } };
   for (const [changes, field] of [
     [{ componentId: "domain-component:custom-list" }, "componentId"],
@@ -557,12 +554,10 @@ test("declares projection-only componentId and objectType catalog filters and de
     },
   }), ["Order", TRIGGER]);
   assert.deepEqual(projectionBoundObjectTypes({
-    data: { result: { source: { object: { literal: { className: METRIC_VIEW, primaryKey: "m-1" } } }, read: "result", params: {} } },
+    data: {},
     inputs: { target: { kind: "object", objectType: "@any" } },
     metricId: "m-1",
   }), [METRIC_VIEW]);
-  // The retired top-level metricId binds nothing on its own.
-  assert.deepEqual(projectionBoundObjectTypes({ data: {}, inputs: {}, metricId: "m-1" }), []);
   assert.deepEqual(projectionBoundObjectTypes({
     data: {},
     inputs: {},

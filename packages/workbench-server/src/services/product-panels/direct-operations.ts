@@ -53,7 +53,6 @@ export interface DeclaredDirectOperationOptions {
   mode?: "describe" | "prepare" | "dispatch" | "read";
   framePanelId?: string;
   isFrameRoot?: boolean;
-  registeredSource?: Pick<RegisteredPanelOperationRef, "applicationId" | "useId">;
 }
 
 function unmappedOperation(projection: ProductProjection, name: string, slot: string,
@@ -480,10 +479,7 @@ export async function declaredDirectOperation(
   let placement: Placement;
   let trail: readonly ResolvedPanelPathStep[] = [];
   if (memberPath) {
-    const source = options.registeredSource && { ...options.registeredSource,
-      kind: options.isFrameRoot ? "frame" as const : "registered" as const };
-    const resolved = await resolvePanelMemberPath(owner, credentials, panel, memberPath, use,
-      undefined, undefined, undefined, undefined, source);
+    const resolved = await resolvePanelMemberPath(owner, credentials, panel, memberPath, use);
     if (resolved.kind !== "projection") return unavailable(id);
     placement = { ...resolved, slot, nested: { memberPath, publisherPanelId: resolved.panel.id } };
     trail = resolved.trail;
@@ -612,7 +608,6 @@ export async function declaredOperation(
 ) {
   const operation = await declaredDirectOperation(owner, credentials, use, panel, ref.operationId, target, ref.memberPath, {
     ...options,
-    registeredSource: ref,
     ...(ref.root === "frame" && { isFrameRoot: true }),
   });
   return { ...operation, rootPanelId };

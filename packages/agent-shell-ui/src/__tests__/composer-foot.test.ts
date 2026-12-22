@@ -43,7 +43,7 @@ it("lets the conversation's input keep the height its lines set", () => {
   const input = [...rules.matchAll(/\ntextarea \{([^}]*)\}/g)].map((rule) => rule[1]).join("");
   expect(input).toMatch(/flex: none;/);
   expect(input).not.toMatch(/flex: 1;/);
-  const floating = [...rules.matchAll(/\n\.composer\.floating \.composer-input-main \{([^}]*)\}/g)].map((rule) => rule[1]).join("");
+  const floating = [...rules.matchAll(/\n\.composer\.floating textarea \{([^}]*)\}/g)].map((rule) => rule[1]).join("");
   expect(floating).toMatch(/flex: 1 1 auto;/);
 });
 

@@ -1129,10 +1129,6 @@ export function createRuntimeHttp(runtime: AgentRuntime) {
     const body = z.object({ channel: agentRunContextSchema, language: z.string().min(1), input: agentInputSchema, replyTo: runtimeIdSchema.optional(), selectedOption: z.number().int().nonnegative().optional(), credential: agentCredentialSchema.optional(), credentialFrom: runtimeIdSchema.optional(), context: z.record(z.unknown()).optional(), presentationBinding: presentationBindingSchema.optional() }).strict().parse(req.body);
     if (Boolean(body.credential) === Boolean(body.credentialFrom)) throw new RuntimeError(400,"INVALID_REQUEST","Provide exactly one initiating credential or source execution");
     const attachments = body.input.role === "user" ? body.input.attachments : undefined;
-    if (body.input.role === "user" && body.input.referencedSkills !== undefined && body.replyTo !== undefined)
-      throw new RuntimeError(400, "INVALID_REQUEST", "An answer to a question carries no skill references");
-    if (body.input.role === "user" && body.input.boardEditTarget !== undefined && body.replyTo !== undefined)
-      throw new RuntimeError(400, "INVALID_REQUEST", "An answer to a question carries no board edit target");
     if (attachments && body.replyTo) throw new RuntimeError(400,"INVALID_REQUEST","An answer to a question carries no attachments");
     if (attachments) await runtime.assertInputs(ctx.scope, runtimeIdSchema.parse(req.params.sessionId), attachments);
     const entry = body.credentialFrom ? await runtime.channel.facts.task(ctx.scope.domainId,body.credentialFrom) : null;

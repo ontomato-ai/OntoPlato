@@ -1,6 +1,6 @@
 import { computed, type ComputedRef } from "vue";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
-import type { MetricOutput } from "@ontomato/contracts/metric-view";
+import type { DashboardMetricOutput } from "@ontomato/contracts/dashboard";
 import type {
   PanelDisplayValueMap,
   PanelDisplayValueMapEntry,
@@ -84,14 +84,14 @@ export type TemplateToken =
   | { readonly kind: "text"; readonly text: string }
   | { readonly kind: "field"; readonly key: string };
 
-/** Column metadata resolved from a `MetricOutput` table. */
+/** Column metadata resolved from a `DashboardMetricOutput` table. */
 export interface MetricColumnMeta {
   readonly key: string;
   readonly label: string | null;
   readonly type: string | null;
 }
 
-/** Cell extracted from a `MetricOutput` (`platform:MetricView/Output`) datum. */
+/** Cell extracted from a `DashboardMetricOutput` (`platform:MetricView/Output`) datum. */
 export interface ResolvedMetricCell {
   readonly column: MetricColumnMeta | null;
   readonly value: RuntimeJsonValue | undefined;
@@ -161,12 +161,12 @@ export function resolveValueMapEntry(
 }
 
 /**
- * Resolves a column definition from a `MetricOutput` table.
+ * Resolves a column definition from a `DashboardMetricOutput` table.
  * When `field` is omitted, defaults to the first declared column (or the first key of the selected row),
  * making single-value KPI metrics usable without repeating the column name.
  */
 export function resolveMetricColumn(
-  output: MetricOutput | null | undefined,
+  output: DashboardMetricOutput | null | undefined,
   field?: string,
   rowIndex = 0,
 ): MetricColumnMeta | null {
@@ -186,9 +186,9 @@ export function resolveMetricColumn(
   return null;
 }
 
-/** Extracts one row object from `MetricOutput`, returning `null` when out of range or empty. */
+/** Extracts one row object from `DashboardMetricOutput`, returning `null` when out of range or empty. */
 export function extractMetricRow(
-  output: MetricOutput | null | undefined,
+  output: DashboardMetricOutput | null | undefined,
   rowIndex = 0,
 ): Readonly<Record<string, RuntimeJsonValue>> | null {
   if (!output || !Array.isArray(output.rows) || output.rows.length === 0) return null;
@@ -198,9 +198,9 @@ export function extractMetricRow(
   return row;
 }
 
-/** Extracts a single cell (plus its column metadata and optional truncation hint) from `MetricOutput`. */
+/** Extracts a single cell (plus its column metadata and optional truncation hint) from `DashboardMetricOutput`. */
 export function extractMetricCell(
-  output: MetricOutput | null | undefined,
+  output: DashboardMetricOutput | null | undefined,
   field?: string,
   rowIndex = 0,
 ): ResolvedMetricCell {

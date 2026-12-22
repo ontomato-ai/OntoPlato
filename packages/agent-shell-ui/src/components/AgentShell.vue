@@ -5,11 +5,9 @@ import { ElDrawer } from "@ontomato/foundation-ui/overlay";
 import type { AgentHostAgent } from "@ontomato/contracts/agent-host";
 import { platformErrorBodyFromCaught, type PlatformErrorBody } from "@ontomato/contracts/error-body";
 import type { PageSkillContext } from "@ontomato/contracts/page-context";
-import type { AgentReferencedSkills, RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import { displayPlacementKey, shellContextKey, shellQuestions, type ShellContext } from "../context";
 import { entryAgent, servePageComposerKey, type ComposerEntry, type PageComposerExpand, type PageComposerRequest } from "../page-composer-entry";
 import { mergeUnsentDraft } from "../page-entry-sender";
-import { displayRuntimeSkillRefs, type AvailableSkillsState } from "../referenced-skills";
 import { displayLink, type ConversationDisplay, type DisplayPage } from "../conversation-display";
 import type { AgentHostClient } from "../host";
 import { usePageCounter } from "../page-counter";
@@ -86,8 +84,6 @@ const props = withDefaults(
      * appears in the column and the agents and sessions are read once.
      */
     nav: AgentNav;
-    /** The current agent's available skills for the shell-owned page composer; undefined while unanswered, null when the read failed. */
-    availableSkills?: AvailableSkillsState;
     /** The application's name, at the top of the column when the application runs on one agent. */
     title?: string;
     /** The application's own entry at the foot of its column (its settings, the model the diagnosis runs on). */
@@ -111,7 +107,7 @@ const slots = useSlots();
 const emit = defineEmits<{
   error: [message: string];
   /** A panel entry's submitted text carries no files; the page composer's message may. */
-  send: [text: string, attachments?: AttachmentTray, options?: { programmatic?: boolean; referencedSkills?: RuntimeSkillRef[] }];
+  send: [text: string, attachments?: AttachmentTray, options?: { programmatic?: boolean }];
   /** Reports a preview entry's send failure lifecycle to the host's single conversation send-error owner. */
   previewSendError: [error: PlatformErrorBody | null];
   stop: [];
@@ -123,7 +119,6 @@ const emit = defineEmits<{
 const agentId = defineModel<string | null>("agentId", { default: null });
 const sessionId = defineModel<string | null>("sessionId", { default: null });
 const draft = defineModel<string>("draft");
-const referencedSkills = defineModel<AgentReferencedSkills>("referencedSkills", { default: () => [] });
 const display = props.display;
 const navOpen = ref(false);
 const navId = useId();
@@ -307,30 +302,6 @@ let pendingPreviewEntry: {
 } | null = null;
 const previewSending = ref(false);
 const localPreviewSendError = shallowRef<PlatformErrorBody | null>(null);
-
-/**
- * Puts a failed preview send back into the box. Programmatic entry text joins the draft as it stands now. The reader's
- * own message comes back with its chips only while the reader has not begun another one: the box still shows the
- * submitted text (or nothing) and holds no chips. Text typed or chips picked while it was on its way stay.
- */
-function restorePreviewSubmission(
-  submittedText: string,
-  draftBeforeSend: string,
-  entryAutoSubmit: boolean,
-  skills: AgentReferencedSkills | undefined,
-): string {
-  const current = draft.value ?? "";
-  if (entryAutoSubmit) {
-    const merged = mergeUnsentDraft(current, submittedText);
-    draft.value = merged;
-    return merged;
-  }
-  const submitted = draftBeforeSend || submittedText;
-  if ((current && current !== submittedText) || referencedSkills.value.length) return submitted;
-  draft.value = submitted;
-  if (skills?.length) referencedSkills.value = [...skills];
-  return submitted;
-}
 const effectivePageSendError = computed(() =>
   props.pageSendError !== undefined ? props.pageSendError : localPreviewSendError.value,
 );
@@ -355,7 +326,6 @@ async function submitPreviewEntry(
   submittedText: string,
   entryAutoSubmit: boolean,
   attachments?: AttachmentTray,
-  sentSkills?: RuntimeSkillRef[],
 ): Promise<boolean> {
   if (!pageCounter) return false;
   const seq = ++previewSeq;
@@ -366,20 +336,17 @@ async function submitPreviewEntry(
   previewSending.value = true;
   localPreviewSendError.value = null;
   emit("previewSendError", null);
-  const restoreSkills = sentSkills ? displayRuntimeSkillRefs(sentSkills, props.availableSkills, referencedSkills.value) : undefined;
   try {
     const tray = attachments?.items.length ? attachments : undefined;
     const previewOptions = { submit: true as const, newSession: true as const, preview: true as const, pageSkill: target.pageSkill };
-    // Keep the counter callback's long-standing argument shape unchanged unless the new reference list is present.
-    const accepted = sentSkills
-      ? await pageCounter.ask(target.targetAgentId, submittedText, target.page, previewOptions, tray, sentSkills)
-      : tray
-        ? await pageCounter.ask(target.targetAgentId, submittedText, target.page, previewOptions, tray)
-        : await pageCounter.ask(target.targetAgentId, submittedText, target.page, previewOptions);
+    const accepted = tray
+      ? await pageCounter.ask(target.targetAgentId, submittedText, target.page, previewOptions, tray)
+      : await pageCounter.ask(target.targetAgentId, submittedText, target.page, previewOptions);
     if (!stillCurrent()) return false;
     if (accepted === false) {
-      const nextDraft = restorePreviewSubmission(submittedText, draftBeforeSend, entryAutoSubmit, restoreSkills);
+      const nextDraft = entryAutoSubmit ? mergeUnsentDraft(draftBeforeSend, submittedText) : (draftBeforeSend || submittedText);
       pendingPreviewEntry = { ...target, draftText: nextDraft.trim(), scopeAgentId, scopeSessionId };
+      draft.value = nextDraft;
       if (entryAutoSubmit) showEntry(null);
       return false;
     }
@@ -391,8 +358,9 @@ async function submitPreviewEntry(
       const problem = platformErrorBodyFromCaught(reason, "SEND_FAILED");
       localPreviewSendError.value = problem;
       emit("previewSendError", problem);
-      const nextDraft = restorePreviewSubmission(submittedText, draftBeforeSend, entryAutoSubmit, restoreSkills);
+      const nextDraft = entryAutoSubmit ? mergeUnsentDraft(draftBeforeSend, submittedText) : (draftBeforeSend || submittedText);
       pendingPreviewEntry = { ...target, draftText: nextDraft.trim(), scopeAgentId, scopeSessionId };
+      draft.value = nextDraft;
       if (entryAutoSubmit) showEntry(null);
     }
     return false;
@@ -401,7 +369,7 @@ async function submitPreviewEntry(
   }
 }
 
-async function retryPreviewSend(text: string, attachments?: AttachmentTray, referencedSkills?: RuntimeSkillRef[]): Promise<"handled" | "pass"> {
+async function retryPreviewSend(text: string, attachments?: AttachmentTray): Promise<"handled" | "pass"> {
   const bound = pendingPreviewEntry;
   const submitted = text.trim();
   if (
@@ -410,7 +378,7 @@ async function retryPreviewSend(text: string, attachments?: AttachmentTray, refe
     && bound.scopeSessionId === sessionId.value
     && (submitted === bound.text || submitted === bound.draftText)
   ) {
-    await submitPreviewEntry(bound, text, false, attachments, referencedSkills);
+    await submitPreviewEntry(bound, text, false, attachments);
     return "handled";
   }
   pendingPreviewEntry = null;
@@ -486,9 +454,9 @@ const pageTray = createAttachmentTray(() => props.nav.agents.value.find((agent) 
 watch(agentId, () => pageTray.clear());
 watch(sessionId, (_, previous) => { if (previous !== null) pageTray.clear(); });
 
-async function sendFromPage(text: string, attachments: AttachmentTray, skills?: RuntimeSkillRef[]) {
-  if ((await retryPreviewSend(text, attachments, skills)) === "handled") return;
-  emit("send", text, attachments, skills?.length ? { referencedSkills: skills } : undefined);
+async function sendFromPage(text: string, attachments: AttachmentTray) {
+  if ((await retryPreviewSend(text, attachments)) === "handled") return;
+  emit("send", text, attachments);
 }
 
 defineExpose({ reloadAgents: () => nav.loadAgents().catch(report), retryPreviewSend });
@@ -502,14 +470,8 @@ onMounted(() => {
 <template>
   <div class="agent-shell" :class="{ 'panel-open': openArtifact }" @keydown.esc="closeNav(true)">
     <div class="compact-nav">
-      <button
-        ref="navToggle"
-        type="button"
-        class="compact-nav-toggle"
-        :aria-expanded="navOpen"
-        :aria-controls="navId"
-        @click="toggleNav"
-      >
+      <button ref="navToggle" type="button" class="compact-nav-toggle" :aria-expanded="navOpen"
+        :aria-controls="navId" @click="toggleNav">
         <PanelLeft :size="16" aria-hidden="true" />
         <span data-application-identity-host="compact" />
         <span class="compact-nav-title">{{ title || workbench.label || labels.sessions }}</span>
@@ -577,22 +539,14 @@ onMounted(() => {
       <div v-if="slots['conversation-empty'] && unstarted" class="conversation-empty">
         <slot name="conversation-empty" />
       </div>
-      <div
-        v-show="!(display.page.value && !pairedPage && !editorTitle) && !(slots['conversation-empty'] && unstarted)"
-        class="shell-registered-conversation"
-      >
+      <div v-show="!(display.page.value && !pairedPage && !editorTitle) && !(slots['conversation-empty'] && unstarted)"
+        class="shell-registered-conversation">
         <slot name="conversation" />
       </div>
     </main>
 
-    <ElDrawer
-      v-if="display.page.value && editorTitle"
-      :model-value="true"
-      class="shell-editor-drawer"
-      :title="editorTitle"
-      size="min(1000px, 100%)"
-      :before-close="closeEditor"
-    >
+    <ElDrawer v-if="display.page.value && editorTitle" :model-value="true" class="shell-editor-drawer"
+      :title="editorTitle" size="min(1000px, 100%)" :before-close="closeEditor">
       <div class="shell-editor-body">
         <slot name="feature" :feature-id="display.page.value.featureId" view="full" />
       </div>
@@ -600,10 +554,8 @@ onMounted(() => {
 
     <ShellPagePane
       v-else-if="display.page.value && pairedPage"
-      v-model:draft="draft"
-      v-model:referenced-skills="referencedSkills"
       :draft-scope="`${agentId ?? ''}:${sessionId ?? ''}`"
-      :available-skills="availableSkills"
+      v-model:draft="draft"
       :feature="currentFeature"
       :view="display.view.value"
       :busy="conversationBusy ?? false"

@@ -45,7 +45,6 @@ import io.ontomato.dataengine.dao.sys.IdentityPluginSyncRunDao;
 import io.ontomato.dataengine.dao.sys.SysDomainMembershipDao;
 import io.ontomato.dataengine.identity.spi.IdentityPluginApi;
 import io.ontomato.dataengine.plugins.MarketPluginDirectory;
-import io.ontomato.dataengine.service.PlatformEvents;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.AuthPolicy;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.DirectoryPolicy;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.Timeouts;
@@ -191,7 +190,7 @@ class IdentityPluginAdminControllerTest {
             DirectorySyncEngine engine = new DirectorySyncEngine(
                     registry,
                     new ExternalIdentityResolver(f.userDao, memberDao, memberships, roleSvc),
-                    f.userDao, f.userSvc, orgSvc, mock(PlatformEvents.class),
+                    f.userDao, f.userSvc, orgSvc,
                     new TransactionTemplate(new org.springframework.transaction.support.AbstractPlatformTransactionManager() {
                         @Override protected Object doGetTransaction() { return new Object(); }
                         @Override protected void doBegin(Object t, org.springframework.transaction.TransactionDefinition d) {}

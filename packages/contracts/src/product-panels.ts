@@ -20,12 +20,13 @@ import {
   directProjectionPortsSchema, directReadDeclaration, mappedProjectionOperationBindingSchema, panelLocalOperationNameSchema, panelReadParameterId, validateDirectProjection,
   type DirectProjectionPorts,
 } from "./panel-projection";
-import { platformObjectTypes, platformOperationOwners } from "./platform-object-types";
+import { METRIC_VIEW, platformObjectTypes, platformOperationOwners } from "./platform-object-types";
 import { applicationAssetManifestSchema } from "./application-assets";
 import { applicationCategorySchema, applicationMetadataSchema } from "./application-metadata";
 import { domainApplicationIconSchema } from "./application-icons";
 import { pageSkillContextSchema } from "./page-context";
 import { type RuntimeJsonValue } from "./agent-runtime-values";
+import { dashboardCardRequestSchema, dashboardChartFileSchema } from "./dashboard";
 import { productCatalogCursorSchema } from "./product-catalog-query";
 import {
   builtinProductIdSchema, domainProductIdParamsSchema, domainProductIdSchema,
@@ -42,6 +43,7 @@ export {
   applicationPanelUsesResponseSchema, type ApplicationPanelUsesResponse,
   applicationPanelUsesManagementSchema, type ApplicationPanelUsesManagement,
 } from "./product-catalogue-values";
+export { chartProjectionTemplateSchema } from "./dashboard";
 export { ontologyElementRefSchema, type OntologyElementRef } from "./ontology-element-ref";
 export {
   productCatalogQuerySchema,
@@ -80,13 +82,26 @@ const builtinProductRecordFields = {
 };
 const builtinVisibility = z.literal("platform");
 
-export { METRIC_CHART_COMPONENT } from "./panel-projection";
+export const METRIC_CHART_COMPONENT = "@ontomato/sdk:MetricChart";
 export const AGENT_CHAT_COMPONENT = "@ontomato/sdk:AgentChat";
+export const chartProjectionSourceSchema = dashboardCardRequestSchema;
+export type ChartProjectionSource = z.infer<typeof chartProjectionSourceSchema>;
 
-/** `MetricChart` is an ordinary projection: `data.result` reads `platform:MetricView/Output` and `config.chartFile` draws it. */
 const projectionDefinition = directProjectionPortsSchema.extend(editableDefinitionFields);
+const ordinaryProjectionDefinition = projectionDefinition.extend({
+  componentId: projectionDefinition.shape.componentId.refine(
+    componentId => componentId !== METRIC_CHART_COMPONENT, "Register a chart through its source card",
+  ),
+});
+const chartProjectionDefinition = projectionDefinition.extend({
+  componentId: z.literal(METRIC_CHART_COMPONENT),
+  metricId: id,
+});
 
-export const productProjectionInputSchema = projectionDefinition.superRefine(validateDirectProjection);
+export const productProjectionInputSchema = z.union([
+  ordinaryProjectionDefinition.superRefine(validateDirectProjection),
+  chartProjectionDefinition.superRefine(validateDirectProjection),
+]);
 export type ProductProjectionInput = z.infer<typeof productProjectionInputSchema>;
 
 function containsObjectIdentity(value: RuntimeJsonValue): boolean {
@@ -162,8 +177,10 @@ const builtinProjectionDefinition = projectionDefinition.extend({
 export const builtinProductProjectionInputSchema = builtinProjectionDefinition.superRefine(validateBuiltinProjection);
 export type BuiltinProductProjectionInput = z.infer<typeof builtinProductProjectionInputSchema>;
 
+export const chartProjectionSchema = chartProjectionDefinition.extend(domainProductRecordFields).superRefine(validateDirectProjection);
 export const productProjectionSchema = z.union([
-  projectionDefinition.extend(domainProductRecordFields).superRefine(validateDirectProjection),
+  chartProjectionSchema,
+  ordinaryProjectionDefinition.extend(domainProductRecordFields).superRefine(validateDirectProjection),
   builtinProjectionDefinition.extend(builtinProductRecordFields).superRefine(validateBuiltinProjection),
 ]);
 export type ProductProjection = z.infer<typeof productProjectionSchema>;
@@ -376,9 +393,11 @@ export const productPanelGetQuerySchema = z.union([
 ]);
 export type ProductPanelGetQuery = z.infer<typeof productPanelGetQuerySchema>;
 
-export const registerProductProjectionRequestSchema = projectionDefinition
-  .extend({ revision: z.number().int().nonnegative(), publicationAccess: firstPublicationAccessSchema.optional() })
-  .superRefine(validateDirectProjection);
+/** The source card owner creates chart projections; ordinary updates may only edit chart metadata. */
+export const registerProductProjectionRequestSchema = z.union([
+  ordinaryProjectionDefinition.extend({ revision: z.number().int().nonnegative(), publicationAccess: firstPublicationAccessSchema.optional() }).superRefine(validateDirectProjection),
+  z.object({ ...editableDefinitionFields, componentId: z.literal(METRIC_CHART_COMPONENT), revision: currentRecordFields.revision }).strict(),
+]);
 export type RegisterProductProjectionRequest = z.infer<typeof registerProductProjectionRequestSchema>;
 export const registerDirectProjectionRequestSchema = registerProductProjectionRequestSchema;
 
@@ -391,6 +410,33 @@ export const productProjectionRenderResponseSchema = productProjectionResponseSc
   domainComponent: domainComponentRuntimeSchema.optional(),
 });
 export type ProductProjectionRenderResponse = z.infer<typeof productProjectionRenderResponseSchema>;
+
+/**
+ * Source registration accepts only the card identity. The owner authorizes the source and derives the binding,
+ * inputs, and stable projection identity in the caller's domain. The initial projection is private, with the card's
+ * name and an empty description. Subsequent sharing uses existing grants. Re-registering returns the same identity.
+ */
+export const registerChartProjectionRequestSchema = chartProjectionSourceSchema;
+export const registerChartProjectionResponseSchema = z.object({ projection: chartProjectionSchema }).strict();
+
+/**
+ * Lookup first checks source readability with the dashboard owner. An accessible card without a registration returns
+ * null. For a registered projection, the product grant check either authorizes returning its identity or refuses the request.
+ */
+export const chartProjectionLookupResponseSchema = z.object({ projectionId: id.nullable() }).strict();
+
+/** The projection's edit grant permits updating the source template's drawing. */
+export const updateChartProjectionSourceRequestSchema = z.object({
+  chartFile: dashboardChartFileSchema.pick({ content: true }),
+}).strict();
+
+/** Dashboard edits and deletes refuse removal of a referenced source card. Account cleanup removes its registered projections with the card. */
+export const CHART_SOURCE_IN_USE = "CHART_SOURCE_IN_USE";
+export const chartSourceInUseErrorSchema = z.object({
+  success: z.literal(false),
+  error: platformErrorBodySchema.extend({ code: z.literal(CHART_SOURCE_IN_USE) }).strict(),
+  details: z.object({ projectionIds: z.array(id).nonempty() }).strict(),
+}).strict();
 
 export const registerProductPanelRequestSchema = productPanelInputSchema.extend({
   publicationAccess: firstPublicationAccessSchema.optional(),
@@ -459,7 +505,7 @@ const panelSummaryFields = {
 };
 const projectionSummaryFields = {
   ...projectionDefinition.pick({ componentId: true }).shape,
-  /** Derived object types bound by the projection's existing data or operation bindings. */
+  /** Derived object types bound by the projection's existing data, operation, or chart bindings. */
   objectTypes: z.array(z.string().min(1)).optional(),
 };
 
@@ -515,7 +561,7 @@ function collectInputPortObjectTypes(target: Set<string>, port: unknown) {
 
 /**
  * Derive the sorted unique object type IDs bound by a projection definition from its existing facts:
- * data sources (type, literal object, input port) and operation targets/platform-operation owners.
+ * data sources (type, literal object, input port), operation targets/platform-operation owners, and chart metricId.
  */
 export function projectionBoundObjectTypes(definition: unknown): string[] {
   if (!definition || typeof definition !== "object" || Array.isArray(definition)) return [];
@@ -565,6 +611,10 @@ export function projectionBoundObjectTypes(definition: unknown): string[] {
         }
       }
     }
+  }
+
+  if (typeof def.metricId === "string" && def.metricId.trim().length > 0) {
+    types.add(METRIC_VIEW);
   }
 
   return [...types].sort();

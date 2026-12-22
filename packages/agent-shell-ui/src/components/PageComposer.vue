@@ -2,7 +2,6 @@
 import { computed, inject, nextTick, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import type { AgentHostAgent } from "@ontomato/contracts/agent-host";
 import type { PageSkillContext } from "@ontomato/contracts/page-context";
-import type { RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import { ErrorDisplay } from "@ontomato/foundation-ui/data-state";
 import type { ShellLabels } from "../types";
 import { usePageCounter } from "../page-counter";
@@ -13,7 +12,6 @@ import ShellComposer from "./ShellComposer.vue";
 import { createAttachmentTray } from "../composer-attachments";
 import { conversationSendErrorDisplayLabels } from "../conversation-send-error";
 import { usePageEntrySender } from "../page-entry-sender";
-import type { AvailableSkillsState } from "../referenced-skills";
 
 /**
  * The composer at the foot of a page at its own address: the conversation's own composer, with the agent the counter
@@ -27,8 +25,7 @@ import type { AvailableSkillsState } from "../referenced-skills";
 const props = defineProps<{
   /** The page's address, as the counter opens it beside the message. */
   page: string;
-  labels: Pick<ShellLabels, "placeholder" | "send" | "stop" | "agent" | "pageAgentUnavailable" | "collapseComposer" | "expandComposer" | "attachments" | "sendFailed" | "sendOutcomeUnknown" | "sendNetworkUnreachable" | "errorDetails">
-    & Partial<Pick<ShellLabels, "skillMenu" | "availableSkills" | "skillMenuEmpty" | "skillSelected" | "skillRequiresMessage" | "skillLoadFailed" | "removeSkill">>;
+  labels: Pick<ShellLabels, "placeholder" | "send" | "stop" | "agent" | "pageAgentUnavailable" | "collapseComposer" | "expandComposer" | "attachments" | "sendFailed" | "sendOutcomeUnknown" | "sendNetworkUnreachable" | "errorDetails">;
   /** The page's own skill declaration, when it has one; it is the one the page hands its conversation too. */
   pageSkill?: PageSkillContext;
 }>();
@@ -66,25 +63,7 @@ const sender = usePageEntrySender({
   page: () => props.page,
   pageSkill: () => props.pageSkill,
 });
-const { asking, draft, referencedSkills, sendError } = sender;
-const availableSkills = shallowRef<AvailableSkillsState>(undefined);
-let skillsLoad = 0;
-
-watch(
-  [agentId, () => counter.availableSkillsRevision?.value ?? 0],
-  ([id]) => {
-    const seq = ++skillsLoad;
-    availableSkills.value = undefined;
-    if (!id || !counter.availableSkills) return;
-    void Promise.resolve().then(() => counter.availableSkills!(id)).then((skills) => {
-      if (seq === skillsLoad && agentId.value === id) availableSkills.value = skills;
-    }).catch(() => {
-      // A failed read is no answer: the reader's chips stay and ordinary chat goes on; it never stands in for an empty list.
-      if (seq === skillsLoad && agentId.value === id) availableSkills.value = null;
-    });
-  },
-  { immediate: true },
-);
+const { asking, draft, sendError } = sender;
 const sendErrorLabels = computed(() => sendError.value
   ? conversationSendErrorDisplayLabels(sendError.value, props.labels)
   : props.labels.errorDetails ?? {});
@@ -143,8 +122,8 @@ function candidatesFailureReason(reason: unknown, own: string): string {
   return code === "PAGE_DEFAULT_AGENT_UNAVAILABLE" ? `${own} ${detail}` : detail;
 }
 
-async function ask(text: string, skills?: RuntimeSkillRef[]) {
-  await sender.submit(text, { tray, referencedSkills: skills });
+async function ask(text: string) {
+  await sender.submit(text, { tray });
 }
 
 /**
@@ -190,7 +169,7 @@ onBeforeUnmount(() => withdraw?.());
 <template>
   <div v-if="agents.length || candidatesError !== null" class="page-ask">
     <p v-if="candidatesError" class="page-ask-error" role="alert">{{ candidatesError }}</p>
-    <ShellComposer v-model:draft="draft" v-model:referenced-skills="referencedSkills" :available-skills="availableSkills" floating :busy="false" :sending="asking" :disabled="!agentId" :labels="labels" :tray="tray" :entry="entry" @send="ask">
+    <ShellComposer v-model:draft="draft" floating :busy="false" :sending="asking" :disabled="!agentId" :labels="labels" :tray="tray" :entry="entry" @send="ask">
       <template v-if="agents.length" #agent>
         <AgentPicker variant="pill" :agents="agents" :agent-id="agentId" :label="labels.agent" @select="chosen = $event" />
       </template>

@@ -1,20 +1,17 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { Pin, SlidersHorizontal } from "lucide-vue-next";
+import { LayoutDashboard, SlidersHorizontal } from "lucide-vue-next";
 import AnalysisScopeDialog from "./AnalysisScopeDialog.vue";
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
 import type { AssistantDatasetSource } from "@ontomato/contracts/assistant-chat";
-import { PinToBoardDialog, type PinToBoard } from "../../personal-board";
+import { AddDatasetDialog } from "../../dashboard";
 import { readDatasetSource } from "@ontomato/platform-core/assistant-host";
 
-/**
- * Actions on a dataset file of a conversation: adjusting its scope and pinning it to a personal board. `title` is the
- * dataset's name as the conversation shows it, which the pin dialog repeats. Pinning is offered only where the host can
- * run the registered pin operation.
- */
-const props = defineProps<{ artifact: RuntimeArtifact; title: string; pinToBoard?: PinToBoard }>();
-const emit = defineEmits<{ openBoard: [panelId: string] }>();
+/** Actions on a dataset file of a conversation: adjusting its scope and adding it to a dashboard. */
+/** `title` is the dataset's name as the conversation shows it, which the add-to-dashboard dialog repeats. */
+const props = defineProps<{ artifact: RuntimeArtifact; title: string }>();
+const emit = defineEmits<{ openDashboard: [id: string] }>();
 const { t } = useI18n();
 const source = ref<AssistantDatasetSource | null>(null);
 const adding = ref(false);
@@ -32,29 +29,22 @@ onMounted(async () => {
       <SlidersHorizontal :size="14" />
     </button>
     <AnalysisScopeDialog v-model="adjusting" :artifact="artifact" :title="title" />
-    <template v-if="pinToBoard">
-      <button
-        type="button"
-        class="dataset-action"
-        :title="t('conversationResults.pinToBoard')"
-        :aria-label="t('conversationResults.pinToBoard')"
-        data-testid="dataset-pin-to-board"
-        @click="adding = true"
-      >
-        <Pin :size="14" />
-      </button>
-      <PinToBoardDialog
-        v-if="adding"
-        v-model="adding"
-        kind="dataset"
-        :session-id="artifact.sessionId"
-        :run-id="artifact.runId"
-        :artifact-id="artifact.id"
-        :title="title"
-        :pin="pinToBoard"
-        @pinned="emit('openBoard', $event.panelId)"
-      />
-    </template>
+    <button
+      type="button"
+      class="dataset-action"
+      :title="t('assistant.addToDashboard')"
+      :aria-label="t('assistant.addToDashboard')"
+      @click="adding = true"
+    >
+      <LayoutDashboard :size="14" />
+    </button>
+    <AddDatasetDialog
+      v-model="adding"
+      :session-id="artifact.sessionId"
+      :artifact-id="artifact.id"
+      :title="title"
+      @added="emit('openDashboard', $event)"
+    />
   </template>
 </template>
 

@@ -7,7 +7,7 @@ function entryFor(name: string): SkillEntry {
   return {
     skill: platformSkillRef(name),
     manifest: { name, description: `${name} description` },
-    config: { callbacks: [], selectionScope: "all", surface: "intent" },
+    config: { callbacks: [], selectionScope: "all" },
     source: { kind: "public", path: `/skills/${name}` },
     provide: async () => ({ skill: platformSkillRef(name), files: [] }),
   };

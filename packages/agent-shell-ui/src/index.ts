@@ -37,16 +37,6 @@ export {
   type UsePageEntrySenderOptions,
 } from "./page-entry-sender";
 export { panelChatHostKey, usePanelChatHost, type PanelChatHost, type PanelChatSendErrorOwner } from "./panel-chat";
-export {
-  referencedSkillsFromUnknown,
-  displayRuntimeSkillRefs,
-  runtimeSkillRefs,
-  sameReferencedSkills,
-  serializeReferencedSkills,
-  titleReferencedSkills,
-  type AvailableSkillsState,
-} from "./referenced-skills";
-export type { AgentAvailableSkill, AgentReferencedSkills, RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 export { entryAgent, servePageComposerKey, type ComposerEntry, type EntryAgentResolution, type PageComposerExpand, type PageComposerRequest, type ServePageComposer } from "./page-composer-entry";
 export { composerCandidatesForbidden, composerInitialAgent, readPageComposerCandidates, type PageComposerCandidates } from "./page-composer-candidates";
 export {
