@@ -49,12 +49,8 @@ function nativeShell(source) {
 function overview(source) {
   return adapt(source, [
     ['@click="openTargetAdd()"', unavailable],
-    ['@click="goSemanticConfig"', unavailable],
-    // Keep the original release CTA visible even without a SmartQA target.
-    // Its status still comes from the real target list and domain read.
-    [':type="semanticTargets.length ? \'default\' : \'primary\'"', 'type="default" :disabled="!semanticTargets.length" :title="!semanticTargets.length ? \'未配置问数目标\' : undefined"'],
-    ['@click="semanticTargets.length ? startFlow(\'semantic\') : openTargetAdd(\'smart_qa\')"', '@click="startFlow(\'semantic\')"'],
-    ["{{ semanticTargets.length ? '开始语义发布' : '添加问数目标' }}", '开始语义发布'],
+    // The native component owns semantic publishing and no longer contains
+    // the old configuration callback.
   ])
 }
 
