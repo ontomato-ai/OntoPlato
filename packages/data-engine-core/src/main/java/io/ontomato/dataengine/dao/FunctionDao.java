@@ -386,13 +386,13 @@ public class FunctionDao {
 	}
 
 	public List<Function> queryReadCandidates(String domainId) {
-		return jdbcTemplate.query("SELECT id, operation, domain_id, created_by, coauthor_ids, published FROM " + TABLE_NAME + " WHERE scope = 'domain' AND domain_id = ?",
+		return jdbcTemplate.query("SELECT id, operation, domain_id, created_by, coauthor_ids, published, scope FROM " + TABLE_NAME + " WHERE scope = 'domain' AND domain_id = ?",
 				(rs, rowNum) -> mapReadFacts(rs), domainId);
 	}
 
 	public List<Function> queryReadCandidates(String domainId, String id) {
 		return jdbcTemplate.query(
-				"SELECT id, name, operation, domain_id, created_by, coauthor_ids, published FROM " + TABLE_NAME + " WHERE scope = 'domain' AND domain_id = ? AND id = ?",
+				"SELECT id, name, operation, domain_id, created_by, coauthor_ids, published, scope FROM " + TABLE_NAME + " WHERE scope = 'domain' AND domain_id = ? AND id = ?",
 				(rs, rowNum) -> {
 					var function = mapReadFacts(rs);
 					function.setName(rs.getString("name"));
@@ -405,7 +405,7 @@ public class FunctionDao {
 	public List<Function> queryReadCandidates(String domainId, Set<String> ids) {
 		if (ids.isEmpty()) return List.of();
 		return jdbcTemplate.query(
-				"SELECT id, name, operation, domain_id, created_by, coauthor_ids, published FROM " + TABLE_NAME + " WHERE scope = 'domain' AND domain_id = ? AND id = ANY (?)",
+				"SELECT id, name, operation, domain_id, created_by, coauthor_ids, published, scope FROM " + TABLE_NAME + " WHERE scope = 'domain' AND domain_id = ? AND id = ANY (?)",
 				(rs, rowNum) -> {
 					var function = mapReadFacts(rs);
 					function.setName(rs.getString("name"));
@@ -415,7 +415,7 @@ public class FunctionDao {
 
 	public List<ObjectTypeReferences> objectTypeReferences(String domainId, String centerId, boolean outgoing) {
 		var sql = """
-				SELECT id, name, operation, domain_id, created_by, coauthor_ids, published, refs.class_ids
+				SELECT id, name, operation, domain_id, created_by, coauthor_ids, published, scope, refs.class_ids
 				FROM function
 				CROSS JOIN LATERAL (
 					SELECT ARRAY(

@@ -34,6 +34,7 @@ import io.ontomato.dataengine.service.FormFields;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.OntologyModelException;
 import io.ontomato.dataengine.service.OntologyModelService;
+import io.ontomato.dataengine.service.OntologyRuleDraft;
 import io.ontomato.dataengine.service.PanelFormFields;
 import io.ontomato.dataengine.util.DslUtil;
 
@@ -584,7 +585,7 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 	}
 
 	private Map<String, Object> rule(User user) {
-		return rule(user.getDomainId());
+		return OntologyRuleDraft.copyForUpdate(rule(user.getDomainId()));
 	}
 
 	private Map<String, Object> rule(String domainId) {

@@ -51,6 +51,7 @@ const createRunSchema = z.object({
   goalText: z.string().nullish(),
   triggerRef: z.string().nullish(),
   triggerKey: z.string().nullish(),
+  requestId: z.string().trim().min(1).max(128).optional(),
   schemaRef: z.string().nullish(),
   branchId: z.string().optional(),
   actsOn: z
@@ -480,6 +481,9 @@ export function createApp(
       const runtime = await runtimeOf(request);
       const caller = requireMember(await requireCaller(request, runtime.provider));
       const triggerRunId = triggerDispatchId(request);
+      if (input.requestId && (triggerRunId || input.triggerRef || input.triggerKey)) {
+        throw new PlatformHttpError(400, "A start request ID may only be used for an ordinary Run");
+      }
       if (input.background && (!options.backgroundSecret || input.auto === false)) {
         response.status(422).json({ error: "Background execution requires configured encryption and a verified caller" });
         return;
@@ -505,6 +509,9 @@ export function createApp(
         const actsOn = input.actsOn?.length
           ? input.actsOn
           : inferRunTarget(workflow, input.inputs);
+        if (input.requestId && actsOn.length !== 1) {
+          throw new PlatformHttpError(400, "A start request ID requires exactly one business target");
+        }
         return { workflow, actsOn };
       };
       const admit = async (prepared?: Awaited<ReturnType<typeof prepare>>) => {
@@ -525,6 +532,7 @@ export function createApp(
             workflowId: workflow.id,
             targetClass: target.targetClass,
             targetId: target.targetId,
+            ...(input.requestId ? { requestId: input.requestId } : {}),
             limit: 2,
           });
           if (matches.length > 1) {
@@ -536,6 +544,9 @@ export function createApp(
           if (matches[0]) {
             const existing = await ledger.getRun(matches[0].id, runtime.domainId);
             if (!existing) throw new Error(`Run not found: ${matches[0].id}`);
+            if (input.requestId && !samePrincipalLoose(existing.requester, input.requester)) {
+              throw new PlatformHttpError(409, "The start request already belongs to another requester");
+            }
             return existing;
           }
         }
@@ -561,6 +572,7 @@ export function createApp(
             branchId: input.branchId ?? "main",
             actsOn,
             runtimeInputs: {
+              ...(input.requestId ? { startRequestId: input.requestId } : {}),
               variables: input.variables ?? {},
               nodeInputs: input.inputs ?? {},
               items: input.items ?? [],
@@ -584,7 +596,7 @@ export function createApp(
           ? await ledger.withRunStartLock(
               runtime.domainId,
               prepared.workflow.id,
-              target,
+              input.requestId ? { ...target, requestId: input.requestId } : target,
               () => admit(prepared),
             )
           : await admit(prepared);

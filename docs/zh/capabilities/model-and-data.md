@@ -32,6 +32,19 @@
 - **产品引用保护**会阻止删除仍被引用的动作、指标视图、函数和对象类型，也会阻止动作和指标视图下线。删除确认框会列出你有权查看的受影响面板和投影，并显示其余引用的数量。请先到相应的面板或投影中解除引用，或在 **对象详情配置** 中解除绑定，再重试。
 - **联动删除保护**：删除对象类型时，两端任一是该类的关系会一起删除；正被关系用作关联字段的属性不能删除。
 
+<a name="model-interfaces"></a>
+
+## 建模 Interface（接口契约）
+
+当同一个业务契约要覆盖多个具体对象类型时，在 **本体管理器 → 事实层 → 接口** 维护 Interface。Interface 与对象类型共用一份 ontomap，但属于虚拟契约：它不持有数据、不能直接实例化，也不会在底层数据源建表。一个具体类实现 Interface 时，需要声明属性映射、同源关系映射以及可选的动作映射。
+
+- Interface 的属性、关系和动作契约先在其“接口名称”下维护，再到实现类中逐项映射到具体属性、具体关系和具体写 Action；保存任一侧都不会覆盖类与 Interface 的另一类定义。
+- 一个 Interface 的全部实现类必须位于同一个数据源（adapter source）。不支持 Interface 继承、跨源实现、跨源 Interface 关系或属性表达式映射；关系契约支持 `outgoing` / `incoming` 方向，并按具体实现类的权限执行查询。
+- DSL 和 MetricView 可直接按 Interface 名称查询一个或多个实现类；结果附带具体实现类身份，行级与字段级权限仍按具体实现类裁剪。Elasticsearch/OpenSearch 和 M3 不支持 Interface 读取。
+- Interface 的动作契约通过 `callInterface` 按“接口名称 + 动作名称 + 实现类名称”分派到具体写 Action。内层 Action 独立执行权限、发布状态、前置条件、写入范围和审计；不存在跨 Action 共用事务或平台统一幂等键，调用方需自行处理重试幂等。
+
+公开插件仓 `ontoplato-plugins` 的 `release/5.0` 与 `develop` 为达梦、DB2、Oracle 提供 Interface 读支持；无 Interface 支持的旧适配器分支为 `release/4.x`。升级到包含 Interface 的版本后，使用这些外部适配器时需安装与当前平台分支匹配的插件版本。
+
 <a name="connect-and-verify"></a>
 
 ## 连接数据源、导入与验证

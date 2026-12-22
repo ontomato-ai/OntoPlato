@@ -7,10 +7,12 @@ import static org.mockito.Mockito.*;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.service.LangService;
 import io.ontomato.dataengine.service.impl.AdminServiceImpl;
+import java.sql.ResultSet;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class JSONRuleAttributeTypesTest {
@@ -26,8 +28,14 @@ class JSONRuleAttributeTypesTest {
 	@Test
 	void readsLegacyLedgerTypesWithoutRewritingStorage() {
 		var jdbc = mock(JdbcTemplate.class);
-		when(jdbc.queryForObject(anyString(), eq(String.class), eq("xingongV2")))
-				.thenReturn("{\"classDef\":[{\"className\":\"workflow_run\",\"attrs\":" + ATTRIBUTES + "}]}");
+		when(jdbc.queryForObject(anyString(), any(RowMapper.class), eq("xingongV2")))
+				.thenAnswer(invocation -> {
+					ResultSet rs = mock(ResultSet.class);
+					when(rs.getString(1)).thenReturn(
+							"{\"classDef\":[{\"className\":\"workflow_run\",\"attrs\":" + ATTRIBUTES + "}]}");
+					when(rs.getLong(2)).thenReturn(1L);
+					return ((RowMapper<?>) invocation.getArgument(1)).mapRow(rs, 0);
+				});
 		var dao = new JSONRuleDao();
 		ReflectionTestUtils.setField(dao, "jdbcTemplate", jdbc);
 
