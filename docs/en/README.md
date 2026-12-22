@@ -10,6 +10,7 @@ This directory is for Agents and implementation engineers using OntoPlato. If yo
 | Run a first read-only query on an existing instance and confirm an Agent can connect to the platform | [Quickstart](quickstart.md) |
 | Understand the platform's overall layering, service responsibilities, data flows, deployment topology, and extension points | [Architecture](architecture.md) |
 | Create a business model, connect a data source, adjust mappings, or import an ontology | [Model and data](capabilities/model-and-data.md) |
+| Define a shared contract for multiple object types, implementation mappings, Interface queries, or action dispatch | [Model Interfaces](capabilities/model-and-data.md#model-interfaces) |
 | Install or develop external data adapter plugins for additional data sources | [Data adapter plugins](capabilities/data-adapter-plugins.md) |
 | Install or develop identity plugins for external password auth, redirect SSO, or directory sync | [Identity plugin development and installation](identity-plugins/development-and-install.md) |
 | Connect a new coding Agent engine: develop and install an execution engine adapter and select it in an agent | [Execution engine adapter development and installation](capabilities/execution-engine-adapters.md) |
