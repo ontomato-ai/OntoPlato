@@ -80,15 +80,86 @@ export function interruptedModeling(run){
   }catch{return unknown}
 }
 
-export function conversationTurns(items,interrupt,recovery){
+function parsedToolObject(text){
+  try{const value=JSON.parse(String(text||''));return value&&typeof value==='object'&&!Array.isArray(value)?value:{}}catch{return{}}
+}
+
+// AgentSession.history exposes the public process projection separately from messages.
+// ChatView needs tool entries in its `process` section; otherwise earlier assistant
+// notes collapse into an apparently empty "过程" and their paragraph spacing looks like blank gaps.
+function toolTurnItem(entry,run,sequence){
+  const labels={edit:'编辑文件',run:'运行命令',skill:'调用技能',schema:'查看结构',values:'查询取值',query:'查询',knowledge:'检索知识',dataset:'查看数据集',compute:'计算'}
+  const preparing=entry.kind==='toolPreparing'
+  const toolName=preparing?'':String(entry.toolName||'')
+  const title=preparing?'准备调用工具':(labels[entry.activity]||[toolName,entry.text].filter(Boolean).join(' · ')||'工具调用')
+  const presentationKind=entry.activity==='edit'?'file_write':entry.activity==='run'?'code_execution':'external'
+  const input=String(entry.input||'')
+  const output=String(entry.output||'')
+  const args=parsedToolObject(input)
+  let result=null
+  if(output){
+    try{const parsed=JSON.parse(output);result=parsed&&typeof parsed==='object'?parsed:{data:{value:output}}}catch{result={data:{value:output}}}
+  }
+  const status=preparing?(run.status==='stopped'?'unknown':'running'):entry.status
+  const timestamp=run.createdAt||entry.timestamp||''
+  const display={title,summary:String(entry.text||''),tool_key:toolName,display_tool_key:toolName,presentation_kind:presentationKind,...(preparing?{compact:true}:{})}
+  const trace={tool_key:toolName,args,...(result?{result_payload:result}:{}),...(output?{stdout:output}:{})}
+  return {
+    id:run.id+':'+entry.key,blockKind:'tool',presentationKind,title,summary:String(entry.text||''),
+    status,timestamp,sequence,input,output,display,trace,
+    raw:{...entry,event_type:'display_tool_step',display_tool_key:toolName,tool_key:toolName,tool_name:toolName,display,trace},
+    files:[],artifacts:[],action_links:[],
+  }
+}
+
+function reasoningTurnItem(entry,run,sequence){
+  const timestamp=run.createdAt||entry.timestamp||''
+  return {id:run.id+':'+entry.key,blockKind:'reasoning',status:entry.status==='streaming'?'running':'completed',content:String(entry.text||''),timestamp,sequence,raw:entry}
+}
+
+export function conversationTurns(items,interrupt,recovery,runs=[]){
   const result=[]
-  const start=id=>result.push({id,sections:[{kind:'user',items:[]},{kind:'output',items:[]},{kind:'process',items:[]}]})
+  const start=id=>result.push({id,sections:[{kind:'user',items:[]},{kind:'output',items:[]},{kind:'process',items:[]},{kind:'reasoning',items:[]}]})
+  const runList=(Array.isArray(runs)?runs:[]).filter(run=>run&&run.id)
+  const runStates=new Map()
+  let cursor=0
+  for(const run of runList){
+    const entries=Array.isArray(run.process)?run.process:[]
+    const noteOrder=new Map()
+    entries.forEach((entry,index)=>{if(entry?.kind==='note'&&entry.messageId){const order=Number.isFinite(Number(entry.order))?Number(entry.order):index;noteOrder.set(entry.messageId,cursor+order)}})
+    runStates.set(run.id,{run,entries,noteOrder,base:cursor})
+    cursor+=entries.length+1
+  }
+  const turnByRunId=new Map()
   for(const m of items){
     const user=m.role==='user'
     if(user||!result.length)start(m.id)
-    const item=user?{...m,summary:m.content}:assistantOutput(m)
+    const turn=result.at(-1)
+    const state=m.runId?runStates.get(m.runId):null
+    if(state&&!turnByRunId.has(state.run.id))turnByRunId.set(state.run.id,turn)
+    if(user){
+      const item={...m,summary:m.content}
+      turn.sections[0].items.push({...item,sequence:turn.sections[0].items.length,blockKind:'user_message',status:'completed'})
+      continue
+    }
+    const item=assistantOutput(m)
+    if(!item.content)continue
     if(interrupt)item.suggested_next_questions=[]
-    result.at(-1).sections[user?0:1].items.push({...item,sequence:result.at(-1).sections[1].items.length,blockKind:user?'user_message':'assistant_message',status:'completed'})
+    if(!String(item.content).trim())continue
+    const fallbackIndex=turn.sections[1].items.length
+    const sequence=state?(state.noteOrder.has(m.id)?state.noteOrder.get(m.id):state.base+state.entries.length+fallbackIndex):fallbackIndex
+    turn.sections[1].items.push({...item,sequence,blockKind:'assistant_message',status:'completed'})
+  }
+  // Some live runs have only process entries until their first text arrives; keep them visible in the active turn.
+  for(const state of runStates.values()){
+    const turn=turnByRunId.get(state.run.id)||(state.run.status==='running'?result.at(-1):null)
+    if(!turn)continue
+    state.entries.forEach((entry,index)=>{
+      const order=Number.isFinite(Number(entry.order))?Number(entry.order):index
+      const sequence=state.base+order
+      if(entry.kind==='tool'||entry.kind==='toolPreparing')turn.sections[2].items.push(toolTurnItem(entry,state.run,sequence))
+      else if(entry.kind==='thinking')turn.sections[3].items.push(reasoningTurnItem(entry,state.run,sequence))
+    })
   }
   // Use ChatView's own suggestion -> draft path, never an automatic send.
   if(!interrupt&&recovery?.suggestion){

@@ -762,7 +762,7 @@ async function resolveEntryAgent(){
  catch{notice.value='无法读取本页默认智能体，请刷新后再试'}
 }
 onMounted(resolveEntryAgent)
-const {input,items,notice,loading,busy,dispatching,send,stop,title,id,sessionAgentId,sessionRun,question,answerDecision,clear,refreshHistory,uploads,addFiles,removeUpload,archive,download,recovery}=conversation({
+const {input,items,runs,notice,loading,busy,dispatching,send,stop,title,id,sessionAgentId,sessionRun,question,answerDecision,clear,refreshHistory,uploads,addFiles,removeUpload,archive,download,recovery}=conversation({
  member,host,agent,session,candidates,resources,current,onRunProgress,preferredId:entryAgent
 })
 const composerConfig=ref(null)
@@ -1221,7 +1221,7 @@ async function applySession(key){
 }
 const interrupt=computed(()=>interruptOf(question.value))
 const turns=computed(()=>conversationTurns(items.value,interrupt.value,
- !busy.value&&!input.value&&!uploads.value.length&&modelingSession.value?recovery.value:null))
+ !busy.value&&!input.value&&!uploads.value.length&&modelingSession.value?recovery.value:null,runs.value))
 // Reconcile the authorized history and DataGov model on return. Never
 // send a message or replay a write from a reconnect event.
 async function reconcileVisibleTurn(){

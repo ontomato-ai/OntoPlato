@@ -240,6 +240,36 @@ test('native chat uses process for decisions and footer suggestions only after r
   assert.equal(assistantOutput({content:'正文\nNEXT_QUESTIONS: [invalid]'}).content,'正文')
   assert.deepEqual(assistantOutput({content:'NEXT_QUESTIONS: ["旧"]\n正文\nNEXT_QUESTIONS: ["新"]\n'}).suggested_next_questions,['新'])
 })
+
+test('native chat projects AgentSession tool calls and reasoning into the process flow in order',()=>{
+  const items=[
+    {id:'u1',runId:'run-1',role:'user',content:'建模'},
+    {id:'a1',runId:'run-1',role:'assistant',content:'先读取本体'},
+    {id:'a2',runId:'run-1',role:'assistant',content:'已读取并写入'},
+  ]
+  const run={id:'run-1',status:'completed',createdAt:'2026-12-22T10:00:00.000Z',answerMessageId:'a2',process:[
+    {kind:'input',key:'input:u1',runId:'run-1',order:0,messageId:'u1',text:'建模'},
+    {kind:'note',key:'note:a1',runId:'run-1',order:1,messageId:'a1',text:'先读取本体',final:false},
+    {kind:'thinking',key:'thinking:1',runId:'run-1',order:2,messageId:'a1',text:'检查对象和关系',status:'done'},
+    {kind:'tool',key:'tool:t1',runId:'run-1',order:3,toolCallId:'t1',toolName:'page_action',activity:'other',text:'modeling.gewu_readOntologyModel',skill:null,status:'completed',input:'{"operation":"modeling.gewu_readOntologyModel"}',output:'{"success":true}'},
+    {kind:'note',key:'note:a2',runId:'run-1',order:4,messageId:'a2',text:'已读取并写入',final:true},
+  ]}
+  const [turn]=conversationTurns(items,null,null,[run])
+  const [user,answer,process,reasoning]=turn.sections
+  assert.equal(user.items.length,1)
+  assert.deepEqual(answer.items.map(item=>[item.id,item.sequence,item.content]),[
+    ['a1',1,'先读取本体'],['a2',4,'已读取并写入'],
+  ])
+  assert.equal(reasoning.items.length,1)
+  assert.deepEqual([reasoning.items[0].content,reasoning.items[0].sequence,reasoning.items[0].status],['检查对象和关系',2,'completed'])
+  assert.equal(process.items.length,1)
+  const tool=process.items[0]
+  assert.deepEqual([tool.blockKind,tool.sequence,tool.status,tool.raw.event_type],['tool',3,'completed','display_tool_step'])
+  assert.equal(tool.raw.tool_key,'page_action')
+  assert.match(tool.title,/modeling\.gewu_readOntologyModel/)
+  assert.deepEqual(tool.trace.args,{operation:'modeling.gewu_readOntologyModel'})
+  assert.deepEqual(tool.trace.result_payload,{success:true})
+})
 test('only an explicit current-session choice changes host settings, never replies or leaks to another session',async()=>{
   const source=await readFile(new URL('../build.mjs',import.meta.url),'utf8')
   const setting=source.slice(source.indexOf('const panelSettings='),source.indexOf('const sourceViews=',source.indexOf('const panelSettings=')))

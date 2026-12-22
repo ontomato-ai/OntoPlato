@@ -29,10 +29,10 @@ function splitFiles(content){
   return {content};
 }
 export function displayMessages(records){
-  return records.flatMap(({id,message:m})=>{
+  return records.flatMap(({id,runId,message:m})=>{
     if(!['user','assistant'].includes(m?.role))return [];
     const content=typeof m.content==='string'?m.content:(m.content||[]).filter(x=>x.type==='text').map(x=>x.text).join('\n');
-    return content?[{id,role:m.role,...(m.role==='user'?splitFiles(content):{content}),timestamp:m.timestamp||''}]:[];
+    return content?[{id,runId:runId||null,role:m.role,...(m.role==='user'?splitFiles(content):{content}),timestamp:m.timestamp||''}]:[];
   });
 }
 export function conversation({member,host,agent,session,candidates,resources,current}){
@@ -80,8 +80,14 @@ export function conversation({member,host,agent,session,candidates,resources,cur
   const id=computed(()=>session.value.value?.primaryKey||null);
   const title=computed(()=>page.value?.session?.title||'新会话');
   const question=computed(()=>page.value?.pendingQuestions?.[0]);
-  const items=computed(()=>displayMessages(page.value?.messages||[]));
-  const run=computed(()=>page.value?.latestRun?.run);
+ const items=computed(()=>displayMessages(page.value?.messages||[]));
+ const runs=computed(()=>{
+   const list=Array.isArray(page.value?.runs)?page.value.runs:[];
+   const latest=page.value?.latestRun?.run;
+   if(!latest?.id)return list;
+   return [...list.filter(run=>run?.id!==latest.id),latest];
+ });
+ const run=computed(()=>page.value?.latestRun?.run);
   const active=computed(()=>pending.value||(run.value?.status==='running'?run.value.id:null));
   const busy=computed(()=>sending.value||!!active.value&&!question.value);
   let timer,generation=0,reading=0,disposed=false,attempt=0;
@@ -182,5 +188,5 @@ export function conversation({member,host,agent,session,candidates,resources,cur
     try{const response=await write('cancel',session.value.value,{runId:active.value});if(response&&stamp===generation){pending.value=null;await refreshHistory()}}catch(e){if(stamp===generation)error(e)}finally{sending.value=false}
   }
   async function clear(){if(!busy.value&&await session.set(null))input.value=''}
-  return {input,items,notice,loading,busy,send,stop,title:computed(()=>title.value.replace(/^【格物(?:归档)?】/,'')),id,question,clear,refreshHistory,uploads,addFiles,removeUpload,download,archive};
+ return {input,items,runs,notice,loading,busy,send,stop,title:computed(()=>title.value.replace(/^【格物(?:归档)?】/,'')),id,question,clear,refreshHistory,uploads,addFiles,removeUpload,download,archive};
 }
