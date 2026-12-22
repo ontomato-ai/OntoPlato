@@ -46,13 +46,13 @@ test("fusion-fix data-sync component, projection, panel and workbench slot stay 
   const component = JSON.parse(fs.readFileSync(path.join(componentDir, "component.json"), "utf8"));
   const projection = JSON.parse(fs.readFileSync(path.join(governanceDir, "projections/datagov-data-sync-state.json"), "utf8"));
   const panel = JSON.parse(fs.readFileSync(path.join(governanceDir, "panels/datagov-data-sync/panel.json"), "utf8"));
-  const workbench = JSON.parse(fs.readFileSync(path.join(governanceDir, "panels/datagov-workbench-native/panel.json"), "utf8"));
+  const workbench = JSON.parse(fs.readFileSync(path.join(root, "packages/builtin-panels/governance/datagov-workbench/panel.json"), "utf8"));
   const panelHtml = fs.readFileSync(path.join(governanceDir, "panels/datagov-data-sync/panel.html"), "utf8");
   const panelModule = fs.readFileSync(path.join(governanceDir, "panels/datagov-data-sync/panel.mjs"), "utf8");
 
   assert.equal(projection.componentId, component.declaration.componentId);
   assert.equal(panel.manifest.members.sync.target.projectionId, "datagov-data-sync-state");
-  assert.equal(workbench.manifest.members.sync.target.panelId, "datagov-data-sync");
+  assert.equal(workbench.manifest.members.syncPanel.target.panelId, "builtin-product-gewu-data-sync");
   assert.equal(component.declaration.role, "presentation");
   const dataNames = ["syncBatch", "syncBatchProgress", "syncExecution", "syncModels", "syncPreflight", "syncReleaseCandidates", "syncRuns", "syncSmartqaStatus", "syncTargetPreflight", "syncTargets"];
   assert.deepEqual(Object.keys(component.declaration.data).sort(), dataNames);

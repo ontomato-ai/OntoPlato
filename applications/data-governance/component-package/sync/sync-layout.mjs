@@ -21,7 +21,7 @@ const unavailable = 'disabled title="当前应用暂未接入此功能"'
 function nativeShell(source) {
   // Keep the original SFC template, navigation and styles. Drop its iframe
   // bootstrap entirely; the SDK already installed a scoped project and router.
-  const start = source.indexOf('const fusionShell =')
+  const start = source.indexOf('const ready = ref(false)')
   const links = source.indexOf('const allNavItems = [', start)
   const boot = source.indexOf('onMounted(async () =>', links)
   const end = source.indexOf('</script>', boot)

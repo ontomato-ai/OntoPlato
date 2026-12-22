@@ -40,7 +40,6 @@ x-datagov-backend-environment: &datagov-backend-environment
   DATA_SYNC_INTERNAL_TOKEN: ${DATAGOV_SYNC_INTERNAL_TOKEN:?DATAGOV_SYNC_INTERNAL_TOKEN is not set}
   DATA_SYNC_SERVICE_AUTO_ENABLE: "true"
   DATA_SYNC_SERVICE_PUBLIC_BASE_URL: http://datagov-sync-api:19081
-  DATA_SYNC_SERVICE_PUBLIC_UI_URL: ${DATAGOV_SYNC_PUBLIC_UI_URL:-/apps/app-datagov-workbench/sync}
   PLUGIN_RUNTIME_CONTEXT_BASE_URL: http://datagov-backend:8080
   FILE_STORAGE_PATH: /app/storage
   STORAGE_ROOT: /app/storage
@@ -60,7 +59,6 @@ x-datagov-sync-environment: &datagov-sync-environment
   HOST_PLATFORM_API_BASE: http://datagov-backend:8080/api/v1
   DATA_SYNC_INTERNAL_TOKEN: ${DATAGOV_SYNC_INTERNAL_TOKEN:?DATAGOV_SYNC_INTERNAL_TOKEN is not set}
   PUBLIC_BASE_URL: http://datagov-sync-api:19081
-  PUBLIC_UI_URL: ${DATAGOV_SYNC_PUBLIC_UI_URL:-/apps/app-datagov-workbench/sync}
   REDIS_URL: redis://datagov-redis:6379/1
 
 services:
@@ -69,10 +67,6 @@ services:
   data-engine:
     environment:
       GEWU_BUILTIN_DOMAINS: ${GEWU_BUILTIN_DOMAINS:-}
-
-  gateway:
-    environment:
-      DATAGOV_API_UPSTREAM: datagov-backend:8080
 
   workbench:
     environment:

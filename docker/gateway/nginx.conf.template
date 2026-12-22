@@ -63,7 +63,6 @@ server {
   set $workbench ${WORKBENCH_UPSTREAM};
   set $web ${WEB_UPSTREAM};
   set $java ${JAVA_UPSTREAM};
-  set $datagov_api ${DATAGOV_API_UPSTREAM};
   client_max_body_size 0;
   gzip on;
   gzip_comp_level 5;
@@ -108,18 +107,9 @@ server {
     proxy_set_header X-App-Request-Uri $request_uri;
     proxy_set_header X-Forwarded-Prefix "${PUBLIC_BASE_PATH}";
   }
-  # Governance API proxy: strip application prefix to reach backend /api/*.
-  location ^~ ${PUBLIC_BASE_PATH}/apps/app-datagov-workbench/api/ {
-    rewrite ^${PUBLIC_BASE_PATH}/apps/app-datagov-workbench/api/(.*)$ /api/$1 break;
-    proxy_pass http://$datagov_api;
-    proxy_set_header Host $host;
-  }
-
-  # Governance UI bundles (workbench + sync) are packaged in and served by the governance backend.
+  # The retired SPA and its browser API proxy must not fall through to the generic app upstream.
   location ^~ ${PUBLIC_BASE_PATH}/apps/app-datagov-workbench/ {
-    rewrite ^${PUBLIC_BASE_PATH}(/apps/app-datagov-workbench/.*)$ $1 break;
-    proxy_pass http://$datagov_api;
-    proxy_set_header Host $host;
+    return 410;
   }
   location ~ ^${PUBLIC_BASE_PATH}/apps/ {
     auth_request /_app_entry_check;

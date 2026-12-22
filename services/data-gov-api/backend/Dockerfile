@@ -1,52 +1,11 @@
-# Data Governance API image:
-#   Stage 1: Build the fused governance workbench and sync UI bundles on the build host.
-#   Stage 2: Python 3.11 FastAPI + Celery runtime serving both API and fused UI bundles.
-ARG NODE_BUILDER_IMAGE=docker.io/library/node:24.24.0@sha256:2eff7bfe375e165896a9398f15ec98647a1882909c9fb31fca16dd3e1dfe3624
+# Data Governance API and worker runtime. The native UI ships with the platform SDK.
 ARG PYTHON_RUNTIME_IMAGE=docker.io/library/python:3.11-slim-bookworm
 ARG DEBIAN_MIRROR=https://deb.debian.org/debian
 ARG DEBIAN_SECURITY_MIRROR=https://deb.debian.org/debian-security
 ARG PIP_INDEX_URL=https://pypi.org/simple
-ARG NPM_REGISTRY=
 ARG ORACLE_INSTANTCLIENT_URL=
 ARG ORACLE_CLIENT_DIR=/opt/oracle/instantclient
 
-# Stage 1: Build both governance and sync SPA bundles for the fused mount paths.
-FROM --platform=$BUILDPLATFORM ${NODE_BUILDER_IMAGE} AS datagov-ui-builder
-
-ARG NPM_REGISTRY
-ENV NODE_OPTIONS=--max-old-space-size=4096 \
-    TZ=Asia/Shanghai \
-    PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 \
-    VITE_APP_TIME_ZONE=Asia/Shanghai \
-    VITE_DATAGOV_SHELL=ontoplato
-
-WORKDIR /build/ui
-COPY ui/package.json ui/package-lock.json ./
-RUN --mount=type=cache,id=datagov-ui-npm,target=/root/.npm \
-    if [ -n "$NPM_REGISTRY" ]; then npm config set registry "$NPM_REGISTRY"; fi \
-    && npm ci --legacy-peer-deps --no-audit --no-fund
-COPY ui/ .
-# Normalize SheetJS MHTML fallback metadata bundled by @vue-office/excel so release
-# assets contain no Windows file URL literal.
-RUN VITE_DATAGOV_BASE_PATH=/apps/app-datagov-workbench/ \
-    VITE_API_BASE_URL=/apps/app-datagov-workbench/api \
-    npm run build \
-    && find dist -type f -name '*.js' -exec sed -i 's#file:///C:/SheetJS/#/SheetJS/#g' {} + \
-    && ! grep -Rqs 'file:///C:/SheetJS/' dist \
-    && test -f dist/index.html
-
-WORKDIR /build/sync-ui
-COPY sync-ui/package.json sync-ui/package-lock.json ./
-RUN --mount=type=cache,id=datagov-sync-ui-npm,target=/root/.npm \
-    if [ -n "$NPM_REGISTRY" ]; then npm config set registry "$NPM_REGISTRY"; fi \
-    && npm ci --legacy-peer-deps --no-audit --no-fund
-COPY sync-ui/ .
-RUN VITE_BASE_PATH=/apps/app-datagov-workbench/sync/ \
-    VITE_API_BASE_URL=/apps/app-datagov-workbench/api \
-    npm run build \
-    && test -f dist/index.html
-
-# Stage 2: Python 3.11 runtime.
 FROM ${PYTHON_RUNTIME_IMAGE}
 
 ARG DEBIAN_MIRROR
@@ -77,7 +36,6 @@ ENV TZ=Asia/Shanghai \
     PYTHONPATH=/app \
     FILE_STORAGE_PATH=/app/storage \
     STORAGE_ROOT=/app/storage \
-    DATAGOV_UI_DIST=/app/static/datagov-ui \
     ORACLE_CLIENT_LIB_DIR=${ORACLE_CLIENT_DIR}
 
 # Optional Oracle Instant Client (leave empty to stay in Thin mode for Oracle 12.1+).
@@ -98,8 +56,6 @@ RUN --mount=type=cache,id=datagov-api-pip,target=/root/.cache/pip \
     && ldconfig
 
 COPY backend/ ./
-COPY --from=datagov-ui-builder /build/ui/dist /app/static/datagov-ui
-COPY --from=datagov-ui-builder /build/sync-ui/dist /app/static/datagov-ui/sync
 COPY LICENSE NOTICE /licenses/
 
 RUN mkdir -p logs uploads storage \

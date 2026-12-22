@@ -759,11 +759,6 @@ app.include_router(evolution_router, prefix=settings.API_V1_PREFIX)
 app.include_router(memory_router, prefix=settings.API_V1_PREFIX)
 app.include_router(model_library_router, prefix=settings.API_V1_PREFIX)
 
-# Fused Data Governance & Sync Engine SPA hosting (mounted under /apps/app-datagov-workbench)
-from app.api.fusion_static import router as fusion_static_router
-app.include_router(fusion_static_router)
-
-
 @app.get("/")
 async def root():
     """根路径"""

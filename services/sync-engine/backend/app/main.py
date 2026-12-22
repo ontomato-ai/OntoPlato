@@ -2728,28 +2728,23 @@ async def api_health() -> Any:
 
 def manifest() -> Dict[str, Any]:
     base = settings.PUBLIC_BASE_URL.rstrip("/")
-    ui = settings.PUBLIC_UI_URL.rstrip("/")
     return {
         "name": "remote.data_sync_service",
         "runtime": "remote_service",
         "display_name": "数治同步",
-        "description": "独立运行的数据同步服务插件，提供同步规则、页面和执行入口。",
+        "description": "提供数据同步规则和任务执行能力。",
         "target_plugins": target_plugin_public_items(),
-        "ui": True,
-        "extension_points": ["project.menu", "frontend.remote_route", "sync.rule_provider", "sync.executor"],
+        "ui": False,
+        "extension_points": [ "sync.rule_provider", "sync.executor"],
         "remote": {
             "base_url": base,
             "manifest_url": f"{base}/api/v1/plugin/manifest",
             "health_url": f"{base}/api/v1/health",
             "api_base_url": f"{base}/api/v1",
-            "ui_entry": ui,
         },
         "integration": {
             "contract": "PluginIntegrationContractV1",
-            "ui_proxy": {
-                "enabled": True,
-                "entry": "/",
-            },
+            "ui_proxy": {"enabled": False},
             "api_proxy": {
                 "claims": [
                     {
@@ -2805,17 +2800,7 @@ def manifest() -> Dict[str, Any]:
                 "module": "data_sync",
             },
         },
-        "frontend_entries": [
-            {
-                "type": "project_menu",
-                "key": "project-data-sync",
-                "label": "数治同步",
-                "route": "/project/:projectId/plugins/project-data-sync",
-                "render": "iframe",
-                "entry_mode": "host_proxy",
-                "entry_url": f"{ui}?projectId=:projectId",
-            }
-        ],
+        "frontend_entries": [],
         "capabilities": {"rule_provider": True, "executor": True, "preview": True, "batch_query": True},
         "permissions": ["data_sync.view", "data_sync.manage", "data_sync.execute"],
     }
