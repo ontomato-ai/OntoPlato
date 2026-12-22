@@ -98,6 +98,7 @@ export function usePanelAgentConversation(options: ConversationOptions) {
   }
   const sending = ref(false);
   const pendingInput = ref<string | null>(null);
+  const submittedMessageId = ref<string | null>(null);
   const pendingInputAnswer = ref(false);
   const pendingInputSkills = ref<AgentReferencedSkills | undefined>(undefined);
   const submittedRun = ref<string | null>(null);
@@ -305,6 +306,7 @@ export function usePanelAgentConversation(options: ConversationOptions) {
     pendingInputAnswer.value = false;
     pendingInputSkills.value = undefined;
     observedExternalSend = false;
+    submittedMessageId.value = null;
     setSendError(null);
   }
 
@@ -417,6 +419,7 @@ export function usePanelAgentConversation(options: ConversationOptions) {
     sending.value = true;
     setSendError(null);
     pendingInput.value = text;
+    submittedMessageId.value = null;
     pendingInputAnswer.value = Boolean(reply);
     pendingInputSkills.value = reply ? undefined : skills;
     try {
@@ -471,13 +474,16 @@ export function usePanelAgentConversation(options: ConversationOptions) {
       if (!selection || current.value !== selection || sequence !== sendSequence) return null;
       if (!result) return null;
       const delivery = messageReceipt.parse(result.data.delivery);
+      submittedMessageId.value = delivery.messageId;
       if (delivery.delivery !== "receipt") {
         observeRun(selection, delivery.runId);
         const terminal = runs.value.find(run => run.id === delivery.runId && run.status === "stopped");
         if (terminal) void emitComplete(selection, terminal);
         else if (delivery.status !== "completed" && activeRun.value !== delivery.runId) submittedRun.value = delivery.runId;
       }
-      void reader.refreshTail(result.receipt);
+      // Keep the submitted question visible until the accepted history can replace it.
+      const refreshed = reader.refreshTail(result.receipt);
+      if (opened) await refreshed;
       return delivery;
     } catch (reason) {
       if (sequence === sendSequence && stillInContext()) {
@@ -492,6 +498,7 @@ export function usePanelAgentConversation(options: ConversationOptions) {
         pendingCreationAgentId = null;
         sending.value = false;
         pendingInput.value = null;
+        submittedMessageId.value = null;
         pendingInputAnswer.value = false;
         pendingInputSkills.value = undefined;
         if (opened && opened === current.value) {
@@ -615,7 +622,8 @@ export function usePanelAgentConversation(options: ConversationOptions) {
         && sendErrorContext.agent === agentTargetId.value && sendErrorContext.session === sessionId.value
         ? sendError.value
         : null,
-      pendingInput: pendingInput.value,
+      pendingInput: submittedMessageId.value && messages.value.some(message => message.id === submittedMessageId.value)
+        ? null : pendingInput.value,
       pendingInputAnswer: pendingInputAnswer.value,
       pendingInputSkills: pendingInputSkills.value,
       historyRevision: historyRevision.value,
