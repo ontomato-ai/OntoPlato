@@ -188,5 +188,5 @@ export function conversation({member,host,agent,session,candidates,resources,cur
     try{const response=await write('cancel',session.value.value,{runId:active.value});if(response&&stamp===generation){pending.value=null;await refreshHistory()}}catch(e){if(stamp===generation)error(e)}finally{sending.value=false}
   }
   async function clear(){if(!busy.value&&await session.set(null))input.value=''}
- return {input,items,runs,notice,loading,busy,send,stop,title:computed(()=>title.value.replace(/^【格物(?:归档)?】/,'')),id,question,clear,refreshHistory,uploads,addFiles,removeUpload,download,archive};
+ return {input,items,notice,loading,busy,send,stop,title:computed(()=>title.value.replace(/^【格物(?:归档)?】/,'')),id,question,clear,refreshHistory,uploads,addFiles,removeUpload,download,archive,runs};
 }
