@@ -50,6 +50,11 @@ node <this-skill>/scripts/client.mjs run act_leave_start '{
 ```
 
 - 底层调用 multipart `/action/execute`，参数键名与 Action 的 `function.parameters` 对齐；缺参报 `Missing parameter: <name>`（`null` 允许，空串与 `0` 视为真实值）。
+- Action 声明 `TYPE_FILE` 参数时，在对话中附带的文件可通过 `--file <path>` 传入；文件顺序按 Action 的文件参数声明顺序绑定：
+
+```bash
+node <this-skill>/scripts/client.mjs run action_id '{"space_id":"space-1","title":"Uploaded guide","idempotency_key":"upload-1"}' --file ../inputs/guide.md
+```
 - 授权、作用域与 `submissionCriteria` 全部由服务端判定，客户端不做二次猜测。
 - **仅出现在 ACTIVE 流程 `caseScoped` 节点中的 Action，普通 `run` 会直接返回未授权**——必须走 Praxis `inbox` → WorkItem `decide-item`，绝不尝试补角色授权或绕过 WorkItem actor。
 - 常见业务拒绝：非当前回合（前置条件失败）、无权限（`notGranted`）、作用域外（`Action.targetOutsideScope`）、动作未发布/已冻结（`Action.notPublished` / `publishedIsFrozen`）。

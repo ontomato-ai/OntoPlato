@@ -17,9 +17,9 @@
   "ontoplato-book-modeling/SKILL.md": "22ec1f24398d5e3eb7e61a287063099f4b6f2db5e1f9dffa3e815c7d47e5f717",
   "ontoplato-book-modeling/references/deliverables.md": "d70088e972f356ce25398282112d6fee2702e91cf59089ba8372fe6602f5b07f",
   "ontoplato-book-modeling/references/import-handoff.md": "849b0a843e3978ca4795a79273c74b18868b0103cd63921d8863017e0422b053",
-  "ontoplato-capability-builder/SKILL.md": "0e20aff6f86cc118f8943a71116f8bf6b869cac036a789a50be1652fba3dce02",
-  "ontoplato-capability-builder/references/actions.md": "b2923ac8c0c8d590e6a302a2298a203d72d19f5239f4ed9d788d5919ac999fe0",
-  "ontoplato-capability-builder/references/function-package.md": "854091526012cfd46d54945913c6ead0867e00e095a0bfed988645b20f697e82",
+  "ontoplato-capability-builder/SKILL.md": "22320d2ba982174b1899035cd0654c6d68904db4c12708d084cb5616c0e43f19",
+  "ontoplato-capability-builder/references/actions.md": "fce7b3d70187e8da6102dc21351c775e0528c09aa76964a37c67dc021916ef3d",
+  "ontoplato-capability-builder/references/function-package.md": "5ec8b4bf0c7058799a38b1eeca0df4068d307a46c856c1db1291f6626091beb9",
   "ontoplato-capability-builder/references/metrics.md": "bccfe24104e6953f341119696c163832c11fe6f7d05c606714ccd578d89f9ac7",
   "ontoplato-capability-builder/references/query-subgraph.md": "088039baa6917d83e0bf453b8d6c13c434351b8127185786c1631ede9f16e8d0",
   "ontoplato-chart/SKILL.md": "6488ec7da4aa2ad986e7f4cfd6b4713fe736676abfafcc20931a85dc39ceeadf",
@@ -100,5 +100,5 @@
   "ontoplato-workflow-admin/references/workflow-definition.md": "02822d610d631586dd479b846ad155f8baa6302083c21771dee2eb7a43d29955",
   "ontoplato-workflow-operator/SKILL.md": "ef4cd5488ca4b6f220f96a2548ab31dbdd0357b24185ded397821bd26028e1d6",
   "ontoplato-workflow-operator/references/case.md": "80c34ef5fbb5c3bf8c441e7a09e3d85456c032d62e4a45f217e33355b916865f",
-  "ontoplato-workflow-operator/references/operations.md": "d6590a429892204930cc93ca6dd9cb061fb110eece00c162a81a9cdb4318e36e"
+  "ontoplato-workflow-operator/references/operations.md": "83efe0db42ee99e7754f66e12065606341fd4be84065bf0efca9765edd1afd0b"
 }

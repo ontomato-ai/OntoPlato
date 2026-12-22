@@ -66,8 +66,8 @@ public class ApplicationCatalogUpgrade implements InitializingBean {
               AND entry->>'entryKey' IS NULL AND entry->>'renderer' IS DISTINCT FROM 'panels'
               AND panel_uses = '[]'::jsonb
             """, ApplicationCatalog.LEGACY_ENTRY_KEY);
-        // Promote only a confirmed legacy source-registered Metron row to built-in
-        // ownership so startup builtin reconciliation updates it without failing on domain_id.
+        // Promote a confirmed legacy Metron product row (domain-scoped or older global row)
+        // to built-in ownership so startup builtin reconciliation updates it instead of failing.
         int promotedMetron = db.update("""
             UPDATE sys_application
             SET domain_id = NULL,
@@ -75,7 +75,6 @@ public class ApplicationCatalogUpgrade implements InitializingBean {
                 owner_user_id = NULL,
                 kind = 'native'
             WHERE id = 'app-datagov-workbench'
-              AND domain_id IS NOT NULL
               AND owner_service = 'workbench'
               AND kind = 'product'
               AND entry_path = '/applications/app-datagov-workbench'

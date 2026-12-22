@@ -189,6 +189,8 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 		classDef.put("className", body.className());
 		classDef.put("showName", body.showName());
 		classDef.put("classDesc", body.classDesc());
+		putObjectTypeGovernance(classDef, body.owner(), body.synonyms(), body.modelTier(), body.coreLocked(),
+				body.capabilityTags(), body.lifecycleNotes(), body.designDecisions());
 		classDef.put("classToCard", false);
 		classDef.put("instanceToCard", false);
 		classDef.put("attrs", attrs);
@@ -207,6 +209,9 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 
 		checked.classDef().put("showName", checked.body().showName());
 		checked.classDef().put("classDesc", checked.body().classDesc());
+		putObjectTypeGovernance(checked.classDef(), checked.body().owner(), checked.body().synonyms(),
+				checked.body().modelTier(), checked.body().coreLocked(), checked.body().capabilityTags(),
+				checked.body().lifecycleNotes(), checked.body().designDecisions());
 		write(user, rule);
 		audit(user, AuditLog.OPERATION_UPD, description(user, "AuditLog.class.upd", checked.className()),
 				com.alibaba.fastjson2.JSONObject.toJSONString(checked.classDef()));
@@ -256,6 +261,8 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 		attrDef.put("showName", body.showName());
 		attrDef.put("attrDesc", body.attrDesc());
 		attrDef.put("type", body.type());
+		putAttributeGovernance(attrDef, body.owner(), body.synonyms(), body.businessValue(), body.exposureRule(),
+				body.retirementCondition(), body.designDecisions());
 		attrDef.put("bizzkey", Boolean.TRUE.equals(body.businessKey()));
 		attrDef.put("enable", body.enable());
 		attrDef.put("primaryKey", Boolean.TRUE.equals(body.primaryKey()));
@@ -282,6 +289,9 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 		checked.attrDef().put("showName", checked.body().showName());
 		checked.attrDef().put("attrDesc", checked.body().attrDesc());
 		checked.attrDef().put("enable", checked.body().enable());
+		putAttributeGovernance(checked.attrDef(), checked.body().owner(), checked.body().synonyms(),
+				checked.body().businessValue(), checked.body().exposureRule(), checked.body().retirementCondition(),
+				checked.body().designDecisions());
 		checked.attrDef().put("bizzkey", Boolean.TRUE.equals(checked.body().businessKey()));
 		storeAttributeOptions(checked.attrDef(), checked.body().options());
 		if (Boolean.TRUE.equals(checked.body().primaryKey()) && !DslUtil.isDeclaredPrimaryKey(checked.attrDef())) {
@@ -371,6 +381,7 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 		relationshipDef.put("desc", body.desc());
 		relationshipDef.put("fromField", body.fromField());
 		relationshipDef.put("toField", body.toField());
+		putRelationshipGovernanceStored(relationshipDef, body.owner(), body.synonyms(), body.designDecisions());
 		relationshipDef.put("fromdesc", "");
 		relationshipDef.put("todesc", "");
 		relationships(rule).put(body.relationship(), relationshipDef);
@@ -388,6 +399,8 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 		checked.relationshipDef().put("desc", checked.body().desc());
 		checked.relationshipDef().put("fromField", checked.body().fromField());
 		checked.relationshipDef().put("toField", checked.body().toField());
+		putRelationshipGovernanceStored(checked.relationshipDef(), checked.body().owner(), checked.body().synonyms(),
+				checked.body().designDecisions());
 		write(user, rule);
 		audit(user, AuditLog.OPERATION_UPD, description(user, "AuditLog.relationship.upd", checked.relationship()),
 				com.alibaba.fastjson2.JSONObject.toJSONString(checked.relationshipDef()));
@@ -410,8 +423,27 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 
 	@Override
 	public FieldLabels fieldLabels(String lang) {
-		return new FieldLabels(labels(OBJECT_TYPE_LABEL_KEYS, lang), labels(ATTRIBUTE_LABEL_KEYS, lang),
-				labels(RELATIONSHIP_LABEL_KEYS, lang));
+		Map<String, String> objectTypeLabels = new LinkedHashMap<>(labels(OBJECT_TYPE_LABEL_KEYS, lang));
+		objectTypeLabels.put("owner", governanceLabel(lang, "负责人", "Owner"));
+		objectTypeLabels.put("synonyms", governanceLabel(lang, "同义词（逗号分隔）", "Synonyms (comma-separated)"));
+		objectTypeLabels.put("modelTier", governanceLabel(lang, "模型层级（core / extended）", "Model tier (core / extended)"));
+		objectTypeLabels.put("coreLocked", governanceLabel(lang, "核心已锁定", "Core locked"));
+		objectTypeLabels.put("capabilityTags", governanceLabel(lang, "能力标签（逗号分隔）", "Capability tags (comma-separated)"));
+		objectTypeLabels.put("lifecycleNotes", governanceLabel(lang, "生命周期说明（状态线、历史来源、历史起始日期）",
+				"Lifecycle notes (state lines, history source, history start date)"));
+		objectTypeLabels.put("designDecisions", governanceLabel(lang, "设计决策记录", "Design decisions"));
+		Map<String, String> attributeLabels = new LinkedHashMap<>(labels(ATTRIBUTE_LABEL_KEYS, lang));
+		attributeLabels.put("owner", governanceLabel(lang, "负责人", "Owner"));
+		attributeLabels.put("synonyms", governanceLabel(lang, "同义词（逗号分隔）", "Synonyms (comma-separated)"));
+		attributeLabels.put("businessValue", governanceLabel(lang, "业务价值", "Business value"));
+		attributeLabels.put("exposureRule", governanceLabel(lang, "暴露规则", "Exposure rule"));
+		attributeLabels.put("retirementCondition", governanceLabel(lang, "清退条件", "Retirement condition"));
+		attributeLabels.put("designDecisions", governanceLabel(lang, "设计决策记录", "Design decisions"));
+		Map<String, String> relationshipLabels = new LinkedHashMap<>(labels(RELATIONSHIP_LABEL_KEYS, lang));
+		relationshipLabels.put("owner", governanceLabel(lang, "负责人", "Owner"));
+		relationshipLabels.put("synonyms", governanceLabel(lang, "同义词（逗号分隔）", "Synonyms (comma-separated)"));
+		relationshipLabels.put("designDecisions", governanceLabel(lang, "设计决策记录", "Design decisions"));
+		return new FieldLabels(objectTypeLabels, attributeLabels, relationshipLabels);
 	}
 
 	@Override
@@ -433,8 +465,11 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 		Map<String, Object> classDef = edit ? requireClass(rule, className, lang) : null;
 		Map<String, Object> current = edit
 				? objectTypeValues(text(classDef.get("className")), null, text(classDef.get("showName")),
-						text(classDef.get("classDesc")))
-				: objectTypeValues("", "", "", "");
+						text(classDef.get("classDesc")), text(classDef.get("owner")), text(classDef.get("synonyms")),
+						text(classDef.get("modelTier")), Boolean.TRUE.equals(classDef.get("coreLocked")),
+						text(classDef.get("capabilityTags")), text(classDef.get("lifecycleNotes")),
+						text(classDef.get("designDecisions")))
+				: objectTypeValues("", "", "", "", "", "", "", false, "", "", "");
 		var draft = new FormDraft(body, includeErrors);
 		var values = draft.check(formValues(body, current), input -> edit
 				? draftObjectTypeUpdate(rule, className, input, lang)
@@ -462,8 +497,10 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 		Map<String, Object> current = edit
 				? attributeValues(key[0], key[1], text(attrDef.get("type")), text(attrDef.get("showName")),
 						text(attrDef.get("attrDesc")), enabled(attrDef.get("enable")), businessKey(attrDef),
-						DslUtil.isDeclaredPrimaryKey(attrDef))
-				: attributeValues("", "", "varchar", "", "", true, false, false);
+						DslUtil.isDeclaredPrimaryKey(attrDef), text(attrDef.get("owner")), text(attrDef.get("synonyms")),
+						text(attrDef.get("businessValue")), text(attrDef.get("exposureRule")),
+						text(attrDef.get("retirementCondition")), text(attrDef.get("designDecisions")))
+				: attributeValues("", "", "varchar", "", "", true, false, false, "", "", "", "", "", "");
 		if (!inline) {
 			current.put(OPTION_KEY, edit ? formOptionValues(storedAttributeOptions(attrDef)) : List.of());
 		}
@@ -494,8 +531,9 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 		Map<String, String> def = edit ? requireRelationship(rule, relationship, lang) : null;
 		Map<String, Object> current = edit
 				? relationshipValues(relationship, text(def.get("fromclass")), text(def.get("fromField")),
-						text(def.get("toclass")), text(def.get("toField")), text(def.get("desc")))
-				: relationshipValues("", "", "", "", "", "");
+						text(def.get("toclass")), text(def.get("toField")), text(def.get("desc")),
+						text(def.get("owner")), text(def.get("synonyms")), text(def.get("designDecisions")))
+				: relationshipValues("", "", "", "", "", "", "", "", "");
 		Map<String, Object> values = formValues(body, current);
 		var draft = new FormDraft(body, includeErrors);
 		values = draft.check(values, input -> edit
@@ -658,6 +696,12 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 		String primaryKeyName = trim(raw.primaryKeyName());
 		String showName = trim(raw.showName());
 		String classDesc = trim(raw.classDesc());
+		String owner = trim(raw.owner());
+		String synonyms = trim(raw.synonyms());
+		String modelTier = trim(raw.modelTier()).toLowerCase(java.util.Locale.ROOT);
+		String capabilityTags = trim(raw.capabilityTags());
+		String lifecycleNotes = trim(raw.lifecycleNotes());
+		String designDecisions = trim(raw.designDecisions());
 
 		required(errors, "className", className, langService.get(lang, "Admin.class.nameRequired"));
 		required(errors, "primaryKeyName", primaryKeyName, langService.get(lang, "Admin.class.primaryKeyRequired"));
@@ -679,8 +723,11 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 				}
 			}
 		}
+		validateGovernanceTier(modelTier, Boolean.TRUE.equals(raw.coreLocked()), errors, lang);
 		fail(errors, lang);
-		return new CheckedObjectTypeCreate(new ObjectTypeCreate(className, primaryKeyName, showName, classDesc));
+		return new CheckedObjectTypeCreate(new ObjectTypeCreate(className, primaryKeyName, showName, classDesc,
+				owner, synonyms, modelTier, Boolean.TRUE.equals(raw.coreLocked()), capabilityTags, lifecycleNotes,
+				designDecisions));
 	}
 
 	private CheckedObjectTypeUpdate checkedObjectTypeUpdate(Map<String, Object> rule, String className,
@@ -692,8 +739,35 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 		required(errors, "className", owner, langService.get(lang, "Admin.class.nameRequired"));
 		required(errors, "showName", showName, langService.get(lang, "Admin.class.nameRequired"));
 		fail(errors, lang);
-		return new CheckedObjectTypeUpdate(owner, requireClass(rule, owner, lang),
-				new ObjectTypeUpdate(showName, classDesc));
+		Map<String, Object> classDef = requireClass(rule, owner, lang);
+		String nextOwner = raw.owner() == null ? text(classDef.get("owner")) : trim(raw.owner());
+		String nextSynonyms = raw.synonyms() == null ? text(classDef.get("synonyms")) : trim(raw.synonyms());
+		String nextModelTier = raw.modelTier() == null
+				? text(classDef.get("modelTier")).toLowerCase(java.util.Locale.ROOT)
+				: trim(raw.modelTier()).toLowerCase(java.util.Locale.ROOT);
+		Boolean nextCoreLocked = raw.coreLocked() == null
+				? Boolean.TRUE.equals(classDef.get("coreLocked")) : raw.coreLocked();
+		String nextCapabilityTags = raw.capabilityTags() == null ? text(classDef.get("capabilityTags")) : trim(raw.capabilityTags());
+		String nextLifecycleNotes = raw.lifecycleNotes() == null ? text(classDef.get("lifecycleNotes")) : trim(raw.lifecycleNotes());
+		String nextDesignDecisions = raw.designDecisions() == null ? text(classDef.get("designDecisions")) : trim(raw.designDecisions());
+		validateGovernanceTier(nextModelTier, Boolean.TRUE.equals(nextCoreLocked), errors, lang);
+		fail(errors, lang);
+		return new CheckedObjectTypeUpdate(owner, classDef,
+				new ObjectTypeUpdate(showName, classDesc,
+						nextOwner, nextSynonyms, nextModelTier, nextCoreLocked, nextCapabilityTags,
+						nextLifecycleNotes, nextDesignDecisions));
+	}
+
+	private static void validateGovernanceTier(String modelTier, boolean coreLocked, List<ObjectNode> errors,
+			String lang) {
+		if (!modelTier.isEmpty() && !"core".equals(modelTier) && !"extended".equals(modelTier)) {
+			errors.add(field("modelTier", "invalid_option",
+					governanceLabel(lang, "模型层级只能是 core 或 extended", "Model tier must be core or extended")));
+		}
+		if (coreLocked && !"core".equals(modelTier)) {
+			errors.add(field("coreLocked", "invalid_option",
+					governanceLabel(lang, "只有 core 对象才能标记为已锁定", "Only a core object can be locked")));
+		}
 	}
 
 	private CheckedAttributeCreate checkedAttributeCreate(Map<String, Object> rule, String className,
@@ -707,6 +781,12 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 		String showName = trim(raw.showName());
 		String type = trim(raw.type());
 		String attrDesc = trim(raw.attrDesc());
+		String ownerGov = trim(raw.owner());
+		String synonymsGov = trim(raw.synonyms());
+		String businessValueGov = trim(raw.businessValue());
+		String exposureRuleGov = trim(raw.exposureRule());
+		String retirementConditionGov = trim(raw.retirementCondition());
+		String designDecisionsGov = trim(raw.designDecisions());
 
 		required(errors, "name", name, langService.get(lang, "Admin.attr.nameRequired"));
 		required(errors, "showName", showName, langService.get(lang, "Admin.attr.showNameRequired"));
@@ -742,7 +822,9 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 				rawOptions == null ? List.of() : rawOptions, true, errors);
 		fail(errors, lang);
 		return new CheckedAttributeCreate(owner, requireClass(rule, owner, lang),
-				new AttributeCreate(name, showName, type, attrDesc, raw.enable(), raw.businessKey(), primaryKey, options));
+				new AttributeCreate(name, showName, type, attrDesc, raw.enable(), raw.businessKey(), primaryKey, options,
+						ownerGov, synonymsGov, businessValueGov, exposureRuleGov, retirementConditionGov,
+						designDecisionsGov));
 	}
 
 	private CheckedAttributeUpdate checkedAttributeUpdate(Map<String, Object> rule, String className, String name,
@@ -791,7 +873,13 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 				rawOptions, true, errors);
 		fail(errors, lang);
 		return new CheckedAttributeUpdate(owner, attrName, classDef, attrDef,
-				new AttributeUpdate(showName, attrDesc, raw.enable(), raw.businessKey(), nextPrimaryKey, options));
+				new AttributeUpdate(showName, attrDesc, raw.enable(), raw.businessKey(), nextPrimaryKey, options,
+						raw.owner() == null ? text(attrDef.get("owner")) : trim(raw.owner()),
+						raw.synonyms() == null ? text(attrDef.get("synonyms")) : trim(raw.synonyms()),
+						raw.businessValue() == null ? text(attrDef.get("businessValue")) : trim(raw.businessValue()),
+						raw.exposureRule() == null ? text(attrDef.get("exposureRule")) : trim(raw.exposureRule()),
+						raw.retirementCondition() == null ? text(attrDef.get("retirementCondition")) : trim(raw.retirementCondition()),
+						raw.designDecisions() == null ? text(attrDef.get("designDecisions")) : trim(raw.designDecisions())));
 	}
 
 	private static boolean supportsAttributeOptions(String type, boolean primaryKey) {
@@ -954,6 +1042,9 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 		String desc = trim(raw.desc());
 		String fromField = trim(raw.fromField());
 		String toField = trim(raw.toField());
+		String ownerGov = trim(raw.owner());
+		String synonymsGov = trim(raw.synonyms());
+		String designDecisionsGov = trim(raw.designDecisions());
 
 		required(errors, "relationship", relationship, langService.get(lang, "Admin.relationship.nameRequired"));
 		required(errors, "fromclass", fromclass, langService.get(lang, "Admin.relationship.fromClassRequired"));
@@ -976,7 +1067,8 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 		validateJoinFields(domainId, errors, lang, fromClass, toClass, fromField, toField);
 		fail(errors, lang);
 		return new CheckedRelationshipCreate(
-				new RelationshipCreate(relationship, fromclass, toclass, desc, fromField, toField));
+				new RelationshipCreate(relationship, fromclass, toclass, desc, fromField, toField, ownerGov,
+						synonymsGov, designDecisionsGov));
 	}
 
 	private CheckedRelationshipUpdate checkedRelationshipUpdate(Map<String, Object> rule, String relationship,
@@ -995,7 +1087,10 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 		validateJoinFields(domainId, errors, lang, fromClass, toClass, fromField, toField);
 		fail(errors, lang);
 		return new CheckedRelationshipUpdate(name, relationshipDef,
-				new RelationshipUpdate(desc, fromField, toField));
+				new RelationshipUpdate(desc, fromField, toField,
+						raw.owner() == null ? text(relationshipDef.get("owner")) : trim(raw.owner()),
+						raw.synonyms() == null ? text(relationshipDef.get("synonyms")) : trim(raw.synonyms()),
+						raw.designDecisions() == null ? text(relationshipDef.get("designDecisions")) : trim(raw.designDecisions())));
 	}
 
 	/*
@@ -1064,7 +1159,8 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 	}
 
 	private static Map<String, Object> objectTypeValues(String className, String primaryKeyName, String showName,
-			String classDesc) {
+			String classDesc, String owner, String synonyms, String modelTier, Boolean coreLocked,
+			String capabilityTags, String lifecycleNotes, String designDecisions) {
 		Map<String, Object> values = new LinkedHashMap<>();
 		values.put("className", className);
 		if (primaryKeyName != null) {
@@ -1072,11 +1168,29 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 		}
 		values.put("showName", showName);
 		values.put("classDesc", classDesc);
+		putObjectTypeGovernance(values, owner, synonyms, modelTier, coreLocked, capabilityTags, lifecycleNotes,
+				designDecisions);
 		return values;
 	}
 
+	private static void putObjectTypeGovernance(Map<String, Object> target, String owner, String synonyms,
+			String modelTier, Boolean coreLocked, String capabilityTags, String lifecycleNotes, String designDecisions) {
+		target.put("owner", owner == null ? "" : owner);
+		target.put("synonyms", synonyms == null ? "" : synonyms);
+		target.put("modelTier", modelTier == null ? "" : modelTier);
+		target.put("coreLocked", Boolean.TRUE.equals(coreLocked));
+		target.put("capabilityTags", capabilityTags == null ? "" : capabilityTags);
+		target.put("lifecycleNotes", lifecycleNotes == null ? "" : lifecycleNotes);
+		target.put("designDecisions", designDecisions == null ? "" : designDecisions);
+	}
+
+	private static String governanceLabel(String lang, String zh, String en) {
+		return lang != null && lang.startsWith("zh") ? zh : en;
+	}
+
 	private static Map<String, Object> attributeValues(String className, String name, String type, String showName,
-			String attrDesc, boolean enable, boolean businessKey, boolean primaryKey) {
+			String attrDesc, boolean enable, boolean businessKey, boolean primaryKey, String owner, String synonyms,
+			String businessValue, String exposureRule, String retirementCondition, String designDecisions) {
 		Map<String, Object> values = new LinkedHashMap<>();
 		values.put("className", className);
 		values.put("name", name);
@@ -1086,11 +1200,12 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 		values.put("enable", enable);
 		values.put("businessKey", businessKey);
 		values.put("primaryKey", primaryKey);
+		putAttributeGovernance(values, owner, synonyms, businessValue, exposureRule, retirementCondition, designDecisions);
 		return values;
 	}
 
 	private static Map<String, Object> relationshipValues(String relationship, String fromclass, String fromField,
-			String toclass, String toField, String desc) {
+			String toclass, String toField, String desc, String owner, String synonyms, String designDecisions) {
 		Map<String, Object> values = new LinkedHashMap<>();
 		values.put("relationship", relationship);
 		values.put("fromclass", fromclass);
@@ -1098,7 +1213,32 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 		values.put("toclass", toclass);
 		values.put("toField", toField);
 		values.put("desc", desc);
+		putRelationshipGovernance(values, owner, synonyms, designDecisions);
 		return values;
+	}
+
+	private static void putAttributeGovernance(Map<String, Object> target, String owner, String synonyms,
+			String businessValue, String exposureRule, String retirementCondition, String designDecisions) {
+		target.put("owner", owner == null ? "" : owner);
+		target.put("synonyms", synonyms == null ? "" : synonyms);
+		target.put("businessValue", businessValue == null ? "" : businessValue);
+		target.put("exposureRule", exposureRule == null ? "" : exposureRule);
+		target.put("retirementCondition", retirementCondition == null ? "" : retirementCondition);
+		target.put("designDecisions", designDecisions == null ? "" : designDecisions);
+	}
+
+	private static void putRelationshipGovernance(Map<String, Object> target, String owner, String synonyms,
+			String designDecisions) {
+		target.put("owner", owner == null ? "" : owner);
+		target.put("synonyms", synonyms == null ? "" : synonyms);
+		target.put("designDecisions", designDecisions == null ? "" : designDecisions);
+	}
+
+	private static void putRelationshipGovernanceStored(Map<String, String> target, String owner, String synonyms,
+			String designDecisions) {
+		target.put("owner", owner == null ? "" : owner);
+		target.put("synonyms", synonyms == null ? "" : synonyms);
+		target.put("designDecisions", designDecisions == null ? "" : designDecisions);
 	}
 
 	/** A join field holds one of its class's attributes; the value held for the class before is no longer one of them. */
@@ -1113,16 +1253,26 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 	private Map<String, Object> draftObjectTypeCreate(Map<String, Object> rule, Map<String, Object> values, String domainId,
 			String lang) {
 		ObjectTypeCreate body = checkedObjectTypeCreate(rule, domainId, new ObjectTypeCreate(formString(values, "className"),
-				formString(values, "primaryKeyName"), formString(values, "showName"), formString(values, "classDesc")),
+				formString(values, "primaryKeyName"), formString(values, "showName"), formString(values, "classDesc"),
+				formString(values, "owner"), formString(values, "synonyms"), formString(values, "modelTier"),
+				formBoolean(values, "coreLocked"), formString(values, "capabilityTags"),
+				formString(values, "lifecycleNotes"), formString(values, "designDecisions")),
 				lang).body();
-		return objectTypeValues(body.className(), body.primaryKeyName(), body.showName(), body.classDesc());
+		return objectTypeValues(body.className(), body.primaryKeyName(), body.showName(), body.classDesc(),
+				body.owner(), body.synonyms(), body.modelTier(), body.coreLocked(), body.capabilityTags(),
+				body.lifecycleNotes(), body.designDecisions());
 	}
 
 	private Map<String, Object> draftObjectTypeUpdate(Map<String, Object> rule, String className,
 			Map<String, Object> values, String lang) {
 		CheckedObjectTypeUpdate checked = checkedObjectTypeUpdate(rule, className, new ObjectTypeUpdate(
-				formString(values, "showName"), formString(values, "classDesc")), lang);
-		return objectTypeValues(checked.className(), null, checked.body().showName(), checked.body().classDesc());
+				formString(values, "showName"), formString(values, "classDesc"), formString(values, "owner"),
+				formString(values, "synonyms"), formString(values, "modelTier"), formBoolean(values, "coreLocked"),
+				formString(values, "capabilityTags"), formString(values, "lifecycleNotes"),
+				formString(values, "designDecisions")), lang);
+		return objectTypeValues(checked.className(), null, checked.body().showName(), checked.body().classDesc(),
+				checked.body().owner(), checked.body().synonyms(), checked.body().modelTier(), checked.body().coreLocked(),
+				checked.body().capabilityTags(), checked.body().lifecycleNotes(), checked.body().designDecisions());
 	}
 
 	private Map<String, Object> draftAttributeCreate(Map<String, Object> rule, Map<String, Object> values, String domainId,
@@ -1130,11 +1280,16 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 		CheckedAttributeCreate checked = checkedAttributeCreate(rule, formString(values, "className"),
 				new AttributeCreate(formString(values, "name"), formString(values, "showName"),
 						formString(values, "type"), formString(values, "attrDesc"), formBoolean(values, "enable"),
-						formBoolean(values, "businessKey"), formBoolean(values, "primaryKey")),
+						formBoolean(values, "businessKey"), formBoolean(values, "primaryKey"), null,
+						formString(values, "owner"), formString(values, "synonyms"), formString(values, "businessValue"),
+						formString(values, "exposureRule"), formString(values, "retirementCondition"),
+						formString(values, "designDecisions")),
 				values.get(OPTION_KEY), domainId, lang);
 		Map<String, Object> checkedValues = attributeValues(checked.className(), checked.body().name(), checked.body().type(),
 				checked.body().showName(), checked.body().attrDesc(), checked.body().enable(),
-				checked.body().businessKey(), Boolean.TRUE.equals(checked.body().primaryKey()));
+				checked.body().businessKey(), Boolean.TRUE.equals(checked.body().primaryKey()), checked.body().owner(),
+				checked.body().synonyms(), checked.body().businessValue(), checked.body().exposureRule(),
+				checked.body().retirementCondition(), checked.body().designDecisions());
 		checkedValues.put(OPTION_KEY, formOptionValues(checked.body().options()));
 		return checkedValues;
 	}
@@ -1143,10 +1298,15 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 			Object rawOptions, String domainId, String lang) {
 		CheckedAttributeUpdate checked = checkedAttributeUpdate(rule, key[0], key[1], new AttributeUpdate(
 				formString(values, "showName"), formString(values, "attrDesc"), formBoolean(values, "enable"),
-				formBoolean(values, "businessKey"), formBoolean(values, "primaryKey")), rawOptions, domainId, lang);
+				formBoolean(values, "businessKey"), formBoolean(values, "primaryKey"), null,
+				formString(values, "owner"), formString(values, "synonyms"), formString(values, "businessValue"),
+				formString(values, "exposureRule"), formString(values, "retirementCondition"),
+				formString(values, "designDecisions")), rawOptions, domainId, lang);
 		Map<String, Object> checkedValues = attributeValues(checked.className(), checked.name(), text(checked.attrDef().get("type")),
 				checked.body().showName(), checked.body().attrDesc(), checked.body().enable(),
-				checked.body().businessKey(), Boolean.TRUE.equals(checked.body().primaryKey()));
+				checked.body().businessKey(), Boolean.TRUE.equals(checked.body().primaryKey()), checked.body().owner(),
+				checked.body().synonyms(), checked.body().businessValue(), checked.body().exposureRule(),
+				checked.body().retirementCondition(), checked.body().designDecisions());
 		checkedValues.put(OPTION_KEY, formOptionValues(checked.body().options()));
 		return checkedValues;
 	}
@@ -1155,19 +1315,22 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 			String lang) {
 		RelationshipCreate body = checkedRelationshipCreate(rule, domainId, new RelationshipCreate(
 				formString(values, "relationship"), formString(values, "fromclass"), formString(values, "toclass"),
-				formString(values, "desc"), formString(values, "fromField"), formString(values, "toField")), lang)
+				formString(values, "desc"), formString(values, "fromField"), formString(values, "toField"),
+				formString(values, "owner"), formString(values, "synonyms"), formString(values, "designDecisions")), lang)
 				.body();
 		return relationshipValues(body.relationship(), body.fromclass(), body.fromField(), body.toclass(),
-				body.toField(), body.desc());
+				body.toField(), body.desc(), body.owner(), body.synonyms(), body.designDecisions());
 	}
 
 	private Map<String, Object> draftRelationshipUpdate(Map<String, Object> rule, String relationship,
 			Map<String, Object> values, String domainId, String lang) {
 		CheckedRelationshipUpdate checked = checkedRelationshipUpdate(rule, relationship, new RelationshipUpdate(
-				formString(values, "desc"), formString(values, "fromField"), formString(values, "toField")), domainId, lang);
+				formString(values, "desc"), formString(values, "fromField"), formString(values, "toField"),
+				formString(values, "owner"), formString(values, "synonyms"), formString(values, "designDecisions")),
+				domainId, lang);
 		return relationshipValues(checked.relationship(), text(checked.relationshipDef().get("fromclass")),
 				checked.body().fromField(), text(checked.relationshipDef().get("toclass")), checked.body().toField(),
-				checked.body().desc());
+				checked.body().desc(), checked.body().owner(), checked.body().synonyms(), checked.body().designDecisions());
 	}
 
 	private static ObjectNode selectControl(List<JsonNode> options, String placeholder) {
@@ -1361,6 +1524,36 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 					textControl(true, null, langService.get(lang, "Admin.form.objectDescPlaceholder")),
 					stringSchema(descLabel), false, null, false));
 		}
+		if (!inline) {
+			fields.addAll(objectTypeGovernanceFields(lang));
+		}
+		return fields;
+	}
+
+	private List<ObjectNode> objectTypeGovernanceFields(String lang) {
+		List<ObjectNode> fields = new ArrayList<>();
+		String ownerLabel = governanceLabel(lang, "负责人", "Owner");
+		String synonymsLabel = governanceLabel(lang, "同义词（逗号分隔）", "Synonyms (comma-separated)");
+		String tierLabel = governanceLabel(lang, "模型层级（core / extended）", "Model tier (core / extended)");
+		String lockedLabel = governanceLabel(lang, "核心已锁定", "Core locked");
+		String capabilityLabel = governanceLabel(lang, "能力标签（逗号分隔）", "Capability tags (comma-separated)");
+		String lifecycleLabel = governanceLabel(lang, "生命周期说明（状态线、历史来源、历史起始日期）",
+				"Lifecycle notes (state lines, history source, history start date)");
+		String decisionsLabel = governanceLabel(lang, "设计决策记录", "Design decisions");
+		fields.add(panelField("/owner", ownerLabel, false, textControl(false, 200), stringSchema(ownerLabel, 200),
+				false, null, false));
+		fields.add(panelField("/synonyms", synonymsLabel, false, textControl(false, 500), stringSchema(synonymsLabel, 500),
+				false, null, false));
+		fields.add(panelField("/modelTier", tierLabel, false, textControl(false, 20), stringSchema(tierLabel, 20),
+				false, null, false));
+		fields.add(panelField("/coreLocked", lockedLabel, false, switchControl(), booleanSchema(lockedLabel),
+				false, null, false));
+		fields.add(panelField("/capabilityTags", capabilityLabel, false, textControl(false, 500),
+				stringSchema(capabilityLabel, 500), false, null, false));
+		fields.add(panelField("/lifecycleNotes", lifecycleLabel, false, textControl(true, 1000),
+				stringSchema(lifecycleLabel, 1000), false, null, false));
+		fields.add(panelField("/designDecisions", decisionsLabel, false, textControl(true, 1000),
+				stringSchema(decisionsLabel, 1000), false, null, false));
 		return fields;
 	}
 
@@ -1403,6 +1596,9 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 					: (!primaryKeyEligible ? langService.get(lang, "Admin.attr.primaryKeyInvalid") : null);
 			fields.add(panelField("/primaryKey", primaryKeyLabel, false, switchControl(), booleanSchema(primaryKeyLabel),
 					primaryKeyReadOnly, primaryKeyReadOnlyReason, false, toggleSubmitOn));
+			if (!inline) {
+				fields.addAll(attributeGovernanceFields(lang));
+			}
 			return fields;
 		}
 		fields.add(panelField("/className", ownerLabel, true,
@@ -1426,6 +1622,32 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 				false, null, false));
 		fields.add(panelField("/primaryKey", primaryKeyLabel, false, switchControl(), booleanSchema(primaryKeyLabel),
 				false, null, !inline));
+		if (!inline) {
+			fields.addAll(attributeGovernanceFields(lang));
+		}
+		return fields;
+	}
+
+	private List<ObjectNode> attributeGovernanceFields(String lang) {
+		List<ObjectNode> fields = new ArrayList<>();
+		String ownerLabel = governanceLabel(lang, "负责人", "Owner");
+		String synonymsLabel = governanceLabel(lang, "同义词（逗号分隔）", "Synonyms (comma-separated)");
+		String valueLabel = governanceLabel(lang, "业务价值", "Business value");
+		String exposureLabel = governanceLabel(lang, "暴露规则", "Exposure rule");
+		String retirementLabel = governanceLabel(lang, "清退条件", "Retirement condition");
+		String decisionsLabel = governanceLabel(lang, "设计决策记录", "Design decisions");
+		fields.add(panelField("/owner", ownerLabel, false, textControl(false, 200), stringSchema(ownerLabel, 200),
+				false, null, false));
+		fields.add(panelField("/synonyms", synonymsLabel, false, textControl(false, 500),
+				stringSchema(synonymsLabel, 500), false, null, false));
+		fields.add(panelField("/businessValue", valueLabel, false, textControl(true, 500),
+				stringSchema(valueLabel, 500), false, null, false));
+		fields.add(panelField("/exposureRule", exposureLabel, false, textControl(true, 500),
+				stringSchema(exposureLabel, 500), false, null, false));
+		fields.add(panelField("/retirementCondition", retirementLabel, false, textControl(true, 500),
+				stringSchema(retirementLabel, 500), false, null, false));
+		fields.add(panelField("/designDecisions", decisionsLabel, false, textControl(true, 1000),
+				stringSchema(decisionsLabel, 1000), false, null, false));
 		return fields;
 	}
 
@@ -1492,6 +1714,7 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 			fields.add(panelField("/toField", toFieldLabel, joinRequired,
 					selectControl(attributeOptions(rule, toClass), enterToField, true),
 					stringSchema(toFieldLabel), false, null, false));
+			fields.addAll(relationshipGovernanceFields(lang));
 			return fields;
 		}
 		List<JsonNode> classOptions = objectTypeOptions(rule);
@@ -1509,6 +1732,21 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 				stringSchema(toFieldLabel), toClass.isEmpty(), null, false));
 		fields.add(panelField("/desc", descLabel, true, textControl(true, 400), stringSchema(descLabel, 400),
 				false, null, false));
+		fields.addAll(relationshipGovernanceFields(lang));
+		return fields;
+	}
+
+	private List<ObjectNode> relationshipGovernanceFields(String lang) {
+		List<ObjectNode> fields = new ArrayList<>();
+		String ownerLabel = governanceLabel(lang, "负责人", "Owner");
+		String synonymsLabel = governanceLabel(lang, "同义词（逗号分隔）", "Synonyms (comma-separated)");
+		String decisionsLabel = governanceLabel(lang, "设计决策记录", "Design decisions");
+		fields.add(panelField("/owner", ownerLabel, false, textControl(false, 200), stringSchema(ownerLabel, 200),
+				false, null, false));
+		fields.add(panelField("/synonyms", synonymsLabel, false, textControl(false, 500),
+				stringSchema(synonymsLabel, 500), false, null, false));
+		fields.add(panelField("/designDecisions", decisionsLabel, false, textControl(true, 1000),
+				stringSchema(decisionsLabel, 1000), false, null, false));
 		return fields;
 	}
 
@@ -1519,14 +1757,28 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 					objectSchema(List.of("className", "showName"), "className",
 							stringSchema(label.get("className")), "showName",
 							stringSchema(label.get("showName")), "classDesc",
-							stringSchema(label.get("classDesc"))));
+							stringSchema(label.get("classDesc")),
+							"owner", stringSchema(governanceLabel(lang, "负责人", "Owner")),
+							"synonyms", stringSchema(governanceLabel(lang, "同义词", "Synonyms")),
+							"modelTier", stringSchema(governanceLabel(lang, "模型层级", "Model tier")),
+							"coreLocked", booleanSchema(governanceLabel(lang, "核心已锁定", "Core locked")),
+							"capabilityTags", stringSchema(governanceLabel(lang, "能力标签", "Capability tags")),
+							"lifecycleNotes", stringSchema(governanceLabel(lang, "生命周期说明", "Lifecycle notes")),
+							"designDecisions", stringSchema(governanceLabel(lang, "设计决策记录", "Design decisions"))));
 		}
 		return new FormSave("POST", "/ontology/model/object-type/create",
 				objectSchema(List.of("className", "primaryKeyName", "showName"), "className",
 						stringSchema(label.get("className")), "primaryKeyName",
 						stringSchema(label.get("primaryKeyName")), "showName",
 						stringSchema(label.get("showName")), "classDesc",
-						stringSchema(label.get("classDesc"))));
+						stringSchema(label.get("classDesc")),
+						"owner", stringSchema(governanceLabel(lang, "负责人", "Owner")),
+						"synonyms", stringSchema(governanceLabel(lang, "同义词", "Synonyms")),
+						"modelTier", stringSchema(governanceLabel(lang, "模型层级", "Model tier")),
+						"coreLocked", booleanSchema(governanceLabel(lang, "核心已锁定", "Core locked")),
+						"capabilityTags", stringSchema(governanceLabel(lang, "能力标签", "Capability tags")),
+						"lifecycleNotes", stringSchema(governanceLabel(lang, "生命周期说明", "Lifecycle notes")),
+						"designDecisions", stringSchema(governanceLabel(lang, "设计决策记录", "Design decisions"))));
 	}
 
 	private FormSave attributeFormSave(boolean edit, String lang) {
@@ -1540,7 +1792,7 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 							stringSchema(label.get("attrDesc")), "enable",
 							booleanSchema(label.get("enable")), "businessKey",
 							booleanSchema(label.get("businessKey")), "primaryKey",
-							booleanSchema(label.get("primaryKey")), OPTION_KEY, attributeOptionsSchema(lang)));
+							booleanSchema(label.get("primaryKey")), OPTION_KEY, attributeOptionsSchema(lang), "owner", stringSchema(governanceLabel(lang, "负责人", "Owner")), "synonyms", stringSchema(governanceLabel(lang, "同义词", "Synonyms")), "businessValue", stringSchema(governanceLabel(lang, "业务价值", "Business value")), "exposureRule", stringSchema(governanceLabel(lang, "暴露规则", "Exposure rule")), "retirementCondition", stringSchema(governanceLabel(lang, "清退条件", "Retirement condition")), "designDecisions", stringSchema(governanceLabel(lang, "设计决策记录", "Design decisions"))));
 		}
 		return new FormSave("POST", "/ontology/model/attribute/create",
 				objectSchema(List.of("className", "name", "showName", "type", "enable", "businessKey"), "className",
@@ -1551,7 +1803,7 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 						stringSchema(label.get("attrDesc")), "enable",
 						booleanSchema(label.get("enable")), "businessKey",
 						booleanSchema(label.get("businessKey")), "primaryKey",
-						booleanSchema(label.get("primaryKey")), OPTION_KEY, attributeOptionsSchema(lang)));
+						booleanSchema(label.get("primaryKey")), OPTION_KEY, attributeOptionsSchema(lang), "owner", stringSchema(governanceLabel(lang, "负责人", "Owner")), "synonyms", stringSchema(governanceLabel(lang, "同义词", "Synonyms")), "businessValue", stringSchema(governanceLabel(lang, "业务价值", "Business value")), "exposureRule", stringSchema(governanceLabel(lang, "暴露规则", "Exposure rule")), "retirementCondition", stringSchema(governanceLabel(lang, "清退条件", "Retirement condition")), "designDecisions", stringSchema(governanceLabel(lang, "设计决策记录", "Design decisions"))));
 	}
 
 	private FormSave relationshipFormSave(boolean edit, boolean joinRequired, String lang) {
@@ -1568,7 +1820,7 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 					"relationship", stringSchema(label.get("relationship")),
 					"desc", stringSchema(label.get("desc")),
 					"fromField", stringSchema(label.get("fromField")),
-					"toField", stringSchema(label.get("toField")));
+					"toField", stringSchema(label.get("toField")), "owner", stringSchema(governanceLabel(lang, "负责人", "Owner")), "synonyms", stringSchema(governanceLabel(lang, "同义词", "Synonyms")), "designDecisions", stringSchema(governanceLabel(lang, "设计决策记录", "Design decisions")));
 		} else {
 			properties = object(
 					"relationship", stringSchema(label.get("relationship")),
@@ -1576,7 +1828,7 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 					"toclass", stringSchema(label.get("toclass")),
 					"desc", stringSchema(label.get("desc")),
 					"fromField", stringSchema(label.get("fromField")),
-					"toField", stringSchema(label.get("toField")));
+					"toField", stringSchema(label.get("toField")), "owner", stringSchema(governanceLabel(lang, "负责人", "Owner")), "synonyms", stringSchema(governanceLabel(lang, "同义词", "Synonyms")), "designDecisions", stringSchema(governanceLabel(lang, "设计决策记录", "Design decisions")));
 		}
 		return new FormSave("POST",
 				edit ? "/ontology/model/relationship/update" : "/ontology/model/relationship/create",
@@ -1592,7 +1844,10 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 				.filter(def -> className.equals(def.get("fromclass")) || className.equals(def.get("toclass")))
 				.count();
 		return new ObjectTypeView(className, text(classDef.get("showName")), text(classDef.get("classDesc")),
-				attrs.size(), businessKeys, relationshipsCount, primaryKeyView(classDef), searchableAttributes(attrs));
+				attrs.size(), businessKeys, relationshipsCount, primaryKeyView(classDef), searchableAttributes(attrs),
+				text(classDef.get("owner")), text(classDef.get("synonyms")), text(classDef.get("modelTier")),
+				Boolean.TRUE.equals(classDef.get("coreLocked")), text(classDef.get("capabilityTags")),
+				text(classDef.get("lifecycleNotes")), text(classDef.get("designDecisions")));
 	}
 
 	private List<String> searchableAttributes(List<Map<String, Object>> attrs) {
@@ -1644,7 +1899,9 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 	private AttributeView attributeView(String className, Map<String, Object> attr) {
 		return new AttributeView(className, text(attr.get("name")), text(attr.get("showName")),
 				text(attr.get("type")), text(attr.get("attrDesc")), enabled(attr.get("enable")),
-				businessKey(attr), DslUtil.isDeclaredPrimaryKey(attr), storedAttributeOptions(attr));
+				businessKey(attr), DslUtil.isDeclaredPrimaryKey(attr), storedAttributeOptions(attr),
+				text(attr.get("owner")), text(attr.get("synonyms")), text(attr.get("businessValue")),
+				text(attr.get("exposureRule")), text(attr.get("retirementCondition")), text(attr.get("designDecisions")));
 	}
 
 	private RelationshipView relationshipView(String relationship, Map<String, String> def,
@@ -1655,7 +1912,8 @@ public class OntologyModelServiceImpl implements OntologyModelService {
 		String toShowName = classShowNames.getOrDefault(toclass, toclass);
 		return new RelationshipView(relationship, fromclass, toclass,
 				text(def.get("desc")), text(def.get("fromField")), text(def.get("toField")),
-				fromShowName, toShowName);
+				fromShowName, toShowName, text(def.get("owner")), text(def.get("synonyms")),
+				text(def.get("designDecisions")));
 	}
 
 	private List<RelationshipView> cascadingRelationships(Map<String, Object> rule, String className) {

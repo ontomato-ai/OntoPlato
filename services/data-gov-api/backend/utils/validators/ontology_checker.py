@@ -12,6 +12,7 @@ from services.ontology_enum_contract import (
     detect_enum_value_evidence,
     validate_enum_description,
 )
+from services.ontology_governance_v2 import review_ontology_governance
 
 logger = get_logger(__name__)
 
@@ -685,6 +686,9 @@ class OntologyChecker:
             "failed_principle_ids": failed_ids,
             "advisory_principle_ids": advisory_ids,
             "principle_results": principle_results,
+            # V2.0 governance observations are advisory only and never change
+            # is_valid/score above; callers can read this optional report block.
+            "governance_v2": review_ontology_governance(ontology),
             "errors": errors,
             "principles": self.PRINCIPLES,
         }
