@@ -112,14 +112,9 @@ function toolTurnItem(entry,run,sequence){
   }
 }
 
-function reasoningTurnItem(entry,run,sequence){
-  const timestamp=run.createdAt||entry.timestamp||''
-  return {id:run.id+':'+entry.key,blockKind:'reasoning',status:entry.status==='streaming'?'running':'completed',content:String(entry.text||''),timestamp,sequence,raw:entry}
-}
-
 export function conversationTurns(items,interrupt,recovery,runs=[]){
   const result=[]
-  const start=id=>result.push({id,sections:[{kind:'user',items:[]},{kind:'output',items:[]},{kind:'process',items:[]},{kind:'reasoning',items:[]}]})
+  const start=id=>result.push({id,sections:[{kind:'user',items:[]},{kind:'output',items:[]},{kind:'process',items:[]}]})
   const runList=(Array.isArray(runs)?runs:[]).filter(run=>run&&run.id)
   const runStates=new Map()
   let cursor=0
@@ -150,7 +145,9 @@ export function conversationTurns(items,interrupt,recovery,runs=[]){
     const sequence=state?(state.noteOrder.has(m.id)?state.noteOrder.get(m.id):state.base+state.entries.length+fallbackIndex):fallbackIndex
     turn.sections[1].items.push({...item,sequence,blockKind:'assistant_message',status:'completed'})
   }
-  // Some live runs have only process entries until their first text arrives; keep them visible in the active turn.
+  // Some live runs have only process entries until their first text arrives; keep their tools visible.
+  // Provider-side thinking is intentionally not projected: the native modeling chat has
+  // no thinking display switch, and reasoning must stay hidden when the model is configured without it.
   for(const state of runStates.values()){
     const turn=turnByRunId.get(state.run.id)||(state.run.status==='running'?result.at(-1):null)
     if(!turn)continue
@@ -158,7 +155,6 @@ export function conversationTurns(items,interrupt,recovery,runs=[]){
       const order=Number.isFinite(Number(entry.order))?Number(entry.order):index
       const sequence=state.base+order
       if(entry.kind==='tool'||entry.kind==='toolPreparing')turn.sections[2].items.push(toolTurnItem(entry,state.run,sequence))
-      else if(entry.kind==='thinking')turn.sections[3].items.push(reasoningTurnItem(entry,state.run,sequence))
     })
   }
   // Use ChatView's own suggestion -> draft path, never an automatic send.

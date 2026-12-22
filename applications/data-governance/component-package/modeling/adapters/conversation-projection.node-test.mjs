@@ -241,7 +241,7 @@ test('native chat uses process for decisions and footer suggestions only after r
   assert.deepEqual(assistantOutput({content:'NEXT_QUESTIONS: ["旧"]\n正文\nNEXT_QUESTIONS: ["新"]\n'}).suggested_next_questions,['新'])
 })
 
-test('native chat projects AgentSession tool calls and reasoning into the process flow in order',()=>{
+test('native chat projects AgentSession tool calls in order and keeps provider thinking hidden',()=>{
   const items=[
     {id:'u1',runId:'run-1',role:'user',content:'建模'},
     {id:'a1',runId:'run-1',role:'assistant',content:'先读取本体'},
@@ -255,13 +255,12 @@ test('native chat projects AgentSession tool calls and reasoning into the proces
     {kind:'note',key:'note:a2',runId:'run-1',order:4,messageId:'a2',text:'已读取并写入',final:true},
   ]}
   const [turn]=conversationTurns(items,null,null,[run])
-  const [user,answer,process,reasoning]=turn.sections
+  const [user,answer,process]=turn.sections
+  assert.equal(turn.sections.length,3)
   assert.equal(user.items.length,1)
   assert.deepEqual(answer.items.map(item=>[item.id,item.sequence,item.content]),[
     ['a1',1,'先读取本体'],['a2',4,'已读取并写入'],
   ])
-  assert.equal(reasoning.items.length,1)
-  assert.deepEqual([reasoning.items[0].content,reasoning.items[0].sequence,reasoning.items[0].status],['检查对象和关系',2,'completed'])
   assert.equal(process.items.length,1)
   const tool=process.items[0]
   assert.deepEqual([tool.blockKind,tool.sequence,tool.status,tool.raw.event_type],['tool',3,'completed','display_tool_step'])
@@ -269,6 +268,7 @@ test('native chat projects AgentSession tool calls and reasoning into the proces
   assert.match(tool.title,/modeling\.gewu_readOntologyModel/)
   assert.deepEqual(tool.trace.args,{operation:'modeling.gewu_readOntologyModel'})
   assert.deepEqual(tool.trace.result_payload,{success:true})
+  assert.doesNotMatch(JSON.stringify(turn),/检查对象和关系|已完成思考|正在思考/)
 })
 test('only an explicit current-session choice changes host settings, never replies or leaks to another session',async()=>{
   const source=await readFile(new URL('../build.mjs',import.meta.url),'utf8')

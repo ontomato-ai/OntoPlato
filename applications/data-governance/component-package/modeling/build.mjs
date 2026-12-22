@@ -767,7 +767,9 @@ const {input,items,runs,notice,loading,busy,dispatching,send,stop,title,id,sessi
 })
 const composerConfig=ref(null)
 const composerAgentId=computed(()=>{
- if(id.value)return sessionAgentId.value
+ // A just-created session has no history page yet; keep its entry agent so the
+ // model chip does not flash back to "读取模型中…" during the first send.
+ if(id.value)return sessionAgentId.value||entryAgent.value||null
  const rows=candidates.value
  if(rows?.status!=='ready')return null
  return rows.value.find(r=>r.primaryKey===entryAgent.value)?.primaryKey||null
@@ -2373,10 +2375,9 @@ ${head(90,90,'ai-head-actions')}
 ${shell(3007,3020,'PanelToggleIcon')}
 ${head(94,97,'</header>')}
 ${head(187,189,'ai-chat-body')}
-<ChatView :agent-state="interrupt?{interrupt,runtime_status:'waiting_user_input'}:undefined" :ask-submitting-id="askSubmittingId" :ask-error="askError" @resume="resumeDecision" @search-mention-resources="searchComposerResources" :key="id||'draft'" v-model:draft="input" :turns="turns" :sending="busy" :history-loading="loading" :conversation-id="id||''" :project-id="scopeId" :visible-count="graph.classes?.length||0" :context-refs="refs" :mention-resource-suggestions="resources" empty-variant="modeling" surface="side-panel" :surface-active="!rightMaximized" :execution-chain-enabled="false" @modeling-action="manualAction" @advice-action-selected="handleAdviceActionSelected" @auto-send="autoSend" @send="submitChat" @stop="stop" @queue="notice='当前回复尚未结束，输入已保留'" :upload-items="uploads" @upload-files="!switching && addFiles($event)" @remove-upload="removeUpload" @clear-uploads="removeUpload(null)">
+<ChatView :agent-state="interrupt?{interrupt,runtime_status:'waiting_user_input'}:undefined" :ask-submitting-id="askSubmittingId" :ask-error="askError" @resume="resumeDecision" @search-mention-resources="searchComposerResources" :key="id||'draft'" v-model:draft="input" :turns="turns" :sending="busy" :history-loading="loading" :conversation-id="id||''" :project-id="scopeId" :visible-count="graph.classes?.length||0" :context-refs="refs" :mention-resource-suggestions="resources" empty-variant="modeling" surface="side-panel" :surface-active="!rightMaximized" :execution-chain-enabled="false" :show-usage-stats="false" @modeling-action="manualAction" @advice-action-selected="handleAdviceActionSelected" @auto-send="autoSend" @send="submitChat" @stop="stop" @queue="notice='当前回复尚未结束，输入已保留'" :upload-items="uploads" @upload-files="!switching && addFiles($event)" @remove-upload="removeUpload" @clear-uploads="removeUpload(null)">
  <template #context>
   <div v-if="notice" role="status" class="empty-hint">{{notice}}</div>
-  <div v-else-if="busy&&modelingSession" role="status" class="empty-hint">正在处理。返回会话时会同步进度，无需重复发送。</div>
   <div v-if="current" class="composer-suggestions"><button class="next-question-chip" type="button" title="取消引用" @click="selected=null">{{current.label}} ×</button></div>
  </template>
 </ChatView>

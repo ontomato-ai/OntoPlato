@@ -77,10 +77,18 @@ export function conversation({member,host,agent,session,candidates,resources,cur
     return files;
   }
   const input=ref(''), notice=ref(''), loading=ref(false), sending=ref(false), pending=ref(null), page=shallowRef(null);
+  const pendingDraft=shallowRef(null);
+  let initializingKey=null;
   const id=computed(()=>session.value.value?.primaryKey||null);
-  const title=computed(()=>page.value?.session?.title||'新会话');
+  const title=computed(()=>pendingDraft.value?.title||page.value?.session?.title||'新会话');
   const question=computed(()=>page.value?.pendingQuestions?.[0]);
- const items=computed(()=>displayMessages(page.value?.messages||[]));
+ const items=computed(()=>{
+   const base=displayMessages(page.value?.messages||[]);
+   const optimistic=pendingDraft.value;
+   if(!optimistic)return base;
+   if(base.filter(item=>item.role==='user').length>optimistic.priorUserCount)return base;
+   return [...base,optimistic];
+ });
  const runs=computed(()=>{
    const list=Array.isArray(page.value?.runs)?page.value.runs:[];
    const latest=page.value?.latestRun?.run;
@@ -104,6 +112,8 @@ export function conversation({member,host,agent,session,candidates,resources,cur
         page.value=null;pending.value=null;throw new Error(response.status==='forbidden'?'无权查看该会话':'会话读取失败，请右键刷新本体模型');
       }
       page.value=response.value;
+      const optimistic=pendingDraft.value;
+      if(optimistic&&displayMessages(response.value?.messages||[]).filter(item=>item.role==='user').length>optimistic.priorUserCount)pendingDraft.value=null;
       if(run.value?.id===pending.value||page.value.runs?.some(r=>r.id===pending.value&&r.status!=='running'))pending.value=null;
       if(active.value&&!question.value){
         if(++attempt<120)timer=setTimeout(refreshHistory,Math.min(3000,600+attempt*150));
@@ -112,7 +122,19 @@ export function conversation({member,host,agent,session,candidates,resources,cur
     }catch(e){if(version===reading&&key===id.value&&!disposed){pending.value=null;error(e)}}
     finally{if(version===reading&&!disposed)loading.value=false}
   }
-  watch(id,key=>{generation++;reading++;clearTimeout(timer);page.value=null;pending.value=null;attempt=0;notice.value='';loading.value=!!key;if(key)void refreshHistory()},{immediate:true,flush:'sync'});
+  watch(id,key=>{generation++;reading++;clearTimeout(timer);
+    // A session created by the first send must not flash "loading history":
+    // the optimistic user turn is already on screen while its run is starting.
+    const createdBySend=!!key&&key===initializingKey;
+    if(createdBySend)initializingKey=null;
+    if(pendingDraft.value){
+      if(createdBySend)pendingDraft.value.sessionKey=key;
+      else if(pendingDraft.value.sessionKey!==key)pendingDraft.value=null;
+    }
+    page.value=null;pending.value=null;attempt=0;notice.value='';
+    loading.value=!!key&&!createdBySend;
+    if(key)void refreshHistory();
+  },{immediate:true,flush:'sync'});
   async function write(name,target,params){
     const instance=host.instance;
     if(!member.projection.operations?.[name])throw new Error('尚未绑定操作：'+name);
@@ -138,9 +160,16 @@ export function conversation({member,host,agent,session,candidates,resources,cur
     const chosen=current.value, selectedRefs=resources.value.filter(x=>x.key===chosen?.key||text.includes('@'+x.label));
     const reply=question.value?.requestId;
     let stamp=generation;
+    const starting=!id.value;
+    const messageTitle=Array.from((draft.trim()||batch[0]?.fileName||text).replace(/\s+/g,' ')).slice(0,42).join('');
+    // Show the user's message in the new turn immediately. The server echo replaces this
+    // optimistic entry in the same render tick after the post-send history refresh.
+    const pendingSend={id:'pending-user-'+Date.now()+'-'+stamp,runId:null,role:'user',content:text,timestamp:Date.now(),priorUserCount:items.value.filter(item=>item.role==='user').length,sessionKey:id.value,title:starting?messageTitle:''};
+    pendingDraft.value=pendingSend;
+    input.value='';
+    let delivered=false;
     sending.value=true;notice.value='';
     try{
-      const starting=!id.value;
     if(starting){
         const list=candidates.value;
         const preferredId='327a068b-d035-4dc0-92dd-551e67ee169d';
@@ -156,6 +185,7 @@ export function conversation({member,host,agent,session,candidates,resources,cur
         const created=await write('createSession',ref,{});
         if(!created||disposed||generation!==stamp)return;
         if(!created.sessionId)throw new Error('平台没有返回会话 ID');
+        initializingKey=created.sessionId;
         if(!await session.set({className:'platform:AgentSession',primaryKey:created.sessionId}))return;
         await nextTick();if(disposed||id.value!==created.sessionId)return;stamp=generation;untitled=created.sessionId;
       }else if(!page.value)throw new Error('请先刷新并核实会话读取权限');
@@ -168,19 +198,27 @@ export function conversation({member,host,agent,session,candidates,resources,cur
       const result=await write(reply?'answer':'send',session.value.value,{message,...(reply?{replyTo:reply}:{})});
       if(!result||disposed||stamp!==generation)return;
       if(!result.delivery)throw new Error('发送状态未确认，请刷新会话后核实');
-      if(input.value===draft)input.value='';
+      delivered=true;
       files.forEach((f,i)=>originals.set(key+':'+f.path,batch[i].file));
       uploads.value=[];
       if(untitled===key&&member.projection.operations?.rename){
         try{
-          const display=Array.from((draft.trim()||batch[0]?.fileName||text).replace(/\s+/g,' ')).slice(0,42).join('');
+          const display=messageTitle;
           const saved=await write('rename',session.value.value,{title:live+display});
           if(saved)untitled=null;else notice.value='消息已发送，会话未加入左侧列表';
         }catch{notice.value='消息已发送，会话标题未保存到格物列表'}
       }
       if(result.delivery.status!=='completed'&&result.delivery.delivery!=='receipt')pending.value=result.delivery.runId||null;
       attempt=0;await refreshHistory();
-    }catch(e){if(!disposed&&stamp===generation)error(e)}finally{sending.value=false}
+    }catch(e){if(!disposed&&stamp===generation)error(e)}
+    finally{
+      if(pendingDraft.value===pendingSend&&!delivered){
+        pendingDraft.value=null;
+        if(!disposed&&stamp===generation&&!input.value)input.value=draft;
+      }
+      initializingKey=null;
+      sending.value=false;
+    }
   }
   async function stop(){
     if(sending.value||!active.value||!id.value)return;

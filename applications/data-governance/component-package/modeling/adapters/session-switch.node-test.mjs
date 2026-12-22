@@ -180,3 +180,60 @@ test('last click wins during submission, including switching to a blank chat', a
   assert.equal(chat.id.value, null)
   assert.deepEqual(chat.calls, [])
 })
+
+test('first send shows an optimistic user turn and title without a loading-history flash, then adopts the server echo', async t => {
+  const chat = await setup(t)
+  await chat.changeSession(null)
+  chat.state.C = history('C')
+  let writes = 0
+  const gate = Promise.withResolvers()
+  // Let createSession return immediately, then hold the actual send until the optimistic state is inspected.
+  chat.state.receipt = {
+    then(resolve, reject) {
+      writes += 1
+      if (writes === 1) resolve()
+      else gate.promise.then(resolve, reject)
+    },
+  }
+  chat.input.value = '232323'
+  const sending = chat.send(async () => ({}))
+  assert.equal(chat.input.value, '')
+  assert.equal(chat.title.value, '232323')
+  assert.equal(chat.loading.value, false)
+  assert.equal(chat.busy.value, true)
+  assert.deepEqual(chat.items.value.map(item => [item.role, item.content]), [['user', '232323']])
+  await settle()
+  assert.equal(chat.id.value, 'C')
+  assert.equal(chat.loading.value, false, 'creating the first session must not flash a history loader over the optimistic turn')
+  assert.equal(chat.title.value, '232323')
+  assert.deepEqual(chat.items.value.map(item => [item.role, item.content]), [['user', '232323']])
+  const echoed = history('C')
+  echoed.value.messages = [
+    { id: 'u-C', runId: 'run-C', message: { role: 'user', content: '232323', timestamp: 1 } },
+    { id: 'a-C', runId: 'run-C', message: { role: 'assistant', content: [{ type: 'text', text: '收到' }], timestamp: 2 } },
+  ]
+  chat.state.C = echoed
+  gate.resolve()
+  await sending
+  await settle()
+  await settle()
+  assert.equal(chat.title.value, 'C')
+  assert.equal(chat.loading.value, false)
+  assert.deepEqual(chat.items.value.map(item => [item.role, item.content]), [['user', '232323'], ['assistant', '收到']])
+})
+
+test('a first-send failure restores the cleared draft and removes the optimistic turn', async t => {
+  const chat = await setup(t)
+  await chat.changeSession(null)
+  chat.state.receipt = Promise.reject(new Error('offline'))
+  chat.input.value = '保留这段草稿'
+  await chat.send(async () => ({}))
+  await settle()
+  assert.equal(chat.id.value, null)
+  assert.equal(chat.input.value, '保留这段草稿')
+  assert.equal(chat.title.value, '新会话')
+  assert.equal(chat.loading.value, false)
+  assert.equal(chat.busy.value, false)
+  assert.deepEqual(chat.items.value, [])
+  assert.match(chat.notice.value, /offline/)
+})
