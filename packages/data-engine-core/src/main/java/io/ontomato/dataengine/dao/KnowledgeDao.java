@@ -176,7 +176,7 @@ public class KnowledgeDao extends BaseDao {
     public int replacePlatformSemantics(String domainId, String source, List<KnowledgeService.PlatformSemantic> assets) {
         return retrievalGate.write(domainId, () -> {
             jdbcTemplate.queryForObject("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", Long.class,
-                    domainId + "\u0000" + source);
+                    domainId + ":" + source);
             List<PreparedSemantic> prepared = new ArrayList<>();
             Set<String> retained = new HashSet<>();
             for (KnowledgeService.PlatformSemantic asset : assets) {
@@ -212,7 +212,8 @@ public class KnowledgeDao extends BaseDao {
     private static String platformSemanticId(String domainId, String source, String assetId) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(
-                    (domainId + "\u0000" + source + "\u0000" + assetId).getBytes(StandardCharsets.UTF_8));
+                    (domainId.length() + ":" + domainId + source.length() + ":" + source + assetId.length() + ":" + assetId)
+                            .getBytes(StandardCharsets.UTF_8));
             StringBuilder hex = new StringBuilder("ps_");
             for (byte b : digest) hex.append(String.format("%02x", b));
             return hex.substring(0, 64);
