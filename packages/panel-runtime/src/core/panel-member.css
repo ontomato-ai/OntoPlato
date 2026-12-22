@@ -76,6 +76,7 @@
   min-height: 0;
 }
 .sdk-table-page-body {
+  padding: var(--spacing-md) var(--page-gutter) var(--page-content-gap);
   box-sizing: border-box;
   overflow: hidden;
 }
