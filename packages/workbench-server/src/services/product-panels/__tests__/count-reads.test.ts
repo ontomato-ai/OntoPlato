@@ -113,7 +113,7 @@ describe("platform count reads", () => {
     expect(mocks.read).toHaveBeenCalledTimes(1);
     const [readViewer, reads, credentials] = mocks.read.mock.lastCall!;
     expect(readViewer).toEqual(owner);
-    expect(credentials).toEqual({ ...viewer, interactiveLogin: false });
+    expect(credentials).toBe(viewer);
     expect(reads).toHaveLength(1);
     expect(reads[0]).toMatchObject({
       source,

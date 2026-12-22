@@ -7,7 +7,7 @@ import "@ontomato/platform-web/styles/admin-common.css";
 import "./edition/appearance.css";
 import {
   appBuilderPages,
-  retiredDashboardPages,
+  dashboardPages,
   personalWorkspacePages,
   legacyAdminRoutes,
   platformLayoutRoute,
@@ -39,7 +39,7 @@ export function startPlatform() {
         ...workbenchPages({
           meta: { requiresAuth: true },
         }),
-        ...retiredDashboardPages(),
+        ...dashboardPages(),
         ...personalWorkspacePages(),
         ...schedulePages(),
         ...appBuilderPages(),

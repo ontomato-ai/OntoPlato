@@ -109,7 +109,6 @@ function projectMessage(message: RuntimeMessage, settled = false): AgentSessionM
             : { type: "image" as const, data: part.data, mimeType: part.mimeType }),
         ...(message.attachments && { attachments: message.attachments }),
         ...(message.referencedSkills?.length ? { referencedSkills: message.referencedSkills } : {}),
-        ...(message.boardEditTarget && { boardEditTarget: message.boardEditTarget }),
         timestamp: message.timestamp,
       };
     case "assistant":

@@ -1131,8 +1131,6 @@ export function createRuntimeHttp(runtime: AgentRuntime) {
     const attachments = body.input.role === "user" ? body.input.attachments : undefined;
     if (body.input.role === "user" && body.input.referencedSkills !== undefined && body.replyTo !== undefined)
       throw new RuntimeError(400, "INVALID_REQUEST", "An answer to a question carries no skill references");
-    if (body.input.role === "user" && body.input.boardEditTarget !== undefined && body.replyTo !== undefined)
-      throw new RuntimeError(400, "INVALID_REQUEST", "An answer to a question carries no board edit target");
     if (attachments && body.replyTo) throw new RuntimeError(400,"INVALID_REQUEST","An answer to a question carries no attachments");
     if (attachments) await runtime.assertInputs(ctx.scope, runtimeIdSchema.parse(req.params.sessionId), attachments);
     const entry = body.credentialFrom ? await runtime.channel.facts.task(ctx.scope.domainId,body.credentialFrom) : null;

@@ -176,15 +176,9 @@ class AdapterCallerContextReviewFixesTest {
 
 		MockHttpServletRequest loginReq = new MockHttpServletRequest();
 		RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(loginReq, new MockHttpServletResponse()));
-		if (userDetail.getDomainId() != null && (userDetail.getMembershipId() == null || userDetail.getMembershipId().isBlank())) {
-			userDetail.setMembershipId("test-membership-" + userDetail.getId());
-		}
 		StpUtil.login(userDetail.getId());
 		String token = StpUtil.getTokenValue();
 		StpUtil.getTokenSession().set(SystemUtils.USER_KEY, userDetail);
-		if (userDetail.getDomainId() != null) {
-			StpUtil.getTokenSession().set(SaTokenSession.MEMBERSHIP_ID, userDetail.getMembershipId());
-		}
 
 		request.addHeader("tk", token);
 		RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request, new MockHttpServletResponse()));

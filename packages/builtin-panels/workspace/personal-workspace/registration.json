@@ -4,7 +4,7 @@
       "id": "builtin-product-personal-workspace",
       "input": {
         "name": "Personal workspace",
-        "description": "Your personal boards: an overview with your scheduled tasks and pinned objects, then one tab per personal board."
+        "description": "Your greeting, quick ask composer, tasks, dashboards, favorite apps, conversations, objects, and recent visits."
       }
     }
   ]

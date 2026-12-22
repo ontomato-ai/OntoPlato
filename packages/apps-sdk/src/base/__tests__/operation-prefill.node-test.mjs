@@ -8,7 +8,7 @@ import {
 
 const sampleRow = {
   primaryKey: "card-1",
-  className: "platform:MetricView",
+  className: "platform:DashboardCard",
   label: "Monthly Revenue",
   subtitle: "Metric view",
   fields: {

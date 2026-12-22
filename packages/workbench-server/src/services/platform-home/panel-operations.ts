@@ -3,23 +3,28 @@ import { panelFormTargetSchema } from "@ontomato/contracts/panel-manifest";
 import { operationAcceptsTargetType } from "@ontomato/contracts/panel-projection";
 import { favoriteMoveDirectionSchema } from "@ontomato/contracts/platform-home";
 import {
-  ADD_FAVORITE, AGENT_DEFINITION, AGENT_SESSION, APPLICATION, FAVORITE,
-  MOVE_FAVORITE, REMOVE_FAVORITE,
+  ADD_FAVORITE, AGENT_DEFINITION, AGENT_SESSION, APPLICATION, DASHBOARD, DASHBOARD_CARD, FAVORITE,
+  MOVE_FAVORITE, PRODUCT_PANEL, REMOVE_FAVORITE, RESET_HOME_PANEL, SET_HOME_PANEL,
 } from "@ontomato/contracts/platform-object-types";
 import { tForLocale } from "../../i18n";
+import { catalogWriteRefusal } from "../product-panels/catalog-write-refusal";
+import { readCurrentPanel } from "../product-panels/current";
 import {
   codeRefusal,
   doneMessage,
   identitySchema,
   runWithHttpRefusal,
+  selectedTargetSchema,
   targetIdentity,
 } from "../product-panels/local-operations";
 import type { PanelOperationHost, PanelRecordTarget, PanelWriteServerOperation } from "../product-panels/server-operations";
 import { addFavorite, favoriteLabel, moveFavorite, removeFavorite } from "./favorite-operation-calls";
+import { platformHomeTargetLabel, saveHomePanel } from "./service";
 
 const emptyInput = z.object({}).strict();
+const homePanelTarget = selectedTargetSchema(PRODUCT_PANEL);
 const targetTypes = {
-  platformTypes: [APPLICATION, AGENT_DEFINITION, AGENT_SESSION],
+  platformTypes: [APPLICATION, AGENT_DEFINITION, DASHBOARD, DASHBOARD_CARD, AGENT_SESSION],
   customerObjects: true,
 };
 const favoriteTargetSchema = panelFormTargetSchema.options[0].extend({ primaryKey: identitySchema }).refine(
@@ -80,7 +85,63 @@ function favoriteOperation<Input extends Record<string, unknown>>(config: {
   };
 }
 
+function homePanelRefusal(host: PanelOperationHost) {
+  return (error: Parameters<typeof catalogWriteRefusal>[0]) =>
+    catalogWriteRefusal(error, host.locale ?? host.executor.credentials.locale);
+}
+
 export const platformHomeOperations: readonly PanelWriteServerOperation[] = [
+  {
+    handlerRef: SET_HOME_PANEL,
+    binding: { kind: "PlatformOperation", id: SET_HOME_PANEL },
+    labelKey: "panels.productCatalog.panel.setAsHome",
+    kind: "action",
+    effect: "write",
+    batch: false,
+    targetType: PRODUCT_PANEL,
+    targetInput: "panel",
+    targetSchema: homePanelTarget,
+    targetLabel: ({ initiator }, { primaryKey }) => platformHomeTargetLabel(primaryKey, async () => {
+      const panel = await readCurrentPanel(initiator.owner, initiator.credentials, primaryKey);
+      return panel.name || panel.id;
+    }),
+    done: doneMessage("panels.productCatalog.panel.setAsHomeDone"),
+    inputSchema: emptyInput,
+    resultSchema: z.object({ homePanelId: z.string().min(1) }).strict(),
+    execute(host, target) {
+      return runWithHttpRefusal(async () => {
+        const recordTarget = target as PanelRecordTarget;
+        await saveHomePanel(host.executor.owner, host.executor.credentials, recordTarget.primaryKey);
+        return {
+          kind: "success",
+          data: { homePanelId: recordTarget.primaryKey },
+          affected: { objects: [targetIdentity(recordTarget)], objectTypes: [PRODUCT_PANEL] },
+        };
+      }, homePanelRefusal(host));
+    },
+  },
+  {
+    handlerRef: RESET_HOME_PANEL,
+    binding: { kind: "PlatformOperation", id: RESET_HOME_PANEL },
+    labelKey: "panels.productCatalog.panel.resetHome",
+    kind: "action",
+    effect: "write",
+    batch: false,
+    targetType: PRODUCT_PANEL,
+    targetSchema: z.null(),
+    inputSchema: emptyInput,
+    resultSchema: z.object({ homePanelId: z.null() }).strict(),
+    execute(host: PanelOperationHost) {
+      return runWithHttpRefusal(async () => {
+        await saveHomePanel(host.executor.owner, host.executor.credentials, null);
+        return {
+          kind: "success",
+          data: { homePanelId: null },
+          affected: { objects: [{ objectType: PRODUCT_PANEL, primaryKey: "default" }], objectTypes: [PRODUCT_PANEL] },
+        };
+      }, homePanelRefusal(host));
+    },
+  },
   favoriteOperation({
     id: ADD_FAVORITE,
     labelKey: "panels.favorite.add",

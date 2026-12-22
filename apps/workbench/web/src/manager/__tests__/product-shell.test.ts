@@ -110,7 +110,7 @@ function stubFetch() {
     const node = parsedUrl.pathname.endsWith("/wenshu/api/assistant/agents") ? { agents: [] }
       : parsedUrl.pathname.includes("/wenshu/api/assistant/sessions") ? { sessions: [], nextCursor: null }
       : url.endsWith("/wenshu/api/platform/home")
-        ? { favorites: favoriteApps.map((id) => ({ kind: "application", id })), railDefaults: [], recentApplications: [], recentConversations: [] }
+        ? { favorites: favoriteApps.map((id) => ({ kind: "application", id })), dashboardIds: [], railDefaults: [], recentApplications: [], recentConversations: [] }
         : null;
     const body = node ?? { success: true, data: [] };
     return new Response(JSON.stringify(body), { status: statusFor(url), headers: { "Content-Type": "application/json" } });
@@ -445,7 +445,7 @@ describe("工作台与面板路由的 401 失效跳转", () => {
   it.each([
     ["个人工作台 /#/home", "/wenshu/#/home"],
     ["面板应用路由 /#/applications/app-1", "/wenshu/#/applications/app-1?standalone=1"],
-    ["原生页面 /#/schedules", "/wenshu/#/schedules"],
+    ["原生页面 /#/dashboards", "/wenshu/#/dashboards"],
   ])("%s 遇到多个并发 401 时只清一次登录态并整页去登录页，登录后回到原地址", async (_label, url) => {
     signIn();
     localStorage.setItem("data_agent_apikey", "key");

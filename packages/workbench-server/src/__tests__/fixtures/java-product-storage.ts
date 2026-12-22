@@ -108,7 +108,7 @@ function toRevisionOnly(record: StoredProductRecord): StoredProductRevision {
     name: record.name,
     status: record.status,
     revision: record.revision,
-    scope: "domain" as const, storageVersion: record.storageVersion,
+    storageVersion: record.storageVersion,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
   };
@@ -261,7 +261,7 @@ export function createFakeJavaProductStorage(initialOptions: FakeJavaProductStor
       name: input.name ?? deriveName(definition),
       status: input.status ?? "PUBLISHED",
       revision: input.revision ?? 1,
-      scope: "domain" as const, storageVersion: nextVersion(),
+      storageVersion: nextVersion(),
       createdAt: input.createdAt ?? now,
       updatedAt: input.updatedAt ?? now,
       definition,
@@ -309,7 +309,7 @@ export function createFakeJavaProductStorage(initialOptions: FakeJavaProductStor
       id: existing.id,
       definition: nextDefinition,
       references: nextReferences,
-      scope: "domain" as const, storageVersion: nextVersion(),
+      storageVersion: nextVersion(),
     };
     records.set(key, updated);
     evictProductStorageCacheEntry(domainId, kind, id);
@@ -452,7 +452,7 @@ export function createFakeJavaProductStorage(initialOptions: FakeJavaProductStor
         name: item.name,
         status: item.status ?? existing?.status ?? "PUBLISHED",
         revision: existing ? existing.revision + 1 : 1,
-        scope: "domain" as const, storageVersion: nextVersion(),
+        storageVersion: nextVersion(),
         createdAt: existing ? existing.createdAt : now,
         updatedAt: now,
         definition: structuredClone(item.definition),

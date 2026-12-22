@@ -9,7 +9,7 @@ status: Design and engineering implementation standard; page acceptance is track
 
 ## Product Design System & Implementation Standard
 
-Applies to Agent Platform, Ontology Service, Object Browser, Quality Diagnosis, Knowledge Governance, Personal boards,
+Applies to Agent Platform, Ontology Service, Object Browser, Quality Diagnosis, Knowledge Governance, Dashboards,
 Scheduled Tasks, System Settings and Permissions. [UI-MIGRATION.md](UI-MIGRATION.md) owns the complete route,
 component and acceptance inventory. This document does not assert that every existing page already complies.
 
@@ -34,7 +34,7 @@ Three environments share foundations but retain appropriate composition:
 | Environment | Applications | Composition |
 |---|---|---|
 | Agent workspace | Agents, Operations, Governance, App builder | Readable conversation, expandable process/evidence, artifacts, distinct composer |
-| Data management | Manager catalogs, Browser, Personal boards, administration | Dense tables/forms, quiet toolbars, continuous working surfaces |
+| Data management | Manager catalogs, Browser, Dashboards, administration | Dense tables/forms, quiet toolbars, continuous working surfaces |
 | Technical workspace | Graphs, modeling, editors, diagnostics | Stable canvas/inspector geometry and precise interaction states |
 
 Do not force technical workspaces into ordinary administration templates. A conversation may be elevated; a full
@@ -199,7 +199,7 @@ Each application shows one frame in its area:
 |---|---|
 | Agent Platform, Quality Diagnosis, Knowledge Governance, App builder | Its own conversation column, then the conversation (§9) |
 | Ontology Service (Ontology Manager), System Settings, Permissions | Its own menu in its column: its name at the top, its pages by group, its own entry at the foot; the page beside it under the page's header |
-| Object Browser, Personal boards, Scheduled Tasks | One page: header and page |
+| Object Browser, Dashboards, Scheduled Tasks | One page: header and page |
 
 A menu application declares each page once, as a leaf of the navigation: its address, title, one line of description
 and the permission that opens it. The column, the page header, the current row and the router guard all read that leaf;
@@ -228,7 +228,7 @@ it as a lighter card; tables, inputs, cards, toolbars and dialogs keep their sur
 (`--el-bg-color-page`).
 
 An application owns the addresses under its prefix. Addresses that moved redirect in the front end:
-`/dashboards`, `/dashboards/*` and `/agents/dashboards` → `/home?legacyNotice=…` (the retired dashboards; the home page says what became of the link), `/agents/schedules` → `/schedules?app=agents` (the list filters by application
+`/agents/dashboards` → `/dashboards`, `/agents/schedules` → `/schedules?app=agents` (the list filters by application
 only); the capability library's addresses (`/agents/settings?tab=capabilities`, `/agents/settings/capabilities`,
 `/agents/settings/skills`, `/ontology/capabilities`) → `/ontology/skills`, and `/agents/settings/mcp`, `/ontology/mcp` →
 `/settings/external-mcp`.
@@ -474,7 +474,7 @@ Remove obsolete styling after migration, not temporary overrides. Do not begin w
 2. **Foundation:** token compatibility, both brands/themes, mappings/type/space/radius/states; render a reference surface.
 3. **Shell:** rail/app/column/header/inspector/responsiveness; check every application.
 4. **Components:** buttons→inputs→navigation→lists→tables→forms→overlays→status→feedback; safely remove duplicates.
-5. **Applications:** settings/admin→Manager→Browser→Personal boards→Schedules→Operations→Governance→Agents→complex editors.
+5. **Applications:** settings/admin→Manager→Browser→Dashboards→Schedules→Operations→Governance→Agents→complex editors.
 6. **Conversation:** hierarchy/rhythm/Markdown/tables/charts/tools/evidence/artifacts/composer/loading/errors.
 7. **Acceptance:** rendered matrix, fix regressions, then record acceptance.
 

@@ -1,6 +1,5 @@
 import type { RouteLocation, RouteRecordRaw } from "vue-router";
 import { platformRoutes as routes } from "@ontomato/platform-shell/routes";
-import { legacyDashboardRedirect } from "./legacy-dashboards";
 
 /** Legacy workbench admin redirects retained after moving management pages into platform panels. */
 export const workbenchAdminRedirects = {
@@ -65,10 +64,9 @@ export const legacyAdminRoutes: RouteRecordRaw[] = [
   { path: "/schedules/functions/:id?", redirect: (to) => ({ path: routes.schedules.path, query: to.params.id ? { taskId: String(to.params.id) } : {} }) },
   { path: "/chat", redirect(to) {
     const { feature, ...query } = to.query;
-    // The agent platform's column has no dashboards and no scheduled tasks any more: tasks are an application of their
-    // own, and the retired dashboards say so on the home page's personal boards.
-    if (feature === "dashboards") return legacyDashboardRedirect({});
-    const path = feature === "schedule" ? routes.schedules.path : feature === "agents" ? routes.agents.path : routes.chat.path;
+    // The agent platform's column has no dashboards and no scheduled tasks any more: both are applications of their own.
+    const path = feature === "schedule" ? routes.schedules.path : feature === "agents" ? routes.agents.path :
+      feature === "dashboards" ? routes.dashboards.path : routes.chat.path;
     return { path, query };
   } },
 ];

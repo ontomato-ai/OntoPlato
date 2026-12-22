@@ -26,7 +26,7 @@ import {
   customerObjectReadContributions, customerRelationReadContributions, ontologyModelTypes,
   ontologyCatalogueTypes,
 } from "./read-owners/ontology";
-import { metricViewTypes } from "./read-owners/metrics";
+import { metricAndDashboardTypes } from "./read-owners/metrics";
 import { actionAndWorkflowTypes } from "./read-owners/actions";
 import { skillTypes } from "./read-owners/skills";
 import { businessKnowledgeAndDefinitionTypes } from "./read-owners/knowledge";
@@ -87,7 +87,7 @@ const ownerTypes: Readonly<Record<string, OwnerObjectDeclaration>> = {
   ...mcpTypes,
   ...auditAndSettingsTypes,
   ...ontologyModelTypes,
-  ...metricViewTypes,
+  ...metricAndDashboardTypes,
   ...actionAndWorkflowTypes,
   ...skillTypes,
   ...businessKnowledgeAndDefinitionTypes,

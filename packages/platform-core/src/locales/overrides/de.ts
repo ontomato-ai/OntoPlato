@@ -1,13 +1,14 @@
 // 从原前端词条按已迁入页面的实际使用键生成；后续页面迁入时随之补充。
 export default {
   conversationResults: {
+    "dashboard": "Dashboard erstellen",
     "ppt": "PPT erstellen",
     "pdf": "PDF herunterladen",
+    "dashboardName": "Analyse-Dashboard",
     "pptRequest": "Lies den aktuellen Skill ontoplato-report erneut und erstelle aus diesem Bericht eine neue PowerPoint-Datei, auch wenn bereits eine PPT existiert. Behalte Belege und Umfang bei und gib den Link zur neuen .pptx-Datei zurück. Bericht: {source}",
-    "pinToBoard": "An Board anheften",
-    "pinnedToBoard": "An Ihr persönliches Board angeheftet.",
-    "pinnedToBoardWithSkipped": "An Ihr persönliches Board angeheftet. Teile ohne überprüfbare Datenquelle wurden ausgelassen.",
-    "openBoardFailed": "Angeheftet, aber das persönliche Board konnte nicht geöffnet werden. Öffnen Sie es im persönlichen Arbeitsbereich.",
+    "dashboardSaved": "Unter Ihren Dashboards gespeichert.",
+    "dashboardSavedWithoutSomeCharts": "Das Dashboard wurde gespeichert. Diagramme ohne Datenquelle wurden ausgelassen.",
+    "openDashboardFailed": "Gespeichert, aber nicht geöffnet. Rufen Sie die Dashboard-Seite auf.",
   },
   ops: {"diagnosis": "Diagnose-Chat", "title": "Selbstwartungs-Arbeitsbereich", "turns": "Turn-Nachweise", "logs": "Live-Protokolle", "tests": "Automatische Tests", "results": "Testergebnisse", "cases": "Testfälle", "dsl": "DSL-Ausführung", "knowledge": "Betriebswissen", "feedback": "Nutzerfeedback", "back": "Zurück zum Chat", "references": "Nachweisverweise", "referenceHint": "Der Download ist eine Verweisliste ohne Protokolltext; das Lesen bleibt durch Quellberechtigungen und Aufbewahrungsfristen begrenzt.", "legacy": "Der alte Arbeitsbereich hat noch keine Laufzeitverweise; zum Auflösen der aktuellen Nachweise aktualisieren.", "diagnose": "Diagnose", "refresh": "Verweise aktualisieren", "greeting": "Was soll diagnostiziert werden?", "placeholder": "Beschreiben Sie das Problem oder fügen Sie einen Turn-Schlüssel ein…", "context": "(Aktuelle Seite: {page})", "contextTurn": "Turn {key}", "contextRun": "Testlauf {run}", "contextCase": "Fall {case} im Testlauf {run}"},
   "common": {
@@ -468,6 +469,8 @@ export default {
       "relationship": "Beziehung",
       "interface": "Schnittstelle",
       "metricView": "Kennzahlenansicht",
+      "dashboard": "Dashboard",
+      "dashboardCard": "Dashboard-Karte",
       "function": "Funktion",
       "action": "Aktion",
       "workflow": "Workflow",
@@ -504,8 +507,7 @@ export default {
       "modelUsage": "Modellverwendung",
       "favorite": "Favorit",
       "recentVisit": "Letzter Besuch",
-      "agentSession": "Sitzung",
-      "personalBoard": "Persönliches Board",
+      "agentSession": "Sitzung"
     },
     "relations": {
       "object-type": {

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { en } from "../../../i18n/locales/en";
-import { BoardMetricClient } from "../../../services/personal-board/metric-client";
+import { DashboardMetricClient } from "../../../services/dashboard/metric-client";
 import { OntologyRetrievalClient } from "../../../services/assistant/ontology-retrieval";
 import { assertAppBuilderAccess } from "../../../services/app-builder/access";
 import { wrap } from "../agent-host";
@@ -13,7 +13,7 @@ describe("backend refusals at HTTP consumers", () => {
   const owner = { domainId: "domain", userId: "limited" };
   const retrieval = new OntologyRetrievalClient(owner, "caller");
   it.each([
-    ["metric", () => new BoardMetricClient("domain", {}).describe("metric")],
+    ["metric", () => new DashboardMetricClient("domain", {}).describe("metric")],
     ["retrieval JSON", () => retrieval.links()],
     ["retrieval SSE", () => retrieval.events("session", "run", { seq: 0, streamId: "stream" }, new AbortController().signal)],
     ["application admission", () => assertAppBuilderAccess({})],
@@ -30,7 +30,7 @@ describe("backend refusals at HTTP consumers", () => {
 
   it.each([[404, "METRIC_UNAVAILABLE"], [409, "METRIC_SPEC_CHANGED"]])("keeps the metric-specific HTTP %i mapping", async (status, code) => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: { code: "SOURCE_ERROR", message: "Metric changed" } }, { status: Number(status) })));
-    await expect(new BoardMetricClient("domain", {}).describe("metric")).rejects.toMatchObject({ status, code, message: "Metric changed" });
+    await expect(new DashboardMetricClient("domain", {}).describe("metric")).rejects.toMatchObject({ status, code, message: "Metric changed" });
   });
 
 });

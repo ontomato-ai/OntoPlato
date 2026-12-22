@@ -28,8 +28,6 @@ import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 /** One settlement operation shared by explicit dashboard adoption and background quality candidates. */
 @Slf4j
@@ -171,123 +169,6 @@ public class MetricSettlementService {
     }
   }
 
-  @Autowired private io.ontomato.dataengine.dao.MetricViewDao metricRows;
-  @Autowired private io.ontomato.dataengine.dao.FunctionDao functionRows;
-
-  public record PersonalMetric(String metricId, String revision, JSONObject parameters) {}
-
-  @org.springframework.transaction.annotation.Transactional(
-      propagation = org.springframework.transaction.annotation.Propagation.MANDATORY, rollbackFor = Exception.class)
-  public PersonalMetric settlePersonalInTransaction(JSONObject input, QueryAccessService.Access access, String lang)
-      throws Exception {
-    if (!access.interactiveLogin() || access.verifiedIdentity().limit()
-        != io.ontomato.dataengine.service.authorization.AuthorizationService.CredentialLimit.UNRESTRICTED)
-      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "An interactive domain member is required.");
-    User user = access.user();
-    JSONObject recipe = input.getJSONObject("recipe");
-    if (recipe == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A dataset recipe is required.");
-    String kind = recipe.getString("kind");
-    if ("metric".equals(kind)) {
-      MetricView metric = ontology.metric(recipe.getString("metricId"), recipe.getString("revision"), access);
-      if (metric.isPersonal() || !MetricView.STATUS_PUBLISHED.equals(metric.getStatus()))
-        throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Published metric not found.");
-      ontology.authorizeMetricInputs(metric, access);
-      String binding = recipe.getString("bindingId");
-      try {
-        var supplied = binding == null ? copy(recipe.getJSONObject("parameters")) : null;
-        if (supplied != null && metric.getFunction().getParameters() != null) {
-          for (var definition : metric.getFunction().getParameters()) {
-            if (definition.getValue() instanceof String text && SubjectReference.parse(text) != null)
-              supplied.put(definition.getName(), text);
-          }
-        }
-        JSONObject parameters = MetricViewBindings.resolve(metric, binding, supplied);
-        validatePersonalParameters(metric.getFunction(), parameters, user);
-        return new PersonalMetric(metric.getId(), OntologyQueryService.revision(metric), parameters);
-      } catch (IllegalArgumentException invalid) {
-        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, invalid.getMessage());
-      }
-    }
-
-    if (!"files".equals(kind))
-      throw unverifiable("Expected a server-recorded files recipe.");
-    String hash = recipe.getString("filesSha256");
-    if (hash == null || hash.isBlank()) throw unverifiable("The receipt's filesSha256 is required.");
-    ServerDatasetRecord server = requireServerDatasetRecord(input.getString("receiptId"), hash, user, lang);
-    Function function = new Function();
-    function.setDomainId(user.getDomainId());
-    function.setCreatedBy(user.getId());
-    function.setScope(Function.SCOPE_PERSONAL);
-    function.setPublished(false);
-    function.setOrigin(Function.ORIGIN_USER);
-    function.setOperation(Function.OPERATION_READ);
-    function.setName(resolveDirectName(input.getString("title"), server.title(), input.getString("question")));
-    function.setLogic(input.getString("question"));
-    function.setFiles(server.files());
-    function.setParameters(server.parameters());
-    var returns = new ReturnDef();
-    returns.setIsVoid(false);
-    function.setReturnDef(returns);
-    JSONObject values = MetricViewBindings.values(function);
-    try {
-      validatePersonalParameters(function, values, user);
-      if (FunctionPackage.isPureDsl(server.files(), server.parameters())) {
-        ontology.validateQuery(FunctionPackage.pureDslQuery(server.files(), server.parameters()), access);
-        var rule = ontology.rule(access);
-        var explanation = FunctionPackage.buildPureDslExplanation(server.files(), server.columnLabels(),
-            OntologyInterfaceRegistry.readTypes(rule), QuerySourceAnalysis.relationships(rule), lang);
-        FunctionDefinitionWriter.applyDeterministicExplanation(function, explanation);
-      } else {
-        var verified = explanationService.acceptVerifiedReadSourceAnalysis(server.files(), server.parameters(),
-            server.sourceAnalysis(), server.columnLabels(), new Owner(user.getId(), user.getDomainId()), lang);
-        function.setCodeSegments(verified.codeSegments());
-        function.setBusinessMeaning(verified.businessMeaning());
-        function.setCodeHash(verified.codeHash());
-        function.setExplanationVersion(verified.explanationVersion());
-        FunctionDefinitionWriter.applyReadSourceAnalysis(function, verified.sourceAnalysis());
-      }
-    } catch (IllegalArgumentException | io.ontomato.dataengine.dataAdapter.DslContractViolationException invalid) {
-      throw unverifiable(invalid.getMessage());
-    }
-
-    MetricView metric = metrics.generateFromFunction(function);
-    metric.setScope(MetricView.SCOPE_PERSONAL);
-    metric.setCreatedBy(user.getId());
-    metric.setStatus(MetricView.STATUS_PUBLISHED);
-    ontology.authorizeMetricInputs(metric, access);
-    String semantics = personalSemantics(function);
-    for (Object[] row : metricRows.personalCandidates(user.getDomainId(), user.getId(), hash)) {
-      Function candidate = functionRows.queryPersonal((String) row[1], user.getDomainId(), user.getId());
-      if (semantics.equals(personalSemantics(candidate))) {
-        MetricView existing = (MetricView) row[0];
-        existing.setFunction(candidate);
-        return new PersonalMetric(existing.getId(), OntologyQueryService.revision(existing), values);
-      }
-    }
-    functionRows.save(function, lang);
-    metricRows.save(metric);
-    return new PersonalMetric(metric.getId(), OntologyQueryService.revision(metric), values);
-  }
-
-  private void validatePersonalParameters(Function function, JSONObject parameters, User user) {
-    subjects.refuseOverrides(function, parameters);
-    subjects.validateValues(parameters);
-    MetricViewBindings.validateDeclaredValues(function, parameters);
-    subjects.resolveValues(parameters, user);
-  }
-
-  private static String personalSemantics(Function function) {
-    return AgentJson.canonical(JSONObject.of(
-        "parameters", JSON.toJSON(function.getParameters().stream()
-            .sorted(java.util.Comparator.comparing(Parameter::getName)).toList()),
-        "columnLabels", function.getReturnDef().getColumnLabels(),
-        "sourceAnalysis", function.getReturnDef().getSourceAnalysis()));
-  }
-
-  private static ResponseStatusException unverifiable(String message) {
-    return new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, message);
-  }
-
   private record ServerDatasetRecord(
       List<FunctionFile> files,
       List<Parameter> parameters,
@@ -415,62 +296,62 @@ public class MetricSettlementService {
   }
 
   private ServerDatasetRecord loadServerDatasetRecord(String receiptId, String expectedHash, User user, String lang) {
-    if (receiptId == null || retrievalStore == null || queryJobs == null) return null;
-    try {
-      return readServerDatasetRecord(receiptId, expectedHash, user, lang, false);
-    } catch (ResponseStatusException invalid) {
-      if (invalid.getStatusCode() != HttpStatus.UNPROCESSABLE_ENTITY) throw invalid;
-      log.warn("Could not verify server dataset receipt {}: {}", receiptId, invalid.getReason());
+    if (receiptId == null || receiptId.isBlank() || retrievalStore == null || queryJobs == null) {
       return null;
     }
-  }
-
-  private ServerDatasetRecord requireServerDatasetRecord(String receiptId, String expectedHash, User user, String lang) {
-    if (receiptId == null) throw unverifiable("A server dataset receipt is required.");
-    return readServerDatasetRecord(receiptId, expectedHash, user, lang, true);
-  }
-
-  private ServerDatasetRecord readServerDatasetRecord(
-      String receiptId, String expectedHash, User user, String lang, boolean requireStoredHash) {
     UUID receiptUuid;
     try {
       receiptUuid = UUID.fromString(receiptId.trim());
     } catch (IllegalArgumentException invalid) {
-      throw unverifiable("Invalid server dataset receipt.");
+      return null;
     }
-    var rows = retrievalStore.rows("""
-        SELECT o.id AS output_id, o.request
-        FROM ontology_retrieval_outputs o
-        JOIN ontology_agent_runs r ON r.id = o.run_id
-        JOIN ontology_agent_sessions s ON s.id = r.session_id
-        WHERE o.receipt_id = ? AND s.domain_id = ? AND s.user_id = ?
-        """, receiptUuid, user.getDomainId(), user.getId());
-    if (rows.isEmpty()) throw unverifiable("Server dataset receipt could not be verified.");
+    var rows = retrievalStore.rows(
+        "SELECT o.id AS output_id, o.request "
+            + "FROM ontology_retrieval_outputs o "
+            + "JOIN ontology_agent_runs r ON r.id = o.run_id "
+            + "JOIN ontology_agent_sessions s ON s.id = r.session_id "
+            + "WHERE o.receipt_id = ? AND s.domain_id = ? AND s.user_id = ?",
+        receiptUuid, user.getDomainId(), user.getId());
+    if (rows.isEmpty()) return null;
     var row = rows.get(0);
+    String outputId = row.getString("output_id");
     JSONObject job;
     try {
-      job = queryJobs.get(row.getString("output_id"), user, "output");
-    } catch (ResponseStatusException missing) {
-      if (missing.getStatusCode() != HttpStatus.NOT_FOUND) throw missing;
-      throw unverifiable("Server dataset receipt could not be verified.");
+      job = queryJobs.get(outputId, user, "output");
+    } catch (RuntimeException missing) {
+      return null;
     }
-    if (job == null || !"completed".equals(job.getString("status"))) throw unverifiable("Dataset output is not completed.");
+    if (job == null || !"completed".equals(job.getString("status"))) return null;
     JSONObject result = job.getJSONObject("result");
-    JSONObject recipe = result == null ? null : result.getJSONObject("recipe");
-    if (recipe == null || !"files".equals(recipe.getString("kind")))
-      throw unverifiable("Server dataset receipt has no files recipe.");
+    if (result == null) return null;
+    JSONObject serverRecipe = result.getJSONObject("recipe");
+    if (serverRecipe == null || !"files".equals(serverRecipe.getString("kind"))) return null;
     try {
-      List<Parameter> parameters = parametersFromValues(recipe.getJSONObject("parameters"));
-      List<FunctionFile> files = FunctionPackage.accept(FunctionPackage.parseFilesInput(recipe.get("files")), parameters, lang);
-      String hash = FunctionPackage.hash(files);
-      String storedHash = recipe.getString("filesSha256");
-      if ((requireStoredHash || storedHash != null && !storedHash.isBlank()) && !hash.equals(storedHash)
-          || expectedHash != null && !hash.equals(expectedHash))
-        throw unverifiable("Server dataset files hash does not match the receipt.");
-      return new ServerDatasetRecord(files, parameters, recipe.getJSONObject("columnLabels"),
-          result.getJSONObject("sourceAnalysis"), hash, row.getJSONObject("request") == null ? null : row.getJSONObject("request").getString("title"));
-    } catch (IllegalArgumentException invalid) {
-      throw unverifiable(invalid.getMessage());
+      List<Parameter> serverParams = parametersFromValues(serverRecipe.getJSONObject("parameters"));
+      List<FunctionFile> serverFiles = FunctionPackage.accept(
+          FunctionPackage.parseFilesInput(serverRecipe.get("files")), serverParams, lang);
+      String serverHash = FunctionPackage.hash(serverFiles);
+      String storedDigest = serverRecipe.getString("filesSha256");
+      if (storedDigest != null && !storedDigest.isBlank() && !serverHash.equals(storedDigest)) {
+        log.warn("Stored filesSha256 mismatch for receipt {}; falling back to direct explanation", receiptId);
+        return null;
+      }
+      if (expectedHash != null && !expectedHash.equals(serverHash)) {
+        log.warn("Client files digest mismatch against server receipt {}; falling back to direct explanation", receiptId);
+        return null;
+      }
+      JSONObject request = row.getJSONObject("request");
+      String title = request == null ? null : request.getString("title");
+      return new ServerDatasetRecord(
+          serverFiles,
+          serverParams,
+          serverRecipe.getJSONObject("columnLabels"),
+          result.getJSONObject("sourceAnalysis"),
+          serverHash,
+          title);
+    } catch (RuntimeException invalid) {
+      log.warn("Could not load server dataset record for receipt {}: {}", receiptId, invalid.getMessage());
+      return null;
     }
   }
 

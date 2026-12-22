@@ -59,6 +59,7 @@ Installed skills follow the OntoPlato instance they connect to, so updating the 
 | `ontoplato-panel-builder` | 面板构建 | OntoPlato Panel Builder | Select SDK base components, author custom domain components, projections, and panels, and run `panel check` | `callbacks: []`, `selectionScope: "all"`, `surface: "internal"` |
 | `ontoplato-page-operator` | 页面操作 | OntoPlato Page Operator | Discover live pages, read projections, fill forms, and run declared page operations | `callbacks: ["page-control"]`, `selectionScope: "all"`, `surface: "internal"` |
 | `ontoplato-agent-builder` | 智能体配置 | OntoPlato Agent Builder | Create and edit agent definitions via live page tools or direct CLI | `surface: "internal"` |
+| `ontoplato-dashboard` | 仪表盘管理 | OntoPlato Dashboard | Headless CLI for reading, linking, creating, and updating saved dashboards | `surface: "internal"` |
 | `ontoplato-ops-diagnosis` | 质量诊断 | OntoPlato Quality Diagnosis | Diagnose service or Q&A faults using authorized read-only evidence | `callbacks: ["diagnosis-evidence"]`, `selectionScope: "all"`, `surface: "internal"` |
 | `ontoplato-adapter-builder` | 适配器开发 | OntoPlato Adapter Builder | Develop and test standalone data-adapter plugins against the DataAdapter contract | `surface: "internal"` |
 | `ontoplato-identity-plugin-builder` | 身份插件开发 | OntoPlato Identity Plugin Builder | Develop, test, build, and install identity plugins for external password sign-in, redirect SSO, and directory sync | `surface: "internal"` |

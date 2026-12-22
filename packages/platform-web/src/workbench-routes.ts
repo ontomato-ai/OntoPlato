@@ -5,7 +5,6 @@ import type {
 import { platformRoutes as routes } from "@ontomato/platform-shell/routes";
 import { observePageRoutes, type ObserveRouteOptions } from "./observe-routes";
 import { UnifiedLayout } from "./features/workbench";
-import { legacyDashboardRedirect } from "./legacy-dashboards";
 
 const conversationPanel = defineAsyncComponent(() => import("./pages/NativeConversationPanel.vue"));
 
@@ -83,17 +82,11 @@ export const appBuilderPages = (meta: RouteMeta = {}): RouteRecordRaw[] => [
 ];
 
 /**
- * The retired dashboards' addresses (`/dashboards`, anything under it, and the agent platform's old `/agents/dashboards`)
- * open the home page's personal boards with a notice of what became of the link; nothing is silently dropped.
+ * The dashboards' legacy address under the agent platform redirects to the canonical `/dashboards` panel entry
+ * mounted automatically by the panel entry guard.
  */
-export const retiredDashboardPages = (): RouteRecordRaw[] => [
-  ...["/dashboards", "/agents/dashboards"].map((path): RouteRecordRaw => ({
-    path, redirect: (to) => legacyDashboardRedirect(to.query),
-  })),
-  {
-    path: "/dashboards/:pathMatch(.*)*",
-    redirect: (to) => legacyDashboardRedirect(to.query, [to.params.pathMatch ?? []].flat().map(String)),
-  },
+export const dashboardPages = (): RouteRecordRaw[] => [
+  { path: "/agents/dashboards", redirect: (to) => ({ path: routes.dashboards.path, query: to.query }) },
 ];
 
 export const personalWorkspacePages = (): RouteRecordRaw[] => [

@@ -2,7 +2,7 @@
 import { computed, inject, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { ChartDisplay, ChartFormat } from "@ontomato/contracts/chart-data";
-import type { MetricOutput } from "@ontomato/contracts/metric-view";
+import type { DashboardMetricOutput } from "@ontomato/contracts/dashboard";
 import type { PanelFieldTone, PanelRecordQuery } from "@ontomato/contracts/panel-projection";
 import { panelContextKey } from "@ontomato/panel-runtime/core/context";
 import { panelMemberKey } from "@ontomato/panel-runtime/core/member";
@@ -169,7 +169,7 @@ const configuredItems = computed<readonly MetricCardItem[]>(() => {
 
 interface ParsedSource {
   readonly state: DisplayDataStateKind;
-  readonly metricOutput?: MetricOutput;
+  readonly metricOutput?: DashboardMetricOutput;
   readonly record?: PlatformObjectRecord;
   readonly rows?: readonly PlatformObjectRecord[];
   readonly total?: number;
@@ -191,7 +191,7 @@ const parsedSource = computed<ParsedSource>(() => {
 
   const value = current.value;
   if (boundDatum.name === "result") {
-    const output = value as unknown as MetricOutput;
+    const output = value as unknown as DashboardMetricOutput;
     const rowCount = Array.isArray(output?.rows) ? output.rows.length : 0;
     return {
       state: rowCount > 0 ? "ready" : "empty",

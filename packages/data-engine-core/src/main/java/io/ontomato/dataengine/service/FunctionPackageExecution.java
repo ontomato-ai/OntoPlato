@@ -247,7 +247,7 @@ public final class FunctionPackageExecution {
       executedQueries = tracker == null ? List.of() : tracker.finish(runId);
     }
     JSONArray rows = PythonRows.parse(execution.getResult(), execution.getError());
-    if (rows.isEmpty() && (executedQueries.isEmpty() || columnLabels == null || columnLabels.isEmpty())) {
+    if (rows.isEmpty()) {
       if (speculativeExplain != null) speculativeExplain.cancel(true);
       return new Result(rows, null, values, execution);
     }

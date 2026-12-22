@@ -1,6 +1,7 @@
 import { panelComponentAcceptsResult } from "./panel-read-results";
 import { appsSdkComponentDatum, type AppsSdkComponentCatalogEntry } from "./apps-sdk";
 import type { ComponentDeclaration } from "./component-declaration";
+import { dashboardCardPrimaryKey } from "./dashboard";
 import type { PanelAuthoringMember } from "./panel-authoring";
 import { PANEL_UPLOAD_RECEIPTS } from "./panel-upload";
 import { panelConversationEntrySchema } from "./panel-conversation-entry";
@@ -14,7 +15,8 @@ import {
   projectionOperationTargetMatches, type DirectProjectionData, type DirectProjectionPorts, type ProjectionOperationBinding,
   type ProjectionOperationParam,
 } from "./panel-projection";
-import { customerRelationReads } from "./platform-object-types";
+import { customerRelationReads, DASHBOARD_CARD } from "./platform-object-types";
+import { chartProjectionSchema } from "./product-panels";
 import type { PlatformTypeTableResponse } from "./platform-type-table";
 
 type ShortMember = Extract<PanelAuthoringMember, { component: string }>;
@@ -47,6 +49,8 @@ export function expandPanelAuthoringMember(
   const fail = (field: string, message: string): never => {
     throw new Error(`Member '${key}', field '${field}': ${message}`);
   };
+  if (member.sourceCard !== undefined)
+    return fail("sourceCard", "Resolve the source card through the chart owner before binding this member");
   const matching = components.filter(component =>
     qualifiedId(component) === member.component || component.componentId === member.component);
   if (!matching.length) return fail("component", `SDK component '${member.component}' does not exist`);
@@ -632,4 +636,34 @@ export function expandPanelAuthoringMember(
       ...(operationDrafts && { operationDrafts }),
     },
   };
+}
+
+/** Bind an author member to the formal chart record returned by the source owner. */
+export function bindPanelAuthoringChart(
+  key: string,
+  member: ShortMember,
+  { state, projection }: { state: PanelManifest["state"]; projection: unknown },
+): PanelMember {
+  const fail = (field: string, message: string): never => {
+    throw new Error(`Member '${key}', field '${field}': ${message}`);
+  };
+  const card = member.sourceCard ?? fail("sourceCard", "Declare a source card");
+  const parsed = chartProjectionSchema.safeParse(projection);
+  if (!parsed.success) return fail("sourceCard", "The owner did not return a valid chart projection");
+  const saved = parsed.data;
+  const source = saved.data.template?.source;
+  if (!source || !("object" in source) || !("literal" in source.object) ||
+      source.object.literal.className !== DASHBOARD_CARD || source.object.literal.primaryKey !== dashboardCardPrimaryKey(card))
+    return fail("sourceCard", "The chart projection belongs to a different source card");
+
+  const inputs = Object.fromEntries(Object.entries(member.state ?? {}).map(([parameter, stateName]) => {
+    const field = `state.${parameter}`;
+    if (!Object.hasOwn(saved.inputs, parameter)) return fail(field, "The source card does not expose this input");
+    if (!Object.hasOwn(state, stateName)) return fail(field, `State '${stateName}' is not declared`);
+    const expected = saved.inputs[parameter];
+    if (!directProjectionInputAccepts(expected, state[stateName].type))
+      return fail(field, `State '${stateName}' has an incompatible type for source card input '${parameter}'`);
+    return [parameter, { state: stateName }];
+  }));
+  return { target: { projectionId: saved.id }, ...(Object.keys(inputs).length && { inputs }) };
 }

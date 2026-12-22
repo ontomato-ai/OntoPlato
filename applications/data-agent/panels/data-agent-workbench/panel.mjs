@@ -94,6 +94,6 @@ await mountPanel({
         void set({ mode: "chat", session: null, artifact: null });
       }
     });
-    return { appIcon, scheduleTitle, mode, allTasks, artifact, selectedName, chat, previewValues, accountName, returnToSchedule, selectAgent, showAll, newConversation, openSession, openSchedule, newSchedule, scheduleConversation, backToChat, backToSchedule, refreshTasks, openBoards: () => navigate("/home"), openAgents: () => navigate("/applications/app-data-agent-workbench/agents") };
+    return { appIcon, scheduleTitle, mode, allTasks, artifact, selectedName, chat, previewValues, accountName, returnToSchedule, selectAgent, showAll, newConversation, openSession, openSchedule, newSchedule, scheduleConversation, backToChat, backToSchedule, refreshTasks, openDashboards: () => navigate("/applications/app-data-agent-workbench/dashboards"), openAgents: () => navigate("/applications/app-data-agent-workbench/agents") };
   },
 });

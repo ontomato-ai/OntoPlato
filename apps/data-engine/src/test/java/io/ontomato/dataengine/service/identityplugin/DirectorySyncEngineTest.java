@@ -36,7 +36,6 @@ import io.ontomato.dataengine.dao.sys.IdentityPluginSyncRunDao;
 import io.ontomato.dataengine.dao.sys.SysDomainMembershipDao;
 import io.ontomato.dataengine.dao.sys.SysOrgUnit;
 import io.ontomato.dataengine.dao.sys.SysUser;
-import io.ontomato.dataengine.service.PlatformEvents;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.AuthPolicy;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.DirectoryPolicy;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.Timeouts;
@@ -55,8 +54,6 @@ import io.ontomato.dataengine.util.SystemUtils;
 class DirectorySyncEngineTest {
 
     private static final Clock FIXED_CLOCK = Clock.fixed(Instant.parse("2026-12-01T10:00:00Z"), ZoneOffset.UTC);
-
-    private final PlatformEvents platformEvents = mock(PlatformEvents.class);
 
     @Test
     void wholeTreeSyncMatchesDirectorySemanticsPreservesLocksAndHandlesDepartures() throws Exception {
@@ -176,7 +173,7 @@ class DirectorySyncEngineTest {
         DirectorySyncEngine engine = new DirectorySyncEngine(
                 registry(plugin, () -> snapshot(snapshotJson)),
                 new ExternalIdentityResolver(f.userDao, memberDao, memberships, roleSvc),
-                f.userDao, f.userSvc, orgSvc, platformEvents,
+                f.userDao, f.userSvc, orgSvc,
                 new TransactionTemplate(new PseudoTransactionManager()),
                 auditLogDao, runDao, FIXED_CLOCK);
 
@@ -346,7 +343,7 @@ class DirectorySyncEngineTest {
         DirectorySyncEngine engine = new DirectorySyncEngine(
                 registry(plugin, () -> snapshot(snapshotJson)),
                 new ExternalIdentityResolver(f.userDao, memberDao, memberships, roleSvc),
-                f.userDao, f.userSvc, orgSvc, platformEvents,
+                f.userDao, f.userSvc, orgSvc,
                 new TransactionTemplate(new PseudoTransactionManager()),
                 null, null, FIXED_CLOCK);
 
@@ -463,7 +460,7 @@ class DirectorySyncEngineTest {
                     throw new IdentityPluginException(502, "PLUGIN_CALL_FAILED", "Directory source failed");
                 }),
                 new ExternalIdentityResolver(f.userDao, memberDao, memberships, roleSvc),
-                f.userDao, f.userSvc, orgSvc, platformEvents,
+                f.userDao, f.userSvc, orgSvc,
                 new TransactionTemplate(new PseudoTransactionManager()),
                 null, null, FIXED_CLOCK);
         IdentityPluginException ex502 = assertThrows(IdentityPluginException.class,
@@ -487,7 +484,7 @@ class DirectorySyncEngineTest {
         DirectorySyncEngine badEngine = new DirectorySyncEngine(
                 registry(plugin, () -> snapshot(outOfScopeJson)),
                 new ExternalIdentityResolver(f.userDao, memberDao, memberships, roleSvc),
-                f.userDao, f.userSvc, orgSvc, platformEvents,
+                f.userDao, f.userSvc, orgSvc,
                 new TransactionTemplate(new PseudoTransactionManager()),
                 null, null, FIXED_CLOCK);
         IdentityPluginException ex422 = assertThrows(IdentityPluginException.class,
@@ -511,7 +508,7 @@ class DirectorySyncEngineTest {
         DirectorySyncEngine lockEngine = new DirectorySyncEngine(
                 registry(plugin, blocked),
                 new ExternalIdentityResolver(f.userDao, memberDao, memberships, roleSvc),
-                f.userDao, f.userSvc, orgSvc, platformEvents,
+                f.userDao, f.userSvc, orgSvc,
                 new TransactionTemplate(new PseudoTransactionManager()),
                 null, null, FIXED_CLOCK);
         ExecutorService exec = Executors.newSingleThreadExecutor();
@@ -565,7 +562,7 @@ class DirectorySyncEngineTest {
         DirectorySyncEngine engine = new DirectorySyncEngine(
                 registry(plugin, () -> snapshot(snapshotJson)),
                 new ExternalIdentityResolver(f.userDao, memberDao, memberships, roleSvc),
-                f.userDao, f.userSvc, orgSvc, platformEvents,
+                f.userDao, f.userSvc, orgSvc,
                 new TransactionTemplate(new PseudoTransactionManager()),
                 null, null, FIXED_CLOCK);
 
@@ -612,7 +609,7 @@ class DirectorySyncEngineTest {
         DirectorySyncEngine engine = new DirectorySyncEngine(
                 registry(plugin, () -> snapshot(emptyScopeSnapshot)),
                 new ExternalIdentityResolver(f.userDao, memberDao, memberships, roleSvc),
-                f.userDao, f.userSvc, orgSvc, platformEvents,
+                f.userDao, f.userSvc, orgSvc,
                 new TransactionTemplate(new PseudoTransactionManager()),
                 null, null, FIXED_CLOCK);
 
@@ -677,11 +674,10 @@ class DirectorySyncEngineTest {
                 Set.of(Capability.DIRECTORY), Timeouts.defaults(), AuthPolicy.defaults(),
                 new DirectoryPolicy("-", Set.of("A"), false, true), Map.of());
 
-        var syncOrganizations = spy(orgSvc);
         DirectorySyncEngine engine = new DirectorySyncEngine(
                 registry(plugin, () -> snapshot(snapshotJson)),
                 new ExternalIdentityResolver(f.userDao, memberDao, memberships, roleSvc),
-                f.userDao, f.userSvc, syncOrganizations, platformEvents,
+                f.userDao, f.userSvc, orgSvc,
                 strictTx,
                 null, null, FIXED_CLOCK);
 
@@ -692,12 +688,8 @@ class DirectorySyncEngineTest {
         assertTrue(preview.domains().getFirst().skipped().stream()
                 .anyMatch(item -> "disabled-emp".equals(item.who())));
 
-        verifyNoInteractions(platformEvents);
         var sync = engine.sync("wecom", "MANUAL", "superAdmin");
         assertEquals("SUCCESS", sync.domains().getFirst().status());
-        var locks = inOrder(platformEvents, syncOrganizations);
-        locks.verify(platformEvents).lockStream();
-        locks.verify(syncOrganizations).lockDomainForDirectorySync("A");
         assertEquals(1, sync.domains().getFirst().domainMembershipsRevoked());
         assertEquals(1, sync.domains().getFirst().organizationsDeleted());
         assertNull(memberships.get("left-emp", "A"));

@@ -60,7 +60,7 @@ const actionTargets: Record<string, { source: "input"; input: string } | { sourc
 };
 
 const favoriteTargetTypes = {
-  platformTypes: ["platform:Application", "platform:AgentDefinition", "platform:AgentSession"],
+  platformTypes: ["platform:Application", "platform:AgentDefinition", "platform:Dashboard", "platform:DashboardCard", "platform:AgentSession"],
   customerObjects: true,
 };
 

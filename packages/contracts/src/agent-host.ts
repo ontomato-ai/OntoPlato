@@ -19,7 +19,6 @@ import {
   runtimeStreamFrameSchema,
 } from "./agent-runtime-events";
 import {
-  boardEditTargetSchema,
   runtimeCursorSchema,
   runtimeIdSchema,
   runtimeJsonObjectSchema,
@@ -31,8 +30,6 @@ import {
   runtimeTimestampSchema,
   sessionOriginSchema,
 } from "./agent-runtime-values";
-export { boardEditTargetSchema, type BoardEditTargetRef } from "./agent-runtime-values";
-
 /** Application-neutral metadata for the shell's read-only agent selector. */
 export const agentHostAgentSchema = z
   .object({
@@ -184,7 +181,6 @@ export const agentHostSendRequestSchema = z
     /** Files already uploaded to this conversation's `inputs/`, sent with the message. */
     attachments: userAttachmentsSchema.optional(),
     referencedSkills: z.array(runtimeSkillRefSchema).optional(),
-    boardEditTarget: boardEditTargetSchema.optional(),
   })
   .strict()
   .superRefine((value, context) => {
@@ -192,8 +188,6 @@ export const agentHostSendRequestSchema = z
       context.addIssue({ code: z.ZodIssueCode.custom, message: "A selection requires replyTo" });
     if (value.referencedSkills !== undefined && value.replyTo !== undefined)
       context.addIssue({ code: z.ZodIssueCode.custom, path: ["referencedSkills"], message: "An answer to a question carries no skill references" });
-    if (value.boardEditTarget !== undefined && value.replyTo !== undefined)
-      context.addIssue({ code: z.ZodIssueCode.custom, path: ["boardEditTarget"], message: "An answer to a question carries no board edit target" });
     if (value.attachments !== undefined && value.replyTo !== undefined)
       context.addIssue({ code: z.ZodIssueCode.custom, message: "An answer to a question carries no attachments" });
   });

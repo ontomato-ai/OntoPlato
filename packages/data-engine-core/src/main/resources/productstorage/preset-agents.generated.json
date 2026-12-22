@@ -66,6 +66,13 @@
               "kind": "provider",
               "provider": "platform"
             },
+            "name": "ontoplato-dashboard"
+          },
+          {
+            "namespace": {
+              "kind": "provider",
+              "provider": "platform"
+            },
             "name": "ontoplato-demo"
           },
           {

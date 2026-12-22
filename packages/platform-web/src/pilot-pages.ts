@@ -10,7 +10,7 @@ import { builtinApplicationForPath, isConversationEntryPath, panelEntryApplicati
  * what the conversation beside it carries (`?page=`), and the resolver turns that address into the props the page's own
  * component takes: the page keeps one component and one address, and the page beside the chat is that page.
  *
- * The pages here are any panel application's page and any built-in application's panel entry (including the home page's personal boards,
+ * The pages here are any panel application's page and any built-in application's panel entry (including dashboards,
  * schedules, agents' settings, and ontology pages), each shown by the same page the platform shows it with, so one
  * address has one page and one panel instance.
  *
@@ -31,7 +31,7 @@ export function pilotPageResolver(
     const address = detailSelectionAddress(selections, asked) ?? asked;
     const [path] = address.split("?");
     if (isNativeChatPath(path) || isConversationEntryPath(path)) return null;
-    // A built-in application's panel entry at its own address (`/schedules`, `/ontology/components`), as the reader's
+    // A built-in application's panel entry at its own address (`/dashboards`, `/ontology/components`), as the reader's
     // catalog lists it: the same page that shows it full, as that application's page. When only navigation summaries
     // (without `panelUses`) are loaded, match the owning built-in address space and let `PanelApplicationRoute` resolve it.
     const owner = builtinApplicationForPath(path);

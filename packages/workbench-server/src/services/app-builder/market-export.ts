@@ -6,6 +6,7 @@ import { localizedApplicationText } from "@ontomato/contracts/application-metada
 import { verifyCredentialIdentity } from "../../identity/credential-identity";
 import { resolveLocale } from "../../i18n";
 import { parseComponentPackageRef } from "@ontomato/contracts/component-reference";
+import { METRIC_CHART_COMPONENT } from "@ontomato/contracts/product-panels";
 import { createOntologyModelReadAdapter } from "../ontology-model/model-reads";
 import { readBuildInfo } from "../../content/build-info";
 import { PlatformOntologyOwnerReaders, type OwnerReadResult } from "../platform-ontology/owners";
@@ -19,12 +20,15 @@ import { createApplicationPackage, inspectApplicationPayload } from "./applicati
 import { applicationProvidedMembers, canDisableApplicationUsePoint, prepareApplicationExportInputs, validateApplicationInputs, validateApplicationProvides } from "./market-inputs";
 import { readApplicationExportDependencies } from "./market-owner";
 import { readApplicationExport } from "./package-service";
+import { decodeFileText } from "./source-codec";
 
 type SiteInput = Extract<MarketManifest["inputs"][number], { type: "site" }>;
 
 async function prepareExport(owner: AssistantOwner, credentials: AssistantCredentials, appId: string) {
   const { name, files, sdk, published } = await readApplicationExport(owner, credentials, appId);
-  let zip = new AdmZip(createApplicationPackage(name, files, sdk, credentials.locale));
+  const portable = files.filter(file => !/^projections\/[^/]+\.json$/u.test(file.path) ||
+    JSON.parse(decodeFileText(file)).componentId !== METRIC_CHART_COMPONENT);
+  let zip = new AdmZip(createApplicationPackage(name, portable, sdk, credentials.locale));
   let payload = new Map(zip.getEntries().map(entry => [entry.entryName, entry.getData()]));
   let inspected = inspectApplicationPayload(payload, sdk, credentials.locale);
   const exportRefKinds = new Set(["PANEL", "PROJECTION", "COMPONENT", "COMPONENT_PACKAGE", "SKILL"]);

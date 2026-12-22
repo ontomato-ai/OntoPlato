@@ -2,7 +2,7 @@
 import { computed, inject } from "vue";
 import { useI18n } from "vue-i18n";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
-import type { MetricOutput } from "@ontomato/contracts/metric-view";
+import type { DashboardMetricOutput } from "@ontomato/contracts/dashboard";
 import type { PanelFieldTone, PanelRecordFieldArrayItem, PanelRecordFieldValue, PanelRecordTagFieldValue } from "@ontomato/contracts/panel-projection";
 import { appIcon } from "@ontomato/foundation-ui/icons";
 import { panelContextKey, projectionKey } from "@ontomato/panel-runtime/core/context";
@@ -174,7 +174,7 @@ const resolved = computed<ResolvedSource>(() => {
   }
 
   if (boundDatum.name === "result") {
-    const output = current.value as unknown as MetricOutput;
+    const output = current.value as unknown as DashboardMetricOutput;
     const cell = extractMetricCell(output, props.field, props.rowIndex);
     if (cell.rowCount === 0) {
       return {

@@ -21,7 +21,7 @@ import {
   AGENT_SESSION,
   APPLICATION,
   ATTRIBUTE,
-  ACTION,
+  DASHBOARD,
   OBJECT_TYPE,
 } from "@ontomato/contracts/platform-object-identifiers";
 import { createPanelInstance } from "@ontomato/panel-runtime/core/instance";
@@ -86,16 +86,16 @@ describe("panelSelection label formatting", () => {
       state: {
         session: { type: { kind: "object", objectType: AGENT_SESSION } },
         picked: { type: { kind: "object-union", objectTypes: [OBJECT_TYPE, APPLICATION] } },
-        card: { type: { kind: "child-object", parentType: ACTION, collection: "parameters" } },
+        card: { type: { kind: "child-object", parentType: DASHBOARD, collection: "cards" } },
       },
       members: {},
     });
-    const parent = { objectType: ACTION, primaryKey: "dash-1" };
+    const parent = { objectType: DASHBOARD, primaryKey: "dash-1" };
     const names = new Map<string, string>([
       [objectNameKey(AGENT_SESSION, SESSION_ID), "Quarterly revenue review"],
       [objectNameKey(OBJECT_TYPE, "Order"), "Sales Order"],
-      [objectNameKey(ACTION, "dash-1"), "Executive Overview"],
-      [childObjectNameKey(parent, "parameters", "card-1"), "Total Revenue"],
+      [objectNameKey(DASHBOARD, "dash-1"), "Executive Overview"],
+      [childObjectNameKey(parent, "cards", "card-1"), "Total Revenue"],
     ]);
 
     const selections = panelSelection(
@@ -108,7 +108,7 @@ describe("panelSelection label formatting", () => {
       names,
       (key) => {
         if (key === "platformOntology.types.objectType") return "Object Type";
-        if (key === "platformOntology.types.action") return "Action";
+        if (key === "platformOntology.types.dashboard") return "Dashboard";
         return key;
       },
     );
@@ -127,9 +127,9 @@ describe("panelSelection label formatting", () => {
       {
         kind: "child-object",
         parent,
-        collection: "parameters",
+        collection: "cards",
         id: "card-1",
-        label: "Action Executive Overview / Total Revenue (card-1)",
+        label: "Dashboard Executive Overview / Total Revenue (card-1)",
       },
     ]);
     for (const item of selections) {
@@ -173,18 +173,18 @@ describe("panelSelection label formatting", () => {
         blank: { type: { kind: "object", objectType: AGENT_SESSION } },
         extremeKey: { type: { kind: "object", objectType: ATTRIBUTE } },
         unionLong: { type: { kind: "object-union", objectTypes: [OBJECT_TYPE, APPLICATION] } },
-        childLong: { type: { kind: "child-object", parentType: ACTION, collection: "parameters" } },
+        childLong: { type: { kind: "child-object", parentType: DASHBOARD, collection: "cards" } },
       },
       members: {},
     });
-    const parent = { objectType: ACTION, primaryKey: "dash-1" };
+    const parent = { objectType: DASHBOARD, primaryKey: "dash-1" };
     const names = new Map<string, string>([
       [objectNameKey(AGENT_SESSION, SESSION_ID), emojiTitle],
       [objectNameKey(AGENT_SESSION, AGENT_ID), "   \n\t  "],
       [objectNameKey(ATTRIBUTE, longKey), "Long name for extreme key"],
       [objectNameKey(OBJECT_TYPE, "Order"), "P".repeat(900)],
-      [objectNameKey(ACTION, "dash-1"), "D".repeat(900)],
-      [childObjectNameKey(parent, "parameters", "card_1"), "C".repeat(900)],
+      [objectNameKey(DASHBOARD, "dash-1"), "D".repeat(900)],
+      [childObjectNameKey(parent, "cards", "card_1"), "C".repeat(900)],
     ]);
 
     const selections = panelSelection(

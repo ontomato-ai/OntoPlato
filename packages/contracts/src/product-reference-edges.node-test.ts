@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   ACTION,
   AGENT_DEFINITION,
+  DASHBOARD_CARD,
   FUNCTION,
   METRIC_VIEW,
   TRIGGER,
@@ -136,7 +137,7 @@ test("extractAgentReferenceEdges emits only domain skill references and ignores 
   assert.deepEqual(extractAgentReferenceEdges(null), []);
 });
 
-test("extractProjectionReferenceEdges extracts component, object types, actions, metrics, read functions, and agents", () => {
+test("extractProjectionReferenceEdges extracts component, object types, actions, metrics, read functions, agents, and dashboard cards", () => {
   const projection = {
     componentId: "@ontomato/sdk:ObjectList",
     inputs: {
@@ -215,15 +216,22 @@ test("extractProjectionReferenceEdges extracts component, object types, actions,
   assert.ok(edges.some(edge => edge.targetKind === "AGENT" && edge.targetId === "preset:app-builder" && edge.usage === "projection.agent"));
 });
 
-test("extractProjectionReferenceEdges extracts the MetricChart metric edge from its MetricView result source", () => {
+test("extractProjectionReferenceEdges extracts chart projection dashboard-card and metric edges matching chart-sources.ts", () => {
+  const cardKey = "dash-1/card-2";
   const chartProjection = {
     componentId: METRIC_CHART_COMPONENT,
+    metricId: "metric-revenue",
     inputs: {},
     outputs: {},
-    config: { chartFile: {} },
+    config: {},
     data: {
+      template: {
+        source: { object: { literal: { className: DASHBOARD_CARD, primaryKey: cardKey } } },
+        read: "chartTemplate",
+        params: {},
+      },
       result: {
-        source: { object: { literal: { className: METRIC_VIEW, primaryKey: "metric-revenue" } } },
+        source: { object: { literal: { className: DASHBOARD_CARD, primaryKey: cardKey } } },
         read: "result",
         params: {},
       },
@@ -232,14 +240,11 @@ test("extractProjectionReferenceEdges extracts the MetricChart metric edge from 
 
   assert.deepEqual(extractProjectionReferenceEdges(chartProjection), [
     { targetKind: "COMPONENT", targetId: METRIC_CHART_COMPONENT, usage: "projection.component" },
+    { targetKind: "DASHBOARD_CARD", targetId: cardKey, usage: "projection.dashboard-card" },
     { targetKind: "METRIC", targetId: "metric-revenue", usage: "projection.metric" },
+    { targetKind: "OBJECT_TYPE", targetId: DASHBOARD_CARD, usage: "projection.object-type" },
     { targetKind: "OBJECT_TYPE", targetId: METRIC_VIEW, usage: "projection.object-type" },
   ]);
-  // The retired top-level metricId and dashboard-card sources add no edge.
-  const legacy = { ...chartProjection, metricId: "other", data: { template: {
-    source: { object: { literal: { className: "platform:DashboardCard", primaryKey: "dash-1/card-2" } } }, read: "chartTemplate", params: {},
-  } } };
-  assert.equal(extractProjectionReferenceEdges(legacy).some(edge => edge.targetKind === "METRIC" || edge.targetId === "dash-1/card-2"), false);
 });
 
 test("extractProjectionReferenceEdges tolerates damaged definitions without throwing", () => {

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { flushPromises } from "@vue/test-utils";
 import { expect, it, vi } from "vitest";
 import type { ProductPanelReadResponse } from "@ontomato/contracts/panel-host";
-import { analyst, boardPage, deferred, directoryValue, mountRegisteredConsumer, remember, retired, sales, sessionRow } from "./registered-consumer";
+import { analyst, dashboard, deferred, directoryValue, mountRegisteredConsumer, remember, retired, sales, sessionRow } from "./registered-consumer";
 
 const eventually = vi.waitFor;
 function spent(query: Record<string, unknown>) {
@@ -241,7 +241,7 @@ it("sends a page-foot handoff's skill references with its prompt in the conversa
   const held = sessionRow(sales.id, "Held conversation");
   remember(held);
   const member = await mountRegisteredConsumer({
-    query: { agentId: sales.id, prompt: "Analyze this page", page: boardPage, skills: JSON.stringify([handedSkill]) },
+    query: { agentId: sales.id, prompt: "Analyze this page", page: dashboard, skills: JSON.stringify([handedSkill]) },
     sessions: [held],
   });
   await eventually(() => expect(member.operations("send"), member.trace()).toHaveLength(1));
@@ -250,9 +250,9 @@ it("sends a page-foot handoff's skill references with its prompt in the conversa
   expect(member.operations("createSession")).toEqual([]);
   expect(member.operations("send")).toMatchObject([{ call: { target: { primaryKey: held.id } } }]);
   const input = member.operations("send")[0]!.call.input as Record<string, unknown>;
-  expect(input.message).toBe(`Analyze this page\n\nCurrent page: Sales board (${boardPage})`);
+  expect(input.message).toBe(`Analyze this page\n\nCurrent page: Sales dashboard (${dashboard})`);
   expect(input.referencedSkills).toEqual([handedSkill]);
-  expect(input.presentationBinding).toMatchObject({ initialPage: { kind: "page", url: boardPage } });
+  expect(input.presentationBinding).toMatchObject({ initialPage: { kind: "page", url: dashboard } });
   const query = member.router.currentRoute.value.query;
   spent(query);
   expect(query).not.toHaveProperty("skills");

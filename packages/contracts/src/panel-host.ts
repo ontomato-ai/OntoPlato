@@ -10,6 +10,7 @@ import {
   type DirectPanelPortType, type PanelDeepLinkStateValue,
   type PanelManifest, type PanelObjectIdentity, type PanelStateField,
 } from "./panel-manifest";
+import { platformObjectTypes } from "./platform-object-types";
 import { domainComponentRuntimeSchema, panelTemplateComponentsSchema } from "./domain-component-runtime";
 import { panelOwnerOperationDescriptorSchema } from "./panel-operations";
 import { panelLocalOperationNameSchema } from "./panel-projection";
@@ -401,6 +402,22 @@ function encodeFlatItem(
   const ref = panelObjectRefSchema.safeParse(value);
   if (ref.success) {
     if (type?.kind === "object" && type.objectType === ref.data.className && !ref.data.primaryKey.includes("~")) {
+      if (siblingParentKey !== undefined && platformObjectTypes[type.objectType]?.parentKeyType) {
+        const prefix = `${encodeURIComponent(siblingParentKey)}/`;
+        if (ref.data.primaryKey.startsWith(prefix)) {
+          const encodedLocal = ref.data.primaryKey.slice(prefix.length);
+          if (encodedLocal.length > 0 && !encodedLocal.includes("/")) {
+            try {
+              const localKey = decodeURIComponent(encodedLocal);
+              if (localKey.length > 0 && !localKey.includes("/") && !localKey.includes("~")) {
+                return localKey;
+              }
+            } catch {
+              // Fall back to the full composite primary key when not valid URI encoding.
+            }
+          }
+        }
+      }
       return ref.data.primaryKey;
     }
     return `${ref.data.className}~${ref.data.primaryKey}`;

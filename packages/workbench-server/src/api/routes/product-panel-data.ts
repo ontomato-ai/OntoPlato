@@ -16,13 +16,6 @@ import { openSseResponse } from "../../utils/sse";
 import { context, wrap } from "../utils/agent-host";
 import { getApiKeyFromRequest, getLocaleFromRequest, getTokenFromRequest } from "../../utils/request";
 
-import { previewPanelCredentials } from "../../infrastructure/personal-identity";
-
-function readCredentials(req: Request, credentials: AssistantCredentials) {
-  return req.header(EXECUTION_CONTEXT_HEADER) === previewExecutionContextHeader
-    ? previewPanelCredentials(credentials) : credentials;
-}
-
 const logger = createLogger("product-panels");
 
 function isRegisteredRead(read: ProductPanelReadRequest): read is RegisteredDataRead {
@@ -30,7 +23,7 @@ function isRegisteredRead(read: ProductPanelReadRequest): read is RegisteredData
 }
 
 function requiresReadContext(req: Request, reads: readonly ProductPanelReadRequest[]) {
-  return req.header("X-Ontomato-Retrieval-Caller-Id") !== undefined
+  return Boolean(req.header("X-Ontomato-Retrieval-Caller-Id"))
     || req.header(AGENT_EXECUTION_HEADER) !== undefined
     || req.header(EXECUTION_CONTEXT_HEADER) === previewExecutionContextHeader
     || reads.some(read => !isRegisteredRead(read));
@@ -64,15 +57,15 @@ export function createProductPanelReadRouter(authenticate: RequestHandler, forma
           apiKey: getApiKeyFromRequest(req),
           locale: resolveLocale(getLocaleFromRequest(req)),
         };
-        const prepared = await prepareRegisteredDataReads(readCredentials(req, credentials), formal, { location: req, ...access?.options });
-        return runPreparedDataReads(prepared);
+        const prepared = await prepareRegisteredDataReads(credentials, formal, { location: req, ...access?.options });
+        return runPreparedDataReads(credentials, prepared);
       }
 
       async function readScoped(): Promise<ProductPanelReadResponse[]> {
         const { owner, credentials } = context(req);
         return runWithLogContext({ ...owner, token: credentials.token, apiKey: credentials.apiKey }, async () => {
-          const prepared = await prepareRegisteredDataReads(readCredentials(req, credentials), all, { owner, location: req });
-          return runPreparedDataReads(prepared);
+          const prepared = await prepareRegisteredDataReads(credentials, all, { owner, location: req });
+          return runPreparedDataReads(credentials, prepared);
         });
       }
 
@@ -108,10 +101,10 @@ export function createProductPanelReadRouter(authenticate: RequestHandler, forma
         ?? { token: getTokenFromRequest(req), apiKey: getApiKeyFromRequest(req), locale: resolveLocale(getLocaleFromRequest(req)) };
       const owner = identity?.owner;
       const admitted = async () => {
-        const prepared = await prepareRegisteredDataReads(readCredentials(req, credentials), items, {
+        const prepared = await prepareRegisteredDataReads(credentials, items, {
           ...(owner ? { owner } : {}), location: req, ...access?.options,
         });
-        return { prepared, admissions: await admitPreparedDataReads(prepared) };
+        return { prepared, admissions: await admitPreparedDataReads(credentials, prepared) };
       };
       const closers = new Map<number, () => void>();
       const positions = items.map(item => item.position);

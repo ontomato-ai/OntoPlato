@@ -67,24 +67,6 @@ class GovernedProductStorageServiceTest {
     private final SubjectContext subject = new SubjectContext(new VerifiedIdentity(DOMAIN, "editor",
             CredentialLimit.UNRESTRICTED), null, Map.of(), Set.of(), Set.of());
 
-    @Test
-    void publicWritesCannotReplaceOrReferencePersonalIds() {
-        var key = key(Kind.PANEL, "personal-panel");
-        when(store.sharedIdTaken(key)).thenReturn(true);
-        var create = new UpsertInput(DOMAIN, Kind.PANEL, key.id(), "editor", "", "ACTIVE", 0,
-                JSON.createObjectNode(), List.of(), null, false);
-        assertThrows(GovernedProductStorageService.Conflict.class, () -> storage.upsert(create, null));
-        var target = new AuthorizationTypes.ObjectTarget(DOMAIN, AuthorizationTypes.Kind.METRIC, "personal-metric");
-        when(authorization.storedOwnerFacts(target)).thenReturn(new AuthorizationTypes.OwnerFacts(
-                "editor", AuthorizationTypes.DefinitionState.PUBLISHED, List.of(), true));
-        var edge = new Reference(TargetKind.METRIC, target.id(), "metric");
-        var referring = new UpsertInput(DOMAIN, Kind.PROJECTION, "new-projection", "editor", "", "ACTIVE", 0,
-                JSON.createObjectNode(), List.of(edge), null, false);
-        assertEquals(400, assertThrows(ResponseStatusException.class, () -> storage.upsert(referring, null))
-                .getStatusCode().value());
-        verify(store, never()).replaceReferences(any(), any());
-    }
-
     GovernedProductStorageServiceTest() {
         when(manager.getTransaction(any())).thenReturn(tx);
         when(authorization.decideEdit(any(), any(), any(), isNull())).thenCallRealMethod();
@@ -381,7 +363,7 @@ class GovernedProductStorageServiceTest {
 
     @Test
     void registeredChecksExactKindAndDomain() {
-        when(store.existsDomain(key(Kind.COMPONENT, "custom"))).thenReturn(true);
+        when(store.exists(key(Kind.COMPONENT, "custom"))).thenReturn(true);
         assertTrue(storage.registered(DOMAIN, Kind.PANEL, "builtin-product-example"));
         assertFalse(storage.registered(DOMAIN, Kind.PROJECTION, "builtin-product-example"));
         assertTrue(storage.registered(DOMAIN, Kind.COMPONENT, "@ontomato/sdk:AgentChat"));

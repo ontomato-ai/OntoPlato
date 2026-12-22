@@ -29,12 +29,6 @@ public final class EmptyLockTables {
         // Organization tree changes lock their domain row, which must exist as it does in the system database.
         jdbc.execute(AbsJdbcBaseDao.get(SysDomain.class).ddl());
         jdbc.update("INSERT INTO sys_domain (id, name) VALUES ('A', 'A'), ('B', 'B')");
-        createPersonalTables(jdbc);
         return jdbc;
-    }
-    public static void createPersonalTables(JdbcTemplate jdbc) {
-        jdbc.execute("CREATE TABLE governed_product_object (domain_id text, owner_id text, scope text)");
-        jdbc.execute("CREATE TABLE metric_view (domain_id text, created_by text, scope text)");
-        jdbc.execute("CREATE TABLE function (domain_id text, created_by text, scope text)");
     }
 }

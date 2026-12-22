@@ -75,7 +75,7 @@ class MetricRecallPostgresBoundaryTest extends PostgresTestDatabase {
   @Test
   void recallRanksBothBriefsOnOneAbsoluteDistanceAndDropsEverythingElse() {
     requireVectorExtension();
-    jdbc.execute("CREATE TABLE function (id VARCHAR(64) PRIMARY KEY, domain_id VARCHAR(64), operation VARCHAR(32), scope text DEFAULT 'domain')");
+    jdbc.execute("CREATE TABLE function (id VARCHAR(64) PRIMARY KEY, domain_id VARCHAR(64), operation VARCHAR(32))");
     var views = views(new float[] { 1, 0 });
     metric(views, "near", "d1", MetricView.STATUS_PUBLISHED, Function.OPERATION_READ, new float[] { 1, 0.5f }, null, null);
     var binding = new MetricViewBinding();

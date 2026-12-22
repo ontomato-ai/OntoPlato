@@ -7,7 +7,7 @@ import { panelHumanOperationPreparationSchema, type PanelOperationIntent } from 
 import { definePanel } from "@ontomato/contracts/panel-manifest";
 import {
   AGENT_DEFINITION, AGENT_SESSION, ANSWER_AGENT_SESSION, CANCEL_AGENT_SESSION, CREATE_AGENT_SESSION,
-  RENAME_AGENT_SESSION, SEND_AGENT_SESSION, STAGE_SESSION_FILE,
+  CREATE_REPORT_DASHBOARD, RENAME_AGENT_SESSION, SEND_AGENT_SESSION, STAGE_SESSION_FILE,
 } from "@ontomato/contracts/platform-object-types";
 import type { AuthenticatedRequest } from "../../../utils/request-identity";
 import type { ObjectDecisionRequest } from "../../../services/product-governance/authorization";
@@ -55,7 +55,7 @@ const memberPath = [{ member: "chat" }];
 const operations = {
   send: SEND_AGENT_SESSION, answer: ANSWER_AGENT_SESSION, cancel: CANCEL_AGENT_SESSION,
   create: CREATE_AGENT_SESSION, rename: RENAME_AGENT_SESSION,
-  stageFile: STAGE_SESSION_FILE,
+  stageFile: STAGE_SESSION_FILE, createReportDashboard: CREATE_REPORT_DASHBOARD,
 };
 type LocalOperation = keyof typeof operations;
 const content = { html: '<div id="app"></div>' };
@@ -584,10 +584,14 @@ it.each([workspace, application])("does not grant an undeclared write on the sam
   expect(intents.size).toBe(0);
 });
 
-it.each([workspace, application])("rejects file writes from $kind preview", async source => {
+it.each([workspace, application])("rejects file and dashboard writes from $kind preview", async source => {
   await expectError(await panel("/panel-operations/intents", {
     ...candidateRef(source, "stageFile"),
     call: operationCall("stageFile", { file: { kind: "upload", uploadId: key(7) } }),
+  }), 422, PREVIEW_WRITE_FORBIDDEN);
+  await expectError(await panel("/panel-operations/intents", {
+    ...candidateRef(source, "createReportDashboard"),
+    call: operationCall("createReportDashboard", { artifactId: key(8), name: "Preview" }),
   }), 422, PREVIEW_WRITE_FORBIDDEN);
   expect(intents.size).toBe(0);
   expect(runtimeWrites).toEqual([]);

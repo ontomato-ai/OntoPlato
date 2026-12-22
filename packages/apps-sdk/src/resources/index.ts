@@ -1,6 +1,6 @@
 import { FUNCTION, METRIC_VIEW } from "@ontomato/contracts/panel-client-requests";
 import {
-  ACTION, AGENT_DEFINITION, ATTRIBUTE, EXTERNAL_MCP_SERVICE, OBJECT_TYPE, ONTOLOGY_RELATION_KIND,
+  ACTION, AGENT_DEFINITION, DASHBOARD_CARD, ATTRIBUTE, EXTERNAL_MCP_SERVICE, OBJECT_TYPE, ONTOLOGY_RELATION_KIND,
   ONTOLOGY_TYPE, RELATIONSHIP, USER,
 } from "@ontomato/contracts/platform-object-types";
 import type { PlatformResources } from "@ontomato/panel-runtime/core/platform-objects";
@@ -28,6 +28,8 @@ export const platformResources: PlatformResources = {
     [METRIC_VIEW]: () => import("@ontomato/panel-runtime/core/metric-view").then((module) => module.metricViewAdapters),
     [FUNCTION]: () => import("@ontomato/panel-runtime/core/function").then((module) => module.functionAdapters),
     [ACTION]: () => import("@ontomato/panel-runtime/core/action").then((module) => module.actionAdapters),
+    // A chart's source card: its drawing and its MetricView's output, fetched only by a panel that draws a chart.
+    [DASHBOARD_CARD]: () => import("@ontomato/panel-runtime/core/metric-chart").then((module) => module.dashboardCardAdapters),
   },
   // A person's action runs through the platform's coordinator, as an agent's does; none runs in the frame.
   operations: {},

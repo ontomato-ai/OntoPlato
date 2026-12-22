@@ -12,7 +12,7 @@
     </div>
     <footer class="data-agent-rail-footer">
       <button type="button" :class="{ active: allTasks }" @click="showAll"><component :is="appIcon('clipboard-list')" :size="17" /><span>全部任务</span></button>
-      <button type="button" @click="openBoards"><component :is="appIcon('home')" :size="17" /><span>个人看板</span><span class="data-agent-chevron">›</span></button>
+      <button type="button" @click="openDashboards"><component :is="appIcon('dashboards')" :size="17" /><span>仪表盘</span><span class="data-agent-chevron">›</span></button>
       <button type="button" @click="openAgents"><component :is="appIcon('settings')" :size="17" /><span>智能体设置</span></button>
       <div class="data-agent-account"><i></i>{{ accountName }}</div>
     </footer>

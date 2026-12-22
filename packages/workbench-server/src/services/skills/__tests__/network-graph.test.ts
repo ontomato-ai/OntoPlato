@@ -64,7 +64,7 @@ it("lists platform skills under provider platform and domain skills from storage
     name: "Domain Helper",
     status: "ACTIVE",
     revision: 3,
-    scope: "domain" as const, storageVersion: "v3",
+    storageVersion: "v3",
     createdAt: "2026-12-11T00:00:00.000Z",
     updatedAt: "2026-12-11T00:00:00.000Z",
     definition: {

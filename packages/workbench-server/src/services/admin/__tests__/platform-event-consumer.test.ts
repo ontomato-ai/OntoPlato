@@ -41,7 +41,6 @@ describe("platform event consumer delivery", () => {
       }),
       cleanupUsers,
       cleanupDomain,
-      cleanupDomainMember: vi.fn(),
     };
 
     await expect(consumePlatformEvents(deps)).rejects.toThrow("runtime unavailable");
@@ -68,7 +67,6 @@ describe("platform event consumer delivery", () => {
       saveCursor,
       cleanupUsers: vi.fn(async () => {}),
       cleanupDomain,
-      cleanupDomainMember: vi.fn(),
       readEvents: async (): Promise<PlatformEventPage> => ({
         events: [domainEvent("9007199254740993", "d-big")],
         nextCursor: "9007199254740993",
@@ -88,7 +86,7 @@ describe("platform event consumer delivery", () => {
     const saveCursor = vi.fn();
     const cleanupUsers = vi.fn();
     const cleanupDomain = vi.fn();
-    const deps = { readCursor: async () => "0", readEvents, saveCursor, cleanupUsers, cleanupDomain, cleanupDomainMember: vi.fn() };
+    const deps = { readCursor: async () => "0", readEvents, saveCursor, cleanupUsers, cleanupDomain };
     await consumePlatformEvents(deps);
     expect(readEvents.mock.calls.map(([after]) => after)).toEqual(["0", "2"]);
     expect(cleanupUsers).toHaveBeenCalledWith(["user-2"]);
@@ -110,7 +108,6 @@ describe("platform event consumer delivery", () => {
       saveCursor: vi.fn(),
       cleanupUsers: vi.fn(),
       cleanupDomain: vi.fn(),
-      cleanupDomainMember: vi.fn(),
       readEvents,
     });
     try {
@@ -126,38 +123,4 @@ describe("platform event consumer delivery", () => {
       vi.useRealTimers();
     }
   });
-});
-
-it("acknowledges member removal only after scoped cleanup succeeds", async () => {
-  const event = { sequence: "1", type: "member.removed" as const, domainId: "team", userId: "alice", membershipId: "M1", membershipSeq: 17,
-    occurredAt: "2026-12-02T00:00:00Z" };
-  const cleanupDomainMember = vi.fn().mockRejectedValueOnce(new Error("database unavailable")).mockResolvedValue(undefined);
-  const saveCursor = vi.fn((_cursor: string) => expect(cleanupDomainMember).toHaveBeenCalledTimes(2));
-  const deps = { readCursor: async () => "0", saveCursor: async (cursor: string) => { saveCursor(cursor); },
-    readEvents: async () => ({ events: [event], nextCursor: "1", hasMore: false }),
-    cleanupUsers: vi.fn(), cleanupDomain: vi.fn(), cleanupDomainMember };
-  await expect(consumePlatformEvents(deps)).rejects.toThrow("database unavailable");
-  expect(saveCursor).not.toHaveBeenCalled();
-  await consumePlatformEvents(deps);
-  expect(cleanupDomainMember.mock.calls).toEqual([["team", "alice", "M1", 17], ["team", "alice", "M1", 17]]);
-  expect(saveCursor).toHaveBeenCalledWith("1");
-  expect(deps.cleanupUsers).not.toHaveBeenCalled();
-  expect(deps.cleanupDomain).not.toHaveBeenCalled();
-});
-
-
-it("replays the exact removed membership when cursor persistence fails after cleanup", async () => {
-  const event = { sequence: "1", type: "member.removed" as const, domainId: "team", userId: "alice", membershipId: "M1", membershipSeq: 17,
-    occurredAt: "2026-12-02T00:00:00Z" };
-  const cleanupDomainMember = vi.fn().mockResolvedValue(undefined);
-  const saveCursor = vi.fn().mockRejectedValueOnce(new Error("cursor unavailable")).mockResolvedValue(undefined);
-  const deps = { readCursor: async () => "0", saveCursor,
-    readEvents: async () => ({ events: [event], nextCursor: "1", hasMore: false }),
-    cleanupUsers: vi.fn(), cleanupDomain: vi.fn(), cleanupDomainMember };
-  await expect(consumePlatformEvents(deps)).rejects.toThrow("cursor unavailable");
-  expect(cleanupDomainMember.mock.calls).toEqual([["team", "alice", "M1", 17]]);
-  expect(cleanupDomainMember.mock.invocationCallOrder[0]).toBeLessThan(saveCursor.mock.invocationCallOrder[0]);
-  await consumePlatformEvents(deps);
-  expect(cleanupDomainMember.mock.calls).toEqual([["team", "alice", "M1", 17], ["team", "alice", "M1", 17]]);
-  expect(saveCursor.mock.calls).toEqual([["1"], ["1"]]);
 });

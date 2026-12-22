@@ -38,7 +38,7 @@ export type GroupedGridControlsVisibility = "hover" | "always";
 /** Optional unsaved draft override associated with one item during whole-grid draft preview. */
 export interface GroupedGridItemDraftOverride {
   readonly title?: string;
-  readonly chartFile?: unknown;
+  readonly fileOverride?: unknown;
   readonly fields?: Readonly<Record<string, unknown>>;
 }
 

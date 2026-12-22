@@ -34,7 +34,7 @@ import { decideObjects, readObjectRanges } from "../product-governance/authoriza
 import { listVisibleCurrentProducts, readCurrentProductVisibility } from "../product-panels/access";
 import { applicationCatalogueClient } from "../product-panels/application-catalogue";
 import { readAuthorComponentCatalogue } from "../product-panels/component-catalogue";
-import { publishCurrentProductChanges, validateApplicationPanelReferences, validateProjectionForSave } from "../product-panels/current";
+import { publishCurrentProductChanges, requireOrdinaryProjection, validateApplicationPanelReferences, validateProjectionForSave } from "../product-panels/current";
 import { validateCurrentProductReferences } from "../product-panels/references";
 import { skillDependencyTarget } from "../skills/market-owner";
 import { skillManager } from "../skills/skill-manager";
@@ -175,6 +175,7 @@ async function inspect(context: MarketInstallContext) {
   const pack = inspectApplicationPayload(context.package.files, sdk, context.actor.credentials.locale);
   validateApplicationProvides(pack, context.package.manifest.provides);
   validateApplicationInputs(pack, context.package.manifest.inputs);
+  for (const projection of pack.source.projections) requireOrdinaryProjection(projection.input);
   return pack;
 }
 

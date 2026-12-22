@@ -542,15 +542,13 @@ it("refreshes metric-bound projections whose sourceObjectTypes overlap affected 
     });
   });
 
-  await vi.waitFor(() => {
-    expect(element.textContent).toContain("Total 11, pending 3");
-    expect([invoiceReads, constantReads, fallbackReads]).toEqual([1, 1, 1]);
-  });
+  await vi.waitFor(() => expect(element.textContent).toContain("Total 11, pending 3"));
   const beforeEnrollment = enrollmentReads;
   const beforeFallback = fallbackReads;
   const beforeInvoice = invoiceReads;
   const beforeConstant = constantReads;
   expect(beforeEnrollment).toBeGreaterThanOrEqual(1);
+  expect([beforeInvoice, beforeConstant, beforeFallback]).toEqual([1, 1, 1]);
 
   // Write reports only the customer object and type — never naming platform:MetricView directly.
   enrollmentVersion = 2;
@@ -559,12 +557,10 @@ it("refreshes metric-bound projections whose sourceObjectTypes overlap affected 
     objectTypes: ["CourseEnrollment"],
   });
 
-  await vi.waitFor(() => {
-    expect(element.textContent).toContain("Total 12, pending 2");
-    expect(fallbackReads).toBe(beforeFallback + 1);
-  });
+  await vi.waitFor(() => expect(element.textContent).toContain("Total 12, pending 2"));
   // Dependent metric and fallback (unknown-dependency) metric reread; unrelated Invoice metric and empty-dep metric do not.
   expect(enrollmentReads).toBeGreaterThan(beforeEnrollment);
+  expect(fallbackReads).toBe(beforeFallback + 1);
   expect(invoiceReads).toBe(beforeInvoice);
   expect(constantReads).toBe(beforeConstant);
   unmount();

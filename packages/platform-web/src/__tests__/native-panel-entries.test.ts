@@ -254,11 +254,9 @@ async function conversationFixture(wholeWorkbench = false, options: { withAvaila
     wait: Promise.resolve(),
   };
   const descriptors = Object.fromEntries(Object.entries(chat.projection.operations as Record<string, {
-    operation: { id: string }; target?: { input: string };
+    operation: { id: string }; target: { input: string };
   }>).map(([name, binding]) => [name, { kind: "action", effect: "write", batch: false,
-    // A targetless binding (`pinToBoard`, `saveBoardPanel`) takes its input only.
-    label: name, handlerRef: binding.operation.id,
-    target: binding.target ? { source: "input", input: binding.target.input } : { source: "none" },
+    label: name, handlerRef: binding.operation.id, target: { source: "input", input: binding.target.input },
     inputSchema: { type: "object" }, resultSchema: { type: "object" } }]));
   const preparations = new Map<string, PanelHumanOperationPreparation>();
   const messages = new Map<string, string>();

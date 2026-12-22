@@ -15,7 +15,7 @@ OntoPlato makes one business model available to people, agents and applications,
 | Understand data through business objects and relationships | Orders connect to customers, lines and products; work orders connect to devices and alerts |
 | Make answers verifiable | Formal datasets, sources, execution records, scope and limitations |
 | Preserve experience as capabilities | Business knowledge captures terminology and definitions, metrics capture repeatable calculations, and actions capture controlled writes |
-| Serve different entry points with the same rules | Chat, object details, personal boards and applications reuse the ontology and capabilities under the current identity's permissions |
+| Serve different entry points with the same rules | Chat, object details, dashboards and applications reuse the ontology and capabilities under the current identity's permissions |
 
 ## Choose your starting point
 
@@ -77,13 +77,13 @@ With the required viewing permission, open **Permission management → Members �
 
 ## Experience step 5: Bring capabilities into daily work
 
-Choose a deliverable that fits your work: a personal board for recurring trend reviews, object details for device-specific work, an application for a team workflow, or a report or PPT for communicating findings. These reuse business capabilities and should not implement separate definitions.
+Choose a deliverable that fits your work: a dashboard for recurring trend reviews, object details for device-specific work, an application for a team workflow, or a report or PPT for communicating findings. These reuse business capabilities and should not implement separate definitions.
 
 For a first experience, continue from the existing answer:
 
-> Chart these metrics as a business trend.
+> Save these metrics as a business dashboard.
 
-Press **Pin to board** on the chart result and create a new "Business trends" board tab; open that tab in Personal workspace, inspect its source metrics and current data, and reopen it to confirm reuse. An administrator can also run “Prepare observable deliverables” below to prepare observable results.
+Open the saved dashboard and inspect its source metrics and current data. Add it to Personal workspace and reopen it to confirm reuse. An administrator can also run “Prepare observable deliverables” below to prepare observable results.
 
 To try application building, open **App builder**, create an application and enter:
 
@@ -146,18 +146,18 @@ The installer publishes eight read-only metrics and two maintenance actions requ
 
 ## Optional: Prepare observable deliverables
 
-Run this command to have the configured model query actual data and generate a report, PPT and charts. After the run ends, the installer pins the charts and datasets to three personal boards using the artifact IDs registered by the platform. It can take several minutes and consumes model quota. Results and layout can vary by model; this is not a static import or a prerequisite for the core experience.
+Run this command to have the configured model query actual data and generate a report, PPT and charts. After the run ends, the installer saves three dashboards using the artifact IDs registered by the platform. It can take several minutes and consumes model quota. Results and layout can vary by model; this is not a static import or a prerequisite for the core experience.
 
 ```bash
 node examples/manufacturing/install.mjs --url http://127.0.0.1:3000 \
   --state "$HOME/ontoplato-sample/state.json" --experience
 ```
 
-Open the session link printed by the command and review sources, scope and PPT. Open the three sample board tabs in Personal workspace and confirm that every card loads data. The personal workspace favorites include the sample assistant and relevant entry points, and the three sample boards come first among its tabs. The “From business data to trusted action” workspace entry shows the experience path again.
+Open the session link printed by the command and review sources, scope and PPT. Open all three dashboards and confirm that every card loads data. The personal workspace favorites include the sample assistant and relevant entry points, and follow the three dashboards. The “From business data to trusted action” workspace entry shows the experience path again.
 
 ## Verification and recovery
 
-`--verify` rereads data and capabilities and exits nonzero on failure. `--experience` checks real report/PPT artifacts, that every pin passed the platform's verification and that the three sample boards are available, but content and layout still require visual review. Successful model execution does not establish factual correctness.
+`--verify` rereads data and capabilities and exits nonzero on failure. `--experience` checks real report/PPT artifacts and every dashboard card's data request, but content and layout still require visual review. Successful model execution does not establish factual correctness.
 
 Database import creates new tables in a transaction and does not clear existing tables. If this stage is interrupted, the installer refuses to overwrite the existing database. Ask an administrator to inspect the private state and database, or choose a new state path for a new domain. If domain creation was committed but its response was lost, or a schedule stage completed only partly, inspect server records before retrying. After a forced process termination, remove a leftover `.lock` only after confirming no installer is running.
 

@@ -38,6 +38,12 @@ export interface PlatformObjectTypeDeclaration<Result = PanelReadResultId> {
   labelKey?: string;
   /** Set for types that have a declared place in the four-layer ontology. */
   layer?: typeof platformOntologyLayers[number];
+  /**
+   * When this object type's primary key is composite `<encodeURIComponent(parentPrimaryKey)>/<encodeURIComponent(localKey)>`,
+   * declares the owning parent object type so deep-link URLs can omit the redundant parent prefix whenever the manifest
+   * carries a unique matching parent deep-link state field.
+   */
+  parentKeyType?: string;
   reads?: Readonly<Record<string, PlatformReadDeclaration<Result>>>;
   operations?: readonly string[];
   /** Named child collections owned by each instance of this type. */

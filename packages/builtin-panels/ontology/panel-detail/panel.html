@@ -371,8 +371,11 @@
             {{ t('action.delete') }}
           </sdk-button>
 
-          <!-- Available panel view mode: primary Edit + More menu -->
+          <!-- Available panel view mode: Set as personal home + primary Edit + More menu -->
           <template v-else-if="!recordUnavailable && !showEditForm">
+            <sdk-button v-if="canSetAsHome" :loading="setAsHomeRunning" @click="runSetAsHome">
+              {{ t('action.setAsHome') }}
+            </sdk-button>
             <sdk-button v-if="canEdit" type="primary" @click="startEdit">{{ t('action.edit') }}</sdk-button>
             <sdk-dropdown v-if="hasMoreActions" trigger="click" placement="bottom-end" @command="onMoreCommand">
               <sdk-button>

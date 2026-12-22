@@ -368,19 +368,12 @@ public class SSOSvcImpl implements SSOSvc {
     }
 
     private String signInDomainUser(UserDetail detail) {
-        if (detail.getDomainId() != null && (detail.getMembershipId() == null || detail.getMembershipId().isBlank())) {
-            throw new IllegalStateException("Domain sign-in requires an active membershipId");
-        }
         userPermissionSvc.populateRoles(detail);
         SaTokenSession.removeExpiredTokens(detail.getId());
         StpUtil.login(detail.getId(), new SaLoginParameter().setIsShare(false).setIsConcurrent(true)
                 .setExtra("domainId", detail.getDomainId()).setExtra("loginCode", detail.getLoginCode()).setExtra("userName", detail.getUserName())
                 .setRightNowCreateTokenSession(true));
-        var tokenSession = StpUtil.getTokenSession();
-        if (detail.getDomainId() != null) {
-            tokenSession.set(SaTokenSession.MEMBERSHIP_ID, detail.getMembershipId());
-        }
-        tokenSession.set(Constants.USER_KEY, detail);
+        StpUtil.getTokenSession().set(Constants.USER_KEY, detail);
         return StpUtil.getTokenValue();
     }
 

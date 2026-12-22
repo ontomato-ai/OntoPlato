@@ -1,4 +1,3 @@
-import { PERSONAL_DEPENDENCIES_BLOCK_PROMOTION, personalBoardPromotionBlockedSchema } from "@ontomato/contracts/platform-home";
 import { workbenchManagement, workbenchRoutePath } from "@ontomato/contracts/workbench-management";
 import { hasActivePresentationForRun, isLivePresentationEligibleRun } from "../../services/agent-host/presentation";
 import { randomUUID } from "node:crypto";
@@ -33,13 +32,16 @@ import { panelUploadsTempDir } from "../../services/product-panels/upload-store"
 import { z } from "zod";
 import {
   APPLICATION_OPEN_PATH, applicationEntryResolutionQuerySchema,
+  chartProjectionLookupResponseSchema, chartProjectionTemplateSchema, METRIC_CHART_COMPONENT,
   isApplicationPanelUse, isFrameConversationEntry, PLATFORM_CONVERSATION_PANEL_ID,
   PROJECTION_REUSE_PANEL_HEADER,
   productCurrentIdParamsSchema, productPanelGetQuerySchema, productPanelReadQuerySchema,
   type ProductPanel, type ProductPanelResponse, type ProductProjection, type ProductPanelReadQuery,
+  registerChartProjectionRequestSchema, registerChartProjectionResponseSchema,
   registerProductPanelRequestSchema,
-  registerProductProjectionRequestSchema,
+  registerProductProjectionRequestSchema, updateChartProjectionSourceRequestSchema,
 } from "@ontomato/contracts/product-panels";
+import { CHART_PROJECTION_SOURCES_PATH, chartProjectionSourceRead } from "@ontomato/contracts/panel-client-requests";
 import { domainProductIdParamsSchema, domainProductIdSchema } from "@ontomato/contracts/product-record-id";
 import { mountProductCatalog } from "./product-catalog";
 import { mountPanelPersonalState } from "./panel-personal-state";
@@ -60,10 +62,12 @@ import { readPanelDomainComponents, validateProjectionComponent } from "../../se
 import { readNestedPanel, requireRegisteredPanelRoot } from "../../services/product-panels/member-path";
 import { productDefinitionStreamRequestSchema, type ProductDefinitionStreamFrame } from "@ontomato/contracts/product-subscriptions";
 import { authorizeDefinitionStream, requirePanelDefinitions, snapshotPanelDefinitions } from "../../services/product-panels/definition-stream";
+import type { createChartProjectionService } from "../../services/product-panels/chart-sources";
 import { readRegisteredPanelEntry } from "../../services/product-panels/application-use";
 import { openApplicationDefinitions } from "../../services/product-panels/open-entry";
 import { resolvePanelAssetContext } from "../../services/application-assets/panel-assets";
 import { scanPanelContentAssetReferences, type ApplicationAssetManifest } from "@ontomato/contracts/application-assets";
+import { platformHomeStore } from "../../services/platform-home/store";
 import { admitEntryViaJava } from "../../services/product-panels/java-panel-reads";
 import { panelConfirmation } from "../../services/product-panels/confirmation";
 import { runForOwner } from "../../services/assistant/execution";
@@ -194,8 +198,10 @@ productPanelsRouter.get("/:id", wrap(async (req, res) => {
   const resolveAssetsIfAdmitted = async () => {
     if (!("source" in query) || !needsAssets) return null;
     const isPersonalHome = query.source === "registered" && query.applicationId === "home" && query.useId === "home";
+    const homePanelId = isPersonalHome ? await platformHomeStore.homePanelId(owner) : null;
+    if (isPersonalHome && homePanelId !== panel.id) return null;
     const decision = await admitEntryViaJava(
-      { applicationId: query.applicationId, useId: query.useId },
+      { applicationId: query.applicationId, useId: query.useId, ...(homePanelId !== null && { panelId: homePanelId }) },
       credentials,
     );
     if (decision.status !== "ready") return null;
@@ -220,6 +226,38 @@ productPanelsRouter.put(workbenchRoutePath(workbenchManagement.panelSave.routes.
 }));
 export const productProjectionsRouter = Router();
 mountProductCatalog(productProjectionsRouter, "projection");
+export function createChartProjectionsRouter(service: ReturnType<typeof createChartProjectionService>) {
+  const router = Router();
+  const collection = CHART_PROJECTION_SOURCES_PATH.slice("/product-projections".length);
+  const template = chartProjectionSourceRead.template.slice("/product-projections".length);
+  const projectionParams = z.object({ projectionId: productCurrentIdParamsSchema.shape.id }).strict();
+  const savedTemplateSchema = chartProjectionTemplateSchema.pick({ chartFile: true });
+  router.get(collection, wrap(async (req, res) => {
+    const { owner, credentials } = context(req);
+    const source = registerChartProjectionRequestSchema.parse(req.query);
+    const projectionId = await service.lookup(owner, credentials, source);
+    res.json(chartProjectionLookupResponseSchema.parse({ projectionId }));
+  }));
+  router.post(collection, wrap(async (req, res) => {
+    const { owner, credentials } = context(req);
+    const source = registerChartProjectionRequestSchema.parse(req.body);
+    const projection = await service.register(owner, credentials, source);
+    res.json(registerChartProjectionResponseSchema.parse({ projection }));
+  }));
+  router.get(template, wrap(async (req, res) => {
+    const { owner, credentials } = context(req);
+    const { projectionId } = projectionParams.parse(req.params);
+    res.json(chartProjectionTemplateSchema.parse(await service.read(owner, credentials, projectionId)));
+  }));
+  router.put(template, wrap(async (req, res) => {
+    const { owner, credentials } = context(req);
+    const { projectionId } = projectionParams.parse(req.params);
+    const { chartFile } = updateChartProjectionSourceRequestSchema.parse(req.body);
+    res.json(savedTemplateSchema.parse(await service.edit(owner, credentials, projectionId, chartFile.content)));
+  }));
+  return router;
+}
+
 productProjectionsRouter.get("/first-publication-options", wrap(async (req, res) => {
   const { credentials } = context(req);
   res.set("Cache-Control", "no-store").json(await readFirstPublicationOptions(credentials));
@@ -236,7 +274,8 @@ productProjectionsRouter.get("/:id", wrap(async (req, res) => {
 }));
 productProjectionsRouter.put(workbenchRoutePath(workbenchManagement.projectionSave.routes.save, "/api/product-projections"), wrap(async (req, res) => {
   const c = context(req), { id } = domainProductIdParamsSchema.parse(req.params);
-  const request = parseRegistration(registerProductProjectionRequestSchema, req.body, `Projection '${id}'`);
+  const branch = req.body?.componentId === METRIC_CHART_COMPONENT ? 1 : 0;
+  const request = parseRegistration(registerProductProjectionRequestSchema, req.body, `Projection '${id}'`, branch);
   const solePanelId = domainProductIdSchema.optional().parse(req.header(PROJECTION_REUSE_PANEL_HEADER));
   const projection = await saveCurrentProjection(c.owner, c.credentials, id, request, solePanelId);
   res.json({ projection });
@@ -458,16 +497,9 @@ panelOperationsRouter.post("/panel-operations/intents/:intentId/dispatch", wrap(
   const { owner, credentials } = context(req);
   const { intentId } = panelHumanOperationIntentParamsSchema.parse(req.params);
   const { source, option } = dispatchPanelHumanOperationIntentRequestSchema.parse(req.body);
-  const dispatch = panelHumanOperationDispatchResponseSchema.parse(
+  res.set("Cache-Control", "no-store").json(panelHumanOperationDispatchResponseSchema.parse(
     await dispatchHumanPanelOperation(owner, credentials, intentId, source, option),
-  );
-  res.set("Cache-Control", "no-store");
-  if (dispatch.kind === "dispatched" && dispatch.outcome?.kind === "refusal"
-    && dispatch.outcome.code === PERSONAL_DEPENDENCIES_BLOCK_PROMOTION) {
-    res.status(409).json(personalBoardPromotionBlockedSchema.parse(dispatch.outcome.details));
-    return;
-  }
-  res.json(dispatch);
+  ));
 }));
 panelOperationsRouter.post("/panel-operations/intents/:intentId/cancel", wrap(async (req, res) => {
   const { owner } = context(req);

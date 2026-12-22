@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   ACTION,
   AGENT_DEFINITION,
+  DASHBOARD_CARD,
   FUNCTION,
   METRIC_VIEW,
 } from "./platform-object-identifiers";
@@ -34,6 +35,7 @@ export const REFERENCE_TARGET_KINDS = [
   "READ_FUNCTION",
   "AGENT",
   "SKILL",
+  "DASHBOARD_CARD",
 ] as const;
 
 export const referenceTargetKindSchema = z.enum(REFERENCE_TARGET_KINDS);
@@ -52,6 +54,7 @@ export const REFERENCE_USAGES = [
   "projection.metric",
   "projection.read-function",
   "projection.agent",
+  "projection.dashboard-card",
   "object-detail.panel",
   "object-detail.object-type",
   "agent.skill",
@@ -311,7 +314,9 @@ export function extractProjectionReferenceEdges(definition: unknown): ProductRef
         const primaryKey = nonEmptyString(literal.primaryKey);
         if (className) addConcreteObjectType(objectTypes, className);
         if (className && primaryKey) {
-          if (className === METRIC_VIEW) {
+          if (className === DASHBOARD_CARD) {
+            edges.push({ targetKind: "DASHBOARD_CARD", targetId: primaryKey, usage: "projection.dashboard-card" });
+          } else if (className === METRIC_VIEW) {
             edges.push({ targetKind: "METRIC", targetId: primaryKey, usage: "projection.metric" });
           } else if (className === AGENT_DEFINITION) {
             edges.push({ targetKind: "AGENT", targetId: primaryKey, usage: "projection.agent" });
@@ -353,6 +358,12 @@ export function extractProjectionReferenceEdges(definition: unknown): ProductRef
         }
       }
     }
+  }
+
+  const metricId = nonEmptyString(def.metricId);
+  if (metricId) {
+    edges.push({ targetKind: "METRIC", targetId: metricId, usage: "projection.metric" });
+    objectTypes.add(METRIC_VIEW);
   }
 
   const conversationEntry = asRecord(def.conversationEntry);
