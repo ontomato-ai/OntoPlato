@@ -4,7 +4,6 @@ import { z } from "zod";
 import { agentHostAgentSchema } from "./agent-host";
 import { agentRefSchema } from "./agent-channel";
 import {
-  agentAvailableSkillSchema,
   runtimeSkillNamespaceSchema,
   runtimeSkillRefSchema,
   runtimeSkillSelectionSchema,
@@ -109,10 +108,6 @@ export type AssistantAgentDefinition = z.infer<
   typeof assistantAgentDefinitionSchema
 >;
 export type AssistantAgentInput = z.infer<typeof assistantAgentInputSchema>;
-export const agentAvailableSkillsRequestSchema = z.object({ agentId: runtimeIdSchema }).strict();
-export const agentAvailableSkillsResponseSchema = z.object({ skills: z.array(agentAvailableSkillSchema) }).strict();
-export type AgentAvailableSkillsResponse = z.infer<typeof agentAvailableSkillsResponseSchema>;
-
 export const assistantAgentOptionSchema = agentHostAgentSchema;
 export const assistantAgentListSchema = z.object({
   agents: z.array(assistantAgentOptionSchema),

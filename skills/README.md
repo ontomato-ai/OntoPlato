@@ -37,16 +37,16 @@ Installed skills follow the OntoPlato instance they connect to, so updating the 
 
 ## Skill Catalog
 
-| Skill ID | Chinese Title | English Title | Layer / Purpose | Host Callbacks / Scope / Surface (`ontoplato.json`; `surface` defaults to `"intent"`) |
+| Skill ID | Chinese Title | English Title | Layer / Purpose | Host Callbacks / Scope (`ontoplato.json`) |
 | --- | --- | --- | --- | --- |
-| `ontoplato-query` | 本体查询 | OntoPlato Query | Query ontology schema, DSL, values, knowledge, and published metrics | `callbacks: ["retrieval"]`, `selectionScope: "all"`, `surface: "internal"` |
+| `ontoplato-query` | 本体查询 | OntoPlato Query | Query ontology schema, DSL, values, knowledge, and published metrics | `callbacks: ["retrieval"]`, `selectionScope: "all"` |
 | `ontoplato-analyst` | 数据分析 | OntoPlato Analyst | Delegate data retrieval, reuse metrics, and present evidence-backed answers | — |
-| `ontoplato-data-retrieval` | 数据提取 | OntoPlato Data Retrieval | Deliver verified `.dataset.json` files from DSL or Python packages | `callbacks: ["retrieval-session"]` (the retriever's own session; runs that cannot provide it do not load the skill), `selectionScope: "system-only"`, `surface: "internal"` |
+| `ontoplato-data-retrieval` | 数据提取 | OntoPlato Data Retrieval | Deliver verified `.dataset.json` files from DSL or Python packages | `callbacks: ["retrieval-session"]` (the retriever's own session; runs that cannot provide it do not load the skill), `selectionScope: "system-only"` |
 | `ontoplato-chart` | 图表制作 | OntoPlato Chart | Generate `.chart.json` charts, WGS-84 point maps, and China province choropleths | — |
-| `ontoplato-report` | 深度分析与报告 | Deep Analysis & Report | Multi-angle root-cause, comparison, and anomaly analysis in chat, or evidence-based Markdown reports with self-review and on-demand PPTX decks | — |
+| `ontoplato-report` | 分析报告 | OntoPlato Report | Produce evidence-based Markdown reports and on-demand PPTX decks | — |
 | `ontoplato-feedback` | 产品反馈 | Product Feedback | Organize and anonymously submit product issues or feature requests after user confirmation | — |
 | `ontoplato-product-guide` | 产品说明 | Product guide | Answer product capability, usage, deployment, configuration, and release-note questions from bundled docs | — |
-| `ontoplato-knowledge-submit` | 知识提交 | OntoPlato Knowledge Submit | Submit user-confirmed business scope as pending business knowledge | `callbacks: ["knowledge-submit"]`, `selectionScope: "all"`, `surface: "internal"` |
+| `ontoplato-knowledge-submit` | 知识提交 | OntoPlato Knowledge Submit | Submit user-confirmed business scope as pending business knowledge | `callbacks: ["knowledge-submit"]`, `selectionScope: "all"` |
 | `ontoplato-knowledge-governance` | 知识治理 | OntoPlato Knowledge Governance | Audit ontology/knowledge, extract source-backed knowledge, and track work records | `callbacks: ["governance"]`, `selectionScope: "all"` |
 | `ontoplato-model-builder` | 本体建模 | OntoPlato Model Builder | Connect data sources, build/update ontomap definitions, and import business/vector data | — |
 | `ontoplato-book-modeling` | 文献建模 | OntoPlato Book Modeling | Build sourced book/document ontologies (Excel, Markdown guide, import package) | — |
@@ -57,7 +57,7 @@ Installed skills follow the OntoPlato instance they connect to, so updating the 
 | `ontoplato-domain-config` | 域配置迁移 | OntoPlato Domain Config | Export, copy, publish, and restore the 20 domain configuration tables across domains | — |
 | `ontoplato-app-builder` | 应用构建 | OntoPlato App Builder | Decompose requirements across layers, coordinate atomic skills, and assemble/preview/publish applications | `callbacks: []`, `selectionScope: "system-only"` |
 | `ontoplato-panel-builder` | 面板构建 | OntoPlato Panel Builder | Select SDK base components, author custom domain components, projections, and panels, and run `panel check` | `callbacks: []`, `selectionScope: "system-only"` |
-| `ontoplato-page-operator` | 页面操作 | OntoPlato Page Operator | Discover live pages, read projections, fill forms, and run declared page operations | `callbacks: ["page-control"]`, `selectionScope: "all"`, `surface: "internal"` |
+| `ontoplato-page-operator` | 页面操作 | OntoPlato Page Operator | Discover live pages, read projections, fill forms, and run declared page operations | `callbacks: ["page-control"]`, `selectionScope: "all"` |
 | `ontoplato-agent-builder` | 智能体配置 | OntoPlato Agent Builder | Create and edit agent definitions via live page tools or direct CLI | — |
 | `ontoplato-dashboard` | 仪表盘管理 | OntoPlato Dashboard | Headless CLI for reading, linking, creating, and updating saved dashboards | — |
 | `ontoplato-ops-diagnosis` | 质量诊断 | OntoPlato Quality Diagnosis | Diagnose service or Q&A faults using authorized read-only evidence | `callbacks: ["diagnosis-evidence"]`, `selectionScope: "system-only"` |

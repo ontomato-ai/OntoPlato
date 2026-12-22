@@ -1378,7 +1378,6 @@ export const de = {
   "assistant.skills.analyst.title": "Ontologie-Analyst",
   "assistant.skills.report.description": "Einen beleggestützten Bericht schreiben oder ihn auf Wunsch in eine PowerPoint-Präsentation umwandeln.",
   "assistant.skills.report.title": "Analysebericht",
-  "assistant.skills.invalidReference": "Wählen Sie nur Fähigkeiten aus, die diesem Agenten zur Verfügung stehen.",
   "assistant.skills.systemRestricted.reason": "Diese Fähigkeit ist einem Systemagenten vorbehalten und kann für keinen anderen Agenten ausgewählt werden.",
   "assistant.skills.systemBuiltIn.reason": "Integrierte Plattform-Fähigkeit; wird mit Produktversionen aktualisiert und kann nicht entfernt werden.",
   "assistant.skills.unsupportedCallback.reason": "Dieser Agent unterstützt die von dieser Fähigkeit benötigten Plattformfunktionen nicht.",

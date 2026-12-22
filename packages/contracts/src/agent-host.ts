@@ -3,7 +3,6 @@ import { presentationBindingSchema, presentationFrameSchema, presentationReceipt
 import { panelObjectIdentitySchema } from "./panel-manifest";
 import { panelCompletedOperationSchema, panelOperationAffectedSchema } from "./panel-operations";
 import { z } from "zod";
-import { runtimeSkillRefSchema } from "./agent-runtime-skills";
 import { pageSkillContextSchema } from "./page-context";
 import { agentAttachmentSupportSchema, userAttachmentsSchema } from "./user-attachments";
 import {
@@ -180,14 +179,11 @@ export const agentHostSendRequestSchema = z
     variables: z.record(z.unknown()).optional(),
     /** Files already uploaded to this conversation's `inputs/`, sent with the message. */
     attachments: userAttachmentsSchema.optional(),
-    referencedSkills: z.array(runtimeSkillRefSchema).optional(),
   })
   .strict()
   .superRefine((value, context) => {
     if (value.selectedOption !== undefined && value.replyTo === undefined)
       context.addIssue({ code: z.ZodIssueCode.custom, message: "A selection requires replyTo" });
-    if (value.referencedSkills !== undefined && value.replyTo !== undefined)
-      context.addIssue({ code: z.ZodIssueCode.custom, path: ["referencedSkills"], message: "An answer to a question carries no skill references" });
     if (value.attachments !== undefined && value.replyTo !== undefined)
       context.addIssue({ code: z.ZodIssueCode.custom, message: "An answer to a question carries no attachments" });
   });

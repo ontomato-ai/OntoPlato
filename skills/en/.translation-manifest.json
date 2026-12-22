@@ -6,7 +6,7 @@
   "ontoplato-agent-builder/references/forms.md": "7431864891b14a1b99be7977a9d09ed7c4c1885a838d5cf054b3217e0d27d226",
   "ontoplato-agent-builder/references/pages.md": "186283f34c1de3e20aa82cac0abe378d187b5a4ad5384cb83dbdc094a60fb4b5",
   "ontoplato-agent-builder/references/tasks.md": "5047482df9955538de7474bd0c75b70a545befeae79aa19a8735353c7dc29cdf",
-  "ontoplato-analyst/SKILL.md": "80a61d4908218d8baf859ea2fe560bfc060912cd6adc009045903bbe19fb19da",
+  "ontoplato-analyst/SKILL.md": "725c2ada21d4e5bd9436a4796a604e75b331c7c42657f56dab092b5d9beb8b89",
   "ontoplato-analyst/references/actions.md": "9708ba3e6910546dbf18f4c28fe53315a724b0dff3ea1faf4fc8e916ceb4f694",
   "ontoplato-app-builder/GUIDE.md": "3df189f3415e71c6409b79486d024496f2ef69cf02035fbebe84eebe091dc094",
   "ontoplato-app-builder/SKILL.md": "e30aa81e1ea96bd8dd9d2f71e7fe75026b23f543c740473fed23e1768ae0a21b",
@@ -17,9 +17,9 @@
   "ontoplato-book-modeling/SKILL.md": "22ec1f24398d5e3eb7e61a287063099f4b6f2db5e1f9dffa3e815c7d47e5f717",
   "ontoplato-book-modeling/references/deliverables.md": "d70088e972f356ce25398282112d6fee2702e91cf59089ba8372fe6602f5b07f",
   "ontoplato-book-modeling/references/import-handoff.md": "849b0a843e3978ca4795a79273c74b18868b0103cd63921d8863017e0422b053",
-  "ontoplato-capability-builder/SKILL.md": "a60080d701a2f7fe77440dc4548447937977e4cf596e64c898cfcd8ae1524179",
-  "ontoplato-capability-builder/references/actions.md": "b2923ac8c0c8d590e6a302a2298a203d72d19f5239f4ed9d788d5919ac999fe0",
-  "ontoplato-capability-builder/references/function-package.md": "682a32147d396be558f91b463d81f083544f019aa1b9a896b0ecb7178f439525",
+  "ontoplato-capability-builder/SKILL.md": "7a911eb6b5aed22a1dd0f07044eb1d27e1bb73d9a083e8b97806f3370799d221",
+  "ontoplato-capability-builder/references/actions.md": "fce7b3d70187e8da6102dc21351c775e0528c09aa76964a37c67dc021916ef3d",
+  "ontoplato-capability-builder/references/function-package.md": "5ec8b4bf0c7058799a38b1eeca0df4068d307a46c856c1db1291f6626091beb9",
   "ontoplato-capability-builder/references/metrics.md": "bccfe24104e6953f341119696c163832c11fe6f7d05c606714ccd578d89f9ac7",
   "ontoplato-capability-builder/references/query-subgraph.md": "088039baa6917d83e0bf453b8d6c13c434351b8127185786c1631ede9f16e8d0",
   "ontoplato-chart/SKILL.md": "256cd79b2db9bd7455c0b686f01326dfee9203935e2b23db8bbc4f4d0cf72352",
@@ -86,7 +86,7 @@
   "ontoplato-permission/references/user-attribute-row-permissions.md": "f121396ba15405a60a4fa16a433b3d141f569337b9e1cbc6a141b68de077e4b0",
   "ontoplato-product-guide/SKILL.md": "46e7322ff377562ae689beddcd632065b233733958791404e5686b4cad6c1644",
   "ontoplato-query/SKILL.md": "cdb2314a11ee4ba85cf81a5055142419f98b6debf0c5ac0730a9e3ce78b36a2a",
-  "ontoplato-report/SKILL.md": "c43f13c0d33a5133b0358ff374f807f34768cb8c59f80bd971870369de778dbb",
+  "ontoplato-report/SKILL.md": "a9997dbccd706f6f64cdfc6cb0f6c617389f3935eafe68199e90506ccf742e0e",
   "ontoplato-report/references/presentation.md": "1cae23e5018cf7d91f238e6732854dec0a1fe825af2cd5ba20c7c25b29988dc4",
   "ontoplato-workflow-admin/SKILL.md": "eb1df4aba04f9d9c722fb849af4121a132ce4b7480aee5cd3e24377b6ad85acf",
   "ontoplato-workflow-admin/references/environment.md": "093efbf3724625b11db37688961dae1cb71333b132fe7bbe0f62ceb76ff2d6ff",
@@ -100,5 +100,5 @@
   "ontoplato-workflow-admin/references/workflow-definition.md": "02822d610d631586dd479b846ad155f8baa6302083c21771dee2eb7a43d29955",
   "ontoplato-workflow-operator/SKILL.md": "ef4cd5488ca4b6f220f96a2548ab31dbdd0357b24185ded397821bd26028e1d6",
   "ontoplato-workflow-operator/references/case.md": "80c34ef5fbb5c3bf8c441e7a09e3d85456c032d62e4a45f217e33355b916865f",
-  "ontoplato-workflow-operator/references/operations.md": "83efe0db42ee99e7754f66e12065606341fd4be84065bf0efca9765edd1afd0b"
+  "ontoplato-workflow-operator/references/operations.md": "68a21c290956c855b39ae7c0abcee248ac2b44c5bebf42f746cfee74fd667c97"
 }

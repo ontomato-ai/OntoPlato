@@ -758,7 +758,6 @@ export const zhCN = {
   "assistant.skills.pageOperator.description": "发现应用和页面、读取页面数据、填写表单，并调用已声明的页面操作。",
   "assistant.skills.unavailable.name": "不可用技能",
   "assistant.skills.unavailable.reason": "此技能当前不可用。",
-  "assistant.skills.invalidReference": "请选择当前智能体可用的技能。",
   "assistant.skills.systemRestricted.reason": "此技能为系统智能体专用，不能给其他智能体选择。",
   "assistant.skills.systemBuiltIn.reason": "平台自带技能，随产品版本更新，不可移除。",
   "assistant.skills.unsupportedCallback.reason": "当前智能体不支持该技能声明的平台能力。",

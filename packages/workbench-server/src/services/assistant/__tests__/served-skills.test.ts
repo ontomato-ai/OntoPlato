@@ -1,27 +1,30 @@
 import { expect, it, vi } from "vitest";
+import { platformSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 
+const mocks = vi.hoisted(() => ({ info: vi.fn() }));
+vi.mock("../../../logging/logger", () => ({
+  createLogger: () => ({ info: mocks.info, warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
+}));
 vi.mock("../../agent-runtime/skills", () => ({
   publishSkill: async (_path: string, skill: unknown) => ({ skill, digest: "a".repeat(64) }),
   publishSkillPackage: vi.fn(),
 }));
-vi.mock("../../../infrastructure/product-storage-client", () => ({
-  listStoredProducts: async () => ({ items: [] }),
-}));
 
-const { availableAssistantSkills, prepareAssistantSkills } = await import("../skills");
-const { APP_BUILDER_KIND, appBuilderSkills } = await import("../../app-builder/definition");
+const { loadablePlatformSkills, publishPlatformSkillsForLocale } = await import("../skills");
+const { appBuilderSkills } = await import("../../app-builder/definition");
 
-it("projects and loads only the platform skills whose callbacks App Builder can serve", async () => {
+it("leaves out a skill whose declared callback the run cannot provide, and says so in the log", async () => {
   const catalogue = await appBuilderSkills("en");
-  const agent = { kind: APP_BUILDER_KIND, skills: [] };
-  const credentials = { locale: "en" };
-  const available = await availableAssistantSkills("domain", agent, credentials);
-  const published = await prepareAssistantSkills("domain", agent, credentials);
-  const loaded = published.skills.map(({ skill }) => skill.name);
+  const published = await publishPlatformSkillsForLocale(catalogue, "en");
 
   // The retriever's own session is provided only by the ontology service's retriever runs.
+  const loaded = published.skills.map(({ skill }) => skill.name);
   expect(loaded).not.toContain("ontoplato-data-retrieval");
   expect(loaded).toEqual(catalogue.map(ref => ref.name).filter(name => name !== "ontoplato-data-retrieval"));
   expect(published.callbacks).not.toContain("retrieval-session");
-  expect(available.map(({ skill }) => skill.name)).toEqual(loaded);
+  expect(mocks.info).toHaveBeenCalledWith(
+    "Skill ontoplato-data-retrieval not loaded: the run cannot provide its callback retrieval-session");
+  // The read-only page lists what the run loads.
+  expect((await loadablePlatformSkills(catalogue, "en")).map(ref => ref.name)).toEqual(loaded);
+  expect(await loadablePlatformSkills([platformSkillRef("ontoplato-query")], "zh-CN")).toEqual([platformSkillRef("ontoplato-query")]);
 });

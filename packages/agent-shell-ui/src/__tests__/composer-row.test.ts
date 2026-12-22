@@ -51,7 +51,7 @@ it("puts what the message carries and send on the line under a conversation's in
   const sent: string[] = [];
   const { root, app } = mount(false, sent);
   try {
-    expect(names(root.querySelector(".composer-body")!)).toEqual(["composer-input-main", "composer-controls"]);
+    expect(names(root.querySelector(".composer-body")!)).toEqual(["textarea", "composer-controls"]);
     expect(names(root.querySelector(".composer-controls")!)).toEqual(["composer-context", "composer-actions"]);
 
     const input = root.querySelector("textarea")!;
@@ -70,7 +70,7 @@ it("floats with the agent above, beside the fold, and the input and send on one 
   const { root, app } = mount(true, []);
   try {
     expect(root.querySelector(".composer-bar .composer-agent .switch-trigger")).not.toBeNull();
-    expect(names(root.querySelector(".composer-body")!)).toEqual(["composer-input-main", "composer-controls"]);
+    expect(names(root.querySelector(".composer-body")!)).toEqual(["textarea", "composer-controls"]);
     expect(names(root.querySelector(".composer-controls")!)).toEqual(["composer-context", "composer-actions"]);
     expect(root.querySelector(".composer-body .switch-trigger")).toBeNull();
   } finally {

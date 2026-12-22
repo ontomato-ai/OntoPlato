@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { agentHostSendRequestSchema } from "./agent-host";
 import {
   ARTIFACT_CHART_SKILLS,
   ARTIFACT_MARKDOWN_PROMPT,
@@ -21,12 +20,6 @@ import {
 import { domainSkillDefinitionSchema } from "./skills";
 import { nonChartViewWidgetSchema } from "./object-views";
 
-test("agent host replies reject the referencedSkills field even when it is empty", () => {
-  const reply = { message: "Approved", replyTo: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" };
-  assert.equal(agentHostSendRequestSchema.safeParse(reply).success, true);
-  assert.equal(agentHostSendRequestSchema.safeParse({ ...reply, referencedSkills: [] }).success, false);
-});
-
 test("platformSkillRef uses the unified platform provider namespace", () => {
   assert.equal(PLATFORM_SKILL_PROVIDER, "platform");
   assert.deepEqual(platformSkillRef("ontoplato-chart"), {
@@ -41,23 +34,19 @@ test("ontoplatoSkillConfigSchema applies defaults and enforces strict callback a
   assert.deepEqual(ontoplatoSkillConfigSchema.parse({}), {
     callbacks: [],
     selectionScope: "all",
-    surface: "intent",
   });
   assert.deepEqual(
     ontoplatoSkillConfigSchema.parse({
       callbacks: [...ONTOPLATO_SKILL_CALLBACKS],
       selectionScope: "system-only",
-      surface: "internal",
     }),
     {
       callbacks: ["retrieval", "retrieval-session", "knowledge-submit", "governance", "page-control", "diagnosis-evidence"],
       selectionScope: "system-only",
-      surface: "internal",
     },
   );
   assert.throws(() => ontoplatoSkillConfigSchema.parse({ callbacks: ["unknown-callback"] }));
   assert.throws(() => ontoplatoSkillConfigSchema.parse({ selectionScope: "domain-only" }));
-  assert.throws(() => ontoplatoSkillConfigSchema.parse({ surface: "hidden" }));
   assert.throws(() => ontoplatoSkillConfigSchema.parse({ shortcuts: [] }));
   assert.throws(() => ontoplatoSkillConfigSchema.parse({ extraField: true }));
 });

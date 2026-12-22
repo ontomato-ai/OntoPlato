@@ -35,6 +35,12 @@ vi.mock("../../../config/environment", () => ({
 vi.mock("../../../config/query-settings", () => ({ getQueryTimeoutMs: () => 900_000 }));
 vi.mock("../skills", () => ({
   prepareAssistantSkills: mocks.skills,
+  prepareSystemAgentSkills: async (_domainId: string, builtIn: unknown[], _extra: unknown[], credentials: { locale?: string }) => {
+    const published = await mocks.publishPlatform(builtIn, credentials?.locale);
+    return { ...published, pageControl: published.callbacks.has("page-control"), currentPage: null };
+  },
+  publishPlatformSkillsForLocale: mocks.publishPlatform,
+  validateCurrentPageContext: async () => null,
 }));
 vi.mock("../context", () => ({ assistantOntologyContext: mocks.overview }));
 vi.mock("../store", () => ({ assistantStore: { turns: async () => [], recordRetrievalScope: mocks.record } }));
@@ -52,7 +58,6 @@ import { prepareAppBuilderRun } from "../../app-builder/prepare";
 import { executionBusinessCallbacks } from "../execution-callback";
 import { unwrapCallbackCredential } from "../../agent-runtime/callback-credential";
 import { skillRegistryManager } from "../../skills/registry-manager";
-import { systemAgentBuiltInSkills } from "../system-agent-policy";
 import type { RuntimeSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 
 const sessionId = "11111111-1111-4111-8111-111111111111";
@@ -88,17 +93,11 @@ afterAll(async () => {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.open.mockResolvedValue({ id: runId });
-  mocks.skills.mockImplementation(async (_domainId: string, agent: { kind: string }, credentials: { locale: string }) => {
-    if (agent.kind === "app-builder") {
-      const published = await mocks.publishPlatform(await systemAgentBuiltInSkills(agent.kind, credentials.locale), credentials.locale);
-      return { ...published, pageControl: published.callbacks.has("page-control"), currentPage: null };
-    }
-    return {
-      skills: [{ skill: analyst, digest }],
-      callbacks: new Set(["retrieval", "page-control"]),
-      pageControl: true,
-      currentPage: null,
-    };
+  mocks.skills.mockResolvedValue({
+    skills: [{ skill: analyst, digest }],
+    callbacks: new Set(["retrieval", "page-control"]),
+    pageControl: true,
+    currentPage: null,
   });
   mocks.publishPlatform.mockImplementation(async (refs: RuntimeSkillRef[], locale?: string) => {
     const declared = new Map((await skillRegistryManager.publicSkills(locale)).map(meta => [meta.id, meta.config.callbacks]));
@@ -233,7 +232,9 @@ it("wires app-builder runs by their skills' declarations, as any agent: every pl
   const prep = basePreparation(null);
   prep.a.kind = "app-builder";
   const run = runtimeStartRunRequestSchema.parse(await prepareAppBuilderRun(prep));
-  expect(mocks.skills).toHaveBeenCalledWith(prep.owner.domainId, prep.a, prep.credentials, undefined, prep.owner.userId, undefined);
+  // The catalogue goes to publishing, which loads the skills the run can serve (served-skills.test.ts).
+  expect(mocks.publishPlatform.mock.calls[0]?.[0].map((ref: RuntimeSkillRef) => ref.name))
+    .toEqual((await skillRegistryManager.publicSkills("en")).map(meta => meta.id));
   expect(run).not.toHaveProperty("environment");
   expect(run.definition.skills).toContainEqual(expect.objectContaining({
     skill: { namespace: { kind: "provider", provider: "platform" }, name: "ontoplato-app-builder" },

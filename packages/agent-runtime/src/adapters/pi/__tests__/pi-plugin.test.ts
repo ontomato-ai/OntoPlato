@@ -185,7 +185,7 @@ describe("PI 1.4.0 RPC plugin", () => {
     return session.startTurn({ runId: "run", input: opening, context: "Initial host context", host: target.callbacks });
   }
 
-  function createSessionOwner(gatewayBaseUrl: string) {
+  function createSessionOwner(gatewayBaseUrl: string, initialRefs: readonly string[] = []) {
     const id = randomUUID();
     const scope = { hostId: "host", domainId: "domain" };
     const agent = { providerId: "fixture", agentId: "assistant" };
@@ -198,15 +198,11 @@ describe("PI 1.4.0 RPC plugin", () => {
         requestedBy: null, root: { session, runId: "run" }, userRecipient: { session, actor },
       },
     };
-    const refs: Array<string | null> = [];
-    let contextDigest: string | null = null;
+    const refs = [...initialRefs];
     const store = {
       session: async () => ({ workspaceId: null, latestRunId: "run", activeRunId: null }),
-      sessionEngine: async () => ({ engineRef: refs.at(-1) ?? null, contextDigest }),
-      saveEngineRef: async (_scope: unknown, _id: string, ref: string | null, fingerprint: string | null) => {
-        refs.push(ref);
-        contextDigest = fingerprint;
-      },
+      sessionEngine: async () => ({ engineRef: refs.at(-1) ?? null }),
+      saveEngineRef: async (_scope: unknown, _id: string, ref: string) => { refs.push(ref); },
     } as unknown as RuntimeStore;
     let released = deferred<void>();
     let leasesIssued = 0;
@@ -303,16 +299,14 @@ describe("PI 1.4.0 RPC plugin", () => {
   it("rebuilds a missing committed PI session from recorded history", async () => {
     const requests = await configure(() => ({ status: "answer", text: "From the model" }));
     const gatewayBaseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-    const { id, scope, refs, owner, options } = createSessionOwner(gatewayBaseUrl);
+    const missingRef = randomUUID();
+    const { id, scope, refs, owner, options } = createSessionOwner(gatewayBaseUrl, [missingRef]);
 
     try {
-      const { handle: { engineRef: missingRef } } = await owner.open(scope, id, options);
-      await owner.release(scope, id);
-      await rm(join(directories.state, "pi.jsonl"));
       const rebuilt = await owner.open(scope, id, {
         ...options, previousContext: async () => [user("Recovered database context")],
       });
-      expect(refs).toEqual([missingRef, null, rebuilt.handle.engineRef]);
+      expect(refs).toEqual([missingRef, rebuilt.handle.engineRef]);
       expect(rebuilt.handle.engineRef).not.toBe(missingRef);
       expect(owner.needsOpen(scope, id)).toBe(false);
       expect(await readFile(join(directories.state, "pi.jsonl"), "utf8")).toContain(rebuilt.handle.engineRef);

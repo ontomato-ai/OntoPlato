@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { runtimeArtifactSchema } from "./agent-runtime-artifacts";
-import { agentReferencedSkillsSchema } from "./agent-runtime-skills";
 import {
   runtimeRunDetailCategorySchema,
   runtimeRunDetailSchema,
@@ -77,7 +76,6 @@ export const agentSessionMessageSchema = z.discriminatedUnion("role", [
     role: z.literal("user"),
     content: z.union([z.string(), z.array(z.union([visibleTextSchema, visibleImageSchema]))]),
     attachments: userAttachmentsSchema.optional(),
-    referencedSkills: agentReferencedSkillsSchema.optional(),
     timestamp: timestampMsSchema,
   }).strict(),
   agentSessionAssistantMessageSchema,

@@ -9,13 +9,6 @@ import {
   type DisplayHistory, type DisplayPage, type DisplayPageController, type DisplayView, type PageContext, type PageSelection,
   type AttachmentTray, type PanelChatHost, type PanelChatSendErrorOwner, type ShellBottomEntry, type ShellFeatureDeclaration, type ShellWorkbenchDeclaration,
   mergeUnsentDraft,
-  displayRuntimeSkillRefs,
-  referencedSkillsFromUnknown,
-  serializeReferencedSkills,
-  sameReferencedSkills,
-  type AgentReferencedSkills,
-  type AvailableSkillsState,
-  type RuntimeSkillRef,
   openArtifactForReference,
 } from "@ontomato/agent-shell-ui";
 import { useLeaveConfirmation, usePageAccess, usePageAdmission, usePilotPage, useUnsavedChanges } from "@ontomato/platform-shell";
@@ -27,10 +20,9 @@ import type { WorkbenchAppearance } from "@ontomato/contracts/workbench-appearan
 import { getWorkbenchAppearance } from "../api";
 import { createAssistantClient, createAssistantFeedback, createPanelOperationSettings } from "@ontomato/platform-core/assistant-host";
 import { readRememberedAgent, readRememberedSession, rememberAgent, rememberSession } from "../remembered-agent";
-import { decodeHandoffSkills } from "../handoff-skills";
 import { conversationAgentKey } from "../../../conversation-agent";
 import { useShellLabels } from "@ontomato/platform-core/composables/useShellLabels";
-import { agentArtifactTargetSchema, type AgentArtifactTarget } from "@ontomato/contracts/agent-host";
+import { agentArtifactTargetSchema, type AgentArtifactTarget, type AgentHostSession } from "@ontomato/contracts/agent-host";
 import { panelOperationConfirmationResultSchema } from "@ontomato/contracts/panel-agent";
 import type { DefaultAgent } from "@ontomato/contracts/default-agent";
 import { AGENT_DEFINITION, AGENT_SESSION } from "@ontomato/contracts/platform-object-identifiers";
@@ -148,8 +140,7 @@ const editingBrand = ref(false);
 /**
  * `?agentId=` or `?agentKind=` names the agent a link from elsewhere asks for: alone it opens a new conversation with
  * it, with `&prompt=` that conversation starts with the text, with `&prefill=` the text is placed in the composer for
- * human review without auto-sending, and with `&sessionId=` it reopens that conversation. `&skills=` beside `&prompt=`
- * carries the skill references the page's composer sent with the text; they go with it in the same handoff.
+ * human review without auto-sending, and with `&sessionId=` it reopens that conversation.
  */
 const queryText = (value: unknown) => (typeof value === "string" ? value : null);
 const requestedAgent = () => queryText(route.query.agentId);
@@ -312,49 +303,6 @@ const conversationDraft = computed({
   get: () => queryText(conversationPanelState.value.draft) ?? "",
   set: writeConversationDraft,
 });
-let pendingReferencedSkills: AgentReferencedSkills | null = null;
-let conversationReferencedSkillsRevision = 0;
-let expectedSentSkillClear: AgentReferencedSkills | null = null;
-function writeConversationReferencedSkills(value: AgentReferencedSkills, readerEdit = true) {
-  const next = value.map(({ skill, title }) => ({ skill, ...(title === undefined ? {} : { title }) }));
-  if (readerEdit) {
-    // The composer clears the just-sent chips itself. Treat only that immediate automatic emptying as neutral;
-    // every later reader edit revisions the draft so a late failure cannot resurrect references the reader removed.
-    if (
-      expectedSentSkillClear
-      && !next.length
-      && sameReferencedSkills(conversationReferencedSkills.value, expectedSentSkillClear)
-    ) {
-      expectedSentSkillClear = null;
-    } else {
-      expectedSentSkillClear = null;
-      conversationReferencedSkillsRevision++;
-    }
-  }
-  if (!conversationPanelMounted.value || !conversationPanelHost.value) {
-    pendingReferencedSkills = next;
-    return;
-  }
-  pendingReferencedSkills = null;
-  if (!sameReferencedSkills(referencedSkillsFromUnknown(conversationPanelState.value.referencedSkills), next)) {
-    conversationPanelHost.value.applyState({ referencedSkills: serializeReferencedSkills(next) });
-  }
-}
-const conversationReferencedSkills = computed({
-  get: () => referencedSkillsFromUnknown(conversationPanelState.value.referencedSkills),
-  set: (value: AgentReferencedSkills) => writeConversationReferencedSkills(value),
-});
-
-/** Restores a failed submission only while the reader has not revised the skill references since that send began. */
-function restoreSkillsIfStillEmpty(
-  skills: AgentReferencedSkills | undefined,
-  stillCurrent: () => boolean,
-  revision: number,
-) {
-  if (!skills?.length || !stillCurrent() || revision !== conversationReferencedSkillsRevision
-    || conversationReferencedSkills.value.length) return;
-  writeConversationReferencedSkills(skills, false);
-}
 const conversationReady = computed(() => conversationPanelMounted.value && conversationPanelState.value.status === "ready");
 const sendingFromPane = ref(false);
 const pageSendError = computed(() => {
@@ -377,20 +325,6 @@ const cancelRunId = computed(() => {
   return sessionTarget && typeof sessionTarget === "object" && "primaryKey" in sessionTarget
     && sessionTarget.primaryKey === conversationId.value ? queryText(cancelRunId) : null;
 });
-const shellAvailableSkills = shallowRef<AvailableSkillsState>(undefined);
-let availableSkillsLoad = 0;
-watch([agentId, locale], ([agent]) => {
-  const seq = ++availableSkillsLoad;
-  shellAvailableSkills.value = undefined;
-  if (!agent) return;
-  void Promise.resolve().then(() => client.listAvailableSkills(agent)).then((skills) => {
-    if (seq === availableSkillsLoad && agentId.value === agent) shellAvailableSkills.value = skills;
-  }).catch(() => {
-    // A failed read is no answer: the reader's chips stay and ordinary chat goes on; it never stands in for an empty list.
-    if (seq === availableSkillsLoad && agentId.value === agent) shellAvailableSkills.value = null;
-  });
-}, { immediate: true });
-
 const shell = ref<InstanceType<typeof AgentShell> | null>(null);
 /** The mounted `AgentChat` is the single owner of this conversation's send error state. */
 let sendErrorOwner: PanelChatSendErrorOwner | null = null;
@@ -409,8 +343,8 @@ const conversationServices: Pick<
       if (sendErrorOwner === owner) sendErrorOwner = null;
     };
   },
-  interceptSend(text, attachments, referencedSkills) {
-    return shell.value?.retryPreviewSend(text, attachments, referencedSkills) ?? Promise.resolve("pass");
+  interceptSend(text, attachments) {
+    return shell.value?.retryPreviewSend(text, attachments) ?? Promise.resolve("pass");
   },
 };
 
@@ -453,28 +387,18 @@ watch([agentId, conversationId, conversationPanelMounted], ([agent, session, rea
     ...(old[0] !== agent || !old[2] ? { agentTarget: objectTarget(AGENT_DEFINITION, agent) } : {}),
     ...(old[1] !== session || !old[2] ? { sessionTarget: objectTarget(AGENT_SESSION, session) } : {}),
     ...(pendingPrefill !== null ? { draft: pendingPrefill } : {}),
-    ...(pendingReferencedSkills !== null ? { referencedSkills: serializeReferencedSkills(pendingReferencedSkills) } : {}),
   };
   pendingPrefill = null;
-  pendingReferencedSkills = null;
   conversationPanelHost.value!.applyState(patch);
 }, { flush: "sync" });
 
 async function invokeChatOperation(
   operation: "createSession" | "send" | "cancel" | "createReportDashboard",
   input?: Record<string, unknown>,
-  preserveDraft = false,
 ) {
   const port = conversationPanelHost.value;
   if (!port || !conversationPanelMounted.value) throw new Error(t("assistant.loadFailed"));
-  const releasePreserve = preserveDraft ? sendErrorOwner?.preserveDraftOnNextSend?.() : undefined;
-  let pending: Promise<unknown>;
-  try {
-    pending = port.invoke(`chat.${operation}`, input);
-  } finally {
-    releasePreserve?.();
-  }
-  const value = await pending;
+  const value = await port.invoke(`chat.${operation}`, input);
   if (!value || typeof value !== "object" || !("decision" in value)) throw new Error(t("assistant.loadFailed"));
   const receipt = panelOperationConfirmationResultSchema.parse({
     decision: value.decision,
@@ -512,28 +436,13 @@ function resetPaneSubmission() {
   sendingFromPane.value = false;
 }
 
-async function sendInConversation(
-  text: string,
-  continuation = false,
-  attachments?: AttachmentTray,
-  programmaticUnsent = false,
-  referencedSkills?: RuntimeSkillRef[],
-  mirroredDraft = false,
-) {
+async function sendInConversation(text: string, continuation = false, attachments?: AttachmentTray, programmaticUnsent = false) {
   const agent = agentId.value;
   if (!agent || !conversationReady.value || sendingFromPane.value) return false;
   const request = ++paneSubmission;
   let session = conversationId.value;
   if (continuation && !session) return false;
-  const preserveComposerDraft = programmaticUnsent && !mirroredDraft;
   const submittedIds = attachments?.items.length ? new Set(attachments.items.map((item) => item.id)) : null;
-  // A handed-over question (programmatic) carries the references its page composer sent; no composer held them here.
-  const wireSkills = referencedSkills?.length ? referencedSkills : undefined;
-  const sentSkills = wireSkills
-    ? displayRuntimeSkillRefs(wireSkills, shellAvailableSkills.value, conversationReferencedSkills.value)
-    : undefined;
-  const referencedSkillsRevisionAtSend = conversationReferencedSkillsRevision;
-  if (sentSkills && !programmaticUnsent) expectedSentSkillClear = sentSkills;
   sendingFromPane.value = true;
   // Clear any prior send/upload error at the single owner as soon as a new attempt starts, including before
   // attachment uploads begin.
@@ -541,14 +450,10 @@ async function sendInConversation(
   // A programmatic send's text was never the reader's edit: a failure merges it into the draft as the draft
   // stands then, but only while the composer still shows the conversation the send targeted — the same agent
   // and session it started on. After the reader moves away the failure writes nothing anywhere.
-  const stillTargeted = () => !unmounted.value && request === paneSubmission
-    && agentId.value === agent && conversationId.value === session;
-  const restoreReferencedSkills = () => restoreSkillsIfStillEmpty(sentSkills, stillTargeted, referencedSkillsRevisionAtSend);
-  const restoreSubmittedText = () => {
-    if (!stillTargeted()) return;
-    // A hand-written send is restored only into a still-empty box; programmatic text joins whatever is there.
-    if (programmaticUnsent) mergeUnsentIntoDraft(text);
-    else if (!conversationDraft.value) conversationDraft.value = text;
+  const preserveUnsent = () => {
+    if (!programmaticUnsent) return;
+    if (unmounted.value || request !== paneSubmission || agentId.value !== agent || conversationId.value !== session) return;
+    mergeUnsentIntoDraft(text);
   };
   try {
     const context = display.pageContext.value;
@@ -559,7 +464,7 @@ async function sendInConversation(
     const pageSkillContext = display.pageSkill.value;
     const initialPage = context ? display.pageSnapshot(context) : undefined;
     if (!session) {
-      const created = await invokeChatOperation("createSession", undefined, preserveComposerDraft);
+      const created = await invokeChatOperation("createSession");
       if (!created || request !== paneSubmission || agentId.value !== agent || conversationId.value || unmounted.value) return false;
       const id = queryText(created.sessionId);
       if (!id) throw new Error(t("assistant.loadFailed"));
@@ -579,11 +484,9 @@ async function sendInConversation(
       // Upload runs before the send operation starts, so report it directly through the conversation's single
       // send-error owner; both full-page and side-pane composers then reflect the exact same failure state.
       if (!unmounted.value && request === paneSubmission && agentId.value === agent && conversationId.value === session) {
-        sendErrorOwner?.settleSend?.();
         sendErrorOwner?.fail(error);
       }
-      restoreReferencedSkills();
-      restoreSubmittedText();
+      preserveUnsent();
       return false;
     }
     if (request !== paneSubmission || unmounted.value || agentId.value !== agent || conversationId.value !== session) return false;
@@ -592,19 +495,8 @@ async function sendInConversation(
       ...(files ? { attachments: files } : {}),
       ...(pageSkillContext ? { pageSkillContext } : {}),
       ...(binding ? { presentationBinding: { ...binding, ...(initialPage ? { initialPage } : {}) } } : {}),
-      ...(wireSkills ? { referencedSkills: [...wireSkills] } : {}),
     };
-    const preserveDraftOnSend = programmaticUnsent && (
-      !mirroredDraft
-      || conversationReferencedSkills.value.length > 0
-      || conversationReferencedSkillsRevision !== referencedSkillsRevisionAtSend
-      || conversationDraft.value !== text
-    );
-    const receipt = await invokeChatOperation("send", sendInput, preserveDraftOnSend);
-    if (receipt === null) {
-      restoreReferencedSkills();
-      restoreSubmittedText();
-    }
+    const receipt = await invokeChatOperation("send", sendInput);
     if (receipt !== null && submittedIds) {
       attachments!.clear(submittedIds);
     }
@@ -613,16 +505,15 @@ async function sendInConversation(
     }
     return receipt !== null;
   } catch {
-    restoreReferencedSkills();
-    restoreSubmittedText();
+    preserveUnsent();
     return false;
   } finally {
     if (request === paneSubmission) sendingFromPane.value = false;
   }
 }
 
-function handleShellSend(text: string, attachments?: AttachmentTray, options?: { programmatic?: boolean; referencedSkills?: RuntimeSkillRef[] }) {
-  void sendInConversation(text, false, attachments, options?.programmatic === true, options?.referencedSkills);
+function handleShellSend(text: string, attachments?: AttachmentTray, options?: { programmatic?: boolean }) {
+  void sendInConversation(text, false, attachments, options?.programmatic === true);
 }
 
 function handlePreviewSendError(error: PlatformErrorBody | null) {
@@ -904,13 +795,9 @@ function mergeUnsentIntoDraft(text: string) {
   writeConversationDraft(mergeUnsentDraft(current, text));
 }
 
-function giveBack(prompt: string | null, skills?: readonly RuntimeSkillRef[]) {
+function giveBack(prompt: string | null) {
   pendingLink = null;
   if (prompt) mergeUnsentIntoDraft(prompt);
-  // The handed-over references come back with their text, unless the reader already holds chips of their own.
-  if (skills?.length && !conversationReferencedSkills.value.length) {
-    writeConversationReferencedSkills(displayRuntimeSkillRefs(skills, shellAvailableSkills.value), false);
-  }
 }
 const knowsPage = () =>
   display.load.value.status !== "loading" && nav.agentsState.value === "ready"
@@ -956,11 +843,10 @@ const linkAddress = () =>
     queryText(route.query.prompt),
     queryText(route.query.prefill),
     queryText(route.query.page),
-    queryText(route.query.skills),
   ]);
 
 function clearAgentLinkAddress() {
-  const { agentId: _agent, agentKind: _kind, sessionId: _session, prompt: _prompt, prefill: _prefill, skills: _skills, ...query } = route.query;
+  const { agentId: _agent, agentKind: _kind, sessionId: _session, prompt: _prompt, prefill: _prefill, ...query } = route.query;
   return router.replace({ query, hash: route.hash });
 }
 
@@ -1012,13 +898,12 @@ async function openRequestedAgent() {
   const prefill = queryText(route.query.prefill);
   const draft = prompt ?? prefill;
   const page = queryText(route.query.page);
-  const promptSkills = prompt ? decodeHandoffSkills(queryText(route.query.skills)) : undefined;
   // The link's own parameters go before anything is awaited; the page it was written on stays, carried by the address.
   await clearAgentLinkAddress();
   if (stale()) return;
   const ready = page ? await pageKnown() : await agentsKnown();
   if (stale()) return;
-  if (!ready) return giveBack(draft, promptSkills);
+  if (!ready) return giveBack(draft);
   const usePanelTarget = panelChoosesAgents.value && !display.pageSkill.value;
   const targetId = usePanelTarget
     ? await admitPanelAgent(id, kind, stale)
@@ -1026,14 +911,14 @@ async function openRequestedAgent() {
   if (stale()) return;
   if (!targetId) {
     if (!usePanelTarget) ElMessage.error(t("assistant.agentUnavailable"));
-    return giveBack(draft, promptSkills);
+    return giveBack(draft);
   }
   agentId.value = targetId;
   await nextTick();
   if (stale()) return;
   placingFrom = page?.split("?")[0] ?? null;
   if (session) {
-    if (!await admitLinkedSession(session) || stale()) return giveBack(draft, promptSkills);
+    if (!await admitLinkedSession(session) || stale()) return giveBack(draft);
     nav.selectSession(session);
   } else if (prefill && !page) {
     nav.startNew();
@@ -1056,7 +941,7 @@ async function openRequestedAgent() {
     if (stale()) return;
     if (!(await pageKnown())) {
       if (stale()) return;
-      return giveBack(draft, promptSkills);
+      return giveBack(draft);
     }
     if (stale()) return;
   }
@@ -1077,11 +962,10 @@ async function openRequestedAgent() {
     }
     if (stale()) return;
     const existingDraft = typeof conversationPanelState.value.draft === "string" ? conversationPanelState.value.draft : "";
-    const mirroredDraft = !existingDraft && !conversationReferencedSkills.value.length;
-    if (mirroredDraft) writeConversationDraft(prompt);
+    if (!existingDraft || existingDraft === prompt) writeConversationDraft(prompt);
     // The link's text is a programmatic send: whatever happens to the draft meanwhile, a failure merges it back
     // inside sendInConversation as long as the composer still shows the conversation it targeted.
-    if (!await sendInConversation(prompt, false, undefined, true, promptSkills, mirroredDraft)) {
+    if (!await sendInConversation(prompt, false, undefined, true)) {
       pendingLink = null;
       return;
     }
@@ -1144,11 +1028,10 @@ function appearanceSaved(value: WorkbenchAppearance) {
   <AgentShell
     ref="shell"
     v-bind="$attrs"
+    class="business-conversation-shell"
     v-model:agent-id="agentId"
     v-model:session-id="conversationId"
     v-model:draft="conversationDraft"
-    v-model:referenced-skills="conversationReferencedSkills"
-    class="business-conversation-shell"
     :display="display"
     :page-links="pageLinks"
     :workbench="workbench"
@@ -1163,7 +1046,6 @@ function appearanceSaved(value: WorkbenchAppearance) {
     :conversation-busy="cancelRunId !== null"
     :continue-conversation="continueInConversation"
     :labels="shellLabels"
-    :available-skills="shellAvailableSkills"
     :nav="nav"
     :panel-operations="panelOperations"
     :artifact-renderers="artifactRenderers"
@@ -1179,16 +1061,8 @@ function appearanceSaved(value: WorkbenchAppearance) {
       <div v-show="!display.pageSkill.value" data-agent-picker-placement><ConversationAgentPicker /></div>
     </template>
     <template v-if="conversationPanel" #conversation>
-      <component
-        :is="conversationPanel"
-        ref="conversationPanelHost"
-        :display="display"
-        :feed="feed"
-        :chat="conversationServices"
-        v-bind="props.conversationPanelProps"
-        @ready="conversationPanelMounted = $event"
-        @state="reportConversationState"
-      />
+      <component :is="conversationPanel" ref="conversationPanelHost" :display="display" :feed="feed" :chat="conversationServices"
+        v-bind="props.conversationPanelProps" @ready="conversationPanelMounted = $event" @state="reportConversationState" />
     </template>
     <template #feature="{ featureId: page }">
       <component

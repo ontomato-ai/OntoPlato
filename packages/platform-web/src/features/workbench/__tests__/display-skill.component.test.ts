@@ -130,7 +130,7 @@ describe("BusinessWorkbench display-skill forwarding", () => {
     emitSkillByInstance.get("/applications/workspace/home")!(homeContext);
     await settle();
 
-    const agentRequests = () => hostState.requests.filter((url) => (url === "/agents" || url.startsWith("/agents?")));
+    const agentRequests = () => hostState.requests.filter((url) => url.startsWith("/agents"));
     expect(display.pageSkill.value).toEqual(homeContext);
     const homeQuery = Object.fromEntries(new URL(agentRequests().at(-1)!, "http://host.test").searchParams);
     expect(assistantAgentsQuerySchema.parse(homeQuery)).toEqual({

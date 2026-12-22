@@ -4,18 +4,20 @@ import { resolveLocale } from "../../i18n";
 import { runDefinition } from "../../platform/agent-runtime/runtime";
 import { effectiveSystemPrompt } from "../assistant/prompts";
 import { prepareSkillCallbacks, type AssistantPreparation } from "../assistant/prepare";
-import { prepareAssistantSkills } from "../assistant/skills";
-import { APP_BUILDER } from "./definition";
+import { prepareSystemAgentSkills } from "../assistant/skills";
+import { APP_BUILDER, appBuilderSkills } from "./definition";
 import { currentAppSdk } from "./sdk";
 import { agentVisibilityPrompt } from "../agent-host/visibility";
 
 export async function prepareAppBuilderRun(preparation: AssistantPreparation, appId?: string): Promise<RuntimeStartRunRequest> {
   const { a, turn, input, owner, credentials, reader, pageSkillContext } = preparation;
   const language = resolveLocale(credentials.locale);
-  const sdk = await currentAppSdk();
-  const { skills, callbacks, pageControl, currentPage } = await prepareAssistantSkills(
-    owner.domainId, a, { ...credentials, locale: language }, pageSkillContext, owner.userId,
-    input.role === "user" ? input.referencedSkills : undefined,
+  const [sdk, builtInSkills] = await Promise.all([
+    currentAppSdk(),
+    appBuilderSkills(language),
+  ]);
+  const { skills, callbacks, pageControl, currentPage } = await prepareSystemAgentSkills(
+    owner.domainId, builtInSkills, a.skills, { ...credentials, locale: language }, pageSkillContext, owner.userId,
   );
   const { businessCallbacks } = await prepareSkillCallbacks(callbacks, {
     ...preparation,

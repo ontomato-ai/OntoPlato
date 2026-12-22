@@ -176,7 +176,7 @@ it("uses the runtime session owner, Responses lease and MCP tool binding across 
     await runtime.store.createSession(scope, sessionId);
     await run("First Codex input", "codex");
     const binding = await runtime.store.sessionEngine(scope, sessionId);
-    expect(binding).toEqual({ engine: "codex", engineRef: expect.any(String), contextDigest: expect.any(String) });
+    expect(binding).toEqual({ engine: "codex", engineRef: expect.any(String) });
     await runtime.close();
     const revoked = await fetch(dataUrl + "/v1/responses", {
       method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + engineLeases[0] },

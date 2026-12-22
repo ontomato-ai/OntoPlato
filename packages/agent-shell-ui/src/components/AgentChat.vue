@@ -2,8 +2,6 @@
 import { computed, inject, provide, ref, toRef, useSlots, watch } from "vue";
 import type { AgentArtifactTarget, AgentHostAgent } from "@ontomato/contracts/agent-host";
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
-import type { AgentReferencedSkills } from "@ontomato/contracts/agent-runtime-skills";
-import type { AvailableSkillsState } from "../referenced-skills";
 import { fileName } from "../artifacts";
 import { artifactTargetOf } from "../artifact-trail";
 import { displayQuestions, shellContextKey, shellQuestions, type ShellContext } from "../context";
@@ -46,8 +44,6 @@ const props = withDefaults(
     overlayOpen?: boolean;
     draftScope: string;
     customInput?: (text: string) => boolean;
-    /** The current agent's available skills; undefined while the host has not answered yet, null when its read failed. */
-    availableSkills?: AvailableSkillsState;
     artifactRenderers?: readonly ArtifactRendererOverride[];
     inlineArtifactAlreadyShown?: ShellContext["inlineArtifactAlreadyShown"];
   }>(),
@@ -58,7 +54,6 @@ const emit = defineEmits<{
   expand: [];
 }>();
 const draft = defineModel<string>("draft");
-const referencedSkills = defineModel<AgentReferencedSkills>("referencedSkills", { default: () => [] });
 const slots = useSlots();
 
 const stream = inject(pageSessionStream, null);
@@ -167,7 +162,6 @@ provide(shellContextKey, {
     <ShellConversation
       v-else
       v-model:draft="draft"
-      v-model:referenced-skills="referencedSkills"
       :items="items"
       :session-id="conversation.sessionId"
       :agent="agent"
@@ -180,8 +174,6 @@ provide(shellContextKey, {
       :send-error="conversation.sendError"
       :pending-input="conversation.pendingInput"
       :pending-input-answer="conversation.pendingInputAnswer"
-      :pending-input-skills="conversation.pendingInputSkills"
-      :available-skills="availableSkills"
       :custom-input="slots.input ? customInput : undefined"
       :busy="conversation.busy"
       :sending="conversation.sending"
