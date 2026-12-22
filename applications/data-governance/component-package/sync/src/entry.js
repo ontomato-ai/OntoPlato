@@ -228,9 +228,6 @@ export default defineComponent({
             throw cause
           }
         }
-        if (method === 'POST' && path === '/v1/application/targets/platform-auto') {
-          throw new Error('平台未声明自动创建目标的操作，请使用已配置的同步目标')
-        }
         if (method !== 'GET' && /^\/v1\/application\/targets(?:\/\d+)?(?:\/test)?$/.test(path)) {
           throw new Error('当前投影未开放目标配置、连接测试或删除，请联系管理员配置同步目标。')
         }

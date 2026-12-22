@@ -49,9 +49,7 @@ function nativeShell(source) {
 function overview(source) {
   return adapt(source, [
     ['@click="openTargetAdd()"', unavailable],
-    ['@click="openTargetAdd(\'smart_qa\')"', unavailable],
     ['@click="goSemanticConfig"', unavailable],
-    [':disabled="dataBlocked"', ':disabled="dataBlocked || !dataTargets.length"'],
     // Keep the original release CTA visible even without a SmartQA target.
     // Its status still comes from the real target list and domain read.
     [':type="semanticTargets.length ? \'default\' : \'primary\'"', 'type="default" :disabled="!semanticTargets.length" :title="!semanticTargets.length ? \'未配置问数目标\' : undefined"'],

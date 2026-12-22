@@ -1,6 +1,9 @@
 {
   "manifest": {
     "state": {
+      "platformTarget": {
+        "type": { "kind": "object", "objectType": "platform:SyncTarget" }
+      },
       "batchTarget": {
         "type": {
           "kind": "object",
@@ -51,6 +54,7 @@
     "members": {
       "sync": {
         "inputs": {
+          "platformTarget": { "state": "platformTarget" },
           "batchTarget": {
             "state": "batchTarget"
           },

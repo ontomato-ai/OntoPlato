@@ -213,6 +213,7 @@ export const zhCN = {
   "platformOntology.types.syncTool": "数据工具",
   "panels.dataSync.cancelBatch": "取消同步批次",
   "panels.dataSync.resumeBatch": "按原计划从断点续跑",
+  "panels.dataSync.usePlatformTarget": "使用平台同步目标",
   "panels.dataSync.certifyBinding": "认证 API 表增量能力",
   "panels.dataSync.createPolicy": "新建 API 同步策略",
   "panels.dataSync.updatePolicy": "更新 API 同步策略",

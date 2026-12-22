@@ -778,12 +778,18 @@ export const application = {
     projectId,
   }),
 
-  // 无感同步：进入数据同步页时按当前平台域配置的数据源幂等确保一个数据库目标
-  ensurePlatformTarget: (projectId, targetType = '') => request({
+  getPlatformTargets: projectId => request({
+    url: '/v1/application/targets/platform-datasource',
+    method: 'GET',
+    params: { project_id: projectId },
+    silentError: true,
+    projectId,
+  }),
+
+  ensurePlatformTarget: (projectId, candidateKey) => request({
     url: '/v1/application/targets/platform-auto',
     method: 'POST',
-    params: { project_id: projectId, target_type: targetType },
-    data: {},
+    params: { project_id: projectId, candidate_key: candidateKey },
     silentError: true,
     projectId,
   }),

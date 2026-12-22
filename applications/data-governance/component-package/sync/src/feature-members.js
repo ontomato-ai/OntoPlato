@@ -16,7 +16,8 @@ const routes = [...syncReads, ...syncActions].map(spec => {
 })
 
 export function bindFeature(feature, member) {
-  const permitted = routes.filter(spec => spec.feature === feature || (feature === 'batches' && tasks.has(spec.name)))
+  const permitted = routes.filter(spec => spec.feature === feature || (feature === 'batches' &&
+    (spec.feature === 'targets' || tasks.has(spec.name))))
   const effects = new Map()
   const targets = new Map()
   for (const spec of permitted.filter(s => s.label)) {
@@ -46,15 +47,17 @@ export function bindFeature(feature, member) {
     if (writing) throw Error('请先完成上一次确认')
     const operation = effects.get(spec.name)
     const param = targets.get(spec.feature)
-    const ref = { className: syncFeatures[spec.feature].type, primaryKey: id || String(ctx.projectId) }
+    const primaryKey = spec.feature === 'targets' ? request.query?.candidate_key : id || String(ctx.projectId)
+    if (!primaryKey) throw Error('请先选择平台目标')
+    const ref = { className: syncFeatures[spec.feature].type, primaryKey }
     writing = true
     try {
       await ctx.applyParam(param, ref)
       await ctx.waitOperation(operation, spec.label)
       if (param.value.value?.primaryKey !== ref.primaryKey || !ctx.active()) throw Error('操作对象已变化，请重新选择')
       const result = await operation.run({ request })
-      // Dismissing the certification dialog is not a failed capability check.
-      if (spec.name === 'certifyBinding' && result?.decision === 'cancel') return { cancelled: true }
+      // Closing a confirmation is neither a failure nor permission to proceed to the wizard.
+      if ((spec.name === 'certifyBinding' || spec.feature === 'targets') && result?.decision === 'cancel') return { cancelled: true }
       return ctx.writeResultData(result, spec.label)
     } finally { writing = false }
   }

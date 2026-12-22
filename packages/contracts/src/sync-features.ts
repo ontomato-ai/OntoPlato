@@ -4,6 +4,7 @@ export const syncFeatures = {
   api: { type: "platform:SyncApiSource", input: "apiResource", component: "GewuSyncApiSources", title: "API 源" },
   flows: { type: "platform:SyncFlow", input: "flowResource", component: "GewuSyncFlows", title: "同步编排" },
   tools: { type: "platform:SyncTool", input: "toolResource", component: "GewuSyncTools", title: "数据工具" },
+  targets: { type: "platform:SyncTarget", input: "platformTarget", component: "GewuDataSync", title: "平台同步目标" },
   batches: { type: "platform:SyncBatch", input: "batchTarget", component: "GewuDataSync", title: "同步任务" },
 } as const;
 export type SyncFeature = keyof typeof syncFeatures;
@@ -32,6 +33,7 @@ const get = (feature: SyncFeature, name: string, path: string, query?: string[])
   ({ feature, name, method: "GET", path, query });
 
 export const syncReads: readonly SyncRead[] = [
+  get("targets", "platformTargets", "/application/targets/platform-datasource"),
   get("batches", "syncContext", "/auth/permission-snapshot"),
   get("api", "apiBindings", api + "/bindings"),
   get("api", "apiPolicies", api + "/policies"),
@@ -62,6 +64,8 @@ const flow = (name: string, label: string, english: string, path: string, method
   action("flows", name, label, english, execution + path, { admin: true, method });
 
 export const syncActions: readonly SyncAction[] = [
+  action("targets", "usePlatformTarget", "使用平台同步目标", "Use platform sync target",
+    "/application/targets/platform-auto", { query: ["candidate_key"] }),
   action("batches", "cancelBatch", "取消同步批次", "Cancel batch", "/application/releases/:id/cancel"),
   action("batches", "resumeBatch", "按原计划从断点续跑", "Resume batch", "/application/releases/:id/resume"),
   action("api", "certifyBinding", "认证 API 表增量能力", "Certify API binding", api + "/bindings/:id/certify", { projectBody: true }),

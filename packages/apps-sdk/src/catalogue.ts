@@ -1367,6 +1367,7 @@ const components: readonly ComponentMetadata[] = [
     meaning: "GeWu Sync. 格物 · 数据同步，复用原同步任务、批次详情及发起同步向导。GeWu Data Sync: runs, details and release wizard.",
     bindsElement: ["platform:SyncBatch","platform:SyncTarget","platform:SyncModel","platform:SyncApiSource","platform:SyncFlow"],
     inputs: {
+      platformTarget: {"kind":"object","objectType":"platform:SyncTarget"},
       batchTarget: {"kind":"object","objectType":"platform:SyncBatch"},
       target: {"kind":"object","objectType":"platform:SyncTarget"},
       syncModel: {"kind":"object","objectType":"platform:SyncModel"},
@@ -1384,6 +1385,7 @@ const components: readonly ComponentMetadata[] = [
       syncExecution: {"results": ["platform:SyncBatch/Execution"], "required": false},
       syncTargetPreflight: {"results": ["platform:SyncTarget/StructurePreflight"], "required": false, "runtimeParams": ["refresh"]},
       syncSmartqaStatus: { results: ["platform:SyncTarget/SmartqaDomainStatus"], required: false },
+      platformTargets: { results: ["platform:SyncTarget/platformTargets"], required: false, runtimeParams: ["request"] },
       syncContext: {"results":["platform:SyncBatch/syncContext"],"required":false},
       taskCounts: { results: ["platform:SyncBatch/TaskCounts"], required: false, runtimeParams: ["request"] },
       apiDispatches: {"results":["platform:SyncApiSource/apiDispatches"],"required":false,"runtimeParams":["request"]},

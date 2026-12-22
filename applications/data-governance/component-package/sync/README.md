@@ -7,7 +7,8 @@
 组件使用原 `services/sync-engine/frontend` 的列表、详情、概览、向导、API 源、编排和数据工具，在独立 Pinia 和内存路由中运行。
 请求适配器只调用投影声明的读取和具名操作。授权、项目归属和写入确认由现有平台及治理服务处理，
 不从浏览器获取服务凭据。不把 API 派发、流程执行缺少读取契约的情况显示成零条。
-创建目标、测试连接与自动创建目标未接入，不得在打开页面时写入。
+打开概览时只读已有目标和当前项目域内可写的 PostgreSQL / MySQL 连接。唯一可用的平台连接默认选中，多连接需显式选择。已绑定且测试成功的同一目标直接进入向导；首次绑定通过 `sync.targets.usePlatformTarget` 确认、测试连接和回读，不会启动发布。绑定要求项目的 `data_sync.manage` 权限。连接变更、无权限或连接测试失败时不自动换库。
+同步服务需可用的 `DATA_SYNC_SOURCE_DATABASE_URL` 和 `PLATFORM_DATABASE_URL`。平台只读源、内置账本以及无受托读取通道的加密连接不提供直接绑定；不将密文当密码使用，不向浏览器传递平台连接凭据。
 
 ## 能力归属
 
@@ -15,13 +16,13 @@
 
 | 成员 | 投影 | 组件 | 读 / 写绑定数（含复用） |
 | --- | --- | --- | --- |
-| sync | builtin-product-gewu-data-sync-state | GewuDataSync | 14 / 10 |
+| sync | builtin-product-gewu-data-sync-state | GewuDataSync | 15 / 11 |
 | api | builtin-product-gewu-sync-api | GewuSyncApiSources | 3 / 8 |
 | flows | builtin-product-gewu-sync-flows | GewuSyncFlows | 5 / 9 |
 | tools | builtin-product-gewu-sync-tools | GewuSyncTools | 11 / 8 |
 
 - 读：列表和详情走既有对象读。任务页的进行中、失败历史通过 taskCounts 调用当前域的系统 MetricView「格物·同步任务状态汇总」和读 Function，参数仅为同次服务回执的四个全项目计数，不传来源行。缺指标或无权限显示待核对，不能用当前页、派发数或零补齐。指标注册随 GEWU_BUILTIN_DOMAINS 启用，未配置的域不会自动创建。
-- 写：去重后 31 个 Workbench PlatformOperation（kind: action），含原有的 4 个。项目、操作者及凭据由宿主确定；平台确认后由原数据治理服务执行。相同意图的进程内并发合并不是跨进程幂等保证。它们不是 Data Engine 独立 Action；目前沙箱没有到同栈同步服务的受授权写回通道，不将空函数注册成已发布动作。流程编排是同步服务的 DAG，不是平台审批 Workflow，也不自动配置 Trigger。
+- 写：去重后 32 个 Workbench PlatformOperation（kind: action），含原有的 4 个。项目、操作者及凭据由宿主确定；平台确认后由原数据治理服务执行。相同意图的进程内并发合并不是跨进程幂等保证。它们不是 Data Engine 独立 Action；目前沙箱没有到同栈同步服务的受授权写回通道，不将空函数注册成已发布动作。流程编排是同步服务的 DAG，不是平台审批 Workflow，也不自动配置 Trigger。
 - API 源实际派发需要先绑定来源表。编排运行需要已安装插件、可用执行器及权限。未授权的目标维护、SQL/归档文件下载、MQL 真执行等入口保留禁用。同步成功回执不等于目标数据校验；另按相同时间口径核对对象字段及关系端点。
 
 ## 构建和升级
@@ -33,6 +34,8 @@
 node applications/data-governance/component-package/modeling/builtin/build-sdk-entry.mjs
 npm run check:builtin-catalog
 node --test applications/data-governance/component-package/sync/builtin.node-test.mjs
+# Optional: set GEWU_TEST_BROWSER to a local Chromium executable.
+node applications/data-governance/component-package/sync/platform-target.browser.mjs
 ```
 
 构建 Workbench 镜像时会同时生成两个 SDK 组件（同步的 `--sdk` 不覆盖域组件 `component.mjs`）。

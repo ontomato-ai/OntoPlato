@@ -8218,6 +8218,15 @@
         },
         "manifest": {
           "state": {
+            "platformTarget": {
+              "type": {
+                "kind": "object",
+                "objectType": "platform:SyncTarget"
+              },
+              "personal": false,
+              "deepLink": false,
+              "external": false
+            },
             "batchTarget": {
               "type": {
                 "kind": "object",
@@ -8279,6 +8288,9 @@
                 "projectionId": "builtin-product-gewu-data-sync-state"
               },
               "inputs": {
+                "platformTarget": {
+                  "state": "platformTarget"
+                },
                 "batchTarget": {
                   "state": "batchTarget"
                 },
@@ -63603,6 +63615,10 @@
       "definition": {
         "componentId": "@ontomato/sdk:GewuDataSync",
         "inputs": {
+          "platformTarget": {
+            "kind": "object",
+            "objectType": "platform:SyncTarget"
+          },
           "batchTarget": {
             "kind": "object",
             "objectType": "platform:SyncBatch"
@@ -63721,6 +63737,16 @@
             "read": "smartqaDomainStatus",
             "params": {}
           },
+          "platformTargets": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:SyncTarget"
+              }
+            },
+            "read": "platformTargets",
+            "params": {}
+          },
           "syncContext": {
             "source": {
               "type": {
@@ -63797,6 +63823,15 @@
             },
             "target": {
               "input": "target"
+            }
+          },
+          "usePlatformTarget": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.targets.usePlatformTarget"
+            },
+            "target": {
+              "input": "platformTarget"
             }
           },
           "cancelBatch": {

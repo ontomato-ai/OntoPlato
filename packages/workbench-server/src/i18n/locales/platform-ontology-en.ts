@@ -33,6 +33,7 @@ export const platformOntologyEn = {
   "platformOntology.types.syncTool": "SyncTool",
   "panels.dataSync.cancelBatch": "Cancel batch",
   "panels.dataSync.resumeBatch": "Resume batch",
+  "panels.dataSync.usePlatformTarget": "Use platform sync target",
   "panels.dataSync.certifyBinding": "Certify API binding",
   "panels.dataSync.createPolicy": "Create API policy",
   "panels.dataSync.updatePolicy": "Update API policy",

@@ -701,10 +701,9 @@ async function loadTargets() {
     initializeJsonRuleFormat()
     const wanted = Number(route.query.target || 0)
     const pool = items.filter(item => (isSemantic.value ? isSemanticTarget(item) : isDataTarget(item)))
-    const preferred = pool.find(item => item.id === wanted)
-      || pool.find(item => item.is_primary)
-      || pool[0]
-    if (preferred) selectedTargetId.value = preferred.id
+    const preferred = wanted ? pool.find(item => item.id === wanted) : pool.find(item => item.is_primary) || pool[0]
+    selectedTargetId.value = preferred?.id ?? null
+    if (wanted && !preferred) message.warning('所选目标已失效，请重新选择同步目标')
     loadStructures()
   } catch (err) {
     message.error(err?.message || '目标系统加载失败')
@@ -772,10 +771,10 @@ async function loadStructures() {
       structureLoadingById.value = { ...structureLoadingById.value, [target.id]: false }
     }
   }))
-  // 预检完成后才知道哪些目标可用：默认选中项若被阻断，自动换到可用目标。
+  // Never silently substitute another destination for an explicit selection.
   if (selectedTarget.value && isTargetBlocked(selectedTarget.value)) {
     const pool = targets.value.filter(item => (isSemantic.value ? isSemanticTarget(item) : isDataTarget(item)))
-    const fallback = pool.find(item => !isTargetBlocked(item))
+    const fallback = route.query.target ? null : pool.find(item => !isTargetBlocked(item))
     selectedTargetId.value = fallback ? fallback.id : null
   }
 }

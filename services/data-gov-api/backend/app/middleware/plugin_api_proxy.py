@@ -32,7 +32,13 @@ class PluginApiProxyMiddleware(BaseHTTPMiddleware):
         plugin, claim, remote_path = matched
         body = await request.body()
         project_id = self._extract_project_id(request, body)
-        if settings.DATA_SYNC_INTERNAL_TOKEN:
+        platform_path = request.url.path.rstrip("/")
+        binding_target = request.method == "POST" and platform_path == "/api/v1/application/targets/platform-auto"
+        platform_target = binding_target or platform_path == "/api/v1/application/targets/platform-datasource"
+        if platform_target and (not project_id or request.query_params.getlist("project_id") != [str(project_id)]
+                                or "projectId" in request.query_params):
+            return JSONResponse(status_code=400, content={"success": False, "message": "请指定当前治理项目"})
+        if settings.DATA_SYNC_INTERNAL_TOKEN or platform_target:
             user = await self._authenticated(request)
             if user is None:
                 return JSONResponse(status_code=401, content={"code": 401, "success": False, "message": "请先登录再访问数据同步"})
@@ -52,6 +58,16 @@ class PluginApiProxyMiddleware(BaseHTTPMiddleware):
                             status_code=404,
                             content={"code": 404, "success": False, "message": f"Project with id {project_id} not found"},
                         )
+                    if binding_target:
+                        from app.services.authz.authorization_service import AuthorizationService
+                        from app.exceptions import ForbiddenException
+                        try:
+                            allowed = await AuthorizationService(db).has_permission(
+                                user, "data_sync.manage", "project", int(project_id))
+                        except ForbiddenException:
+                            allowed = False
+                        if not allowed:
+                            return JSONResponse(status_code=403, content={"success": False, "message": "没有管理同步目标的权限"})
         request.scope['diagnostic_proxy_module'] = plugin.get('name')
         target_base = self._remote_api_base(plugin)
         if not target_base:

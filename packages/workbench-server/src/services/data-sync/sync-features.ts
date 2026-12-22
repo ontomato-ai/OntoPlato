@@ -42,6 +42,55 @@ async function permissions(owner: ProductOwner) {
   return { current_user: { is_superuser: snapshot?.current_user?.is_superuser === true } };
 }
 
+const candidateKey = z.string().regex(/^[0-9a-f]{64}$/);
+const platformChoice = z.object({ request: z.object({
+  query: z.object({ candidate_key: candidateKey }).strict(),
+}).strict() }).strict();
+const candidates = z.object({ protected_count: z.number().int().nonnegative().default(0), items: z.array(z.object({
+  candidate_key: candidateKey, target_type: z.enum(["mysql", "postgresql"]),
+  label: z.string().min(1), database: z.string().min(1), schema: z.string(),
+})) });
+const bindingResult = z.object({
+  id: z.number().int().positive(), candidate_key: candidateKey,
+  auto_created: z.boolean(), last_test_status: z.literal("success"),
+});
+
+async function platformTargets(owner: ProductOwner, projectId: number) {
+  const access = z.object({
+    current_user: z.object({ is_superuser: z.boolean().optional() }).optional(),
+    system_permissions: z.array(z.string()).optional(),
+    project_permissions: z.record(z.string(), z.array(z.string())).optional(),
+  }).parse(await governanceApi(owner, "GET", "/auth/permission-snapshot"));
+  const canManage = !!(access.current_user?.is_superuser || access.system_permissions?.includes("data_sync.manage")
+    || access.project_permissions?.[String(projectId)]?.includes("data_sync.manage"));
+  const endpoint = syncReads.find(read => read.name === "platformTargets")!;
+  // Strip all connection parameters, account identifiers and service-only fields at the projection boundary.
+  const parsed = candidates.safeParse(await governanceApi(owner, "GET", endpoint.path));
+  if (!parsed.success) throw new HttpError(502, "平台目标读取失败，请核对同步服务版本", "SYNC_TARGET_RESULT_INVALID");
+  return { canManage, items: parsed.data.items, protectedCount: parsed.data.protected_count };
+}
+
+async function platformScope(owner: ProductOwner, primaryKey: string, value: unknown) {
+  if (platformChoice.parse(value).request.query.candidate_key !== primaryKey) invalid();
+  const { projectId } = await governanceSession(owner);
+  const { items, canManage } = await platformTargets(owner, projectId);
+  if (!canManage) throw new HttpError(403, "没有管理同步目标的权限", "SYNC_TARGET_FORBIDDEN");
+  const item = items.find(row => row.candidate_key === primaryKey);
+  if (!item) throw new HttpError(409, "平台目标已变化，请刷新后重新选择", "SYNC_TARGET_STALE");
+  return { basis: JSON.stringify([owner.domainId, projectId, item]),
+    label: item.label + " · " + item.target_type + " / " + item.database + (item.schema ? "." + item.schema : "") };
+}
+
+async function bindPlatformTarget(owner: ProductOwner, path: string, primaryKey: string,
+  value: unknown, basis: RuntimeJsonValue | undefined) {
+  const scope = await platformScope(owner, primaryKey, value);
+  if (basis !== scope.basis) throw new HttpError(409, "请重新确认平台目标", "SYNC_TARGET_STALE");
+  const result = bindingResult.safeParse(await governanceApi(owner, "POST", path, { query: { candidate_key: primaryKey } }));
+  if (!result.success || result.data.candidate_key !== primaryKey)
+    throw new HttpError(502, "未确认目标连接成功，请刷新核对", "SYNC_TARGET_RESULT_INVALID");
+  return result.data;
+}
+
 async function call(owner: ProductOwner, spec: SyncEndpoint & { name: string }, raw: unknown, selected?: string) {
   const args = request.parse(raw ?? {});
   const { projectId } = await governanceSession(owner);
@@ -59,6 +108,10 @@ async function call(owner: ProductOwner, spec: SyncEndpoint & { name: string }, 
     if (!asset.test(text) || (name === "namespace_id" && !positive.test(text))
       || (name === "force" && text !== "true") || (name === "limit" && (!positive.test(text) || Number(value) > 100))) invalid();
     query[name] = text;
+  }
+  if (spec.name === "platformTargets") {
+    if (Object.keys(args).length) invalid();
+    return platformTargets(owner, projectId);
   }
   if (spec.name === "syncContext") return { projectId };
   if (spec.admin && !(await permissions(owner)).current_user.is_superuser)
@@ -155,6 +208,7 @@ async function certify(owner: ProductOwner, spec: typeof syncActions[number], pr
 
 export const featureActions = syncActions.map((spec): PanelWriteServerOperation => {
   const id = syncOperationId(spec);
+  const platform = spec.name === "usePlatformTarget";
   const certification = spec.name === "certifyBinding";
   const { type, input: targetInput } = syncFeatures[spec.feature];
   const label = (locale?: string) => locale?.startsWith("zh") ? spec.label : spec.english;
@@ -164,12 +218,21 @@ export const featureActions = syncActions.map((spec): PanelWriteServerOperation 
     labelKey: "panels.dataSync." + spec.name,
     targetType: type, targetInput,
     targetSchema: z.object({ kind: z.literal("object"), objectType: z.literal(type), primaryKey: z.string().regex(asset) }).strict(),
-    targetLabel: async (host, target) => label(host.locale) + " #" + (target as PanelRecordTarget).primaryKey,
+    targetLabel: async (host, target) => platform ? label(host.locale) : label(host.locale) + " #" + (target as PanelRecordTarget).primaryKey,
     inspectImpact: {
       handlerRef: id + ".inspect-impact",
       inspect: async (host, [invocation]) => {
         const { primaryKey } = invocation!.target as PanelRecordTarget;
         const locale = host.locale ?? host.initiator.credentials.locale;
+        if (platform) {
+          const scope = await platformScope(host.executor.owner, primaryKey, invocation!.input);
+          return {
+            summary: locale?.startsWith("zh")
+              ? "使用当前域的平台配置创建或更新同步目标并测试连接。不会发布数据。"
+              : "Create or refresh the sync target and test its connection. No data will be published.",
+            total: 1, objects: [{ target: { objectType: type, primaryKey }, label: scope.label }], basis: scope.basis,
+          };
+        }
         if (certification) {
           const { rows, basis } = await certificationScope(host.executor.owner, primaryKey, invocation!.input);
           return {
@@ -185,17 +248,19 @@ export const featureActions = syncActions.map((spec): PanelWriteServerOperation 
         return { summary: name, total: 1, objects: [{ target: { objectType: type, primaryKey }, label: name }] };
       },
     },
-    inputSchema: certification ? certificationInput : input,
+    inputSchema: platform ? platformChoice : certification ? certificationInput : input,
     resultSchema: record,
     async execute({ executor, locale }, target, value, intentId, basis) {
       const { primaryKey } = target as PanelRecordTarget;
-      const data = await oncePerIntent(executor.owner, id, primaryKey, intentId, () => certification
-        ? certify(executor.owner, spec, primaryKey, value, basis)
-        : call(executor.owner, spec, input.parse(value).request, primaryKey));
+      const data = await oncePerIntent(executor.owner, id, primaryKey, intentId, () => {
+        if (platform) return bindPlatformTarget(executor.owner, spec.path, primaryKey, value, basis);
+        if (certification) return certify(executor.owner, spec, primaryKey, value, basis);
+        return call(executor.owner, spec, input.parse(value).request, primaryKey);
+      });
       if (data === null || typeof data !== "object" || Array.isArray(data))
         throw new HttpError(502, "同步服务未返回可核验的操作结果，请刷新核对", "SYNC_RESULT_INVALID");
       const selection = certification ? certificationInput.parse(value).request.body?.binding_ids : undefined;
-      const keys = selection?.map(String) ?? [primaryKey];
+      const keys = platform ? [String(bindingResult.parse(data).id)] : selection?.map(String) ?? [primaryKey];
       return {
         kind: "success", message: label(locale), data: data as Record<string, RuntimeJsonValue>,
         affected: { objects: keys.map(key => ({ objectType: type, primaryKey: key })), objectTypes: [type] },

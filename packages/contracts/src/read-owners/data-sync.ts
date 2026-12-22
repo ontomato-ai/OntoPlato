@@ -108,6 +108,7 @@ function featureOwner(key: SyncFeature): OwnerObjectDeclaration {
     operations: syncActions.filter(spec => spec.feature === key).map(syncOperationId) };
 }
 const batches = featureOwner("batches");
+const targets = featureOwner("targets");
 /** Synchronization reads are declared here so projections can bind them like any other platform object. */
 export const dataSyncTypes: Readonly<Record<string, OwnerObjectDeclaration>> = {
   [syncFeatures.api.type]: featureOwner("api"),
@@ -158,8 +159,9 @@ export const dataSyncTypes: Readonly<Record<string, OwnerObjectDeclaration>> = {
   },
   [SYNC_TARGET]: {
     ...describeType("syncTarget", "capability"),
-    operations: [CREATE_SYNC_RELEASE, PREPARE_SYNC_REBUILD_TARGET],
+    operations: [CREATE_SYNC_RELEASE, PREPARE_SYNC_REBUILD_TARGET, ...targets.operations!],
     reads: {
+      ...targets.reads,
       list: {
         source: "type",
         parameterMode: "fixed",
