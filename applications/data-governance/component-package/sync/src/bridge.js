@@ -17,17 +17,23 @@ export function getSyncRequestOps() {
 }
 
 // The platform projection bridge: reads and named operations resolved by the panel runtime for this member.
-let platformBridge = null
+// Refreshing the sync tab replaces its native component with a new key. Vue can
+// mount the replacement before the previous instance's cleanup runs, so keep
+// registrations by identity instead of treating that overlap as an error.
+const platformBridges = []
 
 export function setSyncPlatformBridge(bridge) {
-  if (platformBridge && platformBridge !== bridge) throw Error('已有数据同步面板打开，请先关闭后再切换。')
-  platformBridge = bridge
+  if (!bridge) return
+  const index = platformBridges.indexOf(bridge)
+  if (index >= 0) platformBridges.splice(index, 1)
+  platformBridges.push(bridge)
 }
 
 export function clearSyncPlatformBridge(bridge) {
-  if (platformBridge === bridge) platformBridge = null
+  const index = platformBridges.indexOf(bridge)
+  if (index >= 0) platformBridges.splice(index, 1)
 }
 
 export function getSyncPlatformBridge() {
-  return platformBridge
+  return platformBridges.at(-1) || null
 }

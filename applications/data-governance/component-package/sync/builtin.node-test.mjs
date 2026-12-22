@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import { embedSyncView } from './sync-layout.mjs'
+import { clearSyncPlatformBridge, getSyncPlatformBridge, setSyncPlatformBridge } from './src/bridge.js'
 
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'))
 const view = name => readFileSync(new URL('../../../../services/sync-engine/frontend/src/views/v2/' + name, import.meta.url), 'utf8')
@@ -23,6 +24,24 @@ test('native workbench points to the sync panel, projection and SDK component ex
     assert.equal(from.references.filter(edge => edge.targetId === to.id).length, 1)
   }
   assert.equal(projection.definition.visibility, 'platform')
+})
+
+test('a refreshed sync panel can remount before its previous bridge cleanup runs', () => {
+  const previous = { request() {} }
+  const current = { request() {} }
+  try {
+    setSyncPlatformBridge(previous)
+    // The replacement's onMounted may finish before the old instance's onBeforeUnmount.
+    setSyncPlatformBridge(current)
+    assert.equal(getSyncPlatformBridge(), current)
+    clearSyncPlatformBridge(previous)
+    assert.equal(getSyncPlatformBridge(), current)
+    clearSyncPlatformBridge(current)
+    assert.equal(getSyncPlatformBridge(), null)
+  } finally {
+    clearSyncPlatformBridge(previous)
+    clearSyncPlatformBridge(current)
+  }
 })
 
 test('sync reads and operation targets match the merged B module', () => {
