@@ -120,6 +120,44 @@ describe("type table and registration check for targetless customer Actions", ()
     });
     expect(Object.keys(table.objectTypes.Facility?.reads ?? {})).toEqual(["query"]);
   });
+
+  it("accepts the owner's object governance metadata and Interface action declarations", async () => {
+    mocks.backendGet.mockImplementation(async (_name, url) => {
+      if (String(url).includes("/ontology/model/object-types")) {
+        return {
+          text: JSON.stringify([{
+            className: "Order", showName: "Order", displayLabel: "Order", classDesc: "",
+            attributeCount: 2, businessKeyCount: 1, relationshipCount: 0,
+            primaryKey: { status: "present", count: 1, name: "order_id", showName: "order_id" },
+            searchableAttributes: ["order_id"],
+            owner: "Sales", synonyms: "order", modelTier: "core", coreLocked: true,
+            capabilityTags: "commerce", lifecycleNotes: "", designDecisions: "",
+          }]),
+        };
+      }
+      if (String(url).includes("/ontology/model/interface-types")) {
+        return {
+          text: JSON.stringify([{
+            name: "OrderContract", showName: "Order Contract", desc: "",
+            attrs: [], relationships: [], actionDefs: [],
+            implementations: ["Order"],
+          }]),
+        };
+      }
+      throw new Error(`Unexpected GET ${url}`);
+    });
+    mocks.backendPost.mockImplementation(async (_name, url) => {
+      if (String(url).endsWith("/action/queryList")) {
+        return { text: JSON.stringify({ success: true, data: [] }) };
+      }
+      throw new Error(`Unexpected POST ${url}`);
+    });
+
+    const table = await readPanelTypeTable(owner, credentials);
+
+    expect(table.objectTypes.Order).toBeDefined();
+    expect(table.objectTypes.OrderContract?.reads?.query).toBeDefined();
+  });
 });
 
 describe("admitting targetless customer Actions in direct-operations", () => {
