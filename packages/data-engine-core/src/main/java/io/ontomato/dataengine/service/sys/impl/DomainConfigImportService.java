@@ -23,6 +23,7 @@ import io.ontomato.dataengine.episteme.EpistemeStartupReconciler;
 import io.ontomato.dataengine.service.BuiltinProductIds;
 import io.ontomato.dataengine.service.FunctionService;
 import io.ontomato.dataengine.service.MetricViewService;
+import io.ontomato.dataengine.service.OntologyInterfaceRegistry;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.agent.AgentHttpException;
 import io.ontomato.dataengine.service.agent.AgentRuntimeClient;
@@ -919,6 +920,7 @@ public class DomainConfigImportService {
         bundle.tables().forEach((table, rows) -> {
             for (Row row : rows) {
                 if (ids.containsKey(table)) remap(row, table.id(), ids.get(table));
+                if (table == JSON_RULE && !bundle.backup()) remapInterfaceActionIds(row, ids.get(ACTION));
                 if (table.domainColumn() != null) row.values().put(table.domainColumn(), domain);
                 REFERENCES.forEach((field, owner) -> remap(row, field, ids.get(owner)));
                 if (table.columns.containsKey("parent_id")
@@ -935,6 +937,29 @@ public class DomainConfigImportService {
                 }
             }
         });
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void remapInterfaceActionIds(Row row, Map<String, String> actionIds) {
+        if (actionIds == null || actionIds.isEmpty()) return;
+        Map<String, Object> rule = row.payload("content");
+        if (rule == null || !(rule.get(OntologyInterfaceRegistry.INTERFACE_IMPLEMENTATIONS) instanceof List<?> implementations))
+            return;
+        for (Object implementation : implementations) {
+            if (!(implementation instanceof Map<?, ?> implementationMap)) continue;
+            Object rawMappings = implementationMap.get(OntologyInterfaceRegistry.ACTION_MAPPINGS);
+            if (!(rawMappings instanceof Map<?, ?> mappings)) continue;
+            for (Map.Entry<?, ?> entry : mappings.entrySet()) {
+                Object mapping = entry.getValue();
+                if (mapping instanceof String actionId) {
+                    String mapped = actionIds.get(actionId);
+                    if (mapped != null) ((Map<Object, Object>) mappings).put(entry.getKey(), mapped);
+                } else if (mapping instanceof Map<?, ?> mappingObject && mappingObject.get("actionId") instanceof String actionId) {
+                    String mapped = actionIds.get(actionId);
+                    if (mapped != null) ((Map<Object, Object>) mappingObject).put("actionId", mapped);
+                }
+            }
+        }
     }
 
     private static void remap(Row row, String field, Map<String, String> ids) {
