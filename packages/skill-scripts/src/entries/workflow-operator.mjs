@@ -323,6 +323,15 @@ function requireArg(args, index, usage) {
   return args[index];
 }
 
+function takeOption(args, name) {
+  const index = args.indexOf(name);
+  if (index < 0) return null;
+  const value = args[index + 1];
+  if (!value || value.startsWith('--')) die(msg(`选项 ${name} 需要一个值`, `Option ${name} requires a value`));
+  args.splice(index, 2);
+  return value;
+}
+
 async function myActions() {
   const [user, actions] = await Promise.all([
     me(),

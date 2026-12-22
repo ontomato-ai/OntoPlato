@@ -1065,6 +1065,14 @@ function requireArg(args, index, usage) {
   if (!args[index]) die(msg(`\u7528\u6CD5: ${usage}`, `Usage: ${usage}`));
   return args[index];
 }
+function takeOption(args, name) {
+  const index = args.indexOf(name);
+  if (index < 0) return null;
+  const value = args[index + 1];
+  if (!value || value.startsWith("--")) die(msg(`\u9009\u9879 ${name} \u9700\u8981\u4E00\u4E2A\u503C`, `Option ${name} requires a value`));
+  args.splice(index, 2);
+  return value;
+}
 async function myActions() {
   const [user, actions] = await Promise.all([
     me(),
