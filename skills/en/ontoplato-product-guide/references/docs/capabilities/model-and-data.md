@@ -32,6 +32,19 @@ Keep the following boundaries in mind when modeling:
 - **Product references** block deletion of actions, metric views, functions, and object types. They also block taking actions and metric views offline. The delete confirmation lists the affected panels and projections you can view and counts any hidden references. Clear the references in the affected panels or projections, or remove the binding in **Object Detail Configuration**, before retrying.
 - **Cascading delete protection**: deleting an object type also deletes any relationship whose endpoints include that class; attributes currently used as join fields by a relationship cannot be deleted.
 
+<a name="model-interfaces"></a>
+
+## Model Interfaces
+
+When one business contract applies to multiple concrete object types, maintain an Interface under **Ontology manager → Facts → Interfaces**. Interfaces and object types share one ontomap, but an Interface is a virtual contract: it stores no data, cannot be instantiated directly, and creates no table in the underlying data source. A concrete class implements an Interface by declaring attribute mappings, source-local relationship mappings, and optional action mappings.
+
+- Define Interface attributes, relationships, and action contracts under its Interface name, then map each item in an implementing class to a concrete attribute, relationship, or write Action. Saving either side does not overwrite the other kind of definition.
+- All implementations of one Interface must use the same data source (adapter source). Interface inheritance, cross-source implementations, cross-source Interface relationships, and attribute-expression mappings are not supported. Relationship contracts support `outgoing` and `incoming` directions and evaluate queries using each concrete implementation's permissions.
+- DSL and MetricViews can query one or more implementing classes directly through the Interface name; results include concrete implementation identity, while row and field permissions are still trimmed for each concrete class. Elasticsearch/OpenSearch and M3 do not support Interface reads.
+- Interface action contracts dispatch through `callInterface` by Interface name, action name, and implementing class name. The inner Action independently enforces permissions, publication state, preconditions, write scope, and audit. There is no shared transaction or platform-wide idempotency key across Actions, so callers must provide retry idempotency where needed.
+
+In the public `ontoplato-plugins` repository, `release/5.0` and `develop` provide Interface reads for DM, DB2, and Oracle; `release/4.x` preserves the previous adapters without Interface support. After upgrading to a platform release with Interfaces, install the plugin version that matches the current platform branch when using these external adapters.
+
 <a name="connect-and-verify"></a>
 
 ## Connect a data source, import, and verify
