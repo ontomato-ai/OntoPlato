@@ -5,6 +5,7 @@ import type { RegisteredDataReadContext, RegisteredDataReadRegistration } from "
 import type { PanelOperationHost } from "../../product-panels/server-operations";
 import { clearGovernanceSessionCache, dataSyncDataReadRegistrations } from "../panel-reads";
 import { dataSyncOperations } from "../operations";
+import { syncReads, syncFeatures, syncActions, syncOperationId, syncResult } from "@ontomato/contracts/sync-features";
 
 const registration = (typeId: string, method: string): RegisteredDataReadRegistration =>
   dataSyncDataReadRegistrations.find(read => read.typeId === typeId && read.method === method)!;
@@ -53,6 +54,47 @@ afterEach(() => {
 });
 
 describe("data-sync platform read registrations", () => {
+  it("uses only the current domain's task MetricView, never raw records or a page count", async () => {
+    const request = { active_count: 4, failed_count: 1, execution_active_count: 2, execution_failed_count: 3 };
+    const ctx = context({ params: { request } });
+    const read = registration(SYNC_BATCH, "taskCounts");
+    const plan = await read.plan(ctx);
+    expect(plan.reads[0]?.call).toEqual({ type: "platform:MetricView", name: "result",
+      parameters: { primaryKey: "68bf215e-8cf7-3712-b700-279be641b94e", parameters: request } });
+    for (const invalid of [{ ...request, active_count: -1 }, { ...request, primaryKey: "wrong" }, {}]) {
+      await expect(read.plan(context({ params: { request: invalid } }))).rejects.toThrow();
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it("registers every additional read and action under the declared owner, not as page RPCs", () => {
+    for (const spec of syncReads) {
+      const type = syncFeatures[spec.feature].type;
+      expect(registration(type, spec.name)).toBeDefined();
+      expect(platformObjectTypes[type]?.reads?.[spec.name]?.result).toEqual(syncResult(spec));
+      expect(platformReadResultShapes.has(syncResult(spec))).toBe(true);
+    }
+    for (const spec of syncActions) {
+      const owner = syncFeatures[spec.feature];
+      const id = syncOperationId(spec);
+      expect(platformObjectTypes[owner.type]?.operations).toContain(id);
+      const ops = dataSyncOperations.filter(op => op.handlerRef === id);
+      expect(ops).toHaveLength(1);
+      expect(ops[0]).toMatchObject({ effect: "write", kind: "action", targetInput: owner.input, targetType: owner.type });
+      expect(ops[0]?.inspectImpact).toBeDefined();
+    }
+  });
+  it("uses project-bound dispatch reads and disallows scope overrides", async () => {
+    mockSessions();
+    const reader = registration(syncFeatures.api.type, "apiDispatches");
+    const read = (query: Record<string, number>) => reader.plan(context({ params: { request: { query } } }));
+    fetchMock.mockResolvedValueOnce(jsonResponse({ data: { items: [{ id: 12 }] } }));
+    const good = await read({ limit: 50 });
+    expect(await good.present([], context())).toEqual({ items: [{ id: 12 }] });
+    expect(String(fetchMock.mock.calls[2]![0])).toContain("/api-sources/dispatches?project_id=7&limit=50");
+    const bad = await read({ project_id: 11 });
+    await expect(bad.present([], context())).rejects.toThrow();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
   it("declares the sync types and their reads on the platform type table", () => {
     expect(platformObjectTypes[SYNC_BATCH]?.reads).toMatchObject({
       list: { source: "type", result: "platform:SyncBatch/Runs" },
@@ -264,6 +306,70 @@ describe("data-sync platform named operations", () => {
     initiator: actor, executor: actor, locale: "zh-CN", requestWorkbench: vi.fn(), request: vi.fn(),
   } as unknown as PanelOperationHost & { initiator: typeof actor; executor: typeof actor };
   const target = { kind: "object", objectType: SYNC_BATCH, primaryKey: "6" };
+  const certify = dataSyncOperations.find(item => item.handlerRef === "sync.api.certifyBinding")!;
+  const binding = { kind: "object", objectType: syncFeatures.api.type, primaryKey: "3" } as const;
+  const rows = ["销售机会", "销售拜访", "事务日志"].map((name, i) => ({
+    id: i + 1, project_id: 7, datasource_id: 42, datasource_name: "火种", table_label: name,
+    resource_name: "legacy", remote_resource_id: "table" + i,
+  }));
+  const bindings = (items = rows) => jsonResponse({ data: { items } });
+  const selection = (ids?: number[]) => ({ request: { id: "3", body: ids ? { binding_ids: ids } : {} } });
+  const review = (ids?: number[]) => certify.inspectImpact!.inspect(host, [{ target: binding, input: selection(ids) }]);
+  const writes = () => fetchMock.mock.calls.filter(([url]) => String(url).includes("/certify"));
+
+  it("names just the clicked table and makes no certification request during confirmation", async () => {
+    mockSessions();
+    fetchMock.mockResolvedValueOnce(bindings());
+    const impact = await review();
+    expect(impact?.total).toBe(1);
+    expect(impact?.objects.map(row => row.label)).toEqual(["火种 · 事务日志"]);
+    expect(impact?.summary).toContain("增量读取");
+    expect(impact?.summary).not.toContain("#3");
+    expect(writes()).toHaveLength(0);
+    if (!("targetInput" in certify) || !certify.targetInput) throw new Error("missing binding target");
+    fetchMock.mockResolvedValueOnce(bindings()).mockResolvedValueOnce(jsonResponse({ data: rows[2] }));
+    const outcome = await certify.execute(host, binding, selection(), "single", impact?.basis);
+    expect(writes()).toHaveLength(1);
+    expect(outcome).toMatchObject({ data: { id: 3 } });
+  });
+
+  it("uses one confirmed selection, distinguishes unsupported from failed and coalesces concurrent dispatch", async () => {
+    mockSessions();
+    fetchMock.mockResolvedValueOnce(bindings());
+    const ids = [3, 1, 2];
+    const impact = await review(ids);
+    expect(impact?.total).toBe(3);
+    expect(impact?.objects.map(row => row.label)).toEqual(["火种 · 事务日志", "火种 · 销售机会", "火种 · 销售拜访"]);
+    expect(writes()).toHaveLength(0);
+    fetchMock.mockResolvedValueOnce(bindings())
+      .mockResolvedValueOnce(jsonResponse({ data: { id: 3, capability_report: { incremental_certified: true } } }))
+      .mockResolvedValueOnce(jsonResponse({ message: "table unavailable" }, 400))
+      .mockResolvedValueOnce(jsonResponse({ data: { id: 2, capability_report: { incremental_certified: false } } }));
+    if (!("targetInput" in certify) || !certify.targetInput) throw new Error("missing binding target");
+    const executeSelection = () => certify.execute(host, binding, selection(ids), "multi", impact?.basis);
+    const [result, retry] = await Promise.all([executeSelection(), executeSelection()]);
+    expect(retry).toEqual(result);
+    expect(result).toMatchObject({ data: { results: [
+      { id: 3, certified: true }, { id: 1, error: "table unavailable" }, { id: 2, certified: false },
+    ] }, affected: { objects: ids.map(id => ({ primaryKey: String(id) })) } });
+    expect(writes().map(([url, init]) => [new URL(String(url)).pathname.split("/").at(-2), JSON.parse(init.body)]))
+      .toEqual(ids.map(id => [String(id), { project_id: 7 }]));
+  });
+
+  it("rejects mismatched, duplicate, foreign, or changed binding scopes without a certification write", async () => {
+    await expect(review([1, 3])).rejects.toThrow();
+    await expect(review([3, 3])).rejects.toThrow();
+    mockSessions();
+    fetchMock.mockResolvedValueOnce(bindings(rows.map(row => ({ ...row, project_id: 9 }))));
+    await expect(review([3])).rejects.toThrow();
+    fetchMock.mockResolvedValueOnce(bindings());
+    const impact = await review([3, 2]);
+    if (!("targetInput" in certify) || !certify.targetInput) throw new Error("missing binding target");
+    fetchMock.mockResolvedValueOnce(bindings()).mockResolvedValueOnce(bindings(rows.map(row => ({ ...row, remote_resource_id: "changed" }))));
+    await expect(certify.execute(host, binding, selection([3, 1]), "different", impact?.basis)).rejects.toThrow();
+    await expect(certify.execute(host, binding, selection([3, 2]), "stale", impact?.basis)).rejects.toThrow();
+    expect(writes()).toHaveLength(0);
+  });
   const inspect = operation.inspectImpact!.inspect as unknown as (
     host: PanelOperationHost, calls: readonly { target: typeof target }[],
   ) => Promise<{ summary: string; total: number; objects: { target: unknown; label: string }[] }>;
@@ -321,6 +427,23 @@ describe("data-sync platform named operations", () => {
     await expect(execute(host, { ...target, primaryKey: "abc" }, {}, "intent-1"))
       .rejects.toMatchObject({ status: 400, code: "SYNC_BATCH_REQUIRED" });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("blocks cross-target releases, stale resume, and unprivileged flow changes", async () => {
+    const invoke = (id: string, primaryKey: string, request: object) => {
+      const op = dataSyncOperations.find(item => item.handlerRef === id)!;
+      const call = op.execute as unknown as (h: PanelOperationHost, t: object, i: object, intent: string) => Promise<unknown>;
+      return call(host, { kind: "object", objectType: op.targetType, primaryKey }, { request }, id);
+    };
+    await expect(invoke(CREATE_SYNC_RELEASE, "1", { target_id: 2 })).rejects.toMatchObject({ code: "SYNC_TARGET_MISMATCH" });
+    expect(fetchMock).not.toHaveBeenCalled();
+    mockSessions();
+    fetchMock.mockResolvedValueOnce(jsonResponse({ data: { id: 8, status: "completed", source_type: "data_sync" } }));
+    await expect(invoke("sync.batches.resumeBatch", "8", { id: "8" })).rejects.toMatchObject({ code: "SYNC_BATCH_STALE" });
+    fetchMock.mockResolvedValueOnce(jsonResponse({ current_user: { is_superuser: false } }));
+    await expect(invoke("sync.flows.runFlow", "dag1", { id: "dag1", body: { dry_run: true } })).rejects.toMatchObject({ code: "SYNC_ADMIN_REQUIRED" });
+    await expect(invoke("sync.api.dispatchPolicy", "8", { id: "9" })).rejects.toMatchObject({ code: "SYNC_SCOPE_INVALID" });
+    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
   it("creates a release run through the selected target with the requested scope", async () => {

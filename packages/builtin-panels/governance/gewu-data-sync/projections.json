@@ -18,6 +18,14 @@
         "syncModel": {
           "kind": "object",
           "objectType": "platform:SyncModel"
+        },
+        "apiResource": {
+          "kind": "object",
+          "objectType": "platform:SyncApiSource"
+        },
+        "flowResource": {
+          "kind": "object",
+          "objectType": "platform:SyncFlow"
         }
       },
       "outputs": {},
@@ -116,6 +124,41 @@
           },
           "read": "smartqaDomainStatus",
           "params": {}
+        },
+        "syncContext": {
+          "source": {
+            "type": {
+              "kind": "PlatformObjectType",
+              "id": "platform:SyncBatch"
+            }
+          },
+          "read": "syncContext",
+          "params": {}
+        },
+        "taskCounts": {
+          "source": { "type": { "kind": "PlatformObjectType", "id": "platform:SyncBatch" } },
+          "read": "taskCounts",
+          "params": {}
+        },
+        "apiDispatches": {
+          "source": {
+            "type": {
+              "kind": "PlatformObjectType",
+              "id": "platform:SyncApiSource"
+            }
+          },
+          "read": "apiDispatches",
+          "params": {}
+        },
+        "flowOverview": {
+          "source": {
+            "type": {
+              "kind": "PlatformObjectType",
+              "id": "platform:SyncFlow"
+            }
+          },
+          "read": "flowOverview",
+          "params": {}
         }
       },
       "config": {},
@@ -154,6 +197,538 @@
           },
           "target": {
             "input": "target"
+          }
+        },
+        "cancelBatch": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "sync.batches.cancelBatch"
+          },
+          "target": {
+            "input": "batchTarget"
+          }
+        },
+        "resumeBatch": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "sync.batches.resumeBatch"
+          },
+          "target": {
+            "input": "batchTarget"
+          }
+        },
+        "dispatchPolicy": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "sync.api.dispatchPolicy"
+          },
+          "target": {
+            "input": "apiResource"
+          }
+        },
+        "initializeDispatch": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "sync.api.initializeDispatch"
+          },
+          "target": {
+            "input": "apiResource"
+          }
+        },
+        "deleteDispatch": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "sync.api.deleteDispatch"
+          },
+          "target": {
+            "input": "apiResource"
+          }
+        },
+        "deleteFlowRun": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "sync.flows.deleteFlowRun"
+          },
+          "target": {
+            "input": "flowResource"
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "builtin-product-gewu-sync-api",
+    "input": {
+      "name": "格物 · API 源",
+      "description": "格物数据同步 · API 源，使用当前项目授权与具名操作。",
+      "visibility": "platform",
+      "componentId": "@ontomato/sdk:GewuSyncApiSources",
+      "inputs": {
+        "apiResource": {
+          "kind": "object",
+          "objectType": "platform:SyncApiSource"
+        }
+      },
+      "outputs": {},
+      "data": {
+        "apiBindings": {
+          "source": {
+            "type": {
+              "kind": "PlatformObjectType",
+              "id": "platform:SyncApiSource"
+            }
+          },
+          "read": "apiBindings",
+          "params": {}
+        },
+        "apiPolicies": {
+          "source": {
+            "type": {
+              "kind": "PlatformObjectType",
+              "id": "platform:SyncApiSource"
+            }
+          },
+          "read": "apiPolicies",
+          "params": {}
+        },
+        "apiDispatches": {
+          "source": {
+            "type": {
+              "kind": "PlatformObjectType",
+              "id": "platform:SyncApiSource"
+            }
+          },
+          "read": "apiDispatches",
+          "params": {}
+        }
+      },
+      "config": {},
+      "operations": {
+        "certifyBinding": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "sync.api.certifyBinding"
+          },
+          "target": {
+            "input": "apiResource"
+          }
+        },
+        "createPolicy": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "sync.api.createPolicy"
+          },
+          "target": {
+            "input": "apiResource"
+          }
+        },
+        "updatePolicy": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "sync.api.updatePolicy"
+          },
+          "target": {
+            "input": "apiResource"
+          }
+        },
+        "deletePolicy": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "sync.api.deletePolicy"
+          },
+          "target": {
+            "input": "apiResource"
+          }
+        },
+        "dispatchPolicy": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "sync.api.dispatchPolicy"
+          },
+          "target": {
+            "input": "apiResource"
+          }
+        },
+        "retryDispatch": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "sync.api.retryDispatch"
+          },
+          "target": {
+            "input": "apiResource"
+          }
+        },
+        "initializeDispatch": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "sync.api.initializeDispatch"
+          },
+          "target": {
+            "input": "apiResource"
+          }
+        },
+        "deleteDispatch": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "sync.api.deleteDispatch"
+          },
+          "target": {
+            "input": "apiResource"
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "builtin-product-gewu-sync-flows",
+    "input": {
+      "name": "格物 · 同步编排",
+      "description": "格物数据同步 · 同步编排，使用当前项目授权与具名操作。",
+      "visibility": "platform",
+      "componentId": "@ontomato/sdk:GewuSyncFlows",
+      "inputs": {
+        "flowResource": {
+          "kind": "object",
+          "objectType": "platform:SyncFlow"
+        }
+      },
+      "outputs": {},
+      "data": {
+        "flowOverview": {
+          "source": {
+            "type": {
+              "kind": "PlatformObjectType",
+              "id": "platform:SyncFlow"
+            }
+          },
+          "read": "flowOverview",
+          "params": {}
+        },
+        "flowPermission": {
+          "source": {
+            "type": {
+              "kind": "PlatformObjectType",
+              "id": "platform:SyncFlow"
+            }
+          },
+          "read": "flowPermission",
+          "params": {}
+        },
+        "flowAsset": {
+          "source": {
+            "type": {
+              "kind": "PlatformObjectType",
+              "id": "platform:SyncFlow"
+            }
+          },
+          "read": "flowAsset",
+          "params": {}
+        },
+        "flowRun": {
+          "source": {
+            "type": {
+              "kind": "PlatformObjectType",
+              "id": "platform:SyncFlow"
+            }
+          },
+          "read": "flowRun",
+          "params": {}
+        },
+        "flowCompare": {
+          "source": {
+            "type": {
+              "kind": "PlatformObjectType",
+              "id": "platform:SyncFlow"
+            }
+          },
+          "read": "flowCompare",
+          "params": {}
+        }
+      },
+      "config": {},
+      "operations": {
+        "publishFlow": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "sync.flows.publishFlow"
+          },
+          "target": {
+            "input": "flowResource"
+          }
+        },
+        "deleteFlow": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "sync.flows.deleteFlow"
+          },
+          "target": {
+            "input": "flowResource"
+          }
+        },
+        "runFlow": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "sync.flows.runFlow"
+          },
+          "target": {
+            "input": "flowResource"
+          }
+        },
+        "cancelFlow": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "sync.flows.cancelFlow"
+          },
+          "target": {
+            "input": "flowResource"
+          }
+        },
+        "retryFlow": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "sync.flows.retryFlow"
+          },
+          "target": {
+            "input": "flowResource"
+          }
+        },
+        "deleteFlowRun": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "sync.flows.deleteFlowRun"
+          },
+          "target": {
+            "input": "flowResource"
+          }
+        },
+        "publishScript": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "sync.flows.publishScript"
+          },
+          "target": {
+            "input": "flowResource"
+          }
+        },
+        "testScript": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "sync.flows.testScript"
+          },
+          "target": {
+            "input": "flowResource"
+          }
+        },
+        "deleteScript": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "sync.flows.deleteScript"
+          },
+          "target": {
+            "input": "flowResource"
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "builtin-product-gewu-sync-tools",
+    "input": {
+      "name": "格物 · 数据工具",
+      "description": "格物数据同步 · 数据工具，使用当前项目授权与具名操作。",
+      "visibility": "platform",
+      "componentId": "@ontomato/sdk:GewuSyncTools",
+      "inputs": {
+        "toolResource": {
+          "kind": "object",
+          "objectType": "platform:SyncTool"
+        }
+      },
+      "outputs": {},
+      "data": {
+        "namespaces": {
+          "source": {
+            "type": {
+              "kind": "PlatformObjectType",
+              "id": "platform:SyncTool"
+            }
+          },
+          "read": "namespaces",
+          "params": {}
+        },
+        "remoteClasses": {
+          "source": {
+            "type": {
+              "kind": "PlatformObjectType",
+              "id": "platform:SyncTool"
+            }
+          },
+          "read": "remoteClasses",
+          "params": {}
+        },
+        "structureDiff": {
+          "source": {
+            "type": {
+              "kind": "PlatformObjectType",
+              "id": "platform:SyncTool"
+            }
+          },
+          "read": "structureDiff",
+          "params": {}
+        },
+        "structurePreview": {
+          "source": {
+            "type": {
+              "kind": "PlatformObjectType",
+              "id": "platform:SyncTool"
+            }
+          },
+          "read": "structurePreview",
+          "params": {}
+        },
+        "structureOperations": {
+          "source": {
+            "type": {
+              "kind": "PlatformObjectType",
+              "id": "platform:SyncTool"
+            }
+          },
+          "read": "structureOperations",
+          "params": {}
+        },
+        "structureOperation": {
+          "source": {
+            "type": {
+              "kind": "PlatformObjectType",
+              "id": "platform:SyncTool"
+            }
+          },
+          "read": "structureOperation",
+          "params": {}
+        },
+        "structureProgress": {
+          "source": {
+            "type": {
+              "kind": "PlatformObjectType",
+              "id": "platform:SyncTool"
+            }
+          },
+          "read": "structureProgress",
+          "params": {}
+        },
+        "ontomapPreview": {
+          "source": {
+            "type": {
+              "kind": "PlatformObjectType",
+              "id": "platform:SyncTool"
+            }
+          },
+          "read": "ontomapPreview",
+          "params": {}
+        },
+        "semanticDiff": {
+          "source": {
+            "type": {
+              "kind": "PlatformObjectType",
+              "id": "platform:SyncTool"
+            }
+          },
+          "read": "semanticDiff",
+          "params": {}
+        },
+        "exportHistory": {
+          "source": {
+            "type": {
+              "kind": "PlatformObjectType",
+              "id": "platform:SyncTool"
+            }
+          },
+          "read": "exportHistory",
+          "params": {}
+        },
+        "mqlPreview": {
+          "source": {
+            "type": {
+              "kind": "PlatformObjectType",
+              "id": "platform:SyncTool"
+            }
+          },
+          "read": "mqlPreview",
+          "params": {}
+        }
+      },
+      "config": {},
+      "operations": {
+        "publishStructure": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "sync.tools.publishStructure"
+          },
+          "target": {
+            "input": "toolResource"
+          }
+        },
+        "createNamespace": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "sync.tools.createNamespace"
+          },
+          "target": {
+            "input": "toolResource"
+          }
+        },
+        "publishOntomap": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "sync.tools.publishOntomap"
+          },
+          "target": {
+            "input": "toolResource"
+          }
+        },
+        "publishSemantics": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "sync.tools.publishSemantics"
+          },
+          "target": {
+            "input": "toolResource"
+          }
+        },
+        "pullSemantics": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "sync.tools.pullSemantics"
+          },
+          "target": {
+            "input": "toolResource"
+          }
+        },
+        "createSemantic": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "sync.tools.createSemantic"
+          },
+          "target": {
+            "input": "toolResource"
+          }
+        },
+        "generateExport": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "sync.tools.generateExport"
+          },
+          "target": {
+            "input": "toolResource"
+          }
+        },
+        "cancelExport": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "sync.tools.cancelExport"
+          },
+          "target": {
+            "input": "toolResource"
           }
         }
       }

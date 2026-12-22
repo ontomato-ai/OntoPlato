@@ -2,6 +2,94 @@
 // crosses the chat boundary. The graph is always rebuilt from authorized data.
 const norm=v=>String(v||'').trim().toLowerCase()
 const unwrap=r=>r?.data??r
+// Shared by the tree, streaming refresh and turn evidence. Missing permission,
+// malformed data and a different project must never become an empty graph.
+export function checkedOntology(payload, {projectId,ontologyId}){
+  const row=unwrap(payload)
+  if(!Number.isSafeInteger(projectId)||projectId<1||!Number.isSafeInteger(ontologyId)||ontologyId<1||
+     Number(row?.project_id)!==projectId||Number(row?.id)!==ontologyId)
+    throw Error('当前项目或本体已变化，请刷新工作台后再试。')
+  let graph=row.model_json??row
+  if(typeof graph==='string')graph=JSON.parse(graph)
+  if(!Array.isArray(graph?.classes)||!Array.isArray(graph.domains??[])||!Array.isArray(graph.relationships??[])||
+     graph.classes.some(c=>!c?.class_name||!Array.isArray(c.attributes??[])))
+    throw Error('未读到完整的本体结构，请刷新工作台后再试。')
+  return {...row,id:ontologyId,graph}
+}
+
+// Only model identifiers, labels and counts enter the prompt. Never forward a
+// connection, sample, field definition, mapping expression or session record.
+export async function currentOntologyEvidence(ops,ctx,onRead){
+  const {projectId,ontologyId}=ctx
+  if(!Number.isSafeInteger(projectId)||projectId<1)throw Error('当前项目尚未就绪。')
+  if(ctx.emptyProject===true&&!ontologyId)return {projectId,ontologyId:null,state:'no_ontology'}
+  if(!ctx.loaded||!ontologyId)throw Error('未能核对右侧本体，不能将读取失败当作空模型。')
+  const model=checkedOntology(await ops.readOntologyModel(ontologyId),ctx)
+  onRead?.(model)
+  const {graph}=model
+  const {classes}=graph
+  const domains=graph.domains??[],relationships=graph.relationships??[]
+  const domainKey=c=>String(c.domain_key??c.domain??'')
+  // Count the entire graph, not just the bounded list of object labels.
+  const totals=new Map()
+  for(const c of classes){
+    const key=domainKey(c)
+    if(!key)continue
+    const counts=totals.get(key)??{objectCount:0,attributeCount:0}
+    counts.objectCount++
+    counts.attributeCount+=c.attributes?.length??0
+    totals.set(key,counts)
+  }
+  const groups=domains.slice(0,40).map(d=>{
+    const key=String(d.domain_key??d.id??d.name??'')
+    return {key:key.slice(0,128),label:String(d.name||d.name_zh||key).slice(0,128),
+      ...(totals.get(key)??{objectCount:0,attributeCount:0})}
+  })
+  const objects=classes.slice(0,40).map(c=>({
+    key:String(c.class_name).slice(0,128),label:String(c.class_alias||c.name_zh||c.class_name).slice(0,128),
+    domainKey:domainKey(c).slice(0,128),
+    attributeCount:c.attributes?.length??0,
+  }))
+  return {projectId,ontologyId,state:'current',domainCount:domains.length,objectCount:classes.length,
+    attributeCount:classes.reduce((n,c)=>n+(c.attributes?.length??0),0),relationshipCount:relationships.length,
+    domains:groups,domainsTruncated:domains.length>groups.length,objects,objectsTruncated:classes.length>objects.length}
+}
+
+// A preview is a view of a source, never a replacement for current_ontology.
+// Record only the visible projection, not the source rows or session/view IDs.
+export function canvasEvidence(ready,visible,preview){
+  const connection=ready?'ready':'unavailable'
+  if(!visible)return {connection,display:'not_visible'}
+  if(!preview)return {connection,display:'current_ontology'}
+  const {classes,relationships}=preview.graph
+  return {connection,display:'direct_mapping_preview',sourceId:preview.sourceId,
+    objectCount:classes.length,attributeCount:classes.reduce((n,c)=>n+(c.attributes?.length??0),0),
+    relationshipCount:relationships.length}
+}
+
+// A live transport is not a tool declaration. Describe only the callbacks
+// actually mounted in this turn's page snapshot, never their instance IDs.
+// These are routing hints, not authority to execute or evidence of a result.
+const modelingEntries=['modeling.gewu_reviewOntologyRemoval','modeling.gewu_directMappingProposal']
+export function turnCanvasEvidence(binding,context,visible,preview){
+  if(!binding?.viewId)throw Error('实时画布尚未连接，未发送。请保持当前会话在前台，连接恢复后重试。')
+  const page=binding.initialPage
+  if(page?.kind!=='page'||!page.pageKey||page.pageKey!==context?.pageKey)
+    throw Error('当前格物页面尚未就绪或已切换，未发送。请回到原会话再试。')
+  const entries=page.entryInstances
+  const mounted=modelingEntries.filter(key=>Object.hasOwn(entries??{},key)&&
+    typeof entries[key]==='string'&&entries[key].trim())
+  if(!mounted.length)throw Error('未连接到当前格物建模操作，未发送。请重新打开工作台。')
+  return {...canvasEvidence(true,visible,preview),page_action:mounted}
+}
+
+export function currentModelReadArgs(name,ctx,input){
+  const {ontologyId}=ctx
+  if(!['readOntologyModel','readMappings'].includes(name)||!ctx.loaded||!Number.isSafeInteger(ontologyId)||ontologyId<1||
+     !Array.isArray(input)||input.length>1||(input.length===1&&String(input[0])!==String(ontologyId)))
+    throw Error('请只读取当前工作台的本体。')
+  return [ontologyId]
+}
 export function scopeOf(scope){
   if(!Number(scope?.projectId)||!Number(scope?.ontologyId))throw Error('当前项目未能确定唯一的工作稿，请核对本体选择。')
   if(!scope.modelingScope?.loaded)throw Error('未读取到建模范围，请刷新后重试。')
@@ -65,60 +153,65 @@ export function sourcePreview(receipt,scope,tables){
   return {preview:true,sourceId:p.datasource_id,sourceName:p.datasource_name||String(p.datasource_id),definitions,graph}
 }
 
-export function sessionDraftArgs(session,ctx,tables,args){
-  if(!ctx.loaded||!ctx.canEdit||!ctx.projectId||!ctx.ontologyId||!/^[a-zA-Z0-9_-]{1,128}$/.test(session||''))
-    throw Error('当前会话或工作稿没有建模权限')
-  const [payload,revision]=args
-  if(args.length!==2||!Number.isSafeInteger(revision)||revision<0||!Array.isArray(payload?.objects)||!payload.objects.length||
-    Object.keys(payload).some(k=>!['objects','domains','include_relationships','scope_hash'].includes(k)))
-    throw Error('请使用原建模草稿对象和当前修订号，不支持直接应用、重映射或修改工作稿')
-  const names=new Set()
-  for(const obj of payload.objects){
-    if(!obj.class_name||names.has(obj.class_name)||!Array.isArray(obj.attributes)||!obj.attributes.length)
-      throw Error('草稿对象缺少标识、属性或重名')
-    names.add(obj.class_name)
-    const fields=new Set()
-    for(const a of obj.attributes){
-      const key=a.existing_attr_key||a.name_en
-      const refs=Array.isArray(a.source_field_refs)?a.source_field_refs:[a.source_field_refs]
-      if(!key||fields.has(key)||!refs.length)throw Error('请核对属性名与来源')
-      fields.add(key)
-      for(const ref of refs){
-        const matches=tables.filter(t=>Number(t.datasourceId)===Number(ref?.datasource_id)&&t.tableName===ref?.table_name)
-        if(matches.length!==1||!matches[0].fields.some(f=>f.name===ref.field_name))
-          throw Error('请核对当前建模范围内的来源表和字段')
-      }
-    }
+// A tool log can request a refresh, never supply graph data or cause a write.
+export function serviceReadbackKey(run,projectId,ontologyId){
+  if(!run?.id||!projectId||!Array.isArray(run.process))return null
+  for(let i=run.process.length-1;i>=0;i--){
+    const t=run.process[i]
+    if(t?.kind!=='tool'||t.runId!==run.id||t.toolName!=='bash'||t.status!=='completed'||typeof t.output!=='string')continue
+    try{
+      const e=JSON.parse(t.output)
+      if(e?.kind!=='gewu.modeling.receipt'||e.status!=='applied'||
+         !Number.isSafeInteger(e.ontologyId)||e.ontologyId<=0||(ontologyId&&ontologyId!==e.ontologyId))continue
+      // The current skill returns verified counts, not internal routing IDs.
+      // Legacy receipts must still match the active scope explicitly.
+      if(e.projectId!==undefined){
+        if(e.projectId!==projectId)continue
+      }else if(typeof e.action!=='string'||!e.action||!['objects','attributes','relationships','domains'].every(k=>
+        Number.isSafeInteger(e.readback?.[k])&&e.readback[k]>=0))continue
+      return run.id+':'+(t.toolCallId||i)
+    }catch{/* ordinary shell output */}
   }
-  return [ctx.ontologyId,{project_id:ctx.projectId,ontology_id:ctx.ontologyId,
-    draft_key:'gewu-session-'+session,title:'格物会话建模草稿',merge:true,replace:false,expected_revision:revision,payload}]
+  return null
 }
-// Only a verified, session-bound backend draft may drive this view. Never parse chat output.
-export function sessionDraftView(receipt,projectId,ontologyId){
-  const d=receipt?.draft
-  if(!receipt?.success||d?.project_id!==projectId||d?.ontology_id!==ontologyId)throw Error('会话草稿与项目不匹配')
-  if(receipt.draft_exists===false||['discarded','applied'].includes(d.status))return null
-  if(receipt.draft_exists!==true||!['draft','previewed'].includes(d.status)||!Number.isSafeInteger(d.revision)||d.revision<1||!Array.isArray(d.payload?.objects))throw Error('会话草稿无有效修订')
-  const definitions=[],names=new Set()
-  const classes=d.payload.objects.map(obj=>{
-    const name=obj.class_name||obj.existing_class_name
-    if(!name||names.has(name)||!Array.isArray(obj.attributes))throw Error('会话草稿缺少可唯一定位的对象')
-    names.add(name)
-    const keys=new Set()
-    const attributes=obj.attributes.map(attr=>{
-      const key=attr.existing_attr_key||attr.name_en
-      if(!key||keys.has(key))throw Error('会话草稿属性不唯一')
-      keys.add(key)
-      const raw=attr.source_field_refs, refs=Array.isArray(raw)?raw:raw?[raw]:[]
-      if(refs.length)definitions.push({id:'session-'+definitions.length,source:refs[0],source_fields:refs,
-        target:{class_name:name,attribute_name:key},semantic_mapping:{mapping_type:refs[0].mapping_type||'direct'}})
-      return {...attr,attr_key:key,attribute_name:key,alias:attr.name_zh||key,
-        type:attr.governance_type,is_primary_key:!!attr.is_identity,source_field_refs:refs}
+
+// Only structural tool arguments cross the AI boundary. Identity and scope
+// are bound here and checked again by the platform and the DataGov writer.
+export function ontologyWriteArgs(session,ctx,args){
+  const change=args?.[0], action=change?.action
+  const key=action==='batch_write'?'objects':action
+  if(!session||!ctx.canEdit||!ctx.projectId||(!ctx.loaded&&!ctx.emptyProject))throw Error('当前项目不可编辑')
+  if(action==='batch_write'&&change.payload?.relationships?.length&&!change.payload?.objects?.length)
+    throw Error('未提交：batch_write 必须含 objects。仅补已有对象间的关系应使用 action="relationships"，payload 只传 relationships 数组及可选的 scope_hash，不要重写对象。')
+  if(!Array.isArray(args)||args.length!==1||!['batch_write','entities','attributes','relationships','domains'].includes(action)||
+    !Array.isArray(change.payload?.[key])||!change.payload[key].length||
+    Object.keys(change).some(k=>!['action','payload'].includes(k))||
+    ['project_id','ontology_id','current_user_id','human_confirmed','session_id','draft_key','skip_predicate_contract'].some(k=>k in change.payload))
+    throw Error('请按原版 write_ontology 的结构化动作提交本批业务内容')
+  if(!ctx.ontologyId&&!['batch_write','entities'].includes(action))throw Error('当前项目还没有本体，请先创建对象')
+  // Reject malformed edges before a mixed batch can create objects but drop its relationships.
+  if(change.payload.relationships!==undefined){
+    if(!Array.isArray(change.payload.relationships))throw Error('relationships 必须是结构化数组')
+    change.payload.relationships.forEach((row,i)=>{
+      const fail=hint=>{throw Error('未提交：第 '+(i+1)+' 条关系'+hint)}
+      if(!row||typeof row!=='object'||Array.isArray(row))fail('必须是对象')
+      if(row.boundary_decision!=='keep_as_relationship')
+        fail('缺少对象边界判断。只有业务依据支持普通关系时才声明 boundary_decision="keep_as_relationship"；有独立身份的关联记录应先判断是否为对象。')
+      if('realization' in row||'from_class' in row||'to_class' in row)
+        fail('请用 source_entity_key、target_entity_key、predicate_zh、predicate_en、cardinality；realization 放入 relationship_definition（version="object-relationship/v1"），不要传画布字段。')
     })
-    return {...obj,class_name:name,class_alias:obj.name_zh||name,attributes}
-  })
-  return {revision:d.revision,definitions,graph:modelGraph({classes,domains:d.payload.domains||[],relationships:[]})}
+  }
+  return [ctx.projectId,ctx.ontologyId||0,session,change]
 }
+
+export function checkOntologyReceipt(data,args){
+  const [project,ontology,,change]=args
+  if(data?.success!==true||data.project_id!==project||data.action!==change.action||
+     !Number.isSafeInteger(data.ontology_id)||data.ontology_id<=0||(ontology&&data.ontology_id!==ontology))
+    throw Error('本体写入回执与本次操作不一致，请回读核实，不要重复提交')
+  return data.ontology_id
+}
+
 export function modelGraph(model){
   if(!Array.isArray(model?.classes))return {blocked:true,classes:[],domains:[],relationships:[],message:'工作稿尚未就绪'}
   return {...model,fieldsReady:true,domains:(model.domains||[]).map(d=>({...d,id:d.id??d.domain_key??d.name,name:d.name||d.name_zh||d.domain_key})),

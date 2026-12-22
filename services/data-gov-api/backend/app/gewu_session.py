@@ -109,3 +109,26 @@ async def execute_session(db, claims, policy, actor):
                 tool_key="generate_session_draft", business_refresh_events=["ontology_modeling_draft_updated"],
                 project_id=policy.project_id, ontology_id=policy.ontology_id, revision=saved["revision"],
                 summary=saved["summary"], diagnosis=result["diagnosis"], excluded_columns=built["excluded_columns"])
+
+
+def session_draft_key(key):
+    return (key or "").strip().startswith("gewu-session-")
+
+
+async def verify_session_ref(db, request, ontology_id, actor):
+    """Resolve numeric references too: the draft service looks up IDs before keys."""
+    is_session = session_draft_key(request.draft_key)
+    if not request.draft_id and not is_session:
+        return False
+    from services.ontology_modeling_draft import read_draft
+
+    found = await read_draft(db, project_id=request.project_id, ontology_id=ontology_id,
+                             draft_id=request.draft_id, draft_key=request.draft_key)
+    row = found.get("draft") or {}
+    if not is_session and not session_draft_key(row.get("draft_key")):
+        return False
+    if (request.draft_id or request.ontology_id != ontology_id or request.draft_key != row.get("draft_key")
+            or not ontology_id or row.get("ontology_id") != ontology_id or row.get("project_id") != request.project_id
+            or (found.get("draft_exists") and row.get("created_by") != actor)):
+        raise HTTPException(403, "请通过当前用户的建模会话访问草稿")
+    return True

@@ -32,7 +32,15 @@ const nativeAdaptersPlugin={name:'gewu-native-adapters',enforce:'pre',transform(
   const stage=rootEl.children.find(node=>node.type===1&&node.tag==='div'&&classNames(node).includes('graph-stage'));
   if(!stage)throw new Error('Original WorkbenchOntologyGraph graph-stage branch was not found');
   const open=code.slice(rootEl.loc.start.offset,stage.loc.start.offset);
-  const stageSource=code.slice(stage.loc.start.offset,stage.loc.end.offset);
+  // The graph member owns relation/process only. Sources have their own
+  // projection. Do not ask Vue to resolve other, never mounted workspaces.
+  const siblings=new Set(['WorkbenchEmptyGuide','WorkbenchSourceStructureGraph','WorkbenchKnowledgeWorkspace','WorkbenchAnalyticsSemanticList'])
+  let stageSource=code.slice(stage.loc.start.offset,stage.loc.end.offset)
+  for(const child of stage.children.filter(child=>siblings.has(child.tag))){
+    stageSource=stageSource.replace(child.loc.source,'')
+  }
+  stageSource=stageSource.replace(`<template v-else-if="activeGraphView === 'relation'">`,`<template v-if="activeGraphView === 'relation'">`)
+  assert(stageSource.includes('<WorkbenchRelationGraph')&&stageSource.includes('<WorkbenchProcessGraph'))
   const close=code.slice(rootEl.loc.end.offset-6,rootEl.loc.end.offset);
   const template='<template>\n'+open+stageSource+close+'\n</template>';
   const styles=descriptor.styles.map(style=>`<style${style.scoped?' scoped':''}>${style.content}</style>`).join('\n');
@@ -61,6 +69,30 @@ const detail=source('detail','views/project-workbench/WorkbenchResourceDetailPan
 const inspector=source('inspector','views/project-workbench/WorkbenchInspectorPanel');
 const styles = name => originals[name].descriptor.styles.map(x=>`<style${x.scoped?' scoped':''}>${x.content}</style>`).join('\n');
 const moduleId=root+'ModelingWorkspace.vue';
+const sdkComponentOut=process.env.MODELING_SDK_COMPONENT_OUT
+const viewNames=[
+  'GewuSessionList',
+  'GewuSourceBrowser',
+  'GewuOntologyGraph',
+  'GewuModelingReport',
+  'GewuSourceChanges',
+  'GewuGovernanceChecks',
+  'GewuReleaseVersions',
+  'GewuReleasePublish',
+  'GewuReleaseWaiver',
+  'GewuVersionDiff',
+  'GewuOntologyLocks',
+  'GewuManualCanvas',
+  'GewuMappingWizard'
+]
+const viewImports=viewNames.map(name=>"import "+name+" from '"+file('builtin/views/'+name+'.vue')+"'").join('\n')
+const builtinEntry=root+'GewuMembers.js'
+const memberPlugin={
+ name:'gewu-projection-members',enforce:'pre',
+ resolveId(id){if(id.replaceAll('\\','/').endsWith('/GewuMembers.js'))return builtinEntry},
+ load(id){if(id===builtinEntry)return viewImports+"\nexport {default} from './ModelingWorkspace.vue'\nexport {"+viewNames.join(',')+"}"}
+}
+
 import {manualSections} from './adapters/manual-sections.mjs'
 const sections=manualSections({src,ui})
 const manualOpsPath=file('adapters/manual-operations.mjs')
@@ -87,6 +119,7 @@ function nativeRuntimeHelpers(currentPageContext){
 }
 `,{loader:'ts'}).code
 const layout=`<script setup>
+${sdkComponentOut?'':viewImports}
 import ManualWorkspace from 'gewu-manual-workspace'
 import WorkbenchManualModelingWorkbench from '@/views/project-workbench/WorkbenchManualModelingWorkbench.vue'
 import ObjectModal from '@/views/ontology-modeling/components/ObjectModal.vue'
@@ -98,19 +131,22 @@ import {createUuid} from '@/utils/uuid.js'
 import {createWorkbenchRefreshOrchestrator,dispatchBusinessRefreshOnce} from '@/utils/businessRefresh.js'
 import {buildDatasourceHarnessPayload} from '@/utils/dataAccessWorkbench.js'
 import {buildProjectWideAiExecutionContext} from '@/views/project-workbench/workbenchMappingActions.js'
-import {modelGraph,sessionDraftView,sessionDraftArgs,sourcePreview,proposalsFor,proposalConflicts,assertWritable} from '${chatContextPath}'
+import {wizardBatches,scoreBySource} from '${file('adapters/wizard-sources.mjs')}'
+import {conversationTurns,interruptOf,decisionAnswer} from '${file('adapters/conversation-projection.mjs')}'
+import {modelGraph,checkedOntology,currentOntologyEvidence,canvasEvidence,turnCanvasEvidence,serviceReadbackKey,sourcePreview,proposalsFor,proposalConflicts,assertWritable} from '${chatContextPath}'
 import { TableOutlined } from '@ant-design/icons-vue'
 import AModal from 'ant-design-vue/es/modal'
 import AInput from 'ant-design-vue/es/input'
 import ASelect from 'ant-design-vue/es/select'
 import AButton from 'ant-design-vue/es/button'
 import { message as antMessage } from 'ant-design-vue'
-import {createModelEditor, modelSnapshot, resourceList, mentions, manualProjection} from './model-editor.mjs'
+import {resourceList, mentions, manualProjection} from './model-editor.mjs'
 import {rulesFromDefinitions,buildRuleIndex,fieldStatus,attributeStatus,tableStats,objectStats,ruleIssues,preferredInspectorRule,nextLocalRuleId,typeCompatibility,detectTextStructure} from '@/views/project-workbench/manual-canvas/canvasRules.js'
 const sourceFieldLabel=(source,fieldIndex)=>{const k=source?.key||'';const f=fieldIndex?.get?.(k)?.field;return String(f?.alias||f?.comment||f?.name||source?.fieldName||'').trim()}
 import {computed,ref,reactive,watch,nextTick,onBeforeUnmount,onMounted} from 'vue'
 import {inject} from 'vue'
-import {useMember,useMemberParam,useMemberOutput} from '@ontomato/sdk/panel'
+import {connectView} from '../modeling/builtin/view-state.mjs'
+import {useMember,useMemberParam} from '@ontomato/sdk/panel'
 import {t as $t} from '@/i18n'
 import {CopyOutlined,CloseOutlined,FullscreenOutlined,FullscreenExitOutlined,EditOutlined,DeleteOutlined} from '@ant-design/icons-vue'
 import ATooltip from 'ant-design-vue/es/tooltip'
@@ -123,7 +159,6 @@ import PanelToggleIcon from '@/components/app-shell/PanelToggleIcon.vue'
 import WorkbenchWindowHost from '@/components/workbench/WorkbenchWindowHost.vue'
 import ChatComposer from '@/components/ai/ChatComposer.vue'
 import ChatMessage from '@/components/ai/ChatMessage.vue'
-import WorkbenchRelationGraph from '@/views/project-workbench/WorkbenchRelationGraph.vue'
 import WorkbenchProcessGraph from '@/views/project-workbench/WorkbenchProcessGraph.vue'
 import OntologyModelTree from '@/views/project-workbench/components/OntologyModelTree.vue'
 import WorkbenchModelingReportModal from '@/views/project-workbench/WorkbenchModelingReportModal.vue'
@@ -155,7 +190,7 @@ import WorkbenchOntologyLockModal from '@/views/project-workbench/WorkbenchOntol
 import {buildOntologyLockRows,collectOntologyLockTargetsByKeys,resolveOntologyLockTarget} from '@/views/project-workbench/workbenchOntologyLocks.js'
 import {graphSnapshot} from './graph-data.mjs'
 import NativeWorkbench from '../modeling/adapters/NativeWorkbench.vue'
-import {conversation, visibleRefs, sessionRow} from './modeling-session.mjs'
+import {conversation, sessionRow} from './modeling-session.mjs'
 import {provide} from 'vue'
 const member=useMember()
 const archiveTarget=useMemberParam('archiveTarget')
@@ -163,41 +198,19 @@ const bridge=inject('gewu.modeling.ops.v1',null)
 const presentation=inject('gewu.presentation',()=>({}))
 const canvasSession=ref(null)
 function requireBridge(){if(!bridge)throw new Error('请从格物本体建模面板打开会话');return bridge}
-const host={refreshObjects:()=>requireBridge().refresh(),instance:{
+const host={instance:{
   memberPathOf:key=>key===member.key?[{slot:key}]:[],
   operationIdOf:(key,name)=>{if(key!==member.key||!Object.hasOwn(member.projection.operations||{},name))throw new Error('操作未声明');return name},
-  writeOperation:(name,{call})=>{
-    if(!isPlatform.value&&/^(new|edit|delete)(ObjectType|Relationship|Attribute)$/.test(name))throw Error('仅平台模型可执行平台结构操作')
-    return requireBridge().run(name,call)
-  }
+  writeOperation:(name,{call})=>requireBridge().run(name,call)
 }}
 const agent=useMemberParam('agentTarget'), session=useMemberParam('sessionTarget')
 const candidates=member.data.use('candidates')
-// Preview only one source at a time. Identical entity keys in two sources
-// are not evidence that the two business objects are identical.
-const graphMode=ref('working')
-const isPlatform=computed(()=>graphMode.value==='platform'&&!!member.projection.data?.nodes)
+// The model and the chat refer to the same DataGov project, never to the platform schema.
 const workingGraph=computed(()=>modelGraph(nativeOntologyModel.value?.graph))
-// The SDK starts readers immediately on use(). Only fetch platform facts in an explicit platform view.
-const platformGraph=ref(null)
-async function readPlatformGraph(){
- const facts=await Promise.all(['nodes','edges','attributes'].map(name=>member.data.read(name,{})))
- return modelSnapshot(...facts)
-}
-watch(isPlatform,async (active,_,onCleanup)=>{
- let current=true
- onCleanup(()=>{current=false})
- platformGraph.value=null
- if(!active)return
- try{
-  const snapshot=await readPlatformGraph()
-  if(current)platformGraph.value=snapshot
- }catch(error){if(current)notice.value=error.message}
-})
-const sessionDraft=ref(null),sessionDraftEnabled=ref(false)
-const graph=computed(()=>isPlatform.value?(platformGraph.value||modelGraph(null)):sessionDraft.value?.graph||workingGraph.value)
-const selected=ref(null),resources=computed(()=>resourceList(graph.value).map(r=>isPlatform.value?r:{...r,ref:{className:'working',primaryKey:r.id}}))
-const graphKey=computed(()=>graphMode.value+':'+(nativeOntologyModel.value?.updated_at||'')+':'+(sessionDraft.value?.stamp||sessionDraft.value?.revision||0))
+const directPreview=ref(null)
+const graph=computed(()=>directPreview.value?.graph||workingGraph.value)
+const selected=ref(null),resources=computed(()=>resourceList(graph.value).map(r=>({...r,ref:{className:'working',primaryKey:r.id}})))
+const graphKey=computed(()=>'working:'+(nativeOntologyModel.value?.updated_at||'')+':'+(directPreview.value?.stamp||0))
 const directMappingOpen=ref(false),wizardSource=ref(0),wizardTable=ref('')
 let wizardEpoch=0
 const wizardProposals=new Map()
@@ -209,7 +222,7 @@ watch(directMappingOpen,()=>{
 function clearProposals(){directMappingOpen.value=false}
 function openDirectMappingModal(source=0,table=''){
  const {projectId,ontologyId,error}=nativeModelContext.value
- if(!projectId||!ontologyId||isPlatform.value)return antMessage.warning(error||'请先打开本体工作稿。')
+ if(!projectId||!ontologyId)return antMessage.warning(error||'请先打开本体工作稿。')
  wizardSource.value=Number(source);wizardTable.value=table
  directMappingOpen.value=true
 }
@@ -232,12 +245,16 @@ async function syncWorking(){
 }
 provide('gewu.wizard', {
  source:wizardSource,
+ batches:body=>wizardBatches(body,[...wizardProposals.values()].map(v=>JSON.parse(v))),
+ score:rows=>scoreBySource(rows,[...wizardProposals.values()].map(v=>JSON.parse(v)),requireBridge()),
  async proposal(project,datasource,data){
   const epoch=wizardEpoch,ops=requireBridge(),scope=await ops.readDataSources()
   if(Number(scope.projectId)!==project||Number(scope.ontologyId)!==data.ontologyId)throw Error('当前工作稿已变化，请重新打开向导')
   const table=Number(datasource)===wizardSource.value?wizardTable.value:''
   const [proposal]=await proposalsFor(ops,scope,[datasource],table)
   if(wizardEpoch!==epoch||!directMappingOpen.value)throw Error('本次向导已关闭')
+  const occupied=new Set([...wizardProposals].filter(([id])=>id!==Number(datasource)).flatMap(([,p])=>JSON.parse(p).entities.map(e=>e.table_name.toLowerCase())))
+  if(proposal.entities.some(e=>occupied.has(e.table_name.toLowerCase())))throw Error('所选数据源存在同名表，请逐源建模，避免字段错配')
   wizardProposals.set(Number(datasource),JSON.stringify(proposal))
   return proposal
  },
@@ -260,7 +277,6 @@ provide('gewu.wizard', {
  }
 })
 function openWorkingChecks(){
- if(isPlatform.value)return antMessage.warning('发布检查只适用于本体工作稿')
  handleSelectPanel('ontology.model')
  governanceCenterTab.value='check';governanceTodoCenterOpen.value=true
  void syncWorking().catch(e=>{notice.value=e.message})
@@ -316,52 +332,50 @@ const ontologyLockModal=reactive({open:false,mode:'lock',targets:[]}),ontologyLo
 const nativeModelContext=ref({loaded:false,error:'',projectId:0,ontologyId:0,canEditStructure:false,canCreateObject:false,canPublish:false,canConfirm:false,canEdit:false,modelingScopeCanEdit:false,relationEditingSupported:false,mappingDefinitions:[]})
 function normalizeStoredLayoutNodes(raw){if(Array.isArray(raw)){return Object.fromEntries(raw.filter(item=>item&&item.id&&Number.isFinite(Number(item.x))&&Number.isFinite(Number(item.y))).map(item=>[String(item.id),{x:Number(item.x),y:Number(item.y)}]))}if(raw&&typeof raw==='object'){return Object.fromEntries(Object.entries(raw).filter(([,point])=>point&&Number.isFinite(Number(point.x))&&Number.isFinite(Number(point.y))).map(([id,point])=>[String(id),{x:Number(point.x),y:Number(point.y)}]))}return {}}
 let contextEpoch=0
-async function loadNativeModelContext(){
+async function loadNativeModelContext(valid=()=>true){
  const epoch=++contextEpoch
  try{
   const activeBridge=requireBridge()
   if(typeof activeBridge.readPermissionSnapshot!=='function')throw Error('当前格物面板不支持读取权限快照')
   const [scope,permissionPayload]=await Promise.all([activeBridge.readDataSources(),activeBridge.readPermissionSnapshot()])
-  if(epoch!==contextEpoch)return
+  if(epoch!==contextEpoch||!valid())return
   sourceCount.value=scope.sources?.length||0
   const projectId=Number(scope?.projectId||0),ontologyId=Number(scope?.ontologyId||0)
   const snapshot=permissionPayload?.data||permissionPayload||{}
-  if(!projectId||!ontologyId)throw Error('当前项目未返回有效的项目或本体上下文')
+  if(!projectId||(!ontologyId&&!scope.emptyProject))throw Error('当前项目未返回有效的项目或本体上下文')
   const projectPermissions=snapshot.project_permissions?.[String(projectId)]
   const permissionCodes=Array.isArray(projectPermissions)?projectPermissions:(Array.isArray(projectPermissions?.permissions)?projectPermissions.permissions:[])
   const isSuperuser=snapshot.current_user?.is_superuser===true
-  const operationIds=new Set(Object.values(member.projection?.operations||{}).map(item=>item?.operation?.id).filter(Boolean))
-  const relationEditingSupported=isPlatform.value
-    ? ['platform:ObjectType.save','platform:Relationship.save','objectTypes.delete','relationships.delete'].every(id=>operationIds.has(id))
-    : ['createObjectType','updateObjectType','deleteObjectType','createModelRelation','updateModelRelation','deleteModelRelation'].every(key=>typeof activeBridge[key]==='function')
+  if(!ontologyId){
+   clearProposals();manualTables.value=normalizeManualTables(scope)
+   nativeModelData.value=null;nativeOntologyModel.value=null;nativeLocks.value=[];graphSavedPositions.value={}
+   governanceTodoState.value={loaded:false,items:[],count:0,blockingCount:0};governanceCheckState.value=null;workbenchCoverageSummary.value={}
+   nativeModelContext.value={projectId,ontologyId:0,loaded:false,emptyProject:true,canEdit:isSuperuser||permissionCodes.includes('ontology.model.edit'),mappingDefinitions:[]}
+   return
+  }
+  const relationEditingSupported=['createObjectType','updateObjectType','deleteObjectType','createModelRelation','updateModelRelation','deleteModelRelation'].every(key=>typeof activeBridge[key]==='function')
   let mappingDefinitions=[]
   try{const mappingPayload=await activeBridge.readMappings(ontologyId);mappingDefinitions=Array.isArray(mappingPayload)?mappingPayload:(Array.isArray(mappingPayload?.mapping_definitions)?mappingPayload.mapping_definitions:(Array.isArray(mappingPayload?.data?.mapping_definitions)?mappingPayload.data.mapping_definitions:(Array.isArray(mappingPayload?.data)?mappingPayload.data:[])))}catch{}
   const tables=normalizeManualTables(scope)
   const safeRead=(fn,...args)=>typeof fn==='function'?Promise.resolve().then(()=>fn.apply(activeBridge,args)).catch(()=>null):Promise.resolve(null)
   const [layoutPayload,lockPayload,modelPayload,governancePayload,coveragePayload,checkPayload]=await Promise.all([
-   safeRead(activeBridge.readLayout,ontologyId,isPlatform.value?'default':'gewu-working'),
+   safeRead(activeBridge.readLayout,ontologyId,'gewu-working'),
    safeRead(activeBridge.readLocks,ontologyId),
    safeRead(activeBridge.readOntologyModel,ontologyId),
    safeRead(activeBridge.readGovernanceTodos,ontologyId,true),
    safeRead(activeBridge.readWorkbenchCoverage,ontologyId),
    safeRead(activeBridge.readWorkbenchChecks,ontologyId,true),
   ])
-  if(epoch!==contextEpoch)return
+  if(epoch!==contextEpoch||!valid())return
   manualTables.value=tables
   if(nativeModelContext.value.loaded&&(nativeModelContext.value.ontologyId!==ontologyId||nativeModelContext.value.projectId!==projectId))clearProposals()
   const layoutRoot=layoutPayload?.data??layoutPayload??null
   graphSavedPositions.value=normalizeStoredLayoutNodes(layoutRoot?.nodes)
   const locksRoot=lockPayload?.data??lockPayload??{}
   nativeLocks.value=Array.isArray(locksRoot?.locks)?locksRoot.locks:[]
-  const modelRoot=modelPayload?.data??modelPayload??null
-  let parsedModel=modelRoot?.model_json??modelRoot
-  try{if(typeof parsedModel==='string')parsedModel=JSON.parse(parsedModel)}catch{parsedModel=null}
-  const modelShape=parsedModel&&typeof parsedModel==='object'?parsedModel:null
-  if(Number(modelRoot?.project_id)!==projectId||Number(modelRoot?.id)!==ontologyId||!Array.isArray(modelShape?.classes))throw Error('未能核对工作稿与项目，未加载模型。')
-  nativeModelData.value=modelShape
-  sessionDraftEnabled.value=scope.sessionDrafts===true&&!!member.projection.data?.modelingDraft
-  const realModelId=Number(modelRoot?.id||modelShape?.id||0)
-  nativeOntologyModel.value=modelShape&&realModelId>0&&realModelId===ontologyId?{...modelRoot,id:realModelId,graph:modelShape}:null
+  const model=checkedOntology(modelPayload,{projectId,ontologyId})
+  nativeModelData.value=model.graph
+  nativeOntologyModel.value=model
   const checks=checkPayload?.data??checkPayload
   const governanceRoot=checks?.check_state?.status==='current'&&Array.isArray(checks.governance?.items)?checks.governance:governancePayload?.data??governancePayload??null
   governanceTodoState.value=Array.isArray(governanceRoot?.items)?{loaded:true,loading:false,error:'',items:governanceRoot.items,count:Number(governanceRoot.count||governanceRoot.items.length||0),blockingCount:Number(governanceRoot.blocking_count||0),ignoredCount:Number(governanceRoot.ignored_count||0),publishSteps:Array.isArray(governanceRoot.publish_steps)?governanceRoot.publish_steps:[],counts:governanceRoot.counts||{},qualityFindingItems:Array.isArray(governanceRoot.quality_finding_items)?governanceRoot.quality_finding_items:[],stats:governanceRoot.stats||null}:{loaded:false,loading:false,error:'治理待办读取失败',items:[],count:0,blockingCount:0,ignoredCount:0,publishSteps:[],counts:{},qualityFindingItems:[],stats:null}
@@ -370,7 +384,7 @@ async function loadNativeModelContext(){
   const checkRoot=checkPayload?.data??checkPayload??null
   governanceCheckState.value=checkRoot?.check_state||null
   nativeModelContext.value={loaded:true,error:'',projectId,ontologyId,canEditStructure:isSuperuser||permissionCodes.includes('ontology.edit'),canCreateObject:isSuperuser||permissionCodes.includes('ontology.model.edit'),canPublish:isSuperuser||permissionCodes.includes('ontology.publish'),canConfirm:isSuperuser||permissionCodes.includes('ontology.version.confirm'),canEdit:isSuperuser||permissionCodes.includes('ontology.model.edit'),modelingScopeCanEdit:scope?.modelingScope?.loaded===true&&scope.modelingScope.can_edit===true,relationEditingSupported,mappingDefinitions}
- }catch(error){if(epoch!==contextEpoch)return;clearProposals();nativeModelContext.value={loaded:false,error:error?.message||'无法读取当前模型上下文和权限',projectId:0,ontologyId:0,canEditStructure:false,canCreateObject:false,canPublish:false,canConfirm:false,canEdit:false,modelingScopeCanEdit:false,relationEditingSupported:false,mappingDefinitions:[]};nativeLocks.value=[];nativeModelData.value=null;nativeOntologyModel.value=null;governanceTodoState.value={loaded:false,loading:false,error:'',items:[],count:0,blockingCount:0,ignoredCount:0,publishSteps:[],counts:{},qualityFindingItems:[],stats:null};workbenchCoverageSummary.value={};governanceCheckState.value=null}
+ }catch(error){if(epoch!==contextEpoch||!valid())return;clearProposals();nativeModelContext.value={loaded:false,error:error?.message||'无法读取当前模型上下文和权限',projectId:0,ontologyId:0,canEditStructure:false,canCreateObject:false,canPublish:false,canConfirm:false,canEdit:false,modelingScopeCanEdit:false,relationEditingSupported:false,mappingDefinitions:[]};nativeLocks.value=[];nativeModelData.value=null;nativeOntologyModel.value=null;governanceTodoState.value={loaded:false,loading:false,error:'',items:[],count:0,blockingCount:0,ignoredCount:0,publishSteps:[],counts:{},qualityFindingItems:[],stats:null};workbenchCoverageSummary.value={};governanceCheckState.value=null}
 }
 function manualAttributeKey(className,attributeName){return String(className||'').trim()+'::'+String(attributeName||'').trim()}
 function cloneManualRules(rows){return (rows||[]).map(rule=>({...rule,sources:(rule.sources||[]).map(source=>({...source})),targets:(rule.targets||[]).map(target=>({...target})),params:JSON.parse(JSON.stringify(rule.params||{}))}))}
@@ -604,7 +618,7 @@ async function openManualCanvas(options={}){
  const refs=chosen?.record?.source_field_refs||chosen?.record?.attributes?.flatMap(a=>a.source_field_refs||[])||[]
  const links=new Map((Array.isArray(refs)?refs:[]).filter(r=>r.datasource_id&&r.table_name).map(r=>[r.datasource_id+':'+r.table_name,r]))
  const target=links.size===1?[...links.values()][0]:null
- canvasSession.value={...payload,sessionDraft:isPlatform.value?null:sessionDraft.value,query:{source:options?.sourceId||target?.datasource_id,table:options?.tableName||target?.table_name||'',field:options?.fieldName||(chosen?.type==='ontology_attribute'?target?.field_name:'')}}
+ canvasSession.value={...payload,directPreview:directPreview.value,query:{source:options?.sourceId||target?.datasource_id,table:options?.tableName||target?.table_name||'',field:options?.fieldName||(chosen?.type==='ontology_attribute'?target?.field_name:'')}}
  manualMountKey.value+=1;manualOpen.value=true
 }
 function setManualMode(mode){manualMode.value=mode==='lineage'?'lineage':'proj';closeManualInspector();manualNotice.value='';if(manualMode.value==='lineage'){if(!manualFocusClass.value)manualFocusMode.value='table';if(!manualSamplePanelTableKey.value)manualSamplePanelTableKey.value=manualSelectedTableKey.value;nextTick(()=>manualApplyCanvasTransform());manualScheduleWireRefresh();if(manualSamplePanelOpen.value&&manualSelectedTableKey.value)void manualLoadCanvasSamples(manualSelectedTableKey.value)}}
@@ -711,7 +725,7 @@ function handleManualInspectorAction(action={}){
   if(type==='ignore'){manualUpdateRule(currentId,row=>{row.mode='field_ignore';row.dirty=true;return row});manualNotice.value='已将该来源字段在本地草稿中标记为忽略（未写入正式表）。';return}
   const attrKey=String(action.attrKey||'');if(!attrKey){const current=manualRules.value.find(row=>row.id===currentId);if((current?.targets||[]).length>1&&manualInspectorAttributeKey.value){manualUpdateRule(currentId,row=>{row.targets=(row.targets||[]).filter(target=>target.attrKey!==manualInspectorAttributeKey.value);row.dirty=true;return row});manualNotice.value='已从本地草稿移除该目标属性。'}else{manualUpdateRule(currentId,row=>{row.removed=true;row.dirty=true;return row});manualNotice.value='已将该条映射记入本地删除草稿（未写入正式表）。'}closeManualInspector();return}
   if(attrKey==='__new'||attrKey==='__ignore'){manualNotice.value='本地草稿不创建正式属性；请先在模型内创建属性后重试。';return}
-  const attr=manualAttributeIndex.value.get(attrKey);if(!attr){manualNotice.value='目标属性不在当前平台图谱中，未修改草稿。';return}
+  const attr=manualAttributeIndex.value.get(attrKey);if(!attr){manualNotice.value='目标属性不在当前本体图谱中，未修改草稿。';return}
   const target=manualTargetFromAttribute(attr.className,attr);manualUpdateRule(currentId,row=>{row.mode=row.mode==='field_ignore'?'direct':row.mode;row.targets=[target];row.dirty=true;return row});manualFocusAttributeKey.value=attrKey;manualInspector.attributeKey=attrKey;manualFocusRuleId.value=currentId;manualNotice.value='已更新本地映射草稿目标（未写入正式表）。';return
  }
  if(type==='map-new'){manualNotice.value='新建属性属于正式模型写操作，本地草稿阶段未执行。';return}
@@ -728,7 +742,6 @@ watch(()=>[manualMode.value,manualFocusMode.value,manualFocusClass.value,manualS
 watch(manualRules,()=>{if(manualMode.value==='lineage')manualScheduleWireRefresh()},{deep:true})
 onMounted(()=>window.addEventListener('resize',manualScheduleWireRefresh))
 onBeforeUnmount(()=>window.removeEventListener('resize',manualScheduleWireRefresh))
-const targets=member.projection.data?.nodes?{node:useMemberParam('nodeTarget'),attr:useMemberParam('attrTarget'),edge:useMemberParam('edgeTarget')}:{}
 const current=computed(()=>resources.value.find(x=>x.key===selected.value))
 watch(graph,g=>{if(g.blocked&&g.message?.includes('权限')||!g.blocked&&!current.value)selected.value=null})
 async function locate(item){
@@ -740,13 +753,8 @@ async function locate(item){
 }
 function addMention(item){if(item.type==='skill')return;mentionKey.value=item.key;void locate(item)}
 function removeMention(key){if(current.value&&mentionKey.value===current.value.key&&current.value.type+':'+current.value.id===key){selected.value=null;mentionKey.value=''}}
-for(const [name,kind] of [['selectedNode','platform:ObjectType'],['selectedEdge','platform:Relationship']]){
-  if(!member.projection.outputs?.[name])continue
-  useMemberOutput(name,()=>current.value?.ref.className===kind ? current.value.ref : null)
-}
 function choose(kind,key){selected.value=key?kind+':'+key:null}
 function domainName(id){return graph.value.domains.find(d=>d.id===id)?.name||id}
-function domainColor(id){return graph.value.domains.find(d=>d.id===id)?.color||WorkbenchRelationGraph.props.getDomainColor.default(id)}
 host.upload=(key,file)=>requireBridge().upload(key,file)
 const changeProjectId=ref(0),sourceCount=ref(0),entryAgent=ref(null)
 async function resolveEntryAgent(){
@@ -754,7 +762,7 @@ async function resolveEntryAgent(){
  catch{notice.value='无法读取本页默认智能体，请刷新后再试'}
 }
 onMounted(resolveEntryAgent)
-const {input,items,notice,loading,busy,send,stop,title,id,sessionAgentId,question,clear,refreshHistory,uploads,addFiles,removeUpload,archive,download}=conversation({
+const {input,items,notice,loading,busy,dispatching,send,stop,title,id,sessionAgentId,sessionRun,question,answerDecision,clear,refreshHistory,uploads,addFiles,removeUpload,archive,download,recovery}=conversation({
  member,host,agent,session,candidates,resources,current,onRunProgress,preferredId:entryAgent
 })
 const composerConfig=ref(null)
@@ -783,17 +791,15 @@ ${runtimeHelpers}
 let graphRead=0
 async function readProgress(){
  const {projectId,ontologyId}=nativeModelContext.value
- if(!projectId||manualOpen.value||isPlatform.value)return
+ if(!projectId||manualOpen.value)return
  if(!ontologyId)return loadNativeModelContext()
  const epoch=contextEpoch,ticket=++graphRead
  try{
   const payload=await requireBridge().readOntologyModel(ontologyId)
-  if(ticket!==graphRead||epoch!==contextEpoch||manualOpen.value||isPlatform.value)return
-  const row=payload?.data??payload
-  const shape=typeof row.model_json==='string'?JSON.parse(row.model_json):row.model_json??row
-  if(Number(row.id)!==ontologyId||Number(row.project_id)!==projectId||!Array.isArray(shape.classes))throw Error('未能核对工作稿与项目')
-  nativeModelData.value=shape
-  nativeOntologyModel.value={...row,id:ontologyId,graph:shape}
+  if(ticket!==graphRead||epoch!==contextEpoch||manualOpen.value)return
+  const model=checkedOntology(payload,{projectId,ontologyId})
+  nativeModelData.value=model.graph
+  nativeOntologyModel.value=model
   handleSelectPanel('ontology.model')
  }catch(e){notice.value=e.message}
 }
@@ -814,95 +820,188 @@ const refreshTarget=new EventTarget(),seenRefreshes=new Set()
 const graphRefresh=createWorkbenchRefreshOrchestrator({refreshOntology:readProgress,refreshResources:refreshChangeTodoCenter})
 const unsubscribeProgress=graphRefresh.subscribe(refreshTarget)
 onBeforeUnmount(unsubscribeProgress)
-// A sandbox skill returns stdout, not a trusted tool receipt. Re-read the session
-// on history updates (including the terminal page) rather than parsing its text.
-let sessionReadEpoch=0
-async function syncSessionDraft(){
- const ticket=++sessionReadEpoch,key=id.value,ctx=nativeModelContext.value
- if(!sessionDraftEnabled.value||!key||!ctx.loaded||isPlatform.value||manualOpen.value||directMappingOpen.value)return
+// Only an explicit direct-mapping preview can replace the live model on screen.
+let canvasEpoch=0,viewSequence=0
+const confirmedSession=ref(''),switching=ref(false)
+const modelingSession=computed(()=>!!(id.value&&confirmedSession.value===id.value&&entryAgent.value&&sessionAgentId.value===entryAgent.value))
+// A new session has no channel actor until its first send. Read the host
+// preference only for a bound session; do not carry it over to a new chat.
+const panelSettings=inject('gewu.panelSettings',null)
+const settingSession=computed(()=>panelSettings&&modelingSession.value&&sessionRun.value?.id?id.value:null)
+const confirmBeforeExecute=ref(null),savingMode=ref(false),modeOpen=ref(false),modeError=ref(false)
+let modeVersion=0
+async function readSessionMode(){
+ const key=settingSession.value
+ if(!key||savingMode.value)return
+ const stamp=++modeVersion
  try{
-  const response=await member.data.read('modelingDraft',{}, {sessionTarget:{className:'platform:AgentSession',primaryKey:key}})
-  if(response.status!=='ready')throw Error(response.error?.message||'当前会话的建模草稿不可读')
-  const result=response.value
-  if(ticket!==sessionReadEpoch||key!==id.value||ctx!==nativeModelContext.value)return
-  const view=sessionDraftView(result,ctx.projectId,ctx.ontologyId)
-  if(view&&workingGraph.value.classes.length)throw Error('独立草稿不能覆盖非空工作稿，请核对项目')
-  if(view&&view.revision===sessionDraft.value?.revision)return
-  sessionDraft.value=view
-  if(view)handleSelectPanel('ontology.model')
- }catch(e){if(ticket===sessionReadEpoch){sessionDraft.value=null;notice.value=e.message}}
+  const value=await panelSettings.read(key)
+  if(stamp!==modeVersion||key!==settingSession.value)return
+  confirmBeforeExecute.value=typeof value==='boolean'?value:null
+  modeError.value=false
+ }catch{
+  if(stamp!==modeVersion||key!==settingSession.value)return
+  confirmBeforeExecute.value=null
+  if(!modeError.value)modeError.value='read'
+ }
 }
-watch([id,sessionDraftEnabled,()=>nativeModelContext.value.projectId,()=>nativeModelContext.value.ontologyId,isPlatform],()=>{
- sessionDraft.value=null
- void syncSessionDraft()
-},{flush:'sync'})
-watch([manualOpen,directMappingOpen],()=>void syncSessionDraft(),{flush:'sync'})
-onBeforeUnmount(()=>{sessionReadEpoch++})
-// Scope every live receipt to the initiating conversation. Never replace the
-// actual working copy, derive a graph from chat text or persist preview layout.
-let canvasEpoch=0
-function showCanvasView(view){
- ++canvasEpoch
+watch(settingSession,()=>{
+ ++modeVersion;confirmBeforeExecute.value=null;modeOpen.value=false;modeError.value=false;savingMode.value=false
+ void readSessionMode()
+},{immediate:true,flush:'sync'})
+onBeforeUnmount(()=>{++modeVersion})
+async function changeSessionMode(){
+ const key=settingSession.value,previous=confirmBeforeExecute.value
+ if(!key||typeof previous!=='boolean'||savingMode.value||switching.value||busy.value||askSubmittingId.value)return
+ const stamp=++modeVersion
+ savingMode.value=true
+ try{
+  const value=await panelSettings.write(key,!previous)
+  if(stamp!==modeVersion||key!==settingSession.value)return
+  if(value!==(!previous))throw Error('mode mismatch')
+  confirmBeforeExecute.value=value;modeOpen.value=false
+ }catch{
+  if(stamp!==modeVersion||key!==settingSession.value)return
+  confirmBeforeExecute.value=null;modeError.value='write'
+  antMessage.error('未能核实执行设置，请重新读取后再继续。')
+ }finally{if(stamp===modeVersion)savingMode.value=false}
+}
+const sourceViews=ref([])
+const modelPane=ref(null)
+function visibleModel(){
+ const workbench=modelPane.value?.querySelector('.project-workbench')
+ return !!(shellLayout.rightVisible&&rightActivePanel.value==='ontology.model'&&!manualOpen.value&&
+  !directMappingOpen.value&&workbench?.isConnected&&workbench.getClientRects().length)
+}
+function displayView(view){
  selected.value=null;detailKey.value='';relationDomainFilter.value='';treeExpanded.value=[]
  graphViewMode.value='semantic'
- sessionDraft.value=view?{...view,stamp:'live-'+canvasEpoch}:null
- handleSelectPanel('ontology.model')
+ directPreview.value=view?{...view,stamp:'live-'+(++viewSequence)}:null
+ if(view)handleSelectPanel('ontology.model')
 }
-function canvasScope(){
+function returnToWorking(){
+ ++canvasEpoch
+ sourceViews.value=[]
+ displayView(null)
+}
+watch(id,()=>{confirmedSession.value=''}, {flush:'sync'})
+watch([id,()=>nativeModelContext.value.projectId,()=>nativeModelContext.value.ontologyId],()=>{
+ ++canvasEpoch
+ directPreview.value=null;sourceViews.value=[]
+},{flush:'sync'})
+watch([manualOpen,directMappingOpen],()=>{++canvasEpoch},{flush:'sync'})
+function editableModel(){
  const ctx=nativeModelContext.value
- return [id.value,ctx.projectId,ctx.ontologyId,isPlatform.value,manualOpen.value,directMappingOpen.value].join(':')
+ return !!(modelingSession.value&&!switching.value&&ctx.projectId&&ctx.canEdit&&(ctx.loaded||ctx.emptyProject)&&
+   !manualOpen.value&&!directMappingOpen.value&&!directPreview.value)
 }
-watch(canvasScope,()=>{canvasEpoch++},{flush:'sync'})
 const liveCanvas={
  ready(name){
+  if(!['reviewOntologyRemoval','directMappingProposal'].includes(name))return false
   const ctx=nativeModelContext.value
-  return !!(id.value&&ctx.loaded&&ctx.ontologyId&&ctx.projectId&&!isPlatform.value&&!switching.value&&
-    !manualOpen.value&&!directMappingOpen.value&&(name!=='saveModelingDraft'||ctx.canEdit))
+  return !!(modelingSession.value&&(ctx.loaded||ctx.emptyProject)&&ctx.projectId&&!switching.value&&
+    !manualOpen.value&&!directMappingOpen.value&&
+    (name!=='reviewOntologyRemoval'||(ctx.loaded&&ctx.ontologyId&&ctx.canEditStructure&&!directPreview.value))&&
+    (name!=='directMappingProposal'||ctx.ontologyId))
  },
  prepare(name,input){
   const epoch=canvasEpoch,ctx=nativeModelContext.value,key=id.value
   const {projectId,ontologyId}=ctx
-  const draft_key='gewu-session-'+key
-  const refArgs=[ontologyId,{project_id:projectId,ontology_id:ontologyId,draft_key}]
-  let args=refArgs,sourceId
-  if(name==='directMappingProposal'){
+  const tables=manualTables.value
+  const available=id=>tables.some(t=>Number(t.datasourceId)===id)
+  let args,sourceId
+  if(name==='reviewOntologyRemoval'){
+   if(!liveCanvas.ready(name)||!Array.isArray(input)||input[0]!==ontologyId||
+      !(input.length===1||(input.length===2&&input[1]==='open_dialog')))
+     throw Error('请只核对当前本体的删除影响，不能传入确认或写入参数')
+   // The optional UI request stays local. Only an impact read crosses the agent boundary.
+   args=[projectId,ontologyId]
+  }else if(name==='directMappingProposal'){
    sourceId=Number(input?.[0]?.datasource_id)
-   if(!manualTables.value.some(t=>Number(t.datasourceId)===sourceId)||
-     (input[0].ontology_id!=null&&Number(input[0].ontology_id)!==ontologyId)||
+   if(!available(sourceId)||(input[0].ontology_id!=null&&Number(input[0].ontology_id)!==ontologyId)||
      (input[0].project_id!=null&&Number(input[0].project_id)!==projectId))throw Error('数据源或模型与当前工作台不符')
    args=[{project_id:projectId,ontology_id:ontologyId,datasource_id:sourceId,include_expected_match:false}]
-  }else if(name==='saveModelingDraft'){
-   args=sessionDraftArgs(key,ctx,manualTables.value,input)
-  }else if(input?.length)throw Error('读取及编译当前会话草稿请传空 args')
+  }else throw Error('不支持的建模操作')
+  const showRemoval=name==='reviewOntologyRemoval'&&input[1]==='open_dialog'
   return {args,async receive(data){
-   if(epoch!==canvasEpoch||!liveCanvas.ready(name))return
-   if(name==='directMappingProposal'){
-    showCanvasView(sourcePreview(data,{projectId,ontologyId,sourceId},manualTables.value))
+   if(epoch!==canvasEpoch||key!==id.value||!liveCanvas.ready(name))throw Error('会话或画布已切换，未展示旧回执')
+   if(name==='reviewOntologyRemoval'){
+    if(data?.found!==true||data.project_id!==projectId||data.ontology_id!==ontologyId||
+       !data.cascade_counts||!data.fingerprint)
+      throw Error('当前本体与删除影响回执不一致，请刷新后再核对')
+    if(showRemoval)openModelRemoval(ctx,data,epoch,key)
     return
    }
-   if(name==='previewModelingDraft')return
-   const saved=name==='saveModelingDraft'
-   const result=saved?await requireBridge().readModelingDraft(...refArgs):data
-   if(epoch!==canvasEpoch||!liveCanvas.ready(name))return
-   if(result?.draft?.draft_key!==draft_key||saved&&(!data?.success||data.draft?.revision!==result.draft.revision))
-    throw Error('会话草稿回读不一致，请重新读取')
-   const view=sessionDraftView(result,projectId,ontologyId)
-   if(view||!sessionDraft.value?.preview)showCanvasView(view)
+   if(name==='directMappingProposal'){
+    const view=sourcePreview(data,{projectId,ontologyId,sourceId},tables)
+    sourceViews.value=[...sourceViews.value.filter(v=>v.sourceId!==sourceId),view]
+    displayView(view)
+    const stamp=directPreview.value.stamp
+    await nextTick()
+    if(epoch!==canvasEpoch||key!==id.value||!liveCanvas.ready(name)||directPreview.value?.stamp!==stamp||
+      graph.value!==directPreview.value.graph||!visibleModel())
+      throw Error('已读取直映提案，未确认预览在当前画布显示。未写入本体。')
+    return
+   }
   }}
  }
 }
+let detachCanvas
 onMounted(()=>{
- const detach=bridge?.attachCanvas?.(liveCanvas)
- onBeforeUnmount(()=>{canvasEpoch++;detach?.()})
+ detachCanvas=bridge?.attachCanvas?.(liveCanvas)
+ if(!bridge?.reportCanvasDisplay)return
+ // graphView is a layout choice. Publish the actual data being shown as a
+ // separate, ephemeral panel fact, including on return and session changes.
+ watch(()=>[directPreview.value,graph.value,shellLayout.rightVisible,rightActivePanel.value,
+   manualOpen.value,directMappingOpen.value,modelPane.value],()=>{
+    const shown=visibleModel(),view=directPreview.value
+    const evidence=canvasEvidence(true,shown,view)
+    const summary=!shown?'not_visible':view?
+      'direct_mapping_preview · 直映预览 · sourceId='+view.sourceId+' · '+evidence.objectCount+' 个对象 · '+
+      evidence.attributeCount+' 个属性 · '+evidence.relationshipCount+' 条候选关系 · 未写入本体':
+      'current_ontology · 当前本体'
+    bridge.reportCanvasDisplay(liveCanvas,summary)
+ },{immediate:true,flush:'post'})
 })
+onBeforeUnmount(()=>{canvasEpoch++;confirmedSession.value='';detachCanvas?.()})
+// A completed operation is a hint only. Re-open the authorized active model,
+// including the transition from an empty project to its first ontology.
+const backgroundSessions=new Set()
+let lastObservedRun='',lastServiceRead='',pendingRead=false,readTimer
+function scheduleModelRead(){
+ pendingRead=true
+ clearTimeout(readTimer)
+ readTimer=setTimeout(async()=>{
+  const key=id.value,project=nativeModelContext.value.projectId,stamp=canvasEpoch
+  const valid=()=>!!(key&&key===id.value&&project&&project===nativeModelContext.value.projectId&&stamp===canvasEpoch&&
+   document.visibilityState==='visible'&&modelingSession.value&&!switching.value&&!checkingResume&&
+   !directPreview.value&&!manualOpen.value&&!directMappingOpen.value)
+  if(!valid())return
+  pendingRead=false
+  await loadNativeModelContext(valid)
+  if(key===id.value&&modelingSession.value&&nativeModelContext.value.loaded&&project===nativeModelContext.value.projectId)
+   void loadReleaseChainState()
+ },200)
+}
+watch(id,()=>{clearTimeout(readTimer);lastObservedRun='';lastServiceRead='';pendingRead=false},{flush:'sync'})
+watch([manualOpen,directMappingOpen,directPreview,switching],()=>{if(pendingRead)scheduleModelRead()})
+onBeforeUnmount(()=>clearTimeout(readTimer))
 function onRunProgress(snapshot){
- if(sessionDraftEnabled.value){void syncSessionDraft();return}
+ confirmedSession.value=id.value
+ if(!modelingSession.value)return
+ if(backgroundSessions.delete(id.value))scheduleModelRead()
  const {projectId,ontologyId}=nativeModelContext.value
- if(!projectId||!snapshot?.run?.id||snapshot.run.status!=='running'||directMappingOpen.value)return
+ if(!projectId||!snapshot?.run?.id)return
+ const run=snapshot.run,receipt=serviceReadbackKey(run,projectId,ontologyId)
+ // Also reconcile after native confirmation or truncated tool output.
+ if(receipt&&lastServiceRead!==receipt){lastServiceRead=receipt;scheduleModelRead()}
+ if(run.status==='running')lastObservedRun=run.id
+ else if(lastObservedRun===run.id){lastObservedRun='';scheduleModelRead()}
+ if(directMappingOpen.value||manualOpen.value||directPreview.value)return
  for(const tool of snapshot.toolExecutions||[]){
   if(tool.status!=='completed')continue
   const event=tool.result?.details?.data
-  if(!event||event.event_type!=='ontology_progress')continue
+  if(!event||!['ontology_progress','business_progress','done'].includes(event.event_type))continue
   if(event.project_id!=null&&Number(event.project_id)!==projectId)continue
   if(event.ontology_id!=null&&Number(event.ontology_id)!==ontologyId)continue
   dispatchBusinessRefreshOnce({...event,event_id:[snapshot.run.id,tool.toolCallId].join(':')},{target:refreshTarget,seenKeys:seenRefreshes})
@@ -928,7 +1027,7 @@ const shellMenuAnchor=item=>item.key
 const railShortLabel=item=>Array.from(item.label).slice(0,2).join('')
 const slots=useSlots()
 const isConnected=item=>['ontology.model','ontology.data'].includes(item.panelKey)||(item.panelKey==='sync.plugin'&&!!slots.sync)
-const shellMenuCount=item=>isConnected(item)?'':t('待接入')
+const shellMenuCount=()=>''
 const rightMaximized=ref(false),shellLayout=reactive({leftWidth:210,leftVisible:true,rightVisible:true,openPanels:['ontology.model'],rightWidth:720,centerWidth:940})
 const selectedKey=computed(()=>shellLayout.rightVisible?shellMenuItems.value.find(item=>item.panelKey===rightActivePanel.value)?.key:null)
 const showFullRail=computed(()=>shellLayout.leftVisible)
@@ -943,7 +1042,12 @@ function handleNavClick(item){
  shellLayout.rightVisible=true
 }
 function handleClosePanel(){if(shellLayout.rightVisible)layoutStore.toggleRight()}
-async function handleRefreshPanel(){try{await host.refreshObjects();await refreshHistory()}catch(e){notice.value=e.message}}
+async function handleRefreshPanel(key){
+ const panel=key||rightActivePanel.value
+ if(panel==='sync.plugin'){syncRefreshKey.value++;return}
+ if(panel==='ontology.data')return sourcePage.value?.refresh()
+ return syncWorking().catch(e=>notice.value=e.message)
+}
 const handleCloseAllPanels=handleClosePanel
 const stage=ref(null),availableWidth=ref(0),stageHeight=ref(null)
 const railWidth=computed(()=>showFullRail.value?shellLayout.leftWidth:SHELL_LEFT_COLLAPSED)
@@ -990,7 +1094,6 @@ onBeforeUnmount(()=>{release();observer?.disconnect();window.removeEventListener
 ${shell(388,401,'shellRightStyle').replaceAll('shellLayout.value','shellLayout').replace('shellLayout.rightWidth','effectiveRight.value')}
 const activeGraphView='relation',graphViewMode=ref('semantic'),relationDomainFilter=ref('')
 const refs=computed(()=>mentions(input.value,composerResources.value))
-const {form,saving,opening,error:formError,open:openPlatformEditor,save:saveEditor,attrs,options,change,label}=createModelEditor({graph,member,host,targets,focus:locate,notice,refresh:()=>host.refreshObjects()})
 const activeObject=computed(()=>graph.value.classes.find(c=>c.class_name===current.value?.focus))
 function manualProjectionNotice(message){manualNotice.value=message;notice.value=message}
 const commands=[
@@ -1024,10 +1127,10 @@ function command({id:cmd,target}){
  if(cmd==='object.fromTable'){const table=manualTables.value.find(row=>row.key===String(target?.tableKey||target?.key||''));if(!table)return manualProjectionNotice('未找到要新建对象的来源表');return manualCreateFromTable({tableKey:table.key})}
  if(cmd==='table.scope')return manualProjectionNotice('建模范围（接入 / 排除）属于正式范围写操作，本次未修改；请在数据源菜单的建模范围入口确认。')
  if(cmd==='table.ignoreAll')return manualIgnoreTableDraft(String(target?.tableKey||target?.key||''))
- if(cmd==='object.edit'||cmd==='edit'||cmd==='attr.create'){if(!item)return manualProjectionNotice('未找到当前平台对象');if(!nativeModelContext.value.canEditStructure)return manualProjectionNotice('当前角色没有编辑本体结构的权限');if(cmd==='attr.create')return openEditor('attr',{className:item.id});return openEditor('node',{},item)}
- if(cmd==='object.delete'){if(!item)return manualProjectionNotice('未找到当前平台对象');return handleNativeDeleteObject(item.record||{class_name:item.id,class_alias:item.label})}
- if(cmd==='relation.edit'){if(!item)return manualProjectionNotice('未找到当前平台关系');if(!nativeModelContext.value.canEditStructure)return manualProjectionNotice('当前角色没有编辑本体关系的权限');return openEditor('edge',{},item)}
- if(cmd==='relation.delete'){if(!item)return manualProjectionNotice('未找到当前平台关系');return deleteNativeTarget('edge',item.id,item.key,item.label)}
+ if(cmd==='object.edit'||cmd==='edit'||cmd==='attr.create'){if(!item)return manualProjectionNotice('未找到当前本体对象');if(!nativeModelContext.value.canEditStructure)return manualProjectionNotice('当前角色没有编辑本体结构的权限');if(cmd==='attr.create')return openEditor('attr',{className:item.id});return openEditor('node',{},item)}
+ if(cmd==='object.delete'){if(!item)return manualProjectionNotice('未找到当前本体对象');return handleNativeDeleteObject(item.record||{class_name:item.id,class_alias:item.label})}
+ if(cmd==='relation.edit'){if(!item)return manualProjectionNotice('未找到当前本体关系');if(!nativeModelContext.value.canEditStructure)return manualProjectionNotice('当前角色没有编辑本体关系的权限');return openEditor('edge',{},item)}
+ if(cmd==='relation.delete'){if(!item)return manualProjectionNotice('未找到当前本体关系');return deleteNativeTarget('edge',item.id,item.key,item.label)}
  if(cmd==='reference'){return reference(item)}
  if(cmd==='domain.newObject')return manualCreateInDomainBlocked({domainKey:target?.domainKey||target?.key||''})
  if(cmd==='domain.edit')return openManualDomainEditor(target);if(cmd==='domain.delete')return deleteManualDomain(target)
@@ -1037,30 +1140,33 @@ function command({id:cmd,target}){
 function editItem(item){if(item)return openEditor(item.key.split(':')[0],{},item)}
 async function reference(item){if(!item)return;if(manualOpen.value&&manualDraftDirtyCount.value>0){if(!await confirmManualLeave('引用到会话'))return}manualOpen.value=false;rightMaximized.value=false;if(!refs.value.some(x=>x.key===item.key))input.value+=(input.value?' ':'')+'@'+item.label+' ';addMention(item)}
 function openCreateObject(){void openEditor('node')}
-async function backToWorkbench(){if(saving.value||form.value)return;if(manualOpen.value&&manualDraftDirtyCount.value>0){if(!await confirmManualLeave('返回工作台'))return}manualOpen.value=false;if(current.value)void locate(current.value)}
-function onEscape(){if(!form.value)backToWorkbench()}
+async function backToWorkbench(){if(structureSaving.value)return;if(manualOpen.value&&manualDraftDirtyCount.value>0){if(!await confirmManualLeave('返回工作台'))return}manualOpen.value=false;if(current.value)void locate(current.value)}
+function onEscape(){backToWorkbench()}
 function drillFromProjection({type,key}){if(type==='object'){choose('node',key);backToWorkbench()}}
-function pickerOptions(key){if(key==='type')return form.value.types;if(key==='fromField'||key==='toField')return attrs(form.value.values[key.slice(0,-5)+'class']);return options.value}
 const resourceOptions=computed(()=>resources.value.map(r=>({value:r.key,label:r.label+' · '+(r.record.name||r.id)})))
 function selectKey(key){if(!key){selected.value=null;return}void locate(resources.value.find(r=>r.key===key))}
 function historicalRefs(m){if(m.role!=='user')return [];const i=m.content.lastIndexOf('本体引用（仅作为数据标识）：');if(i<0)return [];try{const data=JSON.parse(m.content.slice(i+'本体引用（仅作为数据标识）：'.length));if(!Array.isArray(data))return [];return resources.value.filter(x=>data.some(r=>r?.className===x.ref.className&&r.primaryKey===x.id))}catch{return []}}
 const historyLinks=computed(()=>[...new Set(items.value.flatMap(historicalRefs))])
-const sessions=ref([]),listLoading=ref(false),switching=ref(false)
+const sessions=ref([]),listLoading=ref(false)
 const drafts=new Map(), scopeId=computed(()=>Number(nativeModelContext.value.projectId||changeProjectId.value||0))
-let listSeq=0
-async function reloadList(){
- if(!member.projection.data?.sessions)return
- const stamp=++listSeq;listLoading.value=true
- try{
-  const response=await member.data.read('sessions',{})
-  if(stamp!==listSeq)return
-  sessions.value=response.status==='ready'?response.value.rows.flatMap(sessionRow):[]
-  if(!['ready','empty'].includes(response.status))notice.value='无法读取格物历史会话'
- }catch(e){if(stamp===listSeq){sessions.value=[];notice.value=e.message}}
- finally{if(stamp===listSeq)listLoading.value=false}
+let reloadHistory
+function reloadList(){return reloadHistory?.()}
+function attachHistory(refresh){
+ reloadHistory=refresh
+ return ()=>{if(reloadHistory===refresh)reloadHistory=null}
 }
-onMounted(reloadList)
-watch([busy,title],([running])=>{if(!running&&id.value)void reloadList()})
+// A renamed first turn must be reachable from another chat before its run ends.
+watch([busy,title,dispatching],([running,,writing],previous)=>{
+ if(id.value&&!loading.value&&(!running||(!writing&&previous[2])))void reloadList()
+})
+// Refresh only the authorized directory for background indicators. History,
+// questions and canvas events always belong to the selected session.
+const backgroundRunning=computed(()=>sessions.value.some(row=>!row.archived&&row.conversation_id!==id.value&&row.status==='running'))
+watch([backgroundRunning,listLoading],([running,reading],_,cleanup)=>{
+ if(reading||!running)return
+ const timer=setTimeout(()=>{if(document.visibilityState==='visible')void reloadList()},5000)
+ cleanup(()=>clearTimeout(timer))
+})
 const archivedList=computed(()=>sessions.value.filter(s=>s.archived))
 const conversationList=computed(()=>{
  const key=id.value,visible=sessions.value.filter(s=>!s.archived)
@@ -1083,40 +1189,104 @@ async function moveConversation(key,archived){
  }catch(e){notice.value=e.message;await reloadList()}
  finally{switching.value=false}
 }
+// Serialize selection only with target-bound writes, not the server-side run.
+// A click during first-session creation/upload/dispatch follows the receipt.
+const submittingTurn=ref(false),askSubmittingId=ref(''),askError=ref(null)
+const navigationHeld=computed(()=>switching.value||submittingTurn.value||dispatching.value||!!askSubmittingId.value)
+let queuedSelection
+watch(navigationHeld,held=>{
+ if(held||queuedSelection===undefined)return
+ const key=queuedSelection
+ queuedSelection=undefined
+ void changeSession(key)
+})
 async function changeSession(key){
- if(switching.value||busy.value||loading.value){notice.value='请等待当前会话完成或停止后切换';return}
  if(key&&!conversationList.value.some(row=>row.conversation_id===key))return
+ if(navigationHeld.value){queuedSelection=key;return}
  switching.value=true
  try{await applySession(key)}catch(e){notice.value=e.message}finally{switching.value=false}
 }
 async function applySession(key){
  const prev=id.value
  if(key===prev){if(!key){input.value='';notice.value='';selected.value=null;uploads.value=[]}return}
- drafts.set(prev,{text:input.value,selected:selected.value,files:uploads.value,context:prefill.value})
+ drafts.set(prev,{text:input.value,selected:selected.value,files:uploads.value,context:prefill.value,mention:mentionKey.value})
+ const wasRunning=prev&&busy.value
  if(!await session.set(key?{className:'platform:AgentSession',primaryKey:key}:null))throw new Error('无法切换会话')
  await nextTick();if(id.value!==key)return
- const draft=drafts.get(key);prefill.value=draft?.context||null;input.value=draft?.text||'';uploads.value=draft?.files||[];selected.value=draft?.selected||null;drafts.delete(key);notice.value=''
+ if(wasRunning)backgroundSessions.add(prev)
+ const draft=drafts.get(key)
+ input.value=draft?.text||'';prefill.value=draft?.context||null;uploads.value=draft?.files||[]
+ selected.value=draft?.selected||null;mentionKey.value=draft?.mention||'';askError.value=null
+ drafts.delete(key)
 }
-const turns=computed(()=>{
- const result=[]
- for(const m of items.value){
-  if(m.role==='user'||!result.length)result.push({id:m.id,sections:[{kind:'user',items:[]},{kind:'output',items:[]}]})
-  const user=m.role==='user'
-  result.at(-1).sections[user?0:1].items.push({...m,blockKind:user?'user_message':'assistant_message',status:'completed',summary:m.content})
- }
- return result
-})
+const interrupt=computed(()=>interruptOf(question.value))
+const turns=computed(()=>conversationTurns(items.value,interrupt.value,
+ !busy.value&&!input.value&&!uploads.value.length&&modelingSession.value?recovery.value:null))
+// Reconcile the authorized history and DataGov model on return. Never
+// send a message or replay a write from a reconnect event.
+async function reconcileVisibleTurn(){
+ if(document.visibilityState!=='visible')return
+ if(backgroundRunning.value&&!listLoading.value)void reloadList()
+ if(!id.value||loading.value||switching.value||!modelingSession.value)return
+ if(checkingResume)return
+ void readSessionMode()
+ const key=id.value
+ await refreshHistory()
+ if(key===id.value&&modelingSession.value)scheduleModelRead()
+}
+onMounted(()=>document.addEventListener('visibilitychange',reconcileVisibleTurn))
+onBeforeUnmount(()=>document.removeEventListener('visibilitychange',reconcileVisibleTurn))
+let checkingResume=false
+const bindAnswers=inject('gewu.answer',null)
+async function resumeDecision(payload){
+ const q=question.value,key=id.value
+ if(!q||!key||askSubmittingId.value)return
+ if(savingMode.value){askError.value={requestId:q.requestId,message:'设置正在保存，请稍后提交当前问题。'};return}
+ askSubmittingId.value=q.requestId;askError.value=null
+ try{
+   const answer=decisionAnswer(q,payload)
+   if(!bindAnswers)throw Error('当前入口未连接平台问答，请从格物工作台继续')
+   const deliver=async(requestId,message,selectedOption)=>{
+     if(key!==id.value||requestId!==question.value?.requestId)throw Error('会话或问题已变化，请重新读取')
+     // A native confirmation can create the first ontology before delivering
+     // the native answer. Never pass the former empty project as its result.
+     if(selectedOption===1&&!manualOpen.value&&!directPreview.value&&!directMappingOpen.value){
+       const project=nativeModelContext.value.projectId
+       await loadNativeModelContext(()=>key===id.value&&requestId===question.value?.requestId&&
+         nativeModelContext.value.projectId===project&&!manualOpen.value&&!directMappingOpen.value&&!directPreview.value)
+       if(project!==nativeModelContext.value.projectId)throw Error('当前项目已变化，请先核对本体和确认结果。')
+     }
+     const ctx=nativeModelContext.value
+     const current_ontology=await currentOntologyEvidence(requireBridge(),ctx)
+     // Native decisions resume the platform intent, not a browser operation.
+     const pageSkillContext=await requireBridge().currentPage()
+     if(!pageSkillContext||ctx!==nativeModelContext.value||key!==id.value||requestId!==question.value?.requestId)
+      throw Error('建模页面或问题已变化，请核对后再回答。')
+     const delivered=await answerDecision(key,requestId,{message,replyTo:requestId,
+       variables:{current_ontology,page_context:activeWorkbenchPageContext.value,
+         live_canvas:{...canvasEvidence(false,visibleModel(),directPreview.value),page_action:[]}},pageSkillContext,
+       ...(selectedOption===undefined?{}:{selectedOption})})
+     if(delivered&&key===id.value)scheduleModelRead()
+     if(delivered&&key===id.value&&payload.user_input===input.value)input.value=''
+     return delivered
+   }
+   const delivered=await bindAnswers(deliver,message=>{if(message&&id.value===key)notice.value=message})(q.requestId,answer.message,answer.selectedOption)
+   if(delivered&&id.value===key)await refreshHistory()
+ }catch(error){if(id.value===key)askError.value={requestId:q.requestId,message:error.message}}
+ finally{askSubmittingId.value=''}
+}
 async function handleGraphRelayout(){
  const view=graphRef.value
  try{const ok=await view?.relayout?.();if(view===graphRef.value)notice.value=ok?'关系图已重新计算布局，尚未保存。':'当前图谱未就绪，无法重新布局。'}catch{notice.value='重新布局失败，请重试。'}
 }
 function toggleRelationDomain(key){relationDomainFilter.value=String(relationDomainFilter.value)===String(key)?'':String(key)}
 const domainFrames=ref(true)
-// Browser tab preference only: never persist model names, graph payloads or credentials.
+// gewu-working stores one layout for the full model. A domain filter is only
+// a view change: do not reapply the full-model positions after the native fit.
 const layoutScope=computed(()=>{
- const g=visibleGraph.value
+ const g=graph.value
  if(!g?.classes.length||g.blocked)return ''
- const shape=JSON.stringify([graphMode.value,relationDomainFilter.value,domainFrames.value,g.classes.map(c=>[c.class_name,c.domain]).sort(),g.relationships.map(r=>[r.relationship_key,r.from_class,r.to_class]).sort()])
+ const shape=JSON.stringify(['working',domainFrames.value,g.classes.map(c=>[c.class_name,c.domain]).sort(),g.relationships.map(r=>[r.relationship_key,r.from_class,r.to_class]).sort()])
  let stamp=2166136261
  for(let i=0;i<shape.length;i++)stamp=Math.imul(stamp^shape.charCodeAt(i),16777619)
  return 'gewu:relation-layout:v2:'+stamp.toString(36)
@@ -1127,17 +1297,17 @@ function toLayoutMap(coords){
  return Object.fromEntries(ids.map((id,i)=>[id,{x:coords[i].x,y:coords[i].y}]))
 }
 async function loadGraphLayoutFromBackend(){
- const view=isPlatform.value?'default':'gewu-working'
+ const view='gewu-working'
  const ontologyId=Number(nativeModelContext.value.ontologyId||0)
  if(!ontologyId){graphSavedPositions.value={};return}
- try{const bridge=requireBridge();if(typeof bridge.readLayout!=='function')throw Error('当前格物面板不支持布局读取');const payload=await bridge.readLayout(ontologyId,view);if(view!==(isPlatform.value?'default':'gewu-working')||ontologyId!==Number(nativeModelContext.value.ontologyId||0))return;const root=payload?.data??payload??{};graphSavedPositions.value=normalizeStoredLayoutNodes(root?.nodes)}catch(error){graphSavedPositions.value={};notice.value='布局读取失败：'+(error?.message||String(error))}
+ try{const bridge=requireBridge();if(typeof bridge.readLayout!=='function')throw Error('当前格物面板不支持布局读取');const payload=await bridge.readLayout(ontologyId,view);if(ontologyId!==Number(nativeModelContext.value.ontologyId||0))return;const root=payload?.data??payload??{};graphSavedPositions.value=normalizeStoredLayoutNodes(root?.nodes)}catch(error){graphSavedPositions.value={};notice.value='布局读取失败：'+(error?.message||String(error))}
 }
 async function handleGraphSaveLayout(payload){
- if(sessionDraft.value)return
+ if(directPreview.value)return
  const ontologyId=Number(nativeModelContext.value.ontologyId||0)
  if(!ontologyId){notice.value='当前没有可保存布局的本体上下文';return}
  if(!payload||typeof payload!=='object'){notice.value='当前没有可保存的布局';return}
- const view=isPlatform.value?'default':'gewu-working'
+ const view='gewu-working'
  const sent=normalizeStoredLayoutNodes(payload.nodes),ids=Object.keys(sent)
  if(!ids.length){notice.value='当前没有可保存的节点布局';return}
  try{const bridge=requireBridge();if(typeof bridge.saveLayout!=='function'||typeof bridge.readLayout!=='function')throw Error('当前格物面板不支持布局持久化');await bridge.saveLayout(ontologyId,payload,view);const readback=await bridge.readLayout(ontologyId,view);const root=readback?.data??readback??{};const saved=normalizeStoredLayoutNodes(root.nodes);if(ids.some(id=>!saved[id]||Math.abs(saved[id].x-sent[id].x)>0.01||Math.abs(saved[id].y-sent[id].y)>0.01))throw Error('后台回读布局与写入不一致');graphSavedPositions.value=saved;notice.value='布局已保存到服务器并回读一致';antMessage.success('布局已保存到服务器并回读一致')}catch(error){notice.value='布局保存失败：'+(error?.message||String(error));antMessage.error(notice.value)}
@@ -1185,7 +1355,7 @@ const detailRelation=computed(()=>{const key=String(detailKey.value||'');return 
 const safeSections=computed(()=>{
  const c=detailObject.value,rel=detailRelation.value
  const info=(title,items)=>({title,type:'info',items})
- const canEdit=Boolean(!sessionDraft.value&&nativeModelContext.value.loaded&&nativeModelContext.value.canEditStructure)
+ const canEdit=Boolean(!directPreview.value&&nativeModelContext.value.loaded&&nativeModelContext.value.canEditStructure)
  if(rel){
   const from=String(rel.from_class||rel.fromClass||rel.fromclass||''),to=String(rel.to_class||rel.toClass||rel.toclass||''),label=String(rel.edge_alias||rel.relation_name||rel.showName||rel.desc||rel.relationship_key||''),key=String(rel.relationship_key||rel.relation_key||rel.id||'')
   return [info('基本信息',[{label:'关系标识',value:key},{label:'关系名称',value:label||'—'},{label:'方向',value:(from||'—')+' → '+(to||'—'),wide:true},{label:'说明',value:rel.desc||rel.description||'—',wide:true}]),info('连接与基数',[{label:'起点属性',value:rel.fromField||rel.from_field||'—'},{label:'终点属性',value:rel.toField||rel.to_field||'—'},{label:'基数',value:rel.cardinality||rel.relation_cardinality||'平台未返回'}]),{title:'关系操作',type:'actions',actions:[{key:'edit_ontology_relation',label:'编辑关系',type:'primary',disabled:!canEdit},{key:'delete_ontology_relation',label:'删除关系',danger:true,disabled:!canEdit}]}]
@@ -1219,7 +1389,6 @@ const workTables=computed(()=>manualTables.value.map(t=>({...t,tableAlias:t.alia
 const structureScope=()=>JSON.stringify([nativeModelContext.value.projectId,nativeModelContext.value.ontologyId,nativeOntologyModel.value?.updated_at])
 function currentClass(key){return graph.value.classes.find(c=>c.class_name===key)}
 function openEditor(kind,values={},row=null){
- if(isPlatform.value)return openPlatformEditor(kind,values,row)
  const ctx=nativeModelContext.value
  if(!ctx.loaded||!ctx.canEditStructure||!nativeOntologyModel.value)return antMessage.warning('当前账号没有本体编辑权限')
  const data=row?.record
@@ -1330,7 +1499,7 @@ function hydrateNativeOntologyObjectAttributes(object,mappingDefinitions=[]){
 }
 const graphTree=computed(()=>{
  const classes=nativeOntologyClasses.value
- const definitions=graphMode.value==='working'?sessionDraft.value?.definitions||nativeModelContext.value.mappingDefinitions||[]:[]
+ const definitions=directPreview.value?.definitions||nativeModelContext.value.mappingDefinitions||[]
  const total=classes.reduce((sum,cls)=>sum+(cls.attributes?.length||0),0)
  const lazy=total>ONTOLOGY_TREE_LAZY_ATTRIBUTE_THRESHOLD
  const tree=buildOntologyObjectTree(nativeOntologyModelJson.value,classes,definitions,{lazyAttributes:lazy})
@@ -1386,7 +1555,6 @@ async function refreshNativeLocks(){
  try{const bridge=requireBridge();if(typeof bridge.readLocks!=='function')return nativeLocks.value;const payload=await bridge.readLocks(ontologyId);const root=payload?.data??payload??{};nativeLocks.value=Array.isArray(root?.locks)?root.locks:[];return nativeLocks.value}catch(error){notice.value='锁定清单刷新失败：'+(error?.message||String(error));return nativeLocks.value}
 }
 function openNativeLockModal(mode='lock',targetsList=[]){
- if(isPlatform.value)return antMessage.warning('平台模型不使用本体锁定')
  ontologyLockModal.mode=mode==='list'?'list':'lock'
  ontologyLockModal.targets=Array.isArray(targetsList)?targetsList:[]
  ontologyLockModal.open=true
@@ -1423,7 +1591,6 @@ async function submitNativeLock(payload={}){
  try{const bridge=requireBridge();if(typeof bridge.lockTargets!=='function')throw Error('当前格物面板不支持本体锁定');const response=await bridge.lockTargets(ontologyId,{targets:targetsList.map(item=>({target_type:String(item.target_type||''),target_key:String(item.target_key||'')})).filter(item=>item.target_type&&item.target_key),reason:String(payload.reason||'').trim()||null,cascade:payload.cascade!==false,allow_extend:Boolean(payload.allow_extend)});await refreshNativeLocks();ontologyLockModal.open=false;notice.value=response?.message||('已锁定 '+targetsList.length+' 项')}catch(error){notice.value='锁定失败：'+(error?.message||String(error))}finally{ontologyLockSaving.value=false}
 }
 async function submitNativeUnlock(targetsList=[]){
- if(isPlatform.value)return antMessage.warning('平台模型不使用本体锁定')
  if(!await new Promise(resolve=>AModal.confirm({title:'确认解锁所选本体内容？',okText:'确认解锁',cancelText:'取消',onOk(){resolve(true)},onCancel(){resolve(false)}})))return
  const ontologyId=Number(nativeModelContext.value.ontologyId||0),list=(targetsList||[]).map(item=>({target_type:String(item.target_type||''),target_key:String(item.target_key||'')})).filter(item=>item.target_type&&item.target_key)
  if(!ontologyId||!list.length){notice.value='请先选择要解锁的本体内容';return}
@@ -1443,23 +1610,46 @@ async function validateNativeRelations(keys=null){
  notice.value=(missing?'未评估 '+missing+' 条（治理工作稿中未找到对应关系，不能判定样本匹配为 0）。':'')+(measured.length?'关系试连校验完成：'+measured.map(row=>row.error?(row.key+' 失败（'+row.error+'）'):(row.key+' '+(({verified:'已验证',dataCondition:'数据条件未满足',failed:'失败',pending:'待确认'})[row.outcome]||row.outcome))).join('；'):'')
 }
 async function deleteNativeTarget(kind,primaryKey,expectedKey,label){
- if(!isPlatform.value)return removeWorkingItem(kind,primaryKey,expectedKey,label)
- if(!nativeModelContext.value.loaded||!nativeModelContext.value.canEditStructure){notice.value='当前角色没有编辑或删除本体结构的权限';return false}
- const spec={node:['deleteObjectType','platform:ObjectType'],attr:['deleteAttribute','platform:Attribute'],edge:['deleteRelationship','platform:Relationship']}[kind]
- const targetState=targets[kind]
- if(!spec||!targetState||!primaryKey){notice.value='缺少可删除的本体目标';return false}
- const [operationName,objectType]=spec
+ return removeWorkingItem(kind,primaryKey,expectedKey,label)
+}
+// The impact-aware GeWu intent owns the only dialog and the frozen fingerprint.
+let removalTicket=0
+async function openModelRemoval(ctx,impact,epoch,key){
+ if(removalTicket)return
+ const {projectId,ontologyId}=ctx
+ const current=()=>epoch===canvasEpoch&&key===id.value&&!switching.value&&
+  !manualOpen.value&&!directMappingOpen.value&&!directPreview.value&&
+  nativeModelContext.value.loaded&&nativeModelContext.value.canEditStructure&&
+  nativeModelContext.value.projectId===projectId&&nativeModelContext.value.ontologyId===ontologyId
+ if(!current()||!ontologyId||impact?.found!==true||impact.project_id!==projectId||
+    impact.ontology_id!==ontologyId||!impact.cascade_counts||!impact.fingerprint)
+   return antMessage.error('无法核对当前本体和影响范围，请刷新后重试')
+ const ticket=++removalTicket
  try{
-  if(!await targetState.set({className:objectType,primaryKey:String(primaryKey)}))throw Error('无法选择删除目标')
-  await nextTick();if(targetState.value.value?.primaryKey!==String(primaryKey))throw Error('删除目标已变化，请刷新后重试')
-  const receipt=await host.instance.writeOperation(operationName,{call:{target:{kind:'object',objectType,primaryKey:String(primaryKey)},input:{}}})
-  if(receipt?.decision==='cancel'){notice.value='已取消删除';return false}
-  const outcome=receipt?.response?.outcome
-  if(outcome?.kind!=='success')throw Error(outcome?.errors?.map(item=>item.message).join('；')||outcome?.message||receipt?.response?.message||'平台未确认删除，请刷新核实')
-  await host.refreshObjects();await nextTick()
-  if(expectedKey&&resources.value.some(row=>row.key===expectedKey))throw Error('删除后回读仍存在目标')
-  notice.value='已删除并回读：'+(label||primaryKey);return true
- }catch(error){notice.value='删除失败：'+(error?.message||String(error));return false}
+  const result=await requireBridge().deleteOntologyModel(projectId,ontologyId,impact.fingerprint)
+  if(ticket!==removalTicket)return
+  if(result?.deleted!==1||result.project_id!==projectId||result.ontology_id!==ontologyId)
+    throw Error('未核实删除结果，请刷新，不要重复提交')
+  if(!current()){antMessage.warning('本体已删除，工作台已切换，请刷新核对');return}
+  returnToWorking()
+  releaseLifecycleSummary.value=null
+  await loadNativeModelContext()
+  const next=nativeModelContext.value
+  if(next.projectId!==projectId||(!next.loaded&&!next.emptyProject)||next.ontologyId===ontologyId)
+    throw Error('服务已返回删除回执，但画布未核实，请刷新，不要重复提交')
+  antMessage.success('本体模型已删除')
+ }catch(error){
+  if(ticket===removalTicket&&String(error?.message||'')!=='已取消操作')antMessage.error(error.message||'删除未核实，请刷新核对')
+ }finally{removalTicket=0}
+}
+async function reviewCurrentRemoval(){
+ const ctx=nativeModelContext.value,epoch=canvasEpoch,key=id.value
+ try{
+  if(!ctx.canEditStructure||!ctx.loaded||!ctx.ontologyId||directPreview.value||manualOpen.value||directMappingOpen.value)
+   throw Error('请返回有编辑权限的当前本体后再操作')
+  const impact=await requireBridge().reviewOntologyRemoval(ctx.projectId,ctx.ontologyId)
+  openModelRemoval(ctx,impact,epoch,key)
+ }catch(error){antMessage.error(error.message||'无法核对本体删除影响')}
 }
 async function runNativeRowAction(payload={}){
  const action=String(payload.action||''),node=nativeNodeData(payload),inner=node.payload||node
@@ -1479,8 +1669,13 @@ async function runNativeRowAction(payload={}){
  if(action==='batch-validate-relations'){void validateNativeRelations();return}
  if(action==='lock-batch'){handleNativeOntologyLockBatch(payload.payload||payload);return}
  if(action==='lock-manage'){handleNativeOntologyLockManage();return}
- if(action==='create-domain'){openManualDomainEditor(null);return}if(action==='edit-domain'){openManualDomainEditor(payload?.payload||payload?.target||payload);return}if(action==='delete-domain'){deleteManualDomain(payload?.payload||payload?.target||payload);return}
- if(['batch-delete-all','delete-ontology-model'].includes(action)){notice.value='批量删除和删除整个本体属于高风险操作，当前未执行。';return}
+ if(action==='create-domain'){openManualDomainEditor(null);return}if(action==='edit-domain'){openManualDomainEditor(payload?.payload||payload?.target||payload);return}if(action==='delete-domain'){
+  const key=String(inner.domain_key||node.domainKey||'')
+  if(!key||nodeType!=='ontology-domain')return antMessage.warning('业务域标识不明确，请刷新工作稿')
+  return writeStructure('确认删除业务域：'+(node.title||key)+'（'+key+'）？',structureScope(),(ops,oid)=>ops.deleteDomain(oid,key))
+ }
+ if(action==='delete-ontology-model')return reviewCurrentRemoval()
+ if(action==='batch-delete-all'){notice.value='批量删除属于高风险操作，当前未执行。';return}
 }
 async function handleNativeDeleteGraphTarget(payload={}){
 
@@ -1581,14 +1776,11 @@ function handleChangeCenterAiMerge(ids){
 }
 function openProjectGovernanceTodos(){openWorkingChecks()}
 watch(id,clearProposals,{flush:'sync'})
-// A conversation is not a working copy. Re-read persisted changes after a turn.
-watch(busy,(running,wasRunning)=>{
- if(wasRunning&&!running&&!manualOpen.value&&!directMappingOpen.value&&!releaseFirstPublishOpen.value)
-  void syncWorking().catch(e=>{notice.value=e.message})
-})
+// Native write receipts and business refresh events drive the graph. Finishing a
+// chat turn or answering a question does not imply that the model changed.
 function openReportCoverage(label){if(!reportData.value){notice.value=graph.value.message||'属性信息不可用，暂不能生成报告。';return}rightMaximized.value=false;shellLayout.rightVisible=true;reportOpen.value=true;notice.value=label+'：已打开实时建模报告，请切换到对应页签查看真实数据。'}
-function handleNativeStructureUpdated(){void host.refreshObjects()}
-async function handleNativeExternalSync(){try{await host.refreshObjects();await loadNativeModelContext();notice.value='已刷新平台本体、布局、权限和治理检查状态'}catch(error){notice.value='刷新失败：'+(error?.message||String(error))}}
+function handleNativeStructureUpdated(){void syncWorking().catch(e=>notice.value=e.message)}
+async function handleNativeExternalSync(){try{await loadNativeModelContext();if(nativeModelContext.value.error)throw Error(nativeModelContext.value.error);notice.value='已刷新当前项目本体'}catch(error){notice.value='刷新失败：'+(error?.message||String(error))}}
 const zeroIds=computed(()=>[...zeroSampleRelationshipKeys(visibleGraph.value.relationships)])
 watch(zeroIds,ids=>{if(!ids.length)highlightZero.value=false})
 function handleGraphDiagnostics(){
@@ -1599,7 +1791,7 @@ function handleGraphDiagnostics(){
   '有试连证据 '+measured+' 条，匹配为 0 的关系 '+zeroIds.value.length+' 条，未评估 '+(eligible.size-measured)+' 条。'+(zeroIds.value.length?(highlightZero.value?'已高亮。':'已关闭高亮。'):'')
 }
 function nativeBusinessQuestionStats(metadata={}){const total=Number(metadata.business_question_count??metadata.total_business_questions??metadata.question_count??metadata.total_questions??0),verified=Number(metadata.verifiable_question_count??metadata.answerable_question_count??metadata.verified_question_count??metadata.validated_question_count??0);return{total:Number.isFinite(total)?total:0,verified:Number.isFinite(verified)?Math.min(verified,Number.isFinite(total)&&total>0?total:verified):0}}
-const nativeReportSourceTables=computed(()=>manualTables.value.map(table=>({...table,fields:(table.fields||[]).map(field=>({...field,mappingCount:Number(field.mappingCount||0)}))})))
+const nativeReportSourceTables=computed(()=>manualTables.value.map(table=>({...table,fields:(table.fields||[]).map(field=>({...field,fieldName:field.name,fieldAlias:field.alias,fieldType:field.type,mappingCount:Number(field.mappingCount||0)}))})))
 const governanceAttributeCoverage=computed(()=>workbenchCoverageSummary.value?.attribute_coverage||{})
 const governanceRates=computed(()=>{const sc=workbenchCoverageSummary.value?.source_coverage||{},ac=governanceAttributeCoverage.value,total=Number(sc.total_field_count||0),mapped=Number(sc.modeled_field_count??sc.mapped_field_count??0),aTotal=Number(ac.total_attribute_count||0),aMapped=Number(ac.mapped_attribute_count||0);return{fieldCoverageRate:total>0?Math.round(mapped/total*1000)/10:null,attributeMappingRate:aTotal>0?Math.round(aMapped/aTotal*1000)/10:null,sourceDispositionRate:total>0?Math.round(Number(sc.handled_field_count??mapped)/total*1000)/10:null,unhandledCount:Number(sc.unhandled_field_count??Math.max(total-mapped,0))}})
 const reportData=computed(()=>{
@@ -1617,9 +1809,9 @@ const reportData=computed(()=>{
  })
  const stats=governance.stats||{}
  const mismatch=Boolean(governance.loaded&&stats.object_count!=null&&(Number(stats.object_count)!==g.classes.length||Number(stats.attribute_count||0)!==attributes.length||Number(stats.relationship_count||0)!==(g.relationships||[]).length))
- const scope='当前平台授权图谱：'+g.classes.length+' 个对象、'+attributes.length+' 个属性、'+(g.relationships||[]).length+' 条关系。'
+ const scope=(directPreview.value?'当前直映预览：':'当前项目本体：')+g.classes.length+' 个对象、'+attributes.length+' 个属性、'+(g.relationships||[]).length+' 条关系。'
  const check=governance.loaded&&stats.object_count!=null?'DataGov 治理工作稿检查：'+Number(stats.object_count||0)+' 个对象、'+Number(stats.attribute_count||0)+' 个属性、'+Number(stats.relationship_count||0)+' 条关系。':''
- report.summary=backendReport?'已读取服务器保存的建模报告。':scope+(check?' '+check:'')+(mismatch?' 两者统计口径不一致，待办仅作为治理工作稿依据展示，不并入平台模型统计。':' 当前为实时概览，未执行正式报告评分。')
+ report.summary=backendReport?'已读取服务器保存的建模报告。':scope+(check?' '+check:'')+(mismatch?' 治理检查与当前图谱的统计不一致，请刷新检查后核对。':' 当前为实时概览，未执行正式报告评分。')
  if(!governance.loaded){report.overviewActions=[];report.nextActions=[]}
  if(!backendReport){
   report.evidence.items=[...(report.evidence.items||[]),{label:'治理待办',value:governance.loaded?governance.count+' 项':'未读取'}]
@@ -1678,26 +1870,26 @@ async function handleGovernanceTodoAction(payload={}){
   if(!cls||!attr){notice.value='治理工作稿属性'+(attrName?'「'+attrName+'」':'')+'不在当前工作稿中，未打开编辑。';return}
   governanceTodoCenterOpen.value=false;const row=findNativeAttributeResource(cls.class_name,attr.name);if(row){await locate(row);await openManualCanvas()}else notice.value=nativeModelContext.value.canEditStructure?'当前属性没有可用的编辑入口':'当前角色没有编辑本体结构的权限';return
  }
- if(action==='detail'&&detailAction==='locate_object'){const cls=governanceTargetClass(item,payload.targetKey);if(cls){governanceTodoCenterOpen.value=false;void locate(findNativeNodeResource(cls.class_name));return}notice.value='未在当前平台图谱中找到该待办对应对象';return}
+ if(action==='detail'&&detailAction==='locate_object'){const cls=governanceTargetClass(item,payload.targetKey);if(cls){governanceTodoCenterOpen.value=false;void locate(findNativeNodeResource(cls.class_name));return}notice.value='未在当前本体图谱中找到该待办对应对象';return}
  if(action==='detail'&&detailAction==='locate_mapping'){governanceTodoCenterOpen.value=false;void openManualCanvas();notice.value='已打开手动建模画布查看映射';return}
  if(action==='detail'&&['edit_relationship','adjust_scope','remove_attribute','remove_relationship','recompile_rules'].includes(detailAction)){notice.value='该建模范围冲突处置尚未接入当前平台具名操作，本次未修改。';return}
  if(action==='handle'||action==='locate'||action==='open-source-tables'){
   const cls=governanceTargetClass(item,payload.targetKey);if(cls){governanceTodoCenterOpen.value=false;void locate(findNativeNodeResource(cls.class_name));return}
   if(locator.table_name){governanceTodoCenterOpen.value=false;handleSelectPanel('ontology.data');sourceVisited.value=true;notice.value='已切换到数据源，请定位表 '+locator.table_name+(locator.field_name?' 字段 '+locator.field_name:'');return}
-  notice.value='该待办目标不在当前平台图谱或授权数据源范围，未定位。';return
+  notice.value='该待办目标不在当前本体图谱或授权数据源范围，未定位。';return
  }
  if(action==='detail'||action==='open-source-identity'){notice.value='已选中检查项；详细证据见右侧检查内容。';return}
  notice.value='该检查项操作将在对应治理阶段处理，本次未写入。'
 }
-const releaseCanPublish=computed(()=>{
- if(sessionDraft.value||governanceCheckState.value?.active_ai||!nativeModelContext.value.canPublish||graphMode.value!=='working'||!nativeOntologyModel.value||releaseLoading.value||governanceCheckPending.value)return false
- if(governanceCheckState.value?.status!=='current'||!governanceTodoState.value.loaded||Number(governanceTodoState.value.blockingCount||0)>0)return false
- const lifecycle=releaseLifecycleSummary.value
- if(!lifecycle)return false
- const state=String(lifecycle.primary_state||'').toLowerCase()
- if(state==='working_copy')return true
- return ['pending_confirmation','pending_review','approved','validating'].includes(state)
-})
+// The original TodoCenter uses canPublish for permissions, not snapshot freshness.
+function publishPermissionError(ctx){
+ if(!ctx.canPublish)return '当前账号缺少本体发布权限'
+ if(!ctx.canConfirm)return '当前账号缺少版本确认权限'
+ if(!ctx.canEdit)return '当前账号缺少模型编辑权限'
+ return ''
+}
+const releaseCanPublish=computed(()=>Boolean(!directPreview.value&&nativeOntologyModel.value&&
+ nativeModelContext.value.loaded&&nativeModelContext.value.ontologyId&&!publishPermissionError(nativeModelContext.value)))
 ${project(2632,2642,'function isActionableReleaseCandidate')}
 const releasePendingCandidate=computed(()=>releaseCandidates.value.find(isActionableReleaseCandidate)||null)
 const releasePendingCandidateVersion=computed(()=>String(releasePendingCandidate.value?.version||''))
@@ -1730,7 +1922,7 @@ function releaseCandidateRow(item,index=0){
  actions.push({key:'view-diff',label:'对比当前草稿'})
  return {key:'candidate-'+String(item.id||index),candidateId:item.id,rowType:'release-candidate',lifecycleGroup:lifecycle==='active'?'pending':'inactive',lifecycleStatus:lifecycle,version:String(item.version||'待提交版本'),status:releaseStatusLabel(status),statusShort:releaseStatusLabel(status),summary:String(item.description||'已从草稿保存的隔离候选版本'),description:String(item.description||'已从草稿保存的隔离候选版本'),createdAt:String(item.created_at||''),createdBy:String(item.created_by||''),facts:[{label:'检查',value:String(item.validation_status||'未检查')}],workingCopyChanged:item.working_copy_alignment?.matches_working_copy===false,validationStatus:String(item.validation_status||'not_evaluated'),validationDetailsReady:false,validationProblems:[],validationError:'',releaseQualityStatus:String(item.release_quality_status||''),releaseQualityLabel:releaseStatusLabel(status),actions}
 }
-function releasePublishedRow(item,index=0){const id=item.id||item.version_id||item.version||index+1;return {key:'published-'+String(id),versionId:id,rowType:'published-version',version:String(item.version||item.model_version||'v?'),status:'已固化',statusShort:'已固化',summary:String(item.description||item.summary||'已固化版本'),description:String(item.description||item.summary||'已固化版本'),createdAt:String(item.published_at||item.created_at||''),createdBy:String(item.created_by||''),facts:[{label:'发布',value:String(item.version||'')}],lifecycleStatus:'published',currentEligibility:'ready',actions:[{key:'compare-published-version',label:'对比当前草稿'},{key:'restore-published-version',label:'恢复为草稿',danger:true}]}}
+function releasePublishedRow(item,index=0){const id=item.id||item.version_id||item.version||index+1;return {key:'published-'+String(id),versionId:id,candidateId:item.change_details?.release_candidate_id,rowType:'published-version',version:String(item.version||item.model_version||'v?'),status:'已固化',statusShort:'已固化',summary:String(item.description||item.summary||'已固化版本'),description:String(item.description||item.summary||'已固化版本'),createdAt:String(item.published_at||item.created_at||''),createdBy:String(item.created_by||''),facts:[{label:'发布',value:String(item.version||'')}],lifecycleStatus:'published',currentEligibility:'ready',actions:[{key:'compare-published-version',label:'对比当前草稿'},...(nativeModelContext.value.canPublish&&item.change_details?.identity_transition&&item.change_details?.release_candidate_id&&item.version===releaseLatestPublishedVersion.value?[{key:'accept-identity-rebuild',label:'接受全量重建'}]:[]),{key:'restore-published-version',label:'恢复为草稿',danger:true}]}}
 const releaseCandidateRows=computed(()=>releaseCandidates.value.map(releaseCandidateRow))
 const releasePublishedRows=computed(()=>releaseVersions.value.map(releasePublishedRow))
 const releaseGovernanceSections=computed(()=>{
@@ -1752,14 +1944,16 @@ const releaseGovernanceSections=computed(()=>{
  const candidates=tab==='candidates'
  return [{type:'version-history',title:candidates?'待提交版本':'已固化版本',description:candidates?'已保存的候选版本，检查与确认后仍需显式发布。':'已固化版本不会被直接修改，可对比或恢复为草稿。',emptyText:candidates?'当前没有待提交版本。可创建隔离候选版本，正式写入前仍需二次确认。':'当前没有已固化版本。',activeCandidateCount:releaseCandidateRows.value.filter(r=>r.lifecycleGroup==='pending').length,inactiveCandidateCount:releaseCandidateRows.value.filter(r=>r.lifecycleGroup==='inactive').length,actions:[...(candidates&&nativeModelContext.value.canEdit?[{key:'create-release-candidate',label:'创建待提交版本',type:'primary'}]:[]),{key:'open-release-waiver',label:'风险豁免'},{key:'open-release-diff',label:'版本差异'}],rows:candidates?releaseCandidateRows.value:releasePublishedRows.value}]
 })
+let releaseReadEpoch=0
 async function loadReleaseChainState(){
- if(releaseLoading.value)return
+ const epoch=++releaseReadEpoch
  const bridge=requireBridge(),pid=Number(nativeModelContext.value.projectId||0),oid=Number(nativeModelContext.value.ontologyId||0)
- if(!pid||!oid)return
+ if(!pid||!oid){releaseLoading.value=false;return}
  releaseLoading.value=true;releaseError.value=''
  const safe=(fn,...args)=>typeof fn==='function'?Promise.resolve().then(()=>fn.apply(bridge,args)).catch(()=>null):Promise.resolve(null)
  try{
   const [lifecycle,candidatesPayload,versionsPayload,rollbacks,nextVersion]=await Promise.all([safe(bridge.readLifecycleSummary,oid),safe(bridge.listReleaseCandidates,oid),safe(bridge.readVersions,oid,{}),safe(bridge.readRollbackRecords,oid),safe(bridge.getNextReleaseVersion,oid)])
+  if(epoch!==releaseReadEpoch||pid!==releaseProjectId.value||oid!==releaseOntologyId.value)return
   const lifecycleRoot=lifecycle?.data||lifecycle||null
   releaseLifecycleSummary.value=lifecycleRoot&&typeof lifecycleRoot==='object'?lifecycleRoot:null
   const candidateList=candidatesPayload?.data?.release_candidates||candidatesPayload?.data?.candidates||candidatesPayload?.release_candidates||candidatesPayload?.candidates||candidatesPayload?.items||(Array.isArray(candidatesPayload)?candidatesPayload:[])
@@ -1769,13 +1963,32 @@ async function loadReleaseChainState(){
   const rollbackList=rollbacks?.data?.items||rollbacks?.items||(Array.isArray(rollbacks)?rollbacks:[])
   releaseRollbacks.value=Array.isArray(rollbackList)?rollbackList:[]
   releaseNextVersion.value=String(nextVersion?.data?.version||nextVersion?.version||lifecycleRoot?.suggested_next_version||'')
- }catch(error){releaseError.value=error?.message||'版本与发布只读数据读取失败'}finally{releaseLoading.value=false}
+ }catch(error){if(epoch===releaseReadEpoch)releaseError.value=error?.message||'版本与发布只读数据读取失败'}finally{if(epoch===releaseReadEpoch)releaseLoading.value=false}
 }
 function openGovernanceVersionTab(tab='working'){governanceTodoCenterOpen.value=true;governanceCenterTab.value='version';governanceVersionTab.value=tab;void loadReleaseChainState()}
 function changeGovernanceTopTab(tab){governanceCenterTab.value=tab==='version'?'version':'check';if(governanceCenterTab.value==='version')void loadReleaseChainState()}
-function closeFirstPublishModal(){releaseFirstPublishOpen.value=false}
-function goToGovernanceFromFirstPublish(){releaseFirstPublishOpen.value=false;openGovernanceVersionTab('candidates')}
-let firstPublishRequest=null
+function goToSyncFromPublish(){
+ if(!slots.sync)return antMessage.warning('当前工作台未装配数据同步面板')
+ releaseFirstPublishOpen.value=false
+ governanceTodoCenterOpen.value=false
+ syncRefreshKey.value++
+ handleSelectPanel('sync.plugin')
+}
+${project(11679,11699,'async function confirmIdentityRebuild')
+ .replaceAll('projectId.value','releaseProjectId.value')
+ .replaceAll('currentOntologyId.value','releaseOntologyId.value')
+ .replace('api.ontology.previewIdentityRebuild(pid, oid, candidateId)','requireBridge().previewIdentityRebuild(oid,candidateId)')
+ .replace('api.ontology.acceptIdentityRebuild(pid, oid,','requireBridge().acceptIdentityRebuild(oid,')
+ .replaceAll('Modal.', 'AModal.').replaceAll('message.error(', 'antMessage.error(')
+ .replace('await triggerPublishCheck()', 'await loadReleaseChainState()')}
+function goToGovernanceFromFirstPublish(){
+ releaseFirstPublishOpen.value=false
+ if(releaseFirstPublishBlockedKind.value==='fix'){
+  governanceCenterTab.value='check';governanceTodoCenterOpen.value=true;return
+ }
+ openGovernanceVersionTab('candidates')
+}
+let firstPublishRequest=null,releaseReviewTarget=null
 const releaseReviewStamp=ref(null)
 function workingStamp(){
  const wc=releaseLifecycleSummary.value?.working_copy
@@ -1783,25 +1996,68 @@ function workingStamp(){
  return JSON.stringify([nativeOntologyModel.value.updated_at,wc.semantic_hash,wc.mapping_rule_version_ids,governanceCheckState.value?.current_fingerprint])
 }
 let publishRequest=0
-async function openReleasePublishModal(){
- if(sessionDraft.value)return antMessage.warning('请先返回工作稿，预览及会话草稿不能发布。')
- const {projectId,ontologyId,canPublish}=nativeModelContext.value
- if(isPlatform.value||!ontologyId||!nativeOntologyModel.value)return antMessage.warning('请先完成本体建模，再发布本体版本')
- if(!canPublish)return antMessage.info('当前账号缺少直接发布工作稿所需的权限')
+const releaseCheckRetry=ref(null)
+provide('gewu.release.checkRetry',releaseCheckRetry)
+function showPublishBlock(message,kind='fix'){
+ releaseFirstPublishBlockedKind.value=kind
+ releaseFirstPublishBlockedHint.value=message
+}
+function readyForDirectPublish(pid,oid){
+ const state=governanceCheckState.value,gov=governanceTodoState.value
+ if(state?.active_ai){releaseFirstPublishError.value='项目仍在进行 AI 建模，请等待写入结束后重试。';return false}
+ if(governanceCheckPending.value||['queued','running','refreshing'].includes(state?.status)){
+  releaseFirstPublishError.value='发布检查正在运行，请稍后重试。';return false
+ }
+ if(!state||!state.status){releaseFirstPublishError.value='未能读取发布检查状态，请重试。';return false}
+ if(state.status!=='current'){
+  const reason={not_run:'当前工作稿还没有运行发布检查',stale:'上次检查已过期或工作稿已变化',failed:'上次发布检查失败'}[state.status]
+  if(!reason){releaseFirstPublishError.value='无法识别发布检查状态，请重新读取。';return false}
+  releaseCheckRetry.value={pid,oid}
+  releaseFirstPublishError.value=reason+'。请运行发布检查，检查完成后核对版本再发布。'
+  return false
+ }
+ if(!gov.loaded){releaseFirstPublishError.value='未读到最新的发布检查明细，请重试。';return false}
+ if(gov.blockingCount>0){
+  showPublishBlock('发现 '+gov.blockingCount+' 项阻断发布的问题。'+(gov.items.find(i=>i.blocking&&!i.ignored)?.title||''))
+  return false
+ }
+ const phase=releaseLifecycleSummary.value?.primary_state
+ if(!phase){releaseFirstPublishError.value='未能读取本体版本状态，请重试。';return false}
+ if(!['working_copy','pending_confirmation','pending_review','approved','validating'].includes(phase)){
+  showPublishBlock('当前版本不支持直接发布，请核对版本治理记录。','inspect');return false
+ }
+ return true
+}
+async function openReleasePublishModal(retry){
+ if(directPreview.value)return antMessage.warning('当前为直映预览，请返回本体后再发布。')
+ const {projectId,ontologyId}=nativeModelContext.value
+ if(!ontologyId||!nativeOntologyModel.value)return antMessage.warning('请先完成本体建模，再发布本体版本')
  if(releaseFirstPublishPreparing.value||releaseFirstPublishSubmitting.value)return
+ const refresh=retry==='run-check'&&releaseFirstPublishOpen.value&&releaseCheckRetry.value
+ releaseCheckRetry.value=null
  const stamp=++publishRequest
+ releaseReviewTarget=null
  releaseFirstPublishVersion.value='';releaseFirstPublishPublishedVersion.value='';releaseFirstPublishBlockedHint.value=''
  releaseFirstPublishBlockedKind.value='waiver';releasePublishedDelivery.value=null;releaseFirstPublishError.value=''
  releaseFirstPublishPreparing.value=true;releaseFirstPublishOpen.value=true
  try{
+  if(refresh){
+   if(refresh.pid!==projectId||refresh.oid!==ontologyId)throw Error('当前本体已切换，请重新打开发布窗口。')
+   if(!await refreshGovernanceState(true))throw Error(governanceTodoState.value.error||'发布检查未完成。')
+   if(stamp!==publishRequest||!releaseFirstPublishOpen.value)return
+  }
   await syncWorking()
   if(stamp!==publishRequest||!releaseFirstPublishOpen.value)return
-  if(projectId!==nativeModelContext.value.projectId||ontologyId!==nativeModelContext.value.ontologyId||!nativeModelContext.value.canPublish)throw Error('本体或发布权限已变化，请重新打开。')
+  if(projectId!==releaseProjectId.value||ontologyId!==releaseOntologyId.value||directPreview.value)throw Error('本体已变化，请重新打开。')
+  const permission=publishPermissionError(nativeModelContext.value)
+  if(permission)throw Error(permission)
+  if(refresh&&!readyForDirectPublish(projectId,ontologyId))return
   const version=releasePendingCandidate.value?.version||releaseNextVersion.value
   if(!version)throw Error('版本信息加载失败，请重试')
   releaseFirstPublishVersion.value=String(version)
   releaseReviewStamp.value=workingStamp()
-  firstPublishRequest=null
+  if(!releaseReviewStamp.value)throw Error('未读到工作稿版本标识，请重新读取。')
+  releaseReviewTarget={projectId,ontologyId}
  }catch(e){if(stamp===publishRequest)releaseFirstPublishError.value=e.message}
  finally{if(stamp===publishRequest)releaseFirstPublishPreparing.value=false}
 }
@@ -1811,19 +2067,23 @@ async function confirmReleaseWrite(title,content,run){
  await run();return true
 }
 async function confirmFirstPublish(payload={}){if(releaseFirstPublishSubmitting.value||releaseFirstPublishPreparing.value)return;const pid=Number(nativeModelContext.value.projectId||0),oid=Number(nativeModelContext.value.ontologyId||0),version=releaseFirstPublishVersion.value,description=String(payload.description||'').trim();if(!pid||!oid||!version||!description)return
- if(!nativeModelContext.value.canPublish||graphMode.value!=='working'||(!payload.saveForLater&&!releaseCanPublish.value)){
-   releaseFirstPublishError.value='当前无发布权限或发布检查未通过，请刷新检查。'
-   return
+ if(!releaseFirstPublishOpen.value||releaseFirstPublishError.value||releaseFirstPublishBlockedHint.value||releaseFirstPublishPublishedVersion.value)return
+ if(releaseReviewTarget?.projectId!==pid||releaseReviewTarget?.ontologyId!==oid){
+  releaseFirstPublishError.value='当前本体已切换，请关闭后重新打开发布窗口。'
+  return
  }
  const pending=payload.saveForLater===true
- await confirmReleaseWrite(pending?'确认创建待提交版本':'确认正式发布本体',pending?'保存待提交版本，暂不发布。':'确认后会发布正式本体版本 '+version+'。',async()=>{
- if(releaseFirstPublishSubmitting.value)return
+ // The panel operation is the single human confirmation. Re-read the scope before preparing it.
  releaseFirstPublishSubmitting.value=true
  try{
  const bridge=requireBridge()
  const revision=releaseReviewStamp.value
  await syncWorking()
- if(version!==String(releasePendingCandidate.value?.version||releaseNextVersion.value||releaseLifecycleSummary.value?.suggested_next_version||'')||!revision||workingStamp()!==revision||releaseOntologyId.value!==oid||releaseProjectId.value!==pid||graphMode.value!=='working'||!nativeModelContext.value.canPublish||(!pending&&!releaseCanPublish.value))throw Error('工作稿、权限或检查状态已变化，请重新核对。')
+ if(!releaseFirstPublishOpen.value||directPreview.value||releaseOntologyId.value!==oid||releaseProjectId.value!==pid)throw Error('当前本体已切换，请重新打开发布窗口。')
+ const permission=publishPermissionError(nativeModelContext.value)
+ if(permission)throw Error(permission)
+ if(!pending&&!readyForDirectPublish(pid,oid))return
+ if(version!==String(releasePendingCandidate.value?.version||releaseNextVersion.value||'')||!revision||workingStamp()!==revision)throw Error('工作稿或版本已变化，请重新核对。')
  if(pending){
    await bridge.createReleaseCandidate(oid,{version,description})
    await loadReleaseChainState()
@@ -1836,9 +2096,14 @@ async function confirmFirstPublish(payload={}){if(releaseFirstPublishSubmitting.
  const receipt=await bridge.publishCurrent(oid,{version,description,request_id:firstPublishRequest.request_id})
  if(!receipt||receipt.success===false)throw Error('未取得发布回执，请核对版本。')
  await loadReleaseChainState()
- if(releaseLatestPublishedVersion.value!==version)throw Error('未回读到目标版本，请先核对版本记录，不要重复提交。')
+ if(releaseProjectId.value!==pid||releaseOntologyId.value!==oid||releaseLatestPublishedVersion.value!==version)throw Error('未回读到目标版本，请先核对版本记录，不要重复提交。')
  firstPublishRequest=null
-}releaseFirstPublishPublishedVersion.value=version;await loadReleaseChainState()}catch(error){releaseFirstPublishError.value=error?.message||'发布失败'}finally{releaseFirstPublishSubmitting.value=false}})}
+ }
+ releaseFirstPublishPublishedVersion.value=version
+ }catch(error){
+  if(error?.message!=='已取消操作')releaseFirstPublishError.value=error?.message||'发布失败'
+ }finally{releaseFirstPublishSubmitting.value=false}
+}
 async function submitReleaseWaiver(payload={}){const c=releaseSelectedCandidate.value;if(!c?.id)return;await confirmReleaseWrite('确认记录风险豁免','风险豁免会进入正式版本治理记录，请确认是否继续。',async()=>{releaseWaiverSubmitting.value=true;try{await requireBridge().createReleaseWaiver(c.id,payload);releaseWaiverOpen.value=false;await loadReleaseChainState()}catch(error){notice.value=error?.message||'风险豁免提交失败'}finally{releaseWaiverSubmitting.value=false}})}
 async function loadCandidateValidation(candidateId){const cid=Number(candidateId||0);if(!cid)return;const bridge=requireBridge(),oid=releaseOntologyId.value;releaseSelectedCandidate.value=releaseCandidates.value.find(item=>Number(item.id)===cid)||{id:cid,candidate_id:cid};try{const snapshotsPayload=await bridge.listValidationSnapshots(cid);const snapshots=Array.isArray(snapshotsPayload)?snapshotsPayload:(snapshotsPayload?.snapshots||snapshotsPayload?.items||[]);const snapshot=snapshots[0]||null;releaseActiveSnapshot.value=snapshot;if(snapshot?.id){const findingsPayload=await bridge.listValidationFindings(snapshot.id,{});const findings=Array.isArray(findingsPayload)?findingsPayload:(findingsPayload?.findings||findingsPayload?.items||[]);releaseFindings.value=Array.isArray(findings)?findings:[]}else releaseFindings.value=[]}catch{releaseActiveSnapshot.value=null;releaseFindings.value=[]}
 void oid
@@ -1847,7 +2112,7 @@ async function openReleaseValidatorForRow(row){if(row?.candidateId)await loadCan
 async function openReleaseDiff(row=null){releaseDiffOpen.value=true;releaseDiffLoading.value=true;releaseDiffData.value={diff:null,draftGraph:workingGraph.value||{},targetGraph:{},sourceLabel:'当前草稿',targetLabel:String(row?.version||releaseLatestPublishedVersion.value||'最近已固化版本（暂无）')};const bridge=requireBridge(),oid=releaseOntologyId.value,versionId=row?.versionId||releaseVersions.value[0]?.id;const version=String(row?.version||releaseVersions.value[0]?.version||releaseLatestPublishedVersion.value||'');try{if(oid&&version){const [diff,snapshot]=await Promise.all([bridge.diffOntology(oid,{compare_version:version,...(versionId?{compare_version_id:versionId}:{})}),versionId?bridge.getVersionDetail(oid,versionId):Promise.resolve(null)]);const snap=snapshot?.snapshot||snapshot?.data?.snapshot||snapshot?.data||snapshot||{};releaseDiffData.value={diff:diff?.data||diff||null,draftGraph:workingGraph.value||{},targetGraph:snap||{},sourceLabel:'当前草稿',targetLabel:version||'已固化版本'}}}catch(error){releaseDiffData.value={diff:null,draftGraph:workingGraph.value||{},targetGraph:{},sourceLabel:'当前草稿',targetLabel:version||'最近已固化版本（暂无）'};notice.value='版本差异读取失败：'+(error?.message||String(error))}finally{releaseDiffLoading.value=false}}
 async function confirmReleaseRollback(row){if(!row?.versionId)return;await confirmReleaseWrite('确认回滚到已固化版本','回滚会改写工作稿并重建映射规则版本，请确认是否继续。',async()=>{await requireBridge().rollbackOntology(releaseOntologyId.value,{target_version:row.version,target_version_id:row.versionId});await loadReleaseChainState()})}
 async function handleReleaseSectionAction(action){const key=String(action?.key||'');if(key==='create-release-candidate')return openReleasePublishModal();if(key==='open-release-waiver'){if(!releaseSelectedCandidate.value&&releasePendingCandidate.value)releaseSelectedCandidate.value=releasePendingCandidate.value;return openReleaseValidatorForRow(releaseSelectedCandidate.value||releasePendingCandidate.value)}if(key==='open-release-diff')return openReleaseDiff()}
-async function handleReleaseRowAction(section,action,row){const key=String(action?.key||'');if(key==='compare-published-version'||key==='view-diff')return openReleaseDiff(row);if(key==='restore-published-version')return confirmReleaseRollback(row);if(key==='view-validation')return openReleaseValidatorForRow(row);if(key==='confirm-release-candidate'){const c=releaseCandidates.value.find(item=>Number(item.id)===Number(row?.candidateId));return confirmReleaseWrite('确认发布候选版本','确认后候选版本进入可发布状态，请确认是否继续。',async()=>{await requireBridge().confirmReleaseCandidate(c.id,{});await loadReleaseChainState()})}if(key==='publish-release-candidate'){const c=releaseCandidates.value.find(item=>Number(item.id)===Number(row?.candidateId));return confirmReleaseWrite('确认发布正式版本','发布后生成正式固化版本，请确认是否继续。',async()=>{await requireBridge().publishReleaseCandidate(c.id,{});await loadReleaseChainState()})}}
+async function handleReleaseRowAction(section,action,row){const key=String(action?.key||'');if(key==='accept-identity-rebuild'&&row?.candidateId&&nativeModelContext.value.canPublish)return confirmIdentityRebuild(Number(row.candidateId));if(key==='compare-published-version'||key==='view-diff')return openReleaseDiff(row);if(key==='restore-published-version')return confirmReleaseRollback(row);if(key==='view-validation')return openReleaseValidatorForRow(row);if(key==='confirm-release-candidate'){const c=releaseCandidates.value.find(item=>Number(item.id)===Number(row?.candidateId));return confirmReleaseWrite('确认发布候选版本','确认后候选版本进入可发布状态，请确认是否继续。',async()=>{await requireBridge().confirmReleaseCandidate(c.id,{});await loadReleaseChainState()})}if(key==='publish-release-candidate'){const c=releaseCandidates.value.find(item=>Number(item.id)===Number(row?.candidateId));return confirmReleaseWrite('确认发布正式版本','发布后生成正式固化版本，请确认是否继续。',async()=>{await requireBridge().publishReleaseCandidate(c.id,{});await loadReleaseChainState()})}}
 async function initializeReleaseTarget(item){if(!item?.target_id||!releasePublishedDelivery.value?.id)return;await confirmReleaseWrite('确认初始化发布目标','初始化会把发布版本投递到目标环境，请确认是否继续。',async()=>{await requireBridge().initializeDestination(releasePublishedDelivery.value.id,item.target_id,{fingerprint:item.fingerprint})})}
 const manualOverallStats=computed(()=>Object.values(manualTableStats.value||{}).reduce((sum,row)=>{sum.ok+=Number(row.ok||0);sum.dr+=Number(row.dr||0);sum.un+=Number(row.un||0);sum.cf+=Number(row.cf||0);sum.ig+=Number(row.ig||0);return sum},{ok:0,dr:0,un:0,cf:0,ig:0}))
 const manualUnresolvedFieldKeys=computed(()=>{const keys=[];for(const table of manualTables.value){for(const field of table.fields||[]){if(manualFieldStatus(field.key)==='un'&&!manualTargetText(field.key))keys.push(field.key)}}return keys})
@@ -1861,7 +2126,7 @@ function manualShowStructureTag(fieldKey){const hint=manualStructureHintOf(field
 function manualParseQueueField(table,field){if(!table||!field)return;const hint=manualStructureHintOf(field.key);if(!hint){manualNotice.value='当前字段没有结构化解析建议。';return}selectManualTable(table.key);const rule=manualEnsureRuleForField(field.key);if(rule)manualUpdateRule(rule.id,row=>{row.mode=hint.mode;row.dirty=true;return row});manualFocusFieldKey.value=field.key;manualFocusRuleId.value=rule?.id||'';openManualInspector({kind:'field',fieldKey:field.key,attributeKey:rule?.targets?.[0]?.attrKey||'',ruleId:rule?.id||'',event:{clientX:window.innerWidth-450,clientY:170}});manualNotice.value='已按结构建议「'+hint.label+'」（'+hint.mode+'）打开处理节点（仅本地草稿）。';manualScheduleWireRefresh()}
 function manualAutoMatchTable(table,mode='all'){if(!table)return;selectManualTable(table.key);const classes=manualGraph.value.classes||[],cls=manualContextObject.value||manualFocusClass.value&&classes.find(item=>item.class_name===manualFocusClass.value)||classes[0];if(!cls){manualNotice.value='当前没有可用于映射的本体对象。';return}manualFocusClass.value=cls.class_name;manualFocusMode.value='object';const rows=cloneManualRules(manualRules.value);let matched=0,pending=0;for(const field of table.fields||[]){const attr=(cls.attributes||[]).find(item=>String(item.name||item.attr_key||'').toLowerCase()===String(field.name||'').toLowerCase()||String(item.alias||'').toLowerCase()===String(field.alias||'').toLowerCase());if(!attr){if(mode==='all'){const exists=rows.some(row=>!row.removed&&row.origin==='local'&&(row.sources||[]).length===1&&row.sources[0].key===field.key&&!(row.targets||[]).length);if(!exists)rows.push({id:nextLocalRuleId(),mappingId:'',mode:'direct',sources:[{key:field.key,datasourceId:Number(table.datasourceId)||table.datasourceId,tableName:table.tableName,fieldName:field.name,fieldType:field.type||''}],targets:[],params:{},note:'整表映射待新建属性',origin:'local',dirty:true,removed:false});pending+=1}continue}const target=manualTargetFromAttribute(cls.class_name,attr);let rule=rows.find(row=>!row.removed&&(row.sources||[]).length===1&&row.sources[0].key===field.key&&(row.targets||[])[0]?.attrKey===target.attrKey);if(rule){rule.mode=(rule.mode==='field_ignore')?'direct':rule.mode;rule.dirty=true}else{rows.push({id:nextLocalRuleId(),mappingId:'',mode:'direct',sources:[{key:field.key,datasourceId:Number(table.datasourceId)||table.datasourceId,tableName:table.tableName,fieldName:field.name,fieldType:field.type||''}],targets:[target],params:{},note:'整表映射',origin:'local',dirty:true,removed:false})}matched+=1}manualRules.value=rows;manualNotice.value='已对「'+(table.tableAlias||table.tableName)+'」生成同名属性草稿 '+matched+' 条'+(pending?'；另有 '+pending+' 个字段需新建属性（正式新建阻塞）':'')+'，未写入正式表。';manualScheduleWireRefresh()}
 function manualAutoMatchMenu(table,info){const key=typeof info==='string'?info:String(info?.key||'');manualAutoMatchTable(table,key==='existing'?'same':'all')}
-function manualDeleteCanvasAttribute(object,attribute){if(!nativeModelContext.value.canEditStructure){manualNotice.value='当前角色没有删除本体属性的权限。';return}const row=findNativeAttributeResource(object?.class_name||object?.className,attribute?.name||attribute?.attr_key);if(!row){manualNotice.value='未在当前平台图谱中找到要删除的属性。';return}manualNotice.value='删除属性将通过平台具名操作和确认门禁执行。';void deleteNativeTarget('attr',row.id,row.key,row.label)}
+function manualDeleteCanvasAttribute(object,attribute){if(!nativeModelContext.value.canEditStructure){manualNotice.value='当前角色没有删除本体属性的权限。';return}const row=findNativeAttributeResource(object?.class_name||object?.className,attribute?.name||attribute?.attr_key);if(!row){manualNotice.value='未在当前本体图谱中找到要删除的属性。';return}manualNotice.value='删除属性将通过平台具名操作和确认门禁执行。';void deleteNativeTarget('attr',row.id,row.key,row.label)}
 const manualTablePosition=computed(()=>Math.max(0,manualTables.value.findIndex(table=>table.key===manualSelectedTableKey.value)))
 const manualContextObject=computed(()=>{const graphClasses=manualGraph.value.classes||[];const focused=graphClasses.find(cls=>cls.class_name===manualFocusClass.value);if(focused)return focused;const tableKey=manualSelectedTableKey.value;const names=new Set();for(const rule of manualRules.value){if(rule.removed||!rule.sources?.some(source=>String(source.datasourceId)===String(manualSelectedTable?.value?.datasourceId)&&String(source.tableName||'').toLowerCase()===String(manualSelectedTable?.value?.tableName||'').toLowerCase()))continue;for(const target of rule.targets||[])if(target.className)names.add(target.className)}return names.size===1?graphClasses.find(cls=>cls.class_name===[...names][0])||null:null})
 const manualCompositionPaths=computed(()=>{
@@ -1947,34 +2212,94 @@ function manualAction(action){
  }
 async function changeGraphView(mode){if(mode!=='process'){graphViewMode.value=mode;return}const projectId=Number(nativeModelContext.value.projectId||manualProjectId.value||0),ontologyId=Number(nativeModelContext.value.ontologyId||manualOntologyId.value||0);if(!projectId||!ontologyId){notice.value='当前项目或本体上下文尚未就绪，未打开业务流程视图。';return}manualProjectId.value=projectId;manualOntologyId.value=ontologyId;graphViewMode.value=mode}
 async function submitChat(text,context){
- if(busy.value||loading.value||switching.value){notice.value='请稍后再发送，草稿已保留';return}
+ if(submittingTurn.value)return
+ submittingTurn.value=true
+ try{return await dispatchChat(text,context)}finally{submittingTurn.value=false}
+}
+async function dispatchChat(text,context){
+ if(savingMode.value||modeError.value==='write'){notice.value='请先核实会话执行设置，消息尚未发送。';return}
+ if(checkingResume||busy.value||loading.value||switching.value){notice.value='请稍后再发送，草稿已保留';return}
  input.value=text
- if(question.value||isPlatform.value)return send(presentation())
- const task=context||prefill.value||{}
+ if(question.value)return resumeDecision({ask_request_id:question.value.requestId,user_input:text})
+ if(id.value&&!modelingSession.value){
+  notice.value='当前历史会话未连接内置格物建模助手，请新建格物会话后继续。';return
+ }
+ // A stopped run is not a suspended ask. Re-bind a new user turn only
+ // after checking both history and the active model (including id=0).
+ const interrupted=recovery.value
+ const resume=!!interrupted?.suggestion&&!context&&(text.trim().replace(/[。.!！]$/,'')===interrupted.suggestion.replace(/[。.!！]$/,'')||
+  /^(继续|接着|重试|恢复建模|继续建模|继续上次建模|continue|resume)[。.!！]?$/i.test(text.trim()))
+ if(resume){
+  const key=id.value,project=nativeModelContext.value.projectId
+  const currentTurn=()=>key===id.value&&project===nativeModelContext.value.projectId&&recovery.value?.suggestion&&
+   interrupted.runId===recovery.value?.runId&&modelingSession.value&&input.value===text&&
+   !question.value&&!busy.value&&!switching.value&&!manualOpen.value&&!directMappingOpen.value&&!directPreview.value&&document.visibilityState==='visible'
+  checkingResume=true
+  try{
+   if(!currentTurn())throw Error('请回到原会话和本体工作稿后继续。')
+   const checkedRun=await refreshHistory()
+   if(checkedRun!==interrupted.runId||!currentTurn())throw Error('会话或任务已变化，未重复提交。请核对当前进度。')
+   const expectedEpoch=contextEpoch+1
+   await loadNativeModelContext()
+   await nextTick()
+   if(!currentTurn()||expectedEpoch!==contextEpoch||!editableModel())throw Error('无法确认当前可编辑本体或建模权限，未发送。')
+  }catch(error){if(key===id.value)notice.value=error.message;return}
+  finally{checkingResume=false}
+ }
+ const task=resume?{module:'ontology_modeling',source:'interrupted_modeling',last_write:'not_executed'}:context||prefill.value||{}
  const page=activeWorkbenchPageContext.value
  const executionContext={...buildPageExecutionContextEvidence(task.module||'ontology_modeling'),...task}
  const projectWide=task.entity_id===null&&task.entity_type===null
  const refsForTurn=projectWide?[]:[...new Set([...refs.value,...(current.value?[current.value]:[])])]
  executionContext.context_refs=(projectWide?refs.value.filter(r=>r.type==='skill'):refsForTurn).map(normalizeContextRef)
- const variables={page_context:task.page_context||page,execution_context:executionContext}
- const sessionKey=id.value
+ const variables={page_context:page,execution_context:executionContext}
+ const sessionKey=id.value,ctx=nativeModelContext.value,epoch=contextEpoch
+ const stillCurrent=()=>ctx===nativeModelContext.value&&epoch===contextEpoch&&page.projectId===scopeId.value
+ const view=directPreview.value
+ // A new conversation does not start a new ontology. Always read the same
+ // project/model as the tree, including for follow-ups without any keywords.
+ try{
+  variables.current_ontology=await currentOntologyEvidence(requireBridge(),ctx,model=>{
+   if(!stillCurrent()||sessionKey!==id.value||view!==directPreview.value)throw Error('工作台已切换，请重新核对本体。')
+   if(!manualOpen.value&&!view){
+    nativeModelData.value=model.graph
+    nativeOntologyModel.value=model
+   }
+  })
+  if(view)variables.current_ontology.display='direct_mapping_preview'
+ }catch(e){if(sessionKey===id.value)notice.value=e.message;return}
  // Send the actual per-turn projection, not the ambient platform ontology or
  // connection metadata. Refuse to carry an old project's data across navigation.
- if(member.projection.data?.sourceOverview && (task.module==='ontology_modeling'||/数据源|建模|表结构|字段映射|data source|modeling/i.test(text))){
+ if(resume||member.projection.data?.sourceOverview && (task.module==='ontology_modeling'||/数据源|建模|表结构|字段映射|data source|modeling/i.test(text))){
   try{
    const state=await member.data.read('sourceOverview',{})
    if(state.status!=='ready')throw Error('未能核对本轮数据源范围')
    const scope=state.value
-   if(scope.projectId!==page.projectId||scope.projectId!==scopeId.value)throw Error('项目已变化，请重新加载后再试')
+   if(scope.projectId!==page.projectId||scope.projectId!==scopeId.value||scope.ontologyId!==variables.current_ontology.ontologyId)
+    throw Error('数据源和画布的项目或本体不一致，请刷新后再试。')
    variables.source_overview={projectId:scope.projectId,ontologyId:scope.ontologyId,
     sources:scope.sources.map(({sourceId,name,tableCount,tables})=>({sourceId,name,tableCount,tables:tables.slice(0,40)}))}
   }catch(error){notice.value=error.message||'未能读取本轮数据源范围';return}
  }
- let pageSkillContext
- try{pageSkillContext=await bridge?.currentPage?.()}catch(e){notice.value=e.message;return}
- if(sessionKey!==id.value||input.value!==text||busy.value||switching.value||page.projectId!==scopeId.value)return
- if(!pageSkillContext){notice.value='无法核对建模页面来源，未发送';return}
- return send({variables,pageSkillContext,...presentation()})
+ if(sessionKey!==id.value||input.value!==text||busy.value||switching.value||savingMode.value||modeError.value==='write')return
+ // Bind the turn after createSession / session.set and attachment staging.
+ return send(async key=>{
+  if(!modelingSession.value)throw Error('未能核实当前格物会话，未发送。请刷新后再试。')
+  if(typeof navigator!=='undefined'&&navigator.onLine===false)throw Error('网络已断开，请恢复连接后再发送。')
+  // Only an explicit UI task needs a live browser. Keep pageSkillContext
+  // for skill resolution but don't attach a view to service-only turns.
+  const needsView=!resume&&/直映|铺表|清空|删.*本体|移除.*本体|删除影响|打开.*(弹窗|画布)|定位|展示画布|预览|1:1|direct[_ ]mapping|preview|clear|delete|remove/i.test(text+' '+(task.action||''))
+  const binding=needsView?await presentation(key):{}
+  const pageSkillContext=await requireBridge().currentPage()
+  if(!pageSkillContext||!stillCurrent()||view!==directPreview.value||key!==id.value||switching.value)
+   throw Error('建模页面或会话已变化，未发送。请核对当前工作台。')
+  variables.live_canvas=needsView?turnCanvasEvidence(binding.presentationBinding,pageSkillContext,visibleModel(),view):
+   {...canvasEvidence(false,visibleModel(),view),page_action:[]}
+  if(resume&&(interrupted.runId!==recovery.value?.runId||document.visibilityState!=='visible'||input.value!==text||
+    key!==sessionKey||question.value||!editableModel()))
+   throw Error('建模会话或写入入口已变化，未发送。请核对工作台。')
+  return {variables,pageSkillContext,...binding}
+ })
 }
 function handleAdviceActionSelected(action){
  if(!action.prompt)return
@@ -1986,11 +2311,32 @@ function autoSend(action){
  const key=String(action.action_key||'').trim()
  void submitChat(action.prompt,{source:'workspace_empty_action',module:action.module||'ontology_modeling',action:key,requested_capability:key,params:action.params||{}})
 }
+// Each placement receives only the reactive bindings its original SFC needs.
+// Do not serialize component refs, records or file inputs into panel state.
+const viewPorts={
+  history: { showFullRail, conversationList, archivedList, id, listLoading, moveConversation, changeSession, attachHistory, sessions, sessionRow, notice },
+  sources: { workbenchChanges, openChangeTodoCenter, openTreeStructureChanges, refreshChangeTodoCenter, rightActivePanel, sourcePage, bridge, resources, fromTable, locate, handleSourceAiAction },
+  graph: { graphKey, directPreview, graphRef, graph, graphTree, treeExpanded, nativeTreeSelectedKeys, graphViewMode, relationDomainFilter, graphSavedPositions, domainFrames, current, nativeLocks, nativeModelContext, nativeOntologyModel, nativeDetailNode, safeSections, selectTree, changeGraphView, handleNativeSelectNode, handleNativeSelectRelation, handleNativeOpenDetail, manualAction, openModelReport, openGraphDataPreview, openReportCoverage, handleNativeExternalSync, handleGraphSaveLayout, handleNativeOntologyRowAction, handleNativeTreeAction, handleNativeModuleAction, handleNativePublishVersion, handleNativeCreateObject, handleNativeCreateRelation, handleNativeDeleteGraphTarget, handleNativeReloadLayout, handleNativeOntologyLockSelection, handleNativeOntologyLockBatch, handleNativeOntologyLockManage, handleNativeStructureUpdated, handleNativeEditObject, handleNativeDeleteObject, handleNativeDetailAction, detailKey, selected },
+  report: { reportOpen, reportData, handleModelReportAction },
+  changes: { changeTodoCenterOpen, changeTodoInitialTab, workbenchChanges, changeProjectId, workbenchChangesLoading, changeTodoScopeIds, sourceTreeChangeProjection, locateSourceStructureChange, ontologyPendingPublishTodo, refreshChangeTodoCenter, handleSourceChangeDetailChanged, handleChangeCenterAiMerge, handleChangeCenterGotoPublish, sourceChangeDetailOpen, selectedSourceChange },
+  checks: { governanceTodoCenterOpen, governanceCenterTab, governanceTodoState, governanceCheckPending, governanceCheckState, releaseCanPublish, releasePendingCandidateVersion, releasePendingCandidatePhase, releasePendingCandidateReady, releaseLatestPublishedVersion, governanceRates, governanceAttributeCoverage, changeGovernanceTopTab, runGovernanceCheck, handleGovernanceTodoAction, prefillGovernanceBatchAi, openReleasePublishModal, openGovernanceVersionTab },
+  versions: { governanceCenterTab, releaseProjectId, releaseOntologyVersionLabel, releaseOntologyDraftStateLabel, releaseOntologyVersionHint, releaseModalTabs, governanceVersionTab, releaseGovernanceSections, releaseVersionTabBadge, releaseLoading, releaseError, releaseCanPublish, governanceTodoState, releasePendingCandidatePhase, releasePendingCandidateVersion, governanceTodoCenterOpen, openGovernanceVersionTab, loadReleaseChainState, handleReleaseSectionAction, handleReleaseRowAction, changeGovernanceTopTab, loadCandidateValidation },
+  publish: { releaseFirstPublishOpen, releaseFirstPublishVersion, releaseFirstPublishSubmitting, releaseFirstPublishPreparing, releaseFirstPublishError, releaseLatestPublishedVersion, releaseFirstPublishPublishedVersion, releaseFirstPublishBlockedHint, releaseFirstPublishBlockedKind, releasePublishedDelivery, confirmFirstPublish, openReleasePublishModal, goToSyncFromPublish, goToGovernanceFromFirstPublish, initializeReleaseTarget },
+  waiver: { releaseWaiverOpen, releaseSelectedCandidate, releaseActiveSnapshot, releaseFindings, releaseWaiverSubmitting, submitReleaseWaiver },
+  diff: { releaseDiffOpen, releaseDiffLoading, releaseDiffData },
+  locks: { ontologyLockModal, nativeLockRows, ontologyLockSaving, nativeModelContext, submitNativeLock, submitNativeUnlock },
+  canvas: { manualOpen, manualMountKey, canvasSession, manualHostRootStyle, syncWorking, notice, handleSelectPanel },
+  wizard: { directMappingOpen, nativeModelContext, nativeReportSourceTables, workingGraph, syncWorking, openWizardCanvas, openWizardScope },
+}
+connectView('workspace',rightActivePanel,handleSelectPanel,key=>shellMenuItems.value.some(item=>item.panelKey===key&&isConnected(item)))
 </script>
 <template>
 ${shell(2191,2191,'project-layout').replace('class=', 'ref="stage" :style="{height:stageHeight==null?\'100%\':stageHeight+\'px\',minHeight:0}" class=')}
 ${shell(2194,2206,'fusion-rail-title').replace('<h1 ', '<h1 v-show="showFullRail" ')}
-${shell(2477,2531,'shell-menu-item-icon').replace("'is-disabled': projectless","'is-disabled': !isConnected(item)").replace(':title="showFullRail ? \'\' : item.label"',':title="!isConnected(item) ? item.label + \' · 待接入\' : showFullRail ? \'\' : item.label"').replace('class="shell-menu-item"','class="shell-menu-item" :disabled="!isConnected(item)" :aria-current="selectedKey === item.key ? \'page\' : undefined"')}
+${shell(2477,2531,'shell-menu-item-icon')
+  .replace('item in shellMenuItems','item in shellMenuItems.filter(isConnected)')
+  .replace(", 'is-disabled': projectless",'')
+  .replace('class="shell-menu-item"','class="shell-menu-item" :aria-current="selectedKey === item.key ? \'page\' : undefined"')}
             <span v-if="(item.trailing || []).includes('governance') || ((item.trailing || []).includes('changes') && changeTodoCount > 0)" class="shell-menu-chips">
 ${shell(2550,2564,'openProjectChangeTodos')}
               <a-tooltip v-if="(item.trailing || []).includes('governance')" :title="governanceCheckPending ? $t('正在读取发布检查') : $t('本体发布检查')">
@@ -2003,7 +2349,7 @@ ${shell(2550,2564,'openProjectChangeTodos')}
               </a-tooltip>
             </span>
 </div></nav>
-<ProjectConversationRail :collapsed="!showFullRail" :conversations="conversationList" :archived-conversations="archivedList" :active-id="id" :loading="listLoading" @archive="moveConversation($event,true)" @restore="moveConversation($event,false)" @create="changeSession(null)" @select="changeSession" />
+${sdkComponentOut?'<slot name="history" :context="viewPorts.history" />':'<GewuSessionList :context="viewPorts.history" />'}
 ${shell(2968,2975,'shell-resizer')}
 ${shell(2979,2983,'shell-center')}
 ${head(2,12,'ai-shell')}
@@ -2011,14 +2357,26 @@ ${head(32,42,'ai-title-primary')}
 ${head(56,56,'activeConversationTitle').replace(' v-else','')}
 ${head(72,89,'copyConversationId')}
 ${head(90,90,'ai-head-actions')}
-<button v-if="id" type="button" class="panel-icon-btn" aria-label="新会话" title="新会话" :disabled="busy||loading" @click="changeSession(null)"><PlusOutlined /></button>
+<a-popover v-if="settingSession&&(confirmBeforeExecute!==null||modeError)" v-model:open="modeOpen" trigger="click" placement="bottomRight" title="当前会话 · 执行面板操作前确认">
+ <template #content>
+  <a-space direction="vertical" style="max-width:278px">
+   <span v-if="modeError">无法核实当前会话的执行设置。</span>
+   <span v-else>自动执行时，本会话后续的面板操作不再逐次询问，包括 AI 写入本体工作稿。不会自动发布、回滚或删除整个本体。</span>
+   <span v-if="question">切换设置不会回答当前问题，已发起的确认仍需你选择。</span>
+   <a-button v-if="modeError" size="small" @click="readSessionMode">重新读取</a-button>
+   <a-button v-else size="small" :disabled="busy||switching||!!askSubmittingId" :loading="savingMode" @click="changeSessionMode">{{confirmBeforeExecute?'本会话改为自动执行':'恢复执行前确认'}}</a-button>
+  </a-space>
+ </template>
+ <a-button size="small" :type="confirmBeforeExecute===false?'primary':'text'" :aria-expanded="modeOpen">{{modeError?'设置未核实':confirmBeforeExecute?'执行前确认':'自动执行'}}</a-button>
+</a-popover>
+<button v-if="id" type="button" class="panel-icon-btn" aria-label="新会话" title="新会话" @click="changeSession(null)"><PlusOutlined /></button>
 ${shell(3007,3020,'PanelToggleIcon')}
 ${head(94,97,'</header>')}
 ${head(187,189,'ai-chat-body')}
-<ChatView @search-mention-resources="searchComposerResources" :key="id||'draft'" v-model:draft="input" :turns="turns" :sending="busy" :history-loading="loading" :conversation-id="id||''" :project-id="scopeId" :visible-count="graph.classes?.length||0" :context-refs="refs" :mention-resource-suggestions="resources" empty-variant="modeling" surface="side-panel" :surface-active="!rightMaximized" :execution-chain-enabled="false" @modeling-action="manualAction" @advice-action-selected="handleAdviceActionSelected" @auto-send="autoSend" @send="submitChat" @stop="stop" @queue="notice='当前回复尚未结束，输入已保留'" :upload-items="uploads" @upload-files="!switching && addFiles($event)" @remove-upload="removeUpload" @clear-uploads="removeUpload(null)">
+<ChatView :agent-state="interrupt?{interrupt,runtime_status:'waiting_user_input'}:undefined" :ask-submitting-id="askSubmittingId" :ask-error="askError" @resume="resumeDecision" @search-mention-resources="searchComposerResources" :key="id||'draft'" v-model:draft="input" :turns="turns" :sending="busy" :history-loading="loading" :conversation-id="id||''" :project-id="scopeId" :visible-count="graph.classes?.length||0" :context-refs="refs" :mention-resource-suggestions="resources" empty-variant="modeling" surface="side-panel" :surface-active="!rightMaximized" :execution-chain-enabled="false" @modeling-action="manualAction" @advice-action-selected="handleAdviceActionSelected" @auto-send="autoSend" @send="submitChat" @stop="stop" @queue="notice='当前回复尚未结束，输入已保留'" :upload-items="uploads" @upload-files="!switching && addFiles($event)" @remove-upload="removeUpload" @clear-uploads="removeUpload(null)">
  <template #context>
-  <div v-if="question" role="status" class="chat-turn">{{question.message}}</div>
   <div v-if="notice" role="status" class="empty-hint">{{notice}}</div>
+  <div v-else-if="busy&&modelingSession" role="status" class="empty-hint">正在处理。返回会话时会同步进度，无需重复发送。</div>
   <div v-if="current" class="composer-suggestions"><button class="next-question-chip" type="button" title="取消引用" @click="selected=null">{{current.label}} ×</button></div>
  </template>
 </ChatView>
@@ -2031,91 +2389,23 @@ ${shell(3075,3079,'shell-right-route').replace(/:key="[^"]+"/,'').replace('right
  <slot name="sync" :key="syncRefreshKey" />
 </div>
 <div class="gewu-source-panel-slot" v-if="sourceVisited" v-show="rightActivePanel==='ontology.data'">
- <ModelingSource :changes="workbenchChanges" @records="openChangeTodoCenter([], 'records')" @structure="openTreeStructureChanges" @reload-changes="refreshChangeTodoCenter" :active="rightActivePanel==='ontology.data'" ref="sourcePage" :member="member" :bridge="bridge" :resources="resources" @model="fromTable" @locate="locate" @action="handleSourceAiAction"/>
+${sdkComponentOut?'<slot name="sources" :context="viewPorts.sources" />':'<GewuSourceBrowser :context="viewPorts.sources" />'}
 </div>
-<div class="gewu-source-panel-slot" style="flex-direction:column" v-show="rightActivePanel==='ontology.model'">
- <div v-if="nativeModelContext.error&&!isPlatform" role="alert">{{nativeModelContext.error}}</div>
- <a-space v-if="sessionDraft&&!isPlatform" role="status">
-  <span>{{sessionDraft.preview?'直映预览 · '+sessionDraft.sourceName:'会话草稿 · 修订 '+sessionDraft.revision}} · 未写入正式本体</span>
-  <a-button type="link" size="small" @click="showCanvasView(null)">返回工作稿</a-button>
+<div ref="modelPane" class="gewu-source-panel-slot" style="flex-direction:column" v-show="rightActivePanel==='ontology.model'">
+ <div v-if="nativeModelContext.error" role="alert">{{nativeModelContext.error}}</div>
+ <a-space v-if="directPreview" wrap role="status">
+  <span>直映预览 · {{directPreview.sourceName}} · 未写入本体</span>
+  <a-button v-for="v in sourceViews.filter(v=>v.sourceId!==directPreview.sourceId)" :key="v.sourceId" type="link" size="small" @click="displayView(v)">{{v.sourceName}}</a-button>
+  <a-button type="link" size="small" @click="returnToWorking">返回当前本体</a-button>
  </a-space>
- <NativeWorkbench :key="graphKey"
-  :draft-view="!!sessionDraft"
-  @draft-blocked="antMessage.warning('当前为只读会话视图，请先返回工作稿。')"
-  ref="graphRef"
-  :graph="graph"
-  :graph-tree="graphTree"
-  :expanded-keys="treeExpanded"
-  :selected-keys="nativeTreeSelectedKeys"
-  :view-mode="graphViewMode"
-  :relation-domain-filter="relationDomainFilter"
-  :saved-positions="sessionDraft?{}:graphSavedPositions"
-  :domain-frames="domainFrames"
-  :selected-object-name="current?.focus||''"
-  :selected-relation-key="current?.ref?.className==='platform:Relationship'?current.ref.primaryKey:''"
-  :selected-relation-group-key="''"
-  :relation-neighborhood-depth="0"
-  :governance-issue-flags="{}"
-  :ontology-locks="sessionDraft?[]:nativeLocks"
-  :affected-class-names="[]"
-  :ontology-id="!sessionDraft && nativeModelContext.loaded ? nativeModelContext.ontologyId : 0"
-  :ontology-model="sessionDraft?null:nativeOntologyModel"
-  :detail-open="Boolean(nativeDetailNode)"
-  :detail-node="nativeDetailNode"
-  :detail-sections="safeSections"
-  :detail-title="nativeDetailNode?.title||''"
-  :can-edit-structure="!sessionDraft && nativeModelContext.loaded && nativeModelContext.canEditStructure"
-  :can-create-object="!sessionDraft && nativeModelContext.loaded && nativeModelContext.canCreateObject"
-  :relation-editing-supported="!sessionDraft && nativeModelContext.relationEditingSupported"
-  :modeling-scope-can-edit="!sessionDraft && nativeModelContext.modelingScopeCanEdit"
-  :project-id="nativeModelContext.loaded ? nativeModelContext.projectId : 0"
-  @tree-expand="treeExpanded=$event"
-  @tree-select="selectTree"
-  @update:view-mode="changeGraphView"
-  @update:relation-domain-filter="relationDomainFilter=$event"
-  @update:domain-frames="domainFrames=$event"
-  @select-node="handleNativeSelectNode"
-  @select-relation="handleNativeSelectRelation"
-  @open-detail="handleNativeOpenDetail"
-  @open-modeling-canvas="manualAction('manual-modeling-canvas')"
-  @open-modeling-report="openModelReport"
-  @open-data-preview="openGraphDataPreview"
-  @open-business-questions="openReportCoverage('问答支撑')"
-  @external-ontology-sync="handleNativeExternalSync"
-  @save-layout-request="handleGraphSaveLayout"
-  @open-field-coverage="openReportCoverage('字段覆盖')"
-  @open-mapping-coverage="openReportCoverage('映射覆盖')"
-  @ontology-row-action="handleNativeOntologyRowAction"
-  @modeling-action="manualAction"
-  @tree-action="handleNativeTreeAction"
-  @module-action="handleNativeModuleAction"
-  @publish-version="handleNativePublishVersion"
-  @create-object="handleNativeCreateObject"
-  @create-relation="handleNativeCreateRelation"
-  @delete-graph-target="handleNativeDeleteGraphTarget"
-  @reload-layout="handleNativeReloadLayout"
-  @ontology-lock-selection="handleNativeOntologyLockSelection"
-  @ontology-lock-batch="handleNativeOntologyLockBatch"
-  @ontology-lock-manage="handleNativeOntologyLockManage"
-  @ontology-structure-updated="handleNativeStructureUpdated"
-  @open-edit-object="handleNativeEditObject"
-  @edit-object="handleNativeEditObject"
-  @delete-object="handleNativeDeleteObject"
-  @detail-action="handleNativeDetailAction"
-  @close-detail="detailKey='';selected=null"
- />
- <WorkbenchModelingReportModal v-if="reportOpen&&reportData" v-model:open="reportOpen" :report="reportData" @report-action="handleModelReportAction" />
- ${project(13494,13509,'<WorkbenchChangeTodoCenter').replace(':project-id="projectId"',':project-id="changeProjectId"').replace('@changed="refreshChangeTodoCenter"','@changed="handleSourceChangeDetailChanged"')}
- ${project(13623,13628,'<WorkbenchSourceChangeDetailDrawer').replace(':project-id="projectId"',':project-id="changeProjectId"')}
- <WorkbenchGovernanceTodoCenter :open="governanceTodoCenterOpen" :active-top-tab="governanceCenterTab" :items="governanceTodoState.items" :blocking-count="governanceTodoState.blockingCount" :ignored-count="governanceTodoState.ignoredCount" :loading="governanceCheckPending" :active-ai="governanceCheckState?.active_ai===true" :check-state="governanceCheckState" :stats="governanceTodoState.stats" :can-publish="releaseCanPublish" :publish-steps="governanceTodoState.publishSteps" :pending-candidate-version="releasePendingCandidateVersion" :pending-candidate-phase="releasePendingCandidatePhase" :pending-candidate-ready="releasePendingCandidateReady" :latest-published-version="releaseLatestPublishedVersion" :field-coverage-rate="governanceRates.fieldCoverageRate" :attribute-mapping-rate="governanceRates.attributeMappingRate" :source-disposition-rate="governanceRates.sourceDispositionRate" :source-disposition-unhandled-count="governanceRates.unhandledCount" :attribute-coverage="governanceAttributeCoverage" @update:open="governanceTodoCenterOpen=$event" @update:active-top-tab="changeGovernanceTopTab" @refresh="runGovernanceCheck" @action="handleGovernanceTodoAction" @batch-ai="prefillGovernanceBatchAi" @publish="openReleasePublishModal" @view-candidate="openGovernanceVersionTab('candidates')">
-  <template #version-panel>
-   <WorkbenchGovernanceModal embedded :open="governanceCenterTab==='version'" :project-id="releaseProjectId" :ontology-version-label="releaseOntologyVersionLabel" :ontology-draft-state-label="releaseOntologyDraftStateLabel" :ontology-version-hint="releaseOntologyVersionHint" :tabs="releaseModalTabs" :active-tab="governanceVersionTab" :sections="releaseGovernanceSections" :get-tab-badge="releaseVersionTabBadge" :loading="releaseLoading" :error="releaseError" :publish-ready="releaseCanPublish" :publish-blocking-count="governanceTodoState.blockingCount" :publish-candidate-phase="releasePendingCandidatePhase" :publish-pending-version="releasePendingCandidateVersion" @update:open="governanceTodoCenterOpen=$event" @open-tab="openGovernanceVersionTab" @retry="loadReleaseChainState" @section-action="handleReleaseSectionAction" @row-action="handleReleaseRowAction" @open-todos="changeGovernanceTopTab('check')" @go-to-publish-check="changeGovernanceTopTab('check')" @view-candidate-check="loadCandidateValidation" />
-  </template>
- </WorkbenchGovernanceTodoCenter>
- <WorkbenchFirstPublishModal v-model:open="releaseFirstPublishOpen" :version="releaseFirstPublishVersion" :submitting="releaseFirstPublishSubmitting" :preparing="releaseFirstPublishPreparing" :prepare-error="releaseFirstPublishError" :first-publish="!releaseLatestPublishedVersion" :published-version="releaseFirstPublishPublishedVersion" :blocked-hint="releaseFirstPublishBlockedHint" :blocked-kind="releaseFirstPublishBlockedKind" :delivery="releasePublishedDelivery" @confirm="confirmFirstPublish" @retry="openReleasePublishModal" @go-to-sync="closeFirstPublishModal" @go-to-governance="goToGovernanceFromFirstPublish" @initialize-target="initializeReleaseTarget" />
- <WorkbenchReleaseWaiverModal v-model:open="releaseWaiverOpen" :candidate="releaseSelectedCandidate" :snapshot="releaseActiveSnapshot" :findings="releaseFindings" :loading="releaseWaiverSubmitting" @submit="submitReleaseWaiver" />
- <WorkbenchVersionDiffCanvas v-model:open="releaseDiffOpen" :loading="releaseDiffLoading" :draft-graph="releaseDiffData.draftGraph" :target-graph="releaseDiffData.targetGraph" :source-label="releaseDiffData.sourceLabel||'当前草稿'" :target-label="releaseDiffData.targetLabel" :diff="releaseDiffData.diff" />
- <WorkbenchOntologyLockModal :open="ontologyLockModal.open" :mode="ontologyLockModal.mode" :targets="ontologyLockModal.targets" :locks="nativeLockRows" :loading="ontologyLockSaving" :can-edit="nativeModelContext.canEditStructure" @update:open="ontologyLockModal.open=$event" @submit-lock="submitNativeLock" @submit-unlock="submitNativeUnlock" />
+${sdkComponentOut?'<slot name="graph" :context="viewPorts.graph" />':'<GewuOntologyGraph :context="viewPorts.graph" />'}
+${sdkComponentOut?'<slot name="report" :context="viewPorts.report" />':'<GewuModelingReport :context="viewPorts.report" />'}
+${sdkComponentOut?'<slot name="changes" :context="viewPorts.changes" />':'<GewuSourceChanges :context="viewPorts.changes" />'}
+${sdkComponentOut?'<slot name="checks" :context="viewPorts.checks" :versions="viewPorts.versions" />':'<GewuGovernanceChecks :context="viewPorts.checks"><template #versions><GewuReleaseVersions :context="viewPorts.versions" /></template></GewuGovernanceChecks>'}
+${sdkComponentOut?'<slot name="publish" :context="viewPorts.publish" />':'<GewuReleasePublish :context="viewPorts.publish" />'}
+${sdkComponentOut?'<slot name="waiver" :context="viewPorts.waiver" />':'<GewuReleaseWaiver :context="viewPorts.waiver" />'}
+${sdkComponentOut?'<slot name="diff" :context="viewPorts.diff" />':'<GewuVersionDiff :context="viewPorts.diff" />'}
+${sdkComponentOut?'<slot name="locks" :context="viewPorts.locks" />':'<GewuOntologyLocks :context="viewPorts.locks" />'}
 </div></div></WorkbenchWindowHost></section></div></div>
 <ObjectModal v-if="showObjectModal" :open="showObjectModal" :is-editing="!!editingObject" :form-data="objectForm"
  :domains="graph.domains" :source-schema-tables="workTables" :loading="structureSaving" :can-edit="nativeModelContext.canEditStructure"
@@ -2129,20 +2419,9 @@ ${shell(3075,3079,'shell-right-route').replace(/:key="[^"]+"/,'').replace('right
  @open-modeling-scope="closeRelationModal();handleSelectPanel('ontology.data')" />
 <CanvasAttributeEditor ref="workingAttribute" :project-id="nativeModelContext.projectId" :ontology-id="nativeModelContext.ontologyId"
  :tables="manualTables" :definitions="nativeModelContext.mappingDefinitions||[]" @changed="syncWorking" @open-object-editor="target=>handleNativeEditObject({class_name:target.className})" />
-<ManualWorkspace v-if="manualOpen"  :key="manualMountKey" :session="canvasSession" :bounds="manualHostRootStyle" @leave="manualOpen=false;canvasSession=null;syncWorking().catch(e=>notice=e.message)" @sources="manualOpen=false;canvasSession=null;handleSelectPanel('ontology.data')" />
-<AModal v-if="form" :open="true" :title="form.title" :confirm-loading="saving" :mask-closable="false" :closable="!saving" :cancel-button-props="{disabled:saving}" ok-text="确认采纳到正式模型" cancel-text="取消" @cancel="!saving&&(form=null)" @ok="saveEditor">
- <p v-if="form.original">{{form.original.label}} · {{form.original.id}}</p>
- <p v-for="key in form.keys" :key="key"><label>{{label[key]}}
- <ASelect v-if="['fromclass','toclass','fromField','toField'].includes(key)||key==='className'&&form.kind==='attr'||key==='type'&&form.types.length" style="width:100%" :aria-label="label[key]" show-search option-filter-prop="label" :disabled="saving" :options="pickerOptions(key)" :value="form.values[key]||undefined" @change="change(key,$event)" />
- <input v-else-if="['enable','businessKey','primaryKey'].includes(key)" type="checkbox" :checked="Boolean(form.values[key])" :aria-label="label[key]" :disabled="saving" @change="change(key,$event.target.checked)" />
- <AInput v-else v-model:value="form.values[key]" :aria-label="label[key]" :disabled="saving" /></label></p>
- <p>确认后更新平台正式模型，不执行数据同步。</p><p v-if="formError" role="alert">{{formError}}</p>
-</AModal>
+${sdkComponentOut?'<slot name="canvas" :context="viewPorts.canvas" />':'<GewuManualCanvas :context="viewPorts.canvas" />'}
 <WorkbenchSourceDataPreviewDrawer v-model:open="manualSamplesOpen" :project-id="manualProjectId" :table="manualSampleTable" :tables="manualTables" />
-<WorkbenchManualModelingWorkbench v-model:open="directMappingOpen" mode="prefill"
- :project-id="nativeModelContext.projectId" :ontology-id="nativeModelContext.ontologyId"
- :source-schema-tables="nativeReportSourceTables" :initial-step="0" :initial-entities="workingGraph.classes"
- @committed="syncWorking" @deleted="syncWorking" @open-canvas="openWizardCanvas" @open-modeling-scope="openWizardScope"/>
+${sdkComponentOut?'<slot name="wizard" :context="viewPorts.wizard" />':'<GewuMappingWizard :context="viewPorts.wizard" />'}
 <AModal :open="manualDomainEditorOpen" :title="manualDomainEditorMode==='edit'?'编辑业务域':'新建业务域'" :confirm-loading="manualDomainEditorSaving" ok-text="保存到本体" cancel-text="取消" @ok="saveManualDomainFromEditor" @cancel="manualDomainEditorOpen=false">
  <div class="gewu-domain-form"><label>业务域名称<AInput v-model:value="manualDomainEditorForm.name" placeholder="例如：销售域" /></label><label>业务域标识（可选）<AInput v-model:value="manualDomainEditorForm.domain_key" placeholder="例如：sales" :disabled="manualDomainEditorMode==='edit'" /></label><label>说明（可选）<AInput v-model:value="manualDomainEditorForm.description" placeholder="业务域用途说明" /></label></div>
 </AModal>
@@ -2168,18 +2447,116 @@ if(id===moduleId){
 }
 if(id.endsWith('/modeling-session.mjs')){
  const next=code
+ .replace('}catch(e){if(version===reading', 'return run.value?.id;}catch(e){if(version===reading')
  .replace('resources,current})','resources,current,onRunProgress,preferredId})')
  .replace(/const preferredId='[^']+';/,'')
  .replace(/const row=list\.status==='ready'&&[^\n]+/,"const row=list.status==='ready'&&preferredId.value&&list.value.find(x=>x.primaryKey===preferredId.value);")
- .replace('return {input,items,notice,','return {sessionAgentId:computed(()=>page.value?.session?.agentId||null),input,items,notice,')
- .replace('page.value=response.value;', 'page.value=response.value;onRunProgress(response.value.latestRun);')
- .replace('async function send(){','async function send(binding={}){')
+ .replace('return {input,items,notice,',`
+ async function answerDecision(key,requestId,params){
+  if(disposed||sending.value||id.value!==key||question.value?.requestId!==requestId)throw Error('当前问题已变化')
+  const stamp=generation
+  sending.value=true
+  try{
+   const result=await write('answer',session.value.value,params)
+   if(disposed||stamp!==generation||key!==id.value)return false
+   if(!result?.delivery)throw Error('平台未确认收到本次回答')
+   const delivery=result.delivery
+   if(delivery.status!=='completed'&&delivery.delivery!=='receipt')pending.value=delivery.runId||null
+   attempt=0
+   return true
+  }finally{sending.value=false}
+ }
+ const recovery=computed(()=>interruptedModeling(run.value))
+ return {recovery,dispatching:sending,sessionRun:run,sessionAgentId:computed(()=>page.value?.session?.agentId||null),answerDecision,input,items,notice,`)
+ .replace('page.value=response.value;', 'if(notice.value===recovery.value?.notice)notice.value="";page.value=response.value;onRunProgress(response.value.latestRun);')
+ // The synchronous id watcher starts the first history read. Reuse that read
+ // before taking the page snapshot so the new session's actions are mounted.
+ // Keep unobserved delivery IDs across A -> B -> A. Never transfer a stop
+ // target, cancel a background run, or replay a message on navigation.
+ .replace('watch(id,key=>{generation++;',`const unobservedRuns=new Map()
+  watch(id,(key,previous)=>{
+   if(previous&&pending.value)unobservedRuns.set(previous,pending.value)
+   generation++;`)
+ .replace('page.value=null;pending.value=null;attempt=0;', 'page.value=null;pending.value=unobservedRuns.get(key)||null;unobservedRuns.delete(key);attempt=0;')
+ .replace('attempt=0;await refreshHistory();','attempt=0;void refreshHistory();')
+ .replace('async function refreshHistory(){','let initialHistory;async function refreshHistory(){')
+ .replace('if(++attempt<120)',"if(++attempt<120||run.value?.status==='running')")
+ .replace('if(key)void refreshHistory()', 'initialHistory=key?refreshHistory():undefined')
+ .replace('stamp=generation;untitled=created.sessionId;',`stamp=generation;untitled=created.sessionId;
+        await initialHistory;await nextTick()
+        if(disposed||stamp!==generation||id.value!==created.sessionId)return
+        if(!page.value||page.value.session.agentId!==row.primaryKey)throw Error('新会话未连接格物建模助手，未发送。请刷新后核对。')`)
+ .replace('async function send(){','async function send(bindTurn){')
+ .replace("const result=await write(reply?", "const binding=await bindTurn(key);if(disposed||stamp!==generation||key!==id.value)return;const result=await write(reply?")
+ .replace('notice.value=last.errorMessage||', "notice.value=recovery.value?.notice||last.errorMessage||")
+ .replace('if(sending.value||!active.value||!id.value)return;',
+   "if(sending.value||!id.value)return;const runId=active.value||(question.value?.source?.session?.sessionId===id.value&&question.value.source.runId);if(!runId){notice.value='无法确认待取消的执行，请刷新会话。';return}")
+ .replace("write('cancel',session.value.value,{runId:active.value})","write('cancel',session.value.value,{runId})")
  .replace('value,{message,...(reply?', 'value,{message,...binding,...(reply?')
  .replace('const at=content.lastIndexOf(marker);','const at=content.lastIndexOf(marker);const meta=content.lastIndexOf("\\n\\n【格物建模上下文】");if(meta>=0 && content.includes("当前应用已从 DataGov 读取授权范围内",meta))return {...splitFiles(at>meta?content.slice(0,meta)+content.slice(at):content.slice(0,meta)),sourceIds:historySources(content)};')
  .replace(/const chosen=current\.value, selectedRefs=[^\n]+/,`const chosen=current.value, selectedRefs=[...new Set([...mentions(text,resources.value),...(chosen?[chosen]:[])])].filter(r=>r.ref?.className?.startsWith('platform:'));`);
- assert(!next.includes('const preferredId=')&&!next.includes('x.outputs?.kind')&&next.includes('sessionAgentId:computed'));assert(next.includes('historySources(content)')&&next.includes('...binding,...(reply?')&&next.includes('onRunProgress(response.value.latestRun)'));return {code:`import {historySources} from '${chatContextPath}';import {mentions} from './model-editor.mjs';\n`+next,map:null};
+ assert(next.includes('unobservedRuns.set(previous,')&&next.includes('pending.value=unobservedRuns.get(key)')&&next.includes('attempt=0;void refreshHistory();'),'Session delivery binding changed')
+ assert(!next.includes('const preferredId=')&&!next.includes('x.outputs?.kind')&&next.includes('sessionAgentId:computed'));assert(next.includes('await bindTurn(key)')&&next.includes('recovery.value?.notice')&&next.includes('return run.value?.id;')&&next.includes('answerDecision,input')&&next.includes('historySources(content)')&&next.includes('...binding,...(reply?')&&next.includes('onRunProgress(response.value.latestRun)'));return {code:`import {historySources} from '${chatContextPath}';import {interruptedModeling} from '${file('adapters/conversation-projection.mjs')}';import {mentions} from './model-editor.mjs';\n`+next,map:null};
+}
+if(id.endsWith('/WorkbenchRelationGraph.vue')){
+ // Only the semantic workbench view needs the rail-aware fit. The manual
+ // canvas keeps its own card positions, viewport and native smart layout.
+ code=code.replace('<script setup>',`<script setup>
+import { fitSemanticViewport, modelPosition } from '${file('adapters/semantic-viewport.mjs')}'`)
+ // The panel may mount before its container has measurable dimensions.
+ // Skip Cytoscape's empty grid; renderGraph owns positions and the first fit.
+ .replace('cy = cytoscape({', "cy = cytoscape({\n    layout: { name: 'preset', fit: false },")
+ // Cytoscape keeps the input point by reference. A filtered relayout must
+ // not mutate the map used to restore All or the server readback snapshot.
+ .replace('position: (props.savedPositions || {})[id] || semanticInitialPositions[id]',
+   'position: props.savedPositions?.[id] ? { ...props.savedPositions[id] } : semanticInitialPositions[id]')
+ .replace('watch(() => props.savedPositions, () => {',`watch(() => props.savedPositions, () => {
+    if (props.relationLayoutMode === 'semantic' && props.relationDomainFilter) return`)
+ .replace('let lastGraphWidth = 0','let lastGraphWidth = 0, lastGraphHeight = 0')
+ .replace('lastGraphWidth = width || lastGraphWidth',`const heightChanged = props.relationLayoutMode === 'semantic' && Math.abs(bounds.height - lastGraphHeight) > 1
+        lastGraphHeight = bounds.height
+        lastGraphWidth = width || lastGraphWidth`)
+ .replace('if (widthChanged || becameVisible)', 'if (widthChanged || heightChanged || becameVisible)')
+ .replace('  animateEnteringElements(prevNodeIds, prevEdgeIds)',
+   "  if (!relayout || props.relationLayoutMode !== 'semantic') animateEnteringElements(prevNodeIds, prevEdgeIds)")
+ .replace('function applyLabelZoomCompensation(force = false) {',
+   'function applyLabelZoomCompensation(force = false, fitZoom = 0) {')
+ .replace('const zoom = Number(cy.zoom()) || 1\n  if (!force',
+   'const zoom = fitZoom || Number(cy.zoom()) || 1\n  if (!force')
+ .replace('  cy.fit(undefined, padding)',`  if (props.relationLayoutMode === 'semantic' &&
+      withSuppressedLayoutChange(() => fitSemanticViewport(cy, applyLabelZoomCompensation, RELATION_FIT_MAX_ZOOM))) {
+    relationZoom.value = cy.zoom()
+    emit('zoom-change', cy.zoom())
+    return cy.zoom()
+  }
+  cy.fit(undefined, padding)`)
+ .replace('  // 展开/收起之后局部避让',`  if (props.relationLayoutMode === 'semantic' && !performedAutoLayout && hasSavedPositions && !props.relationDomainFilter) {
+    fitRelationGraph(52)
+  }
+  // 展开/收起之后局部避让`)
+ .replace('function exportRelationLayout() {','function exportRelationLayout(auto = false) {')
+ .replace("emit('layout-change', exportRelationLayout())", "emit('layout-change', exportRelationLayout(true))")
+ .replace("x: node.position('x'),\n      y: node.position('y'),",
+   "...(auto && props.relationLayoutMode === 'semantic' ? modelPosition(node) : node.position()),")
+ for(const marker of ["layout: { name: 'preset', fit: false }",'import { fitSemanticViewport','{ ...props.savedPositions[id] }','widthChanged || heightChanged','const zoom = fitZoom','fitSemanticViewport(cy,','!performedAutoLayout && hasSavedPositions','exportRelationLayout(auto = false)','exportRelationLayout(true)','? modelPosition(node)'])assert(code.includes(marker),marker)
+ // bindGraphEvents runs after nextTick. Register the unmount hook in setup,
+ // not in that asynchronous callback; each graph instance owns its listeners.
+ code=code.replace('function bindGraphEvents() {',`
+let removeModifierListeners
+onBeforeUnmount(()=>removeModifierListeners?.())
+function bindGraphEvents() {
+  removeModifierListeners?.()`)
+ .replace(/onBeforeUnmount\(\(\) => \{\s*hasPerformedInitialLayout = false\s*window.removeEventListener\('keydown', onModifierDown\)\s*window.removeEventListener\('keyup', onModifierUp\)\s*\}\)/,`removeModifierListeners = () => {
+    window.removeEventListener('keydown', onModifierDown)
+    window.removeEventListener('keyup', onModifierUp)
+  }`)
+ assert(code.includes('removeModifierListeners = () =>'))
+}
+if(id.endsWith('/WorkbenchResourceSidebar.vue')){
+ code=code.replace('<script setup>',"<script setup>\nimport { CloudUploadOutlined } from '@ant-design/icons-vue'")
 }
 if(id.endsWith('/WorkbenchManualModelingWorkbench.vue')){
+ code=code.replace("import api from '@/api'", "import ObjectRowPolicyField from '@/components/ontology/ObjectRowPolicyField.vue'\nimport api from '@/api'")
  code=code.replace("import api from '@/api'",`
 import {inject as injectWizard} from 'vue'
 const wizard=injectWizard('gewu.wizard'),ops=injectWizard('gewu.modeling.ops.v1')
@@ -2188,26 +2565,38 @@ const api={dataAccess:{listSources:()=>ops.listWizardSources()},ontology:{
  getManualModelingDraft:(project,data)=>ops.readWizardDraft(data.ontologyId,data.datasourceId),
  getMappingDefinitions:(project,id)=>ops.readMappings(id),
  getDirectMappingProposal:wizard.proposal,
- getDirectMappingExpectedMatch:(project,id,relationships)=>ops.readExpectedMatch(id,relationships),
+ getDirectMappingExpectedMatch:(project,id,relationships)=>selectedDatasourceIds.value.length>1?wizard.score(relationships):ops.readExpectedMatch(id,relationships),
  validateProjectIdentityRule:(project,data)=>ops.validateCanvasIdentity(data),
  deleteClass:denyDeletion,deleteRelation:denyDeletion,deleteAttribute:denyDeletion,
  async commitDirectMapping(project,datasource,data){
   const id=props.ontologyId
   const body=JSON.parse(JSON.stringify({datasource_id:datasource,entities:data.entities,relationships:data.relationships,domains:data.domains,scope_hash:data.scopeHash}))
   const defs=JSON.stringify(stagedFieldMappings.value)
+  const batches=wizard.batches(body)
+  const split=batches.length>1?'按来源分 '+batches.length+' 批提交，每批单独确认，已写入的批次不会因后续取消而撤销。':''
   approvedMappings=null
   if(!body.scope_hash)throw Error('未取得范围凭据，请重新读取底稿')
   const yes=await new Promise(resolve=>Modal.confirm({title:'确认写入本体工作稿 #'+id+'？',
-    content:'将提交 '+body.entities.length+' 个对象、'+body.relationships.length+' 条关系、'+body.domains.length+' 个业务域和 '+stagedFieldMappings.value.length+' 条字段映射。这不是隔离草稿，不会发布本体版本。',
+    content:split+'将提交 '+body.entities.length+' 个对象、'+body.relationships.length+' 条关系、'+body.domains.length+' 个业务域和 '+stagedFieldMappings.value.length+' 条字段映射。这不是隔离草稿，不会发布本体版本。',
     okText:'确认写入',cancelText:'取消',okType:'danger',onOk:()=>{resolve(true)},onCancel:()=>{resolve(false)}}))
   if(!yes)throw Error('已取消写入')
   const scope=await wizard.authorize(project,id)
   await wizard.verify(project,id,scope)
   if(defs!==JSON.stringify(stagedFieldMappings.value))throw Error('字段映射已变更，请重新确认')
-  const result=await ops.directMappingCommit(body)
-  if(result?.success!==true)throw Error(result?.message||'未收到成功回执，请重新核对工作稿')
+  const saved=[]
+  for(const batch of batches){
+   try{
+    if(saved.length)await wizard.authorize(project,id)
+    const result=await ops.directMappingCommit(batch)
+    if(result?.success!==true)throw Error(result?.message||'未收到成功回执，请重新核对工作稿')
+    saved.push(result)
+   }catch(error){
+    if(saved.length)emit('committed')
+    throw Error('来源 #'+batch.datasource_id+'：'+error.message+(saved.length?'；已提交 '+saved.length+' 批，请刷新复核后再继续。':''))
+   }
+  }
   approvedMappings={project,id,defs}
-  return result
+  return saved.at(-1)
  },
  async saveMappingDefinitions(project,id,data){
   const approval=approvedMappings
@@ -2219,6 +2608,10 @@ const api={dataAccess:{listSources:()=>ops.listWizardSources()},ontology:{
 }}
 let approvedMappings=null
 `).replace('selectedDatasourceIds.value = []',"selectedDatasourceIds.value = wizard.source.value ? [wizard.source.value] : []")
+ code=code.replace('{{ fmCount }}','{{ stagedFieldMappings.length || fmCount }}')
+  .replace('const table = fmTables.value.find(t => t.tableName === tableName)\n          if (!table) continue','const table = fmTables.value.find(t => Number(t.datasourceId) === Number(dsId) && t.tableName === tableName)\n          if (!table) throw Error("未找到来源表：" + tableName)')
+  .replace('selectedDatasourceIds.value[0] || rel.datasource_id || 0','rel.datasource_id || selectedDatasourceIds.value[0] || 0')
+ assert(code.includes('Number(t.datasourceId) === Number(dsId)')&&code.includes('stagedFieldMappings.length || fmCount'))
  assert(code.includes('getDirectMappingProposal:wizard.proposal')&&code.includes('wizard.source.value'))
 }
 if(id.endsWith('/OntologyModelTree.vue')){
@@ -2230,10 +2623,11 @@ if(id.endsWith('/WorkbenchModelingReportPanel.vue')){
  // Keep the original report panel controls; report actions are bound to real governance reads and AI draft confirmation.
  assert(code.includes('重新生成建模报告')&&code.includes("emit('report-action', { key: 'open-governance-todo-center'"),'Confirm original report action contract')
 }
-if(id.endsWith('/WorkbenchGovernanceTodoCenter.vue')){
- code=code.replaceAll("t('当前账号没有发布权限')","t('请检查发布权限、最新检查状态和阻断项')")
-  .replace("t('当前账号没有发布权限，请联系项目管理员授权。')","t('请运行发布检查，核对权限与阻断项后再提交。')")
-  .replace("t('暂无发布权限')","t('发布条件未满足')")
+if(id.endsWith('/WorkbenchFirstPublishModal.vue')){
+ code=code.replace('<script setup>',"<script setup>\nimport { inject as injectRelease } from 'vue'\nconst checkRetry = injectRelease('gewu.release.checkRetry', null)")
+  .replace("$emit('retry')", "$emit('retry', checkRetry ? 'run-check' : 'read')")
+  .replace("{{ $t('重试') }}","{{ checkRetry ? $t('运行发布检查') : $t('重试') }}")
+ assert(code.includes("const checkRetry =")&&code.includes("'run-check'")&&code.includes("checkRetry ? $t"),'First publish retry contract changed')
 }
 if(id.endsWith('/WorkbenchSourceChangeDetailDrawer.vue')){
  code=code.replace("import api from '@/api'","import {inject as injectChanges} from 'vue';const api={dataAccess:injectChanges('gewu.modeling.ops.v1').sourceChanges}")
@@ -2401,14 +2795,14 @@ const useRouter=()=>({push:target=>leaveCanvas(target.path?.endsWith('/data-acce
     .replace("import { useDataAccessStore } from '@/stores/data-access'", "const useDataAccessStore=()=>({createDataSource:async()=>{throw Error('请在数据源菜单接入数据源')},deleteDataSource:async()=>{throw Error('请在数据源菜单管理数据源')}})")
     .replace(/onBeforeRouteLeave\(async \(\) => \{[\s\S]*?\n\}\)/,'')
     .replace('class="mcv" @keydown','class="mcv" :style="hostCanvas.bounds" @keydown')
-    .replace('<strong>手动建模画布</strong>',"<strong>{{ hostCanvas.session.sessionDraft ? '只读建模预览' : '手动建模画布' }}</strong>")
-    .replace("dataset?.projectName || (loadError", "hostCanvas.session.sessionDraft ? '未写入工作稿' : dataset?.projectName || (loadError")
-    .replace('>已映射 {{ overallStats.ok }}',">{{ hostCanvas.session.sessionDraft ? '预览映射' : '已映射' }} {{ overallStats.ok }}")
-    .replace('activeTableKey.value = data.tables[0]?.key', 'activeTableKey.value = data.tables.find(t=>String(t.datasourceId)===String(hostCanvas.session.sessionDraft?.sourceId))?.key || data.tables[0]?.key')
-    .replace(':disabled="saving || loading || !!dirtyCount" @click="openSharedRemapping"', ':disabled="!!hostCanvas.session.sessionDraft || saving || loading || !!dirtyCount" @click="openSharedRemapping"')
-    .replace(':disabled="!dirtyCount || saving"', ':disabled="!!hostCanvas.session.sessionDraft || !dirtyCount || saving"')
-    .replace('function canChangeCanvasStructure() {', "function canChangeCanvasStructure() {\n  if(hostCanvas.session.sessionDraft){message.info('当前为会话预览，请返回工作稿后再修改结构');return false}")
-    .replace('async function saveAll() {', "async function saveAll() {\n  if(hostCanvas.session.sessionDraft){message.info('当前为会话预览，未写入工作稿');return}")
+    .replace('<strong>手动建模画布</strong>',"<strong>{{ hostCanvas.session.directPreview ? '只读建模预览' : '手动建模画布' }}</strong>")
+    .replace("dataset?.projectName || (loadError", "hostCanvas.session.directPreview ? '未写入工作稿' : dataset?.projectName || (loadError")
+    .replace('>已映射 {{ overallStats.ok }}',">{{ hostCanvas.session.directPreview ? '预览映射' : '已映射' }} {{ overallStats.ok }}")
+    .replace('activeTableKey.value = data.tables[0]?.key', 'activeTableKey.value = data.tables.find(t=>String(t.datasourceId)===String(hostCanvas.session.directPreview?.sourceId))?.key || data.tables[0]?.key')
+    .replace(':disabled="saving || loading || !!dirtyCount" @click="openSharedRemapping"', ':disabled="!!hostCanvas.session.directPreview || saving || loading || !!dirtyCount" @click="openSharedRemapping"')
+    .replace(':disabled="!dirtyCount || saving"', ':disabled="!!hostCanvas.session.directPreview || !dirtyCount || saving"')
+    .replace('function canChangeCanvasStructure() {', "function canChangeCanvasStructure() {\n  if(hostCanvas.session.directPreview){message.info('当前为直映预览，请返回工作稿后再修改结构');return false}")
+    .replace('async function saveAll() {', "async function saveAll() {\n  if(hostCanvas.session.directPreview){message.info('当前为直映预览，未写入工作稿');return}")
     .replace('item => item.tableName.toLowerCase() === queryTable.toLowerCase()', 'item => (!route.query.source || String(item.datasourceId)===String(route.query.source)) && item.tableName.toLowerCase() === queryTable.toLowerCase()')
     .replace("title: '应用画布改动？'", "title: '确认将以下映射、属性和关系变更写入本体工作稿？'")
     .replace('await loadCanvasDataset(projectId.value','await loadCanvasDataset(api,projectId.value')
@@ -2970,12 +3364,12 @@ function handleSourceAiAction(payload={}){const action=String(payload.key||''),n
  .replace('shellLayout.rightVisible=true;selected.value=item.key;',"handleSelectPanel('ontology.model');selected.value=item.key;")
  .replace('function handleClosePanel(){if(shellLayout.rightVisible)layoutStore.toggleRight()}',`function handleClosePanel(key){if(!shellLayout.openPanels.includes(key))return;if(shellLayout.openPanels.length===1){layoutStore.toggleRight();if(key==='ontology.data')sourceVisited.value=false;shellLayout.openPanels=['ontology.model'];rightActivePanel.value='ontology.model';return}shellLayout.openPanels=shellLayout.openPanels.filter(x=>x!==key);if(key==='ontology.data')sourceVisited.value=false;handleSelectPanel(shellLayout.openPanels[0])}`)
  .replace('const handleCloseAllPanels=handleClosePanel',"function handleCloseAllPanels(){sourceVisited.value=false;shellLayout.openPanels=['ontology.model'];rightActivePanel.value='ontology.model';shellLayout.rightVisible=false;rightMaximized.value=false}")
- .replace('async function handleRefreshPanel(){try{',"async function handleRefreshPanel(key){if((key||rightActivePanel.value)==='sync.plugin'){syncRefreshKey.value++;return}if((key||rightActivePanel.value)==='ontology.data')return sourcePage.value?.refresh();if(!isPlatform.value)return syncWorking().catch(e=>notice.value=e.message);try{")
+
 
 };
 const sourceTransform=bind.transform;
-bind.transform=function(code,id){if(typeof code==='string')code=code.replace(/\r\n/g,'\n');if(id===dsId||id.endsWith('/GovernanceResourceSearch.vue'))return;const baseId=id.split('?')[0];if(baseId.endsWith('/WorkbenchSourceStructureGraph.vue'))code=code.replace("import api from '@/api'","import {inject as injectBridge} from 'vue';const bridge=injectBridge('gewu.modeling.ops.v1',null);const api={dataAccess:{updateRelationship:(projectId,data)=>bridge.updateRelationship(data),deleteRelationship:(projectId,payload)=>bridge.deleteRelationship(payload),confirmRelationships:(projectId,candidates)=>bridge.confirmRelationships(candidates)}}");if(baseId.endsWith('/WorkbenchDatasourceModal.vue'))code=code.replace("import api from '@/api'","import {inject as injectBridge} from 'vue';const bridge=injectBridge('gewu.modeling.ops.v1',null);const api={dataAccess:{testDatabaseConnection:payload=>bridge.testDatabaseConnection(payload),testApiSource:payload=>bridge.testApiSource(payload),discoverApiSourceResources:payload=>bridge.discoverApiSourceResources(payload),fetchApiSourceSchema:payload=>bridge.fetchApiSourceSchema(payload),previewApiSource:payload=>bridge.previewApiSource(payload)}}");if(baseId.endsWith('/WorkbenchApiProviderModal.vue'))code=code.replace("import api from '@/api'","const api={dataAccess:{createApiProviderDefinition:async()=>({}),updateApiProviderDefinition:async()=>({})}}");if(baseId.endsWith('/WorkbenchModelingScopeQuickEdit.vue')){code=code.replace(/<a-textarea/g,'<AInput.TextArea').replace(/<\/a-textarea>/g,'</AInput.TextArea>').replace('<script setup>','<script setup>\nimport {Input as AInput} from \'ant-design-vue\'')}if(baseId.endsWith('/WorkbenchSqlDatasetModal.vue')){code=code.replace("import api from '@/api'","import {inject as injectBridge} from 'vue';const bridge=injectBridge('gewu.modeling.ops.v1',null);const api={dataAccess:{createSqlDataset:(projectId,data)=>bridge.createSqlDataset(data)}}");assert(!code.includes("from '@/api'"))}if(baseId.endsWith('/WorkbenchSourceDataPreviewDrawer.vue'))code=code.replace("import api from '@/api'","import {inject as injectBridge} from 'vue';const bridge=injectBridge('gewu.modeling.ops.v1',null);const api={dataAccess:{previewData:async(datasourceId,params)=>bridge.previewSource({sourceId:datasourceId,tableName:params?.table_name,schemaName:params?.schema_name,tableRef:params?.table_ref})}}");if(baseId.endsWith('/WorkbenchSourceKeyLookup.vue'))code=code.replace("import api from '@/api'","const api={dataAccess:{lookupPreviewKeys:async()=>({data:{rows:[],columns:[]}})}}");if(baseId.endsWith('/WorkbenchManagedDataGrid.vue'))code=code.replace("import api from '@/api'","const api={dataAccess:{listManagedRows:async()=>({data:{rows:[],columns:[]}}),updateManagedRow:async()=>({}),createManagedRow:async()=>({}),deleteManagedRow:async()=>({}),previewManagedRowRevisionRepair:async()=>({}),applyManagedRowRevisionRepair:async()=>({})}}");if(baseId.endsWith('/ActionProductPages.vue')){code=code.replace("import api from '@/api'","const api={ontology:{}}").replace("import { useAuthzStore } from '@/stores/authz'","const useAuthzStore=()=>({hasProjectPermission:()=>false})");assert(!code.includes("from '@/api'")&&!code.includes("from '@/stores/authz'"))}if(baseId.endsWith('/OntologyCapabilityEditorModal.vue')||baseId.endsWith('/FunctionCodeVersions.vue')){code=code.replace("import api from '@/api'","const api={ontology:{}}");assert(!code.includes("from '@/api'"))}if(baseId.endsWith('/WorkbenchInspectorPanel.vue')){code=code.replace("import { useArtifactPreviewStore } from '@/stores/artifact-preview.js'","const useArtifactPreviewStore=()=>({openArtifact:()=>{}})").replace("import { downloadProtectedFile } from '@/utils/protectedDownload'","const downloadProtectedFile=()=>{}");for(const name of ['WorkbenchAttributeList','BusinessQuestionEvidenceChain','WorkbenchOntologyCapabilities','WorkbenchEvidenceCards','WorkbenchInspectorHistory','WorkbenchKnowledgeFlowDiagram','WorkbenchKnowledgeRelationDiagram','WorkbenchMappingFlow','WorkbenchSectionTable','WorkbenchSourceFieldList','WorkbenchFieldModelingAdvice','WorkbenchSourceQualitySummary','OntologyBuildReportCard']){code=code.replace(new RegExp("import "+name+" from '[^']+'"),"const "+name+"={name:'"+name+"',render(){return null}}")}assert(!code.includes('@/stores/artifact-preview.js')&&!code.includes("import WorkbenchOntologyCapabilities"))}if(baseId.endsWith('/WorkbenchOntologyCapabilities.vue')){code=code.replace("import api from '@/api'","const api={ontology:{listActions:async()=>[],listFunctions:async()=>[],deleteAction:async()=>{},deleteFunction:async()=>{}}}");assert(!code.includes("from '@/api'"))}const out=sourceTransform.call(this,code,id);if(id===moduleId){out.code=out.code.replace("notice.value='当前模型尚未绑定数据源映射。'","handleSelectPanel('ontology.data');notice.value='选择数据源并测试连接，再选择表生成对象草稿。'");assert(out.code.includes('ModelingSource')&&out.code.includes('NativeWorkbench'))}return out};
-const {output}=await build({root,configFile:false,plugins:[sections.plugin,sourcePlugin,nativeAdaptersPlugin,bind,vuePlugin],resolve:{alias:{'@':src,'ant-design-vue':file('../../ui/node_modules/ant-design-vue'),'@ant-design/icons-vue':file('../../ui/node_modules/@ant-design/icons-vue')}},define:{'process.env.NODE_ENV':'"production"'},build:{write:false,cssCodeSplit:false,lib:{entry:moduleId,formats:['es']},rollupOptions:{external:['vue','@ontomato/sdk/panel'],output:{inlineDynamicImports:true}}}}).then(o=>Array.isArray(o)?o[0]:o);
+bind.transform=function(code,id){if(typeof code==='string')code=code.replace(/\r\n/g,'\n');if(id===dsId||id.endsWith('/GovernanceResourceSearch.vue'))return;const baseId=id.split('?')[0];if(baseId.endsWith('/WorkbenchSourceStructureGraph.vue'))code=code.replace("import api from '@/api'","import {inject as injectBridge} from 'vue';const bridge=injectBridge('gewu.modeling.ops.v1',null);const api={dataAccess:{updateRelationship:(projectId,data)=>bridge.updateRelationship(data),deleteRelationship:(projectId,payload)=>bridge.deleteRelationship(payload),confirmRelationships:(projectId,candidates)=>bridge.confirmRelationships(candidates)}}");if(baseId.endsWith('/WorkbenchDatasourceModal.vue'))code=code.replace("import api from '@/api'","import {inject as injectBridge} from 'vue';const bridge=injectBridge('gewu.modeling.ops.v1',null);const api={dataAccess:{testDatabaseConnection:payload=>bridge.testDatabaseConnection(payload),testApiSource:payload=>bridge.testApiSource(payload),discoverApiSourceResources:payload=>bridge.discoverApiSourceResources(payload),fetchApiSourceSchema:payload=>bridge.fetchApiSourceSchema(payload),previewApiSource:payload=>bridge.previewApiSource(payload)}}");if(baseId.endsWith('/WorkbenchApiProviderModal.vue'))code=code.replace("import api from '@/api'","const api={dataAccess:{createApiProviderDefinition:async()=>({}),updateApiProviderDefinition:async()=>({})}}");if(baseId.endsWith('/WorkbenchModelingScopeQuickEdit.vue')){code=code.replace(/<a-textarea/g,'<AInput.TextArea').replace(/<\/a-textarea>/g,'</AInput.TextArea>').replace('<script setup>','<script setup>\nimport {Input as AInput} from \'ant-design-vue\'')}if(baseId.endsWith('/WorkbenchSqlDatasetModal.vue')){code=code.replace("import api from '@/api'","import {inject as injectBridge} from 'vue';const bridge=injectBridge('gewu.modeling.ops.v1',null);const api={dataAccess:{createSqlDataset:(projectId,data)=>bridge.createSqlDataset(data)}}");assert(!code.includes("from '@/api'"))}if(baseId.endsWith('/WorkbenchSourceDataPreviewDrawer.vue'))code=code.replace("import api from '@/api'","import {inject as injectBridge} from 'vue';const bridge=injectBridge('gewu.modeling.ops.v1',null);const api={dataAccess:{previewData:(datasourceId,params)=>bridge.previewData(datasourceId,params)}}");if(baseId.endsWith('/WorkbenchSourceKeyLookup.vue'))code=code.replace("import api from '@/api'","const api={dataAccess:{lookupPreviewKeys:async()=>({data:{rows:[],columns:[]}})}}");if(baseId.endsWith('/WorkbenchManagedDataGrid.vue'))code=code.replace("import api from '@/api'","const api={dataAccess:{listManagedRows:async()=>({data:{rows:[],columns:[]}}),updateManagedRow:async()=>({}),createManagedRow:async()=>({}),deleteManagedRow:async()=>({}),previewManagedRowRevisionRepair:async()=>({}),applyManagedRowRevisionRepair:async()=>({})}}");if(baseId.endsWith('/ActionProductPages.vue')){code=code.replace("import api from '@/api'","const api={ontology:{}}").replace("import { useAuthzStore } from '@/stores/authz'","const useAuthzStore=()=>({hasProjectPermission:()=>false})");assert(!code.includes("from '@/api'")&&!code.includes("from '@/stores/authz'"))}if(baseId.endsWith('/OntologyCapabilityEditorModal.vue')||baseId.endsWith('/FunctionCodeVersions.vue')){code=code.replace("import api from '@/api'","const api={ontology:{}}");assert(!code.includes("from '@/api'"))}if(baseId.endsWith('/WorkbenchInspectorPanel.vue')){code=code.replace("import { useArtifactPreviewStore } from '@/stores/artifact-preview.js'","const useArtifactPreviewStore=()=>({openArtifact:()=>{}})").replace("import { downloadProtectedFile } from '@/utils/protectedDownload'","const downloadProtectedFile=()=>{}");for(const name of ['WorkbenchAttributeList','BusinessQuestionEvidenceChain','WorkbenchOntologyCapabilities','WorkbenchEvidenceCards','WorkbenchInspectorHistory','WorkbenchKnowledgeFlowDiagram','WorkbenchKnowledgeRelationDiagram','WorkbenchMappingFlow','WorkbenchSectionTable','WorkbenchSourceFieldList','WorkbenchFieldModelingAdvice','WorkbenchSourceQualitySummary','OntologyBuildReportCard']){code=code.replace(new RegExp("import "+name+" from '[^']+'"),"const "+name+"={name:'"+name+"',render(){return null}}")}assert(!code.includes('@/stores/artifact-preview.js')&&!code.includes("import WorkbenchOntologyCapabilities"))}if(baseId.endsWith('/WorkbenchOntologyCapabilities.vue')){code=code.replace("import api from '@/api'","const api={ontology:{listActions:async()=>[],listFunctions:async()=>[],deleteAction:async()=>{},deleteFunction:async()=>{}}}");assert(!code.includes("from '@/api'"))}const out=sourceTransform.call(this,code,id);if(id===moduleId){out.code=out.code.replace("notice.value='当前模型尚未绑定数据源映射。'","handleSelectPanel('ontology.data');notice.value='选择数据源并测试连接，再选择表生成对象草稿。'");assert(out.code.includes('ModelingSource')&&out.code.includes('NativeWorkbench'))}return out};
+const {output}=await build({root,configFile:false,plugins:[memberPlugin,sections.plugin,sourcePlugin,nativeAdaptersPlugin,bind,vuePlugin],resolve:{alias:{'@':src,'ant-design-vue':file('../../ui/node_modules/ant-design-vue'),'@ant-design/icons-vue':file('../../ui/node_modules/@ant-design/icons-vue')}},define:{'process.env.NODE_ENV':'"production"'},build:{write:false,cssCodeSplit:false,lib:{entry:sdkComponentOut?builtinEntry:moduleId,formats:['es']},rollupOptions:{external:['vue','@ontomato/sdk/panel'],output:{inlineDynamicImports:true}}}}).then(o=>Array.isArray(o)?o[0]:o);
 const chunk=output.find(x=>x.type==='chunk'),css=output.find(x=>x.fileName.endsWith('.css')).source;
 const mods=Object.keys(chunk.modules);
 assert(!mods.some(id=>id.endsWith('/ManualCanvasPage.vue')),'Do not mount the original page')
@@ -2989,9 +3383,8 @@ for(const x of ['.mmw-steps','.mmw-source-grid','.composer-model-chip','.skill-m
 const esbuild=ui('esbuild');
 const packed=await esbuild.build({stdin:{contents:`import Original from 'gewu-sfc';export default {name:'GewuModeling',inheritAttrs:false,components:{Original},setup(){return {originalStyles:${JSON.stringify(css)}}}}`,resolveDir:root},plugins:[{name:'sfc',setup(ctx){ctx.onResolve({filter:/^gewu-sfc$/},()=>({path:'view',namespace:'sfc'}));ctx.onLoad({filter:/.*/,namespace:'sfc'},()=>({contents:chunk.code,resolveDir:root}))}}],write:false,bundle:true,format:'esm',minify:true,legalComments:'none',external:chunk.imports});
 const module=packed.outputFiles[0].text;
-const sdkComponentOut=process.env.MODELING_SDK_COMPONENT_OUT
 if(sdkComponentOut){
-const sdkSource=["import Original from 'gewu-sfc';","import{defineComponent,h,Fragment}from'vue';","const styles="+JSON.stringify(css)+";","export const GewuModelingWorkbench=defineComponent({name:'GewuModelingWorkbench',inheritAttrs:false,setup(_,ctx){return()=>h(Fragment,null,[h('style',{type:'text/css'},styles),h(Original,{...ctx.attrs},ctx.slots)])}})"] .join('\n')
+const sdkSource=["export {"+viewNames.join(",")+"} from 'gewu-sfc';","import Original from 'gewu-sfc';","import{defineComponent,h,Fragment}from'vue';","const styles="+JSON.stringify(css)+";","export const GewuModelingWorkbench=defineComponent({name:'GewuModelingWorkbench',inheritAttrs:false,setup(_,ctx){return()=>h(Fragment,null,[h('style',{type:'text/css'},styles),h(Original,{...ctx.attrs},ctx.slots)])}})"] .join('\n')
 const sdkPacked=await esbuild.build({stdin:{contents:sdkSource,resolveDir:root},plugins:[{name:'sfc',setup(ctx){ctx.onResolve({filter:/^gewu-sfc$/},()=>({path:'view',namespace:'sfc'}));ctx.onLoad({filter:/.*/,namespace:'sfc'},()=>({contents:chunk.code,resolveDir:root}))}}],write:false,bundle:true,format:'esm',minify:true,legalComments:'none',external:chunk.imports});
 const sdkModule=sdkPacked.outputFiles[0].text.replaceAll('from"@ontomato/sdk/panel"','from"../entries/panel"')
 assert(sdkModule.includes('GewuModelingWorkbench'),'SDK component export was not generated')
@@ -2999,7 +3392,7 @@ assert(!sdkModule.includes('from"@ontomato/sdk/panel"'),'SDK built-in component 
 const sdkOut=resolve(sdkComponentOut)
 mkdirSync(dirname(sdkOut),{recursive:true})
 writeFileSync(sdkOut,sdkModule)
-if(sdkOut.endsWith('.js'))writeFileSync(sdkOut.replace(/\.js$/,'.d.ts'),'import type { Component } from "vue";\nexport declare const GewuModelingWorkbench: Component;\n')
+if(sdkOut.endsWith('.js'))writeFileSync(sdkOut.replace(/\.js$/,'.d.ts'),'import type { Component } from "vue";\n'+['GewuModelingWorkbench',...viewNames].map(name=>'export declare const '+name+': Component;\n').join(''))
 console.log({sdkComponentOut:sdkOut,sdkComponentBytes:Buffer.byteLength(sdkModule)})
 }
 // Reject environment-bound code and verify the original graph filter keeps both nodes and the relationship.
@@ -3021,6 +3414,9 @@ const declaration = JSON.parse(read('declaration.json'));
 const projection = registerProductProjectionRequestSchema.parse(JSON.parse(read('../../projections/gewu-modeling-session.json')));
 assert.equal(projection.componentId, declaration.componentId, 'Projection componentId must match declaration');
 assert.equal(checkProjectionComponentCompatibility(projection, declaration), null, 'Projection and component declaration must be compatible');
+// SDK members require their panel placements. Never publish their slot-only
+// host as the legacy, self-contained component distribution.
+if(!sdkComponentOut){
 const component = {
   name: '格物 · 本体建模',
   declaration,
@@ -3030,3 +3426,4 @@ const out = process.env.MODELING_BUILD_OUT ? resolve(process.env.MODELING_BUILD_
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, JSON.stringify(component, null, 2));
 console.log({ out, componentId: declaration.componentId, bytes: Buffer.byteLength(module), styles: css.length, imports: chunk.imports });
+}

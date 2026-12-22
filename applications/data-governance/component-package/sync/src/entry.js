@@ -1,15 +1,19 @@
-import { createApp, defineComponent, h, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { createApp, defineComponent, h, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, shallowReactive, useSlots } from 'vue'
+import { bindFeature, sections } from './feature-members'
+export { GewuSyncApiSources, GewuSyncFlows, GewuSyncTools } from './feature-members'
 import { createPinia } from 'pinia'
-import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import { useMember, useMemberOperation, useMemberParam } from '@ontomato/sdk/panel'
 import {
-  Alert, Button, Collapse, CollapsePanel, Drawer, Empty, Input, InputSearch, Modal,
+  Alert, Button, Collapse, CollapsePanel, ConfigProvider, Drawer, Empty, Input, InputSearch, Modal,
   Checkbox, Form, FormItem, InputNumber, InputPassword, Radio, RadioButton, RadioGroup,
-  Space, Steps, Switch, Textarea, message,
+  Space, Steps, Switch, Textarea, message, CheckboxGroup, Dropdown, Menu, MenuItem, Segmented, SelectOption,
   Pagination, Popconfirm, Progress, Select, Spin, Table, TabPane, Tabs, Tag, Tooltip,
 } from 'ant-design-vue'
 import ResetCss from 'ant-design-vue/dist/reset.css?inline'
 import ThemeCss from '@/styles/theme.css?inline'
+import SyncApp from '@/App.vue'
+import SyncV2Layout from '@/views/v2/SyncV2Layout.vue'
 import SyncRunsV2 from '@/views/v2/SyncRunsV2.vue'
 import StartSyncV2 from '@/views/v2/StartSyncV2.vue'
 import SyncWizardV2 from '@/views/v2/SyncWizardV2.vue'
@@ -21,23 +25,45 @@ import { clearSyncPlatformBridge, setSyncPlatformBridge } from './bridge.js'
 const EMITTED_STYLES = '__GEWU_SYNC_STYLES_PLACEHOLDER__'
 
 const HOST_STYLES = `
-.gewu-data-sync-root { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; height: 100%; }
-.gewu-data-sync-host { flex: 1 1 auto; min-height: 0; overflow: auto; padding-top: 4px; }
+.gewu-data-sync-root { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; min-height: 0; height: 100%; }
+.gewu-data-sync-host { container: gewu-sync / inline-size; flex: 1 1 auto; min-width: 0; min-height: 0; overflow: auto; }
+.gewu-data-sync-host .sync-v2-main > .ant-alert { margin-bottom: 12px; }
 .gewu-data-sync-error { margin: 16px; padding: 12px 16px; border-radius: 8px; background: #fef2f2; color: #b91c1c; font-size: 13px; }
-.gewu-data-sync-nav { display: flex; align-items: center; gap: 3px; margin: 12px 16px 0; width: fit-content; max-width: calc(100% - 32px); padding: 3px; overflow-x: auto; border: 1px solid #e8ecf3; border-radius: 12px; background: #ffffff; }
-.gewu-data-sync-nav button { display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; color: #64748b; font-size: 12.5px; white-space: nowrap; cursor: pointer; }
-.gewu-data-sync-nav button:hover { color: #1f2937; background: #f5f6fa; }
-.gewu-data-sync-nav button.active { color: #4338ca; background: #eef2ff; font-weight: 600; }
 `
 
+// The SDK mounts inside a panel, not a separate document. Keep the source
+// reset/theme order and redirect their document selectors to this root only.
+const PANEL_THEME = (ResetCss + ThemeCss).replace(/:root|\b(?:html|body)\b(?=[\s,:{])/g, ':scope')
+
 const ANTD_COMPONENTS = [
-  Alert, Button, Collapse, CollapsePanel, Drawer, Empty, Input, InputSearch, Modal,
+  Alert, Button, Collapse, CollapsePanel, ConfigProvider, Drawer, Empty, Input, InputSearch, Modal,
   Checkbox, Form, FormItem, InputNumber, InputPassword, Radio, RadioButton, RadioGroup,
-  Space, Steps, Switch, Textarea,
+  Space, Steps, Switch, Textarea, CheckboxGroup, Dropdown, Menu, MenuItem, Segmented, SelectOption,
   Pagination, Popconfirm, Progress, Select, Spin, Table, TabPane, Tabs, Tag, Tooltip,
 ]
 
 function installAntdComponents(app) {
+  // Both original upload controls only read a local file before submission.
+  // No XHR transport, default upload action or access to a host session.
+  app.component('AUpload', defineComponent({
+    inheritAttrs: false,
+    props: { beforeUpload: Function, accept: String },
+    emits: ['change'],
+    setup(props, { slots, emit }) {
+      const input = ref()
+      return () => h('span', [
+        h('span', { onClick: () => input.value?.click() }, slots.default?.()),
+        h('input', { type: 'file', hidden: true, ref: input, accept: props.accept,
+          async onChange(event) {
+            const file = event.target.files[0]
+            event.target.value = ''
+            if (!file) return
+            await props.beforeUpload?.(file)
+            emit('change', { file })
+          } }),
+      ])
+    },
+  }))
   // Register only the antd components the bundled original views use. The full
   // ant-design-vue plugin also pulls Upload/file-saver, whose XHR download code
   // is rejected by the domain-component direct-API check.
@@ -71,10 +97,33 @@ export default defineComponent({
   setup() {
     const host = ref(null)
     const error = ref('')
-    const activePath = ref('/runs')
     const runsWarning = ref('')
     const targetWarning = ref('')
     const member = useMember()
+    const slots = useSlots()
+    const placement = shallowRef(null)
+    // Separate the projection lifetime from the router view. Two consecutive
+    // slot placements may share a host vnode; never reuse its previous owner.
+    const owners = shallowReactive(new Map())
+    const taskRequests = bindFeature('batches', member)
+    const context = {
+      applyParam, waitOperation, writeResultData, stateError, projectId: null,
+      active: () => !!router,
+      attach(key, view, request) {
+        const current = { key, view, request }
+        owners.set(key, current)
+        return () => { if (owners.get(key) === current) owners.delete(key) }
+      },
+    }
+    function section(key) {
+      return defineComponent({
+        setup() {
+          placement.value = key
+          onBeforeUnmount(() => { if (placement.value === key) placement.value = null })
+          return () => owners.has(key) ? h(owners.get(key).view) : h(Spin)
+        },
+      })
+    }
     const batchTarget = useMemberParam('batchTarget')
     const targetParam = useMemberParam('target')
     const deleteRecord = useMemberOperation('deleteRecord')
@@ -84,10 +133,6 @@ export default defineComponent({
     let inner = null
     let activeBridge = null
     let router = null
-
-    function go(path) {
-      if (router) router.push(path).catch(() => {})
-    }
 
     function stateError(state) {
       if (state.status === 'error') return new Error(state.error?.message || state.error?.code || '数据同步读取失败')
@@ -144,6 +189,12 @@ export default defineComponent({
     const platformBridge = {
       async request({ method, url, params, body }) {
         const path = String(url || '').split('?')[0]
+        if (!router) throw Error('数据同步面板已关闭')
+        if (placement.value && !/^\/v1\/(application\/targets$|ontology\/)/.test(path)) {
+          const page = owners.get(placement.value)
+          if (!page || page.key !== placement.value) throw Error('模块已切换，请重新操作')
+          return page.request({ method, url, params, body }, { ...context, active: () => !!router && owners.get(placement.value) === page })
+        }
         if (method === 'GET' && path === '/v1/data-sync/runs') {
           try {
             const result = await readValue('syncRuns')
@@ -151,7 +202,17 @@ export default defineComponent({
             // plugin outages. Never present its fallback zero as a real count.
             if (result?.unavailable || !Array.isArray(result?.items)) throw new Error('同步服务不可用')
             runsWarning.value = ''
-            return result
+            if (router?.currentRoute.value.path !== '/runs') return result
+            const { active_count, failed_count, execution_active_count, execution_failed_count } = result
+            try {
+              const taskCounts = await readValue('taskCounts', { request: {
+                active_count, failed_count, execution_active_count, execution_failed_count,
+              } })
+              return { ...result, taskCounts }
+            } catch {
+              runsWarning.value = '同步任务状态汇总暂不可用，请核对指标权限。下方仍显示实际任务记录。'
+              return { ...result, taskCounts: null }
+            }
           } catch (cause) {
             runsWarning.value = '同步记录暂时无法读取，当前数量不代表实际批次。请刷新重试。'
             throw cause
@@ -224,54 +285,59 @@ export default defineComponent({
           await waitOperation(deleteRecord, '删除同步记录')
           return writeResultData(await deleteRecord.run({}), '删除同步记录')
         }
-        throw new Error(`该同步操作尚未迁移到平台投影读法：${method} ${path}`)
+        return taskRequests({ method, url, params, body }, context)
       },
     }
 
     onMounted(async () => {
       try {
-        activeBridge = platformBridge
+        const scope = await readValue('syncContext')
+        if (!host.value) return
+        context.projectId = scope.projectId
+        if (!Number.isSafeInteger(context.projectId) || context.projectId <= 0) throw Error('请先关联数据治理项目')
         setSyncPlatformBridge(platformBridge)
+        activeBridge = platformBridge
         const pinia = createPinia()
+        const page = (view, props) => ({
+          render() {
+            const list = view === SyncRunsV2
+            const warning = list ? runsWarning.value : targetWarning.value
+            return [
+              warning && h(Alert, { type: 'warning', message: warning, showIcon: true }),
+              h(view, props),
+            ]
+          },
+        })
         router = createRouter({
           history: createMemoryHistory(),
-          routes: [
-            { path: '/runs', component: SyncRunsV2 },
-            { path: '/start', component: StartSyncV2 },
-            { path: '/start/data', component: { render: () => h(SyncWizardV2, { mode: 'data' }) } },
-            { path: '/start/semantic', component: { render: () => h(SyncWizardV2, { mode: 'semantic' }) } },
-          ],
+          routes: [{
+            path: '/',
+            component: SyncV2Layout,
+            children: [
+              ...Object.entries(sections).filter(([key]) => slots[key]).map(([key, path]) => ({ path, component: section(key) })),
+              { path: 'runs', component: page(SyncRunsV2) },
+              { path: 'start', component: page(StartSyncV2) },
+              { path: 'start/data', component: page(SyncWizardV2, { mode: 'data' }) },
+              { path: 'start/semantic', component: page(SyncWizardV2, { mode: 'semantic' }) },
+            ],
+          }],
         })
         router.beforeEach(to => {
           if (to.matched.length) return true
           message.warning('该功能尚未接入同步投影，当前页面已保留。')
           return false
         })
-        router.afterEach((to, _from, failure) => { if (!failure) activePath.value = to.path })
-        await router.push({ path: '/runs', query: readInitialRouteQuery() })
+        const query = readInitialRouteQuery()
+        await router.push({ path: query.batch_id || query.run ? '/runs' : '/start', query })
         if (!router) return
         await router.isReady()
         if (!host.value || !router) return
-        inner = createApp({
-          name: 'GewuDataSyncRuntime',
-          render: () => {
-            const list = activePath.value === '/runs'
-            const warning = list ? runsWarning.value : targetWarning.value
-            return [
-              warning && h(Alert, { type: 'warning', message: warning, showIcon: true }),
-              !list && h(Alert, { type: 'info', message: '使用已有同步目标。当前投影未开放创建目标和连接测试。' }),
-              h(RouterView),
-            ]
-          },
-        })
+        inner = createApp(SyncApp)
         inner.use(pinia)
         inner.use(router)
         installAntdComponents(inner)
-        // The platform read resolves the governance project from the reader's domain; the original store only
-        // needs a positive number so its watchers load the list.
-        // Keep the view's activation marker local to this nested Pinia. The
-        // original setter would overwrite the host's currentProjectId storage.
-        useProjectStore(pinia).$patch({ currentProjectId: 1, currentProject: { id: 1 } })
+        // Only the server resolves the reader's domain project; never mutate host storage.
+        useProjectStore(pinia).$patch({ currentProjectId: context.projectId, currentProject: { id: context.projectId } })
         inner.mount(host.value)
       } catch (cause) {
         error.value = cause?.message || '数据同步加载失败'
@@ -290,10 +356,9 @@ export default defineComponent({
 
     return {
       host,
+      context,
       error,
-      activePath,
-      go,
-      originalStyles: `${EMITTED_STYLES}${HOST_STYLES}@scope (.gewu-data-sync-root) { ${ResetCss}${ThemeCss.replaceAll(':root', ':scope')} }`,
+      originalStyles: `@scope (.gewu-data-sync-root) { ${PANEL_THEME} }${EMITTED_STYLES}${HOST_STYLES}`,
     }
   },
 })

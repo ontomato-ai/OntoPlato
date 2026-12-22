@@ -22,6 +22,30 @@
           "kind": "object",
           "objectType": "platform:SyncModel"
         }
+      },
+      "apiResource": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:SyncApiSource"
+        },
+        "external": true,
+        "deepLink": false
+      },
+      "flowResource": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:SyncFlow"
+        },
+        "external": true,
+        "deepLink": false
+      },
+      "toolResource": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:SyncTool"
+        },
+        "external": true,
+        "deepLink": false
       }
     },
     "members": {
@@ -35,10 +59,46 @@
           },
           "syncModel": {
             "state": "syncModel"
+          },
+          "apiResource": {
+            "state": "apiResource"
+          },
+          "flowResource": {
+            "state": "flowResource"
           }
         },
         "target": {
           "projectionId": "builtin-product-gewu-data-sync-state"
+        }
+      },
+      "api": {
+        "inputs": {
+          "apiResource": {
+            "state": "apiResource"
+          }
+        },
+        "target": {
+          "projectionId": "builtin-product-gewu-sync-api"
+        }
+      },
+      "flows": {
+        "inputs": {
+          "flowResource": {
+            "state": "flowResource"
+          }
+        },
+        "target": {
+          "projectionId": "builtin-product-gewu-sync-flows"
+        }
+      },
+      "tools": {
+        "inputs": {
+          "toolResource": {
+            "state": "toolResource"
+          }
+        },
+        "target": {
+          "projectionId": "builtin-product-gewu-sync-tools"
         }
       }
     }
@@ -47,7 +107,7 @@
     "messages": {
       "zh-CN": {
         "panel.name": "格物 · 数据同步",
-        "panel.description": "数据同步任务、批次详情、目标、候选版本与发布预检。通过平台投影和具名操作接入格物数据同步。"
+        "panel.description": "数据发布、API 源、同步任务、同步编排和数据工具。"
       },
       "en": {
         "panel.name": "GeWu Data Sync",

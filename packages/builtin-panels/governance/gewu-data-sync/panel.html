@@ -1,5 +1,9 @@
 <div id="app" class="gewu-data-sync-panel">
-  <projection slot="sync"></projection>
+  <projection slot="sync">
+    <template #api="view"><projection slot="api" :values="{ context: view.context }"></projection></template>
+    <template #flows="view"><projection slot="flows" :values="{ context: view.context }"></projection></template>
+    <template #tools="view"><projection slot="tools" :values="{ context: view.context }"></projection></template>
+  </projection>
 </div>
 <style>
 .gewu-data-sync-panel {

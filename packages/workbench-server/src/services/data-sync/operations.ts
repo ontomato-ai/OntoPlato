@@ -11,6 +11,7 @@ import { tForLocale } from "../../i18n";
 import { HttpError } from "../../utils/errors";
 import type { PanelOperationHost, PanelRecordTarget, PanelWriteServerOperation } from "../product-panels/server-operations";
 import { governanceApi } from "./governance-session";
+import { featureActions, oncePerIntent } from "./sync-features";
 
 const emptyObjectSchema = z.object({}).strict();
 const deleteResultSchema = z.object({ id: z.number().int().positive() }).strict();
@@ -122,9 +123,15 @@ export const createSyncReleaseOperation: PanelWriteServerOperation = {
   },
   inputSchema: createRequestSchema,
   resultSchema: looseObjectSchema,
-  async execute({ locale, executor }, target, input) {
+  async execute({ locale, executor }, target, input, intentId) {
     const { request } = createRequestSchema.parse(input);
-    const created = await governanceApi(executor.owner, "POST", "/application/onn-sync-runs", { body: request });
+    const selected = (target as PanelRecordTarget).primaryKey;
+    if (String(request.target_id) !== selected || !/^[1-9]\d*$/.test(selected) || "target_ids" in request
+        || "project_id" in request || "projectId" in request) {
+      throw new HttpError(400, "提交范围与已确认的同步目标不符", "SYNC_TARGET_MISMATCH");
+    }
+    const created = await oncePerIntent(executor.owner, CREATE_SYNC_RELEASE, selected, intentId,
+      () => governanceApi(executor.owner, "POST", "/application/onn-sync-runs", { body: request }));
     if (!created || typeof created !== "object" || Array.isArray(created)) {
       throw new HttpError(502, "The governance backend returned an unexpected synchronization run", "SYNC_RUN_RESPONSE_INVALID");
     }
@@ -230,6 +237,7 @@ export const prepareSyncRebuildTargetOperation: PanelWriteServerOperation = {
 };
 
 export const dataSyncOperations: readonly PanelWriteServerOperation[] = [
+  ...featureActions,
   deleteSyncBatchOperation, createSyncReleaseOperation, cancelSyncReleaseOperation, prepareSyncRebuildTargetOperation,
 ];
 

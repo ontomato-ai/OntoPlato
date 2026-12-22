@@ -6,6 +6,7 @@ import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.FunctionDao;
+import io.ontomato.dataengine.dao.MetricViewDao;
 import io.ontomato.dataengine.dao.sys.SysDomainDao;
 import io.ontomato.dataengine.service.FunctionPackage;
 import org.junit.jupiter.api.Test;
@@ -16,12 +17,31 @@ class GewuCapabilitiesTest {
     final FunctionDao functions = mock(FunctionDao.class);
     final ActionDao actions = mock(ActionDao.class);
     final SysDomainDao domains = mock(SysDomainDao.class);
-    final GewuCapabilities packageUnderTest = new GewuCapabilities(domains, functions, actions, mock(JdbcTemplate.class),
+    final MetricViewDao metrics = mock(MetricViewDao.class);
+    final GewuCapabilities packageUnderTest = new GewuCapabilities(domains, functions, actions, metrics, mock(JdbcTemplate.class),
             mock(PlatformTransactionManager.class), "");
 
     @Test void disabledByDefault() {
         packageUnderTest.run(null);
-        verifyNoInteractions(domains, functions, actions);
+        verifyNoInteractions(domains, functions, actions, metrics);
+    }
+
+    @Test void syncTaskMetricIsScopedAndInstalledOnce() throws Exception {
+        var metric = GewuCapabilities.syncTaskMetric("one");
+        var read = metric.getFunction();
+        assertNotEquals(metric.getId(), GewuCapabilities.syncTaskMetric("two").getId());
+        assertEquals(Function.OPERATION_READ, read.getOperation());
+        assertTrue(FunctionPackage.isExplanationReady(read));
+        assertEquals(4, read.getParameters().size());
+        packageUnderTest.installSyncMetric(metric);
+        when(functions.queryById(read.getId())).thenReturn(read);
+        when(metrics.queryById(metric.getId(), "one")).thenReturn(new Object[]{metric, read.getId()});
+        packageUnderTest.installSyncMetric(metric);
+        when(metrics.queryById(metric.getId(), "one")).thenReturn(new Object[]{metric, "wrong"});
+        assertThrows(IllegalStateException.class, () -> packageUnderTest.installSyncMetric(metric));
+        verify(functions, times(1)).save(read, "zh-CN");
+        verify(metrics, times(1)).insertDomainConfig(eq(metric), anyString(), isNull(), eq(java.util.List.of()));
+        verifyNoInteractions(actions);
     }
 
     @Test void supportedPackagesAndIdempotentRegistration() throws Exception {

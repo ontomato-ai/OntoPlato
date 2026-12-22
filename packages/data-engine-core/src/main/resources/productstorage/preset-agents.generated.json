@@ -375,7 +375,8 @@
             "kind": "provider",
             "provider": "platform"
           },
-          "name": "gewu-ontology-modeling"
+          "name": "gewu-ontology-modeling",
+          "preload": true
         },
         {
           "namespace": {

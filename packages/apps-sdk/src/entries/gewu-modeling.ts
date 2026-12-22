@@ -1,1 +1,11 @@
 export { default as GewuModelingWorkbench } from "./GewuModelingWorkbench.vue";
+export { default as GewuGovernanceChecks } from "./gewu/GewuGovernanceChecks.vue";
+export { default as GewuManualCanvas } from "./gewu/GewuManualCanvas.vue";
+export { default as GewuMappingWizard } from "./gewu/GewuMappingWizard.vue";
+export { default as GewuModelingReport } from "./gewu/GewuModelingReport.vue";
+export { default as GewuOntologyGraph } from "./gewu/GewuOntologyGraph.vue";
+export { default as GewuOntologyLocks } from "./gewu/GewuOntologyLocks.vue";
+export { default as GewuRelease } from "./gewu/GewuRelease.vue";
+export { default as GewuSessionList } from "./gewu/GewuSessionList.vue";
+export { default as GewuSourceBrowser } from "./gewu/GewuSourceBrowser.vue";
+export { default as GewuSourceChanges } from "./gewu/GewuSourceChanges.vue";

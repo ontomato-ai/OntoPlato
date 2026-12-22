@@ -12,6 +12,7 @@ import type { ProductOwner } from "../product-governance/service-authentication"
 
 export interface GovernanceSession {
   accessToken: string;
+  /** Internal DataGov routing scope; never a user-facing or Agent-provided project identity. */
   projectId: number;
   /** Seconds since the epoch; the platform assertion lifetime bounds this cache entry. */
   expiresAt: number;
@@ -41,7 +42,8 @@ function platformAssertion(owner: ProductOwner): string {
     sub: `${owner.domainId}:${owner.userId}`,
     login: "",
     name: "",
-    // A data-sync session carries no administrative claim; project visibility still comes from the governance backend.
+    // A data-sync session carries only the canonical OntoPlato subject. It has
+    // no DataGov membership or administrative claim.
     platformAdmin: false,
     domainId: owner.domainId,
   };
@@ -76,8 +78,9 @@ async function postPlatformSession(assertion: string, domainId: string, projectI
 }
 
 /**
- * Resolve the governance project bound to the reader's domain and the reader's own token there. The second
- * exchange with the resolved project records the domain reader's project membership, which every sync API checks.
+ * Resolve the internal DataGov routing scope for the reader's OntoPlato
+ * domain and obtain a token for that canonical subject. The routing scope is
+ * server-derived and is never supplied by the Agent or browser.
  */
 export async function governanceSession(owner: ProductOwner): Promise<GovernanceSession> {
   if (!owner.domainId || !owner.userId) throw new HttpError(401, "Sign in again to read data synchronization", "DATA_SYNC_SESSION_UNAVAILABLE");
@@ -122,12 +125,14 @@ export function unwrapGovernanceEnvelope(body: unknown): unknown {
 }
 
 /** Call the governance backend for the reader's own domain project. `data` envelopes are unwrapped. */
-export async function governanceApi(owner: ProductOwner, method: "GET" | "POST" | "DELETE", path: string,
+export async function governanceApi(owner: ProductOwner, method: "GET" | "POST" | "PATCH" | "DELETE", path: string,
   options: { query?: Record<string, string | undefined>; body?: unknown } = {}): Promise<unknown> {
   const session = await governanceSession(owner);
   const url = new URL(`${governanceApiBase()}/api/v1${path}`);
   url.searchParams.set("project_id", String(session.projectId));
-  for (const [name, value] of Object.entries(options.query ?? {})) if (value !== undefined) url.searchParams.set(name, value);
+  for (const [name, value] of Object.entries(options.query ?? {})) {
+    if (name !== "project_id" && name !== "projectId" && value !== undefined) url.searchParams.set(name, value);
+  }
   let response: Response;
   try {
     response = await fetch(url, {
@@ -143,7 +148,7 @@ export async function governanceApi(owner: ProductOwner, method: "GET" | "POST" 
     throw new HttpError(502, "Governance backend is unreachable", "DATA_SYNC_BACKEND_UNREACHABLE");
   }
   const body = await response.json().catch(() => null);
-  if (!response.ok) {
+  if (!response.ok || body?.success === false) {
     const code = response.status === 403 || response.status === 404 || response.status === 401
       ? `DATA_SYNC_${response.status === 403 ? "FORBIDDEN" : response.status === 404 ? "NOT_FOUND" : "UNAUTHENTICATED"}`
       : "DATA_SYNC_REQUEST_FAILED";

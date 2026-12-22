@@ -9,6 +9,8 @@ import io.ontomato.dataengine.bean.function.Parameter;
 import io.ontomato.dataengine.bean.function.ReturnDef;
 import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.FunctionDao;
+import io.ontomato.dataengine.bean.metricView.MetricView;
+import io.ontomato.dataengine.dao.MetricViewDao;
 import io.ontomato.dataengine.dao.sys.CSysDomain;
 import io.ontomato.dataengine.dao.sys.SysDomainDao;
 import io.ontomato.dataengine.service.FunctionPackage;
@@ -38,15 +40,17 @@ import org.springframework.transaction.support.TransactionTemplate;
 public final class GewuCapabilities implements ApplicationRunner {
     private final SysDomainDao domains;
     private final FunctionDao functions;
+    private final MetricViewDao metrics;
     private final ActionDao actions;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
     private final List<String> enabled;
 
-    public GewuCapabilities(SysDomainDao domains, FunctionDao functions, ActionDao actions, JdbcTemplate jdbc,
+    public GewuCapabilities(SysDomainDao domains, FunctionDao functions, ActionDao actions, MetricViewDao metrics, JdbcTemplate jdbc,
             PlatformTransactionManager manager, @Value("${GEWU_BUILTIN_DOMAINS:}") String configured) {
         this.domains = domains;
         this.functions = functions;
+        this.metrics = metrics;
         this.actions = actions;
         this.jdbc = jdbc;
         this.tx = new TransactionTemplate(manager);
@@ -65,6 +69,12 @@ public final class GewuCapabilities implements ApplicationRunner {
                     tx.executeWithoutResult(status -> install(id, read, action));
                 } catch (Exception failure) {
                     log.error("Gewu builtin installation failed for domain {}", id, failure);
+                }
+                try {
+                    var metric = syncTaskMetric(id);
+                    tx.executeWithoutResult(status -> installSyncMetric(metric));
+                } catch (Exception failure) {
+                    log.error("Gewu sync task metric installation failed for domain {}", id, failure);
                 }
             }
         } catch (Exception failure) {
@@ -131,6 +141,79 @@ public final class GewuCapabilities implements ApplicationRunner {
         FunctionDao.requireSupported(f, "zh-CN");
         if (!FunctionPackage.isExplanationReady(f)) throw new IllegalStateException(FunctionPackage.explanationGap(f));
         return f;
+    }
+
+    private static Parameter counter(String name, String description) {
+        var parameter = input(name, description);
+        parameter.setType(Parameter.TYPE_NUMBER);
+        parameter.setValue(0);
+        return parameter;
+    }
+
+    static MetricView syncTaskMetric(String domain) throws IOException {
+        var f = new Function();
+        f.setId(id(domain, "sync-task-counts"));
+        f.setDomainId(domain);
+        f.setOrigin(Function.ORIGIN_SYSTEM);
+        f.setCreatedBy("system");
+        f.setOperation(Function.OPERATION_READ);
+        f.setName("格物·同步任务状态汇总");
+        f.setDescription("按同一项目、同一时点传入的服务回执，合计标准批次和自定义流程的进行中与失败历史。批次失败含部分完成，不重复加计 API 派发，不按当前分页统计。");
+        f.setSourceArtifact(JSONObject.of("kind", "gewu-sync", "version", 1, "operation", "task-counts"));
+        f.setParameters(List.of(counter("active_count", "进行中的标准批次"), counter("failed_count", "失败或部分完成的标准批次"),
+                counter("execution_active_count", "进行中的自定义流程"), counter("execution_failed_count", "失败的自定义流程")));
+        var files = List.of(file("sync_tasks.py", "main.py"));
+        f.setFiles(files);
+        f.setCodeHash(FunctionPackage.hash(files));
+        f.setExplanationVersion(Function.EXPLANATION_VERSION);
+        var segments = new JSONArray();
+        segments.add(JSONObject.of("file", "main.py", "kind", "COMPUTE", "title", f.getDescription(),
+                "codeRange", JSONObject.of("start", 1, "end", FunctionPackage.countLines(files.get(0).getContent()))));
+        f.setCodeSegments(FunctionCodeExplanationValidator.verifiedSegments(files, segments));
+        var labels = JSONObject.of("active", "进行中", "failed", "失败历史");
+        var columns = new JSONArray();
+        labels.forEach((key, label) -> columns.add(JSONObject.of("key", key, "transform",
+                label + "：" + key + "_count + execution_" + key + "_count", "sources", new JSONArray())));
+        var result = new ReturnDef();
+        result.setColumnLabels(labels);
+        result.setSourceAnalysis(FunctionPackage.toSourceAnalysis(columns, labels, List.of()));
+        f.setReturnDef(result);
+        FunctionDao.requireSupported(f, "zh-CN");
+        if (!FunctionPackage.isExplanationReady(f)) throw new IllegalStateException(FunctionPackage.explanationGap(f));
+        var metric = new MetricView();
+        metric.setId(id(domain, "sync-task-metric"));
+        metric.setDomainId(domain);
+        metric.setName(f.getName());
+        metric.setDescription(f.getDescription());
+        metric.setFunction(f);
+        metric.setOrigin(MetricView.ORIGIN_SYSTEM);
+        metric.setStatus(MetricView.STATUS_PUBLISHED);
+        metric.setReviewedBy("system");
+        metric.setCreatedBy("system");
+        metric.setCreateTimestamp(System.currentTimeMillis());
+        metric.setModifyTimestamp(metric.getCreateTimestamp());
+        metric.setAdopted(true);
+        metric.setBindings(List.of());
+        metric.setMatchQuestions(java.util.Set.of("根据格物同步任务回执，进行中和失败历史各有多少？"));
+        return metric;
+    }
+
+    void installSyncMetric(MetricView metric) {
+        var domain = metric.getDomainId();
+        jdbc.queryForList("SELECT pg_advisory_xact_lock(hashtext(?))", "gewu:capabilities:" + domain);
+        boolean hasRead = installed(metric.getFunction());
+        var current = metrics.queryById(metric.getId(), domain);
+        if (current != null) {
+            var existing = (MetricView) current[0];
+            if (!hasRead || !MetricView.ORIGIN_SYSTEM.equals(existing.getOrigin()) || !domain.equals(existing.getDomainId())
+                    || !metric.getFunction().getId().equals(current[1])) throw new IllegalStateException("Occupied Gewu metric ID");
+            return; // Never reset an administrator's publication or review decision.
+        }
+        if (Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM metric_view WHERE id=?)",
+                Boolean.class, metric.getId()))) throw new IllegalStateException("Occupied Gewu metric ID");
+        if (!hasRead) functions.save(metric.getFunction(), "zh-CN");
+        // Packaged configuration has no precomputed embedding. Rebuild via the normal domain vector job.
+        metrics.insertDomainConfig(metric, metric.getName() + "\n" + metric.getDescription(), null, List.of());
     }
 
     static Action prepareAction(String domain) throws IOException {

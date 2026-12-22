@@ -1,7 +1,8 @@
 // Only these named methods cross the panel boundary. Transport and project identity
 // are supplied by the server, never by the panel or the agent.
-export const reads = ["sourceOverview","tableSchema","listProjectChanges", "composerOptions", "conversationAgentId", "readCanvasProject", "readModelingScope", "readCompositionDrafts", "validateCanvasIdentity", "previewCompoundMapping", "readMappingTrial", "compareMappingTrial", "validateMappingRuleCanvas", "readDataSources", "readPermissionSnapshot", "readMappings", "manualCanvasPreview", "listWizardSources", "readWizardDraft", "readExpectedMatch", "directMappingProposal", "manualModelingDraft", "mappingTransformAdvice", "fetchAttributeTypeOptions", "validateClassIdentity", "previewModelRelation", "readModelRelationValidation", "jointInspect", "jointStatus", "listModelingDrafts", "readModelingDraft", "previewModelingDraft", "readLayout", "readLocks", "validateRelation", "readOntologyModel", "readGovernanceTodos", "readWorkbenchCoverage", "readWorkbenchChecks", "readSourceChanges", "readLatestQualityReport", "readLifecycleSummary", "listReleaseCandidates", "getReleaseCandidate", "getNextReleaseVersion", "listValidationSnapshots", "getValidationSnapshot", "listValidationFindings", "getDestinationStatus", "readVersions", "getVersionDetail", "readRollbackRecords", "diffOntology", "getReleasePackage", "getWaiverDetail", "listInstanceExtractionVersions", "extractionDependencies", "previewCanvasCompositionDataset", "previewInstanceDataset", "previewData", "readConnectors", "previewSource", "testDatabaseConnection", "testApiSource", "discoverApiSourceResources", "fetchApiSourceSchema", "previewApiSource", "previewModelingScopeImpact", "getChange", "getChangeRows", "getSourceChangeRenameCandidates", "previewSourceChangeImpact"];
-export const writes = ["directMappingCommit", "manualCanvasCommit", "saveMapping", "deleteMapping", "createAttribute", "updateAttribute", "deleteAttribute", "createObjectType", "updateObjectType", "deleteObjectType", "createModelRelation", "updateModelRelation", "deleteModelRelation", "createDomain", "saveDomain", "deleteDomain", "jointStart", "jointRetry", "saveModelingDraft", "applyModelingDraft", "discardModelingDraft", "saveLayout", "lockTargets", "unlockTargets", "startWorkbenchCheck", "setWorkbenchIssueDisposition", "updateQualityFindingStatus", "createSqlDataset", "createReleaseCandidate", "startCandidateValidation", "confirmReleaseCandidate", "publishReleaseCandidate", "confirmAndPublishReleaseCandidate", "cancelReleaseCandidate", "publishCurrent", "publishOntology", "createReleaseWaiver", "revokeReleaseWaiver", "initializeDestination", "rollbackOntology", "createCanvasCompositionDataset", "sourceAction", "saveDatasource", "uploadSourceFile", "updateRelationship", "deleteRelationship", "confirmRelationships", "updateModelingScope", "bindSourceChangeRename", "approveSourceChange", "applySourceChange", "createSourceChangeSync", "rejectSourceChange", "handleChange"];
+import { createHash } from "node:crypto"
+export const reads = ["reviewOntologyRemoval","modelingPrescan","sourceOverview","tableSchema","listProjectChanges", "composerOptions", "conversationAgentId", "readCanvasProject", "readModelingScope", "readCompositionDrafts", "validateCanvasIdentity", "previewCompoundMapping", "readMappingTrial", "compareMappingTrial", "validateMappingRuleCanvas", "readDataSources", "readPermissionSnapshot", "readMappings", "manualCanvasPreview", "listWizardSources", "readWizardDraft", "readExpectedMatch", "directMappingProposal", "manualModelingDraft", "mappingTransformAdvice", "fetchAttributeTypeOptions", "validateClassIdentity", "previewModelRelation", "readModelRelationValidation", "jointInspect", "jointStatus", "listModelingDrafts", "readModelingDraft", "previewModelingDraft", "readLayout", "readLocks", "validateRelation", "readOntologyModel", "readGovernanceTodos", "readWorkbenchCoverage", "readWorkbenchChecks", "readSourceChanges", "readLatestQualityReport", "readLifecycleSummary", "listReleaseCandidates", "getReleaseCandidate", "getNextReleaseVersion", "listValidationSnapshots", "getValidationSnapshot", "listValidationFindings", "getDestinationStatus", "previewIdentityRebuild", "readVersions", "getVersionDetail", "readRollbackRecords", "diffOntology", "getReleasePackage", "getWaiverDetail", "listInstanceExtractionVersions", "extractionDependencies", "previewCanvasCompositionDataset", "previewInstanceDataset", "previewData", "readConnectors", "previewSource", "testDatabaseConnection", "testApiSource", "discoverApiSourceResources", "fetchApiSourceSchema", "previewApiSource", "previewModelingScopeImpact", "getChange", "getChangeRows", "getSourceChangeRenameCandidates", "previewSourceChangeImpact"];
+export const writes = ["deleteOntologyModel","writeOntology","directMappingCommit", "manualCanvasCommit", "saveMapping", "deleteMapping", "createAttribute", "updateAttribute", "deleteAttribute", "createObjectType", "updateObjectType", "deleteObjectType", "createModelRelation", "updateModelRelation", "deleteModelRelation", "createDomain", "saveDomain", "deleteDomain", "jointStart", "jointRetry", "saveModelingDraft", "applyModelingDraft", "discardModelingDraft", "saveLayout", "lockTargets", "unlockTargets", "startWorkbenchCheck", "setWorkbenchIssueDisposition", "updateQualityFindingStatus", "createSqlDataset", "createReleaseCandidate", "startCandidateValidation", "confirmReleaseCandidate", "publishReleaseCandidate", "confirmAndPublishReleaseCandidate", "cancelReleaseCandidate", "publishCurrent", "publishOntology", "createReleaseWaiver", "revokeReleaseWaiver", "initializeDestination", "acceptIdentityRebuild", "rollbackOntology", "createCanvasCompositionDataset", "sourceAction", "saveDatasource", "uploadSourceFile", "updateRelationship", "deleteRelationship", "confirmRelationships", "updateModelingScope", "bindSourceChangeRename", "approveSourceChange", "applySourceChange", "createSourceChangeSync", "rejectSourceChange", "handleChange"];
 export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("Assistant unavailable") }) {
  const dgGet = path => dgRequest(path)
  const sourceId = id => {
@@ -10,7 +11,52 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
  }
  const asArray=value=>{try{if(Array.isArray(value))return value;if(typeof value==='string'){const parsed=JSON.parse(value);return Array.isArray(parsed)?parsed:[]}if(value&&typeof value==='object')return Object.values(value).flatMap(item=>Array.isArray(item)?item:[item]).filter(Boolean)}catch{}return []}
  const relationTableName=value=>String(value?.table_name||value?.tableName||value?.source_table||value?.sourceTable||value?.from_table||value?.fromTable||value?.table||'').trim()
- async function readDataSources(strict=false){const pid=dg.projectId;const ontologyPayload=await dgGet('/v1/ontology/?project_id='+pid);const ontologyRows=Array.isArray(ontologyPayload)?ontologyPayload:(ontologyPayload?.ontologies||ontologyPayload?.items||[]);let active=ontologyRows.length===1?ontologyRows[0]:null;if(ontologyRows.length>1){const project=await dgGet('/v1/projects/'+pid);active=ontologyRows.find(x=>Number(x.id)===Number(project?.config?.active_ontology_id));if(!active)throw Error('多个本体未指定活动工作稿，请先选择当前模型')}const ontologyId=Number(active?.id||0)||null;const payload=await dgGet('/v1/data-access/sources?project_id='+pid);const list=payload?.sources||payload?.data?.sources||[];const modelingScope=await dgGet('/v1/data-access/modeling-scope?project_id='+pid).then(payload=>({...payload,loaded:true})).catch(()=>({revision:0,items:[],can_edit:false,inline_preview:false,loaded:false}));const sources=await Promise.all(list.map(async source=>{const schemaPayload=await dgGet('/v1/data-access/sources/'+source.id+'/tables?project_id='+pid).catch(error=>{if(strict)throw error;return {tables:[]}});const tables=schemaPayload?.tables||schemaPayload?.data?.tables||[];const topLevelForeignKeys=asArray(schemaPayload?.foreign_keys??schemaPayload?.data?.foreign_keys??schemaPayload?.foreignKeys??schemaPayload?.data?.foreignKeys);const normalizedTables=tables.map(table=>{const tableName=String(table?.table_name||table?.tableName||table?.name||'').trim();const tableForeignKeys=asArray(table?.relations??table?.foreign_keys??table?.foreignKeys??table?.references);const inheritedForeignKeys=topLevelForeignKeys.filter(fk=>{const sourceTable=relationTableName(fk);return !sourceTable||sourceTable===tableName});return {...table,foreign_keys:tableForeignKeys.length?tableForeignKeys:inheritedForeignKeys}});return {...source,relationshipFacts:schemaPayload?.source_relationship_facts||schemaPayload?.data?.source_relationship_facts||[],tables:normalizedTables}}));return {sources,modelingScope,projectId:pid,ontologyId}}
+ async function ontologyList(){
+   const data=await dgGet('/v1/ontology/?project_id='+dg.projectId)
+   const rows=Array.isArray(data)?data:data?.ontologies??data?.items
+   if(!Array.isArray(rows))throw Error('未能核对项目本体列表')
+   return rows
+ }
+ async function activeOntology(rows){
+   if(rows.length<2)return rows[0]||null
+   const project=await dgGet('/v1/projects/'+dg.projectId)
+   const active=rows.find(x=>Number(x.id)===Number(project?.config?.active_ontology_id))
+   if(!active)throw Error('多个本体未指定活动工作稿，请先选择当前模型')
+   return active
+ }
+ // Only the native impact endpoint determines the scope, never an agent-supplied count.
+ async function reviewOntologyRemoval(project,id){
+   if(!Number.isSafeInteger(project)||project<1||project!==dg.projectId||
+      !Number.isSafeInteger(id)||id<1)throw Error('请核对当前项目及本体')
+   const active=await activeOntology(await ontologyList())
+   if(active?.id!==id||active.project_id!==project)throw Error('活动本体已变化，请刷新核对')
+   const impact=await dgGet('/v1/ontology/'+id+'/deletion-impact?project_id='+project)
+   const counts=impact?.cascade_counts
+   if(impact?.found!==true||impact.project_id!==project||impact.ontology_id!==id||
+      impact.status!==active.status||!impact.explicit_counts||!impact.kept||
+      !['entities','attributes','relationships','domains','field_mappings','ontology_versions'].every(k=>
+        Number.isSafeInteger(counts?.[k])&&counts[k]>=0))throw Error('未能核对删除影响，未执行删除')
+   const model=await readOntologyModel(id)
+   if(model?.project_id!==project||model.id!==id||!Array.isArray(model.model_json?.classes)||
+      model.status!==active.status||model.version!==active.version)throw Error('本体已变化，请刷新核对')
+   // Bind the confirmation to structure as well as counts (including same-count replacements).
+   const {classes,relationships,domains}=model.model_json
+   const fingerprint=createHash('sha256').update(JSON.stringify([impact,active.version,active.updated_at,
+     model.updated_at,classes,relationships,domains])).digest('hex')
+   return {...impact,version:active.version,fingerprint}
+ }
+ async function deleteOntologyModel(project,id,fingerprint){
+   const latest=await reviewOntologyRemoval(project,id)
+   if(latest.fingerprint!==fingerprint)throw Error('本体或删除影响已变化，未删除，请重新核对')
+   const result=await dgRequest('/v1/ontology/'+id+'?project_id='+project,{method:'DELETE'})
+   if(result?.deleted!==1||!result.refresh_events?.includes('refresh_ontology'))
+     throw Error('未核实删除回执，请刷新核对，不要重复提交')
+   const rows=await ontologyList()
+   if(rows.some(row=>row.project_id!==project||!Number.isSafeInteger(row.id)||row.id===id))
+     throw Error('尚未核实原本体已移除，请刷新核对，不要重复提交')
+   return {project_id:project,ontology_id:id,deleted:1,refresh_events:result.refresh_events}
+ }
+ async function readDataSources(strict=false){const pid=dg.projectId;const ontologyRows=await ontologyList();const active=await activeOntology(ontologyRows);const ontologyId=Number(active?.id||0)||null;const payload=await dgGet('/v1/data-access/sources?project_id='+pid);const list=payload?.sources||payload?.data?.sources||[];const modelingScope=await dgGet('/v1/data-access/modeling-scope?project_id='+pid).then(payload=>({...payload,loaded:true})).catch(()=>({revision:0,items:[],can_edit:false,inline_preview:false,loaded:false}));const sources=await Promise.all(list.map(async source=>{const schemaPayload=await dgGet('/v1/data-access/sources/'+source.id+'/tables?project_id='+pid).catch(error=>{if(strict)throw error;return {tables:[]}});const tables=schemaPayload?.tables||schemaPayload?.data?.tables||[];const topLevelForeignKeys=asArray(schemaPayload?.foreign_keys??schemaPayload?.data?.foreign_keys??schemaPayload?.foreignKeys??schemaPayload?.data?.foreignKeys);const normalizedTables=tables.map(table=>{const tableName=String(table?.table_name||table?.tableName||table?.name||'').trim();const tableForeignKeys=asArray(table?.relations??table?.foreign_keys??table?.foreignKeys??table?.references);const inheritedForeignKeys=topLevelForeignKeys.filter(fk=>{const sourceTable=relationTableName(fk);return !sourceTable||sourceTable===tableName});return {...table,foreign_keys:tableForeignKeys.length?tableForeignKeys:inheritedForeignKeys}});return {...source,relationshipFacts:schemaPayload?.source_relationship_facts||schemaPayload?.data?.source_relationship_facts||[],tables:normalizedTables}}));return {sources,modelingScope,projectId:pid,ontologyId,emptyProject:ontologyRows.length===0}}
  async function readMappings(ontologyId){if(!Number(ontologyId))throw Error('缺少本体模型标识，无法读取字段映射');return dgGet('/v1/ontology/'+encodeURIComponent(ontologyId)+'/mapping-definitions?project_id='+dg.projectId)}
  async function manualCanvasPreview(payload){const q=new URLSearchParams({project_id:String(dg.projectId)});const body={...(payload||{}),project_id:Number(dg.projectId)||dg.projectId};return dgRequest('/v1/ontology/manual-canvas-preview?'+q.toString(),{method:'POST',body:JSON.stringify(body)})}
  async function listModelingDrafts(ontologyId){if(!Number(ontologyId))throw Error('缺少本体模型标识，无法读取建模草稿');const q=new URLSearchParams({project_id:String(dg.projectId)});return dgGet('/v1/ontology/'+encodeURIComponent(ontologyId)+'/modeling-drafts?'+q.toString())}
@@ -195,25 +241,50 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
  })()
  return {
    listProjectChanges, ...sourceChanges,
+   async writeOntology(ontology,session,change){
+     if(!Number.isSafeInteger(ontology)||ontology<0)throw Error('无效的本体模型标识')
+     return apiPost('/v1/ontology/'+ontology+'/write-ontology',{action:change.action,payload:change.payload,session_id:session})
+   },
+   async modelingPrescan(ids){
+     if(!Array.isArray(ids)||!ids.length||ids.some(id=>!Number.isSafeInteger(id)||id<=0))throw Error('请指定当前建模范围内的数据源')
+     return apiPost('/v1/ontology/modeling-prescan',{project_id:Number(dg.projectId),datasource_ids:[...new Set(ids)]})
+   },
    async sourceOverview(){
      const {sources,projectId,ontologyId}=await readDataSources(true)
      return {projectId,ontologyId,sources:sources.map(s=>({
        sourceId:s.id,name:s.name||s.datasource_name||null,tableCount:s.tables.length,
-       tables:s.tables.map(t=>({name:t.table_name||t.tableName||t.name,schema:t.schema_name||t.schemaName||null}))
+       ...(s.type && {sourceType:s.type}),
+       tables:s.tables.map(t=>({name:t.table_name||t.tableName||t.name,schema:t.schema_name||t.schemaName||null,
+         ...(t.table_comment && {label:t.table_comment})}))
      }))}
    },
    async tableSchema(id,tableName,schemaName){
-     const payload=await apiRead('/v1/data-access/sources/'+sourceId(id)+'/tables')
+     if(typeof tableName!=='string'||!tableName.trim())throw Error('请指定表名')
+     const payload=await apiRead('/v1/data-access/sources/'+sourceId(id)+'/tables',{table_name:tableName,modeling_evidence:true})
      const tables=(payload.tables||[]).filter(t=>(t.table_name||t.tableName||t.name)===tableName
        && (!schemaName||(t.schema_name||t.schemaName)===schemaName))
      if(tables.length!==1)throw Error('表不存在或需要明确指定 schema')
      const table=tables[0]
+     const keys=typeof table.primary_key==='string'?[table.primary_key]:asArray(table.primary_key)
+     const facts=table.api_evidence
+     const nameOf=c=>c.name||c.field_name||c.column_name||null
      return {sourceId:id,tableName,schema:table.schema_name||table.schemaName||null,
        label:table.table_comment||table.comment||table.table_alias||null,
+       ...(facts && {apiEvidence:{
+         scope:facts.scope,sampleRows:facts.sampleRows,reportedTotal:facts.reportedTotal,
+         hasMore:facts.hasMore,capturedAt:facts.capturedAt,identitySource:facts.identitySource,
+         identityExcluded:facts.identityExcluded,identityFields:keys,
+         observedFields:asArray(facts.observedFields).map(entry=>Object.fromEntries(
+           ['field','present','populated','nulls','distinct','emptyArrays','keyPath','rowsWithKeys',
+            'maxKeysPerRow','arrayRows','maxItems'].filter(k=>entry[k]!=null).map(k=>[k,entry[k]]))),
+         declaredLinks:asArray(facts.declaredLinks).map(({field,targetResource})=>({field,targetResource}))
+       }}),
        columns:(table.columns||table.fields||[]).map(c=>({
-       name:c.name||c.field_name||c.column_name||null,type:c.type||c.data_type||c.column_type||null,
+       name:nameOf(c),type:c.type||c.data_type||c.column_type||null,
+       ...(facts && c.source_type && {sourceType:c.source_type}),
        label:c.display_name||c.semantic_name||c.comment||c.column_comment||c.alias||null,
-       primaryKey:c.primary_key??c.is_primary_key??c.is_pk??null,nullable:c.nullable??null
+       primaryKey:facts?keys.includes(nameOf(c)):(c.primary_key??c.is_primary_key??c.is_pk??(keys.includes(nameOf(c))||null)),
+       nullable:c.nullable??null
      }))}
    },
    async conversationAgentId(){
@@ -290,6 +361,7 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
    unlockTargets,
    validateRelation,
    readOntologyModel,
+   reviewOntologyRemoval,deleteOntologyModel,
    readGovernanceTodos,
    readWorkbenchCoverage,
    readWorkbenchChecks,
@@ -307,6 +379,21 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
    getValidationSnapshot,
    listValidationFindings,
    getDestinationStatus,
+   previewIdentityRebuild(oid,candidateId){
+    return apiRead('/v1/ontology/'+sourceId(oid)+'/identity-rebuild',{candidate_id:sourceId(candidateId)})
+   },
+   async acceptIdentityRebuild(oid,consent){
+    if(consent?.confirmed!==true||!Number.isSafeInteger(consent.baseline_id)||consent.baseline_id<=0||
+       !/^[0-9a-f]{64}$/.test(consent.revision_hash))throw Error('请先确认身份重建范围')
+    const permission=await dgGet('/v1/auth/permission-snapshot')
+    const entry=permission?.project_permissions?.[dg.projectId]
+    if(permission?.current_user?.is_superuser!==true&&!(Array.isArray(entry)?entry:entry?.permissions)?.includes('ontology.publish'))throw Error('没有发布权限')
+    const candidate=await getReleaseCandidate(sourceId(consent.candidate_id),sourceId(oid))
+    if(candidate?.status!=='published')throw Error('所选版本已经变更，请重新确认')
+    return apiPost('/v1/ontology/'+sourceId(oid)+'/identity-rebuild',{
+      candidate_id:consent.candidate_id,baseline_id:consent.baseline_id,revision_hash:consent.revision_hash,confirmed:true
+    })
+   },
    readVersions,
    getVersionDetail,
    readRollbackRecords,

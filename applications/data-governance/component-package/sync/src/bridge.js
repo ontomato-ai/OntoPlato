@@ -20,11 +20,12 @@ export function getSyncRequestOps() {
 let platformBridge = null
 
 export function setSyncPlatformBridge(bridge) {
+  if (platformBridge && platformBridge !== bridge) throw Error('已有数据同步面板打开，请先关闭后再切换。')
   platformBridge = bridge
 }
 
 export function clearSyncPlatformBridge(bridge) {
-  if (!bridge || platformBridge === bridge) platformBridge = null
+  if (platformBridge === bridge) platformBridge = null
 }
 
 export function getSyncPlatformBridge() {

@@ -46,6 +46,13 @@ if (process.argv.includes('--sdk')) {
   const module = code.replace(/from ["']@ontomato\/sdk\/panel["']/g, 'from "@ontomato/panel-runtime/core/member"')
   if (module === code || module.includes('@ontomato/sdk/panel')) throw new Error('Unexpected sync SDK dependencies')
   fs.writeFileSync(path.join(out, 'gewu-data-sync.js'), module)
+  fs.writeFileSync(path.join(out, 'gewu-data-sync.d.ts'), [
+    "import type { Component } from 'vue'",
+    "declare const Sync: Component",
+    "export default Sync",
+    ...['GewuSyncApiSources', 'GewuSyncFlows', 'GewuSyncTools'].map(name => 'export declare const ' + name + ': Component'),
+    '',
+  ].join('\n'))
   fs.writeFileSync(path.join(out, 'GewuDataSync.vue'),
     `<script>\nimport sync from './gewu-data-sync.js'\nexport default { ...sync, inheritAttrs: false }\n</script>\n<template>\n${template}\n</template>\n`)
 } else {

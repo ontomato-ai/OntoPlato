@@ -2,30 +2,34 @@ import {mountPanel,usePanelContext,usePanelOperation} from '@ontomato/sdk/panel'
 import {provide,shallowRef} from 'vue';
 await mountPanel({ setup(){
  const ctx=usePanelContext();
- const targets={...{"newObjectType":"draft","editObjectType":"platform:ObjectType","newRelationship":"draft","editRelationship":"platform:Relationship","newAttribute":"draft","editAttribute":"platform:Attribute","deleteObjectType":"platform:ObjectType","deleteAttribute":"platform:Attribute","deleteRelationship":"platform:Relationship"},createSession:'platform:AgentDefinition',send:'platform:AgentSession',answer:'platform:AgentSession',cancel:'platform:AgentSession',rename:'platform:AgentSession',stageFile:'platform:AgentSession',archiveTitle:'platform:AgentSession'};
+ const targets={createSession:'platform:AgentDefinition',send:'platform:AgentSession',answer:'platform:AgentSession',cancel:'platform:AgentSession',rename:'platform:AgentSession',stageFile:'platform:AgentSession',archiveTitle:'platform:AgentSession'};
  const inst=ctx.instance
- const op=name=>inst.operationIdOf('modeling','gewu_'+name)
- const read=name=>async(...args)=>{
-   const response=await inst.readOperation(op(name),{input:{args}})
+ const op=(name,slot='modeling')=>inst.operationIdOf(slot,'gewu_'+name)
+ const read=(name,slot)=>async(...args)=>{
+   const response=await inst.readOperation(op(name,slot),{input:{args}})
    if(response.kind!=='json')throw Error('未收到格物数据')
    return response.value
  }
- async function submit(name,input){
-   const answer=await inst.writeOperation(op(name),{call:{target:null,input}})
+ async function submit(name,input,slot){
+   const answer=await inst.writeOperation(op(name,slot),{call:{target:null,input}})
    if(answer.decision==='cancel')throw Error('已取消操作')
    const outcome=answer.response?.outcome
    if(outcome?.kind!=='success')throw Error(answer.response?.message||outcome?.message||'格物操作未完成')
    return outcome.data.result
  }
- const write=name=>(...args)=>submit(name,{args})
+ const write=(name,slot)=>(...args)=>submit(name,{args},slot)
  // Keep the mounted agent surface distinct from the human form commands.
- // No model commit, lock, mapping, source administration or release entry.
- for(const name of ['sourceOverview','tableSchema','readOntologyModel','readMappings',
-   'readModelingScope','readGovernanceTodos','readWorkbenchCoverage','manualCanvasPreview']){
+ // No manual draft, lock, mapping administration, delete or release commands.
+ for(const name of ['sourceOverview','tableSchema','readModelingScope']){
    usePanelOperation('modeling','gewu_'+name)
  }
+ usePanelOperation('checks','gewu_readGovernanceTodos')
+ usePanelOperation('checks','gewu_readWorkbenchChecks')
+ usePanelOperation('wizard','gewu_readExpectedMatch')
+ usePanelOperation('report','gewu_readWorkbenchCoverage')
+ // Bind each callback to the originating session; refresh only from DataGov.
  const canvas=shallowRef(null)
- for(const name of ['directMappingProposal','readModelingDraft','previewModelingDraft','saveModelingDraft']){
+ for(const name of ['reviewOntologyRemoval','readOntologyModel','readMappings','modelingPrescan','directMappingProposal','writeOntology']){
    const receipts=new WeakMap()
    usePanelOperation('modeling','gewu_'+name,{
      available:()=>!!canvas.value?.ready(name),
@@ -49,137 +53,146 @@ await mountPanel({ setup(){
      canvas.value=target
      return ()=>{if(canvas.value===target)canvas.value=null}
    },
-   listProjectChanges:read('listProjectChanges'),
+   // Output for observe_display only. Never resolve a project, source or
+   // write target from this public, non-addressable page state.
+   reportCanvasDisplay(target,summary){
+     if(canvas.value!==target)return
+     return inst.state.set('canvasDisplay',summary)
+   },
+   listProjectChanges:read('listProjectChanges','changes'),
    composerOptions:read('composerOptions'),
    conversationAgentId:read('conversationAgentId'),
-   readCanvasProject:read('readCanvasProject'),
+   readCanvasProject:read('readCanvasProject','canvas'),
    readModelingScope:read('readModelingScope'),
-   readCompositionDrafts:read('readCompositionDrafts'),
-   validateCanvasIdentity:read('validateCanvasIdentity'),
-   previewCompoundMapping:read('previewCompoundMapping'),
-   readMappingTrial:read('readMappingTrial'),
-   compareMappingTrial:read('compareMappingTrial'),
-   validateMappingRuleCanvas:read('validateMappingRuleCanvas'),
-   readDataSources:read('readDataSources'),
+   readCompositionDrafts:read('readCompositionDrafts','canvas'),
+   validateCanvasIdentity:read('validateCanvasIdentity','canvas'),
+   previewCompoundMapping:read('previewCompoundMapping','canvas'),
+   readMappingTrial:read('readMappingTrial','canvas'),
+   compareMappingTrial:read('compareMappingTrial','canvas'),
+   validateMappingRuleCanvas:read('validateMappingRuleCanvas','canvas'),
+   readDataSources:read('readDataSources','sources'),
    readPermissionSnapshot:read('readPermissionSnapshot'),
    readMappings:read('readMappings'),
-   manualCanvasPreview:read('manualCanvasPreview'),
-   listWizardSources:read('listWizardSources'),
-   readWizardDraft:read('readWizardDraft'),
-   readExpectedMatch:read('readExpectedMatch'),
+   manualCanvasPreview:read('manualCanvasPreview','canvas'),
+   listWizardSources:read('listWizardSources','wizard'),
+   readWizardDraft:read('readWizardDraft','wizard'),
+   readExpectedMatch:read('readExpectedMatch','wizard'),
    directMappingProposal:read('directMappingProposal'),
-   directMappingCommit:write('directMappingCommit'),
-   manualModelingDraft:read('manualModelingDraft'),
-   manualCanvasCommit:write('manualCanvasCommit'),
-   saveMapping:write('saveMapping'),
-   deleteMapping:write('deleteMapping'),
-   mappingTransformAdvice:read('mappingTransformAdvice'),
-   createAttribute:write('createAttribute'),
-   updateAttribute:write('updateAttribute'),
-   deleteAttribute:write('deleteAttribute'),
-   fetchAttributeTypeOptions:read('fetchAttributeTypeOptions'),
-   createObjectType:write('createObjectType'),
-   updateObjectType:write('updateObjectType'),
-   deleteObjectType:write('deleteObjectType'),
-   validateClassIdentity:read('validateClassIdentity'),
-   createModelRelation:write('createModelRelation'),
-   updateModelRelation:write('updateModelRelation'),
-   deleteModelRelation:write('deleteModelRelation'),
-   previewModelRelation:read('previewModelRelation'),
-   readModelRelationValidation:read('readModelRelationValidation'),
-   createDomain:write('createDomain'),
-   saveDomain:write('saveDomain'),
-   deleteDomain:write('deleteDomain'),
-   jointInspect:read('jointInspect'),
-   jointStart:write('jointStart'),
-   jointStatus:read('jointStatus'),
-   jointRetry:write('jointRetry'),
-   listModelingDrafts:read('listModelingDrafts'),
-   saveModelingDraft:write('saveModelingDraft'),
-   readModelingDraft:read('readModelingDraft'),
-   previewModelingDraft:read('previewModelingDraft'),
-   applyModelingDraft:write('applyModelingDraft'),
-   discardModelingDraft:write('discardModelingDraft'),
-   readLayout:read('readLayout'),
-   saveLayout:write('saveLayout'),
-   readLocks:read('readLocks'),
-   lockTargets:write('lockTargets'),
-   unlockTargets:write('unlockTargets'),
-   validateRelation:read('validateRelation'),
+   directMappingCommit:write('directMappingCommit','wizard'),
+   manualModelingDraft:read('manualModelingDraft','canvas'),
+   manualCanvasCommit:write('manualCanvasCommit','canvas'),
+   saveMapping:write('saveMapping','canvas'),
+   deleteMapping:write('deleteMapping','canvas'),
+   mappingTransformAdvice:read('mappingTransformAdvice','canvas'),
+   createAttribute:write('createAttribute','graph'),
+   updateAttribute:write('updateAttribute','graph'),
+   deleteAttribute:write('deleteAttribute','graph'),
+   fetchAttributeTypeOptions:read('fetchAttributeTypeOptions','graph'),
+   createObjectType:write('createObjectType','graph'),
+   updateObjectType:write('updateObjectType','graph'),
+   deleteObjectType:write('deleteObjectType','graph'),
+   validateClassIdentity:read('validateClassIdentity','graph'),
+   createModelRelation:write('createModelRelation','graph'),
+   updateModelRelation:write('updateModelRelation','graph'),
+   deleteModelRelation:write('deleteModelRelation','graph'),
+   previewModelRelation:read('previewModelRelation','graph'),
+   readModelRelationValidation:read('readModelRelationValidation','graph'),
+   createDomain:write('createDomain','graph'),
+   saveDomain:write('saveDomain','graph'),
+   deleteDomain:write('deleteDomain','graph'),
+   jointInspect:read('jointInspect','canvas'),
+   jointStart:write('jointStart','canvas'),
+   jointStatus:read('jointStatus','canvas'),
+   jointRetry:write('jointRetry','canvas'),
+   listModelingDrafts:read('listModelingDrafts','canvas'),
+   saveModelingDraft:write('saveModelingDraft','canvas'),
+   readModelingDraft:read('readModelingDraft','canvas'),
+   previewModelingDraft:read('previewModelingDraft','canvas'),
+   applyModelingDraft:write('applyModelingDraft','canvas'),
+   discardModelingDraft:write('discardModelingDraft','canvas'),
+   readLayout:read('readLayout','graph'),
+   saveLayout:write('saveLayout','graph'),
+   readLocks:read('readLocks','locks'),
+   lockTargets:write('lockTargets','locks'),
+   unlockTargets:write('unlockTargets','locks'),
+   validateRelation:read('validateRelation','graph'),
    readOntologyModel:read('readOntologyModel'),
-   readGovernanceTodos:read('readGovernanceTodos'),
-   readWorkbenchCoverage:read('readWorkbenchCoverage'),
-   readWorkbenchChecks:read('readWorkbenchChecks'),
-   startWorkbenchCheck:write('startWorkbenchCheck'),
-   setWorkbenchIssueDisposition:write('setWorkbenchIssueDisposition'),
-   updateQualityFindingStatus:write('updateQualityFindingStatus'),
-   readSourceChanges:read('readSourceChanges'),
-   readLatestQualityReport:read('readLatestQualityReport'),
-   createSqlDataset:write('createSqlDataset'),
-   readLifecycleSummary:read('readLifecycleSummary'),
-   listReleaseCandidates:read('listReleaseCandidates'),
-   getReleaseCandidate:read('getReleaseCandidate'),
-   getNextReleaseVersion:read('getNextReleaseVersion'),
-   listValidationSnapshots:read('listValidationSnapshots'),
-   getValidationSnapshot:read('getValidationSnapshot'),
-   listValidationFindings:read('listValidationFindings'),
-   getDestinationStatus:read('getDestinationStatus'),
-   readVersions:read('readVersions'),
-   getVersionDetail:read('getVersionDetail'),
-   readRollbackRecords:read('readRollbackRecords'),
-   diffOntology:read('diffOntology'),
-   getReleasePackage:read('getReleasePackage'),
-   getWaiverDetail:read('getWaiverDetail'),
-   createReleaseCandidate:write('createReleaseCandidate'),
-   startCandidateValidation:write('startCandidateValidation'),
-   confirmReleaseCandidate:write('confirmReleaseCandidate'),
-   publishReleaseCandidate:write('publishReleaseCandidate'),
-   confirmAndPublishReleaseCandidate:write('confirmAndPublishReleaseCandidate'),
-   cancelReleaseCandidate:write('cancelReleaseCandidate'),
-   publishCurrent:write('publishCurrent'),
-   publishOntology:write('publishOntology'),
-   createReleaseWaiver:write('createReleaseWaiver'),
-   revokeReleaseWaiver:write('revokeReleaseWaiver'),
-   initializeDestination:write('initializeDestination'),
-   rollbackOntology:write('rollbackOntology'),
-   listInstanceExtractionVersions:read('listInstanceExtractionVersions'),
-   extractionDependencies:read('extractionDependencies'),
-   previewCanvasCompositionDataset:read('previewCanvasCompositionDataset'),
-   createCanvasCompositionDataset:write('createCanvasCompositionDataset'),
-   previewInstanceDataset:read('previewInstanceDataset'),
-   previewData:read('previewData'),
-   readConnectors:read('readConnectors'),
-   previewSource:read('previewSource'),
-   sourceAction:write('sourceAction'),
-   saveDatasource:write('saveDatasource'),
-   testDatabaseConnection:read('testDatabaseConnection'),
-   testApiSource:read('testApiSource'),
-   discoverApiSourceResources:read('discoverApiSourceResources'),
-   fetchApiSourceSchema:read('fetchApiSourceSchema'),
-   previewApiSource:read('previewApiSource'),
-   updateRelationship:write('updateRelationship'),
-   deleteRelationship:write('deleteRelationship'),
-   confirmRelationships:write('confirmRelationships'),
-   previewModelingScopeImpact:read('previewModelingScopeImpact'),
-   updateModelingScope:write('updateModelingScope'),
+   reviewOntologyRemoval:read('reviewOntologyRemoval'),
+   deleteOntologyModel:write('deleteOntologyModel'),
+   readGovernanceTodos:read('readGovernanceTodos','checks'),
+   readWorkbenchCoverage:read('readWorkbenchCoverage','report'),
+   readWorkbenchChecks:read('readWorkbenchChecks','checks'),
+   startWorkbenchCheck:write('startWorkbenchCheck','checks'),
+   setWorkbenchIssueDisposition:write('setWorkbenchIssueDisposition','checks'),
+   updateQualityFindingStatus:write('updateQualityFindingStatus','checks'),
+   readSourceChanges:read('readSourceChanges','changes'),
+   readLatestQualityReport:read('readLatestQualityReport','report'),
+   createSqlDataset:write('createSqlDataset','sources'),
+   readLifecycleSummary:read('readLifecycleSummary','versions'),
+   listReleaseCandidates:read('listReleaseCandidates','versions'),
+   getReleaseCandidate:read('getReleaseCandidate','versions'),
+   getNextReleaseVersion:read('getNextReleaseVersion','publish'),
+   listValidationSnapshots:read('listValidationSnapshots','versions'),
+   getValidationSnapshot:read('getValidationSnapshot','versions'),
+   listValidationFindings:read('listValidationFindings','versions'),
+   getDestinationStatus:read('getDestinationStatus','publish'),
+   previewIdentityRebuild:read('previewIdentityRebuild','versions'),
+   acceptIdentityRebuild:write('acceptIdentityRebuild','versions'),
+   readVersions:read('readVersions','versions'),
+   getVersionDetail:read('getVersionDetail','versions'),
+   readRollbackRecords:read('readRollbackRecords','versions'),
+   diffOntology:read('diffOntology','diff'),
+   getReleasePackage:read('getReleasePackage','versions'),
+   getWaiverDetail:read('getWaiverDetail','waiver'),
+   createReleaseCandidate:write('createReleaseCandidate','publish'),
+   startCandidateValidation:write('startCandidateValidation','versions'),
+   confirmReleaseCandidate:write('confirmReleaseCandidate','versions'),
+   publishReleaseCandidate:write('publishReleaseCandidate','versions'),
+   confirmAndPublishReleaseCandidate:write('confirmAndPublishReleaseCandidate','publish'),
+   cancelReleaseCandidate:write('cancelReleaseCandidate','versions'),
+   publishCurrent:write('publishCurrent','publish'),
+   publishOntology:write('publishOntology','publish'),
+   createReleaseWaiver:write('createReleaseWaiver','waiver'),
+   revokeReleaseWaiver:write('revokeReleaseWaiver','waiver'),
+   initializeDestination:write('initializeDestination','publish'),
+   rollbackOntology:write('rollbackOntology','versions'),
+   listInstanceExtractionVersions:read('listInstanceExtractionVersions','canvas'),
+   extractionDependencies:read('extractionDependencies','canvas'),
+   previewCanvasCompositionDataset:read('previewCanvasCompositionDataset','canvas'),
+   createCanvasCompositionDataset:write('createCanvasCompositionDataset','canvas'),
+   previewInstanceDataset:read('previewInstanceDataset','canvas'),
+   previewData:read('previewData','canvas'),
+   readConnectors:read('readConnectors','sources'),
+   previewSource:read('previewSource','sources'),
+   sourceAction:write('sourceAction','sources'),
+   saveDatasource:write('saveDatasource','sources'),
+   testDatabaseConnection:read('testDatabaseConnection','sources'),
+   testApiSource:read('testApiSource','sources'),
+   discoverApiSourceResources:read('discoverApiSourceResources','sources'),
+   fetchApiSourceSchema:read('fetchApiSourceSchema','sources'),
+   previewApiSource:read('previewApiSource','sources'),
+   updateRelationship:write('updateRelationship','sources'),
+   deleteRelationship:write('deleteRelationship','sources'),
+   confirmRelationships:write('confirmRelationships','sources'),
+   previewModelingScopeImpact:read('previewModelingScopeImpact','sources'),
+   updateModelingScope:write('updateModelingScope','sources'),
    sourceChanges:{
-     getChange:read('getChange'),
-     getChangeRows:read('getChangeRows'),
-     getSourceChangeRenameCandidates:read('getSourceChangeRenameCandidates'),
-     bindSourceChangeRename:write('bindSourceChangeRename'),
-     previewSourceChangeImpact:read('previewSourceChangeImpact'),
-     approveSourceChange:write('approveSourceChange'),
-     applySourceChange:write('applySourceChange'),
-     createSourceChangeSync:write('createSourceChangeSync'),
-     rejectSourceChange:write('rejectSourceChange'),
-     handleChange:write('handleChange'),
+     getChange:read('getChange','changes'),
+     getChangeRows:read('getChangeRows','changes'),
+     getSourceChangeRenameCandidates:read('getSourceChangeRenameCandidates','changes'),
+     bindSourceChangeRename:write('bindSourceChangeRename','changes'),
+     previewSourceChangeImpact:read('previewSourceChangeImpact','changes'),
+     approveSourceChange:write('approveSourceChange','changes'),
+     applySourceChange:write('applySourceChange','changes'),
+     createSourceChangeSync:write('createSourceChangeSync','changes'),
+     rejectSourceChange:write('rejectSourceChange','changes'),
+     handleChange:write('handleChange','changes'),
    },
    async uploadSourceFile(file){
-     const {uploadId}=await inst.uploadFile(op('uploadSourceFile'),file,{input:'/file'})
-     return submit('uploadSourceFile',{file:{kind:'upload',uploadId}})
+     const {uploadId}=await inst.uploadFile(op('uploadSourceFile','sources'),file,{input:'/file'})
+     return submit('uploadSourceFile',{file:{kind:'upload',uploadId}},'sources')
    },
    currentPage:async()=>inst.pageSkill,
-   refresh:()=>ctx.refreshObjects(),
    saveSource(values){return methods.saveDatasource(values)},
    upload(key,file){
      const inst=ctx.instance;
@@ -187,7 +200,7 @@ await mountPanel({ setup(){
      return inst.uploadFile(inst.operationIdOf('modeling','stageFile'),file,{input:'/file',target:{kind:'object',objectType:'platform:AgentSession',primaryKey:key}});
    },
    run(name,call){
-     if(!Object.hasOwn(targets,name)||(targets[name]==='draft'?call?.target?.kind!=='draft':call?.target?.kind!=='object'||call.target.objectType!==targets[name]||!call.target.primaryKey))throw new Error('无效的操作目标');
+     if(!Object.hasOwn(targets,name)||call?.target?.kind!=='object'||call.target.objectType!==targets[name]||!call.target.primaryKey)throw new Error('无效的操作目标');
      const inst=ctx.instance,slot='modeling',path=inst.memberPathOf(slot);
      return inst.writeOperation(inst.operationIdOf(slot,name),{call},path.length>1||path[0]?.selection?{memberPath:path}:undefined);
    }

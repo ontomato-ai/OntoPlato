@@ -18,7 +18,10 @@ afterEach(() => {
 
 describe("native GeWu product bindings", () => {
   it("declares only registered GeWu operations and has no embedded browser transport", () => {
-    const { operations } = JSON.parse(source("projections.json"))[0].input;
+    const members = JSON.parse(source("projections.json"));
+    const entries = members.flatMap(({ input }: { input: { operations: Record<string, unknown> } }) => Object.entries(input.operations));
+    const operations = Object.fromEntries(entries);
+    expect(Object.keys(operations)).toHaveLength(entries.length);
     expect(operations.testSource).toBeUndefined();
     expect(source("panel.mjs")).not.toMatch(/fetch\s*\(|localStorage|datagov-session/);
     expect(source("panel.html")).not.toMatch(/iframe/i);
@@ -59,6 +62,24 @@ describe("native GeWu product bindings", () => {
     await expect(methods.tableSchema!(2, "customer", "b")).resolves.toMatchObject({ columns: [{ primaryKey: false }] });
   });
 
+  it("keeps controlled API evidence scoped to one table, without credentials or sample values", async () => {
+    const methods = modelingMethods({projectId:7}, async (path) => {
+      const q = new URL(path, "http://fixture.invalid").searchParams;
+      expect(q.get("table_name")).toBe("t&1");
+      expect(q.get("modeling_evidence")).toBe("true");
+      return {tables:[{table_name:"t&1",primary_key:["rowid"],columns:[
+        {name:"rowid",primary_key:false},{name:"link",source_type:"Relation",metadata:{raw:"private"}},
+      ],api_evidence:{sampleRows:30,identitySource:"table_declared",sample_rows:["private"],
+        observedFields:[{field:"rowid",present:30,distinct:30,example:"private"}],
+        declaredLinks:[{field:"link",targetResource:"t2",raw:"private"}]}}]};
+    });
+    const value = await methods.tableSchema!(3,"t&1");
+    expect(value).toMatchObject({apiEvidence:{identityFields:["rowid"],sampleRows:30,
+      observedFields:[{field:"rowid",distinct:30}],declaredLinks:[{field:"link",targetResource:"t2"}]},
+      columns:[{name:"rowid",primaryKey:true},{name:"link",sourceType:"Relation",primaryKey:false}]});
+    expect(JSON.stringify(value)).not.toContain("private");
+  });
+
   it("uses the executor's project and never forwards a cross-project draft", async () => {
     vi.stubEnv("DATAGOV_ASSERTION_SECRET", "unit-test-only");
     vi.stubEnv("DATAGOV_API_URL", "http://fixture.invalid");
@@ -73,36 +94,197 @@ describe("native GeWu product bindings", () => {
     expect(call).toHaveBeenCalledTimes(3);
   });
 
-  it("binds agent saves to a session, checks scope and revision, and only calls the draft endpoint", async () => {
+  it("allows the agent only native structured writes for its own session", async () => {
+    const agentRun = {sessionId:"local",runId:"test",toolCallId:"fixture"};
+    const input = {args:[9,"local",{action:"batch_write",payload:{objects:[{class_name:"Order"}]}}]};
+    for (const name of ["applyModelingDraft","saveModelingDraft","saveMapping","publishOntology","writeOntology"]) {
+      const op = gewuOperations.find(o => o.handlerRef === "gewu."+name)!;
+      if (op.effect !== "write" || !op.prepareCall) throw Error("missing guard");
+      const prepare = (args: unknown[]) => op.prepareCall!(host,{target:null,input:{args}},{agentRun});
+      if (name !== "writeOntology") {
+        await expect(prepare(input.args)).rejects.toThrow();
+        continue;
+      }
+      await expect(prepare(input.args)).resolves.toMatchObject({input});
+      await expect(prepare([9,"other",input.args[2]])).rejects.toThrow();
+      const batch = (object: object, extra = {}) =>
+        prepare([9,"local",{action:"batch_write",payload:{objects:[object],...extra}}]);
+      await expect(batch({}, {object_decisions:[{decision:"new_object"}]})).rejects.toThrow("core_object");
+      await expect(batch({identity_rule:{identity_fields:["rowid"]}})).rejects.toThrow("source_key_fields");
+      await expect(batch({attributes:[{value_path:"[*].key"}]})).rejects.toThrow("mapping_intent");
+      await expect(batch({attributes:[{mapping_intent:{mapping_type:"json_extract",path:"[*].key"}}]})).rejects.toThrow("标量");
+      await expect(batch({}, {relationships:[{relationship_definition:{description:"unsupported"}}]})).rejects.toThrow("decision_reason");
+      await expect(batch({identity_rule:{primary_source_table:"sales",source_key_fields:["rowid"]},
+        attributes:[{mapping_intent:{mapping_type:"json_extract",path:"$[0].key"}}]},
+        {object_decisions:[{source_table:"sales",decision:"core_object"}]})).resolves.toBeDefined();
+      for (const change of [
+        {action:"publish",payload:{objects:[{}]}},
+        {action:"batch_write",payload:{objects:[{}],current_user_id:1}},
+        {action:"relationships",payload:{relationships:[{}],skip_predicate_contract:true}},
+      ]) await expect(prepare([9,"local",change])).rejects.toThrow();
+    }
+  });
+
+  it("prescans through native DataGov, and refuses ambiguous sources", async () => {
+    const call = vi.fn(async (_path: string, _options?: {body?:string | FormData}) => ({success:true}));
+    const methods = modelingMethods({projectId:7}, call);
+    await expect(methods.modelingPrescan!([])).rejects.toThrow();
+    await methods.modelingPrescan!([2,3,2]);
+    expect(call).toHaveBeenCalledTimes(1);
+    expect(call.mock.calls[0]![0]).toBe("/v1/ontology/modeling-prescan?project_id=7");
+    expect(JSON.parse(String(call.mock.calls[0]![1]?.body))).toEqual({project_id:7,datasource_ids:[2,3]});
+  });
+
+  it("uses one native write, honors platform confirmation and never touches draft or release endpoints", async () => {
+    const { panelOperationStore } = await import("../../product-panels/operation-store");
     vi.stubEnv("DATAGOV_ASSERTION_SECRET", "unit-test-only");
     vi.stubEnv("DATAGOV_API_URL", "http://fixture.invalid");
-    const draft = { project_id: 7, ontology_id: 1, draft_key: "gewu-session-example", expected_revision: 2,
-      payload: { objects: [{ class_name: "Order", attributes: [{ name_en: "id" }] }] }, title: "draft", merge: true, replace: false };
-    const op = gewuOperations.find(o=>o.handlerRef === "gewu.saveModelingDraft")!;
-    if (op.effect !== "write" || !op.prepareCall) throw Error("missing session guard");
-    const input = { args: [1, draft] };
-    const request = { target: null, input };
-    const agentRun = { sessionId: "example", runId: "run", toolCallId: "tool" };
-    await expect(op.prepareCall(host, request, { agentRun })).resolves.toEqual(request);
-    await expect(op.prepareCall(host, request, { agentRun: { ...agentRun, sessionId: "other" } })).rejects.toThrow();
-    let revision = 3, permitted = false;
-    const writes: unknown[] = [];
-    vi.stubGlobal("fetch", async (url: string | URL, options: RequestInit) => {
-      const path = new URL(url).pathname;
-      if (path.endsWith("/platform/session")) return Response.json({ access_token: "mock", project_id: 7 });
-      if (path.endsWith("/permission-snapshot")) return Response.json({ data: { project_permissions: { 7: permitted ? ["ontology.model.edit"] : [] } } });
-      if (path.endsWith("/modeling-drafts/read")) return Response.json({ data: { success: true, draft_exists: true, draft: { ...draft, revision } } });
-      expect(path).toBe("/api/v1/ontology/1/modeling-drafts");
-      writes.push(JSON.parse(String(options.body)));
-      return Response.json({ data: { success: true, draft: { ...draft, revision: revision + 1 } } });
+    const source = {kind:"agent-page",autoMode:false,sessionId:"other",questionId:"ask",confirmedBy:"other"};
+    const get = vi.spyOn(panelOperationStore,"get").mockImplementation(async()=>({kind:"current",intent:{dispatched:true,source}} as never));
+    const calls:unknown[]=[];
+    let target=9;
+    vi.stubGlobal("fetch",async(url:URL,opts:RequestInit)=>{
+      const path=new URL(url).pathname;
+      if(path.endsWith("/platform/session")) return Response.json({access_token:"mock",project_id:7});
+      expect(path).toBe("/api/v1/ontology/9/write-ontology");
+      expect(new URL(url).searchParams.get("project_id")).toBe("7");
+      const body=JSON.parse(String(opts.body));
+      calls.push(body);
+      return Response.json({data:{success:true,action:body.action,project_id:7,ontology_id:target,written:{entity_count:1}}});
     });
-    const save = () => invokeGeWu(host, "saveModelingDraft", input);
-    await expect(save()).rejects.toMatchObject({ code: "GEWU_DRAFT_FORBIDDEN" });
+    const change = {action:"batch_write",payload:{objects:[{class_name:"Order"}]}};
+    const write = () => invokeGeWu(host,"writeOntology",{args:[9,"local",change]},"intent");
+    try {
+      await expect(write()).rejects.toThrow();
+      source.sessionId="local";
+      await expect(write()).rejects.toThrow();
+      source.confirmedBy="reader";
+      expect(calls).toEqual([]);
+      await expect(write()).resolves.toMatchObject({written:{entity_count:1}});
+      expect(calls).toEqual([{...change,session_id:"local"}]);
+      source.autoMode=true;
+      source.confirmedBy="";
+      await expect(write()).resolves.toMatchObject({success:true});
+      target=42;
+      await expect(write()).rejects.toMatchObject({code:"GEWU_WRITE_UNVERIFIED"});
+    } finally { get.mockRestore() }
+  });
+
+  it("requires explicit, authorized consent for the published identity generation only", async () => {
+    let permitted = false, status = "superseded";
+    const posts: unknown[] = [];
+    const methods = modelingMethods({ projectId: 7 }, async (path, options?: RequestInit) => {
+      if (path.endsWith("/permission-snapshot")) return { project_permissions: { 7: permitted ? ["ontology.publish"] : [] } };
+      if (path.includes("release-candidates")) return { candidates: [{ id: 2, status }] };
+      if (options?.method === "POST") posts.push([path, JSON.parse(String(options.body))]);
+      return { path };
+    }, vi.fn());
+    const consent = { confirmed: true, baseline_id: 1, candidate_id: 2, revision_hash: "a".repeat(64) };
+    const accept = () => methods.acceptIdentityRebuild(1, consent);
+    expect(await methods.previewIdentityRebuild(1, 2)).toMatchObject({ path: "/v1/ontology/1/identity-rebuild?project_id=7&candidate_id=2" });
+    await expect(methods.acceptIdentityRebuild(1, { ...consent, confirmed: false })).rejects.toThrow();
+    await expect(accept()).rejects.toThrow("没有发布权限");
     permitted = true;
-    await expect(save()).rejects.toMatchObject({ code: "GEWU_DRAFT_CHANGED" });
-    revision = 2;
-    await expect(save()).resolves.toMatchObject({ draft: { revision: 3 } });
-    expect(writes).toEqual([draft]);
+    await expect(accept()).rejects.toThrow("所选版本已经变更");
+    status = "published";
+    await accept();
+    expect(posts).toEqual([["/v1/ontology/1/identity-rebuild?project_id=7", consent]]);
+  });
+
+  it("only a matching human intent and an explicit check can remove a model, even in auto mode", async () => {
+    const { panelOperationStore } = await import("../../product-panels/operation-store");
+    vi.stubEnv("DATAGOV_ASSERTION_SECRET", "unit-test-only");
+    vi.stubEnv("DATAGOV_API_URL", "http://fixture.invalid");
+    const op = gewuOperations.find(o=>o.handlerRef==="gewu.deleteOntologyModel");
+    if (!op || op.effect!=="write") throw Error("missing operation");
+    const row = {project_id:7,id:9,version:"v0.3",status:"draft"};
+    const impact = {project_id:7,ontology_id:9,found:true,status:"draft",explicit_counts:{},kept:{},
+      cascade_counts:{domains:2,entities:1,attributes:2,relationships:0,field_mappings:2,ontology_versions:2}};
+    let removed=false, active=9, key="Customer", forbidden=false;
+    const writes:string[]=[];
+    vi.stubGlobal("fetch",async(url:URL,opts:RequestInit)=>{
+      const path=new URL(url).pathname;
+      if(path.endsWith("/platform/session"))return Response.json({access_token:"mock",project_id:7});
+      expect(new URL(url).searchParams.get("project_id")).toBe("7");
+      if(opts.method==="DELETE"){
+        writes.push(path);
+        removed=true;
+        return Response.json({data:{deleted:1,refresh_events:["refresh_ontology"]}});
+      }
+      expect(opts.method).toBe("GET");
+      if(path==="/api/v1/ontology/")return Response.json({data:removed?[]:[{...row,id:active}]});
+      if(path==="/api/v1/ontology/9/deletion-impact")return forbidden?Response.json({},{status:403}):Response.json({data:impact});
+      expect(path).toBe("/api/v1/ontology/9");
+      return Response.json({data:{...row,model_json:{classes:[{class_name:key}]}}});
+    });
+    const review=(args:unknown[])=>invokeGeWu(host,"reviewOntologyRemoval",{args});
+    await expect(review([8,9])).rejects.toThrow();
+    await expect(review([7,9,true])).rejects.toThrow();
+    await expect(review([7,0])).rejects.toThrow();
+    forbidden=true;
+    await expect(review([7,9])).rejects.toThrow();
+    forbidden=false;
+    const {fingerprint}=await review([7,9]) as {fingerprint:string};
+    const input={args:[7,9,fingerprint]};
+    const details=await op.inspectImpact!.inspect(host,[{target:null,input}]);
+    expect(op.labelKey).toBe("panels.gewu.removeModel");
+    expect(details?.summary).toContain("不可撤销");
+    expect(details?.summary).toContain("发布候选");
+    expect(details?.summary).toContain("2 个本体版本");
+    expect(details?.option?.checked).toBe(false);
+    expect(details?.basis).toBe(fingerprint);
+    const intent={source:{kind:"agent-page",autoMode:true},basis:fingerprint,dispatched:true,invalidated:false,
+      confirmation:{kind:"impact",impact:details}};
+    const get=vi.spyOn(panelOperationStore,"get").mockImplementation(async()=>({kind:"current",intent} as never));
+    const submit=(confirmed=true)=>invokeGeWu(host,"deleteOntologyModel",input,"intent",fingerprint,confirmed);
+    try{
+      await expect(submit()).rejects.toThrow();
+      intent.source.autoMode=false;
+      await expect(submit()).rejects.toThrow();
+      intent.source.kind="human";
+      await expect(submit(false)).rejects.toThrow();
+      intent.invalidated=true;
+      await expect(submit()).rejects.toThrow();
+      intent.invalidated=false;
+      active=17;
+      await expect(submit()).rejects.toThrow();
+      active=9;
+      key="Supplier";
+      await expect(submit()).rejects.toThrow();
+      key="Customer";
+      impact.cascade_counts.ontology_versions++;
+      await expect(submit()).rejects.toThrow();
+      impact.cascade_counts.ontology_versions--;
+      expect(writes).toEqual([]);
+      await expect(submit()).resolves.toMatchObject({ontology_id:9,deleted:1});
+      await expect(submit()).rejects.toThrow();
+      expect(writes).toEqual(["/api/v1/ontology/9"]);
+    }finally{get.mockRestore()}
+  });
+
+  it("separates explicit check refresh from publishing and scopes both to the same project", async () => {
+    const post = vi.fn(async (_path: string, _options?: RequestInit) => ({}));
+    const m = modelingMethods({projectId:7}, post, vi.fn());
+    const body = {version:"v1.0",description:"fixture",request_id:"01945678-0000-4000-8000-000000000007"};
+    for (const [name,args,key,summary] of [
+      ["startWorkbenchCheck",[2,false],"panels.gewu.checkCurrent","不会发布"],
+      ["publishCurrent",[2,body],"panels.gewu.publishCurrent","v1.0"],
+    ] as const) {
+      const op = gewuOperations.find(o=>o.handlerRef==="gewu."+name);
+      if (op?.effect!=="write"||!op.inspectImpact) throw Error("missing impact");
+      expect(op.labelKey).toBe(key);
+      const input={args:[...args]};
+      const details=await op.inspectImpact.inspect(host,[{target:null,input}]);
+      expect(details?.summary).toContain(summary);
+      expect(details?.summary).toContain("本体 2");
+    }
+    expect(post).not.toHaveBeenCalled();
+    await m.startWorkbenchCheck(2,false);
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post.mock.calls[0][0]).toBe("/v1/ontology/2/workbench-checks?project_id=7&details=true&acknowledge_active_ai=false");
+    await m.publishCurrent(2,body);
+    expect(post.mock.calls[1][0]).toBe("/v1/ontology/2/publish-current?project_id=7");
+    expect(JSON.parse(String(post.mock.calls[1][1]?.body))).toEqual(body);
   });
 
   it("refuses preview writes and requires impact review for formal actions", async () => {
@@ -110,7 +292,7 @@ describe("native GeWu product bindings", () => {
     await expect(invokeGeWu(preview, "publishOntology", { args: [1] })).rejects.toMatchObject({
       code: "GEWU_PREVIEW_READ_ONLY",
     });
-    for (const name of ["publishOntology", "rollbackOntology", "saveMapping", "lockTargets", "createDomain"]) {
+    for (const name of ["publishOntology", "rollbackOntology", "saveMapping", "lockTargets", "createDomain", "acceptIdentityRebuild"]) {
       const op = gewuOperations.find(o => o.handlerRef === "gewu." + name);
       expect(op?.effect === "write" && op.inspectImpact).toBeTruthy();
     }

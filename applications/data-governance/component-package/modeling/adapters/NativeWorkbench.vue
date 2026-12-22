@@ -48,7 +48,6 @@
         @module-action="emit('module-action', $event)"
         @ontology-lock-batch="emit('ontology-lock-batch', $event)"
         @ontology-lock-manage="emit('ontology-lock-manage', $event)"
-        @modeling-action="emit('modeling-action', $event)"
         @workbench-primary-action="emit('workbench-primary-action', $event)"
         @batch-delete-all="emit('ontology-row-action', { action: 'batch-delete-all' })"
         @delete-ontology-model="emit('ontology-row-action', { action: 'delete-ontology-model' })"
@@ -147,6 +146,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { LeftOutlined, RightOutlined } from '@ant-design/icons-vue'
 import { createWorkbenchTreeDisplay } from '@/views/project-workbench/workbenchTreeDisplay.js'
+import { resolveOntologyDomainColor } from '@/views/project-workbench/workbenchUtils.js'
 import WorkbenchResourceSidebar from '@/views/project-workbench/WorkbenchResourceSidebar.vue'
 import WorkbenchOntologyGraph from '@/views/project-workbench/WorkbenchOntologyGraph.vue'
 import WorkbenchResourceDetailPanel from '@/views/project-workbench/WorkbenchResourceDetailPanel.vue'
@@ -277,7 +277,7 @@ const nativeTreeDisplay = createWorkbenchTreeDisplay({
   ontologyModelJson: computed(() => ({ domains: props.graph.domains || [] })),
   openRightContextPanel: () => {},
   resolveNodeType: node => node?.nodeType || '',
-  resolveOntologyDomainColor: () => '',
+  resolveOntologyDomainColor,
   selectTreeNode: node => { if (node?.key) emit('tree-select', [node.key]) },
 })
 const {

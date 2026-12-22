@@ -5,10 +5,14 @@
  * governance session and the governance project bound to the reader's domain; the browser never supplies a project id
  * or a governance token.
  */
-import { SYNC_BATCH, SYNC_MODEL, SYNC_TARGET } from "@ontomato/contracts/platform-object-types";
+import { createHash } from "node:crypto";
+import { z } from "zod";
+import { METRIC_VIEW, SYNC_BATCH, SYNC_MODEL, SYNC_TARGET } from "@ontomato/contracts/platform-object-types";
+import { ownerReadRegistration } from "../product-panels/registered-data-read";
 import { HttpError } from "../../utils/errors";
 import type { RegisteredDataReadContext, RegisteredDataReadRegistration } from "../product-panels/registered-data-read";
 import { clearGovernanceSessionCache, governanceApi } from "./governance-session";
+import { featureReads } from "./sync-features";
 
 export { clearGovernanceSessionCache };
 
@@ -29,7 +33,26 @@ function queryLimit(value: unknown): string {
   return String(value);
 }
 
+// Match GewuCapabilities.id(domain, "sync-task-metric") (Java name UUID).
+// A caller cannot choose a different metric or supply another domain's id.
+function taskMetricId(domain: string) {
+  const bytes = createHash("md5").update("gewu:1:" + domain + ":sync-task-metric").digest();
+  bytes[6] = (bytes[6]! & 15) | 48;
+  bytes[8] = (bytes[8]! & 63) | 128;
+  return bytes.toString("hex").replace(/^(.{8})(.{4})(.{4})(.{4})(.+)$/, "$1-$2-$3-$4-$5");
+}
+const count = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+const taskSummary = z.object({ active_count: count, failed_count: count, execution_active_count: count, execution_failed_count: count }).strict();
+const taskOutput = z.object({ rows: z.tuple([z.object({ active: count, failed: count }).strict()]), truncation: z.null().optional() });
+
 export const dataSyncDataReadRegistrations: readonly RegisteredDataReadRegistration[] = [
+  ownerReadRegistration(SYNC_BATCH, "taskCounts", ({ owner, params }) => ({
+    call: { type: METRIC_VIEW, name: "result", parameters: {
+      primaryKey: taskMetricId(owner.domainId), parameters: taskSummary.parse(params.request),
+    } },
+    present: output => taskOutput.parse(output).rows[0],
+  })),
+  ...featureReads,
   {
     typeId: SYNC_BATCH,
     method: "list",

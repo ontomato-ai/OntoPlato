@@ -53,7 +53,7 @@ test("preset-agents.generated.json contains the shipped platform presets with un
   assert.equal(retrieval.builtInSkills.length, 2);
 });
 
-test("gewu-modeling exposes the ontology modeling method skill as an available built-in without preloading it", () => {
+test("gewu-modeling preloads the original modeling method and its platform tool bindings together", () => {
   const catalog = JSON.parse(readFileSync(PRESET_AGENTS_CATALOG_PATH, "utf8"));
   const gewu = catalog.presets.find((item) => item.kind === "gewu-modeling");
   assert.ok(gewu, "Missing gewu-modeling preset");
@@ -62,7 +62,7 @@ test("gewu-modeling exposes the ontology modeling method skill as an available b
       && skill.name === "gewu-ontology-modeling",
   );
   assert.ok(method, "gewu-modeling should expose the ontology modeling method skill");
-  assert.equal(method.preload ?? false, false);
+  assert.equal(method.preload, true);
   assert.equal(
     (gewu.builtInSkills ?? []).some((skill) => skill.name === "ontoplato-gewu-modeling" && skill.preload === true),
     true,

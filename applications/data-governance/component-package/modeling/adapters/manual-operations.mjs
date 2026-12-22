@@ -2,12 +2,12 @@ import {assertWritable} from './source-context.mjs'
 // Native modal components inject the bridge independently of manualOperations.
 // Give a preview subtree only read methods, including when dialogs teleport.
 export function canvasChildBridge(bridge,session){
-  if(!session.sessionDraft)return bridge
+  if(!session.directPreview)return bridge
   const readable=new Set(['readLayout','previewModelRelation','readModelRelationValidation',
     'previewCompoundMapping','fetchAttributeTypeOptions','mappingTransformAdvice',
     'listInstanceExtractionVersions','previewInstanceDataset','previewCanvasCompositionDataset',
     'previewData','previewSource','extractionDependencies','jointInspect','jointStatus'])
-  const stop=async()=>{throw Error('当前为会话预览，不能更改工作稿、共享草稿或数据源。请先返回工作稿。')}
+  const stop=async()=>{throw Error('当前为直映预览，不能更改工作稿、共享草稿或数据源。请先返回工作稿。')}
   return Object.freeze(Object.fromEntries(Object.keys(bridge).map(k=>[k,readable.has(k)?bridge[k]:stop])))
 }
 // Per-mount snapshot: an open canvas cannot accidentally pick up another
@@ -25,7 +25,7 @@ export function manualOperations(bridge,initial) {
   // The original confirmation dialog supplies the exact preview digest. Never
   // downgrade to an unreviewed commit or to another project's active ontology.
   async function apply(data,shared){
-    if(initial.sessionDraft)throw Error('会话草稿尚未写入工作稿，不能提交正式变更')
+    if(initial.directPreview)throw Error('直映预览尚未写入工作稿，不能提交正式变更')
     const ticket=preview
     preview=null
     if(!ticket?.effect||data.expectedEffect!==ticket.effect||
@@ -64,7 +64,7 @@ export function manualOperations(bridge,initial) {
       previewModelingScopeImpact:(payload,pid)=>{check(pid);return bridge.previewModelingScopeImpact(payload)},
       updateModelingScope:(payload,pid)=>{
         check(pid)
-        if(initial.sessionDraft)throw Error('会话草稿不能修改正式建模范围')
+        if(initial.directPreview)throw Error('直映预览不能修改正式建模范围')
         return bridge.updateModelingScope(payload)
       },
       recognizeConnectionStructure:unavailable('连接结构识别')
@@ -72,28 +72,28 @@ export function manualOperations(bridge,initial) {
     ontology:{
       async listModels(pid){check(pid);return ontology?[{id:ontology}]:[]},
       ensureWorkspace:unavailable('自动新建正式本体'),
-      getModel:bound(async oid=>initial.sessionDraft?{id:oid,project_id:project,model_json:initial.sessionDraft.graph}:bridge.readOntologyModel(oid)),
+      getModel:bound(async oid=>initial.directPreview?{id:oid,project_id:project,model_json:initial.directPreview.graph}:bridge.readOntologyModel(oid)),
       getMappingDefinitions:bound(async oid=>{
-        if(initial.sessionDraft)return {mapping_definitions:initial.sessionDraft.definitions}
+        if(initial.directPreview)return {mapping_definitions:initial.directPreview.definitions}
         const response=await bridge.readMappings(oid)
         const data=response.data??response
         const rows=Array.isArray(data)?data:data.mapping_definitions??data.definitions
         if(!Array.isArray(rows))throw Error('无法识别字段映射数据')
         return {mapping_definitions:rows}
       }),
-      getCompositionDrafts:bound(oid=>initial.sessionDraft?{drafts:[]}:bridge.readCompositionDrafts(oid)),
-      getLayout:bound((oid,params)=>initial.sessionDraft?{nodes:{}}:bridge.readLayout(oid,params.view_key)),
+      getCompositionDrafts:bound(oid=>initial.directPreview?{drafts:[]}:bridge.readCompositionDrafts(oid)),
+      getLayout:bound((oid,params)=>initial.directPreview?{nodes:{}}:bridge.readLayout(oid,params.view_key)),
       saveLayout:bound((oid,data,key)=>{
-        if(initial.sessionDraft)throw Error('会话草稿不覆盖工作稿布局')
+        if(initial.directPreview)throw Error('直映预览不覆盖工作稿布局')
         if(!key?.startsWith('manual-union-v1-'))throw Error('无法确认合并草稿的对象范围')
         return bridge.saveLayout(oid,data,key)
       }),
       readModelingDraft:bound((oid,opts)=>{
-        if(initial.sessionDraft)throw Error('会话预览不加载共享重映射草稿')
+        if(initial.directPreview)throw Error('直映预览不加载共享重映射草稿')
         return bridge.readModelingDraft(oid,draft(oid,opts))
       }),
       saveModelingDraft:bound(async(oid,opts)=>{
-        if(initial.sessionDraft)throw Error('不能将会话草稿写入共享重映射草稿')
+        if(initial.directPreview)throw Error('不能将直映预览写入共享重映射草稿')
         const revision=Number(opts.expectedRevision)
         if(opts.draftKey!=='remapping'||!(revision>0)||!preview?.effect||preview.changes!==JSON.stringify(opts.payload?.remapping))
           throw Error('缺少已读取的草稿修订或本次预览。')

@@ -3,22 +3,10 @@
     "id": "builtin-product-gewu-modeling-session",
     "input": {
       "name": "格物 · 本体建模",
-      "description": "以本体对象或关系作为会话上下文，按平台授权显示模型。",
+      "description": "格物建模会话。当前本体来自 DataGov 活动项目的 readOntologyModel，与右侧本体树和图谱一致；sourceOverview 仅用于核对数据源与活动本体标识。",
       "visibility": "platform",
       "componentId": "@ontomato/sdk:GewuModelingWorkbench",
       "inputs": {
-        "attrTarget": {
-          "kind": "object",
-          "objectType": "platform:Attribute"
-        },
-        "edgeTarget": {
-          "kind": "object",
-          "objectType": "platform:Relationship"
-        },
-        "nodeTarget": {
-          "kind": "object",
-          "objectType": "platform:ObjectType"
-        },
         "agentTarget": {
           "kind": "object",
           "objectType": "platform:AgentDefinition"
@@ -30,39 +18,14 @@
         "sessionTarget": {
           "kind": "object",
           "objectType": "platform:AgentSession"
-        }
-      },
-      "outputs": {
-        "selectedEdge": {
-          "kind": "object",
-          "objectType": "platform:Relationship"
         },
-        "selectedNode": {
-          "kind": "object",
-          "objectType": "platform:ObjectType"
+        "workspace": {
+          "kind": "scalar",
+          "type": "string"
         }
       },
+      "outputs": {},
       "data": {
-        "edges": {
-          "source": {
-            "type": {
-              "kind": "PlatformObjectType",
-              "id": "platform:Relationship"
-            }
-          },
-          "read": "list",
-          "params": {}
-        },
-        "nodes": {
-          "source": {
-            "type": {
-              "kind": "PlatformObjectType",
-              "id": "platform:ObjectType"
-            }
-          },
-          "read": "list",
-          "params": {}
-        },
         "history": {
           "source": {
             "object": {
@@ -70,38 +33,6 @@
             }
           },
           "read": "history",
-          "params": {}
-        },
-        "sessions": {
-          "source": {
-            "type": {
-              "kind": "PlatformObjectType",
-              "id": "platform:AgentSession"
-            }
-          },
-          "read": "tasks",
-          "params": {
-            "limit": {
-              "literal": 50
-            },
-            "search": {
-              "literal": "【格物"
-            },
-            "origins": {
-              "literal": [
-                "user"
-              ]
-            }
-          }
-        },
-        "attributes": {
-          "source": {
-            "type": {
-              "kind": "PlatformObjectType",
-              "id": "platform:Attribute"
-            }
-          },
-          "read": "list",
           "params": {}
         },
         "candidates": {
@@ -112,63 +43,6 @@
             }
           },
           "read": "conversationCandidates",
-          "params": {}
-        },
-        "newAttributeForm": {
-          "source": {
-            "type": {
-              "kind": "PlatformObjectType",
-              "id": "platform:Attribute"
-            }
-          },
-          "read": "createForm",
-          "params": {}
-        },
-        "editAttributeForm": {
-          "source": {
-            "object": {
-              "input": "attrTarget"
-            }
-          },
-          "read": "form",
-          "params": {}
-        },
-        "newObjectTypeForm": {
-          "source": {
-            "type": {
-              "kind": "PlatformObjectType",
-              "id": "platform:ObjectType"
-            }
-          },
-          "read": "createForm",
-          "params": {}
-        },
-        "editObjectTypeForm": {
-          "source": {
-            "object": {
-              "input": "nodeTarget"
-            }
-          },
-          "read": "form",
-          "params": {}
-        },
-        "newRelationshipForm": {
-          "source": {
-            "type": {
-              "kind": "PlatformObjectType",
-              "id": "platform:Relationship"
-            }
-          },
-          "read": "createForm",
-          "params": {}
-        },
-        "editRelationshipForm": {
-          "source": {
-            "object": {
-              "input": "edgeTarget"
-            }
-          },
-          "read": "form",
           "params": {}
         },
         "sourceOverview": {
@@ -237,12 +111,6 @@
             "input": "archiveTarget"
           }
         },
-        "newAttribute": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "platform:Attribute.save"
-          }
-        },
         "createSession": {
           "operation": {
             "kind": "PlatformOperation",
@@ -250,78 +118,6 @@
           },
           "target": {
             "input": "agentTarget"
-          }
-        },
-        "editAttribute": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "platform:Attribute.save"
-          },
-          "target": {
-            "input": "attrTarget"
-          }
-        },
-        "newObjectType": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "platform:ObjectType.save"
-          }
-        },
-        "editObjectType": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "platform:ObjectType.save"
-          },
-          "target": {
-            "input": "nodeTarget"
-          }
-        },
-        "newRelationship": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "platform:Relationship.save"
-          }
-        },
-        "editRelationship": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "platform:Relationship.save"
-          },
-          "target": {
-            "input": "edgeTarget"
-          }
-        },
-        "deleteObjectType": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "objectTypes.delete"
-          },
-          "target": {
-            "input": "nodeTarget"
-          }
-        },
-        "deleteAttribute": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "attributes.delete"
-          },
-          "target": {
-            "input": "attrTarget"
-          }
-        },
-        "deleteRelationship": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "relationships.delete"
-          },
-          "target": {
-            "input": "edgeTarget"
-          }
-        },
-        "gewu_listProjectChanges": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.listProjectChanges"
           }
         },
         "gewu_composerOptions": {
@@ -336,58 +132,10 @@
             "id": "gewu.conversationAgentId"
           }
         },
-        "gewu_readCanvasProject": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.readCanvasProject"
-          }
-        },
         "gewu_readModelingScope": {
           "operation": {
             "kind": "PlatformOperation",
             "id": "gewu.readModelingScope"
-          }
-        },
-        "gewu_readCompositionDrafts": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.readCompositionDrafts"
-          }
-        },
-        "gewu_validateCanvasIdentity": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.validateCanvasIdentity"
-          }
-        },
-        "gewu_previewCompoundMapping": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.previewCompoundMapping"
-          }
-        },
-        "gewu_readMappingTrial": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.readMappingTrial"
-          }
-        },
-        "gewu_compareMappingTrial": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.compareMappingTrial"
-          }
-        },
-        "gewu_validateMappingRuleCanvas": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.validateMappingRuleCanvas"
-          }
-        },
-        "gewu_readDataSources": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.readDataSources"
           }
         },
         "gewu_readPermissionSnapshot": {
@@ -402,28 +150,16 @@
             "id": "gewu.readMappings"
           }
         },
-        "gewu_manualCanvasPreview": {
+        "gewu_writeOntology": {
           "operation": {
             "kind": "PlatformOperation",
-            "id": "gewu.manualCanvasPreview"
+            "id": "gewu.writeOntology"
           }
         },
-        "gewu_listWizardSources": {
+        "gewu_modelingPrescan": {
           "operation": {
             "kind": "PlatformOperation",
-            "id": "gewu.listWizardSources"
-          }
-        },
-        "gewu_readWizardDraft": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.readWizardDraft"
-          }
-        },
-        "gewu_readExpectedMatch": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.readExpectedMatch"
+            "id": "gewu.modelingPrescan"
           }
         },
         "gewu_directMappingProposal": {
@@ -432,40 +168,229 @@
             "id": "gewu.directMappingProposal"
           }
         },
-        "gewu_directMappingCommit": {
+        "gewu_reviewOntologyRemoval": {
           "operation": {
             "kind": "PlatformOperation",
-            "id": "gewu.directMappingCommit"
+            "id": "gewu.reviewOntologyRemoval"
           }
         },
-        "gewu_manualModelingDraft": {
+        "gewu_deleteOntologyModel": {
           "operation": {
             "kind": "PlatformOperation",
-            "id": "gewu.manualModelingDraft"
+            "id": "gewu.deleteOntologyModel"
           }
         },
-        "gewu_manualCanvasCommit": {
+        "gewu_readOntologyModel": {
           "operation": {
             "kind": "PlatformOperation",
-            "id": "gewu.manualCanvasCommit"
+            "id": "gewu.readOntologyModel"
           }
         },
-        "gewu_saveMapping": {
+        "gewu_sourceOverview": {
           "operation": {
             "kind": "PlatformOperation",
-            "id": "gewu.saveMapping"
+            "id": "gewu.sourceOverview"
           }
         },
-        "gewu_deleteMapping": {
+        "gewu_tableSchema": {
           "operation": {
             "kind": "PlatformOperation",
-            "id": "gewu.deleteMapping"
+            "id": "gewu.tableSchema"
+          }
+        }
+      },
+      "config": {}
+    }
+  },
+  {
+    "id": "builtin-product-gewu-session-list",
+    "input": {
+      "name": "格物 · 建模会话列表",
+      "description": "展示本项目会话与归档列表，切换当前会话或请求恢复。",
+      "visibility": "platform",
+      "componentId": "@ontomato/sdk:GewuSessionList",
+      "inputs": {},
+      "outputs": {},
+      "data": {
+        "sessions": {
+          "source": {
+            "type": {
+              "kind": "PlatformObjectType",
+              "id": "platform:AgentSession"
+            }
+          },
+          "read": "tasks",
+          "params": {
+            "limit": {
+              "literal": 50
+            },
+            "search": {
+              "literal": "【格物"
+            },
+            "origins": {
+              "literal": [
+                "user"
+              ]
+            }
+          }
+        }
+      },
+      "operations": {},
+      "config": {}
+    }
+  },
+  {
+    "id": "builtin-product-gewu-source-browser",
+    "input": {
+      "name": "格物 · 数据源与表结构",
+      "description": "浏览数据源、表字段及关联，预览样本，编辑接入配置和建模范围。",
+      "visibility": "platform",
+      "componentId": "@ontomato/sdk:GewuSourceBrowser",
+      "inputs": {},
+      "outputs": {},
+      "data": {},
+      "operations": {
+        "gewu_readDataSources": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.readDataSources"
           }
         },
-        "gewu_mappingTransformAdvice": {
+        "gewu_readConnectors": {
           "operation": {
             "kind": "PlatformOperation",
-            "id": "gewu.mappingTransformAdvice"
+            "id": "gewu.readConnectors"
+          }
+        },
+        "gewu_previewSource": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.previewSource"
+          }
+        },
+        "gewu_sourceAction": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.sourceAction"
+          }
+        },
+        "gewu_saveDatasource": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.saveDatasource"
+          }
+        },
+        "gewu_testDatabaseConnection": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.testDatabaseConnection"
+          }
+        },
+        "gewu_testApiSource": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.testApiSource"
+          }
+        },
+        "gewu_discoverApiSourceResources": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.discoverApiSourceResources"
+          }
+        },
+        "gewu_fetchApiSourceSchema": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.fetchApiSourceSchema"
+          }
+        },
+        "gewu_previewApiSource": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.previewApiSource"
+          }
+        },
+        "gewu_uploadSourceFile": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.uploadSourceFile"
+          }
+        },
+        "gewu_updateRelationship": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.updateRelationship"
+          }
+        },
+        "gewu_deleteRelationship": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.deleteRelationship"
+          }
+        },
+        "gewu_confirmRelationships": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.confirmRelationships"
+          }
+        },
+        "gewu_previewModelingScopeImpact": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.previewModelingScopeImpact"
+          }
+        },
+        "gewu_updateModelingScope": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.updateModelingScope"
+          }
+        },
+        "gewu_createSqlDataset": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.createSqlDataset"
+          }
+        }
+      },
+      "config": {}
+    }
+  },
+  {
+    "id": "builtin-product-gewu-ontology-graph",
+    "input": {
+      "name": "格物 · 本体树与图谱",
+      "description": "联动对象树、关系图与详情，定位对象、编辑结构及保存布局。",
+      "visibility": "platform",
+      "componentId": "@ontomato/sdk:GewuOntologyGraph",
+      "inputs": {
+        "graphView": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
+      "outputs": {
+        "selectedNode": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "selectedEdge": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
+      "data": {},
+      "operations": {
+        "gewu_readLayout": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.readLayout"
+          }
+        },
+        "gewu_saveLayout": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.saveLayout"
           }
         },
         "gewu_createAttribute": {
@@ -564,148 +489,31 @@
             "id": "gewu.deleteDomain"
           }
         },
-        "gewu_jointInspect": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.jointInspect"
-          }
-        },
-        "gewu_jointStart": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.jointStart"
-          }
-        },
-        "gewu_jointStatus": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.jointStatus"
-          }
-        },
-        "gewu_jointRetry": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.jointRetry"
-          }
-        },
-        "gewu_listModelingDrafts": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.listModelingDrafts"
-          }
-        },
-        "gewu_saveModelingDraft": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.saveModelingDraft"
-          }
-        },
-        "gewu_readModelingDraft": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.readModelingDraft"
-          }
-        },
-        "gewu_previewModelingDraft": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.previewModelingDraft"
-          }
-        },
-        "gewu_applyModelingDraft": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.applyModelingDraft"
-          }
-        },
-        "gewu_discardModelingDraft": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.discardModelingDraft"
-          }
-        },
-        "gewu_readLayout": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.readLayout"
-          }
-        },
-        "gewu_saveLayout": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.saveLayout"
-          }
-        },
-        "gewu_readLocks": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.readLocks"
-          }
-        },
-        "gewu_lockTargets": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.lockTargets"
-          }
-        },
-        "gewu_unlockTargets": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.unlockTargets"
-          }
-        },
         "gewu_validateRelation": {
           "operation": {
             "kind": "PlatformOperation",
             "id": "gewu.validateRelation"
           }
-        },
-        "gewu_readOntologyModel": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.readOntologyModel"
-          }
-        },
-        "gewu_readGovernanceTodos": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.readGovernanceTodos"
-          }
-        },
+        }
+      },
+      "config": {}
+    }
+  },
+  {
+    "id": "builtin-product-gewu-modeling-report",
+    "input": {
+      "name": "格物 · 建模诊断报告",
+      "description": "展示工作稿覆盖率与关系诊断，定位待处理项。",
+      "visibility": "platform",
+      "componentId": "@ontomato/sdk:GewuModelingReport",
+      "inputs": {},
+      "outputs": {},
+      "data": {},
+      "operations": {
         "gewu_readWorkbenchCoverage": {
           "operation": {
             "kind": "PlatformOperation",
             "id": "gewu.readWorkbenchCoverage"
-          }
-        },
-        "gewu_readWorkbenchChecks": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.readWorkbenchChecks"
-          }
-        },
-        "gewu_startWorkbenchCheck": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.startWorkbenchCheck"
-          }
-        },
-        "gewu_setWorkbenchIssueDisposition": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.setWorkbenchIssueDisposition"
-          }
-        },
-        "gewu_updateQualityFindingStatus": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.updateQualityFindingStatus"
-          }
-        },
-        "gewu_readSourceChanges": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.readSourceChanges"
           }
         },
         "gewu_readLatestQualityReport": {
@@ -713,293 +521,32 @@
             "kind": "PlatformOperation",
             "id": "gewu.readLatestQualityReport"
           }
-        },
-        "gewu_createSqlDataset": {
+        }
+      },
+      "config": {}
+    }
+  },
+  {
+    "id": "builtin-product-gewu-source-changes",
+    "input": {
+      "name": "格物 · 数据源变更中心",
+      "description": "展示源结构变化、影响分析和变更明细，承接处理及定位。",
+      "visibility": "platform",
+      "componentId": "@ontomato/sdk:GewuSourceChanges",
+      "inputs": {},
+      "outputs": {},
+      "data": {},
+      "operations": {
+        "gewu_listProjectChanges": {
           "operation": {
             "kind": "PlatformOperation",
-            "id": "gewu.createSqlDataset"
+            "id": "gewu.listProjectChanges"
           }
         },
-        "gewu_readLifecycleSummary": {
+        "gewu_readSourceChanges": {
           "operation": {
             "kind": "PlatformOperation",
-            "id": "gewu.readLifecycleSummary"
-          }
-        },
-        "gewu_listReleaseCandidates": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.listReleaseCandidates"
-          }
-        },
-        "gewu_getReleaseCandidate": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.getReleaseCandidate"
-          }
-        },
-        "gewu_getNextReleaseVersion": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.getNextReleaseVersion"
-          }
-        },
-        "gewu_listValidationSnapshots": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.listValidationSnapshots"
-          }
-        },
-        "gewu_getValidationSnapshot": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.getValidationSnapshot"
-          }
-        },
-        "gewu_listValidationFindings": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.listValidationFindings"
-          }
-        },
-        "gewu_getDestinationStatus": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.getDestinationStatus"
-          }
-        },
-        "gewu_readVersions": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.readVersions"
-          }
-        },
-        "gewu_getVersionDetail": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.getVersionDetail"
-          }
-        },
-        "gewu_readRollbackRecords": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.readRollbackRecords"
-          }
-        },
-        "gewu_diffOntology": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.diffOntology"
-          }
-        },
-        "gewu_getReleasePackage": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.getReleasePackage"
-          }
-        },
-        "gewu_getWaiverDetail": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.getWaiverDetail"
-          }
-        },
-        "gewu_createReleaseCandidate": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.createReleaseCandidate"
-          }
-        },
-        "gewu_startCandidateValidation": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.startCandidateValidation"
-          }
-        },
-        "gewu_confirmReleaseCandidate": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.confirmReleaseCandidate"
-          }
-        },
-        "gewu_publishReleaseCandidate": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.publishReleaseCandidate"
-          }
-        },
-        "gewu_confirmAndPublishReleaseCandidate": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.confirmAndPublishReleaseCandidate"
-          }
-        },
-        "gewu_cancelReleaseCandidate": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.cancelReleaseCandidate"
-          }
-        },
-        "gewu_publishCurrent": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.publishCurrent"
-          }
-        },
-        "gewu_publishOntology": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.publishOntology"
-          }
-        },
-        "gewu_createReleaseWaiver": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.createReleaseWaiver"
-          }
-        },
-        "gewu_revokeReleaseWaiver": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.revokeReleaseWaiver"
-          }
-        },
-        "gewu_initializeDestination": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.initializeDestination"
-          }
-        },
-        "gewu_rollbackOntology": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.rollbackOntology"
-          }
-        },
-        "gewu_listInstanceExtractionVersions": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.listInstanceExtractionVersions"
-          }
-        },
-        "gewu_extractionDependencies": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.extractionDependencies"
-          }
-        },
-        "gewu_previewCanvasCompositionDataset": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.previewCanvasCompositionDataset"
-          }
-        },
-        "gewu_createCanvasCompositionDataset": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.createCanvasCompositionDataset"
-          }
-        },
-        "gewu_previewInstanceDataset": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.previewInstanceDataset"
-          }
-        },
-        "gewu_previewData": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.previewData"
-          }
-        },
-        "gewu_readConnectors": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.readConnectors"
-          }
-        },
-        "gewu_previewSource": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.previewSource"
-          }
-        },
-        "gewu_sourceAction": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.sourceAction"
-          }
-        },
-        "gewu_saveDatasource": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.saveDatasource"
-          }
-        },
-        "gewu_testDatabaseConnection": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.testDatabaseConnection"
-          }
-        },
-        "gewu_testApiSource": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.testApiSource"
-          }
-        },
-        "gewu_discoverApiSourceResources": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.discoverApiSourceResources"
-          }
-        },
-        "gewu_fetchApiSourceSchema": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.fetchApiSourceSchema"
-          }
-        },
-        "gewu_previewApiSource": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.previewApiSource"
-          }
-        },
-        "gewu_uploadSourceFile": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.uploadSourceFile"
-          }
-        },
-        "gewu_updateRelationship": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.updateRelationship"
-          }
-        },
-        "gewu_deleteRelationship": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.deleteRelationship"
-          }
-        },
-        "gewu_confirmRelationships": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.confirmRelationships"
-          }
-        },
-        "gewu_previewModelingScopeImpact": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.previewModelingScopeImpact"
-          }
-        },
-        "gewu_updateModelingScope": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.updateModelingScope"
+            "id": "gewu.readSourceChanges"
           }
         },
         "gewu_getChange": {
@@ -1061,17 +608,556 @@
             "kind": "PlatformOperation",
             "id": "gewu.handleChange"
           }
+        }
+      },
+      "config": {}
+    }
+  },
+  {
+    "id": "builtin-product-gewu-governance-checks",
+    "input": {
+      "name": "格物 · 治理与发布检查",
+      "description": "展示治理待办及阻断项，刷新检查、处理问题和切换版本页。",
+      "visibility": "platform",
+      "componentId": "@ontomato/sdk:GewuGovernanceChecks",
+      "inputs": {
+        "checkTab": {
+          "kind": "scalar",
+          "type": "string"
         },
-        "gewu_sourceOverview": {
+        "checksOpen": {
+          "kind": "scalar",
+          "type": "boolean"
+        }
+      },
+      "outputs": {},
+      "data": {},
+      "operations": {
+        "gewu_readGovernanceTodos": {
           "operation": {
             "kind": "PlatformOperation",
-            "id": "gewu.sourceOverview"
+            "id": "gewu.readGovernanceTodos"
           }
         },
-        "gewu_tableSchema": {
+        "gewu_readWorkbenchChecks": {
           "operation": {
             "kind": "PlatformOperation",
-            "id": "gewu.tableSchema"
+            "id": "gewu.readWorkbenchChecks"
+          }
+        },
+        "gewu_startWorkbenchCheck": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.startWorkbenchCheck"
+          }
+        },
+        "gewu_setWorkbenchIssueDisposition": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.setWorkbenchIssueDisposition"
+          }
+        },
+        "gewu_updateQualityFindingStatus": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.updateQualityFindingStatus"
+          }
+        }
+      },
+      "config": {}
+    }
+  },
+  {
+    "id": "builtin-product-gewu-release-versions",
+    "input": {
+      "name": "格物 · 本体版本与候选",
+      "description": "展示生命周期、校验快照、候选版本和回滚记录。",
+      "visibility": "platform",
+      "componentId": "@ontomato/sdk:GewuRelease",
+      "inputs": {},
+      "outputs": {},
+      "data": {},
+      "operations": {
+        "gewu_readLifecycleSummary": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.readLifecycleSummary"
+          }
+        },
+        "gewu_listReleaseCandidates": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.listReleaseCandidates"
+          }
+        },
+        "gewu_getReleaseCandidate": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.getReleaseCandidate"
+          }
+        },
+        "gewu_listValidationSnapshots": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.listValidationSnapshots"
+          }
+        },
+        "gewu_getValidationSnapshot": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.getValidationSnapshot"
+          }
+        },
+        "gewu_listValidationFindings": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.listValidationFindings"
+          }
+        },
+        "gewu_previewIdentityRebuild": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.previewIdentityRebuild"
+          }
+        },
+        "gewu_acceptIdentityRebuild": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.acceptIdentityRebuild"
+          }
+        },
+        "gewu_readVersions": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.readVersions"
+          }
+        },
+        "gewu_getVersionDetail": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.getVersionDetail"
+          }
+        },
+        "gewu_readRollbackRecords": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.readRollbackRecords"
+          }
+        },
+        "gewu_getReleasePackage": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.getReleasePackage"
+          }
+        },
+        "gewu_startCandidateValidation": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.startCandidateValidation"
+          }
+        },
+        "gewu_confirmReleaseCandidate": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.confirmReleaseCandidate"
+          }
+        },
+        "gewu_publishReleaseCandidate": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.publishReleaseCandidate"
+          }
+        },
+        "gewu_cancelReleaseCandidate": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.cancelReleaseCandidate"
+          }
+        },
+        "gewu_rollbackOntology": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.rollbackOntology"
+          }
+        }
+      },
+      "config": {
+        "view": "versions"
+      }
+    }
+  },
+  {
+    "id": "builtin-product-gewu-release-publish",
+    "input": {
+      "name": "格物 · 本体发布确认",
+      "description": "展示发布准备、版本号及交付目标，按授权确认发布。",
+      "visibility": "platform",
+      "componentId": "@ontomato/sdk:GewuRelease",
+      "inputs": {},
+      "outputs": {},
+      "data": {},
+      "operations": {
+        "gewu_getNextReleaseVersion": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.getNextReleaseVersion"
+          }
+        },
+        "gewu_getDestinationStatus": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.getDestinationStatus"
+          }
+        },
+        "gewu_createReleaseCandidate": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.createReleaseCandidate"
+          }
+        },
+        "gewu_confirmAndPublishReleaseCandidate": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.confirmAndPublishReleaseCandidate"
+          }
+        },
+        "gewu_publishCurrent": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.publishCurrent"
+          }
+        },
+        "gewu_publishOntology": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.publishOntology"
+          }
+        },
+        "gewu_initializeDestination": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.initializeDestination"
+          }
+        }
+      },
+      "config": {
+        "view": "publish"
+      }
+    }
+  },
+  {
+    "id": "builtin-product-gewu-release-waiver",
+    "input": {
+      "name": "格物 · 风险豁免",
+      "description": "查看校验风险与豁免详情，提交或撤销豁免。",
+      "visibility": "platform",
+      "componentId": "@ontomato/sdk:GewuRelease",
+      "inputs": {},
+      "outputs": {},
+      "data": {},
+      "operations": {
+        "gewu_getWaiverDetail": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.getWaiverDetail"
+          }
+        },
+        "gewu_createReleaseWaiver": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.createReleaseWaiver"
+          }
+        },
+        "gewu_revokeReleaseWaiver": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.revokeReleaseWaiver"
+          }
+        }
+      },
+      "config": {
+        "view": "waiver"
+      }
+    }
+  },
+  {
+    "id": "builtin-product-gewu-version-diff",
+    "input": {
+      "name": "格物 · 本体版本差异",
+      "description": "对照工作稿与目标版本，显示结构差异。",
+      "visibility": "platform",
+      "componentId": "@ontomato/sdk:GewuRelease",
+      "inputs": {},
+      "outputs": {},
+      "data": {},
+      "operations": {
+        "gewu_diffOntology": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.diffOntology"
+          }
+        }
+      },
+      "config": {
+        "view": "diff"
+      }
+    }
+  },
+  {
+    "id": "builtin-product-gewu-ontology-locks",
+    "input": {
+      "name": "格物 · 本体锁定管理",
+      "description": "查看已锁定对象和属性，按选中范围发起锁定或解锁。",
+      "visibility": "platform",
+      "componentId": "@ontomato/sdk:GewuOntologyLocks",
+      "inputs": {},
+      "outputs": {},
+      "data": {},
+      "operations": {
+        "gewu_readLocks": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.readLocks"
+          }
+        },
+        "gewu_lockTargets": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.lockTargets"
+          }
+        },
+        "gewu_unlockTargets": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.unlockTargets"
+          }
+        }
+      },
+      "config": {}
+    }
+  },
+  {
+    "id": "builtin-product-gewu-manual-canvas",
+    "input": {
+      "name": "格物 · 手动建模画布",
+      "description": "编辑投影、血缘、映射与组合规则，预览结果和管理画布草稿。",
+      "visibility": "platform",
+      "componentId": "@ontomato/sdk:GewuManualCanvas",
+      "inputs": {},
+      "outputs": {},
+      "data": {},
+      "operations": {
+        "gewu_readCanvasProject": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.readCanvasProject"
+          }
+        },
+        "gewu_readCompositionDrafts": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.readCompositionDrafts"
+          }
+        },
+        "gewu_validateCanvasIdentity": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.validateCanvasIdentity"
+          }
+        },
+        "gewu_previewCompoundMapping": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.previewCompoundMapping"
+          }
+        },
+        "gewu_readMappingTrial": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.readMappingTrial"
+          }
+        },
+        "gewu_compareMappingTrial": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.compareMappingTrial"
+          }
+        },
+        "gewu_validateMappingRuleCanvas": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.validateMappingRuleCanvas"
+          }
+        },
+        "gewu_manualCanvasPreview": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.manualCanvasPreview"
+          }
+        },
+        "gewu_manualModelingDraft": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.manualModelingDraft"
+          }
+        },
+        "gewu_manualCanvasCommit": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.manualCanvasCommit"
+          }
+        },
+        "gewu_saveMapping": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.saveMapping"
+          }
+        },
+        "gewu_deleteMapping": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.deleteMapping"
+          }
+        },
+        "gewu_mappingTransformAdvice": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.mappingTransformAdvice"
+          }
+        },
+        "gewu_jointInspect": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.jointInspect"
+          }
+        },
+        "gewu_jointStart": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.jointStart"
+          }
+        },
+        "gewu_jointStatus": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.jointStatus"
+          }
+        },
+        "gewu_jointRetry": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.jointRetry"
+          }
+        },
+        "gewu_listModelingDrafts": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.listModelingDrafts"
+          }
+        },
+        "gewu_applyModelingDraft": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.applyModelingDraft"
+          }
+        },
+        "gewu_discardModelingDraft": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.discardModelingDraft"
+          }
+        },
+        "gewu_listInstanceExtractionVersions": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.listInstanceExtractionVersions"
+          }
+        },
+        "gewu_extractionDependencies": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.extractionDependencies"
+          }
+        },
+        "gewu_previewCanvasCompositionDataset": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.previewCanvasCompositionDataset"
+          }
+        },
+        "gewu_createCanvasCompositionDataset": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.createCanvasCompositionDataset"
+          }
+        },
+        "gewu_previewInstanceDataset": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.previewInstanceDataset"
+          }
+        },
+        "gewu_previewData": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.previewData"
+          }
+        },
+        "gewu_readModelingDraft": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.readModelingDraft"
+          }
+        },
+        "gewu_previewModelingDraft": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.previewModelingDraft"
+          }
+        },
+        "gewu_saveModelingDraft": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.saveModelingDraft"
+          }
+        }
+      },
+      "config": {}
+    }
+  },
+  {
+    "id": "builtin-product-gewu-mapping-wizard",
+    "input": {
+      "name": "格物 · 直映建模向导",
+      "description": "选择数据表和匹配策略，查看直映结果，转入手动画布。",
+      "visibility": "platform",
+      "componentId": "@ontomato/sdk:GewuMappingWizard",
+      "inputs": {},
+      "outputs": {},
+      "data": {},
+      "operations": {
+        "gewu_listWizardSources": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.listWizardSources"
+          }
+        },
+        "gewu_readWizardDraft": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.readWizardDraft"
+          }
+        },
+        "gewu_readExpectedMatch": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.readExpectedMatch"
+          }
+        },
+        "gewu_directMappingCommit": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.directMappingCommit"
           }
         }
       },

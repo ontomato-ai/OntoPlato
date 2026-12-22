@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { embedSyncView } from './sync-layout.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '../../../..')
@@ -11,18 +12,11 @@ const syncSrc = path.join(syncFrontend, 'src')
 export default defineConfig({
   root: here,
   plugins: [{
-    name: 'gewu-sync-read-availability',
+    name: 'gewu-sync-panel',
     enforce: 'pre',
     transform(code, id) {
-      if (!id.replaceAll('\\', '/').endsWith('/views/v2/SyncRunsV2.vue')) return
-      // These auxiliary lists catch missing reads as []. Do not report a
-      // false zero or route users back to the same view via a catch-all.
-      for (const key of ['apiDispatches', 'flowTasks']) {
-        const count = `count: ${key}.value.length`
-        if (!code.includes(count)) throw new Error(`Missing source option: ${key}`)
-        code = code.replace(count, "count: '未接入', disabled: true")
-      }
-      return code.replace('Promise.allSettled([loadTargets(), loadFlow(), loadApiDispatches()])', 'loadTargets()')
+      if (!id.replaceAll('\\', '/').includes('/sync-engine/frontend/src/') || !/\.(vue|js)$/.test(id)) return
+      return embedSyncView(path.basename(id), code)
     },
   }, vue()],
   resolve: {

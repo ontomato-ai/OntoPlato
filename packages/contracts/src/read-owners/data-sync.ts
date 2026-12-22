@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { syncActions, syncFeatures, syncOperationId, syncReads, syncResult, type SyncFeature } from "../sync-features";
 import { CANCEL_SYNC_RELEASE, CREATE_SYNC_RELEASE, DELETE_SYNC_BATCH, PREPARE_SYNC_REBUILD_TARGET, SYNC_BATCH, SYNC_MODEL, SYNC_TARGET } from "../platform-object-identifiers";
 import { describeType, type OwnerObjectDeclaration } from "../platform-read-declarations";
 
@@ -91,12 +92,37 @@ export const syncTargetSmartqaStatusShape = {
   meaning: "Whether the reader's project binds a SmartQA (semantic) target, and that target's configuration summary.",
 } as const;
 
+function featureOwner(key: SyncFeature): OwnerObjectDeclaration {
+  const type = syncFeatures[key].type.slice("platform:".length);
+  const reads: NonNullable<OwnerObjectDeclaration["reads"]> = Object.fromEntries(
+    syncReads.filter(spec => spec.feature === key).map(spec => [spec.name, {
+      source: "type", parameterMode: "fixed",
+      params: spec.name === "syncContext" ? Object.freeze({}) : { request: "ontologyParameter" as const },
+      result: {
+        id: syncResult(spec), meaning: "Project-scoped GeWu " + spec.name,
+        schema: z.union([syncLooseRecord, z.array(syncLooseRecord)]),
+      },
+    } as const]),
+  );
+  return { ...describeType(type.charAt(0).toLowerCase() + type.slice(1), "capability"), reads,
+    operations: syncActions.filter(spec => spec.feature === key).map(syncOperationId) };
+}
+const batches = featureOwner("batches");
 /** Synchronization reads are declared here so projections can bind them like any other platform object. */
 export const dataSyncTypes: Readonly<Record<string, OwnerObjectDeclaration>> = {
+  [syncFeatures.api.type]: featureOwner("api"),
+  [syncFeatures.flows.type]: featureOwner("flows"),
+  [syncFeatures.tools.type]: featureOwner("tools"),
   [SYNC_BATCH]: {
     ...describeType("syncBatch", "capability"),
-    operations: [DELETE_SYNC_BATCH, CANCEL_SYNC_RELEASE],
+    operations: [DELETE_SYNC_BATCH, CANCEL_SYNC_RELEASE, ...batches.operations!],
     reads: {
+      ...batches.reads,
+      taskCounts: {
+        source: "type", parameterMode: "fixed", params: { request: "ontologyParameter" }, requiredParams: ["request"],
+        result: { id: "platform:SyncBatch/TaskCounts", meaning: "MetricView totals from one project summary, not the visible page.",
+          schema: z.object({ active: z.number().int().nonnegative(), failed: z.number().int().nonnegative() }).strict() },
+      },
       list: {
         source: "type",
         parameterMode: "fixed",

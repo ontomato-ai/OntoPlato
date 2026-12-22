@@ -2,6 +2,7 @@ import { computed, inject, nextTick, onBeforeUnmount, reactive, ref, watch } fro
 import { message } from 'ant-design-vue'
 import { FullscreenExitOutlined, FullscreenOutlined, PartitionOutlined, SyncOutlined } from '@ant-design/icons-vue'
 import OntologyModelingToolbar from '@/views/ontology-modeling/components/OntologyModelingToolbar.vue'
+import { useOntologyHelpers } from '@/views/ontology-modeling/composables/useOntologyHelpers.js'
 import WorkbenchRelationGraph from './WorkbenchRelationGraph.vue'
 import WorkbenchProcessGraph from './WorkbenchProcessGraph.vue'
 import WorkbenchDomainRail from './components/WorkbenchDomainRail.vue'
@@ -55,7 +56,7 @@ const ontologyData = computed(() => {
   const source = props.graph || {}
   const classes = (source.classes || []).map(item => ({
     ...item,
-    domain: String(item.domain || item.domain_id || item.domain_key || '未分组'),
+    domain: String(item.domain || item.domain_key || item.domainKey || item.domain_id || item.domainId || '未分组'),
   }))
   return {
     classes,
@@ -151,8 +152,12 @@ const sourceCoverageMetrics = computed(() => ({ handledRate: null, total: 0 }))
 const attributeCoverageMetrics = computed(() => null)
 const questionSupportStats = computed(() => ({ rate: null, total: 0 }))
 
+// Use the original, unfiltered domain order, not the sorted rail or visible classes.
+const { getDomainColor: domainDisplayColor } = useOntologyHelpers(ontologyData)
 function getDomainColor(key) {
-  return ontologyData.value.domains.find(item => String(item.id || item.name || item.domain_id || item.domain_key) === String(key))?.color || '#64748b'
+  // Match the synthetic ungrouped row in buildOntologyObjectTree.
+  if (key === '未分组' || key === '__ungrouped__' || key === 'ungrouped') return '#94a3b8'
+  return domainDisplayColor(key)
 }
 function getDomainName(key) {
   const domain = ontologyData.value.domains.find(item => String(item.id || item.name || item.domain_id || item.domain_key) === String(key))
@@ -270,6 +275,15 @@ let autoSaveBuffer = null
 // Fit and resize emit the same event as a user pan. Never persist an initial
 // camera position or overwrite another view's layout when opening the graph.
 let layoutIntent = false
+watch(relationDomainFilter, (key) => {
+  layoutIntent = false
+  clearTimeout(autoSaveTimer)
+  // Filtering uses the native per-domain fit. Restore saved coordinates only
+  // when returning to the full graph, fitting its actual bounds, not the old zoom.
+  if (!key && Object.keys(savedGraphPositions.value).length) {
+    graphViewRef.value?.restoreRelationLayout?.({ nodes: savedGraphPositions.value }, { fit: true })
+  }
+}, { flush: 'post' })
 watch(graphViewRef, (graph, previous, cleanup) => {
   layoutIntent = false
   clearTimeout(autoSaveTimer)
@@ -277,6 +291,7 @@ watch(graphViewRef, (graph, previous, cleanup) => {
   if (!root?.addEventListener) return
   const mark = event => {
     if (event.type === 'pointermove' && !event.buttons) return
+    if (event.target.closest('.workbench-canvas-zoom__value')) return
     if (event.target.closest('.workbench-relation-graph, .relation-canvas-zoom, [aria-label="重新计算布局"]')) layoutIntent = true
   }
   const events = ['pointermove', 'wheel', 'click']
