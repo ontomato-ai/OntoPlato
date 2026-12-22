@@ -272,7 +272,9 @@ const bodyText = computed(() => {
 const isHidden = computed(() => {
   if (slots.default) return false;
   const { state, record, fieldText } = resolvedBound.value;
-  if (state === "loading") return false;
+  if (state === "loading") {
+    return props.hideWhenEmpty && !resolvedTitle.value && !resolvedStaticText.value;
+  }
   if (boundDatum?.name === "record") {
     // A record banner is drawn on one field, templated sentence or not: while that field has no value the banner says
     // nothing a reader could act on, so it is not drawn.
