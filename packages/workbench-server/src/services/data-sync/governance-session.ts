@@ -9,6 +9,7 @@ import { createHmac } from "node:crypto";
 import { z } from "zod";
 import { HttpError } from "../../utils/errors";
 import type { ProductOwner } from "../product-governance/service-authentication";
+import { getDataEnginePool } from "../../infrastructure/data-engine-postgres";
 
 export interface GovernanceSession {
   accessToken: string;
@@ -36,15 +37,44 @@ function assertionSecret(): string {
   return secret;
 }
 
+/**
+ * Whether the reader currently administers this platform domain.
+ *
+ * The platform membership table is authoritative. A failed lookup never grants
+ * the claim, so an unavailable data-engine database can only downgrade to the
+ * ordinary domain-member path.
+ */
+export async function platformDomainAdmin(owner: ProductOwner): Promise<boolean> {
+  if (!owner.domainId || !owner.userId) return false;
+  try {
+    const result = await getDataEnginePool().query<{ admin: number }>(
+      `SELECT 1 AS admin
+         FROM sys_domain_membership m
+         JOIN sys_user u ON u.id = m.user_id
+        WHERE m.domain_id::text = $1
+          AND m.user_id::text = $2
+          AND m.is_admin = 1
+          AND u.active = 1
+          AND u.enable = 1
+        LIMIT 1`,
+      [owner.domainId, owner.userId],
+    );
+    return result.rows.length > 0;
+  } catch {
+    return false;
+  }
+}
+
 /** The same subject the platform session bridge signs: domain plus reader, never a display name. */
-function platformAssertion(owner: ProductOwner): string {
+export function platformAssertion(owner: ProductOwner, domainAdmin = false): string {
   const claims = {
     sub: `${owner.domainId}:${owner.userId}`,
     login: "",
     name: "",
-    // A data-sync session carries only the canonical OntoPlato subject. It has
-    // no DataGov membership or administrative claim.
+    // A data-sync session carries no platform-wide admin claim. Domain admin is
+    // a separate, signed fact that governance may map to a project-scoped role.
     platformAdmin: false,
+    domainAdmin: domainAdmin === true,
     domainId: owner.domainId,
   };
   const payload = Buffer.from(JSON.stringify(claims), "utf8").toString("base64url");
@@ -87,7 +117,7 @@ export async function governanceSession(owner: ProductOwner): Promise<Governance
   const key = `${owner.domainId}:${owner.userId}`;
   const cached = sessions.get(key);
   if (cached && cached.expiresAt * 1000 - 5000 > Date.now()) return cached;
-  const assertion = platformAssertion(owner);
+  const assertion = platformAssertion(owner, await platformDomainAdmin(owner));
   const resolved = await postPlatformSession(assertion, owner.domainId, null);
   if (!resolved.projectId) throw new HttpError(409, "The reader's domain has no governance project", "DATA_SYNC_PROJECT_UNRESOLVED");
   const active = await postPlatformSession(assertion, owner.domainId, resolved.projectId);

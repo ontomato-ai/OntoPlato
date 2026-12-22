@@ -21,3 +21,10 @@
 - 根因：`runs[].process` 的 `thinking` 被原生投影无条件映射为 ChatView 的 reasoning；首次发送没有本地乐观用户轮，`session.set` 触发 `loading=true`，且标题/模型芯片只读服务端快照；原生无用量投影却保留了底部运行占位。
 - 修复：原生投影不再暴露 `thinking`；新会话首个发送立即清空草稿、显示乐观用户消息/标题，该 id 的初始历史读取不置 loading；服务端回显后同 tick 替换；失败清乐观并恢复草稿；新会话 shell 未就绪时 composer 暂用入口 agent；原生隐藏无数据底部统计和重复上下文提示。
 - 防再犯：原生聊天不要把 provider 的隐藏推理直接当产品状态；发送中状态要由本地 pending 与权威回显一致驱动，不能用服务端加载态覆盖乐观消息。
+
+## 2026-12-22 · 平台域管理员与数据治理项目角色自动映射
+
+- 现象：平台新建域的管理员（如 `test2`）打开格物后右侧提示“缺少权限：ontology.view”，发消息时又显示“当前项目尚未就绪。”。
+- 根因：平台会话桥签发的断言只有 `platformAdmin:false`，没有携带平台域管理员事实；数据治理桥只认全局 `platformAdmin`，其余用户统一给 `system_viewer`（仅 `audit.view`），导致 `GET /api/v1/ontology/` 返回 403，模型上下文加载失败后 `projectId=0`。
+- 修复：`governance-session.ts` 查 `sys_domain_membership.is_admin` 并在签名断言中增加 `domainAdmin`；`platform_bridge.py` 对 `domainAdmin` 仅为其域对应项目授予 `project_admin` 作用域（`scope_type=project`）；当平台撤销域管理员时只回收桥自动创建的授权（`granted_reason=platform_domain_admin`），不触碰手工授权。
+- 防再犯：平台身份桥新增角色事实必须显式签名并按项目作用域映射；不要用全局管理员或普通 viewer 角色代替域管理员，也不能让客户端自行声明角色。

@@ -136,7 +136,7 @@ describe("data-sync platform read registrations", () => {
     const [payload, expires, signature] = String(firstBody.assertion).split(".");
     expect(createHmac("sha256", SECRET).update(`${payload}.${expires}`).digest("hex")).toBe(signature);
     expect(JSON.parse(Buffer.from(payload!, "base64url").toString("utf8"))).toMatchObject({
-      sub: "domain-1:user-1", domainId: "domain-1", platformAdmin: false,
+      sub: "domain-1:user-1", domainId: "domain-1", platformAdmin: false, domainAdmin: false,
     });
     expect(Number(expires)).toBeGreaterThan(Math.floor(Date.now() / 1000));
     expect(JSON.parse(String(fetchMock.mock.calls[1]![1].body))).toMatchObject({ project_id: 7 });
