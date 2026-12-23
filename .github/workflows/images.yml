@@ -87,6 +87,12 @@ jobs:
             echo "MAVEN_SETTINGS_EOF"
           } >> "$GITHUB_ENV"
 
+      # Workbench compiles the native GeWu SDK from the DataGov frontends on the runner.
+      - name: Install native component build dependencies
+        run: |
+          npm ci --prefix services/sync-engine/frontend --no-audit --no-fund
+          npm ci --prefix applications/data-governance/ui --no-audit --no-fund
+
       # Cache refs live in a dedicated cache package (one ref per image and architecture).
       # Rehearsal runs (ci/** or manual dispatches on feature branches) read the mainline
       # cache without overwriting it.
