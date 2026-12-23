@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CANCEL_SYNC_RELEASE, CREATE_SYNC_RELEASE, DELETE_SYNC_BATCH, SYNC_BATCH, SYNC_MODEL, SYNC_TARGET, platformObjectTypes, platformReadResultShapes } from "@ontomato/contracts/platform-object-types";
 import type { RegisteredDataReadContext, RegisteredDataReadRegistration } from "../../product-panels/registered-data-read";
-import type { PanelOperationHost } from "../../product-panels/server-operations";
+import { panelServerOperationLabel, type PanelOperationHost } from "../../product-panels/server-operations";
 import { clearGovernanceSessionCache, dataSyncDataReadRegistrations } from "../panel-reads";
 import { dataSyncOperations } from "../operations";
 import { syncReads, syncFeatures, syncActions, syncOperationId, syncResult } from "@ontomato/contracts/sync-features";
@@ -54,6 +54,14 @@ afterEach(() => {
 });
 
 describe("data-sync platform read registrations", () => {
+  it("labels the native semantic publish operation for the panel UI", () => {
+    const operation = dataSyncOperations.find(entry => entry.handlerRef === "sync.tools.publishSemantics");
+    expect(operation).toBeDefined();
+    for (const locale of ["zh-CN", "en", "zh-TW", "ja", "de", "fr", "ar"]) {
+      expect(panelServerOperationLabel(operation!, locale).trim()).toBeTruthy();
+    }
+  });
+
   it("uses only the current domain's task MetricView, never raw records or a page count", async () => {
     const request = { active_count: 4, failed_count: 1, execution_active_count: 2, execution_failed_count: 3 };
     const ctx = context({ params: { request } });
