@@ -64,5 +64,5 @@
 - 修复：后端 sanitize `column_metadata`（忽略类型提示，类型以 Parquet/CSV 为准）；Workbench 方法对未成功回执抛出逐表错误，CLI 读取失败原因。防再犯：批量写接口必须检查业务回执，不可用 HTTP 200/外层 `kind=success` 代替实际成功；导入后先回读来源清单。
 - 交互说明：GeWu 默认“执行前确认”是会话级安全模式（右上角可切自动执行），不是提示词让 AI 多问。旧失败会话的历史回执不会自动更正，需用户取消当前确认并重新发起 import-tables。
 - 症状：正确新建 PostgreSQL 来源 `123` 后来源树仍显示 0 张表；另一条 `crm` 连接测试无响应。根因：前端原生页面未挂载可选进度弹框，保存后不会轮询 `structure-recognition-status`，只在 8 秒后拉一次（识别被可选值域画像拖到 12.4 秒）；`crm` 是 AI 先传 `postgres` 被拒后误存成 `mysql` 连 5432，60 秒超时。
-- 修复：系统智能体连接测试/保存统一规范化 `postgres/pgsql→postgresql`、`mssql→sqlserver`；结构识别先写 `completed` 再跑 best-effort 画像；画像采样从每表最多 30 次主键 seek 改为一次 `first_n LIMIT 200`；原生数据源创建在 workbench 动作层主动轮询状态，`completed/failed` 后自动刷新来源树。
+- 修复：系统智能体连接测试/保存统一规范化 `postgres/pgsql→postgresql`、`mssql→sqlserver`；结构识别先写 `completed` 再跑 best-effort 画像；画像采样从每表最多 30 次主键 seek 改为一次 `first_n LIMIT 200`（PostgreSQL 并发 4）；原生数据源创建在真正执行的 `manual-canvas/ManualCanvasPage.vue`（以及常规工作台 actions）主动轮询状态，`completed/failed` 后调用 `load({keepView:true})` / `loadWorkbenchResources()` 自动刷新来源树。不要只改 `workbenchDatasourceActions.js` 就假设原生 GeWu 已生效。
 - 验证：目标机 PostgreSQL 源 id6 已落库 28 张表（287 列）；区分“接口返回200/来源为空”与“数据未落库”，用 `data_sources.status`、`structure_recognition_progress`、`table_schemas` 三处回执核对。
