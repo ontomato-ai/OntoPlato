@@ -20,6 +20,7 @@ This glossary is the canonical Chinese ↔ English terminology reference for `do
 
 | 中文 | English (canonical) | Source | Usage notes |
 | --- | --- | --- | --- |
+| 运行耗时 | Performance | `platform-core` (`base/en.ts`, `base/zh-CN.ts`, `assistant.detailPerformance`) | Persisted runtime timing entry in the conversation process. |
 | 个人工作台 | Personal workspace | `workbench-server` (`builtins.ts`), `builtin-panels` (`workspace/personal-workspace/panel.json`) | Default landing page (`/home`). |
 | 应用广场 | Application gallery | `builtin-panels` (`workspace/application-gallery/panel.json`) | Sentence case in UI (`gallery`, not `Gallery`). |
 | 稷下 | Stoa | `apps/workbench/web/src/edition/ProductApplicationIdentity.vue` | Product identity of the Agent platform; distinct from the Data Agent named 探微. |

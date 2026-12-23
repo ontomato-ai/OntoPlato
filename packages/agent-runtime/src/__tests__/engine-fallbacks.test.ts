@@ -1,3 +1,4 @@
+import { Semaphore } from "../semaphore";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -31,6 +32,8 @@ function fixture(handle: HarnessSession, release: () => Promise<void>, stop: () 
     nextSeq: 1, inputPending: false, sealed: false,
   };
   const runtime = Object.assign(Object.create(AgentRuntime.prototype), {
+    startups: new Semaphore(), rootExecutions: new Semaphore(),
+    emit: async () => {},
     options: { root: workspace, hosts: [] }, locks: new Map(), active: new Map(), waiters: new Map(), sessionRunSubscribers: new Map(),
     files: new ArtifactFiles(path.join(workspace, "artifacts")),
     mcp: { resolve: async () => [] },
