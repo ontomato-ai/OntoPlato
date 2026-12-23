@@ -18,9 +18,9 @@ DataGov provides a governance workbench and a data synchronization entry as a pl
 
 ## Deployment and verification
 
-1. Follow [Install OntoPlato](../deployment/install.md) to deploy the platform, then append `deploy/docker-compose.datagov.yml` to `COMPOSE_FILE` in `.env` with the required shared secrets (including `DATAGOV_MODEL_INFERENCE_TOKEN`) and databases to start the governance backend, worker, Redis, and sync engine (`ontoplato-data-gov-api` and `ontoplato-sync-engine` are built by the standard `Images` pipeline, with both governance and sync UI bundles packaged inside `ontoplato-data-gov-api`).
+1. Follow [Install OntoPlato](../deployment/install.md) to deploy the platform, then append `deploy/docker-compose.datagov.yml` to `COMPOSE_FILE` in `.env` with the required shared secrets (including `DATAGOV_MODEL_INFERENCE_TOKEN` and `ONTOMATO_QUERY_SERVICE_TOKEN`) and databases to start the governance backend, workers, Redis, and sync engine. `ontoplato-data-gov-api`, `ontoplato-sync-engine`, and `ontoplato-data-gov-dag` are all built by the standard `Images` pipeline; the DAG worker is built from the same sync-engine source with the Node 24 and JDK 21 runtimes required by DAG scripts.
 2. Metron (`app-datagov-workbench`) is a built-in platform application: its application declaration and built-in panel ship with the images, and Data Engine reconciles them into the application catalog and domain defaults at startup (no manual application registration or database grant patch is needed). Open Metron as a member of any domain, verify that it resolves to that domain's governance project, and send a test message after configuring the domain's default model.
-3. Verify the sync engine health and host mode (`http://datagov-sync-api:19081/health` and `/runtime-mode` on the internal network), confirm that the sync UI loads and the release worker processes batches, and check `docker compose ps` to ensure `datagov-backend`, `datagov-worker`, `datagov-sync-api`, `datagov-sync-worker`, and `datagov-redis` are healthy.
+3. Verify the sync engine health and host mode (`http://datagov-sync-api:19081/health` and `/runtime-mode` on the internal network), confirm that the sync UI loads and the release worker processes batches, and check `docker compose ps` to ensure `datagov-backend`, `datagov-worker`, `datagov-sync-api`, `datagov-sync-worker`, `datagov-sync-dag`, and `datagov-redis` are healthy.
 
 ## Upgrading existing 5.0 fusion deployments
 
@@ -29,3 +29,4 @@ DataGov provides a governance workbench and a data synchronization entry as a pl
   1. Update `deploy/docker-compose.datagov.yml`.
   2. Add a random high-entropy `DATAGOV_MODEL_INFERENCE_TOKEN` to `.env` (for example, `openssl rand -hex 32`).
   3. Recreate the affected services: `docker compose up -d --wait agent-runtime datagov-backend datagov-worker` (alongside updating `workbench` and `data-engine` images).
+  4. When upgrading from `v5.0.0-rc.43` to `v5.0.0-rc.44`, apply the new `deploy/docker-compose.datagov.yml` and recreate `datagov-sync-dag`: it now pulls the published `ontoplato-data-gov-dag` image and carries the Watchtower scope label, so sites no longer build it locally and later `rc` updates replace it together with the other governance containers.

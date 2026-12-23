@@ -133,6 +133,21 @@ function rmSafeRead(path) {
   }
 }
 
+test("Images publishes the Data Governance DAG image and Compose keeps it in Watchtower scope", () => {
+  const registry = readFileSync(REGISTRY_SCRIPT, "utf8");
+  assert.match(registry, /"data-gov-dag ontoplato-data-gov-dag ontoplato-data-gov-dag"/);
+  const compose = readFileSync(join(ROOT, "deploy", "docker-compose.datagov.yml"), "utf8");
+  const service = compose.match(/ {2}datagov-sync-dag:\n([\s\S]*?)(?=\n {2}[a-z][a-z0-9-]*:|\nvolumes:)/)?.[1] ?? "";
+  assert.match(service, /ontoplato-data-gov-dag:\$\{ONTOMATO_VERSION/);
+  assert.match(service, /labels: \*datagov-autoupdate-scope/);
+  assert.doesNotMatch(service, /^\s+build:/m);
+  const dockerfile = readFileSync(join(ROOT, "services", "sync-engine", "backend", "Dockerfile"), "utf8");
+  assert.match(dockerfile, /FROM \$\{PYTHON_RUNTIME_IMAGE\} AS sync-engine/);
+  assert.match(dockerfile, /FROM sync-engine AS data-gov-dag/);
+  assert.match(dockerfile, /COPY --from=jdk \/opt\/java\/openjdk/);
+  assert.match(dockerfile, /COPY --from=node \/usr\/local\/bin\/node/);
+});
+
 test("develop pushes publish amd64-only dev (never edge) and ci/** rehearsals publish dual-arch build tags", (t) => {
   const { developSha, runScript } = createFixtureRepo(t);
   const build = "5.0.0-dev-ci100.1-gabcdef123456";
