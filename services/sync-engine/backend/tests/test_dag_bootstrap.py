@@ -1,15 +1,14 @@
-"""Run with python -m unittest test_bootstrap in the matching worker image."""
 import base64
 import json
 import unittest
 from unittest.mock import MagicMock, patch
 
+from app.dag_bootstrap import check_runtime, provision
 from app.execution_plugin_package import MANIFEST, PACKAGE_ID, validate_package
-from bootstrap import check_runtime, provision
 
 
 class BootstrapTest(unittest.TestCase):
-    @patch("bootstrap.package_row", side_effect=[None, {"status": "enabled"}])
+    @patch("app.dag_bootstrap.package_row", side_effect=[None, {"status": "enabled"}])
     def test_install_matches_upload_payload(self, _):
         conn = MagicMock()
         conn.execute.return_value.fetchone.return_value = None
@@ -23,17 +22,20 @@ class BootstrapTest(unittest.TestCase):
 
     def test_preserve_admin_decisions(self):
         for status in ("enabled", "disabled", "uninstalled"):
-            conn = MagicMock()
-            with patch("bootstrap.package_row", return_value={"status": status}):
+            with patch("app.dag_bootstrap.package_row", return_value={"status": status}):
+                conn = MagicMock()
                 self.assertEqual(provision(conn), status)
                 conn.execute.assert_called_once_with("select pg_advisory_xact_lock(73129410)")
 
-    @patch("bootstrap.package_row", return_value=None)
+    @patch("app.dag_bootstrap.package_row", return_value=None)
     def test_active_tasks_block_install(self, _):
+        conn = MagicMock()
+        conn.execute.return_value.fetchone.return_value = (1,)
         with self.assertRaises(RuntimeError):
-            provision(MagicMock())
+            provision(conn)
 
-    @patch("bootstrap.capabilities", return_value={lang: {"available": True} for lang in MANIFEST["languages"]})
-    def test_java_requires_compiler(self, _):
+    @patch("app.dag_bootstrap.capabilities", return_value={lang: {"available": True, "compiler": True} for lang in MANIFEST["languages"]})
+    def test_java_requires_compiler(self, capabilities):
+        capabilities.return_value["java"]["compiler"] = False
         with self.assertRaisesRegex(RuntimeError, "java"):
             check_runtime()

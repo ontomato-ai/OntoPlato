@@ -38,4 +38,9 @@ frontend/        同步界面源码（随治理应用一起构建与发布）
 
 ## 镜像与编排
 
-通过标准 OntoPlato 镜像流水线从源码构建（`make sync-engine ARCH=amd64|arm64`，发布为 `ghcr.io/ontomato-ai/ontoplato-sync-engine`），构建文件为 `services/sync-engine/backend/Dockerfile`。融合部署编排见仓根 `deploy/docker-compose.datagov.yml`，数据库连接与内部令牌由部署环境 `.env` 提供，不写入仓库。
+通过标准 OntoPlato 镜像流水线从源码构建，构建文件为 `services/sync-engine/backend/Dockerfile`：
+
+- `make sync-engine ARCH=amd64|arm64` 发布 API 与普通同步 Worker 镜像 `ghcr.io/ontomato-ai/ontoplato-sync-engine`。
+- `make data-gov-dag ARCH=amd64|arm64` 以同一 Dockerfile 的 `data-gov-dag` 目标发布 DAG Worker 镜像 `ghcr.io/ontomato-ai/ontoplato-data-gov-dag`，在同步引擎运行时上内置 Node 24 与 JDK 21，首次启动会幂等登记 `script-dag-package` 后运行 `app.dag_worker`。
+
+融合部署编排见仓根 `deploy/docker-compose.datagov.yml`，数据库连接与内部令牌由部署环境 `.env` 提供，不写入仓库。
