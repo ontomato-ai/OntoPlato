@@ -100,6 +100,7 @@ class DataEngineAccessBaselineTest {
             "PlatformComponentPackageController", "ProductSourceFunctionController",
             "WorkbenchPanelReadsController");
     private static final Map<String, Set<String>> SERVICE_METHODS = Map.of(
+            "AdminController", Set.of("publishPlatformSemantics"),
             "AgentExecutionController", Set.of("validate", "prepare", "resolve"),
             "ApplicationController", Set.of("panelUsesByPanel", "declare"),
             "AuthorizationPolicyGovernanceController", Set.of("entryRoots", "grantEntries",

@@ -7808,6 +7808,30 @@
             "en": {
               "panel.name": "GeWu Workbench",
               "panel.description": "The built-in GeWu data governance and ontology modeling workbench."
+            },
+            "ar": {
+              "panel.name": "GeWu Workbench",
+              "panel.description": "The built-in GeWu data governance and ontology modeling workbench."
+            },
+            "de": {
+              "panel.name": "GeWu Workbench",
+              "panel.description": "The built-in GeWu data governance and ontology modeling workbench."
+            },
+            "fr": {
+              "panel.name": "GeWu Workbench",
+              "panel.description": "The built-in GeWu data governance and ontology modeling workbench."
+            },
+            "it": {
+              "panel.name": "GeWu Workbench",
+              "panel.description": "The built-in GeWu data governance and ontology modeling workbench."
+            },
+            "ja": {
+              "panel.name": "GeWu Workbench",
+              "panel.description": "The built-in GeWu data governance and ontology modeling workbench."
+            },
+            "zh-TW": {
+              "panel.name": "GeWu Workbench",
+              "panel.description": "The built-in GeWu data governance and ontology modeling workbench."
             }
           }
         },
@@ -8855,6 +8879,30 @@
               "panel.description": "数据发布、API 源、同步任务、同步编排和数据工具。"
             },
             "en": {
+              "panel.name": "GeWu Data Sync",
+              "panel.description": "GeWu synchronization batches, targets and release wizard."
+            },
+            "ar": {
+              "panel.name": "GeWu Data Sync",
+              "panel.description": "GeWu synchronization batches, targets and release wizard."
+            },
+            "de": {
+              "panel.name": "GeWu Data Sync",
+              "panel.description": "GeWu synchronization batches, targets and release wizard."
+            },
+            "fr": {
+              "panel.name": "GeWu Data Sync",
+              "panel.description": "GeWu synchronization batches, targets and release wizard."
+            },
+            "it": {
+              "panel.name": "GeWu Data Sync",
+              "panel.description": "GeWu synchronization batches, targets and release wizard."
+            },
+            "ja": {
+              "panel.name": "GeWu Data Sync",
+              "panel.description": "GeWu synchronization batches, targets and release wizard."
+            },
+            "zh-TW": {
               "panel.name": "GeWu Data Sync",
               "panel.description": "GeWu synchronization batches, targets and release wizard."
             }
