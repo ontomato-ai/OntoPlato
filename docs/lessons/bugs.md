@@ -53,3 +53,13 @@
 - 配置极简原则：可推导的不配（服务 DNS/URL、由既有 `POSTGRES_*` 拼出的 DB URL）；可生成的不手填（一次性生成并共享给所有相关服务的断言密钥，由 prepare-env 持久化）；必须显式的是拓扑选择、外部凭据、外部地址等不可推导项。
 - 校验原则：health 必须覆盖“可见功能能否工作”的能力检查，不能只看进程存活；启动时 fail-fast，给出可操作错误（缺 DataGov 服务/请启用 overlay），不要等用户点功能才返回内部 error code。
 - 防再犯：部署验收要同时核对镜像 revision、compose 全量服务与关键 env 是否存在、功能级读接口 smoke；禁止只凭 healthy 或“镜像已更新”宣称部署完成。
+
+## 2026-12-24 · 格物会话：技能校验、附件白名单与导入回执
+
+- 症状：GeWu 发送报 `SKILL_NOT_FOUND: Skill is not in this domain's catalogue`；页面操作列表报 `has no label for 'panels.dataSync.operations.publishSemantics'`。根因：系统智能体走普通技能校验，把 `selectionScope=system-only` 的平台内置技能拒掉；恢复发布绑定时用了不存在的 i18n key。
+- 修复：系统智能体统一走 `prepareSystemAgentSkills`；操作标签复用已有 `panels.dataSync.publishSemantics`。防再犯：新增操作/内置技能要同时补回执与本地化测试，不要只在数据层验证。
+- 症状：聊天传 CSV 被自动登记为数据来源并报 openpyxl 不支持 CSV；补丁后仍拒绝 zip/任意文件。根因：`modeling-session.mjs` 的 `addFiles` 有扩展名白名单，`stage` 还调用 `host.importAttachment → uploadSourceFile`。
+- 修复：移除自动 importAttachment 绑定；聊天附件只 `host.upload`/`stageFile` 交 AI 工作区，允许任意合法文件名（仍限非空、≤50MB、每轮 12 个）。防再犯：附件输入不能用模板导入器；AI 自己写代码解析后统一用 `import-tables`。
+- 症状：AI 已生成 import manifest 且外层显示“执行成功”，但来源清单没有新来源。根因：AI 的 `column_metadata` 多带 `data_type`，旧导入器只接受 `display_name`/`description`；后端返回 `success:false` 但 Workbench 方法未抛错，外层 intent 仍记为成功。
+- 修复：后端 sanitize `column_metadata`（忽略类型提示，类型以 Parquet/CSV 为准）；Workbench 方法对未成功回执抛出逐表错误，CLI 读取失败原因。防再犯：批量写接口必须检查业务回执，不可用 HTTP 200/外层 `kind=success` 代替实际成功；导入后先回读来源清单。
+- 交互说明：GeWu 默认“执行前确认”是会话级安全模式（右上角可切自动执行），不是提示词让 AI 多问。旧失败会话的历史回执不会自动更正，需用户取消当前确认并重新发起 import-tables。
