@@ -3404,7 +3404,7 @@ defineExpose({refresh,changeProjection,focusChange,selectedNode,sources,openMode
     @open-sql-dataset="modalOpen=false;sqlDatasetOpen=true"
   />
   <WorkbenchSqlDatasetModal v-model:open="sqlDatasetOpen" :project-id="datasourceProjectId" :datasources="sources" @saved="handleSqlDatasetSaved" />
-  <input ref="fileUploadInput" class="gewu-source-file-input" type="file" accept=".csv,.tsv,.xlsx,.xls,.json,.jsonl,.txt" @change="handleFileUpload" />
+<input ref="fileUploadInput" class="gewu-source-file-input" type="file" accept=".csv,.tsv,.xlsx,.xls,.json,.jsonl,.sql,.txt" @change="handleFileUpload" />
 </template>
 <style>
 .gewu-source-panel-slot{display:flex;flex:1 1 auto;min-width:0;min-height:0;width:100%;height:100%;overflow:hidden}
