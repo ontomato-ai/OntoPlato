@@ -37,7 +37,7 @@
 
 ## 4. 数据路径与只读/写入闸门
 
-```
+```text
 SyncRunsV2 / StartSyncV2 / SyncWizardV2 (原版 Vue，域组件内嵌)
    └─ 原 @/utils/request → src/request-bridge.js → inject('gewu.dataSync.ops.v1')
         └─ panel.mjs ops：ensureSession（POST /api/datagov-session，tk=平台 data_agent_token）
@@ -92,5 +92,5 @@ SyncRunsV2 / StartSyncV2 / SyncWizardV2 (原版 Vue，域组件内嵌)
 | B 单测（155 node:18） | 5 passed |
 
 ## 9. 同步上游更新\n
-- 2026-12-20 下午 A 又推送 87cd8756、2a4b26cd（native ontology modeling / release checks，仅改动 \component-package/modeling\ 与 \projections/gewu-modeling-session.json\）。B 分支已 merge 到最新 \origin/feature-datagov-fusion-fix@2a4b26cd\（merge commit \5cb944b4\），冲突为 0；B 单测与 repo-layout 复跑通过。
 
+- 2026-12-20 下午 A 又推送 87cd8756、2a4b26cd（native ontology modeling / release checks，仅改动 \component-package/modeling\ 与 \projections/gewu-modeling-session.json\）。B 分支已 merge 到最新 \origin/feature-datagov-fusion-fix@2a4b26cd\（merge commit \5cb944b4\），冲突为 0；B 单测与 repo-layout 复跑通过。

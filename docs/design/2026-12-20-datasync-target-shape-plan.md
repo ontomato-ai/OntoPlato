@@ -75,16 +75,24 @@
 
 ## 6. 第一轮代码调研结论（2026-12-20 下午）
 
-- 平台面板类型表的真实组装入口在 **packages/workbench-server/src/services/product-panels/type-table.ts** 的 eadPanelTypeTable(owner, viewer)：platformTypeEntries() 从 @ontomato/contracts/platform-object-types 的 platformObjectTypes 生成；再追加业务对象类型（createOntologyModelReadAdapter）、域 Action（createActionReadAdapter 的 objectActions）以及结果形状 platformReadResultShapes。HTTP 入口为 packages/workbench-server/src/api/routes/app-builder.ts 的 GET /app-builder/type-table。
+- 平台面板类型表的真实组装入口在 **packages/workbench-server/src/services/product-panels/type-table.ts** 的
+eadPanelTypeTable(owner, viewer)：platformTypeEntries() 从 @ontomato/contracts/platform-object-types 的 platformObjectTypes 生成；再追加业务对象类型（createOntologyModelReadAdapter）、域 Action（createActionReadAdapter 的 objectActions）以及结果形状 platformReadResultShapes。HTTP 入口为 packages/workbench-server/src/api/routes/app-builder.ts 的 GET /app-builder/type-table。
 - 因此新增同步读法的改动面为：在 packages/contracts/src/platform-object-types.ts 注册 platform:SyncBatch/platform:SyncTarget/platform:SyncPlan 及 reads（引用新的结果形状，或在 platformReadResultShapes 里声明），在 **packages/workbench-server/src/services/product-panels/server-operations.ts** 注册对应 server operation handler（读/写），把 handler 的数据访问放到新的 services/product-panels/data-sync-reads.ts（或复用 data-gov-api 的服务器间授权调用），并补 workbench-server 单测/集成测。
 - 现分支基于 9e73975b，没有后续 1b00dcc0 里的 WorkbenchPanelReads.java（Java 侧通用 read 注册器）；本分支的平台读法类型表在 TS（上述）定义与执行，Java 主要负责业务对象/动作/Function 的具体数据与能力接口。B 应先在 TS 层补同步读法/操作类型，handler 通过 data-gov-api 现有 HTTP 契约取数据（服务间令牌 + 当前 viewer 身份），避免改 Java 数据引擎。
 - 下一步首个小切片：注册 platform:SyncBatch 的 list 读法（参数 project_id/status/page/page_size，结果形状 SyncBatchList，handler 调 data-gov-api 的 /api/v1/data-sync/runs 或 /api/v1/application/releases 当前 viewer 授权会话），把 datagov-data-sync-state 投影的 data 加上该读法并在域组件里用它取列表；跑通后再扩到 record/progress/preflight 与操作。
 
 ## 7. 读法声明格式（第二轮调研）
 
-- 平台对象读法按领域分文件在 packages/contracts/src/read-owners/*.ts，以 OwnerObjectDeclaration（describeType(...), eads: {...}, operations: [...]）声明，最终由 ssembleReadOwners(...) 合入 platformObjectTypes / platformReadResultShapes / platformOperationOwners。示例见 ead-owners/skills.ts：query: { source:"type", parameterMode:"fixed", params:{search:"keyword",...}, result: sdkResults.panelRecordQuery }、ecord: { source:"object", parameterMode:"fixed", params:{}, result: sdkResults.panelRecord }。通用列表/记录结果可直接复用 sdkGenericPanelReadResultShapes 的 panelRecordList / panelRecord / panelRecordQuery（无需新结果形状）。
-- 因此最小切片的声明可写成 ead-owners/ 新文件 dataSyncTypes（或加入既有 products/governance 文件）并在 platform-object-types.ts 的 ownerTypes 中展开：platform:SyncBatch 的 list（source:"type", params: { project_id, status?, page?, page_size? }, result: sdkResults.panelRecordQuery 或 panelRecordList）、ecord（source:"object"）。
-- 需同时把新参数名（project_id 等）注册到读取参数定义（见 platform-read-declarations.ts 的 eferenceReads / params 类型），并在 packages/workbench-server/src/services/product-panels/server-operations.ts 注册读 handler（按 eadOwner/operation 映射，execute 用 viewer 凭证调 data-gov-api）；最后把 datagov-data-sync-state 投影 data 与域组件改为使用该读法。
+- 平台对象读法按领域分文件在 packages/contracts/src/read-owners/*.ts，以 OwnerObjectDeclaration（describeType(...),
+eads: {...}, operations: [...]）声明，最终由 ssembleReadOwners(...) 合入 platformObjectTypes / platformReadResultShapes / platformOperationOwners。示例见
+ead-owners/skills.ts：query: { source:"type", parameterMode:"fixed", params:{search:"keyword",...}, result: sdkResults.panelRecordQuery }、
+ecord: { source:"object", parameterMode:"fixed", params:{}, result: sdkResults.panelRecord }。通用列表/记录结果可直接复用 sdkGenericPanelReadResultShapes 的 panelRecordList / panelRecord / panelRecordQuery（无需新结果形状）。
+- 因此最小切片的声明可写成
+ead-owners/ 新文件 dataSyncTypes（或加入既有 products/governance 文件）并在 platform-object-types.ts 的 ownerTypes 中展开：platform:SyncBatch 的 list（source:"type", params: { project_id, status?, page?, page_size? }, result: sdkResults.panelRecordQuery 或 panelRecordList）、
+ecord（source:"object"）。
+- 需同时把新参数名（project_id 等）注册到读取参数定义（见 platform-read-declarations.ts 的
+eferenceReads / params 类型），并在 packages/workbench-server/src/services/product-panels/server-operations.ts 注册读 handler（按
+eadOwner/operation 映射，execute 用 viewer 凭证调 data-gov-api）；最后把 datagov-data-sync-state 投影 data 与域组件改为使用该读法。
 - 本轮仅完成声明格式/接入点核对，未改平台代码；下一轮按此实现 platform:SyncBatch.list 并跑 contracts + workbench-server 相关单测。
 
 ## 8. P1 第一片：同步批次/目标读法（2026-12-20 下午已实现并 155 验证）
@@ -528,6 +536,7 @@
   system_values/stable_uuid、关系 FK 跳过、类型转换；platform sink 仍只是把 pipeline values 透传。下一步在隔离目标上对齐列映射。
 
 ### 平台 sink 身份优先级修正（2026-12-20）
+
 - `PlatformTargetSink._object_payload` 原先先写 `object_id` 再 `update(values)`，若映射值中含同名键会覆盖管线生成的稳定身份。
   已改为先拷贝 values 再最后写入 `object_id = record["object_id"]`（管线身份始终优先）。
 - 新增测试：identity 覆盖防护、关系缺 from_id/空 class_name 抛 ValueError 且不调用客户端；平台相关测试共 12 passed。
@@ -609,7 +618,7 @@
   原因是 platform 插件声明 `target_category=database` 但没有 `driver.module`，registry 计算 `driver.installed=false`。
 - 已在 `targets/plugins/platform/plugin.json` 增加 `"driver": {"package": "", "module": "app.targets.platform_writer"}`（真实可导入模块），
   重建 sync-engine 镜像（增量约 45s）、`deploy-b.sh` 重建 B 容器后重试：
-  - POST targets（body: target_key=b_p4_platform_probe, target_type=platform, endpoint=http://gewu-b-data-engine:18087,
+  - POST targets（body: target_key=b_p4_platform_probe, target_type=platform, endpoint=<http://gewu-b-data-engine:18087>,
     auth_type=token, auth_config.service_token=…, config.platform_base_url/sandbox_id=gewu_demo/domain_id=705322286250000/
     class_names=["Customer"], edge_types=[]）→ 200 `code:201`，返回 data.id=2、target_type=platform；
   - GET targets 列表包含该目标（200）；DELETE target id 2 → 200（已清理探测目标）。
@@ -660,6 +669,7 @@
   6. P5 平台 Trigger 适配、执行身份、撤权与审计、无浏览器运行。
 
 ### P5 接入点补充调研（2026-12-20）
+
 - `packages/workbench-server/src/services/scheduling/applications.ts` 的 `declarations` 注册 `ScheduleApplication`
   （目前只有 `assistantScheduleApplication`、`operationsScheduleApplication`），提供 `form(context, access)`、
   `authorize(context)`、`description(locale)`、`describeTargets(...)` 等；目录来自 data-engine `platform/applications?purpose=schedules`。
@@ -668,6 +678,7 @@
   run（不能依赖浏览器 session），回写状态并审计撤权。该路径未实现，也未做 P5 代码。
 
 ### HTTP 写端点真实类探测结果（2026-12-20）
+
 - 用真实 domain `705322286250000` 的 json_rule（classDef Customer：attrs customer_id varchar primaryKey；Order 等）经
   `X-Data-Sync-Write-Token` 调 HTTP materialize/batchUpsert/batchDelete，sandboxId 试 `p4probe_` →
   4 个端点均返回 200 `{"success":false,"message":"SANDBOX_NOT_FOUND"}`。`WriteFunctionOperationServiceImpl.getDataAdapter`
@@ -675,6 +686,7 @@
   创建 sandbox（或提供独立 domain/数据源）；不能随意传 namespace。直接 PostgreAdapter 的隔离 Postgres 验证仍有效（见第 38–39 节）。
 
 ### 用户提供的测试 PgSQL 实测（2026-12-20）
+
 - 用用户提供的测试 PostgreSQL 实例（<TEST_DB_HOST>:5432 的 postgres 库，凭据仅运行时使用、不写入仓库）跑 `P4RemoteProbe`
   （PostgreAdapter + 唯一前缀 `p4r16_` 的 Customer 表）：
   materialize1 建表、materialize2 幂等、batchUpsert 两行→第二次更新 1 行（回读 1:new/2:b）、batchDelete 删除 1 行后剩余 1；
@@ -694,6 +706,7 @@
   （需重建 data-engine 镜像或独立 probe）；无数据库测试。
 
 ### MySQL materializeSyncTarget 实现与测试（2026-12-20，第 43 节之后）
+
 - `MysqlAdapter.materializeSyncTarget`: `information_schema.tables` 判断表存在；不存在 `create table if not exists`
   （列名/类型用 quoteIdentifier/columnType）；存在则查 information_schema.columns，缺失列执行
   `alter table ... add column ...`（仅增列）；edgeTypes 调 `createEdgeType`（junction `create table if not exists`）。
@@ -705,12 +718,14 @@
 - MySQL 显式写方法现已全部实现（batchUpsert/batchDelete/materialize；upsertRelations 走默认循环 createEdge）。仍未覆盖 FK/并发/类型映射。
 
 ### MySQL junction 关系边 upsert 实测（2026-12-20）
+
 - 用 `P4MysqlRelationProbe`（MysqlAdapter 直连测试 MySQL 的 `p4_sync_isolated`，namespace `p4m57r_`，Customer/Order + n:n owns
   linkTable customer_order）执行：materialize 返回 createdTables ["Customer","Order"]、edgeTypes ["owns"]；
   upsertRelations 连续两次均返回 1；`p4m57r_customer_order` junction count = 1（幂等）。结束后 drop junction 与 class 表（已清理）。
 - MySQL 侧显式写契约（batchUpsert/batchDelete/materialize/upsertRelations）已真实测试；FK 关系、并发、类型映射仍未覆盖。
 
 ### sync-engine PlatformWriteClient 对 B data-engine 实时联调（2026-12-20）
+
 - 在 `gewu-b-sync-api` 容器内（PYTHONPATH=/app）用 `PlatformWriteClient('http://gewu-b-data-engine:18087', service_token=…)`
   调 `materialize(class_names=["__no_such_class__"], sandbox_id="probe", domain_id="705322286250000")`：
   - 带 token → 服务器 200 `{"success":false,"message":"Unknown class: [__no_such_class__]"}` → 客户端抛
@@ -730,6 +745,7 @@
 - 仍未实现 MySQL `materializeSyncTarget`；`upsertRelations` 走默认循环 createEdge；未测试 FK/并发等。
 
 ### jsonRule 写入方式注意（用户提醒，2026-12-20）
+
 - 最新 OntoPlato 的 jsonRule 写入必须走 `AdminServiceImpl.writeJSONRule`：`normalizeRuleAttributeTypes(jsonRule,true)` →
   `validateUniqueAttributeNames` → `validatePrimaryKey`（主键声明需唯一/启用/varchar，也允许隐式 key）→ `jsonRuleDao.save`。
   不可直接改 `json_rule.content` 或再拼旧版裸 JSON。读取模型用 `jsonRuleDao.adapterView(domainId)`（经 `DslUtil.adapterView` 归一化）。
@@ -787,18 +803,21 @@
 - 仍未做：release pipeline/编排器自动调用该目标、结构预检/receipts。
 
 ### 编排器目标 sink 选择核对（2026-12-20）
+
 - `services/sync-engine/backend/app/release_pipeline.py` 对非 m3/mql 目标走 `target_plugin_registry.publishable(target_type)` →
   `sink_factory = lambda: target_plugin_registry.build_sink(target)`（platform 插件满足 publishable，可构造成 PlatformTargetSink），
   没有仅限 postgresql/mysql 的上游白名单；`reconcile_target_relations` 等只有 postgresql 专属配置，platform 走通用路径。
 - 仍需实际构造 frozen release plan + release batch 运行一次完整编排（缺 published release candidate / 真实 plan），未完成。
 
 ### 发布候选创建（2026-12-20，后续轮）
+
 - 通过 B data-gov API：`POST /v1/ontology/1/release-candidates?project_id=1&version=p4-iso-test&description=…` → 202，candidate id=1
   （status validating → pending_confirmation）。
 - `POST /v1/ontology/release-candidates/1/confirm-and-publish?project_id=1`（无 binding，服务端取 active validation snapshot）→ 200
   `"本体版本已发布"`，status published、version p4-iso-test。B project 1 现已有已发布候选，可继续尝试 orchestrator 的 preflight/release。
 
 ### orchestrator release 预检与创建尝试（2026-12-20）
+
 - 重新创建隔离域 platform 目标 id=6 后，POST `/v1/application/releases/preflight?project_id=1`
   body `{source_type:"data_sync", scope_type:"full", scope_config:{namespace:"gewu_demo"}, target_ids:[6]}` → 200
   `同步预检完成`，publication_plan_id 生成、release_candidate_status published、ontology_version `p4-iso-test`，
@@ -830,6 +849,7 @@
   platform 目标被数据同步范围排除，还是 sink 未真正被调用；尚不能宣称 orchestrator 端到端写入成功。
 
 ### batch 9 无写入的原因查明（2026-12-20）
+
 - release detail 的 `scope_config.execution_skips` 全是 `object_source_missing`（level=class）：
   Customer / SalesOrder / InboundOrder 均“未声明可物化的主来源表，本次跳过实例写入”。
 - `/releases/9/tasks`：1 个任务 `task_type:"platform_sync"`, target_id=6, status completed, progress 100%,
@@ -839,6 +859,7 @@
   需在 B data-gov 模型/映射中为参与同步的类配置可物化来源，才能继续验证真实 orchestrator → sink → HTTP 写入。
 
 ### object_source_missing 的精确条件（2026-12-20）
+
 - `services/sync-engine/backend/app/publication/quality.py`：依次要求每个 class 的 identity 中 `primary_source_table` 非空、
   `id_expression` 非空（platform 表达式可解析），且 full scope 下主来源表有可读扫描 `primary_scans.get(name)`；否则
   `object_source_missing` / `missing_identity_rule` / `invalid_platform_identity` / `object_source_scan_missing` 并跳过实例写入。
@@ -846,6 +867,7 @@
   再重跑 release batch；未直接改 DB 绕过。
 
 ### 身份规则编辑尝试（2026-12-20）
+
 - 直接对 B project Customer 类调用 `PUT /v1/ontology/1/classes/Customer?project_id=1` 只带 `identity_rule`（datasource_id 1、
   primary_source_table customer、source_key_fields ["customer_id"]、id_expression `{customer_id}`）→ 503：
   `modeling_decision_unavailable`：`无法验证本次决定，请管理员配置建模决定签名密钥；本次未应用。`
@@ -853,6 +875,7 @@
 - 因此当前 orchestrator 写入被 data-gov 模型身份来源未配置 + 建模决定签名密钥未配置双重阻断；先解决平台配置/签名密钥后才可继续。
 
 ### 签名密钥配置与身份规则成功写入（2026-12-20）
+
 - 在 B data-gov 的 `/root/agent-b/deploy-b.sh` 中把随机 `ONTOLOGY_MODELING_DECISION_HMAC_KEY`（≥32）写入 datagov.env 生成段并重跑
   `deploy-b.sh`；容器 env 确认存在。之后 PUT 返回 409 `identity_decision_required` 并带 `feedback.decision_ref`（预览决意引用）。
 - 成功流程：PUT 带 identity_rule → 409 detail.feedback.decision_ref → 同 body 追加 `identity_decision:"draft_only"` +
@@ -864,6 +887,7 @@
   （保留历史 ID 或全量重建）后才可继续 release；未绕过。
 
 ### 全量重建接受与 platform 目标重建支持（2026-12-20）
+
 - 调 `/v1/ontology/1/identity-rebuild?project_id=1&candidate_id=2` GET 取 baseline_id/revision_hash；POST 同路径
   `{baseline_id, revision_hash, confirmed:true, candidate_id:2}` → 200 `rebuild_approved`（strategy isolated_full_rebuild，namespace dg_rebuild_*）。
 - sync-engine `identity_rebuild.py` 的 `rebuild_destination` 增加 `platform` 分支：存在 generation 时 actual=generation
@@ -897,15 +921,18 @@
 - 仍未完成：关系边/回执校验（release task write_outcome 需查）、structure-preflight、并发保护、目标绑定身份/审计、P5。
 
 ### 重复全量同步幂等回归（2026-12-20，batch 15）
+
 - 同 target/同源数据再次创建并运行 release batch 15：status completed、100%、progress 日志 SalesOrder 待写 4/已处理 4/目标已同步 4/失败 0。
 - 再次回读测试 PgSQL：customer 3 行、salesorder 4 行、inboundorder 3 行——与 batch 13 后完全一致（无重复行），验证 orchestrator → platform upsert 的重复运行幂等。
 
 ### 关系数为 0 的模型事实（2026-12-20）
+
 - GET `/v1/ontology/1?project_id=1` 返回的 model_json：relationships 0、actions 0、functions 0、constraints 0；
   因此 batch 13/15 的 `relations_written=0` 与模型无关系一致，不能据此判断关系写入链路有问题。
 - 要实际验证 platform 目标的关系边写入，需要先在 data-gov 模型声明至少一条关系（并同步到隔离域 relationshipDefs），再重新发布并运行 release。
 
 ## 50. 关系边端到端写入打通（2026-12-20，batch 18）
+
 - 在 B data-gov 用 POST /v1/ontology/1/relations 声明 materialize 关系（edge_name owns、edge_alias 拥有，from_class Customer、to_class SalesOrder、cardinality one_to_many，relationship_definition object-relationship/v1 + attribute_match customer_id=customer_id）；平台生成的 relationship key 为 customer_owns_sales_order（data-gov 会把关系键规范化为 endpoint_predicate_endpoint；不是 edge_name）。
 - 在隔离域 sync_iso 的 setSchema pretty relationshipDefs 加入 customer_owns_sales_order（fromClass Customer, fromField customer_id → toClass SalesOrder, toField customer_id, type fk），重新发布 candidate 4，接受继承的 identity_generation。
 - batch 16 到 write_relations 报 NPE（jsonRule null）：`WriteFunctionOperationServiceImpl.upsertRelations` 用的是 null-rule adapter；修为 `getDataAdapter(domainId, jsonRuleDao.adapterView(domainId), sandboxId)`（重建 data-engine/deploy）。
@@ -913,6 +940,7 @@
 - batch 18 task runtime：write_outcome completed，record_counts `{objects_written:10, relations_written:4, failure_count:0, failed_row_count:0, skipped_row_count:0}`；关系进度 拥有 (customer_owns_sales_order) 待写 4/已处理 4/目标已同步 4/失败 0；对象仍 3/4/3。关系为 FK 型（DataAdapter 更新 SalesOrder.customer_id = Customer.customer_id）。
 
 ## 51. 用户纠偏：写入不走 Java data-engine，改用 sync-engine 自带 PostgreSQL sink（2026-12-20）
+
 - 用户明确“这里不必要使用 java 的 data-engine，其他的你看着办”。新主路线不再经 Java DataAdapter/HTTP 写端点：
   直接使用 sync-engine 已有 target_type=postgresql 及现有 PostgreSQL sink（Python）写目标库。
 - 在用户测试 PgSQL `postgres` 库创建隔离 schema `dg_rebuild_a3695ab80cda42cca7`；创建 B project target `b_p4_py_pg`
@@ -924,6 +952,7 @@
   Java data-engine DataAdapter/HTTP 写端点及 platform target 变成非必需/可选的先前路径（暂保留在分支，不作为主路线；是否清理待定）。
 
 ## 52. 清理废弃的 Java data-engine 写通道路线（2026-12-20）
+
 - 按用户要求清理废弃平台路径：恢复 DataAdapter 契约/PostgreSQL/MySQL 显式写方法、WriteFunctionOperation 四个显式写端点与 service-token 分支、
   data-engine Sa-Token 放行与 EpistemeRoutingAdapter 委托到 A 基线（2a4b26cd）；恢复 data-gov 的 target eligibility 白名单（去掉 platform）；
   删除 sync-engine 的 platform_writer.py / platform_sink.py / plugins/platform/plugin.json 及对应测试；恢复 identity_rebuild.py。
@@ -933,6 +962,7 @@
 - 清理后 sync-engine 相关 pytest（test_target_plugin_registry.py + test_record_progress.py）20 passed；Java data-engine 文件已与 A 基线一致，不再带本分支 P4 写通道改动。
 
 ### 全量 Python SQL sink 回归（2026-12-20，batch 20）
+
 - 定位 InboundOrder.external_id 缺可执行映射：data-gov GET mapping-definitions 显示该属性无 mapping definition（不是字段来源缺失）。
 - 通过 PUT /v1/ontology/1/mapping-definitions 补 direct mapping `inbound_order::external_id`（source inbound_order.external_id → destination InboundOrder.external_id），
   batch-compile 后匹配 8 条；发布 candidate p4-iso-test5（mapping_rule_version_ids 包含新的 11）。
