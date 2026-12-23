@@ -692,15 +692,6 @@
             "id": "sync.tools.publishSemantics"
           }
         },
-        "pullSemantics": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "sync.tools.pullSemantics"
-          },
-          "target": {
-            "input": "toolResource"
-          }
-        },
         "createSemantic": {
           "operation": {
             "kind": "PlatformOperation",
