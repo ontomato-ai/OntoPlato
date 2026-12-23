@@ -11,6 +11,7 @@
 - knowledge-save：仅从标准输入接收一个知识资产 JSON，保存后必须回读；支持对象（含属性）、关系、术语、规则、流程与访谈纪要；不写正式本体。完整字段契约为 ontoplato-gewu-knowledge。
 - questions / question-save / question-paths / question-validate：业务问题清单读取、保存、对象间有向支撑路径确定性查询、可回答性验证保存。详见 ontoplato-gewu-questions。
 - semantics / semantic-context / semantic-validate / semantic-save / semantic-delete / semantic-publish：问数语义术语/规则/指标维护、问题覆盖校验、重复引用报告与发布。详见 ontoplato-gewu-semantics。
+- quality-report / quality-findings / quality-investigate / quality-start / quality-identity / quality-finding：读取质量报告与发现、有界定向调查、独立质量运行、业务键配置和发现处置标记。详见 ontoplato-gewu-quality。
 
 ```sh
 node "<目录>/scripts/modeling.mjs" datasource <<'GEWU_JSON'

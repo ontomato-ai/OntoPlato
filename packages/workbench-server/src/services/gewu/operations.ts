@@ -244,6 +244,19 @@ function operation(name: string, write: boolean): PanelServerOperation {
         if (args.length !== 0) rejectScope();
         return call;
       }
+      if (name === "startQualityRun" || name === "configureQualityIdentity") {
+        const args = argsSchema.parse(call.input).args;
+        if (args.length !== 1 || !args[0] || typeof args[0] !== "object" || Array.isArray(args[0])) rejectScope();
+        return call;
+      }
+      if (name === "updateQualityFindingStatus") {
+        const args = argsSchema.parse(call.input).args;
+        const [findingId, findingStatus, note] = args;
+        if (args.length < 2 || args.length > 3 || typeof findingId !== "string" || !findingId.trim()
+          || !["acknowledged", "ignored", "reopen"].includes(String(findingStatus))
+          || (note !== undefined && typeof note !== "string")) rejectScope();
+        return call;
+      }
       if (name !== "writeOntology") {
         if (agentRun) rejectScope();
         return call;
@@ -253,7 +266,22 @@ function operation(name: string, write: boolean): PanelServerOperation {
       checkModelingContract(change);
       return call;
     },
-    describeConfirmation: name === "applyAnalyticsSemantics" ? async (_host, call) => {
+    describeConfirmation: name === "startQualityRun" ? async (_host, call) => {
+      const args = argsSchema.parse(call.input).args;
+      const values = args[0] && typeof args[0] === "object" && !Array.isArray(args[0]) ? args[0] as Record<string, unknown> : {};
+      return { target: "启动数据来源 " + String(values.datasource_id ?? "") + " 的质量评估",
+        summary: "进入平台质量队列，由独立 QualityRun worker 执行；不读取全量行，也不轮询。" };
+    } : name === "configureQualityIdentity" ? async (_host, call) => {
+      const args = argsSchema.parse(call.input).args;
+      const values = args[0] && typeof args[0] === "object" && !Array.isArray(args[0]) ? args[0] as Record<string, unknown> : {};
+      const fields = Array.isArray(values.field_names) ? values.field_names.length : 0;
+      return { target: "配置质量业务键（" + String(values.table_name ?? "") + "，" + fields + " 个字段）",
+        summary: "把确认的业务身份字段写回数据来源结构，用于可识别性依据。" };
+    } : name === "updateQualityFindingStatus" ? async (_host, call) => {
+      const args = argsSchema.parse(call.input).args;
+      return { target: "标记质量发现 " + String(args[0] ?? "") + " 为 " + String(args[1] ?? ""),
+        summary: "仅更新质量发现的处置标记，不修改源数据。" };
+    } : name === "applyAnalyticsSemantics" ? async (_host, call) => {
       const args = argsSchema.parse(call.input).args;
       const values = args[0] && typeof args[0] === "object" && !Array.isArray(args[0]) ? args[0] as Record<string, unknown> : {};
       const op = values.op || "upsert_assets";

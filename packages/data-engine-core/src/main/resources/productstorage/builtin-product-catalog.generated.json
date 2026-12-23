@@ -66115,6 +66115,36 @@
               "kind": "PlatformOperation",
               "id": "gewu.publishAnalyticsSemantics"
             }
+          },
+          "gewu_readQualityReport": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readQualityReport"
+            }
+          },
+          "gewu_readQualityFindings": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readQualityFindings"
+            }
+          },
+          "gewu_investigateDataQuality": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.investigateDataQuality"
+            }
+          },
+          "gewu_startQualityRun": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.startQualityRun"
+            }
+          },
+          "gewu_configureQualityIdentity": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.configureQualityIdentity"
+            }
           }
         },
         "config": {},

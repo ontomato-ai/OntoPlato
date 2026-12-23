@@ -383,4 +383,33 @@ describe("native GeWu product bindings", () => {
     await expect(publishOp.prepareCall(host, { target: null, input: { args: [payload] } }, { agentRun })).rejects.toMatchObject({ code: "GEWU_SCOPE_INVALID" });
   });
 
+  it("allows confirmed data-quality start, identity and finding-status actions without treating sample reads as writes", async () => {
+    const agentRun = { sessionId: "local", runId: "test", toolCallId: "fixture-quality" };
+    const startOp = gewuOperations.find(o => o.handlerRef === "gewu.startQualityRun");
+    const identityOp = gewuOperations.find(o => o.handlerRef === "gewu.configureQualityIdentity");
+    const findingOp = gewuOperations.find(o => o.handlerRef === "gewu.updateQualityFindingStatus");
+    if (!startOp || startOp.effect !== "write" || !startOp.prepareCall || !startOp.describeConfirmation) throw Error("missing quality start guard");
+    if (!identityOp || identityOp.effect !== "write" || !identityOp.prepareCall || !identityOp.describeConfirmation) throw Error("missing quality identity guard");
+    if (!findingOp || findingOp.effect !== "write" || !findingOp.prepareCall || !findingOp.describeConfirmation) throw Error("missing quality finding guard");
+    const start = { datasource_id: 3, scan_scope: "sample" };
+    const preparedStart = await startOp.prepareCall(host, { target: null, input: { args: [start] } }, { agentRun });
+    const describedStart = await startOp.describeConfirmation(host, preparedStart);
+    expect(describedStart?.target).toContain("启动数据来源 3 的质量评估");
+    expect(describedStart?.summary).toContain("不读取全量行");
+    const identity = { datasource_id: 3, table_name: "orders", field_names: ["id"], note: "confirmed by user" };
+    const preparedIdentity = await identityOp.prepareCall(host, { target: null, input: { args: [identity] } }, { agentRun });
+    const describedIdentity = await identityOp.describeConfirmation(host, preparedIdentity);
+    expect(describedIdentity?.target).toContain("配置质量业务键（orders，1 个字段）");
+    expect(JSON.stringify(describedIdentity)).not.toContain("confirmed by user");
+    const findingArgs = ["qf_1", "acknowledged", "do not change data"];
+    const preparedFinding = await findingOp.prepareCall(host, { target: null, input: { args: findingArgs } }, { agentRun });
+    const describedFinding = await findingOp.describeConfirmation(host, preparedFinding);
+    expect(describedFinding?.target).toContain("标记质量发现 qf_1 为 acknowledged");
+    expect(JSON.stringify(describedFinding)).not.toContain("do not change data");
+    for (const args of [[], [null], ["x"], [start, start]]) {
+      await expect(startOp.prepareCall(host, { target: null, input: { args } }, { agentRun })).rejects.toMatchObject({ code: "GEWU_SCOPE_INVALID" });
+    }
+    await expect(findingOp.prepareCall(host, { target: null, input: { args: ["qf_1", "done"] } }, { agentRun })).rejects.toMatchObject({ code: "GEWU_SCOPE_INVALID" });
+  });
+
 });

@@ -11,6 +11,7 @@ Run node "<actual directory of SKILL.md>/scripts/modeling.mjs" with one of:
 - knowledge-save: reads exactly one knowledge asset JSON from standard input and must be followed by readback. It saves objects (including attributes), relations, terms, rules, flows and interview minutes without writing the formal ontology. See ontoplato-gewu-knowledge for the full field contract.
 - questions / question-save / question-paths / question-validate: read and save business questions, query deterministic directed entity support paths, and persist answerability validation. See ontoplato-gewu-questions.
 - semantics / semantic-context / semantic-validate / semantic-save / semantic-delete / semantic-publish: maintain analytics terms/rules/metrics, check question coverage, review overlap/reference reports and publish. See ontoplato-gewu-semantics.
+- quality-report / quality-findings / quality-investigate / quality-start / quality-identity / quality-finding: read reports/findings, run bounded investigations, start an independent quality run, configure business keys and mark finding disposition. See ontoplato-gewu-quality.
 
 ```sh
 node "<directory>/scripts/modeling.mjs" datasource <<'GEWU_JSON'

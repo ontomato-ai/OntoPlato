@@ -2,8 +2,8 @@
 // Only these named methods cross the panel boundary. Transport and project identity
 // are supplied by the server, never by the panel or the agent.
 import { createHash } from "node:crypto"
-export const reads = ["reviewOntologyRemoval","modelingPrescan","sourceOverview","tableSchema","listProjectChanges", "composerOptions", "conversationAgentId", "readCanvasProject", "readModelingScope", "readCompositionDrafts", "validateCanvasIdentity", "previewCompoundMapping", "readMappingTrial", "compareMappingTrial", "validateMappingRuleCanvas", "readDataSources", "readPermissionSnapshot", "readMappings", "manualCanvasPreview", "listWizardSources", "readWizardDraft", "readExpectedMatch", "directMappingProposal", "manualModelingDraft", "mappingTransformAdvice", "fetchAttributeTypeOptions", "validateClassIdentity", "previewModelRelation", "readModelRelationValidation", "jointInspect", "jointStatus", "listModelingDrafts", "readModelingDraft", "previewModelingDraft", "readLayout", "readLocks", "validateRelation", "readOntologyModel", "readGovernanceTodos", "readWorkbenchCoverage", "readWorkbenchChecks", "readSourceChanges", "readLatestQualityReport", "readLifecycleSummary", "listReleaseCandidates", "getReleaseCandidate", "getNextReleaseVersion", "listValidationSnapshots", "getValidationSnapshot", "listValidationFindings", "getDestinationStatus", "previewIdentityRebuild", "readVersions", "getVersionDetail", "readRollbackRecords", "diffOntology", "getReleasePackage", "getWaiverDetail", "listInstanceExtractionVersions", "extractionDependencies", "previewCanvasCompositionDataset", "previewInstanceDataset", "previewData", "readConnectors", "previewSource", "testDatabaseConnection", "testApiSource", "discoverApiSourceResources", "fetchApiSourceSchema", "previewApiSource", "previewModelingScopeImpact", "getChange", "getChangeRows", "getSourceChangeRenameCandidates", "previewSourceChangeImpact","readKnowledge","fieldProfile","readBusinessQuestions","searchQuestionSupportPaths","readAnalyticsSemantics","loadAnalyticsSemanticContext","validateQuestionSemantics"];
-export const writes = ["deleteOntologyModel","writeOntology","directMappingCommit", "manualCanvasCommit", "saveMapping", "deleteMapping", "createAttribute", "updateAttribute", "deleteAttribute", "createObjectType", "updateObjectType", "deleteObjectType", "createModelRelation", "updateModelRelation", "deleteModelRelation", "createDomain", "saveDomain", "deleteDomain", "jointStart", "jointRetry", "saveModelingDraft", "applyModelingDraft", "discardModelingDraft", "saveLayout", "lockTargets", "unlockTargets", "startWorkbenchCheck", "setWorkbenchIssueDisposition", "updateQualityFindingStatus", "createSqlDataset", "createReleaseCandidate", "startCandidateValidation", "confirmReleaseCandidate", "publishReleaseCandidate", "confirmAndPublishReleaseCandidate", "cancelReleaseCandidate", "publishCurrent", "publishOntology", "createReleaseWaiver", "revokeReleaseWaiver", "initializeDestination", "acceptIdentityRebuild", "rollbackOntology", "createCanvasCompositionDataset", "sourceAction", "saveDatasource", "uploadSourceFile", "updateRelationship", "deleteRelationship", "confirmRelationships", "updateModelingScope", "bindSourceChangeRename", "approveSourceChange", "applySourceChange", "createSourceChangeSync", "rejectSourceChange", "handleChange","saveKnowledgeAsset","saveBusinessQuestion","saveQuestionValidation","applyAnalyticsSemantics","publishAnalyticsSemantics"];
+export const reads = ["reviewOntologyRemoval","modelingPrescan","sourceOverview","tableSchema","listProjectChanges", "composerOptions", "conversationAgentId", "readCanvasProject", "readModelingScope", "readCompositionDrafts", "validateCanvasIdentity", "previewCompoundMapping", "readMappingTrial", "compareMappingTrial", "validateMappingRuleCanvas", "readDataSources", "readPermissionSnapshot", "readMappings", "manualCanvasPreview", "listWizardSources", "readWizardDraft", "readExpectedMatch", "directMappingProposal", "manualModelingDraft", "mappingTransformAdvice", "fetchAttributeTypeOptions", "validateClassIdentity", "previewModelRelation", "readModelRelationValidation", "jointInspect", "jointStatus", "listModelingDrafts", "readModelingDraft", "previewModelingDraft", "readLayout", "readLocks", "validateRelation", "readOntologyModel", "readGovernanceTodos", "readWorkbenchCoverage", "readWorkbenchChecks", "readSourceChanges", "readLatestQualityReport", "readLifecycleSummary", "listReleaseCandidates", "getReleaseCandidate", "getNextReleaseVersion", "listValidationSnapshots", "getValidationSnapshot", "listValidationFindings", "getDestinationStatus", "previewIdentityRebuild", "readVersions", "getVersionDetail", "readRollbackRecords", "diffOntology", "getReleasePackage", "getWaiverDetail", "listInstanceExtractionVersions", "extractionDependencies", "previewCanvasCompositionDataset", "previewInstanceDataset", "previewData", "readConnectors", "previewSource", "testDatabaseConnection", "testApiSource", "discoverApiSourceResources", "fetchApiSourceSchema", "previewApiSource", "previewModelingScopeImpact", "getChange", "getChangeRows", "getSourceChangeRenameCandidates", "previewSourceChangeImpact","readKnowledge","fieldProfile","readBusinessQuestions","searchQuestionSupportPaths","readAnalyticsSemantics","loadAnalyticsSemanticContext","validateQuestionSemantics","readQualityReport","readQualityFindings","investigateDataQuality"];
+export const writes = ["deleteOntologyModel","writeOntology","directMappingCommit", "manualCanvasCommit", "saveMapping", "deleteMapping", "createAttribute", "updateAttribute", "deleteAttribute", "createObjectType", "updateObjectType", "deleteObjectType", "createModelRelation", "updateModelRelation", "deleteModelRelation", "createDomain", "saveDomain", "deleteDomain", "jointStart", "jointRetry", "saveModelingDraft", "applyModelingDraft", "discardModelingDraft", "saveLayout", "lockTargets", "unlockTargets", "startWorkbenchCheck", "setWorkbenchIssueDisposition", "updateQualityFindingStatus", "createSqlDataset", "createReleaseCandidate", "startCandidateValidation", "confirmReleaseCandidate", "publishReleaseCandidate", "confirmAndPublishReleaseCandidate", "cancelReleaseCandidate", "publishCurrent", "publishOntology", "createReleaseWaiver", "revokeReleaseWaiver", "initializeDestination", "acceptIdentityRebuild", "rollbackOntology", "createCanvasCompositionDataset", "sourceAction", "saveDatasource", "uploadSourceFile", "updateRelationship", "deleteRelationship", "confirmRelationships", "updateModelingScope", "bindSourceChangeRename", "approveSourceChange", "applySourceChange", "createSourceChangeSync", "rejectSourceChange", "handleChange","saveKnowledgeAsset","saveBusinessQuestion","saveQuestionValidation","applyAnalyticsSemantics","publishAnalyticsSemantics","startQualityRun","configureQualityIdentity"];
 export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("Assistant unavailable") }) {
  const dgGet = path => dgRequest(path)
  const sourceId = id => {
@@ -78,7 +78,7 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
  async function readWorkbenchChecks(ontologyId,details=true){const q=new URLSearchParams({project_id:String(dg.projectId),details:details?'true':'false'});return dgGet('/v1/ontology/'+encodeURIComponent(ontologyId)+'/workbench-checks?'+q.toString())}
  async function startWorkbenchCheck(ontologyId,acknowledgeActiveAi=false){const q=new URLSearchParams({project_id:String(dg.projectId),details:'true',acknowledge_active_ai:acknowledgeActiveAi?'true':'false'});return dgRequest('/v1/ontology/'+encodeURIComponent(ontologyId)+'/workbench-checks?'+q.toString(),{method:'POST',body:'{}'})}
  async function setWorkbenchIssueDisposition(ontologyId,payload){const q=new URLSearchParams({project_id:String(dg.projectId)});return dgRequest('/v1/ontology/'+encodeURIComponent(ontologyId)+'/workbench-issue-dispositions?'+q.toString(),{method:'POST',body:JSON.stringify(payload||{})})}
- async function updateQualityFindingStatus(findingId,status){const q=new URLSearchParams({project_id:String(dg.projectId)});return dgRequest('/v1/quality/findings/'+encodeURIComponent(findingId)+'/status?'+q.toString(),{method:'PATCH',body:JSON.stringify({status:String(status||'acknowledged')})})}
+ async function updateQualityFindingStatus(findingId,status,note){const q=new URLSearchParams({project_id:String(dg.projectId)});return dgRequest('/v1/quality/findings/'+encodeURIComponent(findingId)+'/status?'+q.toString(),{method:'PATCH',body:JSON.stringify({status:String(status||'acknowledged'),...(typeof note==='string'&&note.trim()?{note:note.trim()}:{})})})}
  async function readSourceChanges(sourceId){const q=new URLSearchParams({project_id:String(dg.projectId),source_id:String(sourceId||'')});return dgGet('/v1/data-access/changes?'+q.toString())}
  async function readLatestQualityReport(sourceId){const q=new URLSearchParams({project_id:String(dg.projectId),datasource_id:String(sourceId||'')});return dgGet('/v1/quality/reports/latest?'+q.toString())}
  async function createSqlDataset(payload){const q=new URLSearchParams({project_id:String(dg.projectId)});return dgRequest('/v1/data-access/sql-datasets?'+q.toString(),{method:'POST',body:JSON.stringify(payload||{})})}
@@ -412,6 +412,66 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
    const result=await apiPost('/v1/analytics-semantics/publish-native',{project_id:Number(dg.projectId)})
    if(!result||typeof result!=='object'||Array.isArray(result)||typeof result.published_count!=='number')throw Error('SEMANTICS_PUBLISH_UNVERIFIED')
    return result
+  }
+  const qualityReportFilters=['datasource_id','quality_run_id']
+  const qualityFindingFilters=['datasource_id','status','severity','issue_kind','quality_run_id','table_name','field_name','limit']
+  async function readQualityReport(filter={}){
+   if(!filter||typeof filter!=='object'||Array.isArray(filter))throw Error('INVALID_QUALITY_FILTER')
+   if(Object.keys(filter).some(key=>!qualityReportFilters.includes(key)))throw Error('INVALID_QUALITY_FILTER')
+   if(filter.datasource_id!==undefined&&(!Number.isSafeInteger(Number(filter.datasource_id))||Number(filter.datasource_id)<=0))throw Error('INVALID_QUALITY_FILTER')
+   if(filter.quality_run_id!==undefined&&(typeof filter.quality_run_id!=='string'||!filter.quality_run_id.trim()))throw Error('INVALID_QUALITY_FILTER')
+   const payload=await apiRead('/v1/quality/reports/latest',pickKnowledgeFields(filter,qualityReportFilters))
+   if(payload&&typeof payload==='object'&&payload.code===200&&payload.data===null)return null
+   return payload
+  }
+  async function readQualityFindings(filter={}){
+   if(!filter||typeof filter!=='object'||Array.isArray(filter))throw Error('INVALID_QUALITY_FILTER')
+   if(Object.keys(filter).some(key=>!qualityFindingFilters.includes(key)))throw Error('INVALID_QUALITY_FILTER')
+   if(filter.datasource_id!==undefined&&(!Number.isSafeInteger(Number(filter.datasource_id))||Number(filter.datasource_id)<=0))throw Error('INVALID_QUALITY_FILTER')
+   if(filter.limit!==undefined&&(!Number.isSafeInteger(Number(filter.limit))||Number(filter.limit)<=0||Number(filter.limit)>500))throw Error('INVALID_QUALITY_FILTER')
+   for(const key of ['status','severity','issue_kind','quality_run_id','table_name','field_name'])if(filter[key]!==undefined&&typeof filter[key]!=='string')throw Error('INVALID_QUALITY_FILTER')
+   return apiRead('/v1/quality/findings',pickKnowledgeFields(filter,qualityFindingFilters))
+  }
+  async function investigateDataQuality(input={}){
+   if(!input||typeof input!=='object'||Array.isArray(input))throw Error('INVALID_QUALITY_INVESTIGATION')
+   const data=Object.fromEntries(Object.entries(input).filter(([key])=>key!=='project_id'))
+   const investigations=Array.isArray(data.investigations)?data.investigations:[]
+   if(data.investigations!==undefined&&(!Array.isArray(data.investigations)||data.investigations.some(item=>!item||typeof item!=='object'||Array.isArray(item))))throw Error('INVALID_QUALITY_INVESTIGATION')
+   const hasOntology=Number.isSafeInteger(Number(data.ontology_id))&&Number(data.ontology_id)>0
+   if(!investigations.length&&!hasOntology)throw Error('INVALID_QUALITY_INVESTIGATION')
+   if(data.ontology_id!==undefined&&!hasOntology)throw Error('INVALID_QUALITY_INVESTIGATION')
+   if(data.datasource_id!==undefined&&(!Number.isSafeInteger(Number(data.datasource_id))||Number(data.datasource_id)<=0))throw Error('INVALID_QUALITY_INVESTIGATION')
+   const result=await apiPost('/v1/quality/investigate',data)
+   if(!result||typeof result!=='object'||Array.isArray(result))throw Error('QUALITY_INVESTIGATION_UNAVAILABLE')
+   if(result.success===false)throw Error('QUALITY_INVESTIGATION_FAILED')
+   return result
+  }
+  async function startQualityRun(input){
+   if(!input||typeof input!=='object'||Array.isArray(input))throw Error('INVALID_QUALITY_RUN')
+   const allowed=['datasource_id','scan_scope','check_keys','enable_ai_summary']
+   if(Object.keys(input).some(key=>!allowed.includes(key)))throw Error('INVALID_QUALITY_RUN')
+   const datasourceId=Number(input.datasource_id)
+   if(!Number.isSafeInteger(datasourceId)||datasourceId<=0)throw Error('INVALID_QUALITY_RUN')
+   const scanScope=input.scan_scope===undefined?'full':String(input.scan_scope)
+   if(!['full','sample'].includes(scanScope))throw Error('INVALID_QUALITY_RUN')
+   if(input.check_keys!==undefined&&(!Array.isArray(input.check_keys)||input.check_keys.some(item=>typeof item!=='string'||!item.trim())))throw Error('INVALID_QUALITY_RUN')
+   if(input.enable_ai_summary!==undefined&&typeof input.enable_ai_summary!=='boolean')throw Error('INVALID_QUALITY_RUN')
+   const result=await apiPost('/v1/quality/runs/start',{project_id:Number(dg.projectId),datasource_id:datasourceId,scan_scope:scanScope,
+    check_keys:input.check_keys||[],enable_ai_summary:input.enable_ai_summary!==false})
+   if(!result||typeof result!=='object'||Array.isArray(result)||typeof result.run_id!=='string'||!result.run_id)throw Error('QUALITY_RUN_UNAVAILABLE')
+   return result
+  }
+  async function configureQualityIdentity(input){
+   if(!input||typeof input!=='object'||Array.isArray(input))throw Error('INVALID_QUALITY_IDENTITY')
+   const allowed=['datasource_id','table_name','field_names','note']
+   if(Object.keys(input).some(key=>!allowed.includes(key)))throw Error('INVALID_QUALITY_IDENTITY')
+   const datasourceId=Number(input.datasource_id)
+   if(!Number.isSafeInteger(datasourceId)||datasourceId<=0||typeof input.table_name!=='string'||!input.table_name.trim())throw Error('INVALID_QUALITY_IDENTITY')
+   if(!Array.isArray(input.field_names)||!input.field_names.length||input.field_names.some(item=>typeof item!=='string'||!item.trim()))throw Error('INVALID_QUALITY_IDENTITY')
+   if(input.note!==undefined&&typeof input.note!=='string')throw Error('INVALID_QUALITY_IDENTITY')
+   const pid=String(dg.projectId)
+   return dgRequest('/v1/quality/identity-keys?project_id='+pid,{method:'PUT',body:JSON.stringify({project_id:Number(dg.projectId),datasource_id:datasourceId,
+    table_name:input.table_name.trim(),field_names:input.field_names,note:input.note})})
   }
  async function uploadSourceFile(file) {
    const body = new FormData()
@@ -773,6 +833,11 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
    validateQuestionSemantics,
    applyAnalyticsSemantics,
    publishAnalyticsSemantics,
+   readQualityReport,
+   readQualityFindings,
+   investigateDataQuality,
+   startQualityRun,
+   configureQualityIdentity,
    updateRelationship,
    deleteRelationship,
    confirmRelationships,

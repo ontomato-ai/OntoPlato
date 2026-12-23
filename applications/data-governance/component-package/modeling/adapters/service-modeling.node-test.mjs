@@ -37,11 +37,36 @@ function fixture(options={}) {
   let questionNext=0
   const semanticStore=[]
   let semanticNext=0
+  const qualityFindings=[{finding_id:'qf_1',status:'open',severity:'high',table_name:'orders',field_name:'id',description:'fixture finding'}]
+  let qualityNext=0
   const methods=modelingMethods({projectId:7},async (path,req)=>{
     if(path.includes('/sources/test-database-connection'))assert.equal(JSON.parse(req.body).project_id,7)
     else assert.match(path,/[?&]project_id=7\b/)
     if(path.startsWith('/v1/ontology/?'))return ontologyId?[{id:ontologyId}]:[]
     if(path.includes('/tables?'))return {tables:[{table_name:'orders',columns:[{name:'id',type:'integer',sample:'private'}]}]}
+    if(path.startsWith('/v1/quality/')){
+      const url=new URL(path,'http://fixture.invalid'), method=req?.method||'GET'
+      if(url.pathname==='/v1/quality/reports/latest')return {quality_run_id:'qr_report',datasource_id:3,overall_score:88,coverage_complete:true,findings:qualityFindings}
+      if(url.pathname==='/v1/quality/findings')return {items:qualityFindings,total:qualityFindings.length}
+      if(url.pathname==='/v1/quality/investigate'&&method==='POST'){
+        const data=JSON.parse(req.body)
+        return {success:true,completed:true,investigation_count:(data.investigations||[]).length,coverage_complete:true,source_access_failures:[]}
+      }
+      if(url.pathname==='/v1/quality/runs/start'&&method==='POST'){
+        const data=JSON.parse(req.body);assert.equal(data.project_id,7);assert.ok(data.datasource_id)
+        return {run_id:'qr_'+(++qualityNext),status:'queued',datasource_id:data.datasource_id,scan_scope:data.scan_scope}
+      }
+      if(url.pathname==='/v1/quality/identity-keys'&&method==='PUT'){
+        const data=JSON.parse(req.body);assert.equal(data.project_id,7)
+        return {configured:{[data.table_name]:{fields:data.field_names}},identity_verification:{status:'not_verified'}}
+      }
+      const statusMatch=url.pathname.match(/^\/v1\/quality\/findings\/([^/]+)\/status$/)
+      if(statusMatch&&method==='PATCH'){
+        const data=JSON.parse(req.body);const finding=qualityFindings.find(row=>row.finding_id===decodeURIComponent(statusMatch[1]));assert.ok(finding)
+        finding.status=data.status==='reopen'?'open':data.status;if(data.note)finding.disposition_note=data.note;return finding
+      }
+      throw Error('Unexpected quality request '+method+' '+path)
+    }
     if(path.startsWith('/v1/analytics-semantics')){
       const url=new URL(path,'http://fixture.invalid'), method=req?.method||'GET', tail=url.pathname.slice('/v1/analytics-semantics'.length)
       if(method==='GET'&&tail===''){
@@ -168,6 +193,9 @@ function fixture(options={}) {
         :intentMethod==='saveQuestionValidation'?methods.saveQuestionValidation(...intent.call.input.args)
         :intentMethod==='applyAnalyticsSemantics'?methods.applyAnalyticsSemantics(...intent.call.input.args)
         :intentMethod==='publishAnalyticsSemantics'?methods.publishAnalyticsSemantics(...intent.call.input.args)
+        :intentMethod==='startQualityRun'?methods.startQualityRun(...intent.call.input.args)
+        :intentMethod==='configureQualityIdentity'?methods.configureQualityIdentity(...intent.call.input.args)
+        :intentMethod==='updateQualityFindingStatus'?methods.updateQualityFindingStatus(...intent.call.input.args)
         :methods.writeOntology(...intent.call.input.args)))
       const result=results.get(toolCallId)
       if(options.lost)throw Error('SIMULATED_LOST_RECEIPT')
@@ -192,6 +220,10 @@ function fixture(options={}) {
       assert.equal(body.operationId,method==='saveDatasource'?'sources.gewu_saveDatasource':method==='saveKnowledgeAsset'?'modeling.gewu_saveKnowledgeAsset':method==='saveBusinessQuestion'?'modeling.gewu_saveBusinessQuestion':method==='saveQuestionValidation'?'modeling.gewu_saveQuestionValidation':method==='applyAnalyticsSemantics'?'modeling.gewu_applyAnalyticsSemantics':'modeling.gewu_publishAnalyticsSemantics')
       assert.equal(body.call.target,null)
       assert.equal(body.call.input.args.length,method==='publishAnalyticsSemantics'?0:1)
+    }else if(method==='startQualityRun'||method==='configureQualityIdentity'||method==='updateQualityFindingStatus'){
+      assert.equal(body.operationId,method==='startQualityRun'?'modeling.gewu_startQualityRun':method==='configureQualityIdentity'?'modeling.gewu_configureQualityIdentity':'modeling.gewu_updateQualityFindingStatus')
+      assert.equal(body.call.target,null)
+      assert.ok(method==='updateQualityFindingStatus'?body.call.input.args.length>=2&&body.call.input.args.length<=3:body.call.input.args.length===1)
     }else{
       assert.equal(method,'writeOntology')
       assert.equal(body.call.input.args.length,3)
@@ -669,3 +701,44 @@ test('analytics semantics context, validation, save/update/delete and native pub
   assert.equal(pending.log.dispatch, 0)
 })
 
+test('data-quality report/findings/investigation and governed start/identity/finding-status commands work through native receipts', async () => {
+  const { call } = fixture()
+  const report = await call('quality-report', { datasource_id: 3 })
+  assert.equal(report.report.overall_score, 88)
+  assert.equal(report.report.coverage_complete, true)
+  const findings = await call('quality-findings', { datasource_id: 3, status: 'open', limit: 20 })
+  assert.equal(findings.findings.total, 1)
+  assert.equal(findings.findings.items[0].finding_id, 'qf_1')
+  const investigated = await call('quality-investigate', { datasource_id: 3, investigations: [{ type: 'key_candidate', table_name: 'orders', fields: ['id'] }] })
+  assert.equal(investigated.investigation.success, true)
+  assert.equal(investigated.investigation.investigation_count, 1)
+
+  const started = await call('quality-start', { datasource_id: 3, scan_scope: 'sample' })
+  assert.equal(started.kind, 'gewu.quality-run.receipt')
+  assert.equal(started.status, 'applied')
+  assert.equal(started.runId, 'qr_1')
+  assert.equal(started.runStatus, 'queued')
+
+  const identity = await call('quality-identity', { datasource_id: 3, table_name: 'orders', field_names: ['id'], note: '用户确认' })
+  assert.equal(identity.kind, 'gewu.quality-identity.receipt')
+  assert.equal(identity.status, 'applied')
+  assert.equal(identity.verification.status, 'not_verified')
+
+  const marked = await call('quality-finding', { finding_id: 'qf_1', status: 'acknowledged', note: '用户决定仅标记' })
+  assert.equal(marked.kind, 'gewu.quality-finding.receipt')
+  assert.equal(marked.status, 'applied')
+  assert.equal(marked.findingStatus, 'acknowledged')
+  const reopened = await call('quality-finding', { finding_id: 'qf_1', status: 'reopen' })
+  assert.equal(reopened.findingStatus, 'open')
+
+  await assert.rejects(call('quality-investigate', { datasource_id: 3 }), /INVALID_QUALITY_INVESTIGATION/)
+  await assert.rejects(call('quality-start', { datasource_id: 0 }), /INVALID_QUALITY_RUN/)
+  await assert.rejects(call('quality-identity', { datasource_id: 3, table_name: 'orders', field_names: [] }), /INVALID_QUALITY_IDENTITY/)
+  await assert.rejects(call('quality-finding', { finding_id: 'qf_1', status: 'done' }), /INVALID_QUALITY_FINDING/)
+  await assert.rejects(call('quality-report', { unexpected: true }), /INVALID_ARGUMENTS/)
+
+  const pending = fixture({ ask: true })
+  const waiting = await pending.call('quality-start', { datasource_id: 3 })
+  assert.equal(waiting.status, 'pending_confirmation')
+  assert.equal(pending.log.dispatch, 0)
+})

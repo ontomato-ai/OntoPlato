@@ -390,6 +390,13 @@
             "kind": "provider",
             "provider": "platform"
           },
+          "name": "ontoplato-gewu-quality"
+        },
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
           "name": "ontoplato-page-operator"
         }
       ],

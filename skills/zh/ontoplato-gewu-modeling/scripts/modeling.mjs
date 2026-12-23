@@ -14,6 +14,7 @@ const reads = {
   knowledge: 'modeling.gewu_readKnowledge', profile: 'modeling.gewu_fieldProfile',
   questions: 'modeling.gewu_readBusinessQuestions', 'question-paths': 'modeling.gewu_searchQuestionSupportPaths',
   semantics: 'modeling.gewu_readAnalyticsSemantics', 'semantic-context': 'modeling.gewu_loadAnalyticsSemanticContext', 'semantic-validate': 'modeling.gewu_validateQuestionSemantics',
+  'quality-report': 'modeling.gewu_readQualityReport', 'quality-findings': 'modeling.gewu_readQualityFindings', 'quality-investigate': 'modeling.gewu_investigateDataQuality',
 }
 const writer = 'modeling.gewu_writeOntology'
 const sourceWriter = 'sources.gewu_saveDatasource'
@@ -22,6 +23,9 @@ const questionWriter = 'modeling.gewu_saveBusinessQuestion'
 const validationWriter = 'modeling.gewu_saveQuestionValidation'
 const semanticWriter = 'modeling.gewu_applyAnalyticsSemantics'
 const semanticPublisher = 'modeling.gewu_publishAnalyticsSemantics'
+const qualityStartWriter = 'modeling.gewu_startQualityRun'
+const qualityIdentityWriter = 'modeling.gewu_configureQualityIdentity'
+const qualityFindingWriter = 'modeling.gewu_updateQualityFindingStatus'
 const id = n => Number.isSafeInteger(n) && n > 0
 const key = s => typeof s === 'string' && /^[a-zA-Z0-9_-]{1,160}$/.test(s)
 const object = x => !!x && typeof x === 'object' && !Array.isArray(x)
@@ -165,6 +169,52 @@ function analyticsApplyInput(input) {
   return { op: 'upsert_assets', assets: [semanticAsset(input)] }
 }
 
+const QUALITY_FINDING_STATUSES = new Set(['acknowledged','ignored','reopen'])
+function qualityReportFilter(input) {
+  shape(input, ['datasource_id','quality_run_id'])
+  ensure(input.datasource_id === undefined || id(Number(input.datasource_id)), 'INVALID_QUALITY_FILTER')
+  ensure(input.quality_run_id === undefined || typeof input.quality_run_id === 'string' && input.quality_run_id.trim(), 'INVALID_QUALITY_FILTER')
+  return input
+}
+function qualityFindingsFilter(input) {
+  shape(input, ['datasource_id','status','severity','issue_kind','quality_run_id','table_name','field_name','limit'])
+  ensure(input.datasource_id === undefined || id(Number(input.datasource_id)), 'INVALID_QUALITY_FILTER')
+  ensure(input.limit === undefined || Number.isSafeInteger(input.limit) && input.limit >= 1 && input.limit <= 500, 'INVALID_QUALITY_FILTER')
+  for (const key of ['status','severity','issue_kind','quality_run_id','table_name','field_name']) ensure(input[key] === undefined || typeof input[key] === 'string', 'INVALID_QUALITY_FILTER')
+  return input
+}
+function qualityInvestigationInput(input) {
+  shape(input, ['datasource_id','ontology_id','investigations','scan_scope'])
+  ensure(input.datasource_id === undefined || id(Number(input.datasource_id)), 'INVALID_QUALITY_INVESTIGATION')
+  ensure(input.ontology_id === undefined || id(Number(input.ontology_id)), 'INVALID_QUALITY_INVESTIGATION')
+  ensure(input.scan_scope === undefined || ['full','sample'].includes(input.scan_scope), 'INVALID_QUALITY_INVESTIGATION')
+  ensure(input.investigations === undefined || Array.isArray(input.investigations) && input.investigations.every(object), 'INVALID_QUALITY_INVESTIGATION')
+  ensure((Array.isArray(input.investigations) && input.investigations.length > 0) || id(Number(input.ontology_id)), 'INVALID_QUALITY_INVESTIGATION')
+  return input
+}
+function qualityStartInput(input) {
+  shape(input, ['datasource_id','scan_scope','check_keys','enable_ai_summary'])
+  ensure(id(Number(input.datasource_id)), 'INVALID_QUALITY_RUN')
+  ensure(input.scan_scope === undefined || ['full','sample'].includes(input.scan_scope), 'INVALID_QUALITY_RUN')
+  ensure(input.check_keys === undefined || Array.isArray(input.check_keys) && input.check_keys.every(value => typeof value === 'string' && value.trim()), 'INVALID_QUALITY_RUN')
+  ensure(input.enable_ai_summary === undefined || typeof input.enable_ai_summary === 'boolean', 'INVALID_QUALITY_RUN')
+  return input
+}
+function qualityIdentityInput(input) {
+  shape(input, ['datasource_id','table_name','field_names','note'])
+  ensure(id(Number(input.datasource_id)) && typeof input.table_name === 'string' && input.table_name.trim(), 'INVALID_QUALITY_IDENTITY')
+  ensure(Array.isArray(input.field_names) && input.field_names.length > 0 && input.field_names.every(value => typeof value === 'string' && value.trim()), 'INVALID_QUALITY_IDENTITY')
+  ensure(input.note === undefined || typeof input.note === 'string', 'INVALID_QUALITY_IDENTITY')
+  return input
+}
+function qualityFindingInput(input) {
+  shape(input, ['finding_id','status','note'])
+  const findingId = typeof input.finding_id === 'string' ? input.finding_id.trim() : Number.isSafeInteger(input.finding_id) ? String(input.finding_id) : ''
+  ensure(findingId && QUALITY_FINDING_STATUSES.has(input.status), 'INVALID_QUALITY_FINDING')
+  ensure(input.note === undefined || typeof input.note === 'string', 'INVALID_QUALITY_FINDING')
+  return { finding_id: findingId, status: input.status, ...(input.note !== undefined ? { note: input.note } : {}) }
+}
+
 function validateChange({ action, payload, ontologyId }, sources) {
   const field = action === 'batch_write' ? 'objects' : action
   ensure(['batch_write','entities','attributes','relationships','domains'].includes(action)
@@ -204,7 +254,7 @@ export async function execute(verb, input = {}, env = process.env, request = fet
   const url = new URL(base)
   ensure(['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash
     && url.pathname.endsWith('/sessions/' + sessionId + '/business/workbench'), 'INVALID_CALLBACK')
-  ensure(verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate' || verb === 'semantic-save' || verb === 'semantic-delete' || verb === 'semantic-publish' || Object.hasOwn(reads, verb), 'UNKNOWN_COMMAND')
+  ensure(verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate' || verb === 'semantic-save' || verb === 'semantic-delete' || verb === 'semantic-publish' || verb === 'quality-start' || verb === 'quality-identity' || verb === 'quality-finding' || Object.hasOwn(reads, verb), 'UNKNOWN_COMMAND')
 
   // Preserve the run locale across the managed callback, including questions.
   const language = String(env.ONTOMATO_LANGUAGE || '').trim().replaceAll('_', '-')
@@ -225,7 +275,7 @@ export async function execute(verb, input = {}, env = process.env, request = fet
     return result
   }
   function operation(operationId, args) {
-    const call = { ...(operationId === writer || operationId === sourceWriter || operationId === knowledgeWriter || operationId === questionWriter || operationId === validationWriter || operationId === semanticWriter || operationId === semanticPublisher ? { target: null } : {}), input: { args } }
+    const call = { ...([writer, sourceWriter, knowledgeWriter, questionWriter, validationWriter, semanticWriter, semanticPublisher, qualityStartWriter, qualityIdentityWriter, qualityFindingWriter].includes(operationId) ? { target: null } : {}), input: { args } }
     // The platform indexes persisted intents by owner + runId + toolCallId.
     // Include the original target (0=create), never infer an update on retry.
     const digest = createHash('sha256').update(JSON.stringify([operationId, call], canonical)).digest('hex')
@@ -378,6 +428,57 @@ export async function execute(verb, input = {}, env = process.env, request = fet
       && object(data) && data.destination === 'ontoplato' && Number(data.project_id) === projectId && typeof data.published_count === 'number', 'SEMANTICS_PUBLISH_UNVERIFIED')
     return { ...receipt, status: 'applied', destination: 'ontoplato', publishedCount: data.published_count, skippedCount: data.skipped_count || 0 }
   }
+  if (verb === 'quality-report') {
+    return { ...context, report: await read('quality-report', [qualityReportFilter(input)]) }
+  }
+  if (verb === 'quality-findings') {
+    return { ...context, findings: await read('quality-findings', [qualityFindingsFilter(input)]) }
+  }
+  if (verb === 'quality-investigate') {
+    return { ...context, investigation: await read('quality-investigate', [qualityInvestigationInput(input)]) }
+  }
+  if (verb === 'quality-start') {
+    const values = qualityStartInput(input)
+    const intent = await post('intents', operation(qualityStartWriter, [values]))
+    ensure(intent.operationId === qualityStartWriter && key(intent.intentId), 'INVALID_INTENT')
+    const receipt = { kind: 'gewu.quality-run.receipt', ...context, datasourceId: Number(values.datasource_id) }
+    if (intent.autoMode === false && key(intent.questionId)) return { ...receipt, status: 'pending_confirmation' }
+    ensure(intent.autoMode === true && intent.questionId === undefined, 'CONFIRMATION_REQUIRED')
+    const dispatch = await post('intents/' + intent.intentId + '/dispatch', {})
+    const data = dispatch.outcome?.data?.result
+    ensure(dispatch.intentId === intent.intentId && dispatch.kind === 'dispatched' && dispatch.outcome?.kind === 'success'
+      && object(data) && typeof data.run_id === 'string' && data.run_id, 'QUALITY_RUN_UNAVAILABLE')
+    return { ...receipt, status: 'applied', runId: data.run_id, runStatus: data.status || null,
+      next: '由平台质量弹框/独立 worker 推进；不要在 Agent 中轮询。' }
+  }
+  if (verb === 'quality-identity') {
+    const values = qualityIdentityInput(input)
+    const intent = await post('intents', operation(qualityIdentityWriter, [values]))
+    ensure(intent.operationId === qualityIdentityWriter && key(intent.intentId), 'INVALID_INTENT')
+    const receipt = { kind: 'gewu.quality-identity.receipt', ...context, datasourceId: Number(values.datasource_id), tableName: values.table_name, fieldCount: values.field_names.length }
+    if (intent.autoMode === false && key(intent.questionId)) return { ...receipt, status: 'pending_confirmation' }
+    ensure(intent.autoMode === true && intent.questionId === undefined, 'CONFIRMATION_REQUIRED')
+    const dispatch = await post('intents/' + intent.intentId + '/dispatch', {})
+    const data = dispatch.outcome?.data?.result
+    ensure(dispatch.intentId === intent.intentId && dispatch.kind === 'dispatched' && dispatch.outcome?.kind === 'success'
+      && object(data) && object(data.configured) && object(data.identity_verification), 'QUALITY_IDENTITY_UNVERIFIED')
+    return { ...receipt, status: 'applied', verification: data.identity_verification }
+  }
+  if (verb === 'quality-finding') {
+    const values = qualityFindingInput(input)
+    const args = values.note === undefined ? [values.finding_id, values.status] : [values.finding_id, values.status, values.note]
+    const intent = await post('intents', operation(qualityFindingWriter, args))
+    ensure(intent.operationId === qualityFindingWriter && key(intent.intentId), 'INVALID_INTENT')
+    const receipt = { kind: 'gewu.quality-finding.receipt', ...context, findingId: values.finding_id }
+    if (intent.autoMode === false && key(intent.questionId)) return { ...receipt, status: 'pending_confirmation' }
+    ensure(intent.autoMode === true && intent.questionId === undefined, 'CONFIRMATION_REQUIRED')
+    const dispatch = await post('intents/' + intent.intentId + '/dispatch', {})
+    const data = dispatch.outcome?.data?.result
+    const expected = values.status === 'reopen' ? 'open' : values.status
+    ensure(dispatch.intentId === intent.intentId && dispatch.kind === 'dispatched' && dispatch.outcome?.kind === 'success'
+      && object(data) && data.status === expected, 'QUALITY_FINDING_UNVERIFIED')
+    return { ...receipt, status: 'applied', findingStatus: expected }
+  }
   if (verb === 'write') {
     shape(input, ['ontologyId','action','payload'])
     ensure(input.ontologyId === ontologyId, 'TARGET_CHANGED')
@@ -434,7 +535,7 @@ export async function execute(verb, input = {}, env = process.env, request = fet
 async function main() {
   const [, , verb, inline] = process.argv
   try {
-    const stdinOnly = verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate' || verb === 'semantic-save' || verb === 'semantic-delete'
+    const stdinOnly = verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate' || verb === 'semantic-save' || verb === 'semantic-delete' || verb === 'quality-start' || verb === 'quality-identity' || verb === 'quality-finding'
     ensure(process.argv.length <= 4 && (!stdinOnly || !inline), 'USE_STDIN')
     let raw = inline
     if (stdinOnly || inline === '-') {
@@ -452,7 +553,7 @@ async function main() {
     const code = e instanceof SyntaxError ? 'INVALID_JSON' :
       /^[A-Z][A-Z0-9_]{1,90}$/.test(e.message) ? e.message : 'CALL_FAILED'
     console.log(JSON.stringify({ kind: 'gewu.modeling.error', code, status: 'unverified',
-      ...((verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate' || verb === 'semantic-save' || verb === 'semantic-delete' || verb === 'semantic-publish') && { next: 'Read model and target assets. Do not retry a write.' }) }))
+      ...((verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate' || verb === 'semantic-save' || verb === 'semantic-delete' || verb === 'semantic-publish' || verb === 'quality-start' || verb === 'quality-identity' || verb === 'quality-finding') && { next: 'Read model and target assets. Do not retry a write.' }) }))
     process.exitCode = 1
   }
 }

@@ -86,6 +86,7 @@ export const presetAgentDefinitions = {
       platformSkillRef("gewu-ontology-modeling-report"),
       platformSkillRef("ontoplato-gewu-questions"),
       platformSkillRef("ontoplato-gewu-semantics"),
+      platformSkillRef("ontoplato-gewu-quality"),
       DEFAULT_PAGE_OPERATOR_SKILL,
     ],
     supportedCallbacks: ["page-control"] as readonly OntoplatoSkillCallback[],

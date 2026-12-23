@@ -26,8 +26,9 @@ The question is which capabilities must become **native Agent-callable tools**. 
 | `business-question-generation` | Native Skill `ontoplato-gewu-questions`, commands `questions`, `question-save` | Migrated in this batch: the native Agent itself generates and saves business questions from business goals/knowledge; no legacy LLM-generation tool copy |
 | `ontology-question-validation` | `ontoplato-gewu-questions` with `question-paths`, `question-validate`; read-only DataGov `/v1/ontology/questions/support-paths`, existing `/v1/ontology/questions/validate` | Migrated in this batch: deterministic directed path search and answerability validation persistence, both through governed Workbench operations |
 | `analytics-semantic-extraction` | Native Skill `ontoplato-gewu-semantics`, commands `semantics`/`semantic-context`/`semantic-validate`/`semantic-save`/`semantic-delete`/`semantic-publish`; existing deterministic adapters exposed through new `/v1/analytics-semantics/context`, `/validate`, `/apply` | Migrated: term/rule maintenance, question coverage checks, reference/overlap reports and publishing to the OntoPlato query knowledge index; no legacy LLM generator copy |
+| `data-quality-assessment` | Native Skill `ontoplato-gewu-quality`, commands `quality-report`/`quality-findings`/`quality-investigate`/`quality-start`/`quality-identity`/`quality-finding`; new `/v1/quality/investigate` reuses deterministic investigation adapter and other REST quality APIs | Migrated: report interpretation, bounded investigation, independent quality run, business keys and finding disposition; source-row/modeling-scope actions are not fabricated and remain on existing native entry points |
 
-New native operations in this batch: `readBusinessQuestions`, `saveBusinessQuestion`, `searchQuestionSupportPaths`, `saveQuestionValidation`, `readAnalyticsSemantics`, `loadAnalyticsSemanticContext`, `validateQuestionSemantics`, `applyAnalyticsSemantics`, `publishAnalyticsSemantics`. All are project-scoped. Agent writes still require native platform confirmation and readback.
+New native operations in this batch: `readBusinessQuestions`, `saveBusinessQuestion`, `searchQuestionSupportPaths`, `saveQuestionValidation`, `readAnalyticsSemantics`, `loadAnalyticsSemanticContext`, `validateQuestionSemantics`, `applyAnalyticsSemantics`, `publishAnalyticsSemantics`, `readQualityReport`, `readQualityFindings`, `investigateDataQuality`, `startQualityRun`, `configureQualityIdentity`, `updateQualityFindingStatus`. All are project-scoped. Agent writes still require native platform confirmation and readback.
 
 ## Per-Skill disposition
 
@@ -43,7 +44,7 @@ New native operations in this batch: `readBusinessQuestions`, `saveBusinessQuest
 | `ontology-modeling-report` | **Already native** | `gewu-ontology-modeling-report` + report projection |
 | `knowledge-extraction` | **Partially migrated, P1 remains** | First version supports object/relation/term/rule/flow/minutes save/readback and field profile. Still missing: document list/chunks/evidence, structured fact query, mining ledger, evidence-linked candidate batch save and finalize → see P1 list |
 | `analytics-semantic-extraction` | **Migrated** | `ontoplato-gewu-semantics` + native `semantic-*` commands; new `/v1/analytics-semantics/context\|validate\|apply` reuse deterministic adapters; `publish-native` publishes confirmed terms/rules |
-| `data-quality-assessment` | **Required, P1** | Native only has `readLatestQualityReport` and `updateQualityFindingStatus`; missing start run, targeted investigation, full report read and finding resolution |
+| `data-quality-assessment` | **Migrated** | `ontoplato-gewu-quality` + native `quality-*` commands; report/finding reads, targeted investigation, independent run, business keys and finding disposition; source-row/modeling-scope edits remain on existing native entry points |
 | `api-source-onboarding` | **Partially replaced, P1/P2** | Native already has `saveDatasource`, `testApiSource`, `discoverApiSourceResources`, `fetchApiSourceSchema`, `previewApiSource`; legacy API draft/credential request/contract material tools are not migrated yet |
 | `ai-schema-recognition` | **Partly replaced; do not port whole** | Native source reads, structure recognition, prescan, table/profile and source monitoring exist. Legacy upload/SQL dump/batch-import adapters should not be duplicated; add only entry points with a real gap |
 | `structure-normalization` | **P2** | Native source onboarding/file upload covers part; legacy prepared-table import not migrated to avoid a second import chain |
@@ -73,10 +74,6 @@ New native operations in this batch: `readBusinessQuestions`, `saveBusinessQuest
 - `save_knowledge_candidates`, `finalize_knowledge_extraction`: evidence-linked batch candidate save and extraction finalization. Current `knowledge-save` handles basic assets but has no `evidence_refs`, candidate batch or extraction completion semantics. This is the largest remaining quality gap;
 - full `manage_business_flow` editing uses native `saveKnowledgeAsset(flow)` as the first version; richer canvas editing can follow demand.
 
-**Data quality** (`data-quality-assessment`):
-
-- `start_quality_run`, `investigate_data_quality`, `read_quality_report`, `configure_quality_identity`, `resolve_quality_findings`; reuse DataGov quality APIs with read-only investigation first and confirmed writes.
-
 ## P2 (tracked, not blocking current chat)
 
 - Industry material/templates: `list_industry_knowledge_packs`, `read_industry_knowledge_context`, `apply_industry_knowledge_operations`, `generate_industry_knowledge_pack`, model library generation;
@@ -93,5 +90,5 @@ Legacy sync orchestration keys (`run_sync_flow`, `dry_run_sync_flow`, `publish_s
 ## Order
 
 1. Done: interview + basic knowledge asset save/readback + field profile + business question save/validate.
-2. Next P1: knowledge-extraction depth (documents/evidence/candidates/ledger) → data quality.
+2. Next P1: knowledge-extraction depth (documents/evidence/candidates/ledger).
 3. P2 by real user entry points. Do not pour all 142 legacy tools into the Agent tool pool just to match a count.
