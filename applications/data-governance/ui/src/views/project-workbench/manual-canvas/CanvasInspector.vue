@@ -828,7 +828,7 @@ function instanceLabel(instance) {
   const reason = {
     target_binding_unavailable: '当前映射缺少有效的对象属性绑定',
     identity_contract_unavailable: '目标对象缺少完整的身份规则',
-    different_source_binding: '样本来自其他数据源或表',
+    different_source_binding: '样本来自其他数据来源或表',
     identity_input_missing: '样本缺少身份字段值',
     identity_input_invalid: '样本值无法生成有效标识',
     requires_composed_identity: '需要组合多个来源才能判定身份',
@@ -942,7 +942,7 @@ const tableLookupSummary = computed(() => {
   const lookup = tableLookup.value
   if (!lookup) return ''
   const table = findLookupTable(lookup, props.lookupTables)
-  const source = table?.datasourceName || (lookup.datasource_id ? `数据源 ${lookup.datasource_id}` : '未指定数据源')
+  const source = table?.datasourceName || (lookup.datasource_id ? `数据来源 ${lookup.datasource_id}` : '未指定数据来源')
   const name = lookup.table_ref || [lookup.schema_name, lookup.table].filter(Boolean).join('.') || '未指定表'
   return `${source} / ${name} · ${lookup.match_field || '未指定匹配字段'} → ${lookup.return_field || '未指定返回字段'}`
 })

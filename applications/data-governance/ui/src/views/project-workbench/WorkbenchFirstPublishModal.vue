@@ -73,7 +73,7 @@
           :maxlength="500"
           :status="descriptionError ? 'error' : undefined"
           show-count
-          :placeholder="$t('例如，增加销售商机的所在省份，数据源映射稍后补充。')"
+          :placeholder="$t('例如，增加销售商机的所在省份，数据来源映射稍后补充。')"
           @update:value="handleDescriptionChange"
         />
         <!-- 必填校验就地提示：全局反馈是右上角通知，字段级错误留在字段旁边更贴近操作 -->

@@ -9,7 +9,7 @@
     >
       <header class="msc-head">
         <div class="msc-title">
-          <span class="msc-source">{{ table.datasourceName || '数据源' }}</span>
+          <span class="msc-source">{{ table.datasourceName || '数据来源' }}</span>
           <strong>{{ table.tableName }}</strong>
           <em v-if="table.alias">{{ table.alias }}</em>
         </div>

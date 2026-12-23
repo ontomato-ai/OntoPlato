@@ -455,6 +455,13 @@ export default {
       "product": "طبقة المنتج"
     },
     "types": {
+"syncApiSource": "مصدر API للمزامنة",
+"syncFlow": "تنسيق المزامنة",
+"syncTool": "أداة المزامنة",
+"syncBatch": "دفعة المزامنة",
+"syncTarget": "هدف المزامنة",
+"syncModel": "نموذج المزامنة",
+
       "publishedMcpService": "خدمة MCP منشورة",
       "auditLog": "سجل التدقيق",
       "generalSettings": "الإعدادات العامة",

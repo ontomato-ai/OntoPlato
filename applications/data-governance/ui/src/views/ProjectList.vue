@@ -428,7 +428,7 @@ const handleDelete = async (project) => {
       h('p', { style: 'margin-bottom: 8px;' }, t('确定要删除项目"{0}"吗？', [project.name])),
       h('p', { style: 'margin-bottom: 8px; color: #666;' }, t('此操作将永久删除：')),
       h('ul', { style: 'margin: 0; padding-left: 20px; color: #666;' }, [
-        h('li', t('所有数据源配置')),
+        h('li', t('所有数据来源配置')),
         h('li', t('所有本体模型')),
         h('li', t('所有映射规则')),
         h('li', t('所有同步任务记录'))

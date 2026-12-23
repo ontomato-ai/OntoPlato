@@ -115,7 +115,7 @@ const password = process.env.UI_PASSWORD || 'admin123'
       && loadingPanel === 0
       && statusBlock === 0
       && adviceHead === 0
-      && composerValue.includes('请读取数据源 Schema 与样本，识别对象、属性与关系。')
+      && composerValue.includes('请读取数据来源 Schema 与样本，识别对象、属性与关系。')
     console.log(ok ? 'RESULT: SIMPLE_EMPTY_STATE_OK' : 'RESULT: SIMPLE_EMPTY_STATE_BROKEN')
     console.log(pageErrors.length ? `pageErrors: ${pageErrors.join(' | ')}` : 'no page errors')
   } catch (err) {

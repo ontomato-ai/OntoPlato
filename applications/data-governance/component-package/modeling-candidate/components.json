@@ -1,0 +1,33 @@
+[
+  {
+    "componentId":"gewu-ontology:RelationGraph", "role":"presentation", "group":"graph",
+    "meaning":"原版格物语义关系图谱，只读展示平台正式对象和关系。",
+    "module":"gewu-ontology", "exportName":"RelationGraph",
+    "data":{"nodes":{"results":["panelRecordList"],"required":true},"edges":{"results":["panelRecordList"],"required":true}},
+    "outputs":{"selectedNode":{"kind":"object","objectType":"platform:ObjectType"},"selectedEdge":{"kind":"object","objectType":"platform:Relationship"}},
+    "ports":{"props":[],"events":[],"slots":[]}
+  },
+  {
+    "componentId":"gewu-ontology:ProjectionCanvas", "role":"presentation", "group":"graph",
+    "meaning":"原版双层投影与铺平画布，由宿主提供映射模型。",
+    "module":"gewu-ontology", "exportName":"ProjectionCanvas",
+    "ports":{"props":[
+      {"name":"model","type":"object","description":"映射画布模型","required":true},
+      {"name":"activeTableKey","type":"string","description":"当前表","required":false},
+      {"name":"activeClassName","type":"string","description":"当前对象","required":false},
+      {"name":"expandedKey","type":"string","description":"展开表","required":false},
+      {"name":"fields","type":"array","description":"表字段","required":false},
+      {"name":"commands","type":"array","description":"可用命令","required":false}
+    ],"events":[
+      {"name":"drill","type":"any","description":"进入血缘"},
+      {"name":"expand","type":"any","description":"展开字段"},
+      {"name":"map","type":"any","description":"映射表"},
+      {"name":"map-field","type":"any","description":"映射字段"},
+      {"name":"map-new","type":"any","description":"创建对象并映射"},
+      {"name":"command","type":"any","description":"请求命令"},
+      {"name":"move-domain","type":"any","description":"移动到业务域"},
+      {"name":"map-new-in-domain","type":"any","description":"业务域中新建并映射"},
+      {"name":"domain-new-with-object","type":"any","description":"请求创建业务域"}
+    ],"slots":[]}
+  }
+]

@@ -63,7 +63,7 @@ export function buildSourceTableOptions(tables = [], translate = value => value)
         table,
         label: [
           display !== name ? `${display}（${name}）` : name,
-          text(table.datasourceName, table.datasource_name, translate(t('数据源 {0}'), [id || '-'])),
+          text(table.datasourceName, table.datasource_name, translate(t('数据来源 {0}'), [id || '-'])),
           schemaName(table),
         ].filter(Boolean).join(' · '),
       }
@@ -75,7 +75,7 @@ export function sourceTableByKey(options = [], key = '') {
   return (Array.isArray(options) ? options : []).find(item => item.value === key)?.table || null
 }
 
-/** 当前 formData 指向的主来源表在下拉里的 key（按 表名 + 数据源 + schema 匹配）。 */
+/** 当前 formData 指向的主来源表在下拉里的 key（按 表名 + 数据来源 + schema 匹配）。 */
 export function selectedSourceTableKeyOf(formData = {}, options = []) {
   const rule = formData.identity_rule || {}
   const table = String(rule.primary_source_table || formData.source_table || '').trim()
@@ -146,7 +146,7 @@ export function isIdentityFieldOf(formData = {}, attributeKey = '') {
  * 背景（2026-10-14 实测）：对象 PUT 的既有惯例同时传 `source_table` + `source_refs`，
  * 后端 `_normalize_entity_source_refs` 会把 `source_table` 再拼一条 `{table_name: X}` 进 refs
  * ⇒ 同一张表在 `source_refs` 里出现两次（本项目已有 3 个对象是这个样子，且会被算进"本体变更"）。
- * 去重判据是内容而不是出现次数：只有"光秃秃一个表名"（无数据源/身份规则/schema/table_ref）
+ * 去重判据是内容而不是出现次数：只有"光秃秃一个表名"（无数据来源/身份规则/schema/table_ref）
  * 且同表已有更完整引用时才丢；其余一律保留。
  */
 export function dedupeSourceRefs(refs = []) {

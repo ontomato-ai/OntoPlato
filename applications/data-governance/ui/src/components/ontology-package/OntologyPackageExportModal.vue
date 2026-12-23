@@ -26,7 +26,7 @@
       <!-- 用户 2026-10-19：原"包里有什么"大卡片把弹框撑到 540+px，太长；
            改成一句话摘要 + popover 详情，正文只留真正要做的选择。 -->
       <div class="pkg-summary">
-        <span>{{ $t('包含本体、映射与数据源配置') }}</span>
+        <span>{{ $t('包含本体、映射与数据来源配置') }}</span>
         <a-popover
           trigger="click"
           placement="bottomLeft"
@@ -37,7 +37,7 @@
               <li><strong>{{ $t('本体模型') }}</strong>{{ $t('：业务域、对象、属性、关系、动作与函数') }}</li>
               <li><strong>{{ $t('字段映射') }}</strong>{{ $t('：源表字段 → 本体属性') }}</li>
               <li><strong>{{ $t('数据映射') }}</strong>{{ $t('：映射包与规则配置') }}</li>
-              <li><strong>{{ $t('数据源') }}</strong>{{ $t('：连接配置与表结构；文件型数据源连原件一起打包') }}</li>
+              <li><strong>{{ $t('数据来源') }}</strong>{{ $t('：连接配置与表结构；文件型数据来源连原件一起打包') }}</li>
               <li><strong>{{ $t('业务问题 / 问数语义') }}</strong>{{ $t('：可选项，在下面按需勾选') }}</li>
             </ul>
             <div class="pkg-note">{{ $t('不含知识素材。导入到目标环境时会新建一个项目。') }}</div>
@@ -50,13 +50,13 @@
         <div class="pkg-field">
           <div class="pkg-field-label">{{ $t('导出内容') }}</div>
           <a-checkbox v-model:checked="options.include_files">
-            <span :title="$t('Excel / CSV / JSON 等文件型数据源连原件一起打包')">{{ $t('文件型数据源原件') }}</span>
+            <span :title="$t('Excel / CSV / JSON 等文件型数据来源连原件一起打包')">{{ $t('文件型数据来源原件') }}</span>
           </a-checkbox>
           <a-checkbox
             v-model:checked="options.include_schemas"
             disabled
           >
-            <span :title="$t('字段映射依赖它，去掉会导致映射无法校验')">{{ $t('数据源表结构（必选）') }}</span>
+            <span :title="$t('字段映射依赖它，去掉会导致映射无法校验')">{{ $t('数据来源表结构（必选）') }}</span>
           </a-checkbox>
           <a-checkbox v-model:checked="options.include_bundles">{{ $t('数据映射包') }}</a-checkbox>
           <a-checkbox v-model:checked="options.include_assets">{{ $t('物理资产目录') }}</a-checkbox>
@@ -77,7 +77,7 @@
 
       <div class="pkg-security">
         <a-checkbox v-model:checked="plaintextCredentials">
-          {{ $t('包含数据源凭据（明文：数据库密码 / API 密钥）') }}
+          {{ $t('包含数据来源凭据（明文：数据库密码 / API 密钥）') }}
         </a-checkbox>
         <div class="pkg-password-row">
           <span class="pkg-password-label">
@@ -101,7 +101,7 @@
           v-else
           class="pkg-hint"
         >
-          {{ $t('凭据将被替换为占位符，导入后需在数据源设置里补填密码/密钥；其余连接信息（地址、端口、库名、用户名）正常包含。') }}
+          {{ $t('凭据将被替换为占位符，导入后需在数据来源设置里补填密码/密钥；其余连接信息（地址、端口、库名、用户名）正常包含。') }}
         </div>
       </div>
     </div>

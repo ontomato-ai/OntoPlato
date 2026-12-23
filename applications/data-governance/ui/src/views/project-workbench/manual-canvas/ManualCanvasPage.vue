@@ -118,7 +118,7 @@
       <!-- 左：逐表建模 -->
       <aside class="mcv-queue">
         <div class="mcv-queue-head">
-          <div class="mcv-pane-title">数据源</div>
+          <div class="mcv-pane-title">数据来源</div>
           <span v-if="onlyUnresolved" class="mcv-queue-progress is-todo">{{ unresolvedTotal }} 个待定字段</span>
           <span v-else class="mcv-queue-progress">{{ doneTables.size }} / {{ dataset?.tables.length || 0 }} 已确认</span>
         </div>
@@ -127,12 +127,12 @@
         </div>
         <div v-if="queueGroups.length > 1" class="mcv-queue-tools">
           <button type="button" @click="toggleAllSources">
-            {{ allSourcesCollapsed ? '展开全部数据源' : '收起全部数据源' }}
+            {{ allSourcesCollapsed ? '展开全部数据来源' : '收起全部数据来源' }}
           </button>
         </div>
         <div class="mcv-queue-list">
           <section v-for="group in queueGroups" :key="group.key" class="mcv-qgroup">
-            <!-- 数据源层：与右侧本体树的「域」同一套长相，多数据源时先看这一层 -->
+            <!-- 数据来源层：与右侧本体树的「域」同一套长相，多数据来源时先看这一层 -->
             <div class="mcv-qgroup-head" role="button" tabindex="0" @click="toggleQueueSource(group.key)" @keydown.enter="toggleQueueSource(group.key)" @contextmenu.prevent.stop="openRowScopeMenu($event, null, group)">
               <span class="mcv-chevron">{{ isQueueSourceOpen(group.key) ? '▾' : '▸' }}</span>
               <span class="mcv-qgroup-dot"></span>
@@ -274,10 +274,10 @@
         </div>
 
         <div v-if="viewMode === 'proj' && dataset && !dataset.sources.length && !dataset.classes.length && !dataset.rawDomains.length" class="mcv-fatal">
-          <strong>从添加数据源开始建模</strong>
+          <strong>从添加数据来源开始建模</strong>
           <p>也可以先创建本体对象和业务域。</p>
           <div>
-            <button type="button" class="mcv-btn is-primary" @click="router.push({ path: `/project/${projectId}/data-access` })">去添加数据源</button>
+            <button type="button" class="mcv-btn is-primary" @click="router.push({ path: `/project/${projectId}/data-access` })">去添加数据来源</button>
             <button type="button" class="mcv-btn" @click="openCreateObject()">新建对象</button>
           </div>
         </div>
@@ -336,7 +336,7 @@
                 @mousedown.stop
                 @click.stop="selectRuleById(wireItem.ruleId)"
               ></path>
-              <!-- 业务关系：虚线 + 线中间写关系名，说明这个对象连到别的对象（属性往往来自别的表/数据源） -->
+              <!-- 业务关系：虚线 + 线中间写关系名，说明这个对象连到别的对象（属性往往来自别的表/数据来源） -->
               <g v-for="relationWire in relationWires" :key="`rel-${relationWire.id}`" opacity="0.95">
                 <path
                   :d="relationWire.d"
@@ -362,7 +362,7 @@
               </header>
               <div v-if="canAppendSource" class="mcv-append" @dragover.prevent.stop @drop.prevent.stop="dropUnion(unionTables[0], savedUnion.kind)">松手追加这张表</div>
               <details v-if="foldedSnapshot" class="mcv-union-note">
-                <summary>{{ savedUnion.sources.length }} 张来源表 · 历史快照{{ foldedSnapshot.row_count == null ? '' : ` ${foldedSnapshot.row_count} 项` }} · 数据源 #{{ foldedSnapshot.datasource_id }}</summary>
+                <summary>{{ savedUnion.sources.length }} 张来源表 · 历史快照{{ foldedSnapshot.row_count == null ? '' : ` ${foldedSnapshot.row_count} 项` }} · 数据来源 #{{ foldedSnapshot.datasource_id }}</summary>
                 <div>历史实现曾提前物化中间表；逻辑合并同步直接读取来源表，不需要该快照。</div><code style="overflow-wrap:anywhere">{{ foldedSnapshot.table_name }}</code>
               </details>
               <div v-else class="mcv-union-note" title="中间表保存在当前对象的画布草稿中。正式同步使用已发布的映射。">{{ savedUnion.sources.length }} 张来源表 · 画布草稿</div>
@@ -406,7 +406,7 @@
                   <strong>{{ table.tableName }}</strong>
                   <em>{{ table.alias || '无中文名' }} · {{ rowCountText(table) }}</em>
                 </div>
-                <!-- 主按钮 = 把这张表整表映射到当前对象（没有对象时按表名新建，等价数据源页右键「整体映射为本体对象」）；
+                <!-- 主按钮 = 把这张表整表映射到当前对象（没有对象时按表名新建，等价数据来源页右键「整体映射为本体对象」）；
                      小箭头只保留一个高级选项「只映射同名属性」，不再让用户先理解两套术语 -->
                 <span class="mcv-split">
                   <a-tooltip :title="objectCard
@@ -1178,7 +1178,7 @@
       @open-object-editor="openCanvasAttributeObjectSettings"
     />
 
-    <!-- 左侧数据源树：表/数据源右键 → 数据行过滤（与工作台数据源树同一套弹窗） -->
+    <!-- 左侧数据来源树：表/数据来源右键 → 数据行过滤（与工作台数据来源树同一套弹窗） -->
     <Teleport to="body">
       <div
         v-if="rowScopeMenu.open"
@@ -1290,14 +1290,14 @@ import { placeMappingOperation, canvasPointFromClient } from './mappingCardLayou
 
 const route = useRoute()
 const router = useRouter()
-/** 投影画布里"接入 / 删除数据源"复用工作台同一个 store（建模范围与数据源都在这条链路上） */
+/** 投影画布里"接入 / 删除数据来源"复用工作台同一个 store（建模范围与数据来源都在这条链路上） */
 const dataAccessStore = useDataAccessStore()
 
 const GEO = { tableX: 14, top: 56, tableW: 268, opW: 132, mappingGap: 14, objectX: 442, objectW: 292, relationGap: 58, relW: 264 }
 
 const projectId = computed(() => Number(route.params.projectId || route.query.projectId || 0))
 
-// 左侧数据源树右键 → 数据行过滤（与工作台数据源树共用同一个弹窗与同一套后端口径）
+// 左侧数据来源树右键 → 数据行过滤（与工作台数据来源树共用同一个弹窗与同一套后端口径）
 const rowScopeMenu = reactive({ open: false, x: 0, y: 0, datasourceId: 0, datasourceName: '', tableName: '' })
 const rowScopeOpen = ref(false)
 const rowScopeTarget = ref(null)
@@ -1594,7 +1594,7 @@ const projectionCommands = [
   { id: 'object.create', label: '新建对象', kinds: ['blank'] },
   { id: 'relation.create', label: '新建关系', kinds: ['blank', 'object'] },
   { id: 'domain.create', label: '新建业务域', kinds: ['blank'] },
-  { id: 'source.attach', label: '接入数据源', kinds: ['blank'] },
+  { id: 'source.attach', label: '接入数据来源', kinds: ['blank'] },
   { id: 'object.fromTable', label: '按这张表新建对象并接入', kinds: ['table'] },
   { id: 'table.scope', label: '建模范围（接入 / 排除）', kinds: ['table'] },
   { id: 'table.ignoreAll', label: '整表字段标成忽略', kinds: ['table'], danger: true },
@@ -1605,8 +1605,8 @@ const projectionCommands = [
   { id: 'domain.newObject', label: '在这个域里新建对象', kinds: ['domain'] },
   { id: 'domain.edit', label: '编辑业务域', kinds: ['domain'] },
   { id: 'domain.delete', label: '删除业务域', kinds: ['domain'], danger: true },
-  { id: 'source.scope', label: '数据源建模范围', kinds: ['source'] },
-  { id: 'source.delete', label: '删除数据源', kinds: ['source'], danger: true },
+  { id: 'source.scope', label: '数据来源建模范围', kinds: ['source'] },
+  { id: 'source.delete', label: '删除数据来源', kinds: ['source'], danger: true },
 ]
 
 function onProjectionCommand(payload = {}) {
@@ -2046,14 +2046,14 @@ function ignoreWholeTableOf(tableKey) {
 
 
 
-/* ---------- 表 / 数据源：建模范围与接入、删除（复用 QuickEdit + data-access store） ---------- */
+/* ---------- 表 / 数据来源：建模范围与接入、删除（复用 QuickEdit + data-access store） ---------- */
 
 function openRelationScope(payload = {}) {
   const ref = (payload.dependencies || []).find(item => item.code === 'scope_excluded') || payload.relationship_mapping || {}
   const table = (dataset.value?.tables || []).find(item => Number(item.datasourceId) === Number(ref.datasource_id)
     && [item.tableName, item.tableRef].includes(ref.table_name))
   if (!table) {
-    message.info('来源已不存在，请重新接入数据源，或保留关系并稍后配置')
+    message.info('来源已不存在，请重新接入数据来源，或保留关系并稍后配置')
     return
   }
   relationOpen.value = false
@@ -2081,11 +2081,11 @@ function openAttachDatasource() {
   attachDatasourceOpen.value = true
 }
 
-/** 复用工作台的新增数据源：同一个弹框 + 同一个 store 方法，只是入口搬到了投影画布 */
+/** 复用工作台的新增数据来源：同一个弹框 + 同一个 store 方法，只是入口搬到了投影画布 */
 async function handleAttachDatasource(form = {}) {
   const name = String(form.name || '').trim()
   if (!name) {
-    message.warning('数据源名称不能为空')
+    message.warning('数据来源名称不能为空')
     return
   }
   datasourceCreating.value = true
@@ -2116,7 +2116,7 @@ async function handleAttachDatasource(form = {}) {
     const result = await dataAccessStore.createDataSource(projectId.value, payload)
     const sourceId = result?.datasource?.id || result?.source?.id || result?.id
     attachDatasourceOpen.value = false
-    message.success('数据源已接入，正在后台读取表结构')
+    message.success('数据来源已接入，正在后台读取表结构')
     if (sourceId && !['http_api', 'api_source'].includes(String(form.type || '').toLowerCase())) {
       try {
         await api.dataAccess.recognizeConnectionStructure(sourceId, projectId.value)
@@ -2126,7 +2126,7 @@ async function handleAttachDatasource(form = {}) {
     }
     await load({ keepView: true })
   } catch (error) {
-    message.error(error?.response?.data?.message || error?.message || '接入数据源失败')
+    message.error(error?.response?.data?.message || error?.message || '接入数据来源失败')
   } finally {
     datasourceCreating.value = false
   }
@@ -2137,8 +2137,8 @@ function deleteDatasourceOf(datasourceId, label) {
   if (!id) return
   const tableCount = (dataset.value?.tables || []).filter(item => Number(item.datasourceId) === id).length
   confirmImpactDelete({
-    title: `删除数据源「${label}」（真删）`,
-    subject: `数据源「${label}」及其 ${tableCount} 张表`,
+    title: `删除数据来源「${label}」（真删）`,
+    subject: `数据来源「${label}」及其 ${tableCount} 张表`,
     impacts: [
       ...DATASOURCE_DELETE_IMPACTS,
       `这个项目里由它接入的 ${tableCount} 张表会从建模范围里消失；已经建出来的对象与属性不会被自动删除，需要手工清理。`,
@@ -2147,7 +2147,7 @@ function deleteDatasourceOf(datasourceId, label) {
       await dataAccessStore.deleteDataSource(id, projectId.value)
       if (projectionExpandedKey.value) projectionExpandedKey.value = ''
       await load({ keepView: true })
-      message.success(`数据源「${label}」已删除`)
+      message.success(`数据来源「${label}」已删除`)
     },
   })
 }
@@ -2224,13 +2224,13 @@ function mainTableOfClass(className) {
 }
 
 /**
- * 投影模型：**两层两套分组**——表层按数据源、本体层按业务域；再叠上映射边。
- * （2026-11-03 之前表层也借对象的域，结果两层长得一模一样，看不出"数据源投射成本体"。）
+ * 投影模型：**两层两套分组**——表层按数据来源、本体层按业务域；再叠上映射边。
+ * （2026-11-03 之前表层也借对象的域，结果两层长得一模一样，看不出"数据来源投射成本体"。）
  */
 /** table.key 自身含 `::`；边是「表键 + 对象名」的复合键，分隔符用一个不可能出现在名字里的控制字符（写成转义，别在源码里留裸控制符）。 */
 const EDGE_SEP = '\u0001'
 
-/** 表层数据源分组色（与本体层的域色区分开：这组偏冷、明度高，不会被误认成业务域） */
+/** 表层数据来源分组色（与本体层的域色区分开：这组偏冷、明度高，不会被误认成业务域） */
 const SOURCE_GROUP_COLORS = ['#4f6bed', '#0ea5e9', '#0d9488', '#7c3aed', '#0891b2', '#2563eb']
 
 const projectionDrafts = ref([])
@@ -2274,11 +2274,11 @@ const projectionModel = computed(() => {
   const classByName = new Map((ds.classes || []).map(cls => [cls.className, cls]))
 
   /**
-   * 表层分组口径（2026-11-03 定案）：**按数据源**，不再借对象的业务域。
+   * 表层分组口径（2026-11-03 定案）：**按数据来源**，不再借对象的业务域。
    *
    * 之前表层用"这张表给哪个域的对象供数最多"来分组，结果两层长得一模一样——
-   * 表层成了本体层的镜像，"数据源投射成本体"这件事在图上读不出来。
-   * 数据源才是表层真实存在的边界：同库同连接才可能有外键、才一起接入/排除、一起扫结构。
+   * 表层成了本体层的镜像，"数据来源投射成本体"这件事在图上读不出来。
+   * 数据来源才是表层真实存在的边界：同库同连接才可能有外键、才一起接入/排除、一起扫结构。
    * 本体层继续按业务域，两层各说各的语义。
    */
   const sourceGroups = new Map()
@@ -2287,7 +2287,7 @@ const projectionModel = computed(() => {
     if (sourceGroups.has(id)) continue
     sourceGroups.set(id, {
       key: `ds:${id}`,
-      name: table.datasourceName || `数据源 ${id}`,
+      name: table.datasourceName || `数据来源 ${id}`,
       color: SOURCE_GROUP_COLORS[sourceGroups.size % SOURCE_GROUP_COLORS.length],
       datasourceId: id,
       layer: 'tab',
@@ -2337,7 +2337,7 @@ const projectionModel = computed(() => {
 
   /**
    * 表属于哪个「域簇」（只影响表层排布）：它供数最多的那个域，没有就归「未接入对象」。
-   * 注意这跟表层分组是两件事——分组看数据源，簇只决定同一数据源内部怎么聚。
+   * 注意这跟表层分组是两件事——分组看数据来源，簇只决定同一数据来源内部怎么聚。
    */
   const clusterOfTable = (tableKey) => {
     const bucket = tableDomainCount.get(tableKey)
@@ -2411,10 +2411,10 @@ const projectionModel = computed(() => {
       alias: table.alias || table.tableName,
       datasourceId: table.datasourceId,
       datasourceName: table.datasourceName,
-      // 表层分组＝数据源（`ds:<id>`）；本体层仍用业务域 key
+      // 表层分组＝数据来源（`ds:<id>`）；本体层仍用业务域 key
       domainKey: `ds:${Number(table.datasourceId || 0)}`,
       groupLabel: sourceGroups.get(Number(table.datasourceId || 0))?.name || '',
-      // 簇：同一数据源里按"主要给哪个域供数"聚拢（只影响排布与淡框）
+      // 簇：同一数据来源里按"主要给哪个域供数"聚拢（只影响排布与淡框）
       clusterKey: cluster.key,
       clusterLabel: cluster.label,
       clusterColor: cluster.color,
@@ -2560,7 +2560,7 @@ function scopeOfSelector(selector) {
   return item ? normalizeScope(item, scopePayload.value) : null
 }
 
-/** 表级范围（与数据源页同一套 direct/effective/inherited 口径） */
+/** 表级范围（与数据来源页同一套 direct/effective/inherited 口径） */
 function scopeForTable(table) {
   if (!table) return null
   return findModelingScope(scopeIndex.value, { ...table, nodeType: 'table' }, scopePayload.value)
@@ -2613,7 +2613,7 @@ function scopeNodeForSource(group) {
     key: `d:${id}`,
     datasourceId: id,
     rawSource: { id },
-    title: group.name || group.label || `数据源 ${id}`,
+    title: group.name || group.label || `数据来源 ${id}`,
     modelingScope: sourceScopeOf(group) || {},
   }
 }
@@ -2779,7 +2779,7 @@ function finalizeObjectIdentityRule(raw = {}) {
     const expression = buildIdentityExpression(rule, { prefix: objectSettingsForm.class_name || primaryTable })
     if (expression) rule.id_expression = expression
   }
-  // 表达式/数据源是保存时补的：之前「校验身份样本」存下来的结论（往往因为缺表达式/数据源被判 blocked）
+  // 表达式/数据来源是保存时补的：之前「校验身份样本」存下来的结论（往往因为缺表达式/数据来源被判 blocked）
   // 已经过期，留着会让对象状态自相矛盾（一致性口径同 ObjectModal.syncIdExpression）。
   if (!rule.sample_validation || !rule.datasource_id) delete rule.sample_validation
   else if (!String(rule.sample_validation.validated_expression || '').trim()) delete rule.sample_validation
@@ -2890,7 +2890,7 @@ async function handleObjectSettingsValidate(payload = {}) {
   try {
     const raw = rawClassOf(objectSettingsForm.class_name)
     // 先把「保存时会自动补」的两项（datasource_id / id_expression）补上再送校验，
-    // 否则新对象第一次校验永远报「请补全对象 ID 表达式 / 请选择身份所属数据源」。
+    // 否则新对象第一次校验永远报「请补全对象 ID 表达式 / 请选择身份所属数据来源」。
     const merged = { ...(objectSettingsForm.identity_rule || {}), ...(payload.identity_rule || {}) }
     objectSettingsForm.identity_rule = merged
     const finalized = finalizeObjectIdentityRule(raw) || merged
@@ -3221,7 +3221,7 @@ const queueGroups = computed(() => {
     })
   }
   const list = Array.from(groups.values())
-  // 同名数据源（批量导入常见）必须能分开：先补类型，类型也撞再带编号
+  // 同名数据来源（批量导入常见）必须能分开：先补类型，类型也撞再带编号
   const nameCount = new Map()
   const nameTypeCount = new Map()
   for (const group of list) {
@@ -3236,8 +3236,8 @@ const queueGroups = computed(() => {
     if (nameCount.get(group.name) <= 1) { group.label = group.name; continue }
     const combo = `${group.name}||${group.type}`
     group.label = nameTypeCount.get(combo) > 1
-      ? `${group.name} · ${group.type || '数据源'} #${group.key}`
-      : `${group.name} · ${group.type || '数据源'}`
+      ? `${group.name} · ${group.type || '数据来源'} #${group.key}`
+      : `${group.name} · ${group.type || '数据来源'}`
   }
   return list
 })
@@ -4473,7 +4473,7 @@ function bulkDisconnectAttributes() {
 /* 交互：表切换 / 缩放 / 平移                                           */
 /* ------------------------------------------------------------------ */
 
-/** 左侧树的收起状态：数据源默认展开（关闭的记在 closed 里），表默认收起（展开的记在 open 里） */
+/** 左侧树的收起状态：数据来源默认展开（关闭的记在 closed 里），表默认收起（展开的记在 open 里） */
 const closedQueueSources = ref(new Set())
 const openQueueTables = ref(new Set())
 
@@ -4485,7 +4485,7 @@ const allSourcesCollapsed = computed(() => (
   queueGroups.value.length > 0 && queueGroups.value.every(group => closedQueueSources.value.has(group.key))
 ))
 
-/** 多数据源时一键收干净，只留分组头，方便在源之间跳 */
+/** 多数据来源时一键收干净，只留分组头，方便在源之间跳 */
 function toggleAllSources() {
   closedQueueSources.value = allSourcesCollapsed.value
     ? new Set()
@@ -4868,7 +4868,7 @@ async function requestFieldAdvice({ force = false } = {}) {
   const field = focusField.value
   const locator = adviceLocatorOf(field)
   if (!locator) {
-    message.warning('这张表没有可用的数据源连接，取不到字段样本')
+    message.warning('这张表没有可用的数据来源连接，取不到字段样本')
     return
   }
   const key = `${locator.datasource_id}::${locator.table_name}::${locator.field_name}`
@@ -5356,7 +5356,7 @@ function runAutoMatch() {
 
 /** 左侧树表行上的「映射」：先切到那张表，再按当前目标对象整表映射一遍 */
 /**
- * 把当前数据表整表映射为本体对象（等价数据源页表格右键「整体映射为本体对象」）：
+ * 把当前数据表整表映射为本体对象（等价数据来源页表格右键「整体映射为本体对象」）：
  * - 还没有对象：先按表名建对象，再把字段 → 同名属性（缺的属性自动新建）；
  * - 已有对象：直接整表映射到对象卡当前对象。
  * 术语统一成「映射」，不再用「接入/整表接入」。
@@ -6667,7 +6667,7 @@ function removeUnion(){
   if(!scope || unionSaving.value)return
   const cardKey = unionCardKey.value
   Modal.confirm({title:'移除这个对象的合并草稿？',content: foldedSnapshot.value
-    ? `这里只移除画布草稿；历史快照数据源 #${foldedSnapshot.value.datasource_id} 不会被自动删除。逻辑同步不依赖该快照，建议在确认受影响映射后单独清理。`
+    ? `这里只移除画布草稿；历史快照数据来源 #${foldedSnapshot.value.datasource_id} 不会被自动删除。逻辑同步不依赖该快照，建议在确认受影响映射后单独清理。`
     : '这里只移除画布草稿；已经保存的逻辑血缘和分支字段映射会保留。若要撤销合并结果，请先确认受影响的字段映射。',okText:'移除草稿',cancelText:'取消',onOk:async()=>{
     await api.ontology.saveLayout(scope[0],scope[1],{nodes:{}},unionLayoutKey(scope[2]))
     updateCompositionDraft(scope, null)
@@ -6902,7 +6902,7 @@ onBeforeUnmount(() => {
 }
 .mcv-queue-tools button:hover { color: #4f46e5; }
 .mcv-queue-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 8px 12px; }
-/* 左树：数据源 → 表 → 字段，与右树「域 → 对象 → 属性」同高同序 */
+/* 左树：数据来源 → 表 → 字段，与右树「域 → 对象 → 属性」同高同序 */
 .mcv-qgroup, .mcv-domain { margin-bottom: 8px; border: 1px solid var(--color-border); border-radius: 8px; overflow: hidden; }
 .mcv-qgroup:focus-within, .mcv-domain:focus-within { border-color: #a5b4fc; }
 .mcv-tree-node-text { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; line-height: 1.35; }
@@ -7342,7 +7342,7 @@ onBeforeUnmount(() => {
 
 /* 第二个 TAB：映射规则（既有规则画布占满内容区，不再另开一个页面） */
 
-/* 左侧数据源树的表行右键菜单（数据行过滤入口） */
+/* 左侧数据来源树的表行右键菜单（数据行过滤入口） */
 .mcv-menu-backdrop { position: fixed; inset: 0; z-index: 1200; background: transparent; }
 .mcv-row-menu {
   position: fixed;

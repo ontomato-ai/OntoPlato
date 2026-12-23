@@ -578,6 +578,9 @@ class ApiSourceControlService:
             TableSchema.table_ref == str(remote_resource_id),
         ))
         columns = list(snapshot.get("columns") or snapshot.get("fields") or [])
+        from services.api_sources.modeling_evidence import binding_keys
+
+        declared_keys = binding_keys(snapshot, columns)
         if table is None:
             table = TableSchema(
                 data_source_id=int(datasource_id),
@@ -585,7 +588,7 @@ class ApiSourceControlService:
                 table_ref=str(remote_resource_id),
                 table_comment=str(resource_name or snapshot.get("table_comment") or remote_resource_id),
                 columns=columns,
-                primary_key=[str(snapshot.get("identity_field") or "id")],
+                primary_key=declared_keys,
                 foreign_keys=[],
                 indexes=[],
                 semantic_metadata={"source": "api_binding", "sample_scope": "controlled_sample"},
@@ -595,7 +598,7 @@ class ApiSourceControlService:
         else:
             table.table_comment = str(resource_name or snapshot.get("table_comment") or remote_resource_id)
             table.columns = columns
-            table.primary_key = [str(snapshot.get("identity_field") or "id")]
+            table.primary_key = declared_keys
             table.row_count = getattr(sample, "total_count", None)
             table.semantic_metadata = {
                 **dict(table.semantic_metadata or {}),

@@ -87,7 +87,7 @@
             </div>
             <!-- 用户 2026-10-14：「把'源侧还有 N 张表没定唯一标识'从画布托盘里解放出来，放进发布检查左栏」——
                  它是**建议级**（不影响本体发布，但同步会因缺身份规则失败），所以单独一条、文案写给用户看，
-                 并把入口指到「数据源」（那里能逐张确认，或在数据源行一键全部采纳）。
+                 并把入口指到「数据来源」（那里能逐张确认，或在数据来源行一键全部采纳）。
                  ⚠️ 与右栏「对象·阻断：N 个对象的唯一标识需要处理」是**两个维度**：那条是本体对象，这条是源表。 -->
             <div v-if="sourceIdentityPendingCount > 0" class="governance-overview-source-identity">
               <div class="governance-overview-line">
@@ -100,7 +100,7 @@
                 size="small"
                 class="governance-overview-source-identity__entry"
                 @click="$emit('action', { item: {}, action: 'open-source-identity' })"
-              > {{ $t('去数据源确认') }} </a-button>
+              > {{ $t('去数据来源确认') }} </a-button>
             </div>
             <ul class="governance-overview-list">
               <li v-if="sourceDispositionRate !== null">
@@ -312,7 +312,7 @@
                       </div>
                       <!-- 2026-10-15（用户："每行有操作按钮"）：这一段的按钮曾在"字段覆盖只留百分比"时被删掉，
                            但**源字段未建成本体属性**这类待办的每一行必须能直接处理 ⇒ 行自带 `emit`/`actionLabel`
-                           时渲染按钮（动作＝去「数据源」看这张表的字段并建成本体属性）。 -->
+                           时渲染按钮（动作＝去「数据来源」看这张表的字段并建成本体属性）。 -->
                       <a-button
                         v-if="row.emit"
                         size="small"
@@ -556,14 +556,14 @@ const props = defineProps({
   answerabilityRate: { type: Number, default: null },
   /**
    * 源侧还没定唯一标识的**表数**（建议级，不阻断本体发布）。
-   * 同一份事实就是数据源树徽标上的「主键候选 / 身份未定 / 身份未扫描」三个计数之和，
+   * 同一份事实就是数据来源树徽标上的「主键候选 / 身份未定 / 身份未扫描」三个计数之和，
    * 由宿主从 `treeGroups.data` 汇总传入（不要在这里另算一套）。
    */
   sourceIdentityPendingCount: { type: Number, default: 0 },
   loading: { type: Boolean, default: false },
   activeAi: { type: Boolean, default: false },
   checkState: { type: Object, default: null },
-  // 打开时预筛的类别（数据源统计栏点击传入 quality_finding）
+  // 打开时预筛的类别（数据来源统计栏点击传入 quality_finding）
   initialKind: { type: String, default: '' },
   // 本体状态总览统计与发布动作
   stats: { type: Object, default: null },
@@ -725,7 +725,7 @@ const publishStepHint = computed(() => {
 // 非阻断的本体问题（建模报告/决策留痕/问题验证/问数资产等）归「建议」分组
 const groupTabs = [
   { key: 'all', label: t('全部') },
-  // 用户 2026-09-30：**去掉「数据质量」分类** —— 数据源/字段质量与本体发布是**两个维度**
+  // 用户 2026-09-30：**去掉「数据质量」分类** —— 数据来源/字段质量与本体发布是**两个维度**
   // （数据质量发现有自己的集中质量中心，且按已定口径不阻断本体发布），
   // 放在这里只会常年显示 0、让人误以为"这里也能处理数据质量问题"。
   { key: 'field_mapping', label: t('字段映射') },
@@ -734,7 +734,7 @@ const groupTabs = [
   { key: 'suggestion', label: t('建议') },
 ]
 
-// 数据源统计栏点击直达时把旧 kind 映射到分组 TAB
+// 数据来源统计栏点击直达时把旧 kind 映射到分组 TAB
 const INITIAL_KIND_TO_GROUP = {
   // 「数据质量」分类已移除（两个维度），质量发现统一到集中质量中心 ⇒ 这里回落到「全部」。
   quality_finding: 'all',
@@ -743,7 +743,7 @@ const INITIAL_KIND_TO_GROUP = {
 }
 
 // 打开弹框时重置筛选：用户 2026-09-30 去掉「分类」行后，**只有处置状态这一层筛选**，
-// 外部预筛类别（数据源统计栏直达）不再设分类，避免"筛了但看不见筛在哪"。
+// 外部预筛类别（数据来源统计栏直达）不再设分类，避免"筛了但看不见筛在哪"。
 watch(() => props.open, value => {
   if (!value) return
   activeStepKey.value = ''
@@ -1224,7 +1224,7 @@ function fieldTargetRows(item = {}) {
   // 「源字段尚未全部完成建模」原来用 `item.targets`（**表级**文本，如「…数据 · 订单快照 · 1 个字段」）渲染，
   // 用户只看到"哪张表少 1 个字段"、看不到**是哪个字段**，行里也没有按钮。
   // item 上已经带**字段级**的 `scope_source_fields`（datasource_id/table_name/field_name，与门禁同源）⇒ 直接逐字段成行，
-  // 每行给「去数据源查看」：关掉弹框并把左栏切到「数据源」（复用已验证可用的 open-source-identity 同款路径）。
+  // 每行给「去数据来源查看」：关掉弹框并把左栏切到「数据来源」（复用已验证可用的 open-source-identity 同款路径）。
   const scopedFields = Array.isArray(item.scope_source_fields) ? item.scope_source_fields : []
   if (kind === 'source_field_coverage_incomplete' && scopedFields.length) {
     return scopedFields
@@ -1243,7 +1243,7 @@ function fieldTargetRows(item = {}) {
           reason: t('这个源字段还没建成本体属性'),
           tableName: table,
           fieldName: field,
-          actionLabel: t('去数据源查看'),
+          actionLabel: t('去数据来源查看'),
           emit: { action: 'open-source-tables', targetKey: table,
             sourceLocator: { datasource_id: raw.datasource_id, table_name: table, field_name: field } },
         }
@@ -1264,8 +1264,8 @@ function fieldTargetRows(item = {}) {
         fieldName: matched ? matched[2] : '',
         // 2026-10-15：这条 item 后端只给了**表级** targets（如「… · 缺陷类型字典 · 21 个字段」），
         // 字段级清单还没随接口下发 ⇒ 这里至少保证**每行都有可用的动作按钮**
-        // （去「数据源」看这张表的字段并建成本体属性），字段名等后端补 `scope_source_fields` 后即可逐字段展示。
-        actionLabel: t('去数据源查看'),
+        // （去「数据来源」看这张表的字段并建成本体属性），字段名等后端补 `scope_source_fields` 后即可逐字段展示。
+        actionLabel: t('去数据来源查看'),
         emit: { action: 'open-source-tables', targetKey: matched ? matched[1] : '' },
       }
     })

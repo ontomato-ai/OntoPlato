@@ -455,6 +455,13 @@ export default {
       "product": "产品层"
     },
     "types": {
+"syncApiSource": "同步 API 源",
+"syncFlow": "同步编排",
+"syncTool": "同步工具",
+"syncBatch": "同步批次",
+"syncTarget": "同步目标",
+"syncModel": "同步模型",
+
       "publishedMcpService": "对外 MCP 服务",
       "auditLog": "审计日志",
       "generalSettings": "通用设置",

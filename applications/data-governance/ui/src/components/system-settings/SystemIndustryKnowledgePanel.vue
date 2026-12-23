@@ -2143,7 +2143,7 @@ function confirmToggleStatus() {
             <a-checkbox v-model:checked="generateForm.source_policy.use_existing_packs"> {{ $t('参考已有行业包') }} </a-checkbox>
             <a-checkbox v-model:checked="generateForm.source_policy.use_uploaded_materials"> {{ $t('结合上传材料') }} </a-checkbox>
           </div>
-          <p>{{ $t('管理员确认后可供项目绑定使用；项目建模仍以用户资料、数据源和业务问题优先。') }}</p>
+          <p>{{ $t('管理员确认后可供项目绑定使用；项目建模仍以用户资料、数据来源和业务问题优先。') }}</p>
         </section>
 
         <section class="generate-section">

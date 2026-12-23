@@ -13,7 +13,7 @@ export function evidenceInventory(report) {
     { label: t('本体知识引用'), value: String(facts.knowledge_ref_count) },
   ]
   return { items, status: t('盘点 · 不计分'), detail: [items[0].value + t('已定位源表'), items[3].label + '：' + items[3].value].join('；'),
-    facts: tables.map(row => t('数据源 {0} · {1}；引用字段：{2}；Schema 记录行数：{3}', [row.datasource_id,
+    facts: tables.map(row => t('数据来源 {0} · {1}；引用字段：{2}；Schema 记录行数：{3}', [row.datasource_id,
       row.table_ref || [row.schema_name,row.table_name].filter(Boolean).join('.'), row.referenced_fields?.join('、') || t('未记录'), row.source_row_count ?? t('未记录')])) }
 }
 

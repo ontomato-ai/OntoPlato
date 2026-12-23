@@ -1,0 +1,9 @@
+{
+  "name": "gewu-data-sync-component",
+  "private": true,
+  "type": "module",
+  "description": "Build the Gewu data-sync domain component from the original sync Vue components",
+  "scripts": {
+    "build": "node build.mjs"
+  }
+}

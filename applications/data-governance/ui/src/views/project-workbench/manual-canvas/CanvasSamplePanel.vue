@@ -25,7 +25,7 @@
         {{ $t('本次只迁移了表结构，请补充业务行后再预览数据。') }}
       </div>
       <div v-else-if="!columns.length" class="sp-empty">
-        这张表的样本取不到（数据源可能离线）：映射仍可继续，只是看不到取值。
+        这张表的样本取不到（数据来源可能离线）：映射仍可继续，只是看不到取值。
       </div>
       <table v-else class="sp-table">
         <thead>

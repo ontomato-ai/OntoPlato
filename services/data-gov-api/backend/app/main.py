@@ -644,6 +644,8 @@ app.include_router(plugin_ui_proxy_router, prefix=settings.API_V1_PREFIX)
 app.include_router(plugin_runtime_context_router, prefix=settings.API_V1_PREFIX)
 app.include_router(sso_router, prefix=settings.API_V1_PREFIX)
 app.include_router(platform_bridge_router, prefix=settings.API_V1_PREFIX + "/platform")
+from app.api.gewu_modeling import router as gewu_modeling_router
+app.include_router(gewu_modeling_router, prefix=settings.API_V1_PREFIX + "/platform/gewu")
 app.include_router(sso_ontology_modeling_router, prefix=settings.API_V1_PREFIX)
 app.include_router(smartqa_integration_router, prefix=settings.API_V1_PREFIX)
 app.include_router(data_sync_runs_router, prefix=settings.API_V1_PREFIX)
@@ -756,11 +758,6 @@ app.include_router(tool_management_router, prefix=settings.API_V1_PREFIX)
 app.include_router(evolution_router, prefix=settings.API_V1_PREFIX)
 app.include_router(memory_router, prefix=settings.API_V1_PREFIX)
 app.include_router(model_library_router, prefix=settings.API_V1_PREFIX)
-
-# Fused Data Governance & Sync Engine SPA hosting (mounted under /apps/app-datagov-workbench)
-from app.api.fusion_static import router as fusion_static_router
-app.include_router(fusion_static_router)
-
 
 @app.get("/")
 async def root():

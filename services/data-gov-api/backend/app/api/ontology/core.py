@@ -1,6 +1,8 @@
 """本体建模核心路由"""
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
+from types import SimpleNamespace
+from pydantic import BaseModel, ConfigDict, Field
 from fastapi import APIRouter, Depends, Body
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import SQLAlchemyError
@@ -227,6 +229,109 @@ async def ensure_ontology_workspace(
             "stats": summary,
         },
     )
+
+
+class OntologyWrite(BaseModel):
+    """Only the structural actions of the DataGov write_ontology tool."""
+    model_config = ConfigDict(extra="forbid")
+    action: Literal["batch_write", "entities", "attributes", "relationships", "domains"]
+    payload: dict[str, Any]
+    session_id: str = Field(min_length=1, max_length=160, pattern=r"^[a-zA-Z0-9_-]+$")
+
+
+@router.post("/{ontology_id}/write-ontology", response_model=BaseResponse,
+             dependencies=[Depends(require_permission("ontology.model.edit"))])
+async def write_ontology(
+    ontology_id: int,
+    project_id: int,
+    request: OntologyWrite,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Run the native writer, never the manual canvas compiler or a release action."""
+    from services.active_ontology import resolve_active_ontology
+    from services.modeling_operation_feedback import lock_modeling_write
+    from services.ontology_locks import OntologyLockedError
+    from services.tools.adapters.ontology import adapter_write_ontology
+    from app.gewu_session import session_key
+
+    await verify_project_access(project_id, current_user, db)
+    await _ensure_global_ontology_edit(db, current_user, project_id)
+    action, changes = request.action, request.payload
+    collection = "objects" if action == "batch_write" else action
+    allowed = {collection, "scope_hash"}
+    if action in {"batch_write", "entities"}:
+        allowed.update(("object_decisions", "boundary_decisions", "relationships"))
+    if action == "batch_write":
+        allowed.add("domains")
+    if action == "attributes":
+        allowed.add("entity_key")
+    if set(changes) - allowed or not changes.get(collection):
+        raise BadRequestException("请仅提供本次建模动作对应的业务字段")
+    for key in set(changes) - {"scope_hash", "entity_key"}:
+        rows = changes[key]
+        if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+            raise BadRequestException(f"{key} 必须是结构化列表")
+
+    await lock_modeling_write(db, project_id, ontology_id)
+    active = await resolve_active_ontology(db, project_id)
+    # Zero is create-only, never a request to silently pick the latest model.
+    if active is None:
+        if ontology_id != 0 or action not in {"entities", "batch_write"}:
+            raise BadRequestException("当前项目没有对应的本体，请重新读取")
+    elif ontology_id != active.id or active.status != "draft":
+        raise BadRequestException("当前可编辑本体已变化，请刷新后核对")
+    actor = current_user.id
+    thread = session_key(actor, request.session_id)
+    context = SimpleNamespace(project_id=project_id, owner_user_id=actor,
+                              conversation_id=thread, module="ontology_modeling")
+    args = {**changes, "project_id": project_id}
+    if ontology_id:
+        args["ontology_id"] = ontology_id
+    try:
+        # The native adapter commits individual chunks. Bind it to the locked
+        # request transaction so no chunk can commit the outer connection.
+        connection = await db.connection()
+        async with AsyncSession(
+            bind=connection, expire_on_commit=False, autoflush=False,
+            join_transaction_mode="create_savepoint" if connection.dialect.name == "postgresql" else "rollback_only",
+        ) as writer:
+            result, status, ok = await adapter_write_ontology(
+                writer, payload={"action": action, "payload": args, "current_user_id": actor},
+                conversation=context, session_id=thread,
+            )
+            applied = ok and result.get("success") is not False and result.get("outcome") != "not_applied"
+            if applied:
+                await writer.commit()
+    except OntologyLockedError as error:
+        await db.rollback()
+        return BaseResponse.fail(code=409, message=str(error), error_code="ontology_locked")
+    except Exception:
+        await db.rollback()
+        raise
+    if not applied:
+        await db.rollback()
+        detail = result.get("detail") if isinstance(result.get("detail"), dict) else result
+        validation = detail.get("validation") or {}
+        issues = validation.get("issues", []) if isinstance(validation, dict) else []
+        message = str(result.get("error") or "本体变更未执行，请核对当前模型")
+        if isinstance(issues, list) and any(
+            isinstance(i, dict) and i.get("code") == "invalid_relationship_predicate" for i in issues
+        ):
+            message = ("关系谓词不能包含端点名称或其名词后缀。请只使用业务动词，"
+                       "如「跟进 / follows」，不要拼接对象名；未经核实的基数请省略。")
+        return BaseResponse.fail(code=409, message="本次变更已整体回滚。" + message,
+                                 error_code="not_applied" if ok else status)
+    if not ontology_id:
+        await db.get(Project, project_id, populate_existing=True)
+        created = await resolve_active_ontology(db, project_id)
+        if not created:
+            await db.rollback()
+            raise BadRequestException("未核实新建本体，请重新读取")
+        ontology_id = created.id
+    await db.commit()
+    return BaseResponse.ok(data={**result, "success": True, "action": action,
+                                 "project_id": project_id, "ontology_id": ontology_id})
 
 
 @router.post("/generate", response_model=BaseResponse, dependencies=[Depends(require_permission("ontology.generate"))])

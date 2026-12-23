@@ -21,7 +21,7 @@ const returnField = ref(props.lookup?.return_field || undefined)
 const eligibleTables = computed(() => composite.value ? props.tables.filter(supportsCompositeLookup) : props.tables)
 const sourceOptions = computed(() => [...new Map(eligibleTables.value.map(table => [table.datasourceId, {
   value: table.datasourceId,
-  label: table.datasourceName || `数据源 ${table.datasourceId}`,
+  label: table.datasourceName || `数据来源 ${table.datasourceId}`,
 }])).values()])
 const sourceTables = computed(() => eligibleTables.value.filter(table => table.datasourceId === datasourceId.value))
 const tableOptions = computed(() => sourceTables.value.map(table => ({
@@ -63,11 +63,11 @@ function apply() {
     <p v-if="composite">逐项选择对应的查找列。查找表支持 PostgreSQL 和已导入的结构化文件。</p>
     <p v-else-if="compound">使用本步骤的输入值匹配查找表，将返回字段的值作为本步骤结果。同一个匹配值应只对应一个返回值。</p>
     <p v-else>用{{ context ? `「${context}」中的源字段值` : '当前源字段的值' }}匹配查找表，取返回字段写入目标属性。同一个匹配值应只对应一个返回值。</p>
-    <a-alert v-if="!sourceOptions.length" type="info" show-icon message="当前项目没有可选的查找表。请检查数据源是否已接入并完成表结构识别。" />
+    <a-alert v-if="!sourceOptions.length" type="info" show-icon message="当前项目没有可选的查找表。请检查数据来源是否已接入并完成表结构识别。" />
     <a-alert v-else-if="lookup && !initialTable" type="warning" show-icon message="原查找表无法从当前项目表结构唯一定位，请重新选择。" />
     <a-form name="canvas_lookup" layout="vertical" class="lookup-form">
-      <a-form-item label="查找数据源" name="source">
-        <a-select :value="datasourceId" :options="sourceOptions" show-search option-filter-prop="label" placeholder="选择当前项目的数据源" @change="changeSource" />
+      <a-form-item label="查找数据来源" name="source">
+        <a-select :value="datasourceId" :options="sourceOptions" show-search option-filter-prop="label" placeholder="选择当前项目的数据来源" @change="changeSource" />
       </a-form-item>
       <a-form-item label="查找表" name="table">
         <a-select :value="tableKey" :options="tableOptions" :disabled="!datasourceId" show-search option-filter-prop="label" placeholder="选择表或视图" @change="changeTable" />

@@ -52,8 +52,6 @@ const stamp = buildStamp(version, sourceIdentity(root));
 const context = stagingDirectory(root, "data-gov-api", arch);
 
 copyTree(join(root, "services/data-gov-api/backend"), join(context, "backend"));
-copyTree(join(root, "applications/data-governance/ui"), join(context, "ui"));
-copyTree(join(root, "services/sync-engine/frontend"), join(context, "sync-ui"));
 
 mkdirSync(join(context, "tools"), { recursive: true });
 cpSync(join(root, "scripts/apt-install.sh"), join(context, "tools/apt-install.sh"));

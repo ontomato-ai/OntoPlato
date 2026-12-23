@@ -40,12 +40,12 @@ import { getIdentityScanResult } from './workbenchIdentityReadinessState'
 import { getIntlLocale, t } from '@/i18n'
 import { compositionMetadataOf } from './manual-canvas/compositionSource.js'
 
-// Schema、画像、类型、身份四组请求共享上限，而不是每组各放行全部数据源。
+// Schema、画像、类型、身份四组请求共享上限，而不是每组各放行全部数据来源。
 const datasourceDetailRequest = createRequestLimiter(4)
 
 const structuredDatasourceTypes = ['mysql', 'polardb', 'postgresql', 'oracle', 'sqlserver', 'dm', 'excel', 'csv', 'json', 'parquet', 'staging']
 const fileDatasourceTypes = ['excel', 'csv', 'json', 'parquet', 'document_source']
-// 关系型数据源的主键来自 DDL（权威）⇒ 不显示身份就绪徽标。
+// 关系型数据来源的主键来自 DDL（权威）⇒ 不显示身份就绪徽标。
 // 这份清单与「编辑表信息」弹框里的 DDL_DATASOURCE_TYPES 保持一致（两处都改）。
 const ddlDatasourceTypes = ['mysql', 'polardb', 'postgresql', 'oracle', 'sqlserver', 'dm']
 const analyticsSemanticTypeGroups = [
@@ -203,16 +203,16 @@ export function createWorkbenchResourceBuilders(context = {}) {
   function datasourceTypeLabel(type) {
     const connector = resolveDatasourceConnector(type)
     const connectorLabel = String(connector?.label || connector?.name || '').trim()
-    if (connectorLabel) return connectorLabel.endsWith('数据源') ? connectorLabel : t('{0} 数据源', [connectorLabel])
+    if (connectorLabel) return connectorLabel.endsWith('数据来源') ? connectorLabel : t('{0} 数据来源', [connectorLabel])
     const map = {
-      mysql: t('MySQL 数据源'),
-      postgresql: t('PostgreSQL 数据源'),
-      oracle: t('Oracle 数据源'),
-      sqlserver: t('SQL Server 数据源'),
-      excel: t('Excel 数据源'),
-      csv: t('CSV 数据源'),
+      mysql: t('MySQL 数据来源'),
+      postgresql: t('PostgreSQL 数据来源'),
+      oracle: t('Oracle 数据来源'),
+      sqlserver: t('SQL Server 数据来源'),
+      excel: t('Excel 数据来源'),
+      csv: t('CSV 数据来源'),
     }
-    return map[normalizeDatasourceType(type)] || t('数据源')
+    return map[normalizeDatasourceType(type)] || t('数据来源')
   }
 
   function apiDatasourceFieldValue(field = {}, config = {}) {
@@ -692,8 +692,8 @@ export function createWorkbenchResourceBuilders(context = {}) {
     const source = definition.source || {}
     const fields = []
     // 后端 payload 同时携带 source（单字段投影）与 source_fields（同名单字段镜像），
-    // 不按 (数据源::表::字段) 去重会把一条单字段映射算成两个来源字段，
-    // 导致数据源画布把所有字段误判为“多源合并”。
+    // 不按 (数据来源::表::字段) 去重会把一条单字段映射算成两个来源字段，
+    // 导致数据来源画布把所有字段误判为“多源合并”。
     const seen = new Set()
     const push = (item = {}) => {
       const tableName = String(item.tableName || '').trim()
@@ -1378,7 +1378,7 @@ function mappingDispositionLabel(value = '', fallback = t('已映射')) {
         ontology: targetLabels.length ? uniqueNonEmptyStrings(targetLabels).join('、') : '',
         mappings,
       })
-      // 用户 2026-10-20：API 数据源（明道云）的列显示名可能还是字段定义 ID（例如
+      // 用户 2026-10-20：API 数据来源（明道云）的列显示名可能还是字段定义 ID（例如
       // 6acaff…），直接展示就是一串 ID。优先用 display_name；与列名相同就退到字段
       // 定义里的原始中文名/alias（metadata.raw），这样源侧只要有业务名就能读。
       const rawFieldDefinition = column.metadata?.raw || {}
@@ -1600,7 +1600,7 @@ function mappingDispositionLabel(value = '', fallback = t('已映射')) {
 
   function resolveTableModelingStatus(fields = []) {
     const total = fields.length
-    // 已忽略算已处置（与覆盖率同口径），否则整表忽略的数据源会被判成"未建模"。
+    // 已忽略算已处置（与覆盖率同口径），否则整表忽略的数据来源会被判成"未建模"。
     const handled = summarizeFieldDispositions(fields).handled
     const hasIssues = fields.some(row => (row.qualityIssues || []).length || row.status === '待复核')
     if (hasIssues) return t('存在问题')
@@ -1774,7 +1774,7 @@ function mappingDispositionLabel(value = '', fallback = t('已映射')) {
     const tooltip = kind === 'estimated'
       ? t('行数来自源库统计估算（最近一次结构识别），不是全表精确计数；0 行代表源表为空。')
       : kind === 'reported'
-        ? t('行数由数据源接口返回的总数。')
+        ? t('行数由数据来源接口返回的总数。')
         : t('行数为最近一次结构识别 / 数据物化的精确计数。')
     return { rowCount, rowCountKind: kind, rowCountState: kind, rowCountLabel: label, rowCountTooltip: tooltip }
   }
@@ -1858,7 +1858,7 @@ function mappingDispositionLabel(value = '', fallback = t('已映射')) {
     const rowCountMeta = buildTableRowCountMeta(source.type, tableWithQuality)
     const localStats = summarizeFieldMapping(fields)
     const stats = resolveTableCoverageStats(source.id, tableName, localStats)
-    const sourceName = source.name || t('数据源 {0}', [source.id])
+    const sourceName = source.name || t('数据来源 {0}', [source.id])
     const tableAlias = resolveTableAlias(tableWithQuality)
     const tableRef = table.table_ref || table.tableRef || (table.schema_name ? `${table.schema_name}.${tableName}` : tableName)
     const modelingStatus = resolveTableModelingStatus(fields)
@@ -1879,7 +1879,7 @@ function mappingDispositionLabel(value = '', fallback = t('已映射')) {
       key: `table-${source.id}-${table.id || tableName}`,
       title: tableName,
       subtitle: tableAlias,
-      // 定位要按「数据源 + 表名」匹配（画布点表 → 左树展开），没有这个字段就只能靠表名瞎撞
+      // 定位要按「数据来源 + 表名」匹配（画布点表 → 左树展开），没有这个字段就只能靠表名瞎撞
       datasourceId: source.id,
       datasourceName: source.name || source.datasource_name || '',
       tableName,
@@ -1926,7 +1926,7 @@ function mappingDispositionLabel(value = '', fallback = t('已映射')) {
           { label: t('表名'), value: tableName },
           { label: t('表引用'), value: tableRef },
           { label: t('来源对象种类'), value: resolveSourceObjectKindLabel(tableWithQuality, source.type) },
-          { label: t('所属数据源'), value: sourceName },
+          { label: t('所属数据来源'), value: sourceName },
           { label: t('来源'), value: table._source || table.loaded_from || t('结构缓存') },
           { label: t('最近识别时间'), value: displayDate(table.updated_at || source.updated_at) },
           { label: t('主键'), value: primaryKeys.join('、') || '-' },
@@ -2031,7 +2031,7 @@ function mappingDispositionLabel(value = '', fallback = t('已映射')) {
   }
 
   function buildDatasourceNode(source, tables = [], qualityReportInput = null, typeReadinessInput = null, identityReadinessInput = null) {
-    const sourceName = source.name || t('数据源 {0}', [source.id])
+    const sourceName = source.name || t('数据来源 {0}', [source.id])
     const qualityReport = normalizeDatasourceQualityReport(qualityReportInput || {})
     const typeReadiness = typeReadinessInput && typeof typeReadinessInput === 'object' ? typeReadinessInput : null
     const identityPayload = isDdlDatasourceType(source?.type)
@@ -2051,7 +2051,7 @@ function mappingDispositionLabel(value = '', fallback = t('已映射')) {
     const awaitingAgentAnalysis = config.ingestion_status === 'pending_ai_analysis' && childNodes.length === 0
     const typeLabel = datasourceTypeLabel(source.type)
     const datasourceQualitySummary = buildDatasourceQualitySummary(qualityReport, fields)
-    // 数据源级「N 列类型待复核」：汇总数字取 type-readiness 的 summary（与清单同源）
+    // 数据来源级「N 列类型待复核」：汇总数字取 type-readiness 的 summary（与清单同源）
     const pendingReviewTables = (Array.isArray(typeReadiness?.tables) ? typeReadiness.tables : [])
       .filter(item => Number(item?.pending_review_count || 0) > 0)
       .map(item => ({
@@ -2070,7 +2070,7 @@ function mappingDispositionLabel(value = '', fallback = t('已映射')) {
       qualityBadge: datasourceQualitySummary.hasQualitySource ? datasourceQualitySummary.status : '',
       pendingReviewCount,
       pendingReviewTables,
-      // 身份就绪徽标状态（关系型数据源为 null：主键来自 DDL，不显示）
+      // 身份就绪徽标状态（关系型数据来源为 null：主键来自 DDL，不显示）
       identityBadge: identityBadgeState,
       identityCandidateCount: Number(identityBadgeState?.candidateCount || 0),
       identityNoIdentityCount: Number(identityBadgeState?.noIdentityCount || 0),
@@ -2095,14 +2095,14 @@ function mappingDispositionLabel(value = '', fallback = t('已映射')) {
       nodeType: 'datasource',
       datasourceId: source.id,
       rawSource: source,
-      // 导入结果体检（2026-10-15）：后端列表/详情接口对文件型数据源附 `import_health`，
+      // 导入结果体检（2026-10-15）：后端列表/详情接口对文件型数据来源附 `import_health`，
       // 这里原样带到节点上，供右侧抽屉渲染「来源 ↔ 归一化 ↔ 落库」三方对账。
       importHealth: source.import_health || null,
       defaultDrawerTab: 'detail',
       detail: {
         basic: [
-          { label: t('数据源名称'), value: sourceName },
-          { label: t('类型'), value: typeLabel.replace(' 数据源', '') },
+          { label: t('数据来源名称'), value: sourceName },
+          { label: t('类型'), value: typeLabel.replace(' 数据来源', '') },
           {
             label: t('接入方式'),
             value: isApiDatasourceType(source.type) ? t('API 接入') : isFileDatasourceType(source.type) ? t('文件/文档接入') : t('关系型数据库'),
@@ -2370,7 +2370,7 @@ function mappingDispositionLabel(value = '', fallback = t('已映射')) {
       { key: 'knowledge-relations', title: t('关系'), kind: '关系', assetType: 'relation', rows: relations, name: relationKnowledgeDisplayName, description: t('对象之间怎么连：关系与方向都从这里取依据'), tab: 'mapping' },
       { key: 'knowledge-terms', title: t('术语'), kind: '术语', assetType: 'term', rows: terms, name: item => item.term || item.displayName || item.display_name || item.name, description: t('口径统一：字段与指标的业务叫法'), tab: 'detail' },
       { key: 'knowledge-rules', title: t('规则'), kind: '规则', assetType: 'rule', rows: rules, name: item => item.name || item.displayName || item.display_name || item.rule_name, description: t('取值与流转规则：映射规则的输入'), tab: 'mapping' },
-      // 业务问题（用户 2026-09-25 拍板）：**问题本身属于知识资产**（事实源是文档/数据源/知识片段，
+      // 业务问题（用户 2026-09-25 拍板）：**问题本身属于知识资产**（事实源是文档/数据来源/知识片段，
       // 后端也在 /knowledge/questions 下，target_module=knowledge_extraction）；"验证"属于本体模型。
       // 这里只摆问题本身，验证状态只读展示（优先级与验证状态由问题节点自带）。
       { key: 'knowledge-questions', title: t('业务问题'), kind: '问题', assetType: 'question', rows: questionNodes, name: item => item.title, description: t('本体要能回答的问题：本体验证的输入'), tab: 'detail' },

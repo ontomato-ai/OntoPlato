@@ -1,0 +1,60 @@
+{
+  "name": "本体对象类型关联关系清单",
+  "description": "按选中对象类型的 API 名读取平台关联关系列表，供对象详情中的关联关系区块呈现。",
+  "visibility": "domain",
+  "componentId": "@ontomato/sdk:ObjectList",
+  "inputs": {
+    "className": {
+      "kind": "scalar",
+      "type": "string"
+    }
+  },
+  "outputs": {},
+  "data": {
+    "rows": {
+      "source": {
+        "type": {
+          "kind": "PlatformObjectType",
+          "id": "platform:Relationship"
+        }
+      },
+      "read": "list",
+      "params": {
+        "className": {
+          "input": "className"
+        }
+      }
+    }
+  },
+  "config": {
+    "layout": "table",
+    "showChevron": false,
+    "showFooter": false,
+    "searchable": false,
+    "emptyText": "datagov.ontology.noRelations",
+    "columns": [
+      {
+        "key": "label",
+        "labelKey": "datagov.ontology.colRelation",
+        "minWidth": 140
+      },
+      {
+        "key": "fromclassLabel",
+        "labelKey": "datagov.ontology.colSource",
+        "minWidth": 110
+      },
+      {
+        "key": "toclassLabel",
+        "labelKey": "datagov.ontology.colTarget",
+        "minWidth": 110
+      },
+      {
+        "key": "desc",
+        "labelKey": "datagov.ontology.colDescription",
+        "emptyKey": "datagov.ontology.dash",
+        "minWidth": 140,
+        "minContainerWidth": 901
+      }
+    ]
+  }
+}

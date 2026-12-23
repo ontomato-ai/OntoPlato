@@ -39,6 +39,8 @@ import { marketPanelOperations } from "../market/panel-capability";
 import { builderProjectOperations } from "../app-builder/project-operations";
 import { dashboardOperations } from "../dashboard/panel-operations";
 import { skillOperations } from "../skills/panel-operation-owner";
+import { gewuOperations } from "../gewu/operations";
+import { dataSyncOperations } from "../data-sync/operations";
 import { productCatalogOperations } from "./product-catalog-operation-owner";
 import { HttpError } from "../../utils/errors";
 import { cachedZodToJsonSchema, cachedZodToRuntimeJsonSchema, deepFreeze } from "../../utils/zod-json-schema";
@@ -286,6 +288,8 @@ const registrations: readonly PanelServerOperation[] = [
   ...externalMcpOperations,
   ...sandboxEgressOperations,
   ...skillOperations,
+  ...dataSyncOperations,
+  ...gewuOperations,
 ];
 const jsonSchema = (schema: z.ZodTypeAny) => cachedZodToJsonSchema(schema, { effectStrategy: "input" });
 const runtimeJsonSchema = (schema: z.ZodTypeAny) => cachedZodToRuntimeJsonSchema(schema, { effectStrategy: "input" });

@@ -33,6 +33,7 @@ export const EXPECTED_SKILLS = [
   "ontoplato-domain-config",
   "ontoplato-engine-adapter-builder",
   "ontoplato-feedback",
+  "ontoplato-gewu-modeling",
   "ontoplato-identity-plugin-builder",
   "ontoplato-knowledge-governance",
   "ontoplato-knowledge-submit",
@@ -46,18 +47,29 @@ export const EXPECTED_SKILLS = [
   "ontoplato-report",
   "ontoplato-workflow-admin",
   "ontoplato-workflow-operator",
+  "gewu-mapping-rule-design",
+  "gewu-ontology-direct-mapping",
+  "gewu-ontology-incremental-modeling",
+  "gewu-ontology-modeling",
+  "gewu-ontology-modeling-report",
 ];
 
 export const EXPECTED_MANIFEST_SKILLS = new Set([
   "ontoplato-app-builder",
   "ontoplato-capability-builder",
   "ontoplato-data-retrieval",
+  "ontoplato-gewu-modeling",
   "ontoplato-knowledge-governance",
   "ontoplato-knowledge-submit",
   "ontoplato-ops-diagnosis",
   "ontoplato-page-operator",
   "ontoplato-panel-builder",
   "ontoplato-query",
+  "gewu-mapping-rule-design",
+  "gewu-ontology-direct-mapping",
+  "gewu-ontology-incremental-modeling",
+  "gewu-ontology-modeling",
+  "gewu-ontology-modeling-report",
 ]);
 
 export const RUNTIME_ONLY_ARTIFACTS = new Set([

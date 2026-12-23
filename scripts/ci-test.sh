@@ -125,6 +125,9 @@ docker run --rm --label "$container_owner_label" \
         time_phase lint pnpm lint
         ;;
       typecheck)
+        # The native GeWu SDK entries are generated from the sync frontend and modeling sources.
+        time_phase sync-frontend-deps npm ci --prefix services/sync-engine/frontend --no-audit --no-fund
+        time_phase datagov-ui-deps npm ci --prefix applications/data-governance/ui --no-audit --no-fund
         time_phase typecheck pnpm typecheck
         ;;
       node-tests)
@@ -133,6 +136,9 @@ docker run --rm --label "$container_owner_label" \
         time_phase "$label" node scripts/ci-node-tests.mjs "$test_phase" ${shard:+"$shard"} --workers="$vitest_workers"
         ;;
       script-tests)
+        time_phase sync-frontend-deps npm ci --prefix services/sync-engine/frontend --no-audit --no-fund
+        time_phase datagov-ui-deps npm ci --prefix applications/data-governance/ui --no-audit --no-fund
+        time_phase sdk-source node applications/data-governance/component-package/modeling/builtin/build-sdk-entry.mjs
         time_phase script-tests pnpm test:scripts
         ;;
     esac

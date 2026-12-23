@@ -279,7 +279,7 @@ export const dataAccess = {
     params: { project_id: projectId },
   }),
 
-  // 数据源
+  // 数据来源
   listSources: (params, config = {}) => request({ url: '/v1/data-access/sources', method: 'GET', params, ...config }),
 
   getSource: (sourceId, projectId) => request({ url: `/v1/data-access/sources/${sourceId}`, method: 'GET', params: { project_id: projectId } }),
@@ -778,17 +778,23 @@ export const application = {
     projectId,
   }),
 
-  // 无感同步：进入数据同步页时按当前平台域配置的数据源幂等确保一个数据库目标
-  ensurePlatformTarget: (projectId, targetType = '') => request({
-    url: '/v1/application/targets/platform-auto',
-    method: 'POST',
-    params: { project_id: projectId, target_type: targetType },
-    data: {},
+  getPlatformTargets: projectId => request({
+    url: '/v1/application/targets/platform-datasource',
+    method: 'GET',
+    params: { project_id: projectId },
     silentError: true,
     projectId,
   }),
 
-  // ── API 数据源增量同步（2026-10-24：入口收进一键同步弹框的「API 数据源」TAB）──
+  ensurePlatformTarget: (projectId, candidateKey) => request({
+    url: '/v1/application/targets/platform-auto',
+    method: 'POST',
+    params: { project_id: projectId, candidate_key: candidateKey },
+    silentError: true,
+    projectId,
+  }),
+
+  // ── API 数据来源增量同步（2026-10-24：入口收进一键同步弹框的「API 数据来源」TAB）──
   // 这些路由属于主后端（data-access/api-sources），远程 UI 同源经主后端代理访问。
   listApiSourceBindings: (projectId, params = {}) => request({
     url: '/v1/data-access/api-sources/bindings',

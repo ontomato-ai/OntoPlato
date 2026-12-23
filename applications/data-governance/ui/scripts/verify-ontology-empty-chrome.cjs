@@ -8,8 +8,8 @@
  *     ① `.ontology-canvas-top-status`  左上角「全部业务域 / 邻域」切换工具栏（没有域可切）
  *     ② `.ontology-mini-stats`         左下角上方「域 0 · 对象 0 · 属性 0 …」（全是 0，草稿文案还会被裁）
  *     ③ `.ontology-quality-status`     左下角「建模质量 -- / 字段覆盖 -- / 映射率 -- / 可回答率 --」（全是 --）
- *   数据源视图：
- *     ④ `.source-quality-status`       「数据源 / 表 -- · 字段映射率 -- · 字段覆盖 -- · 待处理字段 --」
+ *   数据来源视图：
+ *     ④ `.source-quality-status`       「数据来源 / 表 -- · 字段映射率 -- · 字段覆盖 -- · 待处理字段 --」
  * 修法：都加 `&& !shouldShowWorkbenchEmptyGuide`。**保留**顶部建模工具栏
  * （关系图谱 / 对象视图 / 映射规则 / 预览 / 造样例 / 导出）——用户没有要求去掉它。
  *
@@ -17,7 +17,7 @@
  *   某个面板下：占位页可见 ⇒ 该面板的浮层都不存在；浮层可见 ⇒ 占位页不存在。
  *
  * 用法：node frontend/scripts/verify-ontology-empty-chrome.cjs [空项目id] [有数据项目id]
- *   默认 2（无本体 / 无数据源）与 267（已发布本体 22 对象 / 22 张源表）。
+ *   默认 2（无本体 / 无数据来源）与 267（已发布本体 22 对象 / 22 张源表）。
  * 退出码：全通过 0，否则 1。
  */
 const { chromium } = require('playwright')
@@ -33,8 +33,8 @@ const PANELS = [
     ['.ontology-mini-stats', '域/对象/属性统计'],
     ['.ontology-quality-status', '左下角建模质量状态条'],
   ]],
-  ['ontology.data', '数据源', [
-    ['.source-quality-status', '数据源覆盖概览状态条'],
+  ['ontology.data', '数据来源', [
+    ['.source-quality-status', '数据来源覆盖概览状态条'],
   ]],
 ]
 

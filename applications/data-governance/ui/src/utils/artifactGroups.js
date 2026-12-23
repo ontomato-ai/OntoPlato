@@ -126,7 +126,7 @@ function groupTitle(artifact) {
   ).trim()
   const type = String(artifact.artifact_type || '').toLowerCase()
   if (type.includes('quality') || type.includes('report')) {
-    return datasourceName ? t('{0} · 质量评估报告', [datasourceName]) : t('数据源质量评估报告')
+    return datasourceName ? t('{0} · 质量评估报告', [datasourceName]) : t('数据来源质量评估报告')
   }
   return t('治理产物')
 }

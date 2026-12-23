@@ -1,0 +1,52 @@
+{
+  "name": "本体对象类型目录",
+  "description": "通过平台对象类型的内置 list 读法读取当前域授权范围内的对象类型，供建模目录搜索与选中。",
+  "visibility": "domain",
+  "componentId": "@ontomato/sdk:ObjectList",
+  "inputs": {
+    "search": {
+      "kind": "scalar",
+      "type": "string"
+    }
+  },
+  "outputs": {
+    "selected": {
+      "kind": "object",
+      "objectType": "platform:ObjectType"
+    },
+    "search": {
+      "kind": "scalar",
+      "type": "string"
+    }
+  },
+  "data": {
+    "rows": {
+      "source": {
+        "type": {
+          "kind": "PlatformObjectType",
+          "id": "platform:ObjectType"
+        }
+      },
+      "read": "list",
+      "params": {}
+    }
+  },
+  "config": {
+    "layout": "list",
+    "subtitleField": "className",
+    "subtitleLines": 1,
+    "fallbackToFirst": false,
+    "searchable": true,
+    "searchFields": [
+      "label",
+      "showName",
+      "className",
+      "classDesc"
+    ],
+    "searchPlaceholder": "datagov.ontology.searchPlaceholder",
+    "emptyText": "datagov.ontology.catalogEmpty",
+    "noMatchText": "datagov.ontology.catalogNoMatch",
+    "showFooter": false,
+    "showChevron": true
+  }
+}

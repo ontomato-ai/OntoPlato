@@ -1,0 +1,15 @@
+{
+  "name": "datagov-ontology",
+  "version": "0.1.0",
+  "author": "data-governance",
+  "type": "module",
+  "ontomato": {
+    "components": "components.json",
+    "entries": {
+      "datagov-ontology": "dist/index.mjs"
+    },
+    "styles": [
+      "dist/style.css"
+    ]
+  }
+}

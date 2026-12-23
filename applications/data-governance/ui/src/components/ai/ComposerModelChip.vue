@@ -26,7 +26,7 @@
     <button
       type="button"
       class="composer-model-chip"
-      :class="{ readonly: !canSwitch && !isPlatformManaged }"
+      :class="{ readonly: !canSwitch }"
       :title="chipTitle"
       @click="loadIfNeeded"
     >
@@ -54,44 +54,7 @@
     </button>
     <template #overlay>
       <div
-        v-if="isPlatformManaged"
-        class="composer-model-readonly"
-        @click.stop
-      >
-        <template v-if="platformStatusReason === 'configured'">
-          <div>
-            {{ $t('当前域平台默认模型') }}：{{ payload?.model_name }}
-            <small
-              v-if="payload?.context_window_k"
-              class="composer-model-option-note"
-            >{{ payload.context_window_k }}K</small>
-          </div>
-          <small>{{ $t('由平台按域统一管理，在平台「系统设置 → 模型配置」中修改后立即生效。') }}</small>
-        </template>
-        <template v-else-if="platformStatusReason === 'not_configured'">
-          <div>{{ $t('当前域尚未配置平台默认模型') }}</div>
-          <small v-if="canManagePlatformModels">
-            {{ $t('请前往平台「系统设置 → 模型配置」为本域设置默认模型。') }}
-          </small>
-          <small v-else>
-            {{ $t('请联系本域管理员在平台「系统设置 → 模型配置」中配置。') }}
-          </small>
-          <button
-            v-if="canManagePlatformModels"
-            type="button"
-            class="composer-model-item"
-            @click="handleOpenPlatformConfig"
-          >
-            {{ $t('前往平台模型配置') }}
-          </button>
-        </template>
-        <template v-else>
-          <div>{{ $t('格物尚未接入本域的平台模型') }}</div>
-          <small>{{ $t('请联系管理员检查运行时模型推理连接配置。') }}</small>
-        </template>
-      </div>
-      <div
-        v-else-if="canSwitch"
+        v-if="canSwitch"
         class="composer-model-menu"
         :class="{ 'has-search': showCandidateSearch }"
         @click.stop
@@ -147,8 +110,11 @@
           </p>
           <template v-if="!candidates.length">
             <p class="composer-model-empty platform-empty-hint">
-              {{ $t('尚未配置可用模型；配置后这里会列出可切换的模型。') }}
+              {{ $t('平台尚未为该域配置模型；配置后这里会列出可切换的模型。') }}
             </p>
+            <button type="button" class="composer-model-item" @click="openLlmConfig">
+              {{ $t('打开模型配置') }}
+            </button>
           </template>
         </div>
         
@@ -174,7 +140,6 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { aiRuntime } from '@/api'
 import { isDraftConversationId } from '@/utils/askSubmission.js'
@@ -200,7 +165,6 @@ const props = withDefaults(defineProps<{
 })
 
 const layoutStore = useWorkbenchLayoutStore()
-const route = useRoute()
 const loading = ref(false)
 const saving = ref(false)
 const promoting = ref(false)
@@ -208,15 +172,6 @@ const payload = ref<Record<string, any> | null>(null)
 // 自定义 overlay 后要自己管开合（a-menu 会自动关，纯 div 不会）。
 const menuOpen = ref(false)
 const candidateQuery = ref('')
-
-const currentProjectId = computed<number | null>(() => {
-  const raw = route.params?.projectId ?? route.query?.projectId
-  const parsed = Number(raw)
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : null
-})
-const isPlatformManaged = computed(() => Boolean(payload.value?.platform_managed))
-const platformStatusReason = computed(() => String(payload.value?.status_reason || ''))
-const canManagePlatformModels = computed(() => Boolean(payload.value?.can_manage_platform_models))
 
 /** 有会话 = 选"本会话用哪条"；无会话 = 选"我的默认模型"。语义不同、接口也不同。 */
 const hasConversation = computed(() => Boolean(props.conversationId))
@@ -279,10 +234,9 @@ const effectiveSource = computed<'conversation' | 'user_default' | 'platform_def
  * - 无会话：用户级默认是"我自己的偏好"，登录用户都能改 → 恒为 true
  *   （否则首帧 payload 还没回来时会闪一下只读态）。
  */
-const canSwitch = computed(() => {
-  if (isPlatformManaged.value) return false
-  return usesConversationBinding.value ? Boolean(payload.value?.can_switch) : true
-})
+const canSwitch = computed(() => (
+  usesConversationBinding.value ? Boolean(payload.value?.can_switch) : true
+))
 const candidates = computed<Record<string, any>[]>(() => payload.value?.candidates || [])
 /** 候选 >4 条才给搜索框（少了直接看更快）。 */
 const showCandidateSearch = computed(() => shouldShowLlmCandidateSearch(candidates.value))
@@ -290,15 +244,6 @@ const visibleCandidates = computed(() => (
   filterLlmModelCandidates(candidates.value, candidateQuery.value)
 ))
 const chipLabel = computed(() => {
-  if (isPlatformManaged.value) {
-    if (platformStatusReason.value === 'configured' && payload.value?.model_name) {
-      return String(payload.value.model_name)
-    }
-    if (platformStatusReason.value === 'not_configured') {
-      return i18nT('未配置模型')
-    }
-    return i18nT('模型未接入')
-  }
   // chip 上显示**模型标识**（deepseek-v4-pro）：配置名可能是"通用大模型"这种与场景同名的
   // 兜底名，显示它等于没告诉用户"现在用的是哪个模型"（2026-10-08 用户第三次反馈）。
   const label = String(payload.value?.model_name || payload.value?.model_label || '')
@@ -315,15 +260,6 @@ const currentProfileName = computed(() => String(payload.value?.model_label || '
  */
 const readonlyHint = computed(() => i18nT('只有会话所有者可以切换本会话使用的模型'))
 const chipTitle = computed(() => {
-  if (isPlatformManaged.value) {
-    if (platformStatusReason.value === 'configured') {
-      return i18nT('当前域平台默认模型：{0}', [chipLabel.value])
-    }
-    if (platformStatusReason.value === 'not_configured') {
-      return i18nT('当前域尚未配置平台默认模型')
-    }
-    return i18nT('格物尚未接入本域的平台模型')
-  }
   if (!usesConversationBinding.value) {
     // 无会话 / 本机草稿会话：说的是"我的默认模型"，不是"本会话用什么"（2026-10-08 用户第四次反馈）
     return i18nT('我的默认模型：{0}；点击可修改', [chipLabel.value])
@@ -427,16 +363,13 @@ function buildPreferencePayload(
 
 /** 无会话：读"我的默认模型" + 通用模型候选池，组装成与有会话时同构的载荷。 */
 async function loadPreferencePayload() {
-  const params = currentProjectId.value ? { project_id: currentProjectId.value } : {}
-  const preference = unwrap(await aiRuntime.getModelPreference(params)) || {}
-  if (preference?.platform_managed) {
-    payload.value = preference
-    return
-  }
-  const listRaw = await aiRuntime.listLlmConfigs({ scene: 'default' })
+  const [preferenceRaw, listRaw] = await Promise.all([
+    aiRuntime.getModelPreference(),
+    aiRuntime.listLlmConfigs({ scene: 'default' }),
+  ])
   const list = unwrap(listRaw)
   payload.value = buildPreferencePayload(
-    preference,
+    unwrap(preferenceRaw) || {},
     (Array.isArray(list) ? list : []).map(preferenceCandidate),
   )
 }
@@ -451,26 +384,15 @@ async function load() {
       await loadPreferencePayload()
     }
   } catch {
-    // Preserve platform-managed state on transient refresh failure instead of
-    // flipping back to standalone controls.
-    if (payload.value?.platform_managed) {
-      payload.value = {
-        ...payload.value,
-        status_reason: 'runtime_unreachable',
-        model_name: '',
-        model_label: '',
-        can_switch: false,
-      }
-    } else {
-      payload.value = null
-    }
+    // 读取失败保持标签为未知，不打断对话；用户重新点开菜单会再取一次。
+    payload.value = null
   } finally {
     loading.value = false
   }
 }
 
 function loadIfNeeded() {
-  if (!loading.value && (!payload.value || isPlatformManaged.value)) void load()
+  if (!payload.value && !loading.value) void load()
 }
 
 /**
@@ -506,13 +428,9 @@ function openPlatformModelConfig() {
 }
 
 function openLlmConfig() {
+  if (openPlatformModelConfig()) return
   layoutStore.openPanel('platform.llm')
   layoutStore.toggleRight(true)
-}
-
-function handleOpenPlatformConfig() {
-  closeMenu()
-  openPlatformModelConfig()
 }
 
 /** 有会话：切换本会话使用的模型（下一轮生效）。 */
@@ -614,11 +532,7 @@ function handleOpenConfig() {
   openLlmConfig()
 }
 
-watch(
-  [() => props.conversationId, currentProjectId],
-  () => { payload.value = null; void load() },
-  { immediate: true },
-)
+watch(() => props.conversationId, () => { payload.value = null; void load() }, { immediate: true })
 </script>
 
 <style scoped>

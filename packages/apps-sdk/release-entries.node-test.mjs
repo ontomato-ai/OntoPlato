@@ -17,6 +17,8 @@ test("a release's public files keep the names hosted pages link", () => {
     "@ontomato/sdk/code": "code.js",
     "@ontomato/sdk/preview": "preview.js",
     "@ontomato/sdk/chat": "chat.js",
+    "@ontomato/sdk/gewu-modeling": "gewu-modeling.js",
+    "@ontomato/sdk/gewu-data-sync": "gewu-data-sync.js",
     "@ontomato/sdk/panel": "panel.js",
     "@ontomato/sdk/base": "base.js",
     "@ontomato/sdk/graph": "graph.js",

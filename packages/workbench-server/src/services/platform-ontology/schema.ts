@@ -75,9 +75,15 @@ export const ALL_PLATFORM_ONTOLOGY_TYPES = ONTOLOGY_TYPE;
 
 export const PLATFORM_ONTOLOGY_LAYERS: readonly PlatformOntologyLayer[] = platformOntologyLayers;
 
+// GeWu data-sync records are project-scoped service objects exposed through their own panel
+// projections. They reuse the platform read declaration format but are not ontology entities.
+const DATA_SYNC_SERVICE_TYPES = new Set([
+  "platform:SyncApiSource", "platform:SyncFlow", "platform:SyncTool",
+  "platform:SyncBatch", "platform:SyncTarget", "platform:SyncModel",
+]);
 export const PLATFORM_ONTOLOGY_TYPES: readonly PlatformOntologyType[] = Object.entries(platformObjectTypes)
   .flatMap(([id, decl]) =>
-    decl.layer
+    decl.layer && !DATA_SYNC_SERVICE_TYPES.has(id)
       ? [{ id, layer: decl.layer, labelKey: decl.labelKey ?? id }]
       : [],
   );

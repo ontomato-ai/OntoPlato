@@ -23,6 +23,21 @@ const LAZY: Record<string, () => Promise<Component>> = {
   AgentChat: () => import("./chat/AgentChat.vue").then((module) => module.default),
   AgentPicker: () => import("./chat/AgentPicker.vue").then((module) => module.default),
   AgentAvatar: () => import("@ontomato/agent-shell-ui").then((module) => module.AgentAvatar),
+  GewuSessionList: () => import("./entries/gewu-modeling").then((module) => module.GewuSessionList),
+  GewuSourceBrowser: () => import("./entries/gewu-modeling").then((module) => module.GewuSourceBrowser),
+  GewuOntologyGraph: () => import("./entries/gewu-modeling").then((module) => module.GewuOntologyGraph),
+  GewuModelingReport: () => import("./entries/gewu-modeling").then((module) => module.GewuModelingReport),
+  GewuSourceChanges: () => import("./entries/gewu-modeling").then((module) => module.GewuSourceChanges),
+  GewuGovernanceChecks: () => import("./entries/gewu-modeling").then((module) => module.GewuGovernanceChecks),
+  GewuRelease: () => import("./entries/gewu-modeling").then((module) => module.GewuRelease),
+  GewuOntologyLocks: () => import("./entries/gewu-modeling").then((module) => module.GewuOntologyLocks),
+  GewuManualCanvas: () => import("./entries/gewu-modeling").then((module) => module.GewuManualCanvas),
+  GewuMappingWizard: () => import("./entries/gewu-modeling").then((module) => module.GewuMappingWizard),
+  GewuModelingWorkbench: () => import("./entries/gewu-modeling").then((module) => module.GewuModelingWorkbench),
+  GewuDataSync: () => import("./entries/gewu-data-sync").then((module) => module.GewuDataSync),
+  GewuSyncApiSources: () => import("./entries/gewu-data-sync").then((module) => module.GewuSyncApiSources),
+  GewuSyncFlows: () => import("./entries/gewu-data-sync").then((module) => module.GewuSyncFlows),
+  GewuSyncTools: () => import("./entries/gewu-data-sync").then((module) => module.GewuSyncTools),
 };
 
 /** A component already fetched, by ID, so a second projection of the same one draws at once. */

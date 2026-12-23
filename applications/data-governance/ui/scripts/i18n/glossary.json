@@ -7,6 +7,7 @@
     { "zh": "关系", "en": "Relationship", "fr": "Relation", "ja": "リレーションシップ", "de": "Beziehung" },
     { "zh": "域", "en": "Domain", "fr": "Domaine", "ja": "ドメイン", "de": "Domäne" },
     { "zh": "数据源", "en": "Data source", "fr": "Source de données", "ja": "データソース", "de": "Datenquelle" },
+    { "zh": "数据来源", "en": "Data source", "fr": "Source de données", "ja": "データソース", "de": "Datenquelle" },
     { "zh": "数据集", "en": "Dataset", "fr": "Jeu de données", "ja": "データセット", "de": "Datensatz" },
     { "zh": "数据接入", "en": "Data ingestion", "fr": "Ingestion de données", "ja": "データ取り込み", "de": "Datenaufnahme" },
     { "zh": "字段", "en": "Field", "fr": "Champ", "ja": "フィールド", "de": "Feld" },

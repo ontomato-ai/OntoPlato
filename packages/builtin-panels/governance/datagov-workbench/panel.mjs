@@ -1,137 +1,210 @@
-import { onBeforeUnmount, onMounted, ref } from "vue";
-import { mountPanel, usePanelContext } from "@ontomato/sdk/panel";
-
-// The governance entry hosts the fused workbench and relays exactly four
-// messages to it. Everything else stays inside the frame: the platform session,
-// the domain, and the application admission never reach the embedded page.
-
-await mountPanel({
-  setup() {
-    const panel = usePanelContext();
-    const { t } = panel;
-    const frame = ref(null);
-    const phase = ref("loading");
-    const chatUrl = ref("");
-    let timer;
-    let token;
-    let origin;
-
-    function requestId(value) {
-      return typeof value === "string" && /^[0-9a-f-]{20,80}$/.test(value);
-    }
-
-    function reply(event, type, requestIdValue, status, payload) {
-      if (!frame.value || event.source !== frame.value.contentWindow) return;
-      event.source.postMessage({ type, token, requestId: requestIdValue, status, data: payload }, origin);
-    }
-
-    async function start() {
-      if (!frame.value) return;
-      clearTimeout(timer);
-      phase.value = "loading";
-      // Platform applications are not bound to a platform project: keep an explicit
-      // positive projectId when provided, otherwise open project 0 so the embedded SPA
-      // exchanges the platform token on boot and rewrites the address for the current domain.
-      const projectMatch = /\/project\/(\d+)(?:\/|\?|$)/.exec(location.href)
-        || /[?&]projectId=(\d+)/.exec(location.href);
-      const resolvedProject = projectMatch && /^[1-9]\d*$/.test(projectMatch[1]) ? projectMatch[1] : "";
-      const template = String(frame.value.dataset.workbenchUrl || "");
-      const url = new URL(template.replace("{projectId}", resolvedProject || "0"), location.origin);
-      if (resolvedProject) url.searchParams.set("projectId", resolvedProject);
-      origin = url.origin;
-      token = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16)).join("-");
-      url.searchParams.set("datagovPreviewReady", token);
-      frame.value.src = url.href;
-      timer = setTimeout(() => { phase.value = "timeout"; }, 20000);
-    }
-
-    function onFrameLoad() {
-      if (!frame.value || phase.value !== "loading") return;
-      try {
-        const win = frame.value.contentWindow;
-        const doc = frame.value.contentDocument;
-        const isWorkbenchDocument = Boolean(
-          (win && win.__DATAGOV_EMBED_CONTEXT__)
-          || (doc && doc.getElementById("app")),
-        );
-        if (!isWorkbenchDocument) {
-          clearTimeout(timer);
-          phase.value = "unavailable";
-        }
-      } catch {
-        clearTimeout(timer);
-        phase.value = "unavailable";
-      }
-    }
-
-    // The conversation must not replace the governance module: show the
-    // platform chat in place, same origin as this panel, over the workbench.
-    function openChat(query) {
-      chatUrl.value = `/agents/chat?${query}`;
-    }
-    function closeChat() { chatUrl.value = ""; }
-
-    async function answerSyncRead(event) {
-      const { operation, requestId: id, page, batchId } = event.data;
-      if (!requestId(id)) return;
-      const list = operation === "list" && Number.isInteger(page) && page >= 1 && page <= 100;
-      const detail = operation === "detail" && typeof batchId === "string" && /^[1-9]\d{0,18}$/.test(batchId);
-      if (!list && !detail) return;
-      try {
-        const member = await panel.instance.memberContext("syncRecords");
-        const state = await member.data.read("records", { request: list ? `/releases?page=${page}` : `/releases/${batchId}` });
-        const field = state && state.status === "ready" ? state.value?.fields?.data : null;
-        if (!field || field.kind !== "json" || !field.value || typeof field.value !== "object") {
-          return reply(event, "datagov:sync-result", id, 503);
-        }
-        reply(event, "datagov:sync-result", id, 200, field.value);
-      } catch (error) {
-        reply(event, "datagov:sync-result", id, (error && error.status) || 503);
-      }
-    }
-
-
-    function onMessage(event) {
-      if (!frame.value || event.source !== frame.value.contentWindow || event.origin !== origin) return;
-      const data = event.data;
-      if (!data || data.token !== token) return;
-      switch (data.type) {
-        case "datagov:workbench-ready":
-          clearTimeout(timer);
-          phase.value = "ready";
-          break;
-        case "datagov:chat-open": {
-          const prompt = typeof data.prompt === "string" ? data.prompt.slice(0, 4000).trim() : "";
-          if (!prompt) return;
-          openChat(new URLSearchParams({ prefill: prompt, agentKind: "knowledge-governance" }));
-          break;
-        }
-
-        case "datagov:sync-read":
-          void answerSyncRead(event);
-          break;
-        case "datagov:open-route": {
-          // Only allow specific platform settings routes owned by the platform shell.
-          const path = typeof data.path === "string" ? data.path : "";
-          if (path !== "/settings/model-config") return;
-          try {
-            window.top.location.hash = "#" + path;
-          } catch {
-            window.open(path, "_blank", "noopener");
-          }
-          break;
-        }
-      }
-    }
-
-    onMounted(() => {
-      window.addEventListener("message", onMessage);
-      start();
-    });
-    onBeforeUnmount(() => {
-      clearTimeout(timer);
-      window.removeEventListener("message", onMessage);
-    });
-    return { t, frame, phase, start, onFrameLoad, chatUrl, closeChat };
-  },
-});
+import {mountPanel,usePanelContext,usePanelOperation} from '@ontomato/sdk/panel';
+import {provide,shallowRef} from 'vue';
+await mountPanel({ setup(){
+ const ctx=usePanelContext();
+ const targets={createSession:'platform:AgentDefinition',send:'platform:AgentSession',answer:'platform:AgentSession',cancel:'platform:AgentSession',rename:'platform:AgentSession',stageFile:'platform:AgentSession',archiveTitle:'platform:AgentSession'};
+ const inst=ctx.instance
+ const op=(name,slot='modeling')=>inst.operationIdOf(slot,'gewu_'+name)
+ const read=(name,slot)=>async(...args)=>{
+   const response=await inst.readOperation(op(name,slot),{input:{args}})
+   if(response.kind!=='json')throw Error('未收到格物数据')
+   return response.value
+ }
+ async function submit(name,input,slot){
+   const answer=await inst.writeOperation(op(name,slot),{call:{target:null,input}})
+   if(answer.decision==='cancel')throw Error('已取消操作')
+   const outcome=answer.response?.outcome
+   if(outcome?.kind!=='success')throw Error(answer.response?.message||outcome?.message||'格物操作未完成')
+   return outcome.data.result
+ }
+ const write=(name,slot)=>(...args)=>submit(name,{args},slot)
+ // Keep the mounted agent surface distinct from the human form commands.
+ // No manual draft, lock, mapping administration, delete or release commands.
+ for(const name of ['sourceOverview','tableSchema','readModelingScope']){
+   usePanelOperation('modeling','gewu_'+name)
+ }
+ usePanelOperation('checks','gewu_readGovernanceTodos')
+ usePanelOperation('checks','gewu_readWorkbenchChecks')
+ usePanelOperation('wizard','gewu_readExpectedMatch')
+ usePanelOperation('report','gewu_readWorkbenchCoverage')
+ // Bind each callback to the originating session; refresh only from DataGov.
+ const canvas=shallowRef(null)
+ for(const name of ['reviewOntologyRemoval','readOntologyModel','readMappings','modelingPrescan','directMappingProposal','writeOntology']){
+   const receipts=new WeakMap()
+   usePanelOperation('modeling','gewu_'+name,{
+     available:()=>!!canvas.value?.ready(name),
+     prepareInput(input){
+       if(!canvas.value?.ready(name))throw Error('当前会话未连接建模画布')
+       const call=canvas.value.prepare(name,input.args)
+       receipts.set(call.args,call.receive)
+       return {args:call.args}
+     },
+     async onSettled(result,{input}){
+       const delivery=receipts.get(input.args)
+       if(!delivery)throw Error('无法确认建模操作所属的画布，请重新读取')
+       receipts.delete(input.args)
+       if(result.kind==='json')await delivery(result.value)
+       else if(result.response?.outcome?.kind==='success')await delivery(result.response.outcome.data.result)
+     }
+   })
+ }
+ const methods={
+   attachCanvas(target){
+     canvas.value=target
+     return ()=>{if(canvas.value===target)canvas.value=null}
+   },
+   // Output for observe_display only. Never resolve a project, source or
+   // write target from this public, non-addressable page state.
+   reportCanvasDisplay(target,summary){
+     if(canvas.value!==target)return
+     return inst.state.set('canvasDisplay',summary)
+   },
+   listProjectChanges:read('listProjectChanges','changes'),
+   composerOptions:read('composerOptions'),
+   conversationAgentId:read('conversationAgentId'),
+   readCanvasProject:read('readCanvasProject','canvas'),
+   readModelingScope:read('readModelingScope'),
+   readCompositionDrafts:read('readCompositionDrafts','canvas'),
+   validateCanvasIdentity:read('validateCanvasIdentity','canvas'),
+   previewCompoundMapping:read('previewCompoundMapping','canvas'),
+   readMappingTrial:read('readMappingTrial','canvas'),
+   compareMappingTrial:read('compareMappingTrial','canvas'),
+   validateMappingRuleCanvas:read('validateMappingRuleCanvas','canvas'),
+   readDataSources:read('readDataSources','sources'),
+   readPermissionSnapshot:read('readPermissionSnapshot'),
+   readMappings:read('readMappings'),
+   manualCanvasPreview:read('manualCanvasPreview','canvas'),
+   listWizardSources:read('listWizardSources','wizard'),
+   readWizardDraft:read('readWizardDraft','wizard'),
+   readExpectedMatch:read('readExpectedMatch','wizard'),
+   directMappingProposal:read('directMappingProposal'),
+   directMappingCommit:write('directMappingCommit','wizard'),
+   manualModelingDraft:read('manualModelingDraft','canvas'),
+   manualCanvasCommit:write('manualCanvasCommit','canvas'),
+   saveMapping:write('saveMapping','canvas'),
+   deleteMapping:write('deleteMapping','canvas'),
+   mappingTransformAdvice:read('mappingTransformAdvice','canvas'),
+   createAttribute:write('createAttribute','graph'),
+   updateAttribute:write('updateAttribute','graph'),
+   deleteAttribute:write('deleteAttribute','graph'),
+   fetchAttributeTypeOptions:read('fetchAttributeTypeOptions','graph'),
+   createObjectType:write('createObjectType','graph'),
+   updateObjectType:write('updateObjectType','graph'),
+   deleteObjectType:write('deleteObjectType','graph'),
+   validateClassIdentity:read('validateClassIdentity','graph'),
+   createModelRelation:write('createModelRelation','graph'),
+   updateModelRelation:write('updateModelRelation','graph'),
+   deleteModelRelation:write('deleteModelRelation','graph'),
+   previewModelRelation:read('previewModelRelation','graph'),
+   readModelRelationValidation:read('readModelRelationValidation','graph'),
+   createDomain:write('createDomain','graph'),
+   saveDomain:write('saveDomain','graph'),
+   deleteDomain:write('deleteDomain','graph'),
+   jointInspect:read('jointInspect','canvas'),
+   jointStart:write('jointStart','canvas'),
+   jointStatus:read('jointStatus','canvas'),
+   jointRetry:write('jointRetry','canvas'),
+   listModelingDrafts:read('listModelingDrafts','canvas'),
+   saveModelingDraft:write('saveModelingDraft','canvas'),
+   readModelingDraft:read('readModelingDraft','canvas'),
+   previewModelingDraft:read('previewModelingDraft','canvas'),
+   applyModelingDraft:write('applyModelingDraft','canvas'),
+   discardModelingDraft:write('discardModelingDraft','canvas'),
+   readLayout:read('readLayout','graph'),
+   saveLayout:write('saveLayout','graph'),
+   readLocks:read('readLocks','locks'),
+   lockTargets:write('lockTargets','locks'),
+   unlockTargets:write('unlockTargets','locks'),
+   validateRelation:read('validateRelation','graph'),
+   readOntologyModel:read('readOntologyModel'),
+   reviewOntologyRemoval:read('reviewOntologyRemoval'),
+   deleteOntologyModel:write('deleteOntologyModel'),
+   readGovernanceTodos:read('readGovernanceTodos','checks'),
+   readWorkbenchCoverage:read('readWorkbenchCoverage','report'),
+   readWorkbenchChecks:read('readWorkbenchChecks','checks'),
+   startWorkbenchCheck:write('startWorkbenchCheck','checks'),
+   setWorkbenchIssueDisposition:write('setWorkbenchIssueDisposition','checks'),
+   updateQualityFindingStatus:write('updateQualityFindingStatus','checks'),
+   readSourceChanges:read('readSourceChanges','changes'),
+   readLatestQualityReport:read('readLatestQualityReport','report'),
+   createSqlDataset:write('createSqlDataset','sources'),
+   readLifecycleSummary:read('readLifecycleSummary','versions'),
+   listReleaseCandidates:read('listReleaseCandidates','versions'),
+   getReleaseCandidate:read('getReleaseCandidate','versions'),
+   getNextReleaseVersion:read('getNextReleaseVersion','publish'),
+   listValidationSnapshots:read('listValidationSnapshots','versions'),
+   getValidationSnapshot:read('getValidationSnapshot','versions'),
+   listValidationFindings:read('listValidationFindings','versions'),
+   getDestinationStatus:read('getDestinationStatus','publish'),
+   previewIdentityRebuild:read('previewIdentityRebuild','versions'),
+   acceptIdentityRebuild:write('acceptIdentityRebuild','versions'),
+   readVersions:read('readVersions','versions'),
+   getVersionDetail:read('getVersionDetail','versions'),
+   readRollbackRecords:read('readRollbackRecords','versions'),
+   diffOntology:read('diffOntology','diff'),
+   getReleasePackage:read('getReleasePackage','versions'),
+   getWaiverDetail:read('getWaiverDetail','waiver'),
+   createReleaseCandidate:write('createReleaseCandidate','publish'),
+   startCandidateValidation:write('startCandidateValidation','versions'),
+   confirmReleaseCandidate:write('confirmReleaseCandidate','versions'),
+   publishReleaseCandidate:write('publishReleaseCandidate','versions'),
+   confirmAndPublishReleaseCandidate:write('confirmAndPublishReleaseCandidate','publish'),
+   cancelReleaseCandidate:write('cancelReleaseCandidate','versions'),
+   publishCurrent:write('publishCurrent','publish'),
+   publishOntology:write('publishOntology','publish'),
+   createReleaseWaiver:write('createReleaseWaiver','waiver'),
+   revokeReleaseWaiver:write('revokeReleaseWaiver','waiver'),
+   initializeDestination:write('initializeDestination','publish'),
+   rollbackOntology:write('rollbackOntology','versions'),
+   listInstanceExtractionVersions:read('listInstanceExtractionVersions','canvas'),
+   extractionDependencies:read('extractionDependencies','canvas'),
+   previewCanvasCompositionDataset:read('previewCanvasCompositionDataset','canvas'),
+   createCanvasCompositionDataset:write('createCanvasCompositionDataset','canvas'),
+   previewInstanceDataset:read('previewInstanceDataset','canvas'),
+   previewData:read('previewData','canvas'),
+   readConnectors:read('readConnectors','sources'),
+   previewSource:read('previewSource','sources'),
+   sourceAction:write('sourceAction','sources'),
+   saveDatasource:write('saveDatasource','sources'),
+   testDatabaseConnection:read('testDatabaseConnection','sources'),
+   testApiSource:read('testApiSource','sources'),
+   discoverApiSourceResources:read('discoverApiSourceResources','sources'),
+   fetchApiSourceSchema:read('fetchApiSourceSchema','sources'),
+   previewApiSource:read('previewApiSource','sources'),
+   updateRelationship:write('updateRelationship','sources'),
+   deleteRelationship:write('deleteRelationship','sources'),
+   confirmRelationships:write('confirmRelationships','sources'),
+   previewModelingScopeImpact:read('previewModelingScopeImpact','sources'),
+   updateModelingScope:write('updateModelingScope','sources'),
+   sourceChanges:{
+     getChange:read('getChange','changes'),
+     getChangeRows:read('getChangeRows','changes'),
+     getSourceChangeRenameCandidates:read('getSourceChangeRenameCandidates','changes'),
+     bindSourceChangeRename:write('bindSourceChangeRename','changes'),
+     previewSourceChangeImpact:read('previewSourceChangeImpact','changes'),
+     approveSourceChange:write('approveSourceChange','changes'),
+     applySourceChange:write('applySourceChange','changes'),
+     createSourceChangeSync:write('createSourceChangeSync','changes'),
+     rejectSourceChange:write('rejectSourceChange','changes'),
+     handleChange:write('handleChange','changes'),
+   },
+   async uploadSourceFile(file){
+     const {uploadId}=await inst.uploadFile(op('uploadSourceFile','sources'),file,{input:'/file'})
+     return submit('uploadSourceFile',{file:{kind:'upload',uploadId}},'sources')
+   },
+   currentPage:async()=>inst.pageSkill,
+   saveSource(values){return methods.saveDatasource(values)},
+   upload(key,file){
+     const inst=ctx.instance;
+     if(!key||!file?.size||file.size>52428800)throw new Error('附件或会话无效');
+     return inst.uploadFile(inst.operationIdOf('modeling','stageFile'),file,{input:'/file',target:{kind:'object',objectType:'platform:AgentSession',primaryKey:key}});
+   },
+   run(name,call){
+     if(!Object.hasOwn(targets,name)||call?.target?.kind!=='object'||call.target.objectType!==targets[name]||!call.target.primaryKey)throw new Error('无效的操作目标');
+     const inst=ctx.instance,slot='modeling',path=inst.memberPathOf(slot);
+     return inst.writeOperation(inst.operationIdOf(slot,name),{call},path.length>1||path[0]?.selection?{memberPath:path}:undefined);
+   }
+ }
+ provide('gewu.modeling.ops.v1',Object.freeze(methods))
+ return {}
+}})

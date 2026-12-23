@@ -455,6 +455,13 @@ export default {
       "product": "Produktebene"
     },
     "types": {
+"syncApiSource": "Sync-API-Quelle",
+"syncFlow": "Sync-Orchestrierung",
+"syncTool": "Sync-Werkzeug",
+"syncBatch": "Sync-Stapel",
+"syncTarget": "Sync-Ziel",
+"syncModel": "Sync-Modell",
+
       "publishedMcpService": "Veröffentlichter MCP-Dienst",
       "auditLog": "Audit-Protokoll",
       "generalSettings": "Allgemeine Einstellungen",
