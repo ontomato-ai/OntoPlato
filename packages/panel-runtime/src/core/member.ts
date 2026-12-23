@@ -9,6 +9,10 @@ import type { PanelStateChangeSource, PanelStateWriteResult } from "./state";
 import type { MemberData, MemberDataAppendConsume, MemberDataObserveOptions, MemberDataUseOptions, MemberInputs } from "./direct";
 import { withMemberReadRetry, type MemberDataState, type MemberReadyData } from "./member-data-state";
 import { panelContextKey, usePanelContext, useProjectionSlot } from "./context";
+
+// Native SDK components mounted through core/member use the same panel context
+// as components mounted through @ontomato/sdk/panel.
+export { usePanelContext };
 import { projectionElement } from "./projection-element";
 import type { PanelWriteResult } from "./instance";
 import { memberOperationsForInputs, missingOperationDescriptorResult, type MemberOperationsState } from "./member-operations";

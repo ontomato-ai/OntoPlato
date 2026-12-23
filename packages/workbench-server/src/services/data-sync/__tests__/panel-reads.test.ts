@@ -327,7 +327,7 @@ describe("data-sync platform named operations", () => {
   const platformTarget = { kind: "object", objectType: SYNC_TARGET, primaryKey: candidate.candidate_key } as const;
   const choice = { request: { query: { candidate_key: candidate.candidate_key } } };
   function offer(items = [candidate], manage = true) {
-    fetchMock.mockResolvedValueOnce(jsonResponse({ project_permissions: { 7: manage ? ["data_sync.manage"] : [] } }))
+    fetchMock.mockResolvedValueOnce(jsonResponse({ project_permissions: { 7: manage ? ["release.target.manage"] : [] } }))
       .mockResolvedValueOnce(jsonResponse({ data: { items: items.map(item => ({ ...item, username: "private", host: "internal" })) } }));
   }
   const previewTarget = () => useTarget.inspectImpact!.inspect(host, [{ target: platformTarget, input: choice }]);

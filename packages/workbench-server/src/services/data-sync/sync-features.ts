@@ -61,8 +61,11 @@ async function platformTargets(owner: ProductOwner, projectId: number) {
     system_permissions: z.array(z.string()).optional(),
     project_permissions: z.record(z.string(), z.array(z.string())).optional(),
   }).parse(await governanceApi(owner, "GET", "/auth/permission-snapshot"));
-  const canManage = !!(access.current_user?.is_superuser || access.system_permissions?.includes("data_sync.manage")
-    || access.project_permissions?.[String(projectId)]?.includes("data_sync.manage"));
+  const managerPermissions = ["data_sync.manage", "release.target.manage"];
+  const projectPermissions = access.project_permissions?.[String(projectId)] || [];
+  const canManage = !!(access.current_user?.is_superuser
+    || managerPermissions.some(code => access.system_permissions?.includes(code))
+    || managerPermissions.some(code => projectPermissions.includes(code)));
   const endpoint = syncReads.find(read => read.name === "platformTargets")!;
   // Strip all connection parameters, account identifiers and service-only fields at the projection boundary.
   const parsed = candidates.safeParse(await governanceApi(owner, "GET", endpoint.path));
