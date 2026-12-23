@@ -159,3 +159,4 @@
 - 2026-12-23（快速导入第一版）：用户指出快速导入是重要能力，核对后确认此前原生只有简化上传/基础连接，AI 接入、模板表头、SQL dump 专用预检、JSON/Parquet、API onboarding 未迁移。本轮先补 `ontoplato-gewu-import` + `import-layout`/`import-file`（工作区文件≤20MB，xlsx/xls/csv/tsv/sql，原生确认+回读）；JSON/Parquet、复杂多表头、SQL 专用诊断、API onboarding 仍待补，迁移目标保持进行中。
 - 2026-12-23：快速导入续：API 来源草稿→探测→提交通过 `api-drafts`/`api-draft`/`api-source-apply` 接入原生（复用现有 REST，提交用户确认）；凭据卡仍走平台现有入口。快速导入仍待补 JSON/Parquet、复杂 AI 工作簿/`import_prepared_tables`、SQL dump 专用预检诊断，目标保持进行中。
 - 2026-12-23（用户纠偏）：快速导入要极简、高效、性能好，且 AI 必须会用；不堆叠专用桥接。`ontoplato-gewu-import` 默认 preload，AI 用 `import-layout`/`import-file`（.sql 也可作为文件走此入口）；移除未提交的 SQL 专用 inspect/import 重复封装，复用现有 REST。
+- 2026-12-23（快速导入最终方向）：用户明确 Agent 应自己写代码解析不可预期的用户文件，再统一写入系统。原生不逐个格式写解析器；`ontoplato-gewu-import` 固化为“Agent 工作区写代码解析 → 生成标准单行表头 XLSX（一表一 Sheet）→ 自检 → import-file → 回读”。旧数据治理的 prepared-table/归一化经验保留在旧链路；原生最小入口复用现有流水线，不再增加格式化桥。
