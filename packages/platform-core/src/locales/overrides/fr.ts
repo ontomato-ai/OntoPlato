@@ -455,6 +455,13 @@ export default {
       "product": "Couche produit"
     },
     "types": {
+"syncApiSource": "Source API de synchronisation",
+"syncFlow": "Orchestration de synchronisation",
+"syncTool": "Outil de synchronisation",
+"syncBatch": "Lot de synchronisation",
+"syncTarget": "Cible de synchronisation",
+"syncModel": "Modèle de synchronisation",
+
       "publishedMcpService": "Service MCP publié",
       "auditLog": "Journal d’audit",
       "generalSettings": "Paramètres généraux",
