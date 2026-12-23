@@ -97,6 +97,27 @@ test("images workflow keeps BuildKit cache in a dedicated package and read-only 
   assert.match(registry, /BUILD_CACHE_REF="\$\{BUILD_CACHE_REPO\}:\$\{target\}-\$\{arch\}"/);
 });
 
+test("images workflow installs workspace and native GeWu component dependencies before building the final images", () => {
+  const workflow = readFileSync(join(github, "workflows", "images.yml"), "utf8");
+  const buildJob = parseWorkflowJobs(workflow).get("build") ?? "";
+  const buildIndex = buildJob.indexOf('bash scripts/registry.sh build "$ARCH"');
+  assert.ok(buildIndex !== -1, "images workflow must build the final images");
+  const commands = [
+    "npm install --global pnpm@9.15.9",
+    "pnpm install --frozen-lockfile",
+    "npm ci --prefix services/sync-engine/frontend --no-audit --no-fund",
+    "npm ci --prefix applications/data-governance/ui --no-audit --no-fund",
+  ];
+  let previous = -1;
+  for (const command of commands) {
+    const installIndex = buildJob.indexOf(command);
+    assert.ok(installIndex !== -1, `images workflow must run: ${command}`);
+    assert.ok(installIndex < buildIndex, `images workflow must run before building images: ${command}`);
+    assert.ok(installIndex > previous, `images workflow dependency steps must keep their order: ${command}`);
+    previous = installIndex;
+  }
+});
+
 test("images workflow builds amd64-only for develop without waiting on checks and promotes guarded releases without rebuilding", () => {
   const workflow = readFileSync(join(github, "workflows", "images.yml"), "utf8");
   const jobs = parseWorkflowJobs(workflow);
