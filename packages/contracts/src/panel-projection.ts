@@ -233,6 +233,7 @@ export type DirectProjectionData = z.infer<typeof directProjectionDataSchema>;
 
 export const projectionOperationTargetSchema = z.union([
   inputRef,
+  z.object({ none: z.literal(true) }).strict(),
   z.object({ literal: panelObjectRefSchema }).strict(),
   z.object({ row: z.literal(true) }).strict(),
   z.object({ rowField: readKey }).strict(),
@@ -1163,7 +1164,8 @@ export function projectionOperationTargetMatches(
   objectType?: string,
 ): boolean {
   const { target } = binding;
-  if (declaration.target.source === "none") return target === undefined;
+  if (declaration.target.source === "none") return target === undefined || Boolean(target && "none" in target);
+  if (target && "none" in target) return false;
   if (!target) return declaration.target.source === "draft";
   if (objectType === undefined && !declaration.targetTypes) return false;
   if ("literal" in target) return operationAcceptsTargetType(target.literal.className, objectType, declaration.targetTypes);

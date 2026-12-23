@@ -207,7 +207,7 @@
         },
         "publishNativeSemantics": {
           "operation": { "kind": "PlatformOperation", "id": "sync.tools.publishSemantics" },
-          "target": { "literal": null }
+          "target": { "none": true }
         },
         "usePlatformTarget": {
           "operation": { "kind": "PlatformOperation", "id": "sync.targets.usePlatformTarget" },
