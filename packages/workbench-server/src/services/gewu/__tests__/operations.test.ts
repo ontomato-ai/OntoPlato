@@ -412,4 +412,20 @@ describe("native GeWu product bindings", () => {
     await expect(findingOp.prepareCall(host, { target: null, input: { args: ["qf_1", "done"] } }, { agentRun })).rejects.toMatchObject({ code: "GEWU_SCOPE_INVALID" });
   });
 
+  it("allows governed knowledge-extraction candidate save/finalize writes only through the bounded operation contract", async () => {
+    const op = gewuOperations.find(o => o.handlerRef === "gewu.applyKnowledgeExtraction");
+    if (!op || op.effect !== "write" || !op.prepareCall || !op.describeConfirmation) throw Error("missing extraction guard");
+    const agentRun = { sessionId: "local", runId: "test", toolCallId: "fixture-extraction" };
+    const payload = { extracted_knowledge: { candidate_entities: [{ name: "Lead", evidence_refs: [{ source_id: 12, chunk_index: 1, snippet: "verbatim evidence" }] }] } };
+    const prepared = await op.prepareCall(host, { target: null, input: { args: ["candidates", payload] } }, { agentRun });
+    expect(prepared).toEqual({ target: null, input: { args: ["candidates", payload] } });
+    const described = await op.describeConfirmation(host, prepared);
+    expect(described?.target).toContain("保存知识候选与依据");
+    expect(described?.summary).toContain("evidence 校验");
+    expect(JSON.stringify(described)).not.toContain("verbatim evidence");
+    for (const args of [[], ["candidates"], ["unknown", payload], ["candidates", null], ["candidates", payload, "extra"]]) {
+      await expect(op.prepareCall(host, { target: null, input: { args } }, { agentRun })).rejects.toMatchObject({ code: "GEWU_SCOPE_INVALID" });
+    }
+  });
+
 });

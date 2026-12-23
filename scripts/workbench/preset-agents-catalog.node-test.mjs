@@ -79,6 +79,10 @@ test("gewu-modeling preloads the original modeling method and its platform tool 
     (gewu.builtInSkills ?? []).some((skill) => skill.name === "ontoplato-gewu-quality"),
     true,
   );
+  assert.equal(
+    (gewu.builtInSkills ?? []).some((skill) => skill.name === "ontoplato-gewu-extraction"),
+    true,
+  );
 });
 
 test("gewu-knowledge is a dedicated interview preset with the native knowledge method and commands", () => {
@@ -90,6 +94,7 @@ test("gewu-knowledge is a dedicated interview preset with the native knowledge m
   assert.equal(skills.some((skill) => skill.name === "ontoplato-gewu-knowledge" && skill.preload === true), true);
   assert.equal(skills.some((skill) => skill.name === "ontoplato-gewu-modeling" && skill.preload === true), true);
   assert.equal(skills.some((skill) => skill.name === "ontoplato-gewu-questions" && skill.preload === true), true);
+  assert.equal(skills.some((skill) => skill.name === "ontoplato-gewu-extraction" && skill.preload === true), true);
   assert.equal(skills.some((skill) => skill.name === "gewu-ontology-modeling"), false);
   assert.ok((knowledge.supportedCallbacks ?? []).includes("page-control"));
 });

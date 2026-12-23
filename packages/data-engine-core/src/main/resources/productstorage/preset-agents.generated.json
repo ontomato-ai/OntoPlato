@@ -397,6 +397,13 @@
             "kind": "provider",
             "provider": "platform"
           },
+          "name": "ontoplato-gewu-extraction"
+        },
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
           "name": "ontoplato-page-operator"
         }
       ],
@@ -445,6 +452,14 @@
             "provider": "platform"
           },
           "name": "ontoplato-gewu-knowledge",
+          "preload": true
+        },
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
+          "name": "ontoplato-gewu-extraction",
           "preload": true
         },
         {

@@ -39,6 +39,8 @@ function fixture(options={}) {
   let semanticNext=0
   const qualityFindings=[{finding_id:'qf_1',status:'open',severity:'high',table_name:'orders',field_name:'id',description:'fixture finding'}]
   let qualityNext=0
+  const extractionLedger={sections:{}}
+  let extractionCandidates=0
   const methods=modelingMethods({projectId:7},async (path,req)=>{
     if(path.includes('/sources/test-database-connection'))assert.equal(JSON.parse(req.body).project_id,7)
     else assert.match(path,/[?&]project_id=7\b/)
@@ -125,6 +127,28 @@ function fixture(options={}) {
       const items=Array.isArray(data.validation_items)?data.validation_items:[]
       return {summary:{total:items.length,answerable:items.filter(item=>item.validation_status==='answerable').length},items:items.map((item,index)=>({...item,validation_id:'v_'+index}))}
     }
+    if(path.startsWith('/v1/knowledge/documents')){
+      const url=new URL(path,'http://fixture.invalid')
+      if(url.pathname==='/v1/knowledge/documents')return {documents:[{source_id:12,source_name:'流程制度.md',status:'ready'}],total:1}
+      if(/^\/v1\/knowledge\/documents\/\d+\/chunks$/.test(url.pathname))return {found:true,source_id:12,chunks:[{chunk_index:0,text:'销售线索从创建到赢单的流程。'}]}
+      throw Error('Unexpected documents request '+path)
+    }
+    if(path.startsWith('/v1/knowledge/extraction/read/')&&req?.method==='POST'){
+      const kind=path.split('/')[5].split('?')[0], data=JSON.parse(req.body||'{}')
+      if(kind==='input')return {success:true,summary:'提取输入已读取',data:{sources:[{source_id:12}]}}
+      if(kind==='structure')return {success:true,documents:[{source_id:12,chunks:1}]}
+      if(kind==='candidates')return {success:true,candidates:[]}
+      if(kind==='ledger')return {success:true,action:'read',sections:extractionLedger.sections,gaps:['仍有未解释分片']}
+      if(kind==='facts')return {success:true,items:[]}
+      throw Error('Unexpected extraction read '+kind)
+    }
+    if(path.startsWith('/v1/knowledge/extraction/write/')&&req?.method==='POST'){
+      const kind=path.split('/')[5].split('?')[0], data=JSON.parse(req.body||'{}')
+      if(kind==='ledger'){Object.assign(extractionLedger.sections,data.sections||{});return {success:true,action:'update',sections:extractionLedger.sections}}
+      if(kind==='candidates'){const payload=data.extracted_knowledge||{};const count=['candidate_entities','candidate_relations','candidate_terms','candidate_rules','candidate_flows'].reduce((n,key)=>n+(Array.isArray(payload[key])?payload[key].length:0),0);extractionCandidates+=count;return {success:true,saved_count:count,rejected_evidence_total:0,required_actions:[]}}
+      if(kind==='finalize')return {success:true,mode:data.mode,accepted_candidates:extractionCandidates}
+      throw Error('Unexpected extraction write '+kind)
+    }
     if(path.startsWith('/v1/knowledge/')){
       const url=new URL(path,'http://fixture.invalid'), method=req?.method||'GET', collection=url.pathname.split('/').pop()
       const rows=knowledgeStore[collection]
@@ -196,6 +220,7 @@ function fixture(options={}) {
         :intentMethod==='startQualityRun'?methods.startQualityRun(...intent.call.input.args)
         :intentMethod==='configureQualityIdentity'?methods.configureQualityIdentity(...intent.call.input.args)
         :intentMethod==='updateQualityFindingStatus'?methods.updateQualityFindingStatus(...intent.call.input.args)
+        :intentMethod==='applyKnowledgeExtraction'?methods.applyKnowledgeExtraction(...intent.call.input.args)
         :methods.writeOntology(...intent.call.input.args)))
       const result=results.get(toolCallId)
       if(options.lost)throw Error('SIMULATED_LOST_RECEIPT')
@@ -224,6 +249,10 @@ function fixture(options={}) {
       assert.equal(body.operationId,method==='startQualityRun'?'modeling.gewu_startQualityRun':method==='configureQualityIdentity'?'modeling.gewu_configureQualityIdentity':'modeling.gewu_updateQualityFindingStatus')
       assert.equal(body.call.target,null)
       assert.ok(method==='updateQualityFindingStatus'?body.call.input.args.length>=2&&body.call.input.args.length<=3:body.call.input.args.length===1)
+    }else if(method==='applyKnowledgeExtraction'){
+      assert.equal(body.operationId,'modeling.gewu_applyKnowledgeExtraction')
+      assert.equal(body.call.target,null)
+      assert.equal(body.call.input.args.length,2)
     }else{
       assert.equal(method,'writeOntology')
       assert.equal(body.call.input.args.length,3)
@@ -742,3 +771,44 @@ test('data-quality report/findings/investigation and governed start/identity/fin
   assert.equal(waiting.status, 'pending_confirmation')
   assert.equal(pending.log.dispatch, 0)
 })
+
+test('knowledge-extraction documents/context/candidates/ledger/facts reads and evidence-linked save/finalize receipts work natively', async () => {
+  const { call } = fixture()
+  const listed = await call('documents', { limit: 20 })
+  assert.equal(listed.documents.total, 1)
+  assert.equal(listed.documents.documents[0].source_id, 12)
+  const chunks = await call('document-chunks', { sourceId: 12, chunk_offset: 0, chunk_limit: 5 })
+  assert.equal(chunks.chunks.found, true)
+  assert.equal(chunks.chunks.chunks[0].chunk_index, 0)
+
+  for (const [verb, input] of [['extraction-input', { chunk_limit: 20 }], ['document-structure', { source_id: 12 }], ['document-candidates', { source_id: 12 }], ['structured-facts', { source_id: 12 }], ['mining-ledger', {}]]) {
+    const result = await call(verb, input)
+    assert.equal(result.extraction.success, true, verb)
+  }
+  const ledger = await call('mining-ledger-update', { sections: { gaps: ['缺少状态枚举证据'] } })
+  assert.equal(ledger.kind, 'gewu.knowledge-extraction.receipt')
+  assert.equal(ledger.status, 'applied')
+  assert.deepEqual(ledger.result.sections.gaps, ['缺少状态枚举证据'])
+
+  const saved = await call('knowledge-save-candidates', { extracted_knowledge: { candidate_entities: [{ name: '销售线索', definition: '待跟进的客户机会', evidence_refs: [{ source_id: 12, chunk_index: 0, snippet: '销售线索从创建到赢单的流程。' }] }] } })
+  assert.equal(saved.kind, 'gewu.knowledge-extraction.receipt')
+  assert.equal(saved.operation, 'candidates')
+  assert.equal(saved.status, 'applied')
+  assert.equal(saved.result.saved_count, 1)
+  const finalized = await call('knowledge-finalize', { mode: 'completed' })
+  assert.equal(finalized.status, 'applied')
+  assert.equal(finalized.operation, 'finalize')
+  assert.equal(finalized.result.mode, 'completed')
+
+  await assert.rejects(call('knowledge-save-candidates', { candidate_entities: [] }), /INVALID_EXTRACTION_INPUT/)
+  await assert.rejects(call('knowledge-finalize', { mode: 'completed', project_id: 9 }), /INVALID_EXTRACTION_INPUT|INVALID_EXTRACTION/)
+  await assert.rejects(call('mining-ledger-update', { project_id: 7 }), /INVALID_EXTRACTION_INPUT/)
+  await assert.rejects(call('documents', { limit: 0 }), /INVALID_DOCUMENT_FILTER/)
+  await assert.rejects(call('document-chunks', { sourceId: 0 }), /INVALID_DOCUMENT_FILTER/)
+
+  const pending = fixture({ ask: true })
+  const waiting = await pending.call('knowledge-save-candidates', { extracted_knowledge: { candidate_terms: [{ term: '线索', definition: '待确认' }] } })
+  assert.equal(waiting.status, 'pending_confirmation')
+  assert.equal(pending.log.dispatch, 0)
+})
+

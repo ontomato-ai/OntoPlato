@@ -12,6 +12,7 @@ Run node "<actual directory of SKILL.md>/scripts/modeling.mjs" with one of:
 - questions / question-save / question-paths / question-validate: read and save business questions, query deterministic directed entity support paths, and persist answerability validation. See ontoplato-gewu-questions.
 - semantics / semantic-context / semantic-validate / semantic-save / semantic-delete / semantic-publish: maintain analytics terms/rules/metrics, check question coverage, review overlap/reference reports and publish. See ontoplato-gewu-semantics.
 - quality-report / quality-findings / quality-investigate / quality-start / quality-identity / quality-finding: read reports/findings, run bounded investigations, start an independent quality run, configure business keys and mark finding disposition. See ontoplato-gewu-quality.
+- documents / document-chunks / extraction-input / document-structure / document-candidates / structured-facts / mining-ledger: read document/chunk/structure/candidate/structured facts and mining ledger; knowledge-save-candidates saves candidates with evidence_refs; knowledge-finalize runs completion checks. See ontoplato-gewu-extraction.
 
 ```sh
 node "<directory>/scripts/modeling.mjs" datasource <<'GEWU_JSON'

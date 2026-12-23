@@ -11,6 +11,7 @@ compatibility: 格物知识访谈受管会话；复用 ontoplato-gewu-modeling �
 ## 边界
 
 - 本预设只沉淀知识资产：业务对象、业务关系、业务术语、业务规则、业务流程和访谈纪要。**不写正式本体、不改建模草稿**。用户明确要求“开始建模”后，说明可以切换到格物建模助手，不在本会话调用 `write` 写本体。
+- 用户明确要求从项目文档/结构化资料深挖候选（而非对话访谈）时，使用已加载的 `ontoplato-gewu-extraction`：`documents`/`document-chunks`/`extraction-input`/`document-structure`/`document-candidates`/`structured-facts`/`mining-ledger*` 读取，`knowledge-save-candidates` 带原文依据保存，`knowledge-finalize` 收尾。访谈是对话式补充入口，不替代深挖。
 - 只记录用户明确说过或本轮资料、字段画像能证明的事实。含糊处追问确认，不替用户拍板，不补造属性、关系、规则或状态值。
 - 不向用户索取数据库连接信息，不让用户自己执行 `SELECT DISTINCT` 来替你查字段。先用下面的 `profile` 读取平台已有画像。
 - 已为本预设提供 `ontoplato-gewu-modeling` 技能绑定和统一命令 `scripts/modeling.mjs`。它是操作入口，其中的建模业务方法不适用于本预设；不要调用 `write`，只使用 `overview`、`profile`、`knowledge`、`knowledge-save`、`questions`、`question-save`、`question-paths`、`question-validate`。

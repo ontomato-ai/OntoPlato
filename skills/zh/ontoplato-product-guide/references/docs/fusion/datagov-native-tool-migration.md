@@ -26,8 +26,9 @@
 | 旧 `ontology-question-validation` | 原生 Skill `ontoplato-gewu-questions` 的 `question-paths`、`question-validate`；新增只读 DataGov REST `/v1/ontology/questions/support-paths`，复用既有 `/v1/ontology/questions/validate` | 本轮迁移：确定性有向路径查询 + 逐题可回答性验证落库；两者都经 `gewu` 操作和平台确认 |
 | 旧 `analytics-semantic-extraction` | 原生 Skill `ontoplato-gewu-semantics`、`semantics`/`semantic-context`/`semantic-validate`/`semantic-save`/`semantic-delete`/`semantic-publish`；复用确定性适配器新增 `/v1/analytics-semantics/context`、`/validate`、`/apply` | 已迁移：术语/规则维护、问题覆盖校验、引用/重复报告、发布到 OntoPlato 问数知识索引；不迁旧 LLM 生成工具 |
 | 旧 `data-quality-assessment` | 原生 Skill `ontoplato-gewu-quality`、`quality-report`/`quality-findings`/`quality-investigate`/`quality-start`/`quality-identity`/`quality-finding`；新增 `/v1/quality/investigate` 复用确定性调查适配器，其余复用 quality REST | 已迁移：报告解释、有界定向调查、独立质量运行、业务键与发现处置；源数据编辑/建模范围修改等未暴露动作仍按原平台入口交接 |
+| 旧 `knowledge-extraction` | 原生 Skill `ontoplato-gewu-extraction`、`documents`/`document-chunks`/`extraction-input`/`document-structure`/`document-candidates`/`structured-facts`/`mining-ledger`/`mining-ledger-update`/`knowledge-save-candidates`/`knowledge-finalize`；新增 `/v1/knowledge/extraction/read\|write/{kind}` 复用确定性抽取适配器 | 已迁移：文档/分片/结构/候选/结构化事实、深挖账本、带原文 `evidence_refs` 的候选保存与完成校验；`inspect_uploaded_file` 与复杂流程画布编辑仍为 P2 |
 
-本批新增的原生操作：`readBusinessQuestions`、`saveBusinessQuestion`、`searchQuestionSupportPaths`、`saveQuestionValidation`、`readAnalyticsSemantics`、`loadAnalyticsSemanticContext`、`validateQuestionSemantics`、`applyAnalyticsSemantics`、`publishAnalyticsSemantics`、`readQualityReport`、`readQualityFindings`、`investigateDataQuality`、`startQualityRun`、`configureQualityIdentity`、`updateQualityFindingStatus`。均为项目作用域，写操作在 agentRun 下仍需平台原生确认，完成后回读。
+本批新增的原生操作：`readBusinessQuestions`、`saveBusinessQuestion`、`searchQuestionSupportPaths`、`saveQuestionValidation`、`readAnalyticsSemantics`、`loadAnalyticsSemanticContext`、`validateQuestionSemantics`、`applyAnalyticsSemantics`、`publishAnalyticsSemantics`、`readQualityReport`、`readQualityFindings`、`investigateDataQuality`、`startQualityRun`、`configureQualityIdentity`、`updateQualityFindingStatus`、`readKnowledgeDocuments`、`readKnowledgeDocumentChunks`、`readKnowledgeExtraction`、`applyKnowledgeExtraction`。均为项目作用域，写操作在 agentRun 下仍需平台原生确认，完成后回读。
 
 ## 逐 Skill 结论
 
@@ -41,10 +42,10 @@
 | `ontology-incremental-modeling` | **原生已有** | `gewu-ontology-incremental-modeling` + 逐批确认建模工作台 |
 | `mapping-rule-design` | **原生已有** | `gewu-mapping-rule-design` + 映射画布/试跑/编译操作 |
 | `ontology-modeling-report` | **原生已有** | `gewu-ontology-modeling-report` + 报告原生投影 |
-| `knowledge-extraction` | **部分迁移，P1 剩余** | 第一版已有对象/关系/术语/规则/流程与纪要的保存、回读和字段画像；**文档清单/分片取证、结构化事实查询、抽取账本、带 `evidence_refs` 的候选批量保存/完成抽取** 未迁，见下节 |
+| `knowledge-extraction` | **已迁移** | `ontoplato-gewu-extraction` + 原生 `documents`/`document-chunks`/`extraction-*`/`mining-ledger*`/`knowledge-save-candidates`/`knowledge-finalize`；复用旧确定性适配器保留证据拒绝与账本校验 |
 | `analytics-semantic-extraction` | **已迁移** | `ontoplato-gewu-semantics` + 原生 `semantic-*` 命令；通过 `/v1/analytics-semantics/context\|validate\|apply` 复用旧确定性适配器，`publish-native` 发布确认后的术语/规则 |
 | `data-quality-assessment` | **已迁移** | `ontoplato-gewu-quality` + 原生 `quality-*` 命令；报告/发现读取、定向调查、独立运行、业务键和发现处置；源数据编辑/建模范围修改不伪造，走现有原生入口 |
-| `api-source-onboarding` | **部分替代，P1/P2** | 原生已有 `saveDatasource`、`testApiSource`、`discoverApiSourceResources`、`fetchApiSourceSchema`、`previewApiSource`；旧“API 接入草稿/凭据申请/契约材料”未迁，按 API 来源真实需求再补 |
+| `api-source-onboarding` | **部分替代，P2** | 原生已有 `saveDatasource`、`testApiSource`、`discoverApiSourceResources`、`fetchApiSourceSchema`、`previewApiSource`；旧“API 接入草稿/凭据申请/契约材料”未迁，按 API 来源真实需求再补 |
 | `ai-schema-recognition` | **部分替代，不整包迁移** | 原生已有来源读取、结构识别、prescan、table/profile、来源监控；旧上传文件/SQL dump/批量导入的专用 Python 适配器不复制，缺口按具体入口补原生命令 |
 | `structure-normalization` | **P2** | 原生来源接入/文件上传已有部分能力；旧“逐表导入 prepared tables”专用工具暂不迁，避免再造第二套导入链 |
 | `data-sync-flow-orchestration` | **不迁移（被替代）** | 平台已有原生 data sync 面板/服务与同步运行/调度 API；旧 Python `run_sync_flow` 等 Agent 脚本链不恢复 |
@@ -63,19 +64,11 @@
 | `tool-creator` | **不迁移（被替代）** | 原生 `ontoplato-capability-builder`/适配器开发 Skill 取代旧工具创建 |
 | `system-log-triage` | **不迁移（被替代）** | 原生 `ontoplato-ops-diagnosis` 读取平台日志和运行证据，不恢复旧 `inspect_runtime_logs` |
 
-## 仍需迁移的旧 Tool 明细
-
-### P1：下一批应迁移
-
-**知识提取深水区**（旧 `knowledge-extraction` / `ai-schema-recognition`）：
-
-- `inspect_uploaded_file`、`list_project_documents`：原生附件/文档资料清单；
-- `enumerate_document_candidates`、`inspect_document_structure`、`inspect_document_extraction_coverage`：文档结构、分片与覆盖；
-- `load_knowledge_extraction_input`、`manage_mining_ledger`、`query_structured_facts`：长文档分页、深挖账本、结构化事实；
-- `save_knowledge_candidates`、`finalize_knowledge_extraction`：带 `evidence_refs` 的候选批量保存与完成抽取。现有 `knowledge-save` 可保存基本对象，但**还没有证据引用/批量候选/抽取任务完成语义**，这是与旧访谈/提取质量差距最大的剩余项。
-- `manage_business_flow` 的完整画布编辑/回读仍以原生 `saveKnowledgeAsset(flow)` 为第一版；复杂流程编辑按缺口补。
+## P2 与不迁移边界
 
 ### P2：登记但不阻塞当前对话体验
+
+> 知识提取核心已迁移；以下为剩余长尾。
 
 - 行业素材/模板：`list_industry_knowledge_packs`、`read_industry_knowledge_context`、`apply_industry_knowledge_operations`、`generate_industry_knowledge_pack`、`model-library-generation`；
 - 样例数据/能力设计：`generate_sample_data`、`validate_synthetic_data`、`validate_ontology_generation_contract`、`draft_ontology_capability`、`read_ontology_capability_draft`、`save_ontology_capability_draft`、`validate_ontology_capability`；
@@ -90,8 +83,7 @@
 
 ## 执行顺序
 
-1. 已完成：原生问答闭环的“业务访谈 + 知识资产基本保存/回读 + 字段画像 + 业务问题保存/验证”。
-2. 下一批 P1：知识提取深水区（文档/证据/候选/账本）。
-3. P2 按用户真实入口逐个补；平台原生运行时已替代的旧工具不迁移。
+1. 已完成：核心建模/映射原生化、业务访谈与知识提取（文档/分片/证据/候选/账本）、字段画像、业务问题保存/验证、问数语义维护/发布、数据质量结果解读与定向调查。
+2. P2 按用户真实入口逐个补；平台原生运行时已替代的旧工具不迁移。
 
 这份清单以当前原生 GeWu 的数据治理主闭环为准，不把旧 142 个工具按数量倒进 Agent 工具池。

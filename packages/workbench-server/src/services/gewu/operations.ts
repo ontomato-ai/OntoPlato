@@ -257,6 +257,13 @@ function operation(name: string, write: boolean): PanelServerOperation {
           || (note !== undefined && typeof note !== "string")) rejectScope();
         return call;
       }
+      if (name === "applyKnowledgeExtraction") {
+        const args = argsSchema.parse(call.input).args;
+        const [kind, payload] = args;
+        if (args.length !== 2 || !["ledger", "candidates", "finalize"].includes(String(kind))
+          || !payload || typeof payload !== "object" || Array.isArray(payload)) rejectScope();
+        return call;
+      }
       if (name !== "writeOntology") {
         if (agentRun) rejectScope();
         return call;
@@ -266,7 +273,12 @@ function operation(name: string, write: boolean): PanelServerOperation {
       checkModelingContract(change);
       return call;
     },
-    describeConfirmation: name === "startQualityRun" ? async (_host, call) => {
+    describeConfirmation: name === "applyKnowledgeExtraction" ? async (_host, call) => {
+      const args = argsSchema.parse(call.input).args;
+      const kind = String(args[0] ?? "");
+      const label = kind === "candidates" ? "保存知识候选与依据" : kind === "finalize" ? "完成知识提取并校验" : "更新文档深挖账本";
+      return { target: label, summary: "写入后返回平台确定性回执；evidence 校验不通过的条目不能冒充已保存。" };
+    } : name === "startQualityRun" ? async (_host, call) => {
       const args = argsSchema.parse(call.input).args;
       const values = args[0] && typeof args[0] === "object" && !Array.isArray(args[0]) ? args[0] as Record<string, unknown> : {};
       return { target: "启动数据来源 " + String(values.datasource_id ?? "") + " 的质量评估",

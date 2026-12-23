@@ -27,8 +27,9 @@ The question is which capabilities must become **native Agent-callable tools**. 
 | `ontology-question-validation` | `ontoplato-gewu-questions` with `question-paths`, `question-validate`; read-only DataGov `/v1/ontology/questions/support-paths`, existing `/v1/ontology/questions/validate` | Migrated in this batch: deterministic directed path search and answerability validation persistence, both through governed Workbench operations |
 | `analytics-semantic-extraction` | Native Skill `ontoplato-gewu-semantics`, commands `semantics`/`semantic-context`/`semantic-validate`/`semantic-save`/`semantic-delete`/`semantic-publish`; existing deterministic adapters exposed through new `/v1/analytics-semantics/context`, `/validate`, `/apply` | Migrated: term/rule maintenance, question coverage checks, reference/overlap reports and publishing to the OntoPlato query knowledge index; no legacy LLM generator copy |
 | `data-quality-assessment` | Native Skill `ontoplato-gewu-quality`, commands `quality-report`/`quality-findings`/`quality-investigate`/`quality-start`/`quality-identity`/`quality-finding`; new `/v1/quality/investigate` reuses deterministic investigation adapter and other REST quality APIs | Migrated: report interpretation, bounded investigation, independent quality run, business keys and finding disposition; source-row/modeling-scope actions are not fabricated and remain on existing native entry points |
+| `knowledge-extraction` | Native Skill `ontoplato-gewu-extraction`, commands `documents`/`document-chunks`/`extraction-input`/`document-structure`/`document-candidates`/`structured-facts`/`mining-ledger`/`mining-ledger-update`/`knowledge-save-candidates`/`knowledge-finalize`; new `/v1/knowledge/extraction/read\|write/{kind}` reuses deterministic extraction adapters | Migrated: documents/chunks/structure/candidates/structured facts, mining ledger, evidence-linked candidate save and finalization; `inspect_uploaded_file` and rich flow-canvas editing remain P2 |
 
-New native operations in this batch: `readBusinessQuestions`, `saveBusinessQuestion`, `searchQuestionSupportPaths`, `saveQuestionValidation`, `readAnalyticsSemantics`, `loadAnalyticsSemanticContext`, `validateQuestionSemantics`, `applyAnalyticsSemantics`, `publishAnalyticsSemantics`, `readQualityReport`, `readQualityFindings`, `investigateDataQuality`, `startQualityRun`, `configureQualityIdentity`, `updateQualityFindingStatus`. All are project-scoped. Agent writes still require native platform confirmation and readback.
+New native operations in this batch: `readBusinessQuestions`, `saveBusinessQuestion`, `searchQuestionSupportPaths`, `saveQuestionValidation`, `readAnalyticsSemantics`, `loadAnalyticsSemanticContext`, `validateQuestionSemantics`, `applyAnalyticsSemantics`, `publishAnalyticsSemantics`, `readQualityReport`, `readQualityFindings`, `investigateDataQuality`, `startQualityRun`, `configureQualityIdentity`, `updateQualityFindingStatus`, `readKnowledgeDocuments`, `readKnowledgeDocumentChunks`, `readKnowledgeExtraction`, `applyKnowledgeExtraction`. All are project-scoped. Agent writes still require native platform confirmation and readback.
 
 ## Per-Skill disposition
 
@@ -42,10 +43,10 @@ New native operations in this batch: `readBusinessQuestions`, `saveBusinessQuest
 | `ontology-incremental-modeling` | **Already native** | `gewu-ontology-incremental-modeling` + incremental workbench |
 | `mapping-rule-design` | **Already native** | `gewu-mapping-rule-design` + mapping canvas/trial/compile operations |
 | `ontology-modeling-report` | **Already native** | `gewu-ontology-modeling-report` + report projection |
-| `knowledge-extraction` | **Partially migrated, P1 remains** | First version supports object/relation/term/rule/flow/minutes save/readback and field profile. Still missing: document list/chunks/evidence, structured fact query, mining ledger, evidence-linked candidate batch save and finalize → see P1 list |
+| `knowledge-extraction` | **Migrated** | `ontoplato-gewu-extraction` + native `documents`/`document-chunks`/`extraction-*`/`mining-ledger*`/`knowledge-save-candidates`/`knowledge-finalize`; reuses deterministic adapters, keeping evidence rejection and ledger validation |
 | `analytics-semantic-extraction` | **Migrated** | `ontoplato-gewu-semantics` + native `semantic-*` commands; new `/v1/analytics-semantics/context\|validate\|apply` reuse deterministic adapters; `publish-native` publishes confirmed terms/rules |
 | `data-quality-assessment` | **Migrated** | `ontoplato-gewu-quality` + native `quality-*` commands; report/finding reads, targeted investigation, independent run, business keys and finding disposition; source-row/modeling-scope edits remain on existing native entry points |
-| `api-source-onboarding` | **Partially replaced, P1/P2** | Native already has `saveDatasource`, `testApiSource`, `discoverApiSourceResources`, `fetchApiSourceSchema`, `previewApiSource`; legacy API draft/credential request/contract material tools are not migrated yet |
+| `api-source-onboarding` | **Partially replaced, P2** | Native already has `saveDatasource`, `testApiSource`, `discoverApiSourceResources`, `fetchApiSourceSchema`, `previewApiSource`; legacy API draft/credential request/contract material tools are not migrated yet |
 | `ai-schema-recognition` | **Partly replaced; do not port whole** | Native source reads, structure recognition, prescan, table/profile and source monitoring exist. Legacy upload/SQL dump/batch-import adapters should not be duplicated; add only entry points with a real gap |
 | `structure-normalization` | **P2** | Native source onboarding/file upload covers part; legacy prepared-table import not migrated to avoid a second import chain |
 | `data-sync-flow-orchestration` | **Do not migrate (replaced)** | Native data-sync panel/service owns this; do not restore old Python sync-flow Agent scripts |
@@ -64,17 +65,11 @@ New native operations in this batch: `readBusinessQuestions`, `saveBusinessQuest
 | `tool-creator` | **Do not migrate (replaced)** | Native capability/adapter builder Skills replace the legacy creator |
 | `system-log-triage` | **Do not migrate (replaced)** | Native `ontoplato-ops-diagnosis` replaces `inspect_runtime_logs` |
 
-## P1 tool keys still to migrate
-
-**Knowledge extraction depth** (legacy `knowledge-extraction` / `ai-schema-recognition`):
-
-- `inspect_uploaded_file`, `list_project_documents`: native attachments/document list;
-- `enumerate_document_candidates`, `inspect_document_structure`, `inspect_document_extraction_coverage`: document structure, chunks, coverage;
-- `load_knowledge_extraction_input`, `manage_mining_ledger`, `query_structured_facts`: long-document paging, mining ledger, structured facts;
-- `save_knowledge_candidates`, `finalize_knowledge_extraction`: evidence-linked batch candidate save and extraction finalization. Current `knowledge-save` handles basic assets but has no `evidence_refs`, candidate batch or extraction completion semantics. This is the largest remaining quality gap;
-- full `manage_business_flow` editing uses native `saveKnowledgeAsset(flow)` as the first version; richer canvas editing can follow demand.
+## P2 and migration boundaries
 
 ## P2 (tracked, not blocking current chat)
+
+> The knowledge-extraction core is migrated; items below are the remaining tail.
 
 - Industry material/templates: `list_industry_knowledge_packs`, `read_industry_knowledge_context`, `apply_industry_knowledge_operations`, `generate_industry_knowledge_pack`, model library generation;
 - Sample data/capability design: `generate_sample_data`, `validate_synthetic_data`, `validate_ontology_generation_contract`, `draft_ontology_capability`, `read_ontology_capability_draft`, `save_ontology_capability_draft`, `validate_ontology_capability`;
@@ -89,6 +84,5 @@ Legacy sync orchestration keys (`run_sync_flow`, `dry_run_sync_flow`, `publish_s
 
 ## Order
 
-1. Done: interview + basic knowledge asset save/readback + field profile + business question save/validate.
-2. Next P1: knowledge-extraction depth (documents/evidence/candidates/ledger).
-3. P2 by real user entry points. Do not pour all 142 legacy tools into the Agent tool pool just to match a count.
+1. Done: core modeling/mapping, interview and knowledge extraction (documents/chunks/evidence/candidates/ledger), field profiles, business question save/validate, analytics semantics maintenance/publish, and data-quality interpretation/targeted investigation.
+2. P2 by real user entry points. Do not pour all 142 legacy tools into the Agent tool pool just to match a count.

@@ -19,6 +19,7 @@
 - `profile '{"sourceId":3,"tableName":"crm_lead","schema":"public","fields":["status","stage"]}'`：只读字段画像。`profile` 可为 null；`enumValues`、`topValues`、`range` 是受控样本口径，必须说明样本，不要当成全量事实。
 - `knowledge-save`：从标准输入接收一个 JSON 对象，按对象/关系/术语/规则/流程/访谈纪要分别保存。字段契约以已加载的 `ontoplato-gewu-knowledge` 为准。
 - `questions` / `question-save`：读取或保存项目业务问题。第 7 阶段用户确认的验收问题用 `question-save` 逐条保存，不能只写在回复里。`question-paths` 只读查询对象间的确定性支撑路径；`question-validate` 保存可回答性验证。完整方法以 `ontoplato-gewu-questions` 为准。
+- 用户明确要求从项目文档/结构化资料深挖知识资产时，按已加载的 `ontoplato-gewu-extraction`：`documents`/`document-chunks`/`extraction-input`/`document-structure`/`document-candidates`/`structured-facts`/`mining-ledger` 读取证据与账本，`knowledge-save-candidates` 带原文 `evidence_refs` 保存候选，`knowledge-finalize` 收尾。没有真实保存回执不得声称已沉淀。
 
 `knowledge-save` 的写入需要平台原生确认：返回 `pending_confirmation` 时结束本轮并等待用户确认，绝不能声称已保存；只有 `applied` 且随后 `knowledge` 回读成功，才可以说已沉淀。保留真实回执中的 ID、类型和名称，不加戏。
 

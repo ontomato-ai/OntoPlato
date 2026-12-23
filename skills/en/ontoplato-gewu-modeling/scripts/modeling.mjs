@@ -15,6 +15,7 @@ const reads = {
   questions: 'modeling.gewu_readBusinessQuestions', 'question-paths': 'modeling.gewu_searchQuestionSupportPaths',
   semantics: 'modeling.gewu_readAnalyticsSemantics', 'semantic-context': 'modeling.gewu_loadAnalyticsSemanticContext', 'semantic-validate': 'modeling.gewu_validateQuestionSemantics',
   'quality-report': 'modeling.gewu_readQualityReport', 'quality-findings': 'modeling.gewu_readQualityFindings', 'quality-investigate': 'modeling.gewu_investigateDataQuality',
+  documents: 'modeling.gewu_readKnowledgeDocuments', 'document-chunks': 'modeling.gewu_readKnowledgeDocumentChunks', extraction: 'modeling.gewu_readKnowledgeExtraction',
 }
 const writer = 'modeling.gewu_writeOntology'
 const sourceWriter = 'sources.gewu_saveDatasource'
@@ -26,6 +27,9 @@ const semanticPublisher = 'modeling.gewu_publishAnalyticsSemantics'
 const qualityStartWriter = 'modeling.gewu_startQualityRun'
 const qualityIdentityWriter = 'modeling.gewu_configureQualityIdentity'
 const qualityFindingWriter = 'modeling.gewu_updateQualityFindingStatus'
+const extractionWriter = 'modeling.gewu_applyKnowledgeExtraction'
+const EXTRACTION_READ_KINDS = { 'extraction-input': 'input', 'document-structure': 'structure', 'document-candidates': 'candidates', 'mining-ledger': 'ledger', 'structured-facts': 'facts' }
+const EXTRACTION_WRITE_KINDS = { 'mining-ledger-update': 'ledger', 'knowledge-save-candidates': 'candidates', 'knowledge-finalize': 'finalize' }
 const id = n => Number.isSafeInteger(n) && n > 0
 const key = s => typeof s === 'string' && /^[a-zA-Z0-9_-]{1,160}$/.test(s)
 const object = x => !!x && typeof x === 'object' && !Array.isArray(x)
@@ -215,6 +219,38 @@ function qualityFindingInput(input) {
   return { finding_id: findingId, status: input.status, ...(input.note !== undefined ? { note: input.note } : {}) }
 }
 
+function documentFilter(input) {
+  shape(input, ['limit'])
+  ensure(input.limit === undefined || Number.isSafeInteger(input.limit) && input.limit >= 1 && input.limit <= 500, 'INVALID_DOCUMENT_FILTER')
+  return input
+}
+function documentChunkArguments(input) {
+  shape(input, ['sourceId','chunk_offset','chunk_limit'])
+  ensure(id(input.sourceId), 'INVALID_DOCUMENT_FILTER')
+  ensure(input.chunk_offset === undefined || Number.isSafeInteger(input.chunk_offset) && input.chunk_offset >= 0, 'INVALID_DOCUMENT_FILTER')
+  ensure(input.chunk_limit === undefined || Number.isSafeInteger(input.chunk_limit) && input.chunk_limit >= 1, 'INVALID_DOCUMENT_FILTER')
+  return [input.sourceId, { ...(input.chunk_offset !== undefined ? { chunk_offset: input.chunk_offset } : {}), ...(input.chunk_limit !== undefined ? { chunk_limit: input.chunk_limit } : {}) }]
+}
+function extractionPayload(input) {
+  ensure(object(input) && !Object.hasOwn(input, 'project_id'), 'INVALID_EXTRACTION_INPUT')
+  return input
+}
+function extractionWriteInput(verb, input) {
+  const payload = extractionPayload(input)
+  if (verb === 'mining-ledger-update') {
+    ensure(payload.action === undefined || payload.action === 'update', 'INVALID_EXTRACTION_INPUT')
+    return { ...payload, action: 'update' }
+  }
+  if (verb === 'knowledge-save-candidates') {
+    ensure(object(payload.extracted_knowledge), 'INVALID_EXTRACTION_INPUT')
+    return payload
+  }
+  ensure(['completed','no_change'].includes(payload.mode), 'INVALID_EXTRACTION_INPUT')
+  ensure(payload.mode !== 'no_change' || typeof payload.reason === 'string' && payload.reason.trim(), 'INVALID_EXTRACTION_INPUT')
+  ensure(payload.reason === undefined || typeof payload.reason === 'string', 'INVALID_EXTRACTION_INPUT')
+  return payload
+}
+
 function validateChange({ action, payload, ontologyId }, sources) {
   const field = action === 'batch_write' ? 'objects' : action
   ensure(['batch_write','entities','attributes','relationships','domains'].includes(action)
@@ -254,7 +290,7 @@ export async function execute(verb, input = {}, env = process.env, request = fet
   const url = new URL(base)
   ensure(['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash
     && url.pathname.endsWith('/sessions/' + sessionId + '/business/workbench'), 'INVALID_CALLBACK')
-  ensure(verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate' || verb === 'semantic-save' || verb === 'semantic-delete' || verb === 'semantic-publish' || verb === 'quality-start' || verb === 'quality-identity' || verb === 'quality-finding' || Object.hasOwn(reads, verb), 'UNKNOWN_COMMAND')
+  ensure(verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate' || verb === 'semantic-save' || verb === 'semantic-delete' || verb === 'semantic-publish' || verb === 'quality-start' || verb === 'quality-identity' || verb === 'quality-finding' || Object.hasOwn(EXTRACTION_WRITE_KINDS, verb) || Object.hasOwn(EXTRACTION_READ_KINDS, verb) || Object.hasOwn(reads, verb), 'UNKNOWN_COMMAND')
 
   // Preserve the run locale across the managed callback, including questions.
   const language = String(env.ONTOMATO_LANGUAGE || '').trim().replaceAll('_', '-')
@@ -275,7 +311,7 @@ export async function execute(verb, input = {}, env = process.env, request = fet
     return result
   }
   function operation(operationId, args) {
-    const call = { ...([writer, sourceWriter, knowledgeWriter, questionWriter, validationWriter, semanticWriter, semanticPublisher, qualityStartWriter, qualityIdentityWriter, qualityFindingWriter].includes(operationId) ? { target: null } : {}), input: { args } }
+    const call = { ...([writer, sourceWriter, knowledgeWriter, questionWriter, validationWriter, semanticWriter, semanticPublisher, qualityStartWriter, qualityIdentityWriter, qualityFindingWriter, extractionWriter].includes(operationId) ? { target: null } : {}), input: { args } }
     // The platform indexes persisted intents by owner + runId + toolCallId.
     // Include the original target (0=create), never infer an update on retry.
     const digest = createHash('sha256').update(JSON.stringify([operationId, call], canonical)).digest('hex')
@@ -479,6 +515,29 @@ export async function execute(verb, input = {}, env = process.env, request = fet
       && object(data) && data.status === expected, 'QUALITY_FINDING_UNVERIFIED')
     return { ...receipt, status: 'applied', findingStatus: expected }
   }
+  if (verb === 'documents') {
+    return { ...context, documents: await read('documents', [documentFilter(input)]) }
+  }
+  if (verb === 'document-chunks') {
+    return { ...context, chunks: await read('document-chunks', documentChunkArguments(input)) }
+  }
+  if (Object.hasOwn(EXTRACTION_READ_KINDS, verb)) {
+    return { ...context, extraction: await read('extraction', [EXTRACTION_READ_KINDS[verb], extractionPayload(input)]) }
+  }
+  if (Object.hasOwn(EXTRACTION_WRITE_KINDS, verb)) {
+    const kind = EXTRACTION_WRITE_KINDS[verb]
+    const values = extractionWriteInput(verb, input)
+    const intent = await post('intents', operation(extractionWriter, [kind, values]))
+    ensure(intent.operationId === extractionWriter && key(intent.intentId), 'INVALID_INTENT')
+    const receipt = { kind: 'gewu.knowledge-extraction.receipt', ...context, operation: kind }
+    if (intent.autoMode === false && key(intent.questionId)) return { ...receipt, status: 'pending_confirmation' }
+    ensure(intent.autoMode === true && intent.questionId === undefined, 'CONFIRMATION_REQUIRED')
+    const dispatch = await post('intents/' + intent.intentId + '/dispatch', {})
+    const data = dispatch.outcome?.data?.result
+    ensure(dispatch.intentId === intent.intentId && dispatch.kind === 'dispatched' && dispatch.outcome?.kind === 'success'
+      && object(data) && data.success !== false, 'KNOWLEDGE_EXTRACTION_WRITE_UNVERIFIED')
+    return { ...receipt, status: 'applied', result: data }
+  }
   if (verb === 'write') {
     shape(input, ['ontologyId','action','payload'])
     ensure(input.ontologyId === ontologyId, 'TARGET_CHANGED')
@@ -535,7 +594,7 @@ export async function execute(verb, input = {}, env = process.env, request = fet
 async function main() {
   const [, , verb, inline] = process.argv
   try {
-    const stdinOnly = verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate' || verb === 'semantic-save' || verb === 'semantic-delete' || verb === 'quality-start' || verb === 'quality-identity' || verb === 'quality-finding'
+    const stdinOnly = verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate' || verb === 'semantic-save' || verb === 'semantic-delete' || verb === 'quality-start' || verb === 'quality-identity' || verb === 'quality-finding' || Object.hasOwn(EXTRACTION_WRITE_KINDS, verb)
     ensure(process.argv.length <= 4 && (!stdinOnly || !inline), 'USE_STDIN')
     let raw = inline
     if (stdinOnly || inline === '-') {
@@ -553,7 +612,7 @@ async function main() {
     const code = e instanceof SyntaxError ? 'INVALID_JSON' :
       /^[A-Z][A-Z0-9_]{1,90}$/.test(e.message) ? e.message : 'CALL_FAILED'
     console.log(JSON.stringify({ kind: 'gewu.modeling.error', code, status: 'unverified',
-      ...((verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate' || verb === 'semantic-save' || verb === 'semantic-delete' || verb === 'semantic-publish' || verb === 'quality-start' || verb === 'quality-identity' || verb === 'quality-finding') && { next: 'Read model and target assets. Do not retry a write.' }) }))
+      ...((verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate' || verb === 'semantic-save' || verb === 'semantic-delete' || verb === 'semantic-publish' || verb === 'quality-start' || verb === 'quality-identity' || verb === 'quality-finding' || Object.hasOwn(EXTRACTION_WRITE_KINDS, verb)) && { next: 'Read model and target assets. Do not retry a write.' }) }))
     process.exitCode = 1
   }
 }

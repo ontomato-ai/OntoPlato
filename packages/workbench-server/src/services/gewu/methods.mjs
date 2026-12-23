@@ -2,8 +2,8 @@
 // Only these named methods cross the panel boundary. Transport and project identity
 // are supplied by the server, never by the panel or the agent.
 import { createHash } from "node:crypto"
-export const reads = ["reviewOntologyRemoval","modelingPrescan","sourceOverview","tableSchema","listProjectChanges", "composerOptions", "conversationAgentId", "readCanvasProject", "readModelingScope", "readCompositionDrafts", "validateCanvasIdentity", "previewCompoundMapping", "readMappingTrial", "compareMappingTrial", "validateMappingRuleCanvas", "readDataSources", "readPermissionSnapshot", "readMappings", "manualCanvasPreview", "listWizardSources", "readWizardDraft", "readExpectedMatch", "directMappingProposal", "manualModelingDraft", "mappingTransformAdvice", "fetchAttributeTypeOptions", "validateClassIdentity", "previewModelRelation", "readModelRelationValidation", "jointInspect", "jointStatus", "listModelingDrafts", "readModelingDraft", "previewModelingDraft", "readLayout", "readLocks", "validateRelation", "readOntologyModel", "readGovernanceTodos", "readWorkbenchCoverage", "readWorkbenchChecks", "readSourceChanges", "readLatestQualityReport", "readLifecycleSummary", "listReleaseCandidates", "getReleaseCandidate", "getNextReleaseVersion", "listValidationSnapshots", "getValidationSnapshot", "listValidationFindings", "getDestinationStatus", "previewIdentityRebuild", "readVersions", "getVersionDetail", "readRollbackRecords", "diffOntology", "getReleasePackage", "getWaiverDetail", "listInstanceExtractionVersions", "extractionDependencies", "previewCanvasCompositionDataset", "previewInstanceDataset", "previewData", "readConnectors", "previewSource", "testDatabaseConnection", "testApiSource", "discoverApiSourceResources", "fetchApiSourceSchema", "previewApiSource", "previewModelingScopeImpact", "getChange", "getChangeRows", "getSourceChangeRenameCandidates", "previewSourceChangeImpact","readKnowledge","fieldProfile","readBusinessQuestions","searchQuestionSupportPaths","readAnalyticsSemantics","loadAnalyticsSemanticContext","validateQuestionSemantics","readQualityReport","readQualityFindings","investigateDataQuality"];
-export const writes = ["deleteOntologyModel","writeOntology","directMappingCommit", "manualCanvasCommit", "saveMapping", "deleteMapping", "createAttribute", "updateAttribute", "deleteAttribute", "createObjectType", "updateObjectType", "deleteObjectType", "createModelRelation", "updateModelRelation", "deleteModelRelation", "createDomain", "saveDomain", "deleteDomain", "jointStart", "jointRetry", "saveModelingDraft", "applyModelingDraft", "discardModelingDraft", "saveLayout", "lockTargets", "unlockTargets", "startWorkbenchCheck", "setWorkbenchIssueDisposition", "updateQualityFindingStatus", "createSqlDataset", "createReleaseCandidate", "startCandidateValidation", "confirmReleaseCandidate", "publishReleaseCandidate", "confirmAndPublishReleaseCandidate", "cancelReleaseCandidate", "publishCurrent", "publishOntology", "createReleaseWaiver", "revokeReleaseWaiver", "initializeDestination", "acceptIdentityRebuild", "rollbackOntology", "createCanvasCompositionDataset", "sourceAction", "saveDatasource", "uploadSourceFile", "updateRelationship", "deleteRelationship", "confirmRelationships", "updateModelingScope", "bindSourceChangeRename", "approveSourceChange", "applySourceChange", "createSourceChangeSync", "rejectSourceChange", "handleChange","saveKnowledgeAsset","saveBusinessQuestion","saveQuestionValidation","applyAnalyticsSemantics","publishAnalyticsSemantics","startQualityRun","configureQualityIdentity"];
+export const reads = ["reviewOntologyRemoval","modelingPrescan","sourceOverview","tableSchema","listProjectChanges", "composerOptions", "conversationAgentId", "readCanvasProject", "readModelingScope", "readCompositionDrafts", "validateCanvasIdentity", "previewCompoundMapping", "readMappingTrial", "compareMappingTrial", "validateMappingRuleCanvas", "readDataSources", "readPermissionSnapshot", "readMappings", "manualCanvasPreview", "listWizardSources", "readWizardDraft", "readExpectedMatch", "directMappingProposal", "manualModelingDraft", "mappingTransformAdvice", "fetchAttributeTypeOptions", "validateClassIdentity", "previewModelRelation", "readModelRelationValidation", "jointInspect", "jointStatus", "listModelingDrafts", "readModelingDraft", "previewModelingDraft", "readLayout", "readLocks", "validateRelation", "readOntologyModel", "readGovernanceTodos", "readWorkbenchCoverage", "readWorkbenchChecks", "readSourceChanges", "readLatestQualityReport", "readLifecycleSummary", "listReleaseCandidates", "getReleaseCandidate", "getNextReleaseVersion", "listValidationSnapshots", "getValidationSnapshot", "listValidationFindings", "getDestinationStatus", "previewIdentityRebuild", "readVersions", "getVersionDetail", "readRollbackRecords", "diffOntology", "getReleasePackage", "getWaiverDetail", "listInstanceExtractionVersions", "extractionDependencies", "previewCanvasCompositionDataset", "previewInstanceDataset", "previewData", "readConnectors", "previewSource", "testDatabaseConnection", "testApiSource", "discoverApiSourceResources", "fetchApiSourceSchema", "previewApiSource", "previewModelingScopeImpact", "getChange", "getChangeRows", "getSourceChangeRenameCandidates", "previewSourceChangeImpact","readKnowledge","fieldProfile","readBusinessQuestions","searchQuestionSupportPaths","readAnalyticsSemantics","loadAnalyticsSemanticContext","validateQuestionSemantics","readQualityReport","readQualityFindings","investigateDataQuality","readKnowledgeDocuments","readKnowledgeDocumentChunks","readKnowledgeExtraction"];
+export const writes = ["deleteOntologyModel","writeOntology","directMappingCommit", "manualCanvasCommit", "saveMapping", "deleteMapping", "createAttribute", "updateAttribute", "deleteAttribute", "createObjectType", "updateObjectType", "deleteObjectType", "createModelRelation", "updateModelRelation", "deleteModelRelation", "createDomain", "saveDomain", "deleteDomain", "jointStart", "jointRetry", "saveModelingDraft", "applyModelingDraft", "discardModelingDraft", "saveLayout", "lockTargets", "unlockTargets", "startWorkbenchCheck", "setWorkbenchIssueDisposition", "updateQualityFindingStatus", "createSqlDataset", "createReleaseCandidate", "startCandidateValidation", "confirmReleaseCandidate", "publishReleaseCandidate", "confirmAndPublishReleaseCandidate", "cancelReleaseCandidate", "publishCurrent", "publishOntology", "createReleaseWaiver", "revokeReleaseWaiver", "initializeDestination", "acceptIdentityRebuild", "rollbackOntology", "createCanvasCompositionDataset", "sourceAction", "saveDatasource", "uploadSourceFile", "updateRelationship", "deleteRelationship", "confirmRelationships", "updateModelingScope", "bindSourceChangeRename", "approveSourceChange", "applySourceChange", "createSourceChangeSync", "rejectSourceChange", "handleChange","saveKnowledgeAsset","saveBusinessQuestion","saveQuestionValidation","applyAnalyticsSemantics","publishAnalyticsSemantics","startQualityRun","configureQualityIdentity","applyKnowledgeExtraction"];
 export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("Assistant unavailable") }) {
  const dgGet = path => dgRequest(path)
  const sourceId = id => {
@@ -473,7 +473,48 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
    return dgRequest('/v1/quality/identity-keys?project_id='+pid,{method:'PUT',body:JSON.stringify({project_id:Number(dg.projectId),datasource_id:datasourceId,
     table_name:input.table_name.trim(),field_names:input.field_names,note:input.note})})
   }
- async function uploadSourceFile(file) {
+   const extractionReadKinds=new Set(['input','structure','candidates','ledger','facts'])
+  const extractionWriteKinds=new Set(['ledger','candidates','finalize'])
+  function extractionPayload(payload){
+   if(!payload||typeof payload!=='object'||Array.isArray(payload))throw Error('INVALID_EXTRACTION_INPUT')
+   if(Object.hasOwn(payload,'project_id'))throw Error('INVALID_EXTRACTION_INPUT')
+   return payload
+  }
+  async function readKnowledgeDocuments(filter={}){
+   if(!filter||typeof filter!=='object'||Array.isArray(filter))throw Error('INVALID_DOCUMENT_FILTER')
+   if(Object.keys(filter).some(key=>key!=='limit'))throw Error('INVALID_DOCUMENT_FILTER')
+   if(filter.limit!==undefined&&(!Number.isSafeInteger(Number(filter.limit))||Number(filter.limit)<=0||Number(filter.limit)>500))throw Error('INVALID_DOCUMENT_FILTER')
+   return apiRead('/v1/knowledge/documents',pickKnowledgeFields(filter,['limit']))
+  }
+  async function readKnowledgeDocumentChunks(sourceIdValue,options={}){
+   const sid=sourceId(sourceIdValue)
+   if(!options||typeof options!=='object'||Array.isArray(options))throw Error('INVALID_DOCUMENT_FILTER')
+   if(Object.keys(options).some(key=>!['chunk_offset','chunk_limit'].includes(key)))throw Error('INVALID_DOCUMENT_FILTER')
+   if(options.chunk_offset!==undefined&&(!Number.isSafeInteger(Number(options.chunk_offset))||Number(options.chunk_offset)<0))throw Error('INVALID_DOCUMENT_FILTER')
+   if(options.chunk_limit!==undefined&&(!Number.isSafeInteger(Number(options.chunk_limit))||Number(options.chunk_limit)<=0))throw Error('INVALID_DOCUMENT_FILTER')
+   return apiRead('/v1/knowledge/documents/'+sid+'/chunks',pickKnowledgeFields(options,['chunk_offset','chunk_limit']))
+  }
+  async function readKnowledgeExtraction(kind,payload={}){
+   if(typeof kind!=='string'||!extractionReadKinds.has(kind))throw Error('UNKNOWN_EXTRACTION_READ')
+   const body=extractionPayload(payload)
+   const result=await apiPost('/v1/knowledge/extraction/read/'+kind,body)
+   if(!result||typeof result!=='object'||Array.isArray(result))throw Error('KNOWLEDGE_EXTRACTION_UNAVAILABLE')
+   if(result.success===false)throw Error('KNOWLEDGE_EXTRACTION_FAILED')
+   return result
+  }
+  async function applyKnowledgeExtraction(kind,payload={}){
+   if(typeof kind!=='string'||!extractionWriteKinds.has(kind))throw Error('UNKNOWN_EXTRACTION_WRITE')
+   let body=extractionPayload(payload)
+   if(kind==='ledger'){
+    if(body.action!==undefined&&body.action!=='update')throw Error('INVALID_EXTRACTION_INPUT')
+    body={...body,action:'update'}
+   }
+   const result=await apiPost('/v1/knowledge/extraction/write/'+kind,body)
+   if(!result||typeof result!=='object'||Array.isArray(result))throw Error('KNOWLEDGE_EXTRACTION_UNAVAILABLE')
+   if(result.success===false)throw Error('KNOWLEDGE_EXTRACTION_FAILED')
+   return result
+  }
+async function uploadSourceFile(file) {
    const body = new FormData()
    body.append('file', file.blob, file.name)
    const uploaded = await dgRequest('/v1/data-access/sources/upload-file',{method:'POST',body})
@@ -838,6 +879,10 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
    investigateDataQuality,
    startQualityRun,
    configureQualityIdentity,
+   readKnowledgeDocuments,
+   readKnowledgeDocumentChunks,
+   readKnowledgeExtraction,
+   applyKnowledgeExtraction,
    updateRelationship,
    deleteRelationship,
    confirmRelationships,
