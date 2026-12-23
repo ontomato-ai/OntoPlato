@@ -62,7 +62,7 @@ test('sync reads and operation targets match the merged B module', () => {
     assert.ok(Object.keys(projection.definition.data).length)
     for (const { operation, target } of Object.values(projection.definition.operations)) {
       assert.equal(operation.kind, 'PlatformOperation')
-      assert.ok(projection.definition.inputs[target.input])
+      if (target) assert.ok(projection.definition.inputs[target.input])
     }
   }
 })
@@ -129,10 +129,14 @@ test('one API confirmation for a frozen selection, quiet cancellation and distin
 
 test('overview remains the landing page except for task deep links', () => {
   const entry = readFileSync(new URL('src/entry.js', import.meta.url), 'utf8')
+  const api = readFileSync(new URL('../../../../services/sync-engine/frontend/src/api/index.js', import.meta.url), 'utf8')
   assert.match(entry, /query\.batch_id \|\| query\.run \? '\/runs' : '\/start'/)
   const start = embedSyncView('StartSyncV2.vue', view('StartSyncV2.vue'))
-  assert.match(start, /:disabled="!semanticTargets\.length"/)
-  assert.match(start, />开始语义发布<\/a-button>/)
+  assert.match(start, /@click="publishNativeSemantics"/)
+  assert.match(start, /发布到 OntoPlato/)
+  assert.doesNotMatch(start, /getNativeSemanticStatus/)
+  assert.match(api, /publishNativeSemantics: projectId => request/)
+  assert.match(entry, /useMemberOperation\('publishNativeSemantics'\)/)
   assert.match(start, /disabled title="[^"]+">添加目标<\/a-button>/)
   assert.match(start, /@click="startData"/)
   assert.match(start, /startFlow\('data', receipt.id\)/)
@@ -141,6 +145,8 @@ test('overview remains the landing page except for task deep links', () => {
   assert.equal(state.data.platformTargets.source.type.id, 'platform:SyncTarget')
   assert.equal(state.operations.usePlatformTarget.operation.id, 'sync.targets.usePlatformTarget')
   assert.equal(state.operations.usePlatformTarget.target.input, 'platformTarget')
+  assert.equal(state.operations.publishNativeSemantics.operation.id, 'sync.tools.publishSemantics')
+  assert.equal('target' in state.operations.publishNativeSemantics, false)
   assert.match(start, /@container gewu-sync \(max-width: 980px\)/)
 })
 

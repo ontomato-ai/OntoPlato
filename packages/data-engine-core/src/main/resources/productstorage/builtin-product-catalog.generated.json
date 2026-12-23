@@ -65409,6 +65409,12 @@
               "input": "target"
             }
           },
+          "publishNativeSemantics": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.tools.publishSemantics"
+            }
+          },
           "usePlatformTarget": {
             "operation": {
               "kind": "PlatformOperation",

@@ -264,17 +264,11 @@ async function publishNativeSemantics() {
   semanticPublishing.value = true
   error.value = ''
   try {
-    const status = unwrap(await api.application.getNativeSemanticStatus(project))
-    semanticStatus.value = status
-    if (!status?.ready) throw Error('OntoPlato 问数语义发布暂不可用')
-    if (!status.source_count) {
-      error.value = '当前项目没有已确认的业务术语或规则可发布'
-      return
-    }
     const result = unwrap(await api.application.publishNativeSemantics(project))
     if (project !== projectId.value) return
-    semanticStatus.value = { ...status, source_count: result?.published_count ?? status.source_count }
-    error.value = `已发布 ${result?.published_count ?? 0} 项问数语义到 OntoPlato`
+    const published = Number(result?.published_count ?? 0)
+    semanticStatus.value = { ...(semanticStatus.value || {}), source_count: published }
+    error.value = published > 0 ? `已发布 ${published} 项问数语义到 OntoPlato` : '当前项目没有已确认的业务术语或规则可发布'
   } catch (err) {
     error.value = err?.message || '问数语义发布失败'
   } finally {
@@ -300,9 +294,8 @@ async function load() {
   try {
     const project = projectId.value
     platformError.value = ''
-    const [targetRows, domain, platform] = await Promise.all([
+    const [targetRows, platform] = await Promise.all([
       api.application.getTargets(project),
-      api.application.getNativeSemanticStatus(project).catch(() => null),
       api.application.getPlatformTargets(project).then(unwrap).catch(() => {
         platformError.value = '平台目标读取失败，请刷新重试。已配置的目标仍可使用。'
         return null
@@ -314,7 +307,7 @@ async function load() {
     platformItems.value = Array.isArray(platform?.items) ? platform.items : []
     if (platform?.protectedCount) platformError.value = '部分连接由平台加密管理，当前同步服务不能直接绑定，请使用已配置的目标。'
     canManage.value = platform?.canManage === true
-    semanticStatus.value = unwrap(domain) || null
+    semanticStatus.value = null
     structureById.value = {}
     await loadStructures()
     if (!selectedChoice.value || selectedChoice.value.disabled) {

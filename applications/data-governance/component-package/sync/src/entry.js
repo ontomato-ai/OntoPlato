@@ -230,9 +230,6 @@ export default defineComponent({
             throw cause
           }
         }
-        if (method === 'GET' && path === '/v1/analytics-semantics/native-status') {
-          return await readValue('syncNativeSemanticStatus')
-        }
         if (method === 'POST' && path === '/v1/analytics-semantics/publish-native') {
           await waitOperation(publishNativeSemanticsOperation, '发布问数语义')
           const result = await publishNativeSemanticsOperation.run({ project_id: Number(body?.project_id || 0) })
