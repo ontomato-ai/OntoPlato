@@ -1,0 +1,133 @@
+{
+  "name": "本体对象详情",
+  "description": "独立可复用的对象类型详情面板：接收平台对象类型引用，以对象标题、指标、属性清单与关联关系投影呈现；无选中对象时不挂载读取投影。",
+  "visibility": "domain",
+  "manifest": {
+    "state": {
+      "selectedClass": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:ObjectType"
+        },
+        "external": true,
+        "deepLink": true
+      },
+      "activeTab": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "default": "attributes"
+      },
+      "selectedAttribute": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:Attribute"
+        }
+      }
+    },
+    "members": {
+      "header": {
+        "target": {
+          "projectionId": "datagov-ontology-header"
+        },
+        "inputs": {
+          "target": {
+            "state": "selectedClass"
+          }
+        }
+      },
+      "metrics": {
+        "target": {
+          "projectionId": "datagov-ontology-metrics"
+        },
+        "inputs": {
+          "target": {
+            "state": "selectedClass"
+          }
+        }
+      },
+      "attributes": {
+        "target": {
+          "projectionId": "datagov-ontology-attributes"
+        },
+        "inputs": {
+          "className": {
+            "state": "selectedClass",
+            "field": "primaryKey"
+          }
+        },
+        "outputs": {
+          "selected": {
+            "state": "selectedAttribute"
+          }
+        }
+      },
+      "attributeForm": {
+        "target": {
+          "projectionId": "datagov-ontology-attribute-form"
+        },
+        "inputs": {
+          "target": {
+            "state": "selectedAttribute"
+          }
+        }
+      },
+      "relations": {
+        "target": {
+          "projectionId": "datagov-ontology-relations"
+        },
+        "inputs": {
+          "className": {
+            "state": "selectedClass",
+            "field": "primaryKey"
+          }
+        }
+      }
+    }
+  },
+  "content": {
+    "messages": {
+      "zh-CN": {
+        "panel.name": "本体对象详情",
+        "datagov.ontology.kicker": "对象类型",
+        "datagov.ontology.emptyTitle": "选择一个对象类型",
+        "datagov.ontology.emptyDesc": "从左侧目录选择对象类型，查看它的业务结构、属性定义与关联关系。",
+        "datagov.ontology.tabsAria": "对象详情区块",
+        "datagov.ontology.tabAttributes": "属性",
+        "datagov.ontology.tabRelations": "关联关系",
+        "datagov.ontology.sectionHint": "对象结构",
+        "datagov.ontology.relationHint": "两端连接",
+        "datagov.ontology.editAttributeTitle": "编辑属性",
+        "datagov.ontology.editAttributeHint": "字段与保存规则由平台属性表单约束",
+        "datagov.ontology.attributeFormClose": "收起编辑",
+        "datagov.ontology.attributeFormEmpty": "点击上方属性行可加载平台属性表单。",
+        "datagov.ontology.attributeSaved": "属性修改已提交，列表正在回读平台最新定义。",
+        "datagov.ontology.loading": "正在读取对象详情…",
+        "datagov.ontology.attributesEmpty": "该对象类型暂无属性",
+        "datagov.ontology.relationsEmpty": "该对象类型暂无关联关系",
+        "datagov.ontology.metaProjection": "数据经平台属主投影读取",
+        "datagov.ontology.metaReadonly": "只读",
+        "datagov.ontology.searchPlaceholder": "搜索对象名或业务说明",
+        "datagov.ontology.catalogEmpty": "本域还没有对象类型",
+        "datagov.ontology.catalogNoMatch": "没有匹配的对象类型",
+        "datagov.ontology.metricAttributes": "属性",
+        "datagov.ontology.metricBusinessKeys": "业务键",
+        "datagov.ontology.metricPrimaryKeys": "主键",
+        "datagov.ontology.metricRelations": "关联关系",
+        "datagov.ontology.noAttributes": "该对象类型暂无属性",
+        "datagov.ontology.noRelations": "该对象类型暂无关联关系",
+        "datagov.ontology.colAttribute": "属性",
+        "datagov.ontology.colDataType": "数据类型",
+        "datagov.ontology.colBusinessKey": "业务键",
+        "datagov.ontology.colPrimaryKey": "主键",
+        "datagov.ontology.colDescription": "说明",
+        "datagov.ontology.colRelation": "关系类型",
+        "datagov.ontology.colSource": "来源对象",
+        "datagov.ontology.colTarget": "目标对象",
+        "datagov.ontology.yes": "是",
+        "datagov.ontology.dash": "-"
+      }
+    }
+  }
+}

@@ -32,7 +32,7 @@ const quickActions = [
     key: 'data-analysis',
     label: t('数据分析'),
     icon: 'analysis',
-    prompt: t('帮我分析一下【数据文件或数据源】，从完整性、准确性、一致性、唯一性等维度检查，并指出关键发现。'),
+    prompt: t('帮我分析一下【数据文件或数据来源】，从完整性、准确性、一致性、唯一性等维度检查，并指出关键发现。'),
     module: 'general_ai',
     action_key: 'analyze_data',
   },

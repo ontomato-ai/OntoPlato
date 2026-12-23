@@ -1,0 +1,22 @@
+<div id="app" class="gewu-data-sync-panel">
+  <projection slot="sync">
+    <template #api="view"><projection slot="api" :values="{ context: view.context }"></projection></template>
+    <template #flows="view"><projection slot="flows" :values="{ context: view.context }"></projection></template>
+    <template #tools="view"><projection slot="tools" :values="{ context: view.context }"></projection></template>
+  </projection>
+</div>
+<style>
+.gewu-data-sync-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+  background: #f5f6fa;
+}
+
+.gewu-data-sync-panel > * {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+</style>

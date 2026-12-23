@@ -281,7 +281,7 @@ const projectForm = reactive({ name: '', description: '' })
 const blankProjectTemplate = {
   id: 'blank',
   name: '空白项目',
-  summary: t('从零开始，自由配置数据源、本体模型和映射规则'),
+  summary: t('从零开始，自由配置数据来源、本体模型和映射规则'),
   tags: [t('完全自定义')],
   bgColor: '#F1F5F9',
   namePlaceholder: t('我的格物项目'),
@@ -329,7 +329,7 @@ const navItems = computed(() => {
   ))
   const dataSyncItems = dataSyncSourceItems.map(item => (
     // 用户 2026-10-11：「数据同步」行右侧挂「同步任务」胶囊（有进行中/刚失败才出现），
-    // 与「数据源」行的「后台任务」同一套交互。trailing 是行的挂件契约，见模板的 chips 区。
+    // 与「数据来源」行的「后台任务」同一套交互。trailing 是行的挂件契约，见模板的 chips 区。
     { ...item, trailing: [...(item.trailing || []), 'sync-runs'] }
   ))
   const otherPluginItems = pluginItems.filter(item => !dataSyncSourceItems.includes(item))
@@ -415,9 +415,9 @@ const rightShowsRoutePanel = computed(() => panelMatchesRoute(rightActivePanel.v
 
 /**
  * 路由型面板的挂载标识（用户 2026-10-19）：
- * 同一路由下切换工作台模块（左栏「本体模型/资料库/知识资产/数据源/问数语义」）
+ * 同一路由下切换工作台模块（左栏「本体模型/资料库/知识资产/数据来源/问数语义」）
  * 只是 `activePanel` / `?tab=` 变，**不能重挂载整个工作台** —— 否则每点一次左栏菜单，
- * 工作台就会重跑首屏加载（本体+图谱+数据源表结构+知识资产+问数语义+映射+版本），
+ * 工作台就会重跑首屏加载（本体+图谱+数据来源表结构+知识资产+问数语义+映射+版本），
  * 表现为右侧树/图谱/列表被反复刷新。这里用路由名做挂载键：真正换页面（工作台↔本体查看↔插件）
  * 才重挂载；手工「刷新」由 panelRefreshTicks 单独触发。
  */
@@ -488,14 +488,14 @@ function applyPanelsFromQuery() {
     openPanels: nextOpen,
     activePanel: panel || shellLayout.value.activePanel,
   })
-  // 深链校正（用户 2026-09-25 报的"数据源有时候没有数据/空态样式不对"）：
+  // 深链校正（用户 2026-09-25 报的"数据来源有时候没有数据/空态样式不对"）：
   // 只带 ?panel=ontology.data 而不带 ?tab=data 的 URL（手工输入、书签、恢复）会让工作台
-  // 停留在**别的模块**（右栏是数据源、左树却是知识资产；空态能力页也会显示成别的模块的）。
+  // 停留在**别的模块**（右栏是数据来源、左树却是知识资产；空态能力页也会显示成别的模块的）。
   // syncPanelsToQuery 会写 ?tab=，但这里从不回填 → 按当前面板把 tab 校正回来。
   syncModuleTabWithPanel()
 }
 
-/** 把 ?tab= 对齐到当前面板所属模块（模块型面板：本体模型 / 数据源 / 知识资产 / 问数语义）。 */
+/** 把 ?tab= 对齐到当前面板所属模块（模块型面板：本体模型 / 数据来源 / 知识资产 / 问数语义）。 */
 function syncModuleTabWithPanel() {
   const module = getPanelMeta(shellLayout.value.activePanel)?.module
   if (!module) return
@@ -521,7 +521,7 @@ function syncPanelsToQuery() {
   else delete next.open
   if (shellLayout.value.activePanel) next.panel = shellLayout.value.activePanel
   else delete next.panel
-  // 模块型面板（本体模型/数据源/知识资产/问数语义）把模块写进 ?tab=，
+  // 模块型面板（本体模型/数据来源/知识资产/问数语义）把模块写进 ?tab=，
   // 工作台据此显示对应模块 —— 每个标签一个模块（用户 2026-09-25）。
   const module = getPanelMeta(shellLayout.value.activePanel)?.module
   if (module) next.tab = module
@@ -682,8 +682,8 @@ function openQualityPanel() {
 }
 
 /**
- * 资料库空态能力卡「从数据源导入」（用户 2026-09-25）：
- * 复用左栏点击逻辑切到「数据源」模块，那里上传的文件型数据源解析后会汇总进资料库。
+ * 资料库空态能力卡「从数据来源导入」（用户 2026-09-25）：
+ * 复用左栏点击逻辑切到「数据来源」模块，那里上传的文件型数据来源解析后会汇总进资料库。
  */
 function openDataSourceModuleFromLibrary() {
   const item = shellMenuItems.value.find(entry => entry.tab === 'data')
@@ -728,18 +728,18 @@ const shellConversationId = computed(() => aiRuntimeStore.workbenchConversationI
 /** 左栏「本体」组：每个菜单各自开一个右栏标签（用户 2026-09-25）。
  *  trailing 决定该行右侧挂哪些极简图标入口（后台任务 / 本体发布检查 / 变更待办 / 数据质量）。 */
 const WORKBENCH_MODULE_MENU = [
-  // 菜单行只留与具体模块强相关的胶囊：数据源行＝后台任务 + 变更待办（有变更才出现，用户 2026-09-25）。
-  // 项目级入口的落位：本体发布检查 = 本体模型行右侧胶囊；数据质量评估 = 右栏数据源树顶部（底部强调区已撤掉）。
-  // 顺序（用户 2026-09-25）：资料库 → 知识资产 → 数据源 → 本体模型 → 问数语义 → 数据同步 → 本体查看。
+  // 菜单行只留与具体模块强相关的胶囊：数据来源行＝后台任务 + 变更待办（有变更才出现，用户 2026-09-25）。
+  // 项目级入口的落位：本体发布检查 = 本体模型行右侧胶囊；数据质量评估 = 右栏数据来源树顶部（底部强调区已撤掉）。
+  // 顺序（用户 2026-09-25）：资料库 → 知识资产 → 数据来源 → 本体模型 → 问数语义 → 数据同步 → 本体查看。
   // 资料库（文件库）与数据同步、本体查看在 shellMenuItems 里排位，这里只列本体四模块。
   { key: 'workbench-knowledge', label: t('知识资产'), tab: 'knowledge', panelKey: 'ontology.knowledge', trailing: [] },
-  { key: 'workbench-data', label: t('数据源'), tab: 'data', panelKey: 'ontology.data', trailing: ['pipeline', 'changes'] },
+  { key: 'workbench-data', label: t('数据来源'), tab: 'data', panelKey: 'ontology.data', trailing: ['pipeline', 'changes'] },
   // 本体模型行右侧挂「发布检查」（行内简写；全称「本体发布检查」）（用户 2026-09-25：从底部项目级入口挪到这一行的右侧）
   { key: 'workbench-ontology', label: t('本体模型'), tab: 'objects', panelKey: 'ontology.model', trailing: ['governance'] },
   { key: 'workbench-analytics', label: t('问数语义'), tab: 'analyticsSemantics', panelKey: 'ontology.analytics', trailing: [] },
 ]
 
-/** 后台任务弹框（用户 2026-09-25：入口＝数据源行右侧的小图标，点开是弹框；不再是顶栏气泡）。 */
+/** 后台任务弹框（用户 2026-09-25：入口＝数据来源行右侧的小图标，点开是弹框；不再是顶栏气泡）。 */
 const pipelineTasksOpen = ref(false)
 const pipelineTaskCounts = ref({ active: 0, awaiting: 0 })
 // 2026-10-15（S6）：文件行准入待确认机器已退役，后台任务只剩「文件接入」进行中的任务
@@ -898,16 +898,16 @@ function shellMenuIcon(item) {
 /** 左栏菜单：扁平一项列表，不再分组（用户 2026-09-25）。
  *  技能已移入底部用户名下拉菜单；「问题清单」入口已去掉（本体发布检查已覆盖）；
  *  定时任务也已移出菜单栏（用户 2026-09-25：挪到会话列表头部「新建会话」那一行）。
- *  顺序（用户 2026-10-16 调整）：**本体模型 → 资料库 → 知识资产 → 数据源 → 问数语义 → 数据同步 → 本体查看**。
+ *  顺序（用户 2026-10-16 调整）：**本体模型 → 资料库 → 知识资产 → 数据来源 → 问数语义 → 数据同步 → 本体查看**。
  *  本体模型提到第一行：它是建模主入口（用户原话"把本体模型挪到左侧菜单栏的第一行"），
- *  资料库 / 知识资产 / 数据源 都服务于它。 */
+ *  资料库 / 知识资产 / 数据来源 都服务于它。 */
 const shellMenuItems = computed(() => {
   // 复用 WORKBENCH_MODULE_MENU 里那条定义（trailing 徽标、tab、panelKey 都跟着走），不要复制一份
   const ontologyEntry = WORKBENCH_MODULE_MENU.find(item => item.key === 'workbench-ontology')
   const otherModules = WORKBENCH_MODULE_MENU.filter(item => item.key !== 'workbench-ontology')
   const items = [
     ...(ontologyEntry ? [{ ...ontologyEntry, kind: 'workbench' }] : []),
-    // 资料库（文件库）排在模块之后（用户 2026-09-25：先看资料，再是知识、数据源、本体…）
+    // 资料库（文件库）排在模块之后（用户 2026-09-25：先看资料，再是知识、数据来源、本体…）
     { key: 'files-library', label: t('资料库'), kind: 'panel', panelKey: 'files.library' },
     ...otherModules.map(item => ({ ...item, kind: 'workbench' })),
     // navItems 内部已按「数据同步 → 本体查看」收尾（见 navItems 计算属性）
@@ -1016,7 +1016,7 @@ function handleShellModelingAction(action, payload = {}) {
 /** 右栏标签栏「+」面板级创建动作（用户 2026-09-25）。
  *  创建类动作原来堆在资源树顶部，现在统一上提到面板标签栏右侧，树里只留"看/筛/选"。
  *  按**模块 tab**（工作台实际在显示哪个模块）取，而不是按激活面板 key：
- *  深链 `?tab=data` 时面板标签可能还停在本体模型，但右栏显示的确实是数据源。 */
+ *  深链 `?tab=data` 时面板标签可能还停在本体模型，但右栏显示的确实是数据来源。 */
 const PANEL_CREATE_ACTIONS = {
   data: [
     ...getWorkbenchPrimaryActions('data').filter(action => action.key === 'upload-file-datasource'),
@@ -1033,8 +1033,8 @@ function handlePanelCreateAction(action) {
 }
 
 /**
- * 数据源项目级动作（用户 2026-09-25）：**项目变更策略 / 管理建模范围** 从"数据源菜单行的 ⋯ 下拉"
- * 挪回**右侧栏数据源资源树的顶部**（与质量评估入口同一行），由壳 provide、资源树 inject 调用。
+ * 数据来源项目级动作（用户 2026-09-25）：**项目变更策略 / 管理建模范围** 从"数据来源菜单行的 ⋯ 下拉"
+ * 挪回**右侧栏数据来源资源树的顶部**（与质量评估入口同一行），由壳 provide、资源树 inject 调用。
  * 动作本体仍走壳里的 workbench bridge；能力位也在壳里读，避免两处各判一套权限。
  */
 const dataSourceTreeActions = {
@@ -1194,7 +1194,7 @@ function shellMenuAnchor(item = {}) {
 }
 
 function handleNavClick(item) {
-  // 用户 2026-09-30：**"不选择项目"时左栏模块菜单不可点** —— 这些模块都依赖当前项目的本体/数据源，
+  // 用户 2026-09-30：**"不选择项目"时左栏模块菜单不可点** —— 这些模块都依赖当前项目的本体/数据来源，
   // 点了只会开出一片空白。这里给一句明确提示，让用户先建项目（或继续在对话里问 AI）。
   if (projectless.value) {
     message.info(t('请先创建或选择一个项目：点左上角项目名可以新建/导入，或直接在对话里让 AI 帮你建。'))
@@ -1536,7 +1536,7 @@ const PROJECT_EXPORT_ITEMS = [
   { key: 'zip', label: '完整导出包（ZIP）· 清单 + 表格 + 快照 + 使用说明' },
   { key: 'json', label: '本体清单（JSON）· 单文件，内置字段说明' },
   { key: 'xlsx', label: 'Excel 表格（XLSX）· 多 Sheet 便于阅读' },
-  { key: 'migration-package', label: '导出本体迁移包（.dgpkg）', hint: '内外网搬运：本体 + 字段映射 + 数据映射 + 数据源配置与文件' },
+  { key: 'migration-package', label: '导出本体迁移包（.dgpkg）', hint: '内外网搬运：本体 + 字段映射 + 数据映射 + 数据来源配置与文件' },
   { key: 'industry-template', label: '导出为本体行业模板', hint: '发布到资产中心 · 模型库，新建项目时可选该模板' },
 ]
 
@@ -1811,7 +1811,7 @@ function openProjectTaskCenter(tab = 'runs') {
 }
 
 provide('openProjectTaskCenter', openProjectTaskCenter)
-// 数据源树顶部的「质量评估」入口（用户 2026-09-25：从左栏底部强调区挪过去）
+// 数据来源树顶部的「质量评估」入口（用户 2026-09-25：从左栏底部强调区挪过去）
 provide('openProjectQualityCenter', () => openQualityPanel())
 
 /** 会话列表头部那一行的「定时任务」入口（用户 2026-09-25：从菜单栏挪下来）：
@@ -2256,7 +2256,7 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
                 </span>
                 <strong class="project-welcome-title">{{ $t('从第一个项目开始') }}</strong>
                 <p class="project-welcome-copy">
-                  {{ $t('一个项目对应一套数据源、本体与映射；已有迁移包也可以直接导入继续。') }}
+                  {{ $t('一个项目对应一套数据来源、本体与映射；已有迁移包也可以直接导入继续。') }}
                 </p>
                 <div class="project-welcome-actions">
                   <button
@@ -2370,7 +2370,7 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
                           <a-menu-item key="migration-package">
                             <div class="menu-export-option">
                               <span class="menu-export-option-title">{{ $t('导出本体迁移包（.dgpkg）') }}</span>
-                              <span class="menu-export-option-hint">{{ $t('内外网搬运：本体 + 字段映射 + 数据映射 + 数据源配置与文件') }}</span>
+                              <span class="menu-export-option-hint">{{ $t('内外网搬运：本体 + 字段映射 + 数据映射 + 数据来源配置与文件') }}</span>
                             </div>
                           </a-menu-item>
                         </a-menu-item-group>
@@ -2511,7 +2511,7 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
                   <span class="shell-menu-label">{{ item.label }}</span>
                   <!-- 用户 2026-09-30 曾移除这里的统计数字；2026-10-10 用户要求恢复显示
                        （"不然什么都看不见，不知道整个项目的各种资源的情况"）。
-                       口径仍取自 railCountsState（资料库/数据源/知识资产/问数语义）+ 壳桥的本体版本号；
+                       口径仍取自 railCountsState（资料库/数据来源/知识资产/问数语义）+ 壳桥的本体版本号；
                        样式改为**无底色 + 浅灰小字**（它不是重点），收起态不显示。 -->
                   <span
                     v-if="shellMenuCount(item) !== '' && shellMenuCount(item) != null"
@@ -2535,7 +2535,7 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
               v-if="!projectless && (item.trailing || []).length"
               class="shell-menu-chips"
             >
-            <!-- 发布检查（用户 2026-09-25）：挂在本体模型行右侧，样式与数据源行的胶囊同族；
+            <!-- 发布检查（用户 2026-09-25）：挂在本体模型行右侧，样式与数据来源行的胶囊同族；
                  有阻断待办时显示阻断数（红），否则可发布时显示「可发布」（绿）。 -->
             <a-tooltip
               v-if="(item.trailing || []).includes('governance')"
@@ -2549,7 +2549,7 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
             </a-tooltip>
               <a-tooltip
                 v-if="(item.trailing || []).includes('changes') && changeTodoCount > 0"
-                :title="$t('变更待办：数据源结构/数据变更提案')"
+                :title="$t('变更待办：数据来源结构/数据变更提案')"
               >
                 <button
                   class="shell-menu-chip shell-menu-chip--danger"
@@ -2623,7 +2623,7 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
           @open-scheduled-tasks="openScheduledTasksFromRail"
         />
 
-        <!-- 左栏底部：收起开关 + 头像（后台任务入口已挪到「数据源」行右侧的小图标，用户 2026-09-25） -->
+        <!-- 左栏底部：收起开关 + 头像（后台任务入口已挪到「数据来源」行右侧的小图标，用户 2026-09-25） -->
         <div v-if="false" class="rail-foot">
           <!-- 底部系统入口：只剩通知中心（任务中心入口已移除，用户 2026-09-25：
                定时任务标签即任务入口）。 -->
@@ -2708,7 +2708,7 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
           </div>
           </div>
           <!-- 项目级入口（发布检查/变更待办/质量中心）已按用户 2026-09-25 要求
-               迁到左栏菜单对应行右侧的极简图标（本体模型行 / 数据源行）。 -->
+               迁到左栏菜单对应行右侧的极简图标（本体模型行 / 数据来源行）。 -->
           <span class="header-sep" aria-hidden="true" />
 
           <!-- 用户 2026-09-30：**语言切换不再占用户菜单的一项**，改为底栏里一个最简图标，
@@ -2943,7 +2943,7 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
           </div>
         </div>
 
-        <!-- 后台任务：入口是「数据源」行右侧的小图标，这里只挂弹框本体（mode="modal"；
+        <!-- 后台任务：入口是「数据来源」行右侧的小图标，这里只挂弹框本体（mode="modal"；
              用户 2026-09-25：不再用顶栏那种气泡样式）。 -->
         <ProjectPipelineTasksPopover
           v-model:open="pipelineTasksOpen"
@@ -3050,7 +3050,7 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
           @close-all="handleCloseAllPanels"
           @refresh="handleRefreshPanel"
         >
-          <!-- 标签栏最右侧只留「占满页面」：创建类动作（新增数据源 / 上传文件）已上提到工作台的
+          <!-- 标签栏最右侧只留「占满页面」：创建类动作（新增数据来源 / 上传文件）已上提到工作台的
                「模块功能顶栏」（用户 2026-09-25），标签栏右上角不再有「+」下拉。
                占满＝隐掉左栏与中栏，右栏铺满整页（不是浏览器全屏）。 -->
           <template #tabs-extra>
@@ -3241,7 +3241,7 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
           >
             <AppstoreOutlined class="shell-right-empty-icon" />
             <p class="shell-right-empty-title"> {{ $t('这里还没有内容') }} </p>
-            <p class="shell-right-empty-hint"> {{ $t('从左侧菜单打开「本体模型 / 数据源 / 知识资产 / 问数语义」，或中栏右上角按钮收起这一栏。') }} </p>
+            <p class="shell-right-empty-hint"> {{ $t('从左侧菜单打开「本体模型 / 数据来源 / 知识资产 / 问数语义」，或中栏右上角按钮收起这一栏。') }} </p>
           </div>
         </WorkbenchWindowHost>
       </section>
@@ -4434,7 +4434,7 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
 .guide-tip-enter-from, .guide-tip-leave-to { opacity: 0; transform: translateY(-6px); }
 </style>
 
-<!-- 「更多」下拉（数据源行）等 teleport 浮层的样式：必须放在**非 scoped** 的 style 里，
+<!-- 「更多」下拉（数据来源行）等 teleport 浮层的样式：必须放在**非 scoped** 的 style 里，
      scoped 会给选择器加 data-v 属性，而浮层挂在 body 上、拿不到组件的 data-v（用户 2026-09-25）。 -->
 
 

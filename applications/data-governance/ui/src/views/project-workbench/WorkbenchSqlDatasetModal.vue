@@ -22,11 +22,11 @@
         <a-form-item :label="$t('数据集名称')" required>
           <a-input v-model:value="form.name" :placeholder="$t('如 订单分片合一')" />
         </a-form-item>
-        <a-form-item :label="$t('在哪个数据源上执行')" required>
+        <a-form-item :label="$t('在哪个数据来源上执行')" required>
           <a-select
             v-model:value="form.sourceDatasourceId"
             :options="datasourceOptions"
-            :placeholder="$t('选择关系型数据源')"
+            :placeholder="$t('选择关系型数据来源')"
             show-search
           />
         </a-form-item>
@@ -62,7 +62,7 @@ import { isRelationalDatasourceType } from './workbenchConfig.js'
 const props = defineProps({
   open: { type: Boolean, default: false },
   projectId: { type: [String, Number], default: '' },
-  // 项目下的数据源节点（含 rawSource）：只挑执行只读查询的关系型源
+  // 项目下的数据来源节点（含 rawSource）：只挑执行只读查询的关系型源
   datasources: { type: Array, default: () => [] },
 })
 
@@ -82,7 +82,7 @@ const datasourceOptions = computed(() => (props.datasources || [])
     const raw = node?.rawSource || node || {}
     const id = Number(raw.id || node?.datasourceId || 0)
     const type = String(raw.type || node?.datasourceType || '').toLowerCase()
-    return { value: id || undefined, type, label: t('{0}（{1}）', [raw.name || node?.title || t('数据源 {0}', [id]), type]) }
+    return { value: id || undefined, type, label: t('{0}（{1}）', [raw.name || node?.title || t('数据来源 {0}', [id]), type]) }
   })
   .filter(option => option.value && isRelationalDatasourceType(option.type)))
 
@@ -114,7 +114,7 @@ function handleClose() {
 
 async function handleSubmit() {
   if (!canSubmit.value) {
-    notify('warning', t('请填写数据集名称、执行数据源与只读查询'))
+    notify('warning', t('请填写数据集名称、执行数据来源与只读查询'))
     return
   }
   loading.value = true

@@ -54,8 +54,8 @@ export function createWorkbenchDatasourceActions(context = {}) {
     // 知识提取确定性流水线入口（Phase 3）：文档类文件走知识提取任务，
     // 未注入该钩子的调用方保持原有的 Harness 知识提取路径
     startKnowledgeExtractionPipeline = null,
-    // 在线数据源结构读取进度弹框入口：新建关系型数据源后打开进度跟踪，
-    // 解析完成后由调用方刷新左侧数据源树
+    // 在线数据来源结构读取进度弹框入口：新建关系型数据来源后打开进度跟踪，
+    // 解析完成后由调用方刷新左侧数据来源树
     openStructureRecognitionProgress = null,
     // 模板化接入：打开文件接入分步进度弹框展示后台导入 job
     openTemplateIngestProgress = null,
@@ -114,7 +114,7 @@ export function createWorkbenchDatasourceActions(context = {}) {
   function prepareDatasourceTaskPayload(taskLabel, sourceId, options = {}) {
     const source = findDatasourceNodeById(sourceId)
     if (!source?.rawSource) {
-      message.warning(t('请先选择一个数据源'))
+      message.warning(t('请先选择一个数据来源'))
       return null
     }
     const payload = options.action === 'ai_recognize_schema'
@@ -163,7 +163,7 @@ export function createWorkbenchDatasourceActions(context = {}) {
 
   function collectDataSources(nodes = [], result = []) {
     for (const node of nodes || []) {
-      if (String(node.kind || '').includes('数据源')) result.push(node)
+      if (String(node.kind || '').includes('数据来源')) result.push(node)
       if (node.children?.length) collectDataSources(node.children, result)
     }
     return result
@@ -243,7 +243,7 @@ export function createWorkbenchDatasourceActions(context = {}) {
       writeRef(showDatasourceModal, false)
       writeRef(editingDatasource, null)
       writeRef(datasourceModalMode, 'create')
-      message.success(t(intakeOutcome === 'reused' ? '已复用现有数据源' : intakeOutcome === 'extended' ? '已向现有数据源补登所选表' : '数据源已创建'))
+      message.success(t(intakeOutcome === 'reused' ? '已复用现有数据来源' : intakeOutcome === 'extended' ? '已向现有数据来源补登所选表' : '数据来源已创建'))
       // API bindings already persist the selected resource Schema and its
       // controlled sample deterministically. AI is reserved for optional
       // semantic enrichment and must not gate basic source readiness.
@@ -252,7 +252,7 @@ export function createWorkbenchDatasourceActions(context = {}) {
       if (!['http_api', 'api_source'].includes(String(type).toLowerCase())) {
         try {
           await api.dataAccess.recognizeConnectionStructure(sourceId, projectIdValue())
-          message.success(t('数据源已创建，正在后台读取表结构（DDL + 受控采样）'))
+          message.success(t('数据来源已创建，正在后台读取表结构（DDL + 受控采样）'))
           if (typeof openStructureRecognitionProgress === 'function') {
             openStructureRecognitionProgress({ datasourceId: sourceId, datasourceName: name })
           } else {
@@ -262,19 +262,19 @@ export function createWorkbenchDatasourceActions(context = {}) {
           }
         } catch (error) {
           console.error('Failed to start deterministic structure recognition:', error)
-          message.error(t('数据源已创建，但结构读取任务启动失败'))
+          message.error(t('数据来源已创建，但结构读取任务启动失败'))
         }
       }
     } catch (error) {
       console.error('Failed to create workbench datasource:', error)
-      message.error(error?.message || t('数据源创建失败'))
+      message.error(error?.message || t('数据来源创建失败'))
     } finally {
       writeRef(creatingDatasource, false)
     }
   }
 
   // 2026-09-13：接入链路不再有「AI 语义识别」开关（后台调模型在内网是黑盒）。
-  // 文件上传只做确定性结构识别；语义增强走数据源菜单「语义识别」→ Harness。
+  // 文件上传只做确定性结构识别；语义增强走数据来源菜单「语义识别」→ Harness。
   async function handleUploadFileDatasources(items = [], documentMode = '', autoQualityAssess = true) {
     const uploadItems = Array.from(items || []).filter(item => item?.file)
     if (!uploadItems.length) {
@@ -424,7 +424,7 @@ export function createWorkbenchDatasourceActions(context = {}) {
       // 同一入口按类型分道：
       // - 数据类文件（excel/csv/json/parquet/tsv）→ 文件接入确定性流水线
       // - 文档类文件（提取知识）→ 知识提取流水线（任务已由上传步骤创建）
-      // - 文档类文件（抽取成数据源）→ AI 工作台 unstructured_document_extraction 闭环
+      // - 文档类文件（抽取成数据来源）→ AI 工作台 unstructured_document_extraction 闭环
       // - 文档类文件（只归档）→ 只登记到「知识资产 → 文档资料」，不启动任何后续任务
       // - 未注入对应入口时该类别保持原有 Harness 路径
       const structuredResults = uploadedResults.filter(item => item?.datasource_id && item?.kind !== 'document')
@@ -450,7 +450,7 @@ export function createWorkbenchDatasourceActions(context = {}) {
           })
         }
       }
-      // 预览解析也会持久化数据源元数据（schema_preview）；放在接入任务创建之后再
+      // 预览解析也会持久化数据来源元数据（schema_preview）；放在接入任务创建之后再
       // 串行刷新，保持与任务创建一致的 data_sources/projects 加锁顺序，且不阻塞
       // 弹框展示。刷新失败不阻断确定性接入任务。
       try {
@@ -476,7 +476,7 @@ export function createWorkbenchDatasourceActions(context = {}) {
       if (datasourceExtractionResults.length) {
         void startUnstructuredDocumentExtraction(datasourceExtractionResults).catch(error => {
           console.error('Failed to start unstructured document extraction:', error)
-          message.error(t('文档已上传，但抽取成数据源任务启动失败'))
+          message.error(t('文档已上传，但抽取成数据来源任务启动失败'))
         })
       }
       if (!structuredResults.length && !documentResults.length && !datasourceExtractionResults.length && !archivedDocumentResults.length) {
@@ -487,7 +487,7 @@ export function createWorkbenchDatasourceActions(context = {}) {
       }
       void refreshUploadedDatasourceCatalog(uploadedResults).catch(error => {
         console.error('Failed to refresh uploaded datasource catalog:', error)
-        message.warning(t('文件已上传，数据源目录仍在后台整理，可稍后手动刷新'))
+        message.warning(t('文件已上传，数据来源目录仍在后台整理，可稍后手动刷新'))
       })
     } catch (error) {
       console.error('Failed to upload workbench files:', error)
@@ -528,7 +528,7 @@ export function createWorkbenchDatasourceActions(context = {}) {
         return status
       }
       if (state === 'FAILURE' || state === 'REVOKED') {
-        throw new Error(status?.error || t('数据源目录整理失败'))
+        throw new Error(status?.error || t('数据来源目录整理失败'))
       }
     }
 
@@ -692,7 +692,7 @@ export function createWorkbenchDatasourceActions(context = {}) {
 
   async function uploadDocumentForArchive(file, options = {}) {
     // 文档「只归档」：只登记文件（→「知识资产 → 文档资料」），不建知识提取任务、
-    // 不启动抽取成数据源、不建 Harness 会话。用户之后可以随时再做提取。
+    // 不启动抽取成数据来源、不建 Harness 会话。用户之后可以随时再做提取。
     if (!api?.files?.upload) {
       throw new Error(t('当前环境缺少文档上传接口'))
     }
@@ -728,9 +728,9 @@ export function createWorkbenchDatasourceActions(context = {}) {
   }
 
   async function uploadDocumentForDatasourceExtraction(file, options = {}) {
-    // 文档「抽取成数据源」：只上传登记文件，不预创建知识提取 job；
+    // 文档「抽取成数据来源」：只上传登记文件，不预创建知识提取 job；
     // 由 AI 工作台（task_family=unstructured_document_extraction）执行
-    // 两轮闭环抽取并 create_staging 写入真实 staging 数据源。
+    // 两轮闭环抽取并 create_staging 写入真实 staging 数据来源。
     if (!api?.files?.upload) {
       throw new Error(t('当前环境缺少文档上传接口'))
     }
@@ -932,7 +932,7 @@ export function createWorkbenchDatasourceActions(context = {}) {
   }
 
   async function startUnstructuredDocumentExtraction(rawUploadedResults = []) {
-    // 文档「抽取成数据源」入口：预填 AI 工作台并接入
+    // 文档「抽取成数据来源」入口：预填 AI 工作台并接入
     // unstructured_document_extraction 契约（两轮闭环 → create_staging）。
     const readyFiles = rawUploadedResults.filter(item => item?.file_path || item?.file_id)
     if (!readyFiles.length || !aiRuntimeStore?.triggerExecution) return null
@@ -947,11 +947,11 @@ export function createWorkbenchDatasourceActions(context = {}) {
     return aiRuntimeStore.triggerExecution({
       module: 'data_access',
       action: 'ingest_uploaded_file_datasources',
-      actionLabel: t('AI 将文档抽取成数据源'),
+      actionLabel: t('AI 将文档抽取成数据来源'),
       projectId: projectIdValue(),
       instruction: buildUnstructuredDocumentExtractionInstruction(),
       params: {
-        action_label: t('AI 将文档抽取成数据源'),
+        action_label: t('AI 将文档抽取成数据来源'),
         uploaded_file_count: readyFiles.length,
         file_names: fileNames,
         uploaded_file_datasources: uploadedResults,
@@ -980,7 +980,7 @@ export function createWorkbenchDatasourceActions(context = {}) {
   }
 
   function buildUnstructuredDocumentExtractionInstruction() {
-    return t('处理本轮上传的文档并将其抽取成项目数据源：先通读全部文档枚举候选线索（主体人员/组织、活动与职责、参与关系，标注出现位置），再结构化形成表和实例行；每行来源与引文必须逐字来自原文。完成后回读确认结果。')
+    return t('处理本轮上传的文档并将其抽取成项目数据来源：先通读全部文档枚举候选线索（主体人员/组织、活动与职责、参与关系，标注出现位置），再结构化形成表和实例行；每行来源与引文必须逐字来自原文。完成后回读确认结果。')
   }
 
   async function startDatasourceHarnessAnalysis(sourceId, result = {}) {
@@ -990,14 +990,14 @@ export function createWorkbenchDatasourceActions(context = {}) {
       ...createdSource,
       id: sourceId,
     }
-    const actionLabel = t('AI 完成数据源接入')
+    const actionLabel = t('AI 完成数据来源接入')
     const expectedOutcome = 'datasource_ready_knowledge_extraction_persisted_quality_optional'
     const payload = buildDatasourceHarnessPayload(source, projectIdValue(), {
       action: 'ingest_datasources',
       actionLabel,
       source: 'project_workbench.datasource_create',
       requestedCapability: 'ingest_datasource',
-      instruction: t('处理新接入的数据源并将结果写回当前项目；不创建本体、映射或发布配置。'),
+      instruction: t('处理新接入的数据来源并将结果写回当前项目；不创建本体、映射或发布配置。'),
       params: {
         task_family: 'datasource_ingestion',
         expected_outcome: expectedOutcome,
@@ -1069,7 +1069,7 @@ export function createWorkbenchDatasourceActions(context = {}) {
           completedUids: () => [...uploadedUids],
         })
         reporter({ loaded: 0, total: item.file?.size || 0, percent: 0 })
-        // 复用结构化文件上传：上传文件 + 创建数据源（带模板模式标记 + 声明的表头结构）
+        // 复用结构化文件上传：上传文件 + 创建数据来源（带模板模式标记 + 声明的表头结构）
         const result = await uploadStructuredFileDatasource(item.file, {
           parseMode: 'template',
           templateLayout,
@@ -1090,7 +1090,7 @@ export function createWorkbenchDatasourceActions(context = {}) {
         results.push(result)
       }
 
-      // 对每个数据源调用模板确定性接入（解析 + 写结构 + 行物化，无 AI）
+      // 对每个数据来源调用模板确定性接入（解析 + 写结构 + 行物化，无 AI）
       const ingestResults = []
       for (const result of results) {
         if (!result?.datasource_id) continue
@@ -1121,7 +1121,7 @@ export function createWorkbenchDatasourceActions(context = {}) {
         openTemplateIngestProgress(
           firstJob.ingest.job.job_id,
           firstJob.datasource_id,
-          firstJob.ingest.job.datasource_id ? t('数据源 {0}', [firstJob.ingest.job.datasource_id]) : '',
+          firstJob.ingest.job.datasource_id ? t('数据来源 {0}', [firstJob.ingest.job.datasource_id]) : '',
         )
       } else {
         await loadWorkbenchResources()
@@ -1129,7 +1129,7 @@ export function createWorkbenchDatasourceActions(context = {}) {
 
       if (failed.length) {
         message.warning(
-          t('模板已上传，但 {0}/{1} 个数据源接入失败，请检查模板格式后重试', [failed.length, ingestResults.length]),
+          t('模板已上传，但 {0}/{1} 个数据来源接入失败，请检查模板格式后重试', [failed.length, ingestResults.length]),
         )
       } else if (completed.length === results.length) {
         message.success(t('已上传 {0} 个模板文件，接入已完成', [results.length]))
@@ -1196,7 +1196,7 @@ export function createWorkbenchDatasourceActions(context = {}) {
   async function handleImportTemplateExcel(items = [], autoQualityAssess = false, templateLayout = '') {
     const datasources = Array.from(items || []).filter(item => item?.datasource_id)
     if (!datasources.length) {
-      message.warning(t('没有可导入的模板数据源'))
+      message.warning(t('没有可导入的模板数据来源'))
       return
     }
     writeRef(creatingDatasource, true)
@@ -1231,7 +1231,7 @@ export function createWorkbenchDatasourceActions(context = {}) {
           firstJob.ingest.job.job_id,
           firstJob.datasource_id,
           firstJob.ingest.job.datasource_id
-            ? t('数据源 {0}', [firstJob.ingest.job.datasource_id])
+            ? t('数据来源 {0}', [firstJob.ingest.job.datasource_id])
             : '',
         )
       } else {
@@ -1239,7 +1239,7 @@ export function createWorkbenchDatasourceActions(context = {}) {
       }
 
       if (failed.length) {
-        message.warning(t('模板导入部分失败：{0}/{1} 个数据源接入失败，请稍后重试', [failed.length, ingestResults.length]))
+        message.warning(t('模板导入部分失败：{0}/{1} 个数据来源接入失败，请稍后重试', [failed.length, ingestResults.length]))
       } else {
         message.success(t('已提交 {0} 个模板文件后台导入，可关闭弹框后继续操作', [ingestResults.length]))
       }
@@ -1272,7 +1272,7 @@ export function createWorkbenchDatasourceActions(context = {}) {
     const currentEditingDatasource = readValue(editingDatasource) || {}
     const source = form?.sourceId || currentEditingDatasource.id || currentEditingDatasource.datasourceId
     if (!source) {
-      message.error(t('未找到可编辑的数据源'))
+      message.error(t('未找到可编辑的数据来源'))
       return
     }
     writeRef(creatingDatasource, true)
@@ -1296,10 +1296,10 @@ export function createWorkbenchDatasourceActions(context = {}) {
       writeRef(showDatasourceModal, false)
       writeRef(editingDatasource, null)
       writeRef(datasourceModalMode, 'create')
-      message.success(t('数据源已保存'))
+      message.success(t('数据来源已保存'))
     } catch (error) {
       console.error('Failed to update workbench datasource:', error)
-      message.error(error?.message || t('数据源保存失败'))
+      message.error(error?.message || t('数据来源保存失败'))
     } finally {
       writeRef(creatingDatasource, false)
     }
@@ -1324,18 +1324,18 @@ export function createWorkbenchDatasourceActions(context = {}) {
     const data = resolveTreeSlotNode(node) || node || {}
     const sourceId = data.datasourceId || data.id || data.rawSource?.id || data.payload?.id
     if (!sourceId) {
-      message.warning(t('未找到可删除的数据源'))
+      message.warning(t('未找到可删除的数据来源'))
       return
     }
     const pid = projectIdValue()
-    const sourceName = data.title || data.name || data.rawSource?.name || t('当前数据源')
+    const sourceName = data.title || data.name || data.rawSource?.name || t('当前数据来源')
     // 影响面只是提示：拿不到（权限/网络）也要让用户能继续删，后端仍会执行依赖清理。
     const impact = dataAccessStore?.getDeletionImpact
       ? await dataAccessStore.getDeletionImpact(pid, [Number(sourceId)])
       : null
     const fileCount = Number(impact?.counts?.uploaded_files || 0)
     confirmDatasourceDelete({
-      subject: t('数据源「{0}」', [sourceName]),
+      subject: t('数据来源「{0}」', [sourceName]),
       impacts: [
         ...buildDatasourceDeletionImpactLines(impact),
         ...DATASOURCE_DELETE_IMPACTS,
@@ -1351,7 +1351,7 @@ export function createWorkbenchDatasourceActions(context = {}) {
         try {
           await dataAccessStore.deleteDataSource(sourceId, pid, { purgeFiles })
         } catch (e) {
-          message.error(e?.response?.data?.message || e?.message || t('数据源删除失败'))
+          message.error(e?.response?.data?.message || e?.message || t('数据来源删除失败'))
           throw e
         }
         await loadWorkbenchResources()
@@ -1367,8 +1367,8 @@ export function createWorkbenchDatasourceActions(context = {}) {
         }
         message.success(
           purgeFiles === false
-            ? t('数据源已删除（上传原件已保留在资料库）')
-            : t('数据源已删除'),
+            ? t('数据来源已删除（上传原件已保留在资料库）')
+            : t('数据来源已删除'),
         )
       },
     })

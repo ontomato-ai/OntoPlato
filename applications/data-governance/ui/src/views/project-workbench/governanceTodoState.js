@@ -7,8 +7,8 @@ import { createWorkbenchCheckLoader } from './workbenchCheckLoader.js'
 
 // 项目级「数据质量」徽标计数（独立于本体模型：没有本体时也能展示质量问题数）
 export const qualityFindingBadgeCount = ref(0)
-// 项目级「按数据源未处理质量问题计数」（数据质量中心左侧列表 / 数据源树徽标同源），
-// 键为数据源 id，值 { open, blocking }。独立于本体模型：未建模项目也能展示。
+// 项目级「按数据来源未处理质量问题计数」（数据质量中心左侧列表 / 数据来源树徽标同源），
+// 键为数据来源 id，值 { open, blocking }。独立于本体模型：未建模项目也能展示。
 export const qualityFindingCountsByDatasource = ref({})
 
 /**
@@ -132,7 +132,7 @@ export async function loadGovernanceTodos(projectId, ontologyId, options = {}) {
       ontologyId: ontology,
       error: t('当前项目还没有可用本体。'),
     })
-    // 即使无本体，也刷新项目级质量计数：数据质量中心左侧列表仍需要按数据源展示「N 问题」
+    // 即使无本体，也刷新项目级质量计数：数据质量中心左侧列表仍需要按数据来源展示「N 问题」
     void refreshQualityFindingBadge(pid)
     return
   }

@@ -14,7 +14,7 @@
           <SettingOutlined />
           {{ targetsExpanded ? '收起目标' : '管理目标' }}
         </a-button>
-        <a-button size="small" :loading="loading" @click="load">刷新</a-button>
+        <a-button size="small" :disabled="binding" :loading="loading" @click="load">刷新</a-button>
       </div>
     </header>
 
@@ -30,59 +30,48 @@
       </template>
     </a-alert>
 
-    <section v-if="!targets.length && !loading" class="v2-setup-hero">
-      <div class="v2-setup-icon">◎</div>
-      <div class="v2-setup-copy">
-        <h3>先添加一个目标系统</h3>
-        <p>数据发布需要数据库、ONN/M3 目标；问数语义发布需要问数系统目标。配置一次后，后续都在这里发起。</p>
-      </div>
-      <div class="v2-setup-actions">
-        <a-button type="primary" size="large" @click="openTargetAdd()">添加目标系统</a-button>
-        <a-button size="large" @click="openTargetAdd('smart_qa')">添加问数目标</a-button>
-      </div>
-    </section>
-
     <div v-if="targets.length" class="v2-overview-meta">
       <span>
         目标系统 <strong>{{ targets.length }}</strong>
-        <em>数据 {{ dataTargets.length }} · 问数 {{ semanticTargets.length }}</em>
+        <em>数据 {{ dataTargets.length }} · 问数目标由 OntoPlato 内置</em>
       </span>
-      <span>
-        问数语义 <strong>{{ domainStateLabel }}</strong>
-        <em>{{ domainStateHint }}</em>
-      </span>
-      <a-button
-        v-if="!semanticTargets.length || !domainStatus?.enabled"
-        type="link"
-        size="small"
-        class="v2-inline-link"
-        @click="goSemanticConfig"
-      >去配置 →</a-button>
     </div>
 
-    <template v-if="targets.length">
+    <template v-if="!loading || targets.length">
       <section class="v2-task-grid">
         <article class="v2-task-card v2-task-card--data">
           <div class="v2-task-head">
             <span class="v2-task-icon">⇵</span>
             <div>
               <h3>数据发布</h3>
-              <span v-if="!dataTargets.length" class="v2-task-state">待添加数据目标</span>
+              <span v-if="!dataChoices.length" class="v2-task-state">暂无可用目标</span>
             </div>
           </div>
           <p class="v2-task-desc">把本体对象和关系数据写入数据库目标，或写入 ONN / M3 图谱目标。</p>
-          <p v-if="dataBlocked" class="v2-task-blocked">
+          <div v-if="dataChoices.length" class="v2-platform-target">
+            <strong>同步目标</strong>
+            <a-select v-if="dataChoices.length > 1" v-model:value="choice" aria-label="同步目标"
+              :options="dataChoices" :disabled="binding || loading" placeholder="请选择本次同步目标" />
+            <span v-else>{{ dataChoices[0].label }}</span>
+          </div>
+          <p v-if="platformError" class="v2-task-warn">{{ platformError }}</p>
+          <p v-if="selectedChoice?.candidate || (platformItems.length && !canManage && !dataTargets.length)" class="v2-task-desc">
+            {{ selectedChoice?.target || canManage ? '直接使用 OntoPlato 当前域的连接配置，无需填写账号密码。' : '请联系项目管理员绑定此平台目标。' }}
+          </p>
+          <p v-else-if="!dataChoices.length && !platformError" class="v2-task-desc">请先在平台配置数据来源，或联系管理员添加同步目标。</p>
+          <p v-if="dataBlocked && (!selectedChoice?.candidate || selectedChoice?.target)" class="v2-task-blocked">
             {{ dataBlockedReason }} <a-button type="link" size="small" @click="handleBlockedTargets">去处理</a-button>
           </p>
-          <p v-else-if="blockedDataTargets.length" class="v2-task-warn">
+          <p v-else-if="blockedDataTargets.length && !selectedChoice?.candidate" class="v2-task-warn">
             {{ blockedDataTargets.length }} 个目标暂不可发布，可先发布到其余目标
           </p>
           <div class="v2-task-footer">
             <a-button
               type="primary"
-              :disabled="dataBlocked"
-              @click="dataTargets.length ? startFlow('data') : openTargetAdd()"
-            >{{ dataTargets.length ? '开始数据发布' : '添加数据目标' }}</a-button>
+              :loading="binding"
+              :disabled="!canStartData"
+              @click="startData"
+            >开始数据发布</a-button>
           </div>
         </article>
 
@@ -91,15 +80,12 @@
             <span class="v2-task-icon">◈</span>
             <div>
               <h3>问数语义发布</h3>
-              <span v-if="!semanticTargets.length" class="v2-task-state">待添加问数目标</span>
+          <span class="v2-task-state">OntoPlato 内置，可直接发布</span>
             </div>
           </div>
-          <p class="v2-task-desc">把 ontomap、业务术语、业务知识推送到问数系统（SmartQA）。</p>
+          <p class="v2-task-desc">把已确认的业务术语与规则发布到 OntoPlato 问数知识索引，不需要添加目标。</p>
           <div class="v2-task-footer">
-            <a-button
-              :type="semanticTargets.length ? 'default' : 'primary'"
-              @click="semanticTargets.length ? startFlow('semantic') : openTargetAdd('smart_qa')"
-            >{{ semanticTargets.length ? '开始语义发布' : '添加问数目标' }}</a-button>
+            <a-button type="primary" :loading="semanticPublishing" @click="publishNativeSemantics">发布到 OntoPlato</a-button>
           </div>
         </article>
       </section>
@@ -110,17 +96,17 @@
       <header class="hub-section-head">
         <div>
           <h3>目标系统</h3>
-          <span>数据发布、问数语义和 API 源派发都依赖它。</span>
+          <span>数据发布与 API 源派发使用外部目标；问数语义由 OntoPlato 内置承接。</span>
         </div>
         <a-button type="primary" size="small" @click="openTargetAdd()">添加目标</a-button>
       </header>
-      <TargetsV2 ref="targetsManager" embedded @changed="load" />
+      <TargetsV2 :key="targetRevision" ref="targetsManager" embedded @changed="load" />
     </section>
   </section>
 </template>
 
 <script setup>
-import { computed, h, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, h, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { Modal } from 'ant-design-vue'
 import { useRoute, useRouter } from 'vue-router'
 import { SettingOutlined } from '@ant-design/icons-vue'
@@ -128,7 +114,6 @@ import { useProjectStore } from '@/stores/project'
 import api from '@/api'
 import {
   isDataTarget,
-  isSemanticTarget,
   unwrap,
 } from './v2Utils.js'
 import TargetsV2 from './TargetsV2.vue'
@@ -141,13 +126,21 @@ const projectId = computed(() => Number(projectStore.currentProjectId || 0) || n
 const loading = ref(false)
 const error = ref('')
 const targets = ref([])
-const domainStatus = ref(null)
+const semanticStatus = ref(null)
+const platformItems = ref([])
+const platformError = ref('')
+const canManage = ref(false)
+const binding = ref(false)
+const targetRevision = ref(0)
+const choice = ref(undefined)
+const semanticPublishing = ref(false)
+let disposed = false
+onBeforeUnmount(() => { disposed = true })
 const targetsManager = ref(null)
 // 目标列表是索引维护等入口的所在地，默认展开，避免用户找不到。
 const targetsExpanded = ref(true)
 
 const dataTargets = computed(() => targets.value.filter(isDataTarget))
-const semanticTargets = computed(() => targets.value.filter(item => isSemanticTarget(item)))
 
 // 结构预检：只拦「所有数据库目标都不可用」这一种情况；部分可用时照常发布，
 // 目标选择页会把需升级的目标标出来，不能让一个坏目标连坐其他目标。
@@ -166,6 +159,63 @@ const dataBlockedReason = computed(() => {
   if (statuses.every(status => status === 'upgrade_required')) return '所有数据目标都需要先升级结构'
   return '所有数据目标暂不可发布，请查看具体原因'
 })
+
+const dataChoices = computed(() => {
+  const existing = dataTargets.value
+  const choices = platformItems.value.map(candidate => {
+    const target = existing.find(item => item.config?.platform_candidate_key === candidate.candidate_key
+      && item.last_test_status === 'success')
+    return {
+      value: candidate.candidate_key, candidate, target,
+      disabled: target ? blockedDataTargets.value.includes(target) : !canManage.value,
+      label: ['平台 · ' + candidate.label, candidate.target_type, candidate.database].join(' / '),
+    }
+  })
+  for (const target of existing) {
+    if (choices.some(item => item.target === target)) continue
+    const disabled = blockedDataTargets.value.includes(target) || target.last_test_status === 'failed'
+    choices.push({
+      value: 'saved:' + target.id, target, disabled,
+      label: '已配置 · ' + (target.name || target.target_key) + (disabled ? '（不可用）' : ''),
+    })
+  }
+  return choices
+})
+const selectedChoice = computed(() => dataChoices.value.find(item => item.value === choice.value))
+const canStartData = computed(() => {
+  const current = selectedChoice.value
+  return !binding.value && !loading.value && !!current && !current.disabled
+})
+
+async function startData() {
+  if (!canStartData.value) return
+  const { target, candidate } = selectedChoice.value
+  if (target) return startFlow('data', target.id)
+  const project = projectId.value
+  error.value = ''
+  binding.value = true
+  try {
+    const receipt = unwrap(await api.application.ensurePlatformTarget(project, candidate.candidate_key))
+    if (disposed || receipt?.cancelled || projectId.value !== project) return
+    if (receipt?.candidate_key !== candidate.candidate_key || receipt.last_test_status !== 'success'
+        || !Number.isSafeInteger(receipt.id) || receipt.id <= 0) throw Error('未能核验目标连接，请刷新后重试')
+    await load()
+    if (disposed || projectId.value !== project) return
+    targetRevision.value++
+    const bound = dataTargets.value.find(row => row.id === receipt.id)
+    if (error.value || bound?.config?.platform_candidate_key !== candidate.candidate_key || bound.last_test_status !== 'success') {
+      throw Error('未回读到已绑定的同步目标，请刷新后核对')
+    }
+    if (blockedDataTargets.value.some(row => row.id === receipt.id)) {
+      throw Error('所选目标未通过结构检查，请在目标系统中查看详情')
+    }
+    await startFlow('data', receipt.id)
+  } catch (err) {
+    error.value = err?.message || '无法使用平台目标，请刷新后重试'
+  } finally {
+    binding.value = false
+  }
+}
 
 async function loadStructures() {
   const rows = dataTargets.value.filter(item => ['postgresql', 'mysql', 'dm'].includes(
@@ -204,37 +254,43 @@ async function handleBlockedTargets() {
     ]))),
   })
 }
-const domainStateLabel = computed(() => {
-  if (!semanticTargets.value.length) return '未配置'
-  if (!domainStatus.value) return '未知'
-  if (!domainStatus.value.enabled) return '未启用'
-  const binding = domainStatus.value.binding
-  return binding ? '已绑定' : '待创建'
-})
-const domainStateHint = computed(() => {
-  if (!semanticTargets.value.length) return '问数语义发布不可用；数据发布不受影响'
-  if (!domainStatus.value) return '未读取到业务域状态'
-  if (!domainStatus.value.enabled) return '已添加问数目标，但默认业务域未启用'
-  const binding = domainStatus.value.binding
-  return binding ? String(binding.domain_name || binding.domain_id || '-') : '首次同步时自动创建'
-})
-
 function openTargetAdd(type = '') {
   targetsManager.value?.openAdd(type)
 }
 
-function goSemanticConfig() {
-  openTargetAdd('smart_qa')
+async function publishNativeSemantics() {
+  if (semanticPublishing.value || loading.value || !projectId.value) return
+  const project = projectId.value
+  semanticPublishing.value = true
+  error.value = ''
+  try {
+    const status = unwrap(await api.application.getNativeSemanticStatus(project))
+    semanticStatus.value = status
+    if (!status?.ready) throw Error('OntoPlato 问数语义发布暂不可用')
+    if (!status.source_count) {
+      error.value = '当前项目没有已确认的业务术语或规则可发布'
+      return
+    }
+    const result = unwrap(await api.application.publishNativeSemantics(project))
+    if (project !== projectId.value) return
+    semanticStatus.value = { ...status, source_count: result?.published_count ?? status.source_count }
+    error.value = `已发布 ${result?.published_count ?? 0} 项问数语义到 OntoPlato`
+  } catch (err) {
+    error.value = err?.message || '问数语义发布失败'
+  } finally {
+    semanticPublishing.value = false
+  }
 }
 
-function startFlow(mode) {
+function startFlow(mode, targetId) {
   const path = mode === 'semantic' ? '/start/semantic' : '/start/data'
-  const candidates = mode === 'semantic' ? semanticTargets.value : dataTargets.value
-  const preferred = candidates.find(item => item.is_primary) || candidates[0]
-  router.push({
+  const candidates = mode === 'semantic' ? [] : dataTargets.value
+  const preferred = targetId ? candidates.find(item => item.id === targetId) : candidates.find(item => item.is_primary) || candidates[0]
+  if (!preferred) return
+  return router.push({
     path,
     query: { ...route.query, ...(preferred?.id ? { target: String(preferred.id) } : {}) },
-  }).catch(() => {})
+  }).catch(() => { error.value = '无法进入发布向导，请刷新后重试' })
 }
 
 async function load() {
@@ -242,26 +298,37 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const [targetRows, domain] = await Promise.all([
-      api.application.getTargets(projectId.value).catch(() => null),
-      api.application.getSmartqaDomainStatus(projectId.value).catch(() => null),
+    const project = projectId.value
+    platformError.value = ''
+    const [targetRows, domain, platform] = await Promise.all([
+      api.application.getTargets(project),
+      api.application.getNativeSemanticStatus(project).catch(() => null),
+      api.application.getPlatformTargets(project).then(unwrap).catch(() => {
+        platformError.value = '平台目标读取失败，请刷新重试。已配置的目标仍可使用。'
+        return null
+      }),
     ])
+    if (disposed || project !== projectId.value) return
     const targetPayload = unwrap(targetRows)
-    let items = Array.isArray(targetPayload?.items)
-      ? targetPayload.items
-      : (Array.isArray(targetPayload) ? targetPayload : [])
-    // 无感同步：当前平台域配置了数据源时自动生成数据库目标，不让用户先点「添加目标系统」
-    if (!items.some(isDataTarget)) {
-      try {
-        const ensured = unwrap(await api.application.ensurePlatformTarget(projectId.value))
-        if (ensured?.id && !items.some(item => item.id === ensured.id)) items = [...items, ensured]
-        else if (ensured?.id) items = items.map(item => item.id === ensured.id ? ensured : item)
-      } catch { /* 平台未配置数据源时保持普通添加入口 */ }
+    targets.value = Array.isArray(targetPayload?.items) ? targetPayload.items : (Array.isArray(targetPayload) ? targetPayload : [])
+    platformItems.value = Array.isArray(platform?.items) ? platform.items : []
+    if (platform?.protectedCount) platformError.value = '部分连接由平台加密管理，当前同步服务不能直接绑定，请使用已配置的目标。'
+    canManage.value = platform?.canManage === true
+    semanticStatus.value = unwrap(domain) || null
+    structureById.value = {}
+    await loadStructures()
+    if (!selectedChoice.value || selectedChoice.value.disabled) {
+      const available = dataChoices.value.filter(item => !item.disabled)
+      const uniquePlatform = platformItems.value.length === 1 && canManage.value
+      if (dataChoices.value.length === 1) choice.value = dataChoices.value[0].value
+      else if (uniquePlatform) choice.value = available.find(item => item.candidate)?.value
+      else if (platformItems.value.length > 1 && canManage.value) choice.value = undefined
+      else choice.value = available.find(item => item.target?.is_primary)?.value || (available.length === 1 ? available[0].value : undefined)
     }
-    targets.value = items
-    domainStatus.value = unwrap(domain) || null
-    loadStructures()
   } catch (err) {
+    choice.value = undefined
+    targets.value = []
+    platformItems.value = []
     error.value = err?.message || '数据同步概览加载失败'
   } finally {
     loading.value = false
@@ -310,48 +377,21 @@ async function applyManageTargets() {
 .v2-alert {
   margin: 0;
 }
-.v2-setup-hero {
+.v2-platform-target {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 24px;
-  border: 1px solid #dfe5f0;
-  border-radius: 16px;
-  background: linear-gradient(135deg, #ffffff 0%, #f5f7ff 100%);
-}
-.v2-setup-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  flex: 0 0 auto;
-  border-radius: 13px;
-  background: #eef2ff;
-  color: #4338ca;
-  font-size: 23px;
-}
-.v2-setup-copy {
-  min-width: 0;
-  flex: 1 1 320px;
-}
-.v2-setup-copy h3 {
-  margin: 0;
-  color: #111827;
-  font-size: 18px;
-}
-.v2-setup-copy p {
-  margin: 6px 0 0;
-  color: #64748b;
-  font-size: 12.5px;
-  line-height: 1.65;
-}
-.v2-setup-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   flex-wrap: wrap;
-  flex: 0 0 auto;
+  gap: 8px;
+  font-size: 13px;
+  color: #334155;
+}
+.v2-platform-target .ant-select {
+  flex: 1 1 220px;
+  min-width: 0;
+  max-width: 100%;
+}
+.v2-platform-target span {
+  overflow-wrap: anywhere;
 }
 .v2-page-actions {
   display: flex;
@@ -603,19 +643,6 @@ async function applyManageTargets() {
 @media (max-width: 980px) {
   .v2-task-grid {
     grid-template-columns: 1fr;
-  }
-}
-@media (max-width: 760px) {
-  .v2-setup-hero {
-    align-items: flex-start;
-    flex-wrap: wrap;
-    padding: 18px;
-  }
-  .v2-setup-actions {
-    width: 100%;
-  }
-  .v2-setup-actions .ant-btn {
-    flex: 1 1 auto;
   }
 }
 @media (max-width: 560px) {

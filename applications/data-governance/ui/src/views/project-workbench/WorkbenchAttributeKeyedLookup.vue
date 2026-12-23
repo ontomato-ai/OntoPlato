@@ -46,7 +46,7 @@ const driverTable = computed(() => {
 })
 const driverFields = computed(() => fieldOptionsOf(driverTable.value?.table))
 
-// 已保存的表标识可能是 Schema 限定名；数据源必须完全相同，且不猜同名表。
+// 已保存的表标识可能是 Schema 限定名；数据来源必须完全相同，且不猜同名表。
 watch(tableOptions, options => {
   const initial = props.initialLookup
   if (!initial || lookupTableKey.value) return
@@ -146,7 +146,7 @@ const displayValue = value => value == null ? '—' : typeof value === 'string' 
         <span>{{ $t('查找表') }}</span>
         <a-select
           :value="lookupTableKey || undefined" :options="tableOptions" :disabled="applying"
-          :placeholder="$t('选择用于查找的数据源和表')" option-filter-prop="label" show-search
+          :placeholder="$t('选择用于查找的数据来源和表')" option-filter-prop="label" show-search
           @change="changeLookupTable"
         />
       </label>

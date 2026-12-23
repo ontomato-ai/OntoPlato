@@ -1003,13 +1003,11 @@ async def _run_generate_model_library(task_id: str, industry_name: str):
         await update_status(task_id, "初始化 LLM", 5)
 
         # ── 初始化 LLM ──
-        from services.platform_model_runtime import is_platform_model_mode
         from utils.llm.manager import LLMManager, LLMRequest
         llm = LLMManager()
-        if not is_platform_model_mode():
-            await llm.initialize()
-            if not llm._clients:
-                raise RuntimeError("没有可用的大模型配置")
+        await llm.initialize()
+        if not llm._clients:
+            raise RuntimeError("没有可用的大模型配置")
 
         await _push_event(task_id, "step_start", {
             "step_key": "llm_generate",

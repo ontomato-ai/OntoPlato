@@ -303,7 +303,7 @@ export function createWorkbenchDrawerSectionBuilder(context = {}) {
     const sourceName = asset.source_name || asset.sourceName || asset.document_name || asset.documentName || asset.datasource_name || asset.datasourceName || ''
     if (sourceName && !isTechnicalEvidenceText(sourceName)) return sourceName
     if (sourceKind.includes('document') || sourceKind.includes('file')) return t('上传文档')
-    if (sourceKind.includes('datasource') || sourceKind.includes('table') || asset.datasource_id) return t('数据源结构识别')
+    if (sourceKind.includes('datasource') || sourceKind.includes('table') || asset.datasource_id) return t('数据来源结构识别')
     if (asset.created_from_job_id || asset.extraction_task_id) return t('AI 知识抽取')
     return t('知识抽取结果')
   }
@@ -311,7 +311,7 @@ export function createWorkbenchDrawerSectionBuilder(context = {}) {
   function formatKnowledgeEvidenceMethod(asset = {}) {
     const sourceKind = String(asset.source_kind || asset.sourceKind || asset.source_type || asset.sourceType || asset.source || '').toLowerCase()
     if (sourceKind.includes('document') || sourceKind.includes('file')) return t('文档抽取')
-    if (sourceKind.includes('datasource') || sourceKind.includes('table') || asset.datasource_id) return t('数据源抽取')
+    if (sourceKind.includes('datasource') || sourceKind.includes('table') || asset.datasource_id) return t('数据来源抽取')
     if (asset.source === 'manual' || asset.created_by) return t('人工维护')
     return t('AI 抽取')
   }
@@ -434,7 +434,7 @@ export function createWorkbenchDrawerSectionBuilder(context = {}) {
   function formatKnowledgeEvidenceSourceLabel(sourceKind = '', sourceName = '') {
     const name = String(sourceName || '').trim()
     if (sourceKind === 'document') return name && !/^\d+$/.test(name) ? t('文档：{0}', [name]) : t('项目知识文档')
-    if (sourceKind === 'datasource') return name && !/^\d+$/.test(name) ? t('数据源：{0}', [name]) : t('项目数据源')
+    if (sourceKind === 'datasource') return name && !/^\d+$/.test(name) ? t('数据来源：{0}', [name]) : t('项目数据来源')
     return name && !/^\d+$/.test(name) ? name : t('项目资料')
   }
 
@@ -458,7 +458,7 @@ export function createWorkbenchDrawerSectionBuilder(context = {}) {
       }
       if (readableTables.length) return t('数据表“{0}”的结构和字段含义，为“{1}”提供了数据依据。', [readableTables.join('、'), assetName])
       if (locatorText) return t('{0}的结构和字段含义，为“{1}”提供了数据依据。', [locatorText, assetName])
-      return t('项目数据源中的表结构、字段含义或数据内容，为“{0}”提供了数据依据。', [assetName])
+      return t('项目数据来源中的表结构、字段含义或数据内容，为“{0}”提供了数据依据。', [assetName])
     }
     return t('项目资料为“{0}”提供了来源依据。', [assetName])
   }
@@ -3037,8 +3037,8 @@ export function createWorkbenchDrawerSectionBuilder(context = {}) {
     })
     const sections = {
       detail: [
-        { type: 'info', title: t('数据源信息'), items: asItems(detail.basic) },
-        // 导入结果体检（2026-10-15）：文件型数据源给一份"来源 ↔ 归一化 ↔ 落库"的三方对账，
+        { type: 'info', title: t('数据来源信息'), items: asItems(detail.basic) },
+        // 导入结果体检（2026-10-15）：文件型数据来源给一份"来源 ↔ 归一化 ↔ 落库"的三方对账，
         // 三方差不为零就红——这是判断"到底有没有丢行"的唯一入口（对齐 AI 读侧的 import_health）。
         {
           type: 'import-health',
@@ -3055,7 +3055,7 @@ export function createWorkbenchDrawerSectionBuilder(context = {}) {
         { type: 'info', title: t('数据概况'), items: asItems(detail.stats) },
       ],
       mapping: [
-        { type: 'note', title: t('接入到建模口径'), text: t('数据源先完成结构识别、采样和质量评估，再作为本体建模、字段映射与转换规则的依据输入。') },
+        { type: 'note', title: t('接入到建模口径'), text: t('数据来源先完成结构识别、采样和质量评估，再作为本体建模、字段映射与转换规则的依据输入。') },
         { type: 'info', title: t('连接/文件来源'), items: asItems(detail.file?.length ? detail.file : detail.connection) },
       ],
       // 问题 TAB 只呈现与质量评估报告同源的问题清单；每条问题的说明与处理方式
@@ -3063,7 +3063,7 @@ export function createWorkbenchDrawerSectionBuilder(context = {}) {
       issues: [
         {
           type: 'source-quality-list',
-          title: t('数据源质量问题'),
+          title: t('数据来源质量问题'),
           tone: 'issue',
           rows: datasourceQualityIssues,
           emptyText: t('当前没有检测到质量问题。'),
@@ -3071,7 +3071,7 @@ export function createWorkbenchDrawerSectionBuilder(context = {}) {
       ],
       sync: [
         { type: 'stats', title: t('治理相关数据量'), items: asItems(detail.stats) },
-        { type: 'note', title: t('治理入口'), text: t('工作台展示数据源的结构识别、采样和治理产物；发布批次和执行状态统一到数据同步模块查看。') },
+        { type: 'note', title: t('治理入口'), text: t('工作台展示数据来源的结构识别、采样和治理产物；发布批次和执行状态统一到数据同步模块查看。') },
       ],
     }
     return compactSections(sections[activeTab] || sections.detail)
@@ -3100,7 +3100,7 @@ export function createWorkbenchDrawerSectionBuilder(context = {}) {
         },
         { type: 'note', title: t('表级建模口径'), text: t('表级规则用于判断该表是生成独立对象、并入已有对象、拆分为多个对象，还是仅作为关系/枚举依据。字段级规则在下方映射卡片中维护。') },
       ],
-      // 与数据源问题 TAB 口径一致：只保留与质量报告同源的问题清单
+      // 与数据来源问题 TAB 口径一致：只保留与质量报告同源的问题清单
       issues: [
         {
           type: 'table',
@@ -3123,7 +3123,7 @@ export function createWorkbenchDrawerSectionBuilder(context = {}) {
     return compactSections(sections[activeTab] || sections.detail)
   }
 
-  // 「字段处理情况」优先展示真实映射事实（与数据源画布同源），
+  // 「字段处理情况」优先展示真实映射事实（与数据来源画布同源），
   // 不依赖按需生成的 AI 建模建议任务结果
   function buildTreatmentFromFieldMappingFacts(mappingRows = [], fieldRow = {}) {
     const rows = Array.isArray(mappingRows) ? mappingRows : []
@@ -3144,7 +3144,7 @@ export function createWorkbenchDrawerSectionBuilder(context = {}) {
       .toLowerCase()
     let type = 'direct'
     let label = t('直接映射')
-    // 与数据源画布一致：规则文本与映射类型共同判定合并/拆分/转换
+    // 与数据来源画布一致：规则文本与映射类型共同判定合并/拆分/转换
     if (['merge', 'merged', 'concat', 'combine', 'many_to_one'].some(item => kinds.has(item))
       || /merge|concat|join|合并|拼接/.test(ruleText)) {
       type = 'merge'
@@ -3212,7 +3212,7 @@ export function createWorkbenchDrawerSectionBuilder(context = {}) {
     })
     const fieldModelingAdvice = {
       ...(options.fieldModelingAdvice || { status: 'idle' }),
-      // 处理情况与数据源画布同源：直接用真实映射事实，AI 建议任务结果不再影响该区块
+      // 处理情况与数据来源画布同源：直接用真实映射事实，AI 建议任务结果不再影响该区块
       current_treatment: buildTreatmentFromFieldMappingFacts(fieldMappingRows, fieldRow),
     }
     const fieldLocator = {
@@ -4226,7 +4226,7 @@ export function createWorkbenchDrawerSectionBuilder(context = {}) {
     if (!String(identityRule.primary_source_table || '').trim()) identityMissing.push(t('主来源表'))
     if (!(Array.isArray(identityRule.source_key_fields) ? identityRule.source_key_fields : []).length) identityMissing.push(t('身份字段'))
     if (!String(identityRule.id_expression || '').trim()) identityMissing.push(t('ID 表达式'))
-    if (!Number(identityRule.datasource_id || 0)) identityMissing.push(t('数据源'))
+    if (!Number(identityRule.datasource_id || 0)) identityMissing.push(t('数据来源'))
     const identitySummary = identityMissing.length
       ? t('{0}{1}', [t('不完整：还缺 {0}', [identityMissing.join('、')]), t('。点下方「编辑对象」，在「对象身份与来源」里补齐（缺身份规则会在发布/同步时失败）')])
       : t('已配置')
@@ -4547,7 +4547,7 @@ export function createWorkbenchDrawerSectionBuilder(context = {}) {
         hasDriver: Boolean(materialization?.hasDriver),
       },
       ...definitionSections,
-      // 2026-10-10（用户）：编辑/删除关系按统一规范放到浮框**底部**（与数据源、本体对象详情一致）：
+      // 2026-10-10（用户）：编辑/删除关系按统一规范放到浮框**底部**（与数据来源、本体对象详情一致）：
       // 挂成 type='actions' 段，宿主 WorkbenchResourceDetailPanel 会自动把它收进固定底部动作条。
       {
         type: 'actions',

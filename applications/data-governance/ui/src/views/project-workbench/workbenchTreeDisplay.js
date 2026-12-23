@@ -28,7 +28,7 @@ export function createWorkbenchTreeDisplay(context = {}) {
 
   function getTreeNodeTitle(node = {}) {
     const data = resolveTreeSlotNode(node)
-    // 用户 2026-10-20：API 数据源（明道云）的表名/字段名是内部 ID，直接展示成串 ID
+    // 用户 2026-10-20：API 数据来源（明道云）的表名/字段名是内部 ID，直接展示成串 ID
     // 不可读。源侧提供了业务名/中文名（tableAlias、字段 display_name）时优先展示它；
     // 技术名保留在副标题与 tooltip 里，`title` 字段本身仍是稳定标识，不动数据契约。
     const type = getTreeNodeType(data)
@@ -85,7 +85,7 @@ export function createWorkbenchTreeDisplay(context = {}) {
       }
       const qualityBadge = data.qualityBadge || data.detail?.qualitySummary?.status || ''
       const tableText = t('{0} 张表', [Number(data.tableCount || data.children?.length || 0)])
-      return qualityBadge ? `${qualityBadge} · ${tableText}` : t('数据源 · {0}', [tableText])
+      return qualityBadge ? `${qualityBadge} · ${tableText}` : t('数据来源 · {0}', [tableText])
     }
     if (type === 'table') return t('{0} 个字段', [Number(data.fieldCount || 0)])
     if (type === 'knowledge-asset') {
@@ -200,7 +200,7 @@ export function createWorkbenchTreeDisplay(context = {}) {
   // ── 类型待复核徽标（2026-10-11）──────────────────────────────────────────
   // 数字与清单同源：节点的 pendingReviewCount / pendingReviewColumns / pendingReviewTables
   // 由 workbenchResourceBuilders 在建树时从 `type-readiness` 摘要挂上；
-  // 只有 > 0 才显示——0 或"全部 confirmed"的表/数据源一律不加标记，避免噪声徽标。
+  // 只有 > 0 才显示——0 或"全部 confirmed"的表/数据来源一律不加标记，避免噪声徽标。
   function getTreeTypeReviewCount(node = {}) {
     const data = resolveTreeSlotNode(node)
     const type = getTreeNodeType(data)
@@ -236,13 +236,13 @@ export function createWorkbenchTreeDisplay(context = {}) {
     const names = tables.slice(0, 10).map(item => `${item.tableRef || item.tableName}（${item.count}）`)
     const more = tables.length > 10 ? t(' 等 {0} 张表', [tables.length]) : ''
     const detail = names.length ? t('：{0}{1}', [names.join('、'), more]) : ''
-    return t('该数据源有 {0} 列类型待复核（依据存在冲突，需要人工复核）{1}。点击打开「编辑表信息」查看明细。', [count, detail])
+    return t('该数据来源有 {0} 列类型待复核（依据存在冲突，需要人工复核）{1}。点击打开「编辑表信息」查看明细。', [count, detail])
   }
 
   // ── 身份就绪徽标（主键候选，2026-10-11）────────────────────────────────
   // 与「N 列类型待复核」并列：`N 表身份未定`（扫描证明无稳定身份，琥珀）、
   // `N 表主键候选待采用`（扫出候选但还没采用，弱样式）。
-  // 关系型数据源主键来自 DDL —— 建树时 identityBadge 为 null，这里直接不显示。
+  // 关系型数据来源主键来自 DDL —— 建树时 identityBadge 为 null，这里直接不显示。
   // 未做过全量扫描时只能显示「N 表身份未扫描」（数字 = 未声明主键且未扫描的表数），
   // 绝不编造候选数（scan=false 时后端只回传声明主键）。
   function identityTableNames(tables = [], limit = 10) {
@@ -290,7 +290,7 @@ export function createWorkbenchTreeDisplay(context = {}) {
     const unscannedCount = Number(data.identityUnscannedCount || 0)
     if (candidateCount > 0) {
       // 用户 2026-10-14：「像这种，应该是可以直接全部一键采纳，而不是只有一个个地点」——
-      // 数据源行给一颗**动作徽标**（放在最前，免得被"最多 2 条、其余 +N"折叠掉）。
+      // 数据来源行给一颗**动作徽标**（放在最前，免得被"最多 2 条、其余 +N"折叠掉）。
       // 只覆盖**全量扫描证明唯一且非空**的候选；提示级 `sampled_source_hint` 不在这个集合里（不能自动拍板）。
       badges.push({
         kind: 'candidate-bulk-adopt',
@@ -301,21 +301,21 @@ export function createWorkbenchTreeDisplay(context = {}) {
       badges.push({
         kind: 'candidate',
         label: t('主键候选 {0}', [candidateCount]),
-        tooltip: t('该数据源有 {0} 张表已扫描出可用主键候选（唯一且非空），尚未采用{1}。点击打开「编辑表信息 → 身份就绪」采用候选。', [candidateCount, identityTableNames(data.identityCandidateTables)]),
+        tooltip: t('该数据来源有 {0} 张表已扫描出可用主键候选（唯一且非空），尚未采用{1}。点击打开「编辑表信息 → 身份就绪」采用候选。', [candidateCount, identityTableNames(data.identityCandidateTables)]),
       })
     }
     if (noIdentityCount > 0) {
       badges.push({
         kind: 'no-identity',
         label: t('身份未定 {0}', [noIdentityCount]),
-        tooltip: t('该数据源有 {0} 张表没有稳定身份（无唯一且非空的单列或组合），发布/同步时会因缺少身份规则阻断{1}。点击打开「编辑表信息 → 身份就绪」查看依据。', [noIdentityCount, identityTableNames(data.identityNoIdentityTables)]),
+        tooltip: t('该数据来源有 {0} 张表没有稳定身份（无唯一且非空的单列或组合），发布/同步时会因缺少身份规则阻断{1}。点击打开「编辑表信息 → 身份就绪」查看依据。', [noIdentityCount, identityTableNames(data.identityNoIdentityTables)]),
       })
     }
     if (!badges.length && unscannedCount > 0) {
       badges.push({
         kind: 'unscanned',
         label: t('身份未扫描 {0}', [unscannedCount]),
-        tooltip: t('该数据源有 {0} 张表尚未做身份全量扫描（主键决定对象记录的唯一标识，缺失会在发布时硬阻断）{1}。点击打开「编辑表信息 → 身份就绪」点「扫描全量」。', [unscannedCount, identityTableNames(data.identityUnscannedTables)]),
+        tooltip: t('该数据来源有 {0} 张表尚未做身份全量扫描（主键决定对象记录的唯一标识，缺失会在发布时硬阻断）{1}。点击打开「编辑表信息 → 身份就绪」点「扫描全量」。', [unscannedCount, identityTableNames(data.identityUnscannedTables)]),
       })
     }
     // 采样型来源（关系型/在线）：只到"样本内唯一"这一级，明确标注（样本），不与全量候选混为一谈
@@ -324,7 +324,7 @@ export function createWorkbenchTreeDisplay(context = {}) {
       badges.push({
         kind: 'candidate-sample',
         label: t('主键建议 {0}（样本）', [sampleHintCount]),
-        tooltip: t('该数据源有 {0} 张表在受控采样里存在非空且唯一的列，可作主键提示{1}。样本唯一不等于全量唯一，发布前请用全量数据确认。', [sampleHintCount, identityTableNames(data.identitySampleHintTables)]),
+        tooltip: t('该数据来源有 {0} 张表在受控采样里存在非空且唯一的列，可作主键提示{1}。样本唯一不等于全量唯一，发布前请用全量数据确认。', [sampleHintCount, identityTableNames(data.identitySampleHintTables)]),
       })
     }
     return badges
@@ -348,7 +348,7 @@ export function createWorkbenchTreeDisplay(context = {}) {
     }
     for (const item of getTreeIdentityBadges(data)) {
       badges.push({
-        // 徽标可以自带 `action`（如数据源行的「全部采纳」）；没带就落到「打开编辑表信息」
+        // 徽标可以自带 `action`（如数据来源行的「全部采纳」）；没带就落到「打开编辑表信息」
         key: item.key || `identity-${item.kind}`,
         kind: item.kind,
         label: item.label,

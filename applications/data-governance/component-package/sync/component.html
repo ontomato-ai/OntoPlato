@@ -1,0 +1,10 @@
+<component :is="'style'" v-text="originalStyles" />
+<div class="gewu-data-sync-root">
+  <div v-if="error" class="gewu-data-sync-error" role="alert">{{ error }}</div>
+  <div ref="host" v-show="!error" class="gewu-data-sync-host"></div>
+  <div hidden>
+    <slot name="api" :context="context" />
+    <slot name="flows" :context="context" />
+    <slot name="tools" :context="context" />
+  </div>
+</div>

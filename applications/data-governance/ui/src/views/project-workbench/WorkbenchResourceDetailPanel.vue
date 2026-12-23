@@ -152,7 +152,7 @@ const props = defineProps({
   selectedNode: { type: Object, default: () => ({}) },
   contextSections: { type: Array, default: () => [] },
   hideInspectorTabs: { type: Boolean, default: false },
-  // 数据源画布：浮框收成左下角的小卡片（用户 2026-11-25「不要拉通了，精致一点」）
+  // 数据来源画布：浮框收成左下角的小卡片（用户 2026-11-25「不要拉通了，精致一点」）
   compact: { type: Boolean, default: false },
   getInspectorTabBadge: { type: Function, required: true },
   resolveDatasourceActionTooltip: { type: Function, required: true },
@@ -173,7 +173,7 @@ const visibleResourceActionCount = ref(Number.MAX_SAFE_INTEGER)
 let footerResizeObserver = null
 
 const resourceTypeLabels = {
-  datasource: t('数据源'),
+  datasource: t('数据来源'),
   table: '源表',
   field: '源字段',
   'source-table': t('源表'),
@@ -218,7 +218,7 @@ const footerActions = computed(() => {
   ))
 })
 const resourceFooterTitle = computed(() => {
-  if (isDatasource(props.selectedNode)) return t('数据源操作')
+  if (isDatasource(props.selectedNode)) return t('数据来源操作')
   if (footerActionSections.value[0]?.title) return footerActionSections.value[0].title
   return t('{0}操作', [props.selectedDrawerTypeLabel || t('资源')])
 })
@@ -269,7 +269,7 @@ function datasourceActionIcon(iconKey = '') {
     create_knowledge_asset: PlusOutlined,
     edit_knowledge_asset: EditOutlined,
     delete_knowledge_asset: DeleteOutlined,
-    // 2026-10-10：关系详情的编辑/删除移到浮框底部动作条（与数据源、本体对象一致）
+    // 2026-10-10：关系详情的编辑/删除移到浮框底部动作条（与数据来源、本体对象一致）
     edit_ontology_relation: EditOutlined,
     delete_ontology_relation: DeleteOutlined,
     mark_knowledge_asset_status: StopOutlined,
@@ -355,7 +355,7 @@ onBeforeUnmount(() => footerResizeObserver?.disconnect())
   top: auto;
   left: auto;
   right: 16px;
-  /* 让开底部那条模块统计栏（数据源 / 表 2/23 …），别压住它 */
+  /* 让开底部那条模块统计栏（数据来源 / 表 2/23 …），别压住它 */
   bottom: 52px;
   width: min(384px, calc(100% - 32px));
   max-height: 58%;

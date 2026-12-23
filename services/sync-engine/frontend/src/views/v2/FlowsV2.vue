@@ -116,7 +116,7 @@
         <div class="flows-ai-entry-copy">
           <span class="flows-ai-entry-badge">AI 开发</span>
           <strong>也可以直接让 AI 帮你写脚本、编流程</strong>
-          <p>描述数据源、转换要求和目标，AI 会读取当前目标系统与执行器上下文；生成后仍需你确认发布。比如“把 PostgreSQL 客户表按编号去重后写回”或“检查流程为什么失败”。</p>
+          <p>描述数据来源、转换要求和目标，AI 会读取当前目标系统与执行器上下文；生成后仍需你确认发布。比如“把 PostgreSQL 客户表按编号去重后写回”或“检查流程为什么失败”。</p>
         </div>
         <a-button type="primary" @click="openAiDevelopment">去 AI 对话框</a-button>
       </section>
@@ -885,7 +885,7 @@ function openAiDevelopment() {
   const prompt = [
     '我想在数据同步里开发一个自定义同步。',
     '请先读取当前项目的同步编排上下文（目标系统、执行器、已有脚本和流程），再引导我完成：',
-    '1）选择数据源与目标；2）明确转换、校验和输出要求；3）生成脚本或流程草案，发布前让我确认。',
+    '1）选择数据来源与目标；2）明确转换、校验和输出要求；3）生成脚本或流程草案，发布前让我确认。',
   ].join('')
   if (window.parent === window) {
     message.info('请从项目工作台打开数据同步，再使用「用 AI 开发」')

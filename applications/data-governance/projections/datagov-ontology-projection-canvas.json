@@ -1,0 +1,51 @@
+{
+  "name": "双层 2.5D 投影与铺平画布",
+  "description": "复用原版 ProjectionCanvas.vue 组件包（Canvas 2D 双层 2.5D 透视、浅角梯形铺平、光点流向动效与字段展开卡），供手动建模画布面板独立挂载。",
+  "visibility": "domain",
+  "componentId": "datagov-ontology:ProjectionCanvas",
+  "inputs": {
+    "activeTableKey": {
+      "kind": "scalar",
+      "type": "string"
+    },
+    "activeClassName": {
+      "kind": "scalar",
+      "type": "string"
+    },
+    "expandedKey": {
+      "kind": "scalar",
+      "type": "string"
+    }
+  },
+  "outputs": {
+    "selected": {
+      "kind": "object",
+      "objectType": "platform:ObjectType"
+    }
+  },
+  "data": {
+    "objects": {
+      "source": {
+        "type": {
+          "kind": "PlatformObjectType",
+          "id": "platform:ObjectType"
+        }
+      },
+      "read": "list",
+      "params": {}
+    },
+    "relations": {
+      "source": {
+        "type": {
+          "kind": "PlatformObjectType",
+          "id": "platform:Relationship"
+        }
+      },
+      "read": "list",
+      "params": {}
+    }
+  },
+  "config": {
+    "commands": []
+  }
+}

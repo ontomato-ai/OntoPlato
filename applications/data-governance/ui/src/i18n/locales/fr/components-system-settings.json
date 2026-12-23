@@ -197,7 +197,7 @@
   "关系已创建": "Relation créée",
   "关系已更新": "Relation mise à jour",
   "管理数据同步服务提供的关系型目标驱动；停用后不会出现在目标配置中。": "Pilote les cibles relationnelles fournies par le service de synchronisation des données ; une fois désactivé, il n'apparaît plus dans la configuration des cibles.",
-  "管理员确认后可供项目绑定使用；项目建模仍以用户资料、数据源和业务问题优先。": "Après confirmation par l'administrateur, il est disponible pour être lié à un projet ; la modélisation du projet donne toujours la priorité aux données utilisateur, aux sources de données et aux problématiques métier.",
+  "管理员确认后可供项目绑定使用；项目建模仍以用户资料、数据来源和业务问题优先。": "Après confirmation par l'administrateur, il est disponible pour être lié à un projet ; la modélisation du projet donne toujours la priorité aux données utilisateur, aux sources de données et aux problématiques métier.",
   "管理员已确认": "Confirmé par l'administrateur",
   "规范名称": "Nom normalisé",
   "规则域": "Domaine de règles",

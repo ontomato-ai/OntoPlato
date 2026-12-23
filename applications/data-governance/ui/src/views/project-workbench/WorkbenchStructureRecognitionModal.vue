@@ -20,7 +20,7 @@
         <CheckCircleFilled class="sr-icon sr-icon--success" />
         <div class="sr-state-copy">
           <strong>{{ $t('解析完成') }}</strong>
-          <em>{{ $t('已读取 \u007b0\u007d 张表，左侧数据源树已刷新。', [status.table_count || 0]) }}</em>
+          <em>{{ $t('已读取 \u007b0\u007d 张表，左侧数据来源树已刷新。', [status.table_count || 0]) }}</em>
         </div>
       </div>
 
@@ -36,7 +36,7 @@
         <a-spin />
         <div class="sr-state-copy">
           <strong>{{ statusLabel }}</strong>
-          <em>{{ $t('正在后台确定性读取表结构（DDL + 受控采样）并生成字段语义，完成后会自动刷新左侧数据源树。') }}</em>
+          <em>{{ $t('正在后台确定性读取表结构（DDL + 受控采样）并生成字段语义，完成后会自动刷新左侧数据来源树。') }}</em>
         </div>
       </div>
 

@@ -1,4 +1,4 @@
-// 验证工作台空状态文案与按钮：新项目（无数据源/知识/本体）下检查各视图占位。
+// 验证工作台空状态文案与按钮：新项目（无数据来源/知识/本体）下检查各视图占位。
 const { chromium } = require('playwright')
 
 const baseUrl = process.env.UI_BASE_URL || 'http://127.0.0.1:18182'
@@ -47,10 +47,10 @@ const baseUrl = process.env.UI_BASE_URL || 'http://127.0.0.1:18182'
     // 默认视图（知识素材）
     console.log('① 知识素材空状态:', JSON.stringify(await grab(), null, 2))
 
-    // 切到数据源视图：点击左侧导航「数据源」
+    // 切到数据来源视图：点击左侧导航「数据来源」
     await page.click('[data-onboarding="rail-data"]')
     await page.waitForTimeout(1500)
-    console.log('② 数据源空状态:', JSON.stringify(await grab(), null, 2))
+    console.log('② 数据来源空状态:', JSON.stringify(await grab(), null, 2))
 
     // 切到本体模型视图
     await page.click('[data-onboarding="rail-ontology"]')

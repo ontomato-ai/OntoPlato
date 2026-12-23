@@ -155,11 +155,11 @@ export function relationshipDependencyLabel(item = {}, { objectName = '', attrib
     mapping_multisource_unsupported: '这个属性来自多个来源，当前关系生成方式无法处理。',
     mapping_source_required: '用于生成关系数据的属性没有可用的来源字段。',
     scope_excluded: '这个来源不在当前建模范围内，请调整范围或重新选择来源。',
-    source_schema_required: '找不到对应的来源表或字段，请检查数据源结构并重新选择。',
+    source_schema_required: '找不到对应的来源表或字段，请检查数据来源结构并重新选择。',
     join_type_unsupported: '两边字段类型不兼容，请选择类型相容的字段。',
     relationship_endpoint_mismatch: '连接条件没有把关系两端的对象连起来，请检查连接字段。',
     relationship_rule_endpoint_mismatch: '连接条件没有把关系两端的对象连起来，请补全缺少的连接条件。',
-    identity_reference_evidence_required: '缺少业务属性引用对方对象唯一标识的来源依据，请核对数据源的关系信息。',
+    identity_reference_evidence_required: '缺少业务属性引用对方对象唯一标识的来源依据，请核对数据来源的关系信息。',
     identity_reference_evidence_conflict: '来源中有相互冲突的对象引用，请确认哪条来源关系有效。',
     identity_reference_invalid_keys: '引用字段与对应对象的唯一标识未能完整对应，请核对字段映射。',
     identity_reference_components_required: '引用字段没有覆盖对方对象唯一标识的全部字段，请补齐匹配条件。',
@@ -172,7 +172,7 @@ export function relationshipDependencyLabel(item = {}, { objectName = '', attrib
     item.attribute, ...(Array.isArray(item.fields) ? item.fields : []),
     Array.isArray(item.types) && item.types.some(Boolean) ? `字段类型：${item.types.map(value => value || '未知').join(' / ')}` : '']
     .filter(Boolean)
-  const technical = [item.datasource_id ? `数据源编号 ${item.datasource_id}` : '', item.resource_key].filter(Boolean).join(' · ')
+  const technical = [item.datasource_id ? `数据来源编号 ${item.datasource_id}` : '', item.resource_key].filter(Boolean).join(' · ')
   const detail = !names[item.code] && (item.message || item.code)
     ? `检查详情：${item.message || item.code}`
     : ''

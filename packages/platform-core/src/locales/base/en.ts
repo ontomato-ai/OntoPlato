@@ -1442,6 +1442,12 @@ export default {
       "recentVisit": "Recent visit",
       "agentSession": "Session",
       "personalBoard": "Personal board",
+      "syncApiSource": "SyncApiSource",
+      "syncFlow": "SyncFlow",
+      "syncTool": "SyncTool",
+      "syncBatch": "Sync batch",
+      "syncTarget": "Sync target",
+      "syncModel": "Sync model",
     },
     "relations": {
       "object-type": {

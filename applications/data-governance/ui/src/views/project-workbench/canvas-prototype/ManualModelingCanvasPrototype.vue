@@ -106,13 +106,13 @@
 
         <!-- ── 双画布 ───────────────────────────────────────────── -->
         <div ref="bodyRef" class="mcp-canvases" :class="{ 'has-dock': focusMode, 'has-bar': Boolean(selectionBarKind) }">
-          <!-- 左画布：数据源 → 表卡 → 字段行 -->
+          <!-- 左画布：数据来源 → 表卡 → 字段行 -->
           <section class="mcp-pane" :style="{ flex: `0 0 ${leftPercent}%` }">
             <div class="mcp-pane-head">
               <div class="mcp-pane-title">
                 <DatabaseOutlined />
-                <strong>数据源</strong>
-                <span>{{ tables.length }} 张表 · {{ sources.length }} 个数据源</span>
+                <strong>数据来源</strong>
+                <span>{{ tables.length }} 张表 · {{ sources.length }} 个数据来源</span>
               </div>
               <div class="mcp-pane-head-extra">
                 <span class="mcp-head-chip">画布 {{ canvasTableNodes.length }}/{{ tableNodes.length }} 张</span>

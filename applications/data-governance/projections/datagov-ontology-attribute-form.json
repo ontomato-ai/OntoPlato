@@ -1,0 +1,38 @@
+{
+  "name": "本体属性编辑表单",
+  "description": "按平台属性表单读法加载可编辑字段；保存经 platform:Attribute.save 具名操作，人与页面旁智能体共用同一表单、目标、权限和确认。",
+  "visibility": "domain",
+  "componentId": "@ontomato/sdk:ObjectForm",
+  "inputs": {
+    "target": {
+      "kind": "object",
+      "objectType": "platform:Attribute"
+    }
+  },
+  "outputs": {},
+  "data": {
+    "form": {
+      "source": {
+        "object": {
+          "input": "target"
+        }
+      },
+      "read": "form",
+      "params": {}
+    }
+  },
+  "operations": {
+    "save": {
+      "operation": {
+        "kind": "PlatformOperation",
+        "id": "platform:Attribute.save"
+      },
+      "target": {
+        "input": "target"
+      }
+    }
+  },
+  "config": {
+    "actions": "footer"
+  }
+}

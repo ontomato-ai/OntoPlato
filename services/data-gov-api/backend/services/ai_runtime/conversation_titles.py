@@ -290,21 +290,12 @@ async def ensure_conversation_title_after_user_message(
     ):
         return False
     title_before_generation = conversation.title
-    from services.platform_model_runtime import PlatformModelError
-
-    try:
-        llm_model = await build_langchain_llm_for_module(
-            db,
-            conversation.module or "general_ai",
-            project_id=conversation.project_id or 0,
-            model_scene="lightweight",
-        )
-    except PlatformModelError as exc:
-        logger.info(
-            "Skipping AI title generation because platform model is unavailable: %s",
-            exc,
-        )
-        llm_model = None
+    llm_model = await build_langchain_llm_for_module(
+        db,
+        conversation.module or "general_ai",
+        project_id=conversation.project_id or 0,
+        model_scene="lightweight",
+    )
     suggested_title = await suggest_conversation_title(
         llm_model,
         user_content=first_user_content,

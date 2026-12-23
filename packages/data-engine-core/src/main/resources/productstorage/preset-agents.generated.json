@@ -336,9 +336,92 @@
       "references": []
     },
     {
+      "kind": "gewu-modeling",
+      "name": "格物建模助手",
+      "sortOrder": 3,
+      "applicationId": "app-datagov-workbench",
+      "builtInSkills": [
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
+          "name": "ontoplato-gewu-modeling",
+          "preload": true
+        },
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
+          "name": "gewu-mapping-rule-design"
+        },
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
+          "name": "gewu-ontology-direct-mapping"
+        },
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
+          "name": "gewu-ontology-incremental-modeling"
+        },
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
+          "name": "gewu-ontology-modeling",
+          "preload": true
+        },
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
+          "name": "gewu-ontology-modeling-report"
+        },
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
+          "name": "ontoplato-page-operator"
+        }
+      ],
+      "supportedCallbacks": [
+        "page-control"
+      ],
+      "definition": {
+        "kind": "gewu-modeling",
+        "name": "格物建模助手",
+        "description": "在格物工作台中基于当前可访问的数据源推进本体建模，并核对投影回读。",
+        "icon": "{\"key\":\"Workflow\",\"color\":\"#EAF3FF\"}",
+        "enabled": true,
+        "systemPrompt": null,
+        "engine": null,
+        "modelSelection": {
+          "modelId": null
+        },
+        "skills": [],
+        "classNames": [],
+        "enabledMcpServiceIds": [],
+        "delegationTargets": [],
+        "starterPrompts": [],
+        "sortOrder": 3,
+        "applicationId": "app-datagov-workbench",
+        "executionUserId": null
+      },
+      "references": []
+    },
+    {
       "kind": "app-builder",
       "name": "App builder",
-      "sortOrder": 3,
+      "sortOrder": 4,
       "applicationId": "app-builder",
       "definition": {
         "kind": "app-builder",
@@ -356,7 +439,7 @@
         "enabledMcpServiceIds": [],
         "delegationTargets": [],
         "starterPrompts": [],
-        "sortOrder": 3,
+        "sortOrder": 4,
         "applicationId": "app-builder",
         "executionUserId": null
       },
@@ -365,7 +448,7 @@
     {
       "kind": "ops-diagnosis",
       "name": "Quality diagnosis",
-      "sortOrder": 4,
+      "sortOrder": 5,
       "applicationId": "operations",
       "builtInSkills": [
         {
@@ -406,7 +489,7 @@
         "enabledMcpServiceIds": [],
         "delegationTargets": [],
         "starterPrompts": [],
-        "sortOrder": 4,
+        "sortOrder": 5,
         "applicationId": "operations",
         "executionUserId": null
       },
@@ -416,7 +499,7 @@
       "id": "dd3b91b9-9214-4aa6-9937-fb07fd37b232",
       "kind": "retrieval",
       "name": "Data retrieval",
-      "sortOrder": 5,
+      "sortOrder": 6,
       "applicationId": null,
       "builtInSkills": [
         {
@@ -456,7 +539,7 @@
         "enabledMcpServiceIds": [],
         "delegationTargets": [],
         "starterPrompts": [],
-        "sortOrder": 5,
+        "sortOrder": 6,
         "applicationId": null,
         "executionUserId": null
       },

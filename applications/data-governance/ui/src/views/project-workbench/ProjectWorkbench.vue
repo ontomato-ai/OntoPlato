@@ -103,7 +103,7 @@ import WorkbenchManualModelingWorkbench from './WorkbenchManualModelingWorkbench
 import ManualModelingCanvasPrototypeV3 from './canvas-prototype/ManualModelingCanvasPrototypeV3.vue'
 import WorkbenchQuickTableMappingModal from './WorkbenchQuickTableMappingModal.vue'
 import WorkbenchResourceSidebar from './WorkbenchResourceSidebar.vue'
-// 用户 2026-09-30：数据源模块的 TAB 用平台共享分段组件（布局规范第 2 条）。
+// 用户 2026-09-30：数据来源模块的 TAB 用平台共享分段组件（布局规范第 2 条）。
 import WorkbenchSegmentedTabs from './components/WorkbenchSegmentedTabs.vue'
 import WorkbenchResourceDetailPanel from './WorkbenchResourceDetailPanel.vue'
 import ScheduledTaskEditorDrawer from '@/components/scheduled-tasks/ScheduledTaskEditorDrawer.vue'
@@ -296,7 +296,7 @@ const leftPanelState = reactive({ ...defaultLeftPanelState })
 const leftResourcePaneVisible = computed(() => leftPanelState.resourcePaneVisible)
 
 const leftPanelTrackWidth = computed(() => (
-  // 数据源/知识资产模块且一条都没有（用户 2026-09-25）：不显示左树，画布直接占满整幅，
+  // 数据来源/知识资产模块且一条都没有（用户 2026-09-25）：不显示左树，画布直接占满整幅，
   // 空态改由画布里的能力卡承担（见 WorkbenchEmptyGuide）。
   workbenchModuleEmptyPage.value
     ? 0
@@ -328,7 +328,7 @@ const validationWaiverSubmitting = ref(false)
 const ontologyIssuesModalOpen = ref(false)
 // `coverageModalOpen` / `mappingCoverageModalOpen` 随两个明细弹框一起删除（2026-10-14）
 // 手动建模工作台弹框：**两条专用入口**（2026-10-13 用户拍板 A 案）
-//   · mode='prefill' →「按数据源铺本体」（表→对象、列→属性、外键→关系，复核后一次写入）
+//   · mode='prefill' →「按数据来源铺本体」（表→对象、列→属性、外键→关系，复核后一次写入）
 //   · mode='mapping' →「批量字段映射」（字段→属性的批量精修，从属性弹框/画布「补映射」深链进入）
 // 对象/属性/关系/业务域的手动编辑统一归**手动建模画布**（`manualModelingCanvasOpen`）。
 const directMappingModalOpen = ref(false)
@@ -338,8 +338,8 @@ const manualWorkbenchMode = ref('prefill')
 const manualModelingInitialStep = ref(0)
 const manualModelingInitialFieldMappingTarget = ref(null)
 // ── 资源树「表 → 本体对象」一键映射（用户 2026-09-29）─────────────────────
-// 表行右键 / 批量条进入：多选用 Ctrl(⌘)/Shift 点击表名累积，支持跨数据源。
-// 只存最小事实（key + 数据源 + 表名），节点在刷新后可能重建，展示前按 key 回查当前树。
+// 表行右键 / 批量条进入：多选用 Ctrl(⌘)/Shift 点击表名累积，支持跨数据来源。
+// 只存最小事实（key + 数据来源 + 表名），节点在刷新后可能重建，展示前按 key 回查当前树。
 const sourceTableSelection = ref([])
 const quickTableMappingOpen = ref(false)
 const quickTableMappingSelections = ref([])
@@ -479,7 +479,7 @@ const qualityRunError = ref('')
 const qualityRunWarnings = ref([])
 // 深链定位：待办中心/质量中心打开评估弹框时携带的目标问题，弹框聚焦后由自身清空
 const qualityRunInitialFindingId = ref('')
-// 尚未评估的数据源标识：弹框停在“待开始”状态时，供「开始评估」动作使用
+// 尚未评估的数据来源标识：弹框停在“待开始”状态时，供「开始评估」动作使用
 const qualityRunIdleDatasourceId = ref(0)
 const qualityHistoryOpen = ref(false)
 const qualityHistoryItems = ref([])
@@ -507,7 +507,7 @@ function scanHarnessQualityRunResult() {
   if (!runId || runId === observedHarnessQualityRunId) return
   observedHarnessQualityRunId = runId
   qualityRunStore.adoptRun(result)
-  qualityRunDatasourceName.value = result.datasource_name || t('当前数据源')
+  qualityRunDatasourceName.value = result.datasource_name || t('当前数据来源')
   qualityRunReport.value = {}
   qualityRunError.value = ''
   qualityRunWarnings.value = []
@@ -549,7 +549,7 @@ const attributeEditInitialTab = ref('basic')
 const scheduledTaskEditorOpen = ref(false)
 const scheduledTaskPrefill = ref({})
 const openProjectTaskCenter = inject('openProjectTaskCenter', null)
-/** 数据源项目级动作（壳 provide）：顶栏的「变更策略 / 建模范围」用它，与左树同一套口径。 */
+/** 数据来源项目级动作（壳 provide）：顶栏的「变更策略 / 建模范围」用它，与左树同一套口径。 */
 const dataSourceTreeActions = inject('dataSourceTreeActions', null)
 const modelingScopeDrawerOpen = ref(false)
 const modelingScopeTarget = ref(null)
@@ -560,7 +560,7 @@ const modelingScopeQuickOpen = ref(false)
 const modelingScopeQuickTarget = ref(null)
 const modelingScopeQuickAnchor = ref({ x: 0, y: 0 })
 const modelingScopePayload = ref({ revision: 0, scope_hash: '', items: [], stale_rules: [], suppressed_mappings: [], conflicts: [], can_edit: false, loaded: false, error: '' })
-// 「管理建模范围」是否可编辑：左栏「数据源」菜单行的 ⋯ 菜单按同一口径决定是否显示，
+// 「管理建模范围」是否可编辑：左栏「数据来源」菜单行的 ⋯ 菜单按同一口径决定是否显示，
 // 所以经三栏壳桥（capabilities）发布出去，避免左栏自己再判一套权限。
 const modelingScopeCanEdit = computed(() => (
   modelingScopePayload.value.loaded === true && modelingScopePayload.value.can_edit === true
@@ -619,7 +619,7 @@ watch(
     }
     /**
      * 切顶部 TAB 回来后，模块树必须重新拉一次（用户 2026-09-25 报的必现 BUG）：
-     * 切回数据源时左树停在「还没有数据源」空态，而刷新页面就正常——说明这次重载被"已加载"守卫
+     * 切回数据来源时左树停在「还没有数据来源」空态，而刷新页面就正常——说明这次重载被"已加载"守卫
      * 跳过、或上一次的加载结果被丢弃（isCurrent 判定），界面就一直空着。
      * 这里在 tab 变化后**强制**重载当前模块的树（loading 中会自然跳过，不会重复发请求）。
      */
@@ -650,7 +650,7 @@ const attributeSourceFocus = ref(null)
 const showDatasourceModal = ref(false)
 const showApiOnboardingModal = ref(false)
 const showApiSyncPolicyModal = ref(false)
-// 只读 SQL 数据集（逻辑数据集）弹框：入口在「新增数据源」里，见 openSqlDatasetFromDatasourceModal
+// 只读 SQL 数据集（逻辑数据集）弹框：入口在「新增数据来源」里，见 openSqlDatasetFromDatasourceModal
 const showSqlDatasetModal = ref(false)
 const apiSyncPolicyDatasource = ref(null)
 const showStructureRecognitionModal = ref(false)
@@ -666,7 +666,7 @@ function openStructureRecognitionProgress(target = {}) {
 }
 
 function handleStructureRecognitionDone() {
-  // 解析完成/失败后统一刷新左侧数据源树，让新增数据源的表结构立刻可见。
+  // 解析完成/失败后统一刷新左侧数据来源树，让新增数据来源的表结构立刻可见。
   void loadWorkbenchResources().catch(() => {})
 }
 
@@ -693,8 +693,8 @@ async function handleApiOnboardingStarted(payload = {}) {
 
   // 把弹框里收集到的接口文档内容 / 文件名 / 网址写入可见的 AI 消息里，
   // 用户能看到「系统已经收到了哪些材料」，更有确定性。
-  const introParts = [t('我要接入一个 API 数据源，请帮我自动配置（AI 自动配置 API 数据源）。')]
-  if (payload.datasourceName) introParts.push(t('数据源名称：{0}', [payload.datasourceName]))
+  const introParts = [t('我要接入一个 API 数据来源，请帮我自动配置（AI 自动配置 API 数据来源）。')]
+  if (payload.datasourceName) introParts.push(t('数据来源名称：{0}', [payload.datasourceName]))
   const docParts = []
   if (payload.documentContent) {
     const content = typeof payload.documentContent === 'string' ? payload.documentContent.trim() : ''
@@ -717,14 +717,14 @@ async function handleApiOnboardingStarted(payload = {}) {
   }
   const docBlock = docParts.length ? '\n\n' + docParts.join('\n') : ''
   const instruction = introParts.join('\n') + docBlock
-    + t('\n\n请读取接口文档、生成配置候选，受控探测只读接口；发现多个资源时让我选择要接入的资源，确认后再创建数据源。')
+    + t('\n\n请读取接口文档、生成配置候选，受控探测只读接口；发现多个资源时让我选择要接入的资源，确认后再创建数据来源。')
 
   try {
     await aiRuntimeStore.triggerExecution({
       projectId: Number(projectId.value),
       module: 'data_access',
       action: 'onboard_api_source',
-      actionLabel: t('AI 配置 API 数据源'),
+      actionLabel: t('AI 配置 API 数据来源'),
       instruction,
       displayFiles: payload.documentFileObject?.file_id ? [payload.documentFileObject] : [],
       params: {
@@ -754,13 +754,13 @@ function handleApiOnboardingDirectChat(payload = {}) {
   // 用户可在 AI 输入框里上传接口文档 / 粘贴文档网址 / 描述凭据。
   openAiConversationPanel()
   aiRuntimeStore.prefillWorkbenchInput(
-    t('我要接入一个 API 数据源，请帮我自动配置（AI 自动配置 API 数据源）。\n\n')
+    t('我要接入一个 API 数据来源，请帮我自动配置（AI 自动配置 API 数据来源）。\n\n')
     + t('接口信息（请补充或替换）：\n')
     + t('- 接口根地址：https://（请填写）\n')
     + t('- 接口文档：可上传 PDF/Word/Markdown，或粘贴文档内容，或给一个文档网址\n')
     + t('- 认证方式：无 / Bearer Token / API Key / 用户名密码 / 签名 / OAuth2（请选择）\n')
     + t('- 认证凭据：（请填写，或按提示在安全凭据卡中填写）\n\n')
-    + t('请读取接口文档、生成配置候选，受控探测只读接口；发现多个资源时让我选择要接入的资源，确认后再创建数据源。'),
+    + t('请读取接口文档、生成配置候选，受控探测只读接口；发现多个资源时让我选择要接入的资源，确认后再创建数据来源。'),
     {
       source: 'project_workbench.api_source_onboarding_direct',
       module: 'data_access',
@@ -959,7 +959,7 @@ const showTransientKnowledgeGraphTab = ref(false)
  *
  * 真机 BUG（用户 2026-09-25）：`?tab=` 的 watcher 只设置了 activeRailTab，
  * 而 activeWorkbenchGraphView 初值是 'knowledge'，于是从深链或左栏菜单进入
- * "数据源 / 知识资产 / 问数语义 / 本体模型"时，画布**始终停在知识模块的"流程画布"**，
+ * "数据来源 / 知识资产 / 问数语义 / 本体模型"时，画布**始终停在知识模块的"流程画布"**，
  * 与左侧资源树显示的模块对不上（树换了、画布没换）。
  * switchRailTab() 里有正确逻辑，但深链路径绕过了它；这里统一兜住两条路径。
  */
@@ -1160,7 +1160,7 @@ const workbenchRootClasses = computed(() => ({
 }))
 const workbenchCanvasGuideKey = computed(() => 'workbench-ontology')
 const inspectorTabKeys = inspectorTabs.map(tab => tab.key)
-// 数据源/表/字段的问题统一走集中质量中心，详情浮框不再单独开设问题 TAB
+// 数据来源/表/字段的问题统一走集中质量中心，详情浮框不再单独开设问题 TAB
 const issueInspectorNodeTypes = new Set()
 const inspectorHistoryHiddenNodeTypes = new Set([
   'datasource',
@@ -1434,7 +1434,7 @@ const sourceSchemaTables = computed(() => {
           || tableNode.raw?.semantic_metadata?.source_object_kind
           || '',
         modelingStatus: tableNode.modelingStatus || tableNode.detail?.basic?.find(item => item.label === '建模状态')?.value || '',
-        // 就绪摘要（用户三十七次反馈：画布上的表要看到与「数据源」侧栏**同源**的信息 —— 类型待复核 / 身份就绪 / 映射覆盖）。
+        // 就绪摘要（用户三十七次反馈：画布上的表要看到与「数据来源」侧栏**同源**的信息 —— 类型待复核 / 身份就绪 / 映射覆盖）。
         // ⚠️ 这些计数挂在**槽节点**上（侧栏是先 `resolveTreeSlotNode(node)`＝`node.dataRef || node` 再读），
         // 所以这里两种层都读一遍，保证与侧栏同一份事实（不要在画布里另算一套启发式）。
         pendingReviewCount: Number(tableNode.dataRef?.pendingReviewCount ?? tableNode.pendingReviewCount ?? 0),
@@ -1486,7 +1486,7 @@ const sourceSchemaTables = computed(() => {
 })
 /**
  * 源侧还没定唯一标识的**表数**（用户 2026-10-14：发布检查左栏要有一条建议项）。
- * 事实源就是数据源树徽标上的三个计数之和（同一份 `treeGroups.data`，不另算一套）：
+ * 事实源就是数据来源树徽标上的三个计数之和（同一份 `treeGroups.data`，不另算一套）：
  * 「主键候选 / 身份未定 / 身份未扫描」——它们都不阻断本体发布，但同步会因缺身份规则失败。
  */
 const sourceIdentityPendingCount = computed(() => (treeGroups.data || []).reduce((sum, node) => {
@@ -1506,7 +1506,7 @@ const workbenchDatasourceCount = computed(() => {
 })
 /**
  * 模块级「整幅内容页」（用户 2026-09-25）：
- * 数据源 / 本体模型 在**已加载且一条都没有**时，右栏不再显示"左树 + 右画布"两栏，
+ * 数据来源 / 本体模型 在**已加载且一条都没有**时，右栏不再显示"左树 + 右画布"两栏，
  * 直接整幅展示平台能力并支持点击快捷添加（能力卡在 WorkbenchEmptyGuide 里）。
  * 知识资产 / 问数语义：已改成整幅清单视图（三分 TAB / 列表 + 筛选），左侧那棵树不再需要 → **始终**整幅。
  */
@@ -1529,9 +1529,9 @@ const workbenchModuleEmptyPage = computed(() => (
 /**
  * 模块功能顶栏动作清单。
  *
- * 用户 2026-10-09：**已清空** —— 原来只有数据源模块用它，装的是项目级低频动作
- * （变更策略 / 建模范围 / 质量评估）。用户要求把这三颗挪到**数据源树的底部**
- * （`WorkbenchResourceSidebar` 的 `.tree-config-bar`，就在「新建数据源 / 上传文件」上方），
+ * 用户 2026-10-09：**已清空** —— 原来只有数据来源模块用它，装的是项目级低频动作
+ * （变更策略 / 建模范围 / 质量评估）。用户要求把这三颗挪到**数据来源树的底部**
+ * （`WorkbenchResourceSidebar` 的 `.tree-config-bar`，就在「新建数据来源 / 上传文件」上方），
  * 理由是：它们是"对整棵树/整个项目"的配置，放在树底部比放在画布顶部更符合操作路径。
  * 顶栏因此不再渲染，工作台网格第 1 行自动塌成 0px（下面 gridTemplateRows 已按空清单处理）。
  * 组件与这条清单都**保留**：将来有别的模块需要在画布上方放功能入口时，直接往这里 push。
@@ -1752,7 +1752,7 @@ const sidebarNavigationGroups = computed(() => resourceNavigationGroups
 
 const activeWorkbenchPageContext = computed(() => {
   const activeNavigationItem = resolveResourceNavigationItem(activeRailTab.value)
-  const railLabel = activeNavigationItem?.label || workbenchTabLabel(resourceTabs, activeRailTab.value, t('数据源'))
+  const railLabel = activeNavigationItem?.label || workbenchTabLabel(resourceTabs, activeRailTab.value, t('数据来源'))
   const availableRailTabs = resourceNavigationItems.map(item => ({
     key: item.defaultTab,
     label: item.label,
@@ -2028,7 +2028,7 @@ const highlightedSourceFieldKeys = computed(() => (
 ))
 const selectedDrawerTypeLabel = computed(() => {
   const detailLabels = {
-    datasource: t('数据源详情'),
+    datasource: t('数据来源详情'),
     table: '表详情',
     field: '字段详情',
     'source-table': t('表详情'),
@@ -2329,7 +2329,7 @@ const workbenchGraphInteractions = createWorkbenchGraphInteractions({
   resourcePanelOpen,
   relationDomainFilter,
   revealSourceTreeNodesForAttribute,
-  // 定位/选中数据源树节点时确保资源栏在场（用户可能刚把它收起过）
+  // 定位/选中数据来源树节点时确保资源栏在场（用户可能刚把它收起过）
   revealResourcePane: () => updateLeftPanelState('reveal-resource-pane'),
   resolveNodeType,
   openObjectIdentityRuleEditor: openObjectIdentityRuleEditorFromCanvas,
@@ -2542,9 +2542,9 @@ const {
   confirmDeleteDatasource,
 } = workbenchDatasourceActions
 
-// 文件上传弹框 ↔ 新增数据源弹框 相互打通：
-// 上传弹框的「关系型数据库 / API 接口」快捷按钮切到新增数据源弹框并预选类型；
-// 新增数据源弹框的「上传文件型数据源 / 文档」入口切回上传弹框。
+// 文件上传弹框 ↔ 新增数据来源弹框 相互打通：
+// 上传弹框的「关系型数据库 / API 接口」快捷按钮切到新增数据来源弹框并预选类型；
+// 新增数据来源弹框的「上传文件型数据来源 / 文档」入口切回上传弹框。
 watch(showDatasourceModal, (open) => {
   if (!open) datasourcePreferredType.value = ''
 })
@@ -2560,7 +2560,7 @@ function openFileUploadFromDatasourceModal() {
   openFileDatasourceUploadModal()
 }
 
-// 逻辑数据集入口：从「新增数据源」弹框切到只读 SQL 数据集弹框（目标 ⑤ 的用户可达入口）
+// 逻辑数据集入口：从「新增数据来源」弹框切到只读 SQL 数据集弹框（目标 ⑤ 的用户可达入口）
 function openSqlDatasetFromDatasourceModal() {
   showDatasourceModal.value = false
   showSqlDatasetModal.value = true
@@ -2656,7 +2656,7 @@ const pendingCandidatePhase = computed(() => pendingCandidate.value ? releaseChe
  * 口径（2026-09-16 用户拍板，2026-09-18 复核）：
  *   源结构变更（DDL drift）→ 变更待办提案 → AI/人工融合 → **本体变更** ← 也来自直接编辑本体
  *   → 发布候选（publish_release_candidate）→ 下游数据同步（trigger=on_ontology_change）。
- * 也就是说「本体变更」是两条路的汇合点，而**变更待办只承载数据源侧队列**，本体侧编辑不会
+ * 也就是说「本体变更」是两条路的汇合点，而**变更待办只承载数据来源侧队列**，本体侧编辑不会
  * 产生变更待办条目。所以这里把后端算好的那条提示透传进变更待办中心，避免用户在
  * 「变更待办 0 条」时误以为一切都处理完了。计数与文案都来自后端（build_structure_change_intents），
  * 前端不重算，避免两处口径漂移。
@@ -2987,7 +2987,7 @@ async function handleModelingScopeLocateMapping(conflict = {}) {
   if (sourceNode) {
     modelingScopeDrawerOpen.value = false
     activeRailTab.value = 'data'
-    // 定位到数据源树：资源栏若被收起则自动展开，否则定位结果看不见
+    // 定位到数据来源树：资源栏若被收起则自动展开，否则定位结果看不见
     updateLeftPanelState('reveal-resource-pane')
     selectedTreeKey.value = sourceNode.key
     selectedTreeNode.value = sourceNode
@@ -3086,7 +3086,7 @@ function normalizeWorkbenchChange(row = {}) {
       ? row.affectedClasses
       : []
   const change = normalizeWorkbenchChangeTypeLabel(row)
-  const resourceLabel = [row.source_name || row.datasourceName || row.sourceName || t('数据源'), row.table_label || tableName, row.column_label || fieldName].filter(Boolean).join(' / ')
+  const resourceLabel = [row.source_name || row.datasourceName || row.sourceName || t('数据来源'), row.table_label || tableName, row.column_label || fieldName].filter(Boolean).join(' / ')
   const mappingInvalidation = row.mapping_invalidation || {}
   const invalidated = Number(mappingInvalidation.invalidated_rule_versions || 0) > 0
   const syncTasksStale = Number(row.sync_tasks_marked_stale || 0) > 0
@@ -3110,13 +3110,13 @@ function normalizeWorkbenchChange(row = {}) {
     : ''
   // 面向用户的标题与摘要：数据批次不使用后端的技术性描述原文
   const changeTitle = row.title || (batchLike
-    ? t('{0} 产生新的数据变更批次', [resourceLabel || t('数据源')])
+    ? t('{0} 产生新的数据变更批次', [resourceLabel || t('数据来源')])
     : t('{0} 发生「{1}」', [resourceLabel, change]))
   const changeSummary = batchLike
     ? (batchTableText
         ? t('涉及 {0} 的数据发生了变化{1}，当前状态：{2}。', [batchTableText, batchRowCount > 0 ? t('（约 {0} 行）', [batchRowCount]) : '', normalizeWorkbenchChangeStatus(row)])
-        : t('该数据源产生了新的数据变更批次，当前状态：{0}。', [normalizeWorkbenchChangeStatus(row)]))
-    : (row.description || row.summary || t('{0} 发生{1}，需要确认是否影响本体模型、字段映射和发布同步。', [resourceLabel || t('数据源'), change]))
+        : t('该数据来源产生了新的数据变更批次，当前状态：{0}。', [normalizeWorkbenchChangeStatus(row)]))
+    : (row.description || row.summary || t('{0} 发生{1}，需要确认是否影响本体模型、字段映射和发布同步。', [resourceLabel || t('数据来源'), change]))
   return {
     id: row.id || row.change_id || `${resourceLabel}-${change}`,
     raw: row,
@@ -3206,8 +3206,8 @@ function resolveReplacementExpandedKeys(key, nodes = []) {
     }
     if (!datasourceExpansionInitialized) {
       datasourceExpansionInitialized = true
-      // 数据源模块默认**展开全部数据源**（2026-11-25）：清单是主视图，切到画布时左栏也得
-      // 直接看到表；原来只有 1 个数据源才展开，多源项目一切画布就是几张收起的空卡片。
+      // 数据来源模块默认**展开全部数据来源**（2026-11-25）：清单是主视图，切到画布时左栏也得
+      // 直接看到表；原来只有 1 个数据来源才展开，多源项目一切画布就是几张收起的空卡片。
       return nodes.map(node => node.key)
     }
     const validKeys = collectTreeNodeKeys(nodes)
@@ -3378,8 +3378,8 @@ async function ensureWorkbenchRailTabLoaded(key = activeRailTab.value, options =
   if (!pid || !localStorage.getItem('accessToken') || !isCurrent()) return
   /**
    * 跳过的条件必须是"已加载过**且树上真的有内容**"（用户 2026-09-25 报的必现 BUG）：
-   * 切换顶部 TAB 再切回数据源时，`loadedWorkbenchTreeTabs.data` 仍是 true，但树分组已被清空 /
-   * 上一次加载结果没落到树上 → 直接 return 就再也不会重载，界面永远停在「还没有数据源」空态，
+   * 切换顶部 TAB 再切回数据来源时，`loadedWorkbenchTreeTabs.data` 仍是 true，但树分组已被清空 /
+   * 上一次加载结果没落到树上 → 直接 return 就再也不会重载，界面永远停在「还没有数据来源」空态，
    * 而刷新页面（重新挂载）就正常。这里让"已加载但为空"的情况**允许重试**。
    */
   if (!options.force && loadedWorkbenchTreeTabs[tabKey] && workbenchTreeGroupHasRows(tabKey)) return
@@ -3387,7 +3387,7 @@ async function ensureWorkbenchRailTabLoaded(key = activeRailTab.value, options =
   loadingWorkbenchTreeTabs[tabKey] = true
   try {
     if (tabKey === 'data') {
-      // 数据源树节点的操作按钮（启动/停止增量监测）依赖项目级变更策略判断可用性，
+      // 数据来源树节点的操作按钮（启动/停止增量监测）依赖项目级变更策略判断可用性，
       // 必须在 buildDatasourceTree 前确保策略已加载，否则首屏并行加载时策略未就绪，
       // 会把「未加载策略」误判成「未配置数据变更模式」而禁用按钮。
       await dataAccessStore.fetchSourceChangePolicy(pid).catch(error => {
@@ -3504,17 +3504,17 @@ async function hydrateWorkbenchBackgroundResources(projectIdValue = projectId.va
 }
 
 function handleSourceRelationshipsChanged() {
-  // 画布内识别/确认/删除了关系事实：刷新数据源结构数据（含表关系与合成字段标注）
+  // 画布内识别/确认/删除了关系事实：刷新数据来源结构数据（含表关系与合成字段标注）
   void loadWorkbenchResources().catch(error => {
     console.error('Failed to reload workbench resources after relationship change:', error)
   })
 }
 
-// ── 文件型数据源表维护：编辑表信息 / 标记为不需要（移除）/ 恢复 ──────
+// ── 文件型数据来源表维护：编辑表信息 / 标记为不需要（移除）/ 恢复 ──────
 const sourceTableEditOpen = ref(false)
 const sourceTableEditTarget = ref(null)
 const sourceTableEditTargets = ref([])
-// 数据源行过滤（行范围）：单表配置弹窗（2026-10-31）
+// 数据来源行过滤（行范围）：单表配置弹窗（2026-10-31）
 const rowScopeOpen = ref(false)
 const rowScopeTarget = ref(null)
 const excludedTablesOpen = ref(false)
@@ -3583,17 +3583,17 @@ function handleTableRowAction(action = '', node = {}) {
   }
 }
 
-// 数据源行过滤：打开单表配置弹窗（右键「设置数据行过滤…」）
+// 数据来源行过滤：打开单表配置弹窗（右键「设置数据行过滤…」）
 function openRowScope(target = {}) {
   if (!target?.datasourceId) {
-    message.warning(t('缺少数据源信息，无法设置行过滤'))
+    message.warning(t('缺少数据来源信息，无法设置行过滤'))
     return
   }
   rowScopeTarget.value = target
   rowScopeOpen.value = true
 }
 
-// 行过滤保存后刷新数据源树（行数/预览统计随之更新）
+// 行过滤保存后刷新数据来源树（行数/预览统计随之更新）
 async function handleRowScopeSaved() {
   try {
     await buildDatasourceTree(projectId.value)
@@ -3604,7 +3604,7 @@ async function handleRowScopeSaved() {
 
 // 树徽标「N 列类型待复核」点击：直接打开该表的「编辑表信息」弹框（2026-10-11）。
 // 徽标数字与弹框里逐列的待复核标记同源，都取自 `type-readiness` 摘要；
-// 数据源级徽标落到该源第一张有待复核列的表，并展开数据源让用户看清是哪几张表。
+// 数据来源级徽标落到该源第一张有待复核列的表，并展开数据来源让用户看清是哪几张表。
 function handleTreeTypeReviewClick(node = {}, event = null) {
   event?.stopPropagation?.()
   const data = node?.dataRef || node || {}
@@ -3623,7 +3623,7 @@ function handleTreeTypeReviewClick(node = {}, event = null) {
 }
 
 // 树徽标「N 表身份未定 / 主键候选待采用 / 身份未扫描」点击（2026-10-11）：
-// 落到「编辑表信息 → 身份就绪」；数据源级徽标优先挑有结论的表（候选 → 未定 → 未扫描）。
+// 落到「编辑表信息 → 身份就绪」；数据来源级徽标优先挑有结论的表（候选 → 未定 → 未扫描）。
 function handleTreeIdentityClick(node = {}, event = null) {
   event?.stopPropagation?.()
   const data = node?.dataRef || node || {}
@@ -3645,7 +3645,7 @@ function handleTreeIdentityClick(node = {}, event = null) {
 }
 
 /**
- * 数据源行「全部采纳（N）」：把该数据源**全部"全量扫描证明唯一且非空"**的主键候选一次采用
+ * 数据来源行「全部采纳（N）」：把该数据来源**全部"全量扫描证明唯一且非空"**的主键候选一次采用
  * （用户 2026-10-14：「应该是可以直接全部一键采纳，而不是只有一个个地点」）。
  *
  * 口径与逐表「采用推荐」**完全同一件事**（同一个接口 `applySourceIdentityCandidate`，逐表调用）：
@@ -3660,7 +3660,7 @@ async function handleBulkAdoptIdentityCandidates(node = {}, event = null) {
   const datasourceId = Number(data.datasourceId || data.id || 0)
   const currentProjectId = Number(projectId.value)
   if (!datasourceId || !currentProjectId) {
-    message.warning(t('缺少数据源信息，无法批量采用'))
+    message.warning(t('缺少数据来源信息，无法批量采用'))
     return
   }
   const scan = getIdentityScanResult(datasourceId)
@@ -3728,9 +3728,9 @@ function closeModelingCanvasPage() {
   router.push({ name: 'project-workbench', params: { projectId: projectId.value } })
 }
 
-// ── 资源树「表 → 本体对象」一键映射的选择与入口（用户 2026-09-29）──────────// 交互：表行右键「映射为本体对象」；Ctrl(⌘) 点击表名多选（可跨数据源），
-// Shift 点击按同数据源内顺序区间扩选；多选时树底部出现「已选 N 张表」操作条。
-// 选择里只存 key/数据源/表名（树刷新会整体换节点），展示前按 key 回查当前树。
+// ── 资源树「表 → 本体对象」一键映射的选择与入口（用户 2026-09-29）──────────// 交互：表行右键「映射为本体对象」；Ctrl(⌘) 点击表名多选（可跨数据来源），
+// Shift 点击按同数据来源内顺序区间扩选；多选时树底部出现「已选 N 张表」操作条。
+// 选择里只存 key/数据来源/表名（树刷新会整体换节点），展示前按 key 回查当前树。
 const lastSourceTableSelectionKey = ref('')
 
 function isSourceTableNode(node = {}) {
@@ -3803,7 +3803,7 @@ function clearSourceTableSelection() {
   lastSourceTableSelectionKey.value = ''
 }
 
-/** 把选中的表按数据源分组，交给确认弹窗（弹窗自己去后端取只读预览）。 */
+/** 把选中的表按数据来源分组，交给确认弹窗（弹窗自己去后端取只读预览）。 */
 function openQuickTableMapping(nodes = []) {
   if (!projectId.value) {
     message.warning(t('缺少项目上下文，无法映射为本体对象'))
@@ -3811,7 +3811,7 @@ function openQuickTableMapping(nodes = []) {
   }
   // 与既有「手动建模」同一项目成员边界：右键菜单已置灰，这里再兜一道
   if (!datasourceActionContext.value.canManage) {
-    message.warning(t('当前账号没有管理数据源的权限，无法映射为本体对象'))
+    message.warning(t('当前账号没有管理数据来源的权限，无法映射为本体对象'))
     return
   }
   const items = (nodes || []).map(buildSourceTableSelectionItem).filter(Boolean)
@@ -3858,7 +3858,7 @@ function handleQuickTableMappingSemanticRecognition(datasourceIds = []) {
   quickTableMappingOpen.value = false
   startSemanticRecognitionForDatasource(ids[0])
   if (ids.length > 1) {
-    message.info(t('已为第 1 个数据源填入语义识别请求，其余 {0} 个数据源请分别在其数据源行菜单里发起', [ids.length - 1]))
+    message.info(t('已为第 1 个数据来源填入语义识别请求，其余 {0} 个数据来源请分别在其数据来源行菜单里发起', [ids.length - 1]))
   }
 }
 
@@ -3893,7 +3893,7 @@ function confirmRemoveSourceTable(target = {}) {
   Modal.confirm({
     title: t('把「{0}」标记为不需要？', [displayName]),
     content:
-      t('仅移除平台侧的表结构、数据行与关系事实，不会修改您上传的原始文件。该表/Sheet 会登记为“不需要”，后续重新识别不会再生成；可在数据源树「已移除 N 表」中撤销并重新解析恢复。'),
+      t('仅移除平台侧的表结构、数据行与关系事实，不会修改您上传的原始文件。该表/Sheet 会登记为“不需要”，后续重新识别不会再生成；可在数据来源树「已移除 N 表」中撤销并重新解析恢复。'),
     okText: t('标记为不需要'),
     okType: 'danger',
     cancelText: t('取消'),
@@ -4809,7 +4809,7 @@ function parseOntologyPath(value = '') {
 function resolveNodeType(node = {}) {
   const safeNode = node || {}
   const kind = String(safeNode.kind || '')
-  if (kind.includes('数据源')) return 'datasource'
+  if (kind.includes('数据来源')) return 'datasource'
   if (['源表', 'Sheet', '逻辑表'].includes(kind)) return 'table'
   if (kind.includes('字段') || kind.includes('属性')) return 'field'
   return 'generic'
@@ -5211,7 +5211,7 @@ function resolveBusinessRefreshProjectId(payload = {}) {
 
 /**
  * 项目数据域 → 需要重载的工作台资源 TAB（用户 2026-10-19）。
- * 一次 AI 事件只刷真的受影响的树/列表：例如只改了知识资产，就不再连带重拉数据源表结构、分析结果和问数语义。
+ * 一次 AI 事件只刷真的受影响的树/列表：例如只改了知识资产，就不再连带重拉数据来源表结构、分析结果和问数语义。
  * （本体域由编排器的 refreshOntology 动作单独负责，这里不重复。）
  */
 const PROJECT_DATA_DOMAIN_TABS = {
@@ -5256,7 +5256,7 @@ async function handleWorkbenchBusinessRefresh(payload = {}) {
   }
   const tabs = domains.flatMap(domain => PROJECT_DATA_DOMAIN_TABS[domain] || [])
   // 映射定义 / 版本历史与树无关：只在事件真的涉及本体/映射/版本时取，
-  // 知识、问数语义、数据源事件不再顺带拉它们（原来每个事件都多 2 个请求）。
+  // 知识、问数语义、数据来源事件不再顺带拉它们（原来每个事件都多 2 个请求）。
   const needsMappingRefresh = domains.includes(PROJECT_DATA_DOMAIN.ONTOLOGY)
     || events.some(event => String(event).includes('mapping'))
     || events.includes('refreshResources')
@@ -5555,7 +5555,7 @@ const ontologyModelingStepDrafts = {
       module: 'ontology_modeling',
       action: 'direct_mapping',
       requested_capability: 'direct_mapping',
-      summary: t('根据当前项目数据源直接建模，1:1 直映，不做对象边界推理。'),
+      summary: t('根据当前项目数据来源直接建模，1:1 直映，不做对象边界推理。'),
     },
   },
   'ai-no-data-modeling': {
@@ -5578,7 +5578,7 @@ function buildProjectWorkbenchAiDraftPrompt(actionType) {
     build_ontology: t('请基于当前项目依据生成或增量更新本体模型。'),
     // 用户口径（2026-09 短意图 + 2026-10-16 复检）：这里只放**用户可见的短意图**（≤32 字），
     // 「表即对象/列即属性、不做对象边界推理」这类建模语义由 Skill/工具侧承担，不写进预填文案。
-    direct_mapping_modeling: t('请按当前项目的数据源直接建模（快速建模）。'),
+    direct_mapping_modeling: t('请按当前项目的数据来源直接建模（快速建模）。'),
     build_relations: t('请基于当前项目依据识别并补齐全部本体对象之间的业务关系。'),
     generate_mapping_rules: t('请生成并编译当前项目全部映射规则。'),
     extract_business_questions: t('请从当前项目依据中提取并保存业务问题。'),
@@ -5781,7 +5781,7 @@ async function downloadWorkbenchSourceFile(action = {}) {
   const sourceNode = resolveDatasourceNodeForAction(action)
   const sourceId = action.sourceId || action.datasourceId || sourceNode?.datasourceId || sourceNode?.rawSource?.id || sourceNode?.payload?.id
   if (!projectId.value || !sourceId) {
-    message.warning(t('请先选择可下载的文件型数据源'))
+    message.warning(t('请先选择可下载的文件型数据来源'))
     return
   }
   try {
@@ -5907,7 +5907,7 @@ async function openQualityRunModal(sourceId, { start = false } = {}) {
   }
   const numericSourceId = Number(sourceId || 0)
   if (!numericSourceId) {
-    message.warning(t('缺少数据源，无法开始质量评估'))
+    message.warning(t('缺少数据来源，无法开始质量评估'))
     return
   }
   qualityRunInitialFindingId.value = ''
@@ -5919,7 +5919,7 @@ async function openQualityRunModal(sourceId, { start = false } = {}) {
   stopQualityRunPolling()
   try {
     const source = await dataAccessStore.fetchDataSource(numericSourceId, projectId.value)
-    qualityRunDatasourceName.value = source?.name || t('当前数据源')
+    qualityRunDatasourceName.value = source?.name || t('当前数据来源')
     // 合并后统一在数据质量中心内展示运行进度与结果，不再弹第二个弹框
     qualityCenterInitialDatasourceId.value = String(numericSourceId)
     qualityCenterOpen.value = true
@@ -5994,7 +5994,7 @@ async function openQualityRunAiReview() {
 function selectQualityFindingNode(node, tableName = '', fieldName = '') {
   qualityRunModalOpen.value = false
   activeRailTab.value = 'data'
-  // 定位到数据源树：资源栏若被收起则自动展开（否则定位结果看不见）
+  // 定位到数据来源树：资源栏若被收起则自动展开（否则定位结果看不见）
   updateLeftPanelState('reveal-resource-pane')
   selectedTreeKey.value = node.key
   selectedTreeNode.value = node
@@ -6077,8 +6077,8 @@ function buildQualityFindingInstruction({ findings = [], requireDatasource = tru
   const targetFindings = (findings || []).filter(Boolean).slice(0, 20)
   const datasourceId = Number(run?.datasourceId || targetFindings[0]?.datasourceId || 0)
   const qualityRunId = String(run?.runId || targetFindings[0]?.qualityRunId || '').trim()
-  // 治理待办里的质量发现不一定带数据源（如 source_scan_failed：数据源未完成远端绑定，
-  // locator.datasource_id 为空）。「AI 处理」只预填草稿，不能因为没有数据源就静默返回，
+  // 治理待办里的质量发现不一定带数据来源（如 source_scan_failed：数据来源未完成远端绑定，
+  // locator.datasource_id 为空）。「AI 处理」只预填草稿，不能因为没有数据来源就静默返回，
   // 否则用户点击后页面毫无反应（2026-11-13 项目 317 现场）。
   if (!targetFindings.length || (requireDatasource && !datasourceId)) return null
   const findingLines = targetFindings.map((item, index) => {
@@ -6159,7 +6159,7 @@ async function handleQualityFindingAiHandle({ findings = [] } = {}) {
  * 关闭待办弹框、打开 AI 面板并预填质量处理草稿，由用户确认后发送（不自动发送）。
  */
 function handleQualityFindingAiDraft({ findings = [] } = {}) {
-  // 治理待办的「AI 处理」只预填草稿：没有数据源上下文（source_scan_failed 等）也要打开 AI，
+  // 治理待办的「AI 处理」只预填草稿：没有数据来源上下文（source_scan_failed 等）也要打开 AI，
   // 至少让用户看到问题内容与建议，不能再静默返回。
   const payload = buildQualityFindingInstruction({ findings, requireDatasource: false })
   if (!payload) {
@@ -6202,7 +6202,7 @@ async function handleQualityCenterAiIdentify({ datasourceId = 0, datasourceName 
   if (!numericDatasourceId) return
   const tableList = (tables || []).filter(Boolean)
   const instruction = [
-    t('请为数据源「{0}」自动识别并确认业务键（身份键）。', [datasourceName || t('当前数据源')]),
+    t('请为数据来源「{0}」自动识别并确认业务键（身份键）。', [datasourceName || t('当前数据来源')]),
     tableList.length ? t('需要确认的表：{0}。', [tableList.join('、')]) : t('请为所有还没有稳定身份键的表识别业务键。'),
     t('处理方式：'),
     t('1. 用 analyze_source_relationships 分析这些表的身份候选（叶子/明细/日志表也要给出身份字段，不能因为不是关系两端就省略）；'),
@@ -6286,10 +6286,10 @@ async function handleQualityFindingMarkStatus({ findings = [], status: nextStatu
 }
 
 function handleQualityRunRestart() {
-  // 有运行事实用运行的数据源；弹框停在“尚未评估”状态时用待开始数据源
+  // 有运行事实用运行的数据来源；弹框停在“尚未评估”状态时用待开始数据来源
   const sourceId = qualityRunStore.activeRun?.datasourceId || qualityRunIdleDatasourceId.value
   if (!sourceId) {
-    message.warning(t('缺少数据源信息，无法重新评估'))
+    message.warning(t('缺少数据来源信息，无法重新评估'))
     return
   }
   void openQualityRunModal(sourceId, { start: true })
@@ -6329,13 +6329,13 @@ async function openQualityRunModalForRun(runId, options = {}) {
     qualityRunStore.reset()
     qualityRunStore.adoptRun(rawRun)
     const run = qualityRunStore.activeRun
-    qualityRunDatasourceName.value = options.datasourceName || t('当前数据源')
+    qualityRunDatasourceName.value = options.datasourceName || t('当前数据来源')
     if (run?.datasourceId && !options.datasourceName) {
       try {
         const source = await dataAccessStore.fetchDataSource(Number(run.datasourceId), projectId.value)
-        qualityRunDatasourceName.value = source?.name || t('当前数据源')
+        qualityRunDatasourceName.value = source?.name || t('当前数据来源')
       } catch {
-        // 数据源名称读取失败不影响结果展示
+        // 数据来源名称读取失败不影响结果展示
       }
     }
     // 合并后统一在数据质量中心内展示该次运行
@@ -6644,13 +6644,13 @@ function openDirectMappingQuickModeling(action = {}) {
     message.warning(t('缺少项目上下文，无法打开手动建模'))
     return
   }
-  // 无数据源上下文（例如从「一键建模」下拉、AI 空状态进入）不再阻断：
-  // 弹框自带数据源选择器，不再要求用户先去资源树点一下。
+  // 无数据来源上下文（例如从「一键建模」下拉、AI 空状态进入）不再阻断：
+  // 弹框自带数据来源选择器，不再要求用户先去资源树点一下。
   manualWorkbenchMode.value = 'prefill'
   directMappingTarget.value = datasourceId
     ? {
         datasourceId,
-        datasourceName: rawSource.name || node.title || action.sourceName || t('数据源'),
+        datasourceName: rawSource.name || node.title || action.sourceName || t('数据来源'),
       }
     : { datasourceId: 0, datasourceName: '' }
   directMappingModalOpen.value = true
@@ -6871,7 +6871,7 @@ function startSemanticRecognitionForDatasource(sourceId) {
       action: 'ai_semantic_recognition',
       actionLabel: t('表与字段语义识别'),
       source: 'project_workbench.datasource_inspector',
-      instruction: t('请对选中数据源的表和字段进行语义识别：读取表结构与字段定义，补充字段的中文语义描述（优先采用已有注释，缺失时结合字段名、类型与样本推断），并为表名/Sheet 名生成中文业务名。'),
+      instruction: t('请对选中数据来源的表和字段进行语义识别：读取表结构与字段定义，补充字段的中文语义描述（优先采用已有注释，缺失时结合字段名、类型与样本推断），并为表名/Sheet 名生成中文业务名。'),
       requestedCapability: 'recognize_datasource_schema',
     })
     if (prepared) message.success(t('已新建会话并填入语义识别请求，请确认发送'))
@@ -6887,7 +6887,7 @@ function handleDirectMappingSemanticRecognition(target = {}) {
   const datasourceId = Number(target.datasourceId || directMappingTarget.value?.datasourceId || 0)
   directMappingModalOpen.value = false
   if (!datasourceId) {
-    message.warning(t('缺少数据源上下文，无法发起语义识别'))
+    message.warning(t('缺少数据来源上下文，无法发起语义识别'))
     return
   }
   startSemanticRecognitionForDatasource(datasourceId)
@@ -7118,7 +7118,7 @@ async function handleDrawerAction(action = {}) {
     return
   }
   if (action.key === 'recognize_schema') {
-    // 文件型数据源走 AI 接入（Harness 对话）：由 Agent 识别表结构、表头行与主键，
+    // 文件型数据来源走 AI 接入（Harness 对话）：由 Agent 识别表结构、表头行与主键，
     // 不再走 ai_assisted 启发式确定性流水线（表头/主键启发式易误判）。
     const node = action.sourceNode || (selectedTreeNode.value?.nodeType === 'datasource' ? selectedTreeNode.value : selectedNode.value)
     const sourceType = String(node?.datasourceType || node?.type || node?.rawSource?.type || '').toLowerCase()
@@ -7128,7 +7128,7 @@ async function handleDrawerAction(action = {}) {
           action: 'ai_recognize_schema',
           actionLabel: t('AI识别表结构与数据'),
           source: 'project_workbench.datasource_inspector',
-          instruction: t('请识别选中文件数据源的表与字段结构：逐个 Sheet 读取前几行判断表头行与数据起始行，识别字段与主键（注意「（主键）」「工号」「编号」等中文主键标记），并写入表结构。'),
+          instruction: t('请识别选中文件数据来源的表与字段结构：逐个 Sheet 读取前几行判断表头行与数据起始行，识别字段与主键（注意「（主键）」「工号」「编号」等中文主键标记），并写入表结构。'),
           requestedCapability: 'recognize_datasource_schema',
         })
         if (prepared) message.success(t('已新建会话并填入结构识别请求，请确认发送'))
@@ -7158,7 +7158,7 @@ async function handleDrawerAction(action = {}) {
         action: 'ai_recognize_schema',
         actionLabel: t('AI识别表结构与数据'),
         source: 'project_workbench.datasource_inspector',
-        instruction: t('请识别选中数据源的结构与字段语义。'),
+        instruction: t('请识别选中数据来源的结构与字段语义。'),
         requestedCapability: 'recognize_datasource_schema',
       })
       if (prepared) message.success(t('已新建会话并填入结构识别请求，请确认发送'))
@@ -7285,7 +7285,7 @@ async function handleDrawerAction(action = {}) {
     const sourceType = String(source.type || source.datasourceType || '').trim().toLowerCase()
     const relationalTypes = ['mysql', 'polardb', 'postgresql', 'oracle', 'sqlserver', 'dm']
     if (!relationalTypes.includes(sourceType)) {
-      message.info(t('当前数据源类型不支持直接连接测试，请在编辑弹框中配置后测试'))
+      message.info(t('当前数据来源类型不支持直接连接测试，请在编辑弹框中配置后测试'))
       return
     }
     try {
@@ -7327,12 +7327,12 @@ async function handleCoverageDrawerAction(action = {}) {
   }
   if (action.key === 'focus_coverage_gap') {
     const focused = focusCoverageSourceNode(action.payload || {})
-    if (!focused) message.warning(t('未在左侧数据源树中找到该字段'))
+    if (!focused) message.warning(t('未在左侧数据来源树中找到该字段'))
     return
   }
   if (action.key === 'focus_coverage_table') {
     const focused = focusCoverageSourceNode(action.payload || {})
-    if (!focused) message.warning(t('未在左侧数据源树中找到该表'))
+    if (!focused) message.warning(t('未在左侧数据来源树中找到该表'))
   }
 }
 
@@ -7386,7 +7386,7 @@ async function handleDrawerRowAction(section = {}, action = {}, row = {}) {
     }
     return
   }
-  // ── 数据源/表/字段质量问题逐条行动（与质量评估弹框同一套闭环） ──
+  // ── 数据来源/表/字段质量问题逐条行动（与质量评估弹框同一套闭环） ──
   if (['quality-locate', 'quality-preview', 'quality-exclude', 'quality-ai', 'quality-mark'].includes(action.key)) {
     const datasourceId = row.datasourceId
       || selectedNode.value?.datasourceId
@@ -8059,7 +8059,7 @@ function resolveBusinessQuestionStats(metadata = {}) {
  */
 /**
  * 画布节点悬停工具条 → 复用左树右键菜单那几件事（用户 2026-11-25）。
- * 画布给的是表对象，树/弹框要的是树节点，所以统一先按「数据源 + 表名」找回节点。
+ * 画布给的是表对象，树/弹框要的是树节点，所以统一先按「数据来源 + 表名」找回节点。
  */
 function resolveSourceTableNodeFromCanvas(table = {}) {
   const tableName = table.tableName || table.table_name || table.name || ''
@@ -8405,13 +8405,13 @@ function handleExternalOntologySync() {
 
 const BATCH_DELETE_TAB_LABELS = {
   objects: t('本体对象'),
-  data: t('数据源'),
+  data: t('数据来源'),
   knowledge: t('知识资产'),
   questions: t('业务问题'),
   analyticsSemantics: t('问数语义'),
 }
 
-/** 批量删除数据源：与单个删除同一套影响面提示（+ 可勾选保留上传原件）。 */
+/** 批量删除数据来源：与单个删除同一套影响面提示（+ 可勾选保留上传原件）。 */
 async function confirmBatchDeleteDatasources(list, pid) {
   const ids = list.map(k => Number(k)).filter(Boolean)
   if (!ids.length) return
@@ -8424,7 +8424,7 @@ async function confirmBatchDeleteDatasources(list, pid) {
   }
   const fileCount = Number(impact?.counts?.uploaded_files || 0)
   confirmDatasourceDelete({
-    subject: t('选中的 {0} 个数据源', [ids.length]),
+    subject: t('选中的 {0} 个数据来源', [ids.length]),
     impacts: [...buildDatasourceDeletionImpactLines(impact)],
     purgeFilesOption: fileCount
       ? { count: fileCount, sizeText: formatImpactBytes(impact?.total_file_size), defaultChecked: true }
@@ -8664,7 +8664,7 @@ async function handleDeleteOntologyModel() {
 function handleTreeAction(action) {
   if (action === 'manual-modeling') {
     // 2026-10-13（A 案）：手动建模的**主入口就是画布** —— 对象/属性/关系/业务域的手动编辑、拖拽落库、
-    // 建模路线都在那里；工作台已收窄成两条专用入口（按数据源铺本体 / 批量字段映射），不再是"手动建模"首页。
+    // 建模路线都在那里；工作台已收窄成两条专用入口（按数据来源铺本体 / 批量字段映射），不再是"手动建模"首页。
     if (!projectId.value) {
       message.warning(t('缺少项目上下文，无法打开手动建模'))
       return
@@ -8673,7 +8673,7 @@ function handleTreeAction(action) {
     return
   }
   if (action === 'direct-mapping-quick-modeling') {
-    // 数据源「…」菜单的手动建模入口：已经把该数据源带进工作台，点「从数据源预填」即可用。
+    // 数据来源「…」菜单的手动建模入口：已经把该数据来源带进工作台，点「从数据来源预填」即可用。
     openDirectMappingQuickModeling({})
     return
   }
@@ -9398,7 +9398,7 @@ async function mergeSelectedChangesWithAi(changeIds = null) {
   if (!schemaChanges.length) {
     message.warning(Array.isArray(changeIds)
       ? t('所选变更当前不可融合（可能已处理或不是结构变更）')
-      : t('当前资源没有待融合的结构变更（数据批次不属于结构融合），请先扫描数据源结构'))
+      : t('当前资源没有待融合的结构变更（数据批次不属于结构融合），请先扫描数据来源结构'))
     return
   }
   const changeRefs = schemaChanges.map(change => ({
@@ -9411,7 +9411,7 @@ async function mergeSelectedChangesWithAi(changeIds = null) {
   }))
   const datasourceIds = [...new Set(schemaChanges.map(change => change.datasourceId).filter(Boolean))]
   const instruction = [
-    t('请融合以下 {0} 条数据源结构变更提案。', [schemaChanges.length]),
+    t('请融合以下 {0} 条数据来源结构变更提案。', [schemaChanges.length]),
     t('先回读这些变更的最新状态与前后快照，再完成本体与字段映射融合：新增字段补充属性与映射、删除字段隐藏或移除、字段重命名优先采用已确认的重命名绑定、类型变化修正属性类型与映射转换类型。'),
     t('只有依据充分、校验通过时才写入；最后逐条说明每条变更的处理结果。'),
   ].join('\n')
@@ -10137,7 +10137,7 @@ async function handleKnowledgeExtractionStarted(payload = {}) {
     // （现场反馈）。提取进度与结果都在 AI 对话里可见，不再重复提示。
     return
   }
-  // 数据源任务：与文档任务一样，把「提取请求」作为会话首条消息发给 Harness（自动发送）。
+  // 数据来源任务：与文档任务一样，把「提取请求」作为会话首条消息发给 Harness（自动发送）。
   // 用户拍板（2026-09-13）：不再停在「已填入对话框，请确认后发送」——只预填不发送同样是
   // 一条没有消息的桥接会话，而列表只列有消息的会话，用户没点发送就刷新，会话照样「消失」。
   activeRailTab.value = 'knowledge'
@@ -10171,7 +10171,7 @@ async function handleKnowledgeExtractionStarted(payload = {}) {
 }
 
 function prefillDatasourceKnowledgeExtraction({ datasourceId = null, jobId = null, executionContext = {} } = {}) {
-  const instruction = t('请从该数据源提取知识：业务对象、关系、术语、规则与流程，并提取依据中明确表达的业务问题。')
+  const instruction = t('请从该数据来源提取知识：业务对象、关系、术语、规则与流程，并提取依据中明确表达的业务问题。')
   aiRuntimeStore.prefillWorkbenchInput(instruction, {
     ...executionContext,
     source: 'project_workbench.knowledge_extraction',
@@ -10194,7 +10194,7 @@ async function startKnowledgeExtractionFromDatasource(node = {}) {
   const data = resolveTreeSlotNode(node)
   const datasourceId = data.datasourceId || data.rawSource?.id || data.payload?.id
   if (!projectId.value || !datasourceId) {
-    message.warning(t('请先选择可提取知识的数据源'))
+    message.warning(t('请先选择可提取知识的数据来源'))
     return
   }
   try {
@@ -10203,7 +10203,7 @@ async function startKnowledgeExtractionFromDatasource(node = {}) {
       source_kind: 'datasource',
       datasource_id: datasourceId,
     })
-    // 数据源树行入口与「知识提取」入口弹框共用同一个处理器，保证同源入口行为一致
+    // 数据来源树行入口与「知识提取」入口弹框共用同一个处理器，保证同源入口行为一致
     // （都自动发送到 AI 对话）；各写一份实现必然漂移。
     await handleKnowledgeExtractionStarted(response)
   } catch (error) {
@@ -11287,7 +11287,7 @@ async function triggerPublishCheck({ dispositionScopeIsCurrent } = {}) {
 }
 
 function openGovernanceTodoCenter(initialKind = '') {
-  // 数据源画布统计栏点击时按类别预筛（数据质量发现）
+  // 数据来源画布统计栏点击时按类别预筛（数据质量发现）
   governanceTodoInitialKind.value = String(initialKind || '')
   // 用户 2026-10-10：从任何入口打开都先落「发布检查」TAB（要看版本有专门入口/TAB）。
   governanceTopTab.value = 'check'
@@ -11314,7 +11314,7 @@ function handleOntologyStructureUpdated() {
   void refreshWorkbenchDerivedStats().catch(() => null)
 }
 
-// 变更待办中心：数据源的结构变更提案与数据批次统一入口
+// 变更待办中心：数据来源的结构变更提案与数据批次统一入口
 const changeTodoCenterOpen = ref(false)
 const changeTodoInitialTab = ref('pending')
 const changeTodoScopeIds = ref([])
@@ -11360,15 +11360,15 @@ function handleChangeCenterAiMerge(changeIds = []) {
   void mergeSelectedChangesWithAi(ids)
 }
 
-// ── 项目级数据质量中心：各数据源评分/问题徽标/明细/处置的统一收口 ─────────
+// ── 项目级数据质量中心：各数据来源评分/问题徽标/明细/处置的统一收口 ─────────
 
 const qualityCenterOpen = ref(false)
 const qualityCenterInitialDatasourceId = ref('')
-// 处置标记保存后自增，质量中心据此重载选中数据源的问题明细
+// 处置标记保存后自增，质量中心据此重载选中数据来源的问题明细
 const qualityCenterFindingsRevision = ref(0)
 
-// 按数据源统计“未处理质量问题”：改用项目级共享计数（findingsSummary 按数据源返回），
-// 未建模项目（无本体）也能在质量中心左侧列表/数据源树展示「N 问题」徽标。
+// 按数据来源统计“未处理质量问题”：改用项目级共享计数（findingsSummary 按数据来源返回），
+// 未建模项目（无本体）也能在质量中心左侧列表/数据来源树展示「N 问题」徽标。
 // （保留本注释以说明来源切换：之前读 governanceTodoSummary.qualityFindingItems，需本体模型。）
 
 const qualityCenterDatasources = computed(() => {
@@ -11410,7 +11410,7 @@ function openQualityCenter(datasourceId = '') {
   }
   qualityCenterInitialDatasourceId.value = String(datasourceId || '')
   qualityCenterOpen.value = true
-  // 打开时刷新待办计数与项目级质量计数（含按数据源），保证徽标与明细一致
+  // 打开时刷新待办计数与项目级质量计数（含按数据来源），保证徽标与明细一致
   void loadGovernanceTodos({ force: true })
   void refreshQualityFindingBadge(projectId.value)
 }
@@ -11468,7 +11468,7 @@ async function handleQualityCenterAiHandle(findings = []) {
 
 async function handleQualityCenterMarkStatus({ findings = [], status = 'acknowledged' } = {}) {
   await handleQualityFindingMarkStatus({ findings, status })
-  // 状态已更新：让质量中心重载该数据源的问题明细与徽标计数
+  // 状态已更新：让质量中心重载该数据来源的问题明细与徽标计数
   qualityCenterFindingsRevision.value += 1
   await loadGovernanceTodos({ force: true })
 }
@@ -11479,7 +11479,7 @@ function handleQualityCenterAssess(datasource = {}) {
     return
   }
   if (!datasource?.id) {
-    message.warning(t('缺少数据源信息，无法开始质量评估'))
+    message.warning(t('缺少数据来源信息，无法开始质量评估'))
     return
   }
   void openQualityRunModal(datasource.id, { start: true })
@@ -11509,7 +11509,7 @@ function handleFileOnboardingFinish() {
   fileOnboardingOpen.value = false
   fileOnboardingJobId.value = ''
   fileOnboardingDatasourceId.value = null
-  // 接入完成：刷新数据源树/结构与质量徽标计数
+  // 接入完成：刷新数据来源树/结构与质量徽标计数
   void loadWorkbenchResources()
   void loadGovernanceTodos({ force: true })
 }
@@ -11567,7 +11567,7 @@ async function startKnowledgeExtractionPipelineForUploads(documentResults = []) 
   void loadWorkbenchResources()
 }
 
-// P2：批量评估——一次提交多个数据源的后台质量评估任务，不逐个弹评估弹框
+// P2：批量评估——一次提交多个数据来源的后台质量评估任务，不逐个弹评估弹框
 const qualityCenterBatchAssessing = ref(false)
 
 async function handleQualityCenterBatchAssess(datasources = []) {
@@ -11577,7 +11577,7 @@ async function handleQualityCenterBatchAssess(datasources = []) {
   }
   const targets = (datasources || []).filter(item => item?.id)
   if (!targets.length) {
-    message.warning(t('请先勾选要评估的数据源'))
+    message.warning(t('请先勾选要评估的数据来源'))
     return
   }
   qualityCenterBatchAssessing.value = true
@@ -11594,11 +11594,11 @@ async function handleQualityCenterBatchAssess(datasources = []) {
         })
         submitted += 1
       } catch (error) {
-        message.error(t('数据源「{0}」评估任务提交失败：{1}', [item.name, error?.response?.data?.detail?.message || error?.response?.data?.detail || error?.message || t('未知错误')]))
+        message.error(t('数据来源「{0}」评估任务提交失败：{1}', [item.name, error?.response?.data?.detail?.message || error?.response?.data?.detail || error?.message || t('未知错误')]))
       }
     }
     if (submitted) {
-      message.success(t('已提交 {0} 个数据源的质量评估任务，将在后台执行；完成后回到质量中心刷新即可查看结果', [submitted]))
+      message.success(t('已提交 {0} 个数据来源的质量评估任务，将在后台执行；完成后回到质量中心刷新即可查看结果', [submitted]))
       qualityCenterFindingsRevision.value += 1
       void loadGovernanceTodos({ force: true })
     }
@@ -11703,13 +11703,13 @@ async function handleGovernanceTodoAction({ item = {}, action = 'locate', target
     const keys = (item?.relationships || item?.details?.relationships || []).map(row => row.relationship_key).filter(Boolean)
     return handleBatchValidateRelationshipConnections(keys, true)
   }
-  // 2026-10-15 真机（项目 507）：「去数据源确认」点了没反应 —— 发射端传了 item: null，而解构默认值只对
+  // 2026-10-15 真机（项目 507）：「去数据来源确认」点了没反应 —— 发射端传了 item: null，而解构默认值只对
   // undefined 生效，item.locator 直接抛 TypeError、在 action 分支之前中断；这里统一把非对象归一为空对象。
   const row = item && typeof item === 'object' ? item : {}
   const locator = row.locator && typeof row.locator === 'object' ? row.locator : {}
   // 2026-10-15（用户："需要列出具体是哪个字段，并且每行有操作按钮"）：
-  // 「源字段尚未全部完成建模」逐字段行的动作 —— 关掉发布检查、把左栏切到「数据源」，
-  // 用户在那里能看到这张表的字段并把它建成本体属性（与「去数据源确认」同一路径，已验证可用）。
+  // 「源字段尚未全部完成建模」逐字段行的动作 —— 关掉发布检查、把左栏切到「数据来源」，
+  // 用户在那里能看到这张表的字段并把它建成本体属性（与「去数据来源确认」同一路径，已验证可用）。
   if (action === 'accept-identity-rebuild') {
     await confirmIdentityRebuild()
     return
@@ -11763,8 +11763,8 @@ async function handleGovernanceTodoAction({ item = {}, action = 'locate', target
   if (action === 'open-field-coverage') {
     return
   }
-  // 左栏「源侧未定唯一标识」的入口（用户 2026-10-14）：关掉发布检查、把左栏切到「数据源」——
-  // 那里能逐张确认唯一标识，或在数据源行点「全部采纳（N）」。
+  // 左栏「源侧未定唯一标识」的入口（用户 2026-10-14）：关掉发布检查、把左栏切到「数据来源」——
+  // 那里能逐张确认唯一标识，或在数据来源行点「全部采纳（N）」。
   if (action === 'open-source-identity') {
     governanceTodoCenterOpen.value = false
     switchRailTab('data')
@@ -12242,7 +12242,7 @@ async function handleGovernanceTodoManual(item = {}, locator = {}, targetKey = '
       return
     }
     if (issueKind === 'source_field_semantic_exception' || issueKind === 'source_field_coverage_incomplete') {
-      // 字段覆盖弹框已合并到当前检查页，继续打开它会原地循环；进入数据源处理来源字段。
+      // 字段覆盖弹框已合并到当前检查页，继续打开它会原地循环；进入数据来源处理来源字段。
       governanceTodoCenterOpen.value = false
       switchRailTab('data')
       await ensureWorkbenchRailTabLoaded('data')
@@ -12250,21 +12250,21 @@ async function handleGovernanceTodoManual(item = {}, locator = {}, targetKey = '
       return
     }
     if (issueKind === 'source_schema_recognition_incomplete') {
-      // 结构识别不完整是数据源级问题：预填 AI 结构识别请求（用户确认后发送）
+      // 结构识别不完整是数据来源级问题：预填 AI 结构识别请求（用户确认后发送）
       const datasourceId = Number(locator.datasource_id || 0)
       if (!datasourceId) {
-        message.warning(t('缺少数据源信息，无法发起结构识别'))
+        message.warning(t('缺少数据来源信息，无法发起结构识别'))
         return
       }
       governanceTodoCenterOpen.value = false
       openAiConversationPanel()
       aiRuntimeStore.prefillWorkbenchInput(
-        t('该数据源尚未完成全量结构识别，请读取并识别其表结构与字段语义，完成结构识别后刷新工作台。'),
+        t('该数据来源尚未完成全量结构识别，请读取并识别其表结构与字段语义，完成结构识别后刷新工作台。'),
         {
           source: 'project_workbench.governance_todo',
           module: 'data_access',
           action: 'ai_recognize_schema',
-          action_label: t('AI 识别数据源结构'),
+          action_label: t('AI 识别数据来源结构'),
           requested_capability: 'recognize_datasource_schema',
           project_id: Number(projectId.value),
           ontology_id: currentOntologyId.value,
@@ -12565,7 +12565,7 @@ async function bootstrapWorkbench() {
        * 用户 2026-09-29：本体对象树是从模型**派生**的，必须在这里显式重建一次。
        * 原因：本函数开头的 resetWorkbenchProjectScopedState() 会把所有树分组清空；
        * 而同一项目二次加载时模型对象引用未变，`watch(ontologyModelJson)` 不会再触发，
-       * objects 分组就永久留空（真机复现：.tree-node-name 计数 0，数据源页同结构树却正常）。
+       * objects 分组就永久留空（真机复现：.tree-node-name 计数 0，数据来源页同结构树却正常）。
        */
       if (isCurrent() && ontologyClasses.value.length) replaceOntologyDerivedTreeGroups()
     } finally {
@@ -12748,7 +12748,7 @@ watch(() => route.query.change_todos, (value) => {
 
 // 项目顶部栏「数据质量中心」入口深链：?quality_center=1 自动打开质量中心并清除参数
 // 数据树是懒加载的（左侧栏默认在“知识”栏），必须先确保数据栏加载，再打开弹框，
-// 否则弹框会拿到空的数据源列表。
+// 否则弹框会拿到空的数据来源列表。
 function openQualityCenterWhenReady() {
   if (qualityCenterDatasources.value.length) {
     openQualityCenter()
@@ -12953,7 +12953,7 @@ watch(
   { immediate: true, deep: true },
 )
 
-// 能力位同步到三栏壳：左栏「数据源」行的 ⋯ 菜单要按「管理建模范围」的同一口径显示/隐藏。
+// 能力位同步到三栏壳：左栏「数据来源」行的 ⋯ 菜单要按「管理建模范围」的同一口径显示/隐藏。
 watch(
   modelingScopeCanEdit,
   (canEdit) => {
@@ -12979,7 +12979,7 @@ onMounted(() => {
     // 「问题清单」入口从画布顶部的子视图条移到左栏菜单（用户 2026-09-25）
     openOntologyIssues: openOntologyIssuesView,
     // 面板级业务动作（用户 2026-09-25）：创建类动作从资源树顶部上提到右栏标签栏的 + 下拉，
-    // 项目级配置（变更策略 / 建模范围）挂到左栏「数据源」菜单行，两者都经这里回到工作台的既有处理器。
+    // 项目级配置（变更策略 / 建模范围）挂到左栏「数据来源」菜单行，两者都经这里回到工作台的既有处理器。
     panelAction: action => handleWorkbenchPrimaryAction(action),
     openModelingScope: () => openModelingScope(null),
   }) || null
@@ -13027,7 +13027,7 @@ onUnmounted(() => {
       <!-- 用户 2026-09-25：顶栏只服务画布列（项目级动作），因此不再是"跨满整行的一条"，
            而是搬进 grid 内、只占画布列的第一行；左树列跨两行 → 树通到顶部。 -->
       <div class="workbench-grid" :style="workbenchStyle">
-      <!-- 用户 2026-09-30：**数据源模块的两个 TAB**（数据源树 / 数据源画布）——
+      <!-- 用户 2026-09-30：**数据来源模块的两个 TAB**（数据来源树 / 数据来源画布）——
            占网格第 1 行整行；选中"树"时树占满中栏、选中"画布"时画布占满中栏。 -->
       <WorkbenchModuleToolbar
         v-if="workbenchModuleToolbarActions.length"
@@ -13136,7 +13136,7 @@ onUnmounted(() => {
       >
         <!-- 资源栏收起/展开（用户 2026-09-25 恢复；所有模块统一）。
              按钮必须留在画布侧：资源栏收起时它自己是 display:none，展开入口不能放在里面。
-             用户 2026-09-29：与左树同一判据 —— 没有左树（问数语义/知识资产/空数据源等）就不显示这个按钮，
+             用户 2026-09-29：与左树同一判据 —— 没有左树（问数语义/知识资产/空数据来源等）就不显示这个按钮，
              免得出现"点了没反应"的按钮。 -->
         <a-tooltip
           v-if="!workbenchModuleEmptyPage && !shouldShowWorkbenchSkeleton"
@@ -13583,7 +13583,7 @@ onUnmounted(() => {
       >
         <div class="excluded-tables-body">
           <p class="excluded-tables-lead">
-            {{ $t('\u007b0\u007d 中已移除的表/Sheet：撤销排除后，重新解析文件即可重新生成（原始文件不受影响）。', [excludedTablesDatasource?.title || excludedTablesDatasource?.datasourceName || $t('该数据源')]) }} </p>
+            {{ $t('\u007b0\u007d 中已移除的表/Sheet：撤销排除后，重新解析文件即可重新生成（原始文件不受影响）。', [excludedTablesDatasource?.title || excludedTablesDatasource?.datasourceName || $t('该数据来源')]) }} </p>
           <a-spin :spinning="excludedTablesLoading">
             <div v-if="excludedTablesList.length" class="excluded-tables-list">
               <div
@@ -14004,7 +14004,7 @@ onUnmounted(() => {
               <div class="industry-knowledge-pack-explain">
                 <div>
                   <b>{{ $t('如何使用') }}</b>
-                  <span>{{ $t('先启用行业包，让 AI 在建模前看到这些候选语义；再采纳适合本项目的内容进入知识资产。行业包只是参考，最终仍以项目资料、数据源和业务问题为准。') }}</span>
+                  <span>{{ $t('先启用行业包，让 AI 在建模前看到这些候选语义；再采纳适合本项目的内容进入知识资产。行业包只是参考，最终仍以项目资料、数据来源和业务问题为准。') }}</span>
                 </div>
                 <div>
                   <b>{{ $t('内容构成') }}</b>
@@ -14538,7 +14538,7 @@ onUnmounted(() => {
 }
 
 /* 三轨显式定位（方案 §10.1：资源栏 / 0px 分隔轨 / 画布）。
-   不能只靠自动排布：数据源「结构画布」子视图把资源栏整块隐藏（display:none），
+   不能只靠自动排布：数据来源「结构画布」子视图把资源栏整块隐藏（display:none），
    资源栏一脱离网格，分隔轨与画布就各自前移一列、画布塌成 1px 宽（2026-09-25 真机复现）。
    绝对定位的 WorkbenchSkeleton 不占单元格，AI 面板已上移到三栏壳（原 .ai-shell 不再渲染），
    因此这里显式指定列不会与其它布局规则打架。 */

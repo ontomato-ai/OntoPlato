@@ -5,7 +5,7 @@
   "已是最新": "Aktuell",
   "待复核 {0} 项": "Zu prüfende Einträge: {0}",
   "查看兼容性问题": "Kompatibilitätsprobleme anzeigen",
-  "数据源 ID {0}": "Datenquellen-ID {0}",
+  "数据来源 ID {0}": "Datenquellen-ID {0}",
   "映射定义 ID {0}": "Mapping-Definitions-ID {0}",
   "项目兼容性检查发现 {0} 项问题需要复核。": "Die Kompatibilitätsprüfung des Projekts hat {0} Probleme zur Prüfung gefunden.",
   "项目兼容性检查正在后台进行，可以继续使用项目。": "Die Kompatibilitätsprüfung des Projekts läuft im Hintergrund. Sie können weiterarbeiten.",

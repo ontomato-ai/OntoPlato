@@ -1,0 +1,53 @@
+{
+  "name": "本体关系图谱画布",
+  "description": "复用原版 WorkbenchRelationGraph.vue 组件包（Cytoscape / fcose / dagre / ELK 布局引擎、业务域框与锁定徽标），供本体模型工作台与其他应用独立嵌入。",
+  "visibility": "domain",
+  "componentId": "datagov-ontology:RelationGraph",
+  "inputs": {
+    "relationDomainFilter": {
+      "kind": "scalar",
+      "type": "string"
+    },
+    "highlightedNodeId": {
+      "kind": "scalar",
+      "type": "string"
+    }
+  },
+  "outputs": {
+    "selectedNode": {
+      "kind": "object",
+      "objectType": "platform:ObjectType"
+    },
+    "selectedEdge": {
+      "kind": "object",
+      "objectType": "platform:Relationship"
+    }
+  },
+  "data": {
+    "nodes": {
+      "source": {
+        "type": {
+          "kind": "PlatformObjectType",
+          "id": "platform:ObjectType"
+        }
+      },
+      "read": "list",
+      "params": {}
+    },
+    "edges": {
+      "source": {
+        "type": {
+          "kind": "PlatformObjectType",
+          "id": "platform:Relationship"
+        }
+      },
+      "read": "list",
+      "params": {}
+    }
+  },
+  "config": {
+    "showCommands": true,
+    "initialDomainFrames": true,
+    "relationLayoutMode": "smart"
+  }
+}

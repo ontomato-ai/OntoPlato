@@ -7,7 +7,7 @@ import { t } from '@/i18n'
 /**
  * 项目级质量中心面板（方案 §10.6 的 `quality.center`）。
  *
- * 定位：**项目级总览**——未处理问题数 / 其中阻断数 / 按数据源分布，数据来自已核实的
+ * 定位：**项目级总览**——未处理问题数 / 其中阻断数 / 按数据来源分布，数据来自已核实的
  * `GET /v1/quality/findings/summary`（与顶栏「数据质量」徽标同源同口径）。
  * 报告明细、维度、运行控制等**完整质量中心**仍由既有 `WorkbenchQualityCenterModal`
  * 承担，这里只给它一个入口——不在面板里重造一份（避免两套口径）。
@@ -42,12 +42,12 @@ const byDatasource = computed(() => {
     .sort((a, b) => (b.blocking - a.blocking) || (b.open - a.open))
 })
 
-/** 数据源 id → 名称；映射不到就退回 #id（不编造名字）。 */
+/** 数据来源 id → 名称；映射不到就退回 #id（不编造名字）。 */
 function datasourceName(id) {
   const key = String(id)
   const list = Array.isArray(dataAccessStore.dataSources) ? dataAccessStore.dataSources : []
   const hit = list.find(item => String(item?.id ?? item?.datasource_id ?? '') === key)
-  return String(hit?.name || hit?.datasource_name || hit?.title || t('数据源 #{0}', [key]))
+  return String(hit?.name || hit?.datasource_name || hit?.title || t('数据来源 #{0}', [key]))
 }
 
 async function loadSummary() {
@@ -129,7 +129,7 @@ watch(
             <strong class="project-quality__card-value">{{ blockingCount }}</strong>
           </div>
           <div class="project-quality__card">
-            <span class="project-quality__card-label">{{ $t('涉及数据源') }}</span>
+            <span class="project-quality__card-label">{{ $t('涉及数据来源') }}</span>
             <strong class="project-quality__card-value">{{ byDatasource.length }}</strong>
           </div>
         </div>

@@ -454,6 +454,13 @@ export default {
       "product": "產品層"
     },
     "types": {
+"syncApiSource": "同步 API 來源",
+"syncFlow": "同步編排",
+"syncTool": "同步工具",
+"syncBatch": "同步批次",
+"syncTarget": "同步目標",
+"syncModel": "同步模型",
+
       "publishedMcpService": "對外 MCP 服務",
       "auditLog": "稽核日誌",
       "generalSettings": "一般設定",

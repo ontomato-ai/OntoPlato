@@ -262,7 +262,7 @@
               </div>
             </template>
           </a-dropdown>
-          <a-tooltip :title="$t('引用项目资源：数据源 / 本体对象 / 知识资产 / 文件…')">
+          <a-tooltip :title="$t('引用项目资源：数据来源 / 本体对象 / 知识资产 / 文件…')">
             <button
               class="c-btn c-tool c-chip"
               type="button"
@@ -513,7 +513,7 @@ watch(() => props.mentionResourcePageSize, (size) => {
 // 所以这里不再列 skill —— 既不出现筛选 chip，也不会在 @ 列表里被查看。
 // 用户 2026-10-19：上面这条口径此前**只在类型下拉的 mentionTypeOrder 里生效**，列表本身
 // 仍按 props 原样展示（后端返回里 skill 排在最前）→ 截图里 @ 弹框默认全是 Skill。
-// 这里统一从 @ 面板的数据源里剔除 skill；底行「技能」下拉仍读原始建议（按 type==='skill' 过滤）。
+// 这里统一从 @ 面板的数据来源里剔除 skill；底行「技能」下拉仍读原始建议（按 type==='skill' 过滤）。
 const mentionResourceOnly = computed(() => mentionResourceSuggestions.value
   .filter((r: any) => String(r?.type || '') !== 'skill'))
 const mentionTypeOrder = ['datasource', 'ontology_object', 'ontology_attribute', 'ontology_relationship', 'knowledge_object', 'knowledge_term', 'knowledge_rule', 'knowledge_relation', 'knowledge_flow', 'source_material', 'mapping_rule', 'business_question', 'analytics_semantic', 'file', 'artifact']
@@ -565,7 +565,7 @@ const slashCommands = [
     key: 'inventory',
     label: i18nT('/盘点项目依据'),
     keywords: ['盘点', '依据', 'inventory'],
-    description: i18nT('检查数据源、知识资产、业务问题、本体、映射和报告缺口'),
+    description: i18nT('检查数据来源、知识资产、业务问题、本体、映射和报告缺口'),
     prompt: i18nT('请盘点当前项目依据并指出真实缺口。'),
   },
   {
@@ -573,7 +573,7 @@ const slashCommands = [
     label: i18nT('/提取知识'),
     keywords: ['语义', '素材', '知识', 'material'],
     description: i18nT('从资料中提取对象、关系、术语、规则和业务流程'),
-    prompt: i18nT('请从当前项目资料和数据源中提取知识。'),
+    prompt: i18nT('请从当前项目资料和数据来源中提取知识。'),
   },
   {
     key: 'ontology',
@@ -650,7 +650,7 @@ function contextRefKey(item: any) {
 function contextRefTypeLabel(type: string) {
   const labels: Record<string, string> = {
     skill: 'Skill',
-    datasource: i18nT('数据源'),
+    datasource: i18nT('数据来源'),
     table: '表',
     field: '字段',
     ontology_model: i18nT('本体'),
