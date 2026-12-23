@@ -195,9 +195,6 @@
             "input": "target"
           }
         },
-        "publishNativeSemantics": {
-          "operation": { "kind": "PlatformOperation", "id": "sync.tools.publishSemantics" }
-        },
         "usePlatformTarget": {
           "operation": { "kind": "PlatformOperation", "id": "sync.targets.usePlatformTarget" },
           "target": { "input": "platformTarget" }
@@ -693,9 +690,6 @@
           "operation": {
             "kind": "PlatformOperation",
             "id": "sync.tools.publishSemantics"
-          },
-          "target": {
-            "input": "toolResource"
           }
         },
         "pullSemantics": {

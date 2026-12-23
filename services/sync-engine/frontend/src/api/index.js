@@ -1273,17 +1273,6 @@ export const application = {
     silentError: true,
   }),
 
-  getNativeSemanticStatus: projectId => request({
-    url: '/v1/analytics-semantics/native-status', method: 'GET', projectId,
-    params: { project_id: projectId }, silentError: true,
-  }),
-
-  publishNativeSemantics: projectId => request({
-    url: '/v1/analytics-semantics/publish-native', method: 'POST', projectId,
-    params: { project_id: projectId }, data: { project_id: projectId },
-    silentError: true, timeout: EXECUTION_REQUEST_TIMEOUT_MS,
-  }),
-
   createOnnSyncRun: (projectId, data = {}) => request({
     url: '/v1/application/onn-sync-runs',
     method: 'POST',
