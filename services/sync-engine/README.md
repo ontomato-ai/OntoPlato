@@ -10,7 +10,7 @@
 
 ## 与平台的边界
 
-输入：**冻结计划**（发布版本、语义与映射校验和、来源范围、目标、质量状态与目标资格）。
+输入：**冻结计划** `data-sync-plan/v1`（发布版本、语义与映射校验和、来源范围、目标、质量状态与目标资格）。
 输出：**批次 / 任务 / 回执**（`success`、`completed_at`、项目与批次标识）。
 
 平台侧读法只投影列表与详情所需字段，不传原始日志、产物或目标配置。
@@ -28,7 +28,7 @@ frontend/        同步界面源码（随治理应用一起构建与发布）
 
 ## 运行形态
 
-- 构建同步界面时必须带 `VITE_DATAGOV_SHELL=ontoplato` 与 `VITE_BASE_PATH=/apps/app-datagov-workbench/sync/`（由 `services/data-gov-api/backend/Dockerfile` 统一构建并随 `ontoplato-data-gov-api` 镜像发布）。
+- 同步界面由平台 SDK 复用原版组件构建，工作台通过内置同步面板加载。宿主仅代理同步 API 和任务上下文，不再加载插件页面。
 - API 与 Worker 用同一镜像、不同角色：`DATA_SYNC_SERVICE_ROLE=api|worker`。**仅启动 API 不会消费队列**，部署时必须显式运行 Worker。
 - 融合部署仅支持宿主模式（`DATA_SYNC_CONTEXT_MODE=host`，默认），通过治理后端读取发布所需的运行时上下文，不设 `DATA_SYNC_CONTEXT_MODE=offline`，容器编排不使用 `network_mode: host`。
 

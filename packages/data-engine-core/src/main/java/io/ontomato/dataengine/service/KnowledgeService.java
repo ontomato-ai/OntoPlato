@@ -4,10 +4,16 @@ import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.KnowledgeEntity;
 
 import java.sql.Timestamp;
-import java.util.List;
 import java.util.Map;
+import java.util.List;
 
 public interface KnowledgeService {
+
+    /** One platform-owned semantic asset projected into this domain's Q&A index. */
+    record PlatformSemantic(String id, String type, String title, String text) {}
+
+    /** Replace only the deterministic platform semantic projection for one project. */
+    int replacePlatformSemantics(String domainId, int projectId, List<PlatformSemantic> assets);
 	
     public String findKnowledge(String question, int pMaxResult, String domainId);
 

@@ -1,0 +1,84 @@
+{
+  "name": "本体对象类型属性清单",
+  "description": "按选中对象类型的 API 名读取平台属性列表，供对象详情中的属性区块呈现。",
+  "visibility": "domain",
+  "componentId": "@ontomato/sdk:ObjectList",
+  "inputs": {
+    "className": {
+      "kind": "json"
+    }
+  },
+  "outputs": {
+    "selected": {
+      "kind": "object",
+      "objectType": "platform:Attribute"
+    }
+  },
+  "data": {
+    "rows": {
+      "source": {
+        "type": {
+          "kind": "PlatformObjectType",
+          "id": "platform:Attribute"
+        }
+      },
+      "read": "list",
+      "params": {}
+    }
+  },
+  "config": {
+    "layout": "table",
+    "showChevron": false,
+    "showFooter": false,
+    "searchable": false,
+    "emptyText": "datagov.ontology.noAttributes",
+    "columns": [
+      {
+        "key": "label",
+        "subtitleKey": "name",
+        "labelKey": "datagov.ontology.colAttribute",
+        "minWidth": 150
+      },
+      {
+        "key": "type",
+        "labelKey": "datagov.ontology.colDataType",
+        "width": 96
+      },
+      {
+        "key": "businessKey",
+        "labelKey": "datagov.ontology.colBusinessKey",
+        "width": 112,
+        "valueMap": {
+          "true": {
+            "labelKey": "datagov.ontology.yes"
+          },
+          "false": {
+            "labelKey": "datagov.ontology.dash"
+          }
+        },
+        "minContainerWidth": 901
+      },
+      {
+        "key": "primaryKey",
+        "labelKey": "datagov.ontology.colPrimaryKey",
+        "width": 112,
+        "valueMap": {
+          "true": {
+            "labelKey": "datagov.ontology.yes"
+          },
+          "false": {
+            "labelKey": "datagov.ontology.dash"
+          }
+        },
+        "minContainerWidth": 901
+      },
+      {
+        "key": "attrDesc",
+        "labelKey": "datagov.ontology.colDescription",
+        "emptyKey": "datagov.ontology.dash",
+        "minWidth": 140,
+        "minContainerWidth": 901
+      }
+    ]
+  }
+}

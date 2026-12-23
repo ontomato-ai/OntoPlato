@@ -200,7 +200,7 @@ test('change preview tells the user how to get change-only sync', () => {
   // 「有变更没批准」与「压根没有变更」必须给不同的下一步，否则会把人送进空的待办中心
   assert.match(previewSource, /decision\?\.batch_stats/)
   assert.match(previewSource, /个数据变更批次还没批准/)
-  assert.match(previewSource, /目前还没有任何数据变更：文件型数据源需要重新上传或编辑数据/)
+  assert.match(previewSource, /目前还没有任何数据变更：文件型数据来源需要重新上传或编辑数据/)
   assert.match(previewSource, /目前没有新的变更；产生新变更后会自动走增量/)
 })
 

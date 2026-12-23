@@ -25,9 +25,9 @@ export const useDataAccessStore = defineStore('dataAccess', () => {
   const connectorsLoading = ref(false)
   const connectorsError = ref(null)
   let connectorsRequestGeneration = 0
-  // 新建/编辑数据源弹框控制
+  // 新建/编辑数据来源弹框控制
   const showCreateModal = ref(false)
-  // 知识增强任务状态缓存（用于数据源列表徽章展示）
+  // 知识增强任务状态缓存（用于数据来源列表徽章展示）
   const knowledgeTasks = ref([])  // [{ datasource_id, id, name, type, status, progress }]
   let _taskPollInterval = null
   let _taskPollGeneration = 0
@@ -338,10 +338,10 @@ export const useDataAccessStore = defineStore('dataAccess', () => {
     }
   }
 
-  // ========== 数据源 ==========
+  // ========== 数据来源 ==========
 
   /**
-   * 获取数据源列表
+   * 获取数据来源列表
    */
   function fetchDataSources(projectId, params = {}) {
     const requestKey = `project:${projectId}:${JSON.stringify(params || {})}`
@@ -363,7 +363,7 @@ export const useDataAccessStore = defineStore('dataAccess', () => {
               }
             }
           }
-          // 静默补充知识增强任务状态，避免徽章接口阻塞数据源列表首屏。
+          // 静默补充知识增强任务状态，避免徽章接口阻塞数据来源列表首屏。
           enrichDataSourcesWithTaskStatus(projectId, lifecycle).catch((err) => {
             console.warn('Failed to enrich data sources with task status:', err)
           })
@@ -393,7 +393,7 @@ export const useDataAccessStore = defineStore('dataAccess', () => {
   }
 
   /**
-   * 为数据源列表补充 AI 任务状态（静默执行，供列表徽章使用）
+   * 为数据来源列表补充 AI 任务状态（静默执行，供列表徽章使用）
    */
   async function enrichDataSourcesWithTaskStatus(projectId, lifecycle = null) {
     try {
@@ -456,7 +456,7 @@ export const useDataAccessStore = defineStore('dataAccess', () => {
   }
 
   /**
-   * 获取单个数据源
+   * 获取单个数据来源
    */
   async function fetchDataSource(sourceId, projectId) {
     loading.value = true
@@ -476,7 +476,7 @@ export const useDataAccessStore = defineStore('dataAccess', () => {
   }
 
   /**
-   * 创建数据源
+   * 创建数据来源
    * @param {number} projectId
    * @param {object} sourceData
    */
@@ -572,7 +572,7 @@ export const useDataAccessStore = defineStore('dataAccess', () => {
   }
 
   /**
-   * 更新数据源
+   * 更新数据来源
    */
   async function updateDataSource(sourceId, sourceData, projectId) {
     loading.value = true
@@ -612,7 +612,7 @@ export const useDataAccessStore = defineStore('dataAccess', () => {
   }
 
   /**
-   * 删除数据源
+   * 删除数据来源
    * @param {number|string} sourceId
    * @param {number|string} projectId
    * @param {{purgeFiles?: boolean}} [options] 是否同时删除上传原件（默认删除）
@@ -1363,7 +1363,7 @@ export const useDataAccessStore = defineStore('dataAccess', () => {
     // 连接器
     fetchConnectors,
 
-    // 数据源
+    // 数据来源
     fetchDataSources,
     reconcileDataSourceCatalog,
     getDataSourceCatalogTaskStatus,

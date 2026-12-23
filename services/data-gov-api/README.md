@@ -16,7 +16,7 @@ Identity stays in this service for now: the platform authorizes *which domain an
 
 ## Image
 
-Built from source through the standard OntoPlato image pipeline (`make data-gov-api ARCH=amd64|arm64`, published as `ghcr.io/ontomato-ai/ontoplato-data-gov-api`). `services/data-gov-api/backend/Dockerfile` compiles both the governance workbench UI (`applications/data-governance/ui`) and sync UI (`services/sync-engine/frontend`) in a multi-stage build and serves them under `/apps/app-datagov-workbench/` alongside the FastAPI backend.
+The DataGov image contains the FastAPI and worker runtime only. The platform SDK builds the native modeling and sync components separately.
 
 ## Deployment
 

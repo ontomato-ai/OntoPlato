@@ -146,7 +146,7 @@ const sourceTableOptions = computed(() => (props.sourceSchemaTables || [])
       table,
       label: [
         display !== name ? `${display}（${name}）` : name,
-        text(table.datasourceName, table.datasource_name, t('数据源 {0}', [id || '-'])),
+        text(table.datasourceName, table.datasource_name, t('数据来源 {0}', [id || '-'])),
         schemaName(table),
       ].filter(Boolean).join(' · '),
     }

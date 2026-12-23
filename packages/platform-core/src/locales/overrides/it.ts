@@ -454,6 +454,13 @@ export default {
       "product": "Livello prodotto"
     },
     "types": {
+"syncApiSource": "Origine API di sincronizzazione",
+"syncFlow": "Orchestrazione di sincronizzazione",
+"syncTool": "Strumento di sincronizzazione",
+"syncBatch": "Batch di sincronizzazione",
+"syncTarget": "Destino di sincronizzazione",
+"syncModel": "Modello di sincronizzazione",
+
       "publishedMcpService": "Servizio MCP pubblicato",
       "auditLog": "Registro di audit",
       "generalSettings": "Impostazioni generali",

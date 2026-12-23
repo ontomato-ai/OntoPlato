@@ -1,0 +1,47 @@
+{
+  "name": "本体对象类型指标",
+  "description": "读取选中对象类型的属性数、业务键数、主键数与关联关系数。",
+  "visibility": "domain",
+  "componentId": "@ontomato/sdk:MetricCard",
+  "inputs": {
+    "target": {
+      "kind": "object",
+      "objectType": "platform:ObjectType"
+    }
+  },
+  "outputs": {},
+  "data": {
+    "record": {
+      "source": {
+        "object": {
+          "input": "target"
+        }
+      },
+      "read": "record",
+      "params": {}
+    }
+  },
+  "config": {
+    "variant": "compact",
+    "surface": "bare",
+    "columns": 4,
+    "items": [
+      {
+        "field": "attributeCount",
+        "labelKey": "datagov.ontology.metricAttributes"
+      },
+      {
+        "field": "businessKeyCount",
+        "labelKey": "datagov.ontology.metricBusinessKeys"
+      },
+      {
+        "field": "primaryKeyCount",
+        "labelKey": "datagov.ontology.metricPrimaryKeys"
+      },
+      {
+        "field": "relationshipCount",
+        "labelKey": "datagov.ontology.metricRelations"
+      }
+    ]
+  }
+}

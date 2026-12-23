@@ -44,6 +44,8 @@ class Settings(BaseSettings):
 
     # Database
     DATABASE_URL: str = "postgresql+asyncpg://datagov:datagov@localhost:5432/datagov"
+    DATA_ENGINE_INTERNAL_URL: str = "http://data-engine:18087"
+    ONTOMATO_QUERY_SERVICE_TOKEN: str = ""
     DATABASE_POOL_SIZE: int = 12
     # 主后端是所有同步任务读取外部库的唯一出口。多个批次并发时必须在
     # 建连接前限流，否则源库连接数被打满后会出现 Connection refused；
@@ -66,12 +68,6 @@ class Settings(BaseSettings):
     # Per-process limiter for local execution. Celery deployment capacity is
     # CELERY_WORKER_CONCURRENCY multiplied by the number of worker replicas.
     AI_RUNTIME_MAX_CONCURRENT_EXECUTIONS: int = 20
-    # Coalesce modest text fragments to retain responsive first-text delivery.
-    AI_RUNTIME_STREAM_DELTA_MAX_CHARS: int = 24
-    # Persist each coalesced fragment by default; larger batches need latency validation.
-    AI_RUNTIME_STREAM_EVENT_BATCH_SIZE: int = 1
-    # Minimum database polling interval for stop/injection signals during streaming.
-    AI_RUNTIME_STREAM_CONTROL_POLL_INTERVAL_SECONDS: float = 0.1
     # 默认走 Celery 后台 worker（ai-worker，datagov-heavy 队列），避免长耗时
     # Harness 回合占住 API 进程；仅当部署显式置为 local 时才回退进程内执行。
     AI_RUNTIME_EXECUTION_BACKEND: str = "celery"

@@ -72,7 +72,7 @@ export function sourceReadinessRows(data = {}) {
   const sources = data.datasource_readiness || data.sources || data.completeness?.sources || data.row_completeness?.sources || []
   return (Array.isArray(sources) ? sources : []).map((source, index) => ({
     key: String(source.datasource_ref || source.datasource_id || source.ref || index),
-    name: safePackageText(source.name || source.datasource_name || source.datasource_ref || source.ref || `数据源 ${index + 1}`),
+    name: safePackageText(source.name || source.datasource_name || source.datasource_ref || source.ref || `数据来源 ${index + 1}`),
     dataMode: safePackageText(source.data_mode || 'unknown'),
     completeness: typeof source.completeness === 'string' ? safePackageText(source.completeness)
       : (source.completeness?.complete ?? source.complete) === true ? '完整' : (source.completeness?.complete ?? source.complete) === false ? '不完整' : '未声明',

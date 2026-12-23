@@ -40,8 +40,9 @@ x-datagov-backend-environment: &datagov-backend-environment
   DATA_SYNC_INTERNAL_TOKEN: ${DATAGOV_SYNC_INTERNAL_TOKEN:?DATAGOV_SYNC_INTERNAL_TOKEN is not set}
   DATA_SYNC_SERVICE_AUTO_ENABLE: "true"
   DATA_SYNC_SERVICE_PUBLIC_BASE_URL: http://datagov-sync-api:19081
-  DATA_SYNC_SERVICE_PUBLIC_UI_URL: ${DATAGOV_SYNC_PUBLIC_UI_URL:-/apps/app-datagov-workbench/sync}
   PLUGIN_RUNTIME_CONTEXT_BASE_URL: http://datagov-backend:8080
+  DATA_ENGINE_INTERNAL_URL: http://data-engine:18087
+  ONTOMATO_QUERY_SERVICE_TOKEN: ${ONTOMATO_QUERY_SERVICE_TOKEN:?ONTOMATO_QUERY_SERVICE_TOKEN is not set}
   FILE_STORAGE_PATH: /app/storage
   STORAGE_ROOT: /app/storage
   UPLOAD_DIR: /app/uploads
@@ -60,13 +61,14 @@ x-datagov-sync-environment: &datagov-sync-environment
   HOST_PLATFORM_API_BASE: http://datagov-backend:8080/api/v1
   DATA_SYNC_INTERNAL_TOKEN: ${DATAGOV_SYNC_INTERNAL_TOKEN:?DATAGOV_SYNC_INTERNAL_TOKEN is not set}
   PUBLIC_BASE_URL: http://datagov-sync-api:19081
-  PUBLIC_UI_URL: ${DATAGOV_SYNC_PUBLIC_UI_URL:-/apps/app-datagov-workbench/sync}
   REDIS_URL: redis://datagov-redis:6379/1
 
 services:
-  gateway:
+  # Install only immutable, computation-only Gewu capabilities. Existing stacks
+  # can opt into a comma-separated set of domain IDs without changing grants.
+  data-engine:
     environment:
-      DATAGOV_API_UPSTREAM: datagov-backend:8080
+      GEWU_BUILTIN_DOMAINS: ${GEWU_BUILTIN_DOMAINS:-}
 
   workbench:
     environment:
@@ -198,6 +200,38 @@ services:
       ontoplato-network:
         aliases:
           - data-sync-backend
+
+  datagov-sync-dag:
+    image: ${DATAGOV_DAG_IMAGE:-ontoplato-datagov-dag:${ONTOMATO_VERSION:?ONTOMATO_VERSION is not set}}
+    build:
+      context: ./datagov-dag
+      args:
+        SYNC_IMAGE: ${SYNC_ENGINE_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-sync-engine:${ONTOMATO_VERSION:?ONTOMATO_VERSION is not set}}
+    platform: linux/${ARCH:?ARCH not set}
+    pull_policy: missing
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=512m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 256
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      DATA_SYNC_DATABASE_URL: ${DATAGOV_SYNC_DATABASE_URL:-postgresql://${POSTGRES_USER:-ontoplato}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set}@postgres:5432/${DATAGOV_SYNC_DB:-datasync}}
+      DATA_SYNC_INTERNAL_TOKEN: ${DATAGOV_SYNC_INTERNAL_TOKEN:?DATAGOV_SYNC_INTERNAL_TOKEN is not set}
+      MAIN_BACKEND_API_BASE: http://datagov-backend:8080/api/v1
+    depends_on:
+      datagov-sync-api:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+    networks:
+      - ontoplato-network
 
   datagov-sync-worker:
     image: ${SYNC_ENGINE_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-sync-engine:${ONTOMATO_VERSION:?ONTOMATO_VERSION is not set}}

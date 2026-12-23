@@ -529,6 +529,13 @@ it("session settings compare the authenticated owner even when a session is read
  await expect(ownPanelSettings(owner,root)).rejects.toMatchObject({code:"FORBIDDEN"});
  expect((await panelOperationStore.settings(owner,root)).confirmBeforeExecute).toBe(true);
 });
+it("normalizes platform membership metadata before comparing session ownership",async()=>{
+ mocks.sessionActor.mockResolvedValue({id:uuid(4),domainId:"d"});
+ mocks.restore.mockResolvedValue({owner:{domainId:"d",userId:"U"}});
+ await expect(ownPanelSettings({...owner,membershipId:"M1",membershipSeq:1} as typeof owner,root)).resolves.toBeUndefined();
+ mocks.restore.mockResolvedValue({owner:{domainId:"other",userId:"U"}});
+ await expect(ownPanelSettings({...owner,membershipId:"M1",membershipSeq:1} as typeof owner,root)).rejects.toMatchObject({code:"FORBIDDEN"});
+});
 it("requires the human root and confirmation for preview page operations",async()=>{
  current.channel!.authority.executionKind="preview";
  await expect(prepareLiveAction(action())).rejects.toMatchObject({code:"PREVIEW_WRITE_FORBIDDEN"});

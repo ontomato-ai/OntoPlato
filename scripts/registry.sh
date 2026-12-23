@@ -224,7 +224,7 @@ EOF
   # without pulling up the full governance database/worker stack in CI.
   docker run --rm --platform "linux/$arch" --entrypoint python \
     "ontoplato-data-gov-api:deploy-$arch" -c \
-    "import asyncio, os; from pathlib import Path; from types import SimpleNamespace; import app.main, services.execution_supervisor; from app.api.fusion_static import serve_governance_ui, serve_sync_ui; root = Path(os.environ['DATAGOV_UI_DIST']); assert (root / 'index.html').is_file() and (root / 'sync' / 'index.html').is_file(); assert any('/apps/app-datagov-workbench/api' in p.read_text(errors='ignore') for p in (root / 'assets').glob('*.js')); assert any('/apps/app-datagov-workbench/api' in p.read_text(errors='ignore') for p in (root / 'sync' / 'assets').glob('*.js')); resp = asyncio.run(serve_governance_ui(SimpleNamespace(query_params={'datagovSession': 'smoke_token_1234567890'}), 'index.html')); assert b'smoke_token_1234567890' in resp.body; sync_resp = asyncio.run(serve_sync_ui(SimpleNamespace(query_params={}), 'start')); assert sync_resp.status_code == 200"
+    "import app.main, services.execution_supervisor; paths = {r.path for r in app.main.app.routes}; assert '/' in paths and not any(p.startswith('/apps/app-datagov-workbench/') for p in paths)"
   docker run --rm --platform "linux/$arch" \
     "ontoplato-sync-engine:deploy-$arch" python -c \
     "from pathlib import Path; import app.main, app.worker; assert Path('/app/plugin_templates').is_dir()"

@@ -852,32 +852,7 @@ async def get_conversation_model(
     db: AsyncSession = Depends(get_db),
 ):
     """读取会话当前使用的模型与可切换候选（供 AI 对话框底部的模型入口）。"""
-    from services.platform_model_runtime import (
-        PlatformModelError,
-        build_platform_model_payload,
-        is_platform_model_mode,
-        resolve_verified_domain_id,
-        user_can_manage_platform_models,
-    )
-
     conversation = await _get_conversation_or_404(db, conversation_id, current_user)
-    if is_platform_model_mode():
-        try:
-            domain_id = await resolve_verified_domain_id(
-                db,
-                project_id=conversation.project_id,
-                user=current_user,
-            )
-        except PlatformModelError:
-            domain_id = None
-        return BaseResponse.ok(
-            message="会话模型已返回",
-            data=await build_platform_model_payload(
-                domain_id,
-                can_manage_models=user_can_manage_platform_models(current_user),
-                conversation_id=conversation.conversation_id,
-            ),
-        )
     return BaseResponse.ok(
         message="会话模型已返回",
         data=await _conversation_model_payload(db, conversation, current_user=current_user),
@@ -897,12 +872,6 @@ async def update_conversation_model(
     复用现有事件类型，见文件末尾 `_record_conversation_model_switch` 的说明。
     """
     from app.models import LLMConfig
-    from services.platform_model_runtime import is_platform_model_mode
-
-    if is_platform_model_mode():
-        raise ForbiddenException(
-            "融合部署模式下模型由平台按域统一管理，请在平台「系统设置 → 模型配置」中维护"
-        )
 
     conversation = await _get_conversation_or_404(db, conversation_id, current_user)
     is_owner = (
@@ -5301,14 +5270,11 @@ def _contract_assistant_delta(event: Dict[str, Any]) -> str:
 async def _coalesce_assistant_delta_events(
     events: AsyncIterator[Dict[str, Any]],
     *,
-    max_chars: Optional[int] = None,
+    max_chars: int = 24,
 ) -> AsyncIterator[Dict[str, Any]]:
     """Persist readable streaming fragments instead of one row per model token."""
 
-    configured_limit = max_chars
-    if configured_limit is None:
-        configured_limit = getattr(settings, "AI_RUNTIME_STREAM_DELTA_MAX_CHARS", 128)
-    char_limit = max(int(configured_limit or 1), 1)
+    char_limit = max(int(max_chars or 1), 1)
     pending_event: Optional[Dict[str, Any]] = None
     pending_parts: List[str] = []
     pending_chars = 0
@@ -7437,7 +7403,7 @@ async def _stream_via_harness_contract(
         llm_model = await _build_langchain_llm_for_module(
             db,
             entry.module or conversation.module or "general_ai",
-            project_id=entry.project_id or conversation.project_id or 0,
+            project_id=entry.project_id or 0,
             # 生效模型解析链：会话绑定 → 用户默认 → 平台默认（下一轮生效）。
             # 这里先解析成具体档案 id 再交给工厂（工厂对不可用档案自己回退场景默认）。
             model_config_id=await _resolve_effective_model_config_id(db, conversation),
@@ -7582,54 +7548,6 @@ async def _stream_via_harness_contract(
         last_recorded_stage: Optional[str] = None
         last_stage_recorded_at = 0.0
         inject_signal: Optional[Dict[str, Any]] = None
-        stream_event_batch_size = max(
-            int(getattr(settings, "AI_RUNTIME_STREAM_EVENT_BATCH_SIZE", 4) or 1),
-            1,
-        )
-        pending_assistant_events: list[Dict[str, Any]] = []
-        stream_control_poll_interval = max(
-            float(
-                getattr(
-                    settings,
-                    "AI_RUNTIME_STREAM_CONTROL_POLL_INTERVAL_SECONDS",
-                    0.1,
-                )
-                or 0
-            ),
-            0.0,
-        )
-        last_stream_control_poll_at = 0.0
-        pending_inject_signal: Optional[Dict[str, Any]] = None
-
-        async def _flush_assistant_event_batch() -> list[Dict[str, Any]]:
-            """Persist consecutive assistant deltas in one transaction batch."""
-
-            nonlocal last_sequence
-            if not pending_assistant_events:
-                return []
-            batch = pending_assistant_events[:]
-            pending_assistant_events.clear()
-            persisted_batch = await persist_runtime_events(
-                db,
-                conversation_id=conversation.conversation_id,
-                project_id=entry.project_id,
-                module=entry.module or conversation.module or "general_ai",
-                message_id=source_message_id,
-                events=batch,
-            )
-            emitted_batch = persisted_batch or batch
-            for emitted in emitted_batch:
-                try:
-                    last_sequence = int(emitted.get("sequence") or last_sequence)
-                except (TypeError, ValueError):
-                    pass
-                runtime_events.append(emitted)
-                delta = _contract_assistant_delta(emitted)
-                if delta:
-                    assistant_parts.append(delta)
-            await db.commit()
-            return emitted_batch
-
         async for event in _coalesce_assistant_delta_events(kernel.stream(ctx)):
             trace_close_request: dict[str, Any] | None = None
             if not first_kernel_event_logged:
@@ -7650,51 +7568,18 @@ async def _stream_via_harness_contract(
                     source_message_id,
                     (time.perf_counter() - perf_start) * 1000,
                 )
-            now = time.monotonic()
-            if _is_stream_cancel_requested(
-                conversation.conversation_id,
-                source_message_id,
+            if await _is_stream_cancel_requested_db(
+                db,
+                conversation_id=conversation.conversation_id,
+                source_message_id=source_message_id,
             ):
-                for emitted in await _flush_assistant_event_batch():
-                    for display_event in _contract_live_display_events(emitted):
-                        yield _sse_event(
-                            str(display_event.get("event_type") or emitted["event_type"]),
-                            display_event,
-                        )
                 raise asyncio.CancelledError()
-            should_poll_stream_control = (
-                stream_control_poll_interval <= 0
-                or now - last_stream_control_poll_at >= stream_control_poll_interval
-                or str(event.get("event_type") or "")
-                in {"waiting_user_input", "done", "error"}
+            inject_signal = await _pending_stream_inject(
+                db,
+                conversation_id=conversation.conversation_id,
+                source_message_id=source_message_id,
             )
-            if should_poll_stream_control:
-                last_stream_control_poll_at = now
-                if await _is_stream_cancel_requested_db(
-                    db,
-                    conversation_id=conversation.conversation_id,
-                    source_message_id=source_message_id,
-                ):
-                    for emitted in await _flush_assistant_event_batch():
-                        for display_event in _contract_live_display_events(emitted):
-                            yield _sse_event(
-                                str(display_event.get("event_type") or emitted["event_type"]),
-                                display_event,
-                            )
-                    raise asyncio.CancelledError()
-                pending_inject_signal = await _pending_stream_inject(
-                    db,
-                    conversation_id=conversation.conversation_id,
-                    source_message_id=source_message_id,
-                )
-            inject_signal = pending_inject_signal
             if inject_signal:
-                for emitted in await _flush_assistant_event_batch():
-                    for display_event in _contract_live_display_events(emitted):
-                        yield _sse_event(
-                            str(display_event.get("event_type") or emitted["event_type"]),
-                            display_event,
-                        )
                 break
             event_type = str(event.get("event_type") or "")
             runtime_stage = _agent_run_stage_for_runtime_event(event)
@@ -7718,13 +7603,6 @@ async def _stream_via_harness_contract(
                 source_message_id=source_message_id,
                 sequence=sequence,
             )
-            if str(normalized.get("event_type") or "") == "done":
-                for emitted in await _flush_assistant_event_batch():
-                    for display_event in _contract_live_display_events(emitted):
-                        yield _sse_event(
-                            str(display_event.get("event_type") or emitted["event_type"]),
-                            display_event,
-                        )
             full_done_event = dict(normalized)
             if str(normalized.get("event_type") or "") == "done":
                 final_content = _contract_done_summary(normalized, "".join(assistant_parts))
@@ -7735,22 +7613,6 @@ async def _stream_via_harness_contract(
                     normalized.pop("final_summary", None)
                     normalized.pop("content", None)
                     normalized["summary"] = "执行完成"
-            if str(normalized.get("event_type") or "") == "assistant_message_delta":
-                pending_assistant_events.append(normalized)
-                if len(pending_assistant_events) >= stream_event_batch_size:
-                    for emitted in await _flush_assistant_event_batch():
-                        for display_event in _contract_live_display_events(emitted):
-                            yield _sse_event(
-                                str(display_event.get("event_type") or emitted["event_type"]),
-                                display_event,
-                            )
-                continue
-            for emitted in await _flush_assistant_event_batch():
-                for display_event in _contract_live_display_events(emitted):
-                    yield _sse_event(
-                        str(display_event.get("event_type") or emitted["event_type"]),
-                        display_event,
-                    )
             last_sequence = sequence
             if str(normalized.get("event_type") or "").startswith("subagent_"):
                 await _sync_subagent_run(
@@ -7865,12 +7727,6 @@ async def _stream_via_harness_contract(
             _schedule_finished_trace(trace_close_request)
             for display_event in _contract_live_display_events(emitted):
                 yield _sse_event(str(display_event.get("event_type") or emitted["event_type"]), display_event)
-        for emitted in await _flush_assistant_event_batch():
-            for display_event in _contract_live_display_events(emitted):
-                yield _sse_event(
-                    str(display_event.get("event_type") or emitted["event_type"]),
-                    display_event,
-                )
         if inject_signal:
             await _persist_stream_inject_interruption(
                 db,
@@ -8524,35 +8380,20 @@ async def _execute_harness_background_task(
                 )
             )
         try:
-            from services.platform_model_runtime import (
-                is_platform_model_mode,
-                platform_domain_scope,
-                resolve_project_domain_id,
-            )
-
-            domain_id = (
-                await resolve_project_domain_id(
-                    task_db,
-                    entry.project_id or conversation.project_id,
-                )
-                if is_platform_model_mode()
-                else None
-            )
-            with platform_domain_scope(domain_id):
-                async for _ignored in _stream_via_harness_contract(
-                    db=task_db,
-                    conversation=conversation,
-                    entry=entry,
-                    agent_run_id=agent_run_id or None,
-                    worker_id=worker_id,
-                    attempt=attempt,
-                    run_timeout_marker=run_timeout_marker,
-                    run_lease_seconds=lease_seconds,
-                ):
-                    # Live clients subscribe to persisted timeline events. The direct
-                    # generator output is intentionally ignored so a browser refresh
-                    # cannot cancel the Harness run.
-                    pass
+            async for _ignored in _stream_via_harness_contract(
+                db=task_db,
+                conversation=conversation,
+                entry=entry,
+                agent_run_id=agent_run_id or None,
+                worker_id=worker_id,
+                attempt=attempt,
+                run_timeout_marker=run_timeout_marker,
+                run_lease_seconds=lease_seconds,
+            ):
+                # Live clients subscribe to persisted timeline events. The direct
+                # generator output is intentionally ignored so a browser refresh
+                # cannot cancel the Harness run.
+                pass
         finally:
             heartbeat_stop.set()
             if heartbeat_task is not None:
@@ -9984,36 +9825,10 @@ model_preference_router = APIRouter(prefix="/ai", tags=["AI Runtime"])
 
 @model_preference_router.get("/model-preference")
 async def get_model_preference(
-    project_id: Optional[int] = Query(None, description="当前项目 ID（融合模式下用于核验域归属）"),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """读取当前登录用户自己的默认模型（未设置 = 跟随平台默认）。"""
-    from services.platform_model_runtime import (
-        PlatformModelError,
-        build_platform_model_payload,
-        is_platform_model_mode,
-        resolve_verified_domain_id,
-        user_can_manage_platform_models,
-    )
-
-    if is_platform_model_mode():
-        try:
-            domain_id = await resolve_verified_domain_id(
-                db,
-                project_id=project_id,
-                user=current_user,
-            )
-        except PlatformModelError:
-            domain_id = None
-        return BaseResponse.ok(
-            message="用户默认模型已返回",
-            data=await build_platform_model_payload(
-                domain_id,
-                can_manage_models=user_can_manage_platform_models(current_user),
-            ),
-        )
-
     preference_id = await _user_default_model_config_id(db, current_user.id)
     config = await _user_default_model_config(db, current_user.id)
     return BaseResponse.ok(
@@ -10034,12 +9849,6 @@ async def update_model_preference(
     **不要求** `system.user.manage`（那是改全局默认/运行策略才需要的）。
     """
     from app.models import LLMConfig
-    from services.platform_model_runtime import is_platform_model_mode
-
-    if is_platform_model_mode():
-        raise ForbiddenException(
-            "融合部署模式下模型由平台按域统一管理，请在平台「系统设置 → 模型配置」中维护"
-        )
 
     config = None
     if payload.model_config_id is not None:

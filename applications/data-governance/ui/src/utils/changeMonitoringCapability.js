@@ -3,7 +3,7 @@
  *
  * 事实源是后端 `GET /api/v1/data-access/connectors` 返回的
  * `connector.change_monitoring` 块（见 backend/services/connector_manager.py
- * 的 `build_change_monitoring_capability`），前端不再按数据源类型硬编码
+ * 的 `build_change_monitoring_capability`），前端不再按数据来源类型硬编码
  * 「谁支持原生 CDC / 谁能删测」——历史上就是这个硬编码让 Oracle / 达梦 / SQL Server
  * 在变更策略里能选 CDC，而认证必然失败（2026-09-24 登记）。
  */
@@ -67,7 +67,7 @@ export function dataChangeModeLabel(block) {
 }
 
 /**
- * 「本数据源支持哪些变更监测」摘要行：接入弹框与变更策略共用同一份文案。
+ * 「本数据来源支持哪些变更监测」摘要行：接入弹框与变更策略共用同一份文案。
  * 返回 [{ key, label, value, tone }]，tone ∈ ok | muted | warn。
  */
 export function changeMonitoringSummaryRows(block, options = {}) {
@@ -122,7 +122,7 @@ export function unsupportedDataModeOption(mode, block) {
   if (!value || value === 'disabled') return null
   if (value === 'polling') {
     if (normalized.dataModes.includes('cursor')) return null
-    return { label: t('游标轮询（当前数据源类型不支持增量轮询）'), value: 'polling', disabled: true }
+    return { label: t('游标轮询（当前数据来源类型不支持增量轮询）'), value: 'polling', disabled: true }
   }
   if (value === 'cdc' || value === 'hybrid') {
     if (normalized.dataModes.includes('native_cdc')) return null
@@ -144,11 +144,11 @@ export function nonRelationalMonitoringNotice(block, options = {}) {
     return {
       message: t('该数据库类型暂不支持变更监测'),
       description:
-        t('目前只有关系型数据库（MySQL / PolarDB / PostgreSQL / Oracle / SQL Server / 达梦）参与结构变更与数据变更监测，以及文件型、API 类型数据源；该类型仅支持结构与采样预览，变更需在源系统侧自行管理。'),
+        t('目前只有关系型数据库（MySQL / PolarDB / PostgreSQL / Oracle / SQL Server / 达梦）参与结构变更与数据变更监测，以及文件型、API 类型数据来源；该类型仅支持结构与采样预览，变更需在源系统侧自行管理。'),
     }
   }
   return {
-    message: t('该数据源类型不使用游标/CDC 数据变更监测'),
+    message: t('该数据来源类型不使用游标/CDC 数据变更监测'),
     description:
       t('当前类型（文件、文档等）的数据变化通过重新解析、托管数据编辑与重新导入对账产生，不按水位字段轮询；本页数据监测字段不适用。'),
   }
@@ -159,20 +159,20 @@ export function schemaDriftDetectionHint(block, options = {}) {
   const normalized = normalizeChangeMonitoring(block)
   const type = normalized.connectorType
   if (!options.datasourceId) return ''
-  if (!normalized.schemaDrift) return t('当前数据源类型不参与结构变更扫描，结构变化需在源系统侧自行管理。')
+  if (!normalized.schemaDrift) return t('当前数据来源类型不参与结构变更扫描，结构变化需在源系统侧自行管理。')
   if (normalized.dataModes.includes('native_cdc')) {
     if (type === 'mysql' || type === 'polardb') {
-      return t('该数据源在「数据变更监测」以原生 CDC 运行时，DDL 会通过 binlog 的 QueryEvent 被实时捕获并触发结构重扫；未运行原生 CDC 时，结构变化依赖定时计划或手工扫描。')
+      return t('该数据来源在「数据变更监测」以原生 CDC 运行时，DDL 会通过 binlog 的 QueryEvent 被实时捕获并触发结构重扫；未运行原生 CDC 时，结构变化依赖定时计划或手工扫描。')
     }
     if (type === 'postgresql') {
       return t('PostgreSQL 的逻辑复制（pgoutput）不携带 DDL，即使启用了原生 CDC，结构变化仍需依赖定时计划或手工扫描。')
     }
   }
   if (normalized.dataModes.includes('reparse')) {
-    return t('当前数据源类型通过重新解析 / 重新导入对比发现结构变化，结构变化依赖定时计划或手工扫描。')
+    return t('当前数据来源类型通过重新解析 / 重新导入对比发现结构变化，结构变化依赖定时计划或手工扫描。')
   }
   if (normalized.dataModes.includes('scheduled_incremental')) {
-    return t('API 数据源的结构变化按定时计划重新发现资源结构，也可手工扫描。')
+    return t('API 数据来源的结构变化按定时计划重新发现资源结构，也可手工扫描。')
   }
-  return t('当前数据源类型通过游标轮询发现数据变化，结构变化依赖定时计划或手工扫描。')
+  return t('当前数据来源类型通过游标轮询发现数据变化，结构变化依赖定时计划或手工扫描。')
 }

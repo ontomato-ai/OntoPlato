@@ -1,0 +1,286 @@
+import { z } from "zod";
+import { runtimeJsonValueSchema } from "@ontomato/contracts/agent-runtime-values";
+import { panelReadOperationJsonResultSchema } from "@ontomato/contracts/panel-operations";
+import { panelFileInputSchema } from "@ontomato/contracts/panel-upload";
+import { HttpError } from "../../utils/errors";
+import { governanceApiBase, governanceSession, governanceErrorMessage } from "../data-sync/governance-session";
+import type { PanelOperationHost, PanelServerOperation } from "../product-panels/server-operations";
+import { panelUploadedBlob, type PanelUploadedFile } from "../product-panels/upload-store";
+import { modelingMethods, reads, writes } from "./methods.mjs";
+
+const argsSchema = z.object({ args: z.array(runtimeJsonValueSchema).max(8) }).strict();
+const fileSchema = z.object({ file: panelFileInputSchema }).strict();
+const resultSchema = z.object({ result: z.unknown() }).strict();
+const withoutImpact = new Set(["saveLayout", "saveModelingDraft", "uploadSourceFile"]);
+// An Agent may call the native structural writer only. The platform owns the
+// user and domain; the operation carries only the ontology and conversation
+// session. The governance project is resolved server-side, never supplied by
+// the agent.
+const list = z.array(z.record(z.unknown()));
+const rows = list.min(1);
+const scope = { scope_hash: z.string().optional() };
+const decisions = { object_decisions: list.optional(), boundary_decisions: list.optional() };
+const writeArgs = z.tuple([
+  z.number().int().nonnegative(), z.string().regex(/^[a-zA-Z0-9_-]{1,160}$/),
+  z.discriminatedUnion("action", [
+    z.object({ action: z.literal("batch_write"), payload: z.object({ ...scope, ...decisions, objects: rows,
+      domains: list.optional(), relationships: list.optional() }).strict() }).strict(),
+    z.object({ action: z.literal("entities"), payload: z.object({ ...scope, ...decisions, entities: rows,
+      relationships: list.optional() }).strict() }).strict(),
+    z.object({ action: z.literal("attributes"), payload: z.object({ ...scope, attributes: rows, entity_key: z.string().optional() }).strict() }).strict(),
+    z.object({ action: z.literal("relationships"), payload: z.object({ ...scope, relationships: rows }).strict() }).strict(),
+    z.object({ action: z.literal("domains"), payload: z.object({ ...scope, domains: rows }).strict() }).strict(),
+  ]),
+]);
+
+const positiveId = z.number().int().safe().positive();
+
+// Reject non-executable agent dialects before asking a human to approve them.
+// In particular a value_path on an attribute is silently lost by batch_write.
+function checkModelingContract(change: z.infer<typeof writeArgs>[2]) {
+  const record = (v: unknown): Record<string, unknown> =>
+    v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {};
+  const invalid = (message: string): never => { throw new HttpError(400, message, "GEWU_MODELING_CONTRACT"); };
+  const { payload } = change;
+  if ("objects" in payload) {
+    for (const decision of payload.object_decisions ?? payload.boundary_decisions ?? []) {
+      if (decision.decision === "new_object" || typeof decision.source_table === "object")
+        invalid("新建对象的 source_table 用物理表名字符串；decision 按业务边界选 core_object 或 event_or_fact_object。");
+    }
+  }
+  const objects = "objects" in payload ? payload.objects : "entities" in payload ? payload.entities : [];
+  for (const obj of objects) {
+    const rule = record(obj.identity_rule);
+    if ("identity_fields" in rule && !rule.source_key_fields && !rule.source_columns)
+      invalid("identity_fields 不是身份来源契约，请指定 primary_source_table 和有序 source_key_fields。");
+  }
+  const attrs = "attributes" in payload ? payload.attributes :
+    objects.flatMap(o => Array.isArray(o.attributes) ? o.attributes.map(record) : []);
+  for (const attr of attrs) {
+    const intent = record(attr.mapping_intent ?? attr.semantic_mapping);
+    if (attr.value_path && attr.value_path !== "$" && !intent.mapping_type)
+      invalid("value_path 不会产生转换，请按实际字段形态设置 mapping_intent，不要直接映射嵌套值。");
+    if (intent.mapping_type === "json_extract") {
+      const path = intent.path ?? intent.json_path;
+      if (typeof path !== "string" || !path.trim() || path.includes("[*]"))
+        invalid("标量 json_extract 需要可执行的 path，不支持 [*]；多值不能默认取第一项。");
+    }
+  }
+  if ("relationships" in payload) {
+    for (const rel of payload.relationships ?? []) {
+      const def = record(rel.relationship_definition);
+      if (Object.keys(def).some(k => !["version", "realization", "match"].includes(k)))
+        invalid("relationship_definition 仅支持 version、realization、match；关系依据写在外层 decision_reason。");
+    }
+  }
+}
+const removalReview = z.tuple([positiveId, positiveId]);
+const removalArgs = z.tuple([positiveId, positiveId, z.string().regex(/^[a-f0-9]{64}$/)]);
+const removalCounts = z.object({
+  fingerprint: z.string(), namespace: z.string().nullish(),
+  explicit_counts: z.record(z.number().int().nonnegative()), cascade_counts: z.object({
+    entities: z.number(), attributes: z.number(), relationships: z.number(),
+    domains: z.number(), field_mappings: z.number(), ontology_versions: z.number(),
+    mapping_rule_versions: z.number().optional(), release_candidates: z.number().optional(),
+    release_validation_snapshots: z.number().optional(), release_waiver_decisions: z.number().optional(),
+  }),
+});
+
+function rejectScope(): never {
+  throw new HttpError(400, "无法核对格物项目或请求目标", "GEWU_SCOPE_INVALID");
+}
+
+// The operation, not its caller, builds the API path. Rebind both query and body
+// to the executor's domain project. Never pass browser headers or follow redirects.
+export async function invokeGeWu(host: PanelOperationHost, name: string, input: Record<string, unknown>,
+  intentId?: string, basis?: unknown, option?: boolean) {
+  const { executor } = host;
+  if (!reads.includes(name) && !writes.includes(name)) rejectScope();
+  if (writes.includes(name) && executor.credentials.executionKind === "preview") {
+    throw new HttpError(403, "预览模式不能写入格物", "GEWU_PREVIEW_READ_ONLY");
+  }
+  if (name === "reviewOntologyRemoval") removalReview.parse(argsSchema.parse(input).args);
+  if (name === "deleteOntologyModel") {
+    // Neither an automatic agent run nor a confirmed agent question is a human form submission.
+    const [, , fingerprint] = removalArgs.parse(argsSchema.parse(input).args);
+    if (!intentId || option !== true || basis !== fingerprint) rejectScope();
+    const { panelOperationStore } = await import("../product-panels/operation-store");
+    const record = await panelOperationStore.get(executor.owner, intentId);
+    if (record.kind !== "current" || record.intent.source.kind !== "human" ||
+        !record.intent.dispatched || record.intent.invalidated || record.intent.basis !== fingerprint ||
+        record.intent.confirmation.kind !== "impact" || record.intent.confirmation.impact.option?.checked !== false) rejectScope();
+  }
+  const write = name === "writeOntology" ? writeArgs.parse(argsSchema.parse(input).args) : null;
+  if (write) {
+    if (!intentId) rejectScope();
+    const { panelOperationStore } = await import("../product-panels/operation-store");
+    const record = await panelOperationStore.get(executor.owner, intentId);
+    if (record.kind !== "current" || !record.intent.dispatched || record.intent.invalidated) rejectScope();
+    const { source } = record.intent;
+    if (source.kind !== "agent-page" || source.sessionId !== write[1] ||
+        (!source.autoMode && (!source.questionId || source.confirmedBy !== executor.owner.userId))) rejectScope();
+  }
+  const session = name === "composerOptions" || name === "conversationAgentId"
+    ? null : await governanceSession(executor.owner);
+  const methods = modelingMethods({ projectId: session?.projectId ?? 0 }, async (path, options = {}) => {
+    if (!session || !/^\/v1\/(?:auth|projects|ontology|data-access|quality|file-onboarding)\//.test(path)
+        || /(?:^|\/)\.{1,2}(?:\/|$)|%2[ef]|%5c|[\\#]/i.test(path.split("?")[0]!)) rejectScope();
+    const url = new URL(governanceApiBase() + "/api" + path);
+    const pid = session.projectId;
+    url.searchParams.set("project_id", String(pid));
+    let body = options.body;
+    if (typeof body === "string") {
+      const data = JSON.parse(body);
+      if (data && typeof data === "object" && "project_id" in data) {
+        if (Number(data.project_id) !== pid) rejectScope();
+        data.project_id = pid;
+        body = JSON.stringify(data);
+      }
+    }
+    const response = await fetch(url, {
+      method: options.method ?? "GET", redirect: "error", signal: AbortSignal.timeout(90000),
+      headers: { Authorization: "Bearer " + session.accessToken, Accept: "application/json",
+        ...(typeof body === "string" && { "Content-Type": "application/json" }) },
+      body,
+    });
+    const payload = response.status === 204 ? null : await response.json();
+    if (!response.ok || payload?.success === false || Number(payload?.code) >= 400) {
+      throw new HttpError(response.ok ? 422 : response.status,
+        governanceErrorMessage(payload) ?? "数据治理服务未完成请求", "GEWU_BACKEND_REFUSED");
+    }
+    return payload?.data ?? payload;
+  }, async (path, body) => {
+    const response = await host.requestWorkbench("/assistant/" + path, body === undefined ? {} : {
+      method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json" },
+    });
+    if (!response.ok) throw new HttpError(response.status, "无法读取建模智能体配置", "GEWU_AGENT_UNAVAILABLE");
+    return response.json();
+  });
+  const method = methods[name]!;
+  let result: unknown;
+  if (name === "uploadSourceFile") {
+    const file = input.file as PanelUploadedFile;
+    result = await method({ name: file.name, blob: await panelUploadedBlob(file, host.locale) });
+  } else {
+    const { args } = argsSchema.parse(input);
+    if (write && (!session || write[0] < 0)) rejectScope();
+    if (["saveModelingDraft", "applyModelingDraft"].includes(name)
+        && String((args[1] as { draft_key?: unknown })?.draft_key).startsWith("gewu-session-")) rejectScope();
+    result = await method(...args);
+    if (write) {
+      const receipt = z.object({ success: z.literal(true), project_id: z.literal(session!.projectId),
+        ontology_id: z.number().int().positive(), action: z.literal(write[2].action),
+        outcome: z.string().optional() }).safeParse(result);
+      if (!receipt.success || receipt.data.outcome === "not_applied" || receipt.data.ontology_id !== write[0])
+        throw new HttpError(409, "无法核实本次写入，请先回读本体，勿重复提交", "GEWU_WRITE_UNVERIFIED");
+    }
+  }
+  return runtimeJsonValueSchema.parse(result ?? null);
+}
+
+// The platform resumes the agent with outcome.message, not the full browser receipt.
+// Report only checked counts and status flags; user-provided model text is not an instruction.
+function writeSummary(result: unknown) {
+  const { ontology_id, written } = z.object({
+    ontology_id: z.number().int().positive(), written: z.record(z.unknown()).optional(),
+  }).parse(result);
+  const labels = { entity_count: "对象", attribute_count: "属性", relationship_count: "关系", domain_count: "业务域" };
+  const counts = Object.entries(labels).flatMap(([key, label]) => {
+    const count = written?.[key];
+    return typeof count === "number" && Number.isSafeInteger(count) && count >= 0 ? [label + " " + count] : [];
+  });
+  return "已写入本体 " + ontology_id + (counts.length ? "：" + counts.join("、") : "") + "。请回读核对，未发布版本。";
+}
+
+function operation(name: string, write: boolean): PanelServerOperation {
+  const id = "gewu." + name;
+  const common = {
+    kind: "action", handlerRef: id, binding: { kind: "PlatformOperation", id }, batch: false,
+  } as const;
+  if (!write) return {
+    ...common, effect: "read", labelKey: "panels.gewu.read", target: { source: "none" },
+    targetSchema: z.undefined(), inputSchema: argsSchema, resultSchema: panelReadOperationJsonResultSchema,
+    async execute(host, { input }) {
+      return { kind: "json", value: await invokeGeWu(host, name, input) };
+    },
+  };
+  return {
+    ...common, effect: "write",
+    labelKey: name === "deleteOntologyModel" ? "panels.gewu.removeModel"
+      : name === "publishCurrent" ? "panels.gewu.publishCurrent"
+      : name === "startWorkbenchCheck" ? "panels.gewu.checkCurrent" : "panels.gewu.write",
+    targetSchema: z.null(),
+    inputSchema: name === "uploadSourceFile" ? fileSchema : argsSchema, resultSchema,
+    async prepareCall(_host, call, { agentRun }) {
+      if (name !== "writeOntology") {
+        if (agentRun) rejectScope();
+        return call;
+      }
+      const [, sessionId, change] = writeArgs.parse(argsSchema.parse(call.input).args);
+      if (!agentRun || sessionId !== agentRun.sessionId) rejectScope();
+      checkModelingContract(change);
+      return call;
+    },
+    describeConfirmation: name === "writeOntology" ? async (_host, call) => {
+      const [ontology, , { action, payload }] = writeArgs.parse(argsSchema.parse(call.input).args);
+      const labels = {batch_write:"对象簇",entities:"对象",attributes:"属性",relationships:"关系",domains:"业务域"};
+      const items = "objects" in payload ? payload.objects : "entities" in payload ? payload.entities :
+        "attributes" in payload ? payload.attributes : "relationships" in payload ? payload.relationships : payload.domains;
+      return { target: ontology ? "本体 " + ontology : "新建本体",
+        summary: "写入" + labels[action] + "：" + items.slice(0, 6).map(row =>
+          String(row.name_zh || row.class_name || row.entity_key || row.domain_key || row.edge_alias || row.attr_key || row.relationship_key || "未命名")
+        ).join("、") + "（共 " + items.length + " 项）。可能同时更新关联的属性、来源映射、业务域及关系，不发布版本。" };
+    } : undefined,
+    uploads: name === "uploadSourceFile" ? [{ input: "/file", accept: "any", maxBytes: 52428800 }] : undefined,
+    inspectImpact: withoutImpact.has(name) ? undefined : {
+      handlerRef: id + ".inspect-impact",
+      async inspect(host, calls) {
+        if (name === "deleteOntologyModel") {
+          if (calls.length !== 1) rejectScope();
+          const [project, id, fingerprint] = removalArgs.parse(argsSchema.parse(calls[0]!.input).args);
+          const current = removalCounts.parse(await invokeGeWu(host, "reviewOntologyRemoval", { args: [project, id] }));
+          if (current.fingerprint !== fingerprint) {
+            throw new HttpError(409, "本体或影响范围已变化，请重新确认", "GEWU_REMOVAL_CHANGED");
+          }
+          const c = current.cascade_counts, e = current.explicit_counts;
+          const subject = current.namespace ? "（" + current.namespace + "）" : "";
+          return {
+            summary: "永久删除项目 " + project + " 的本体 " + id + subject + "，不可撤销。包括 " + c.domains + " 个域、" +
+              c.entities + " 个对象、" + c.attributes + " 个属性、" + c.relationships + " 条关系、" +
+              c.field_mappings + " 条映射和 " + c.ontology_versions + " 个本体版本。" +
+              "同时删除映射规则版本 " + (c.mapping_rule_versions ?? 0) + "、发布候选 " + (c.release_candidates ?? 0) +
+              "、校验快照 " + (c.release_validation_snapshots ?? 0) + "、豁免决定 " + (c.release_waiver_decisions ?? 0) +
+              "；清理字段建议 " + (e.field_modeling_advice ?? 0) + "、质量报告 " + (e.ontology_validation_reports ?? 0) +
+              "、建模会话 " + (e.ontology_modeling_sessions ?? 0) + "、治理问题 " + (e.governance_quality_findings ?? 0) +
+              "。保留历史任务，不撤销外部已同步数据或取消在途批次。",
+            option: { label: "永久删除整个本体，非清理画布", checked: false },
+            total: 1, objects: [], basis: fingerprint,
+          };
+        }
+        if (name === "publishCurrent" || name === "startWorkbenchCheck") {
+          if (calls.length !== 1) rejectScope();
+          const [id, payload] = argsSchema.parse(calls[0]!.input).args;
+          const model = "本体 " + positiveId.parse(id);
+          const summary = name === "startWorkbenchCheck" ? "检查" + model + " 的当前工作稿，不会发布版本。"
+            : "校验并正式发布" + model + " 的 " + z.object({version:z.string().min(1)}).parse(payload).version + " 版本。";
+          return {summary, total: 1, objects: []};
+        }
+        return { summary: "确认执行格物变更：" + name + "？", total: 1, objects: [] };
+      },
+    },
+    async execute(host: PanelOperationHost, _target: null, input: Record<string, unknown>, intentId: string,
+      basis?: unknown, option?: boolean) {
+      if (name === "deleteOntologyModel" && option !== true) {
+        throw new HttpError(400, "未勾选永久删除确认，未删除本体", "GEWU_REMOVAL_NOT_CONFIRMED");
+      }
+      const result = await invokeGeWu(host, name, input, intentId, basis, option);
+      const message = name === "writeOntology" ? writeSummary(result) : undefined;
+      return { kind: "success" as const, ...(message && { message }), data: { result }, affected: { objects: [], objectTypes: [] } };
+    },
+  };
+}
+
+export const gewuOperations = [
+  ...reads.map(name => operation(name, false)),
+  ...writes.map(name => operation(name, true)),
+];

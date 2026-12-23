@@ -46,7 +46,7 @@
   "例如 0 23 * * 1-5": "e.g. 0 23 * * 1-5",
   "例如 夜间继续完善售后本体": "e.g. Continue refining the after-sales ontology at night",
   "每次运行创建独立 AI 会话，可追溯执行链、产物与结果。": "Each run creates a separate AI conversation, so the execution chain, artifacts, and results stay traceable.",
-  "每次运行读取当前项目的最新数据源、本体、知识资产与映射结果。": "Each run reads the latest data sources, ontology, knowledge assets, and mapping results of the current project.",
+  "每次运行读取当前项目的最新数据来源、本体、知识资产与映射结果。": "Each run reads the latest data sources, ontology, knowledge assets, and mapping results of the current project.",
   "每天": "Daily",
   "每月": "Monthly",
   "每月 {0} 日": "Day {0} of each month",

@@ -35,8 +35,8 @@ export function governanceIssueGuidance(item = {}, { pendingVersion = '', pendin
   }
   if (/源 Schema 引用收集失败/.test(raw) || /source_schema.*(?:failed|error)/.test(code)) {
     return {
-      problem: t('检查时未能读取映射所引用的数据源表结构，因此暂时无法确认字段是否存在。'),
-      action: t('先检查数据源连接并刷新表结构，再重新检查。若仍失败，展开技术详情查看具体原因；不要删除现有映射。'),
+      problem: t('检查时未能读取映射所引用的数据来源表结构，因此暂时无法确认字段是否存在。'),
+      action: t('先检查数据来源连接并刷新表结构，再重新检查。若仍失败，展开技术详情查看具体原因；不要删除现有映射。'),
       technical: raw,
     }
   }

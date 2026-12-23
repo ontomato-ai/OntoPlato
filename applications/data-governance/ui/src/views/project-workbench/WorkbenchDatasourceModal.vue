@@ -28,7 +28,7 @@
           type="link"
           size="small"
           @click="$emit('open-file-upload')"
-        > {{ $t('上传文件型数据源 / 文档') }} </a-button>
+        > {{ $t('上传文件型数据来源 / 文档') }} </a-button>
         <!-- 逻辑数据集入口（目标 ⑤）：源库不给建视图权限、跨库 join、分片表 UNION、
              需要先 DISTINCT 再建对象——这些形态不必回源库改结构，直接在这里写一条只读 SELECT。 -->
         <a-divider type="vertical" />
@@ -53,13 +53,13 @@
             <strong>{{ $t('基础信息') }}</strong>
             <span>{{ $t('定义入口') }}</span>
           </div>
-          <a-form-item :label="labelText($t('数据源名称'), true)">
+          <a-form-item :label="labelText($t('数据来源名称'), true)">
             <a-input
               v-model:value="form.name"
               :placeholder="$t('例如 source_main')"
             />
           </a-form-item>
-          <a-form-item :label="labelText($t('数据源类型'), true)">
+          <a-form-item :label="labelText($t('数据来源类型'), true)">
             <a-select
               v-model:value="form.type"
               :disabled="isEditMode || connectorCatalogUnavailable"
@@ -72,7 +72,7 @@
               v-if="connectorCatalogUnavailable"
               class="plugin-upload-identity-hint"
             >
-              {{ $t('未能加载数据源类型目录（后端连接器能力接口不可用）。请刷新页面重试；此时列出类型可能与后端实际支持的不一致。') }}
+              {{ $t('未能加载数据来源类型目录（后端连接器能力接口不可用）。请刷新页面重试；此时列出类型可能与后端实际支持的不一致。') }}
             </p>
           </a-form-item>
           <!-- 能力说明：接入前就如实告知该类型支持哪些变更监测（事实源=后端连接器能力块），
@@ -100,7 +100,7 @@
             <a-textarea
               v-model:value="form.description"
               :auto-size="{ minRows: 2, maxRows: 4 }"
-              :placeholder="$t('说明这个数据源的业务范围、来源系统或接入用途')"
+              :placeholder="$t('说明这个数据来源的业务范围、来源系统或接入用途')"
             />
           </a-form-item>
           <a-form-item :label="labelText($t('备注'))">
@@ -230,7 +230,7 @@
               <a-button :loading="apiTesting" :disabled="apiTesting" @click="testAndDiscoverApiSource">
                 {{ apiTesting ? $t('正在测试并发现资源…') : $t('测试并发现资源') }}
               </a-button>
-              <a-tooltip v-if="isEditMode" :title="$t('配置该 API 数据源的增量同步策略：资源绑定、增量能力认证、定时计划与发布目标（与项目级下游同步策略分层：本策略管源侧增量读取）')">
+              <a-tooltip v-if="isEditMode" :title="$t('配置该 API 数据来源的增量同步策略：资源绑定、增量能力认证、定时计划与发布目标（与项目级下游同步策略分层：本策略管源侧增量读取）')">
                 <a-button @click="$emit('configure-policy', datasource)">{{ $t('API 增量同步策略') }}</a-button>
               </a-tooltip>
               <span class="api-source-actions__hint">{{ $t('发现后的资源在下方「接入资源」区查看、勾选') }}</span>
@@ -696,7 +696,7 @@ const emit = defineEmits([
 
 const form = reactive(createEmptyForm())
 const isEditMode = computed(() => props.mode === 'edit')
-const modalTitle = computed(() => (isEditMode.value ? t('编辑数据源') : t('新增数据源')))
+const modalTitle = computed(() => (isEditMode.value ? t('编辑数据来源') : t('新增数据来源')))
 const okText = computed(() => (isEditMode.value ? t('保存') : t('新增')))
 const normalizedConnectorCatalog = computed(() => {
   const catalog = props.connectorCatalog && typeof props.connectorCatalog === 'object'
@@ -1264,8 +1264,8 @@ function resetForm() {
 }
 
 function hydrateFormFromDatasource(datasource = {}) {
-  // 同一个弹框实例可能连续编辑不同数据源：先清掉上一次的「发现结果/预览/状态」，
-  // 否则会串成"新数据源却显示旧资源预览"。
+  // 同一个弹框实例可能连续编辑不同数据来源：先清掉上一次的「发现结果/预览/状态」，
+  // 否则会串成"新数据来源却显示旧资源预览"。
   apiResources.value = []
   apiResourceSearch.value = ''
   apiStatusMessage.value = ''
@@ -1367,11 +1367,11 @@ function defaultPortForType(type) {
 function validateForm() {
   const name = String(form.name || '').trim()
   if (!name) {
-    message.warning(t('请输入数据源名称'))
+    message.warning(t('请输入数据来源名称'))
     return false
   }
   if (props.allowedTypes.length && !allowedDatasourceTypes.value.has(normalizedType.value)) {
-    message.warning(t('当前入口不支持该数据源类型'))
+    message.warning(t('当前入口不支持该数据来源类型'))
     return false
   }
   if (isRelationalDatasource.value && (!form.host || !form.port || (requiresDatabaseField.value && !form.database) || !form.username)) {
@@ -1660,7 +1660,7 @@ function buildDatasourceUpdatePayload(currentForm = form) {
     })
     // SQL Server 不再写 config.driver：连接器已改用 pymssql（自带 FreeTDS），
     // 不存在需要用户指定的 ODBC 驱动名（旧字段会误导用户以为要装 msodbcsql18）。
-    // feature/v3-2-0：实施自定义数据源插件在 form_schema.fields 里声明的附加字段随包提交。
+    // feature/v3-2-0：实施自定义数据来源插件在 form_schema.fields 里声明的附加字段随包提交。
     Object.assign(baseConfig, compactConfigValues(currentForm.dynamicConfig || {}))
   } else if (type === 'mongodb') {
     Object.assign(baseConfig, {
@@ -1762,7 +1762,7 @@ function submit() {
     ...form,
     name,
     resourceName: apiResourceOptions.value.find(item => item.value === form.resourceId)?.label,
-    // 多选接入时每个资源有自己的名字：按 ID 传一份，避免所有绑定都写成数据源名（真机：全是「会议」）。
+    // 多选接入时每个资源有自己的名字：按 ID 传一份，避免所有绑定都写成数据来源名（真机：全是「会议」）。
     resourceNames: Object.fromEntries(
       apiResourceOptions.value.map(item => [item.value, item.label]),
     ),
@@ -1832,7 +1832,7 @@ function submit() {
   padding-right: 2px;
 }
 
-/* API 数据源：上排三栏（基础信息 / 接口配置 / 选择资源），下排整行放「资源预览」。
+/* API 数据来源：上排三栏（基础信息 / 接口配置 / 选择资源），下排整行放「资源预览」。
    用户口径：选择表放在表单右侧，下面放各个表（已选资源的预览 TAB）。 */
 .datasource-modal-layout--api {
   /* 右侧「接入资源」选择表再放宽：360 → 420-500，资源名/ID 不再频繁截断；中间表单仍保留可用的两列宽度。 */

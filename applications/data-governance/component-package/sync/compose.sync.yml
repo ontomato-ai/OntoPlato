@@ -1,0 +1,8 @@
+# Main-stack overlay only. The service token stays on the internal hop.
+services:
+  data-gov-api:
+    environment:
+      DATA_SYNC_SERVICE_AUTO_ENABLE: "true"
+      DATA_SYNC_SERVICE_PUBLIC_BASE_URL: http://sync-engine:19081
+      PLUGIN_RUNTIME_CONTEXT_BASE_URL: http://data-gov-api:8080
+      DATA_SYNC_INTERNAL_TOKEN: ${SYNC_ENGINE_TOKEN:?SYNC_ENGINE_TOKEN required}

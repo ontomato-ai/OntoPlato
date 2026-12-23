@@ -99,6 +99,96 @@
     },
     {
       "kind": "COMPONENT",
+      "id": "@ontomato/sdk:GewuDataSync",
+      "name": "GewuDataSync",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:GewuGovernanceChecks",
+      "name": "GewuGovernanceChecks",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:GewuManualCanvas",
+      "name": "GewuManualCanvas",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:GewuMappingWizard",
+      "name": "GewuMappingWizard",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:GewuModelingReport",
+      "name": "GewuModelingReport",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:GewuModelingWorkbench",
+      "name": "GewuModelingWorkbench",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:GewuOntologyGraph",
+      "name": "GewuOntologyGraph",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:GewuOntologyLocks",
+      "name": "GewuOntologyLocks",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:GewuRelease",
+      "name": "GewuRelease",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:GewuSessionList",
+      "name": "GewuSessionList",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:GewuSourceBrowser",
+      "name": "GewuSourceBrowser",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:GewuSourceChanges",
+      "name": "GewuSourceChanges",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:GewuSyncApiSources",
+      "name": "GewuSyncApiSources",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:GewuSyncFlows",
+      "name": "GewuSyncFlows",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
+      "id": "@ontomato/sdk:GewuSyncTools",
+      "name": "GewuSyncTools",
+      "references": []
+    },
+    {
+      "kind": "COMPONENT",
       "id": "@ontomato/sdk:GraphCanvas",
       "name": "GraphCanvas",
       "references": []
@@ -6983,118 +7073,336 @@
     {
       "kind": "PANEL",
       "id": "builtin-product-datagov-workbench",
-      "name": "Metron workbench",
+      "name": "格物工作台",
       "template": false,
-      "references": [],
+      "references": [
+        {
+          "targetKind": "PANEL",
+          "targetId": "builtin-product-gewu-data-sync",
+          "usage": "member.panel"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-gewu-governance-checks",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-gewu-manual-canvas",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-gewu-mapping-wizard",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-gewu-modeling-report",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-gewu-modeling-session",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-gewu-ontology-graph",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-gewu-ontology-locks",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-gewu-release-publish",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-gewu-release-versions",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-gewu-release-waiver",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-gewu-session-list",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-gewu-source-browser",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-gewu-source-changes",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-gewu-version-diff",
+          "usage": "member.projection"
+        }
+      ],
       "definition": {
         "content": {
-          "html": "<style>\n.datagov-preview {\n  width: 100%;\n  min-width: 0;\n  display: flex;\n  flex: 1 1 0;\n  min-height: 0;\n  position: relative;\n}\n\n.datagov-preview iframe {\n  display: block;\n  width: 100%;\n  flex: 1 1 0;\n  min-height: 0;\n  align-self: stretch;\n  border: 0;\n}\n\n.datagov-loading { position: absolute; inset: 0; z-index: 1; background: #fff; }\n.datagov-skeleton { display: grid; grid-template-columns: min(22%, 236px) minmax(0, 1fr) min(42%, 720px); height: 100%; }\n.datagov-skeleton > div { display: flex; flex-direction: column; gap: 16px; padding: clamp(8px, 2vw, 24px); overflow: hidden; }\n.datagov-skeleton-rail { background: #f6f6f6; }\n.datagov-skeleton i { display: block; height: 14px; max-width: 100%; width: 125px; border-radius: 7px; background: #e6e8ec; animation: datagov-skeleton-pulse 1.8s ease-in-out infinite alternate; }\n.datagov-skeleton-chat i:last-child { margin-top: auto; width: 100%; height: 110px; border-radius: 18px; }\n.datagov-skeleton-work i { width: 65%; }\n.datagov-loading-message { position: absolute; top: 48%; left: 50%; transform: translate(-50%, -50%); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; max-width: 90%; padding: 10px 14px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fff; color: #475569; font-size: 14px; text-align: center; }\n.datagov-loading-message button { padding: 5px 10px; border: 0; border-radius: 6px; background: #eff5ff; color: #254dbd; cursor: pointer; }\n@keyframes datagov-skeleton-pulse { to { opacity: .55; } }\n@media (prefers-reduced-motion: reduce) { .datagov-skeleton i { animation: none; } }\n.datagov-chat {\n  position: absolute;\n  inset: 0;\n  z-index: 20;\n  display: flex;\n  flex-direction: column;\n  background: #fff;\n}\n.datagov-chat-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding: 8px 14px;\n  border-bottom: 1px solid #e5e7eb;\n}\n.datagov-chat-head button {\n  border: 1px solid #e5e7eb;\n  background: #fff;\n  border-radius: 8px;\n  padding: 4px 10px;\n  cursor: pointer;\n}\n.datagov-chat-frame { flex: 1; width: 100%; border: 0; }\n\n.datagov-chat-note {\n  margin-left: 10px;\n  font-size: 12px;\n  color: #94a3b8;\n}\n\n</style>\n<section class=\"datagov-preview\" :aria-busy=\"phase === 'loading'\">\n  <div v-if=\"phase !== 'ready'\" class=\"datagov-loading\">\n    <div class=\"datagov-skeleton\" aria-hidden=\"true\">\n      <div class=\"datagov-skeleton-rail\"><i></i><i></i><i></i><i></i><i></i><i></i></div>\n      <div class=\"datagov-skeleton-chat\"><i></i><i></i><i></i></div>\n      <div class=\"datagov-skeleton-work\"><i></i><i></i><i></i></div>\n    </div>\n    <div class=\"datagov-loading-message\" role=\"status\">\n      <span v-if=\"phase === 'loading'\">{{ t(\"status.loading\") }}</span>\n      <template v-else-if=\"phase === 'unavailable'\">\n        <span>{{ t(\"status.unavailable\") }}</span>\n        <button type=\"button\" @click=\"start\">{{ t(\"action.reload\") }}</button>\n      </template>\n      <template v-else>\n        <span>{{ t(\"status.timeout\") }}</span>\n        <button type=\"button\" @click=\"start\">{{ t(\"action.reload\") }}</button>\n      </template>\n    </div>\n  </div>\n  <iframe\n    ref=\"frame\"\n    :aria-hidden=\"phase !== 'ready'\"\n    :tabindex=\"phase === 'ready' ? 0 : -1\"\n    :title=\"t('frame.title')\"\n    sandbox=\"allow-scripts allow-same-origin allow-top-navigation-by-user-activation\"\n    referrerpolicy=\"no-referrer\"\n    data-workbench-url=\"/apps/app-datagov-workbench/project/{projectId}/workbench\"\n    @load=\"onFrameLoad\"\n  ></iframe>\n<section v-if=\"chatUrl\" class=\"datagov-chat\" role=\"dialog\" :aria-label=\"t('chat.title')\">\n    <header class=\"datagov-chat-head\">\n      <strong>{{ t(\"chat.title\") }}</strong>\n      <span class=\"datagov-chat-note\">{{ t(\"chat.note\") }}</span>\n      <button type=\"button\" @click=\"closeChat\">{{ t(\"chat.back\") }}</button>\n    </header>\n    <iframe class=\"datagov-chat-frame\" :src=\"chatUrl\" :title=\"t('chat.title')\"></iframe>\n  </section>\n</section>",
-          "module": "import { onBeforeUnmount, onMounted, ref } from \"vue\";\nimport { mountPanel, usePanelContext } from \"@ontomato/sdk/panel\";\n\n// The governance entry hosts the fused workbench and relays exactly four\n// messages to it. Everything else stays inside the frame: the platform session,\n// the domain, and the application admission never reach the embedded page.\n\nawait mountPanel({\n  setup() {\n    const panel = usePanelContext();\n    const { t } = panel;\n    const frame = ref(null);\n    const phase = ref(\"loading\");\n    const chatUrl = ref(\"\");\n    let timer;\n    let token;\n    let origin;\n\n    function requestId(value) {\n      return typeof value === \"string\" && /^[0-9a-f-]{20,80}$/.test(value);\n    }\n\n    function reply(event, type, requestIdValue, status, payload) {\n      if (!frame.value || event.source !== frame.value.contentWindow) return;\n      event.source.postMessage({ type, token, requestId: requestIdValue, status, data: payload }, origin);\n    }\n\n    async function start() {\n      if (!frame.value) return;\n      clearTimeout(timer);\n      phase.value = \"loading\";\n      // Platform applications are not bound to a platform project: keep an explicit\n      // positive projectId when provided, otherwise open project 0 so the embedded SPA\n      // exchanges the platform token on boot and rewrites the address for the current domain.\n      const projectMatch = /\\/project\\/(\\d+)(?:\\/|\\?|$)/.exec(location.href)\n        || /[?&]projectId=(\\d+)/.exec(location.href);\n      const resolvedProject = projectMatch && /^[1-9]\\d*$/.test(projectMatch[1]) ? projectMatch[1] : \"\";\n      const template = String(frame.value.dataset.workbenchUrl || \"\");\n      const url = new URL(template.replace(\"{projectId}\", resolvedProject || \"0\"), location.origin);\n      if (resolvedProject) url.searchParams.set(\"projectId\", resolvedProject);\n      origin = url.origin;\n      token = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16)).join(\"-\");\n      url.searchParams.set(\"datagovPreviewReady\", token);\n      frame.value.src = url.href;\n      timer = setTimeout(() => { phase.value = \"timeout\"; }, 20000);\n    }\n\n    function onFrameLoad() {\n      if (!frame.value || phase.value !== \"loading\") return;\n      try {\n        const win = frame.value.contentWindow;\n        const doc = frame.value.contentDocument;\n        const isWorkbenchDocument = Boolean(\n          (win && win.__DATAGOV_EMBED_CONTEXT__)\n          || (doc && doc.getElementById(\"app\")),\n        );\n        if (!isWorkbenchDocument) {\n          clearTimeout(timer);\n          phase.value = \"unavailable\";\n        }\n      } catch {\n        clearTimeout(timer);\n        phase.value = \"unavailable\";\n      }\n    }\n\n    // The conversation must not replace the governance module: show the\n    // platform chat in place, same origin as this panel, over the workbench.\n    function openChat(query) {\n      chatUrl.value = `/agents/chat?${query}`;\n    }\n    function closeChat() { chatUrl.value = \"\"; }\n\n    async function answerSyncRead(event) {\n      const { operation, requestId: id, page, batchId } = event.data;\n      if (!requestId(id)) return;\n      const list = operation === \"list\" && Number.isInteger(page) && page >= 1 && page <= 100;\n      const detail = operation === \"detail\" && typeof batchId === \"string\" && /^[1-9]\\d{0,18}$/.test(batchId);\n      if (!list && !detail) return;\n      try {\n        const member = await panel.instance.memberContext(\"syncRecords\");\n        const state = await member.data.read(\"records\", { request: list ? `/releases?page=${page}` : `/releases/${batchId}` });\n        const field = state && state.status === \"ready\" ? state.value?.fields?.data : null;\n        if (!field || field.kind !== \"json\" || !field.value || typeof field.value !== \"object\") {\n          return reply(event, \"datagov:sync-result\", id, 503);\n        }\n        reply(event, \"datagov:sync-result\", id, 200, field.value);\n      } catch (error) {\n        reply(event, \"datagov:sync-result\", id, (error && error.status) || 503);\n      }\n    }\n\n\n    function onMessage(event) {\n      if (!frame.value || event.source !== frame.value.contentWindow || event.origin !== origin) return;\n      const data = event.data;\n      if (!data || data.token !== token) return;\n      switch (data.type) {\n        case \"datagov:workbench-ready\":\n          clearTimeout(timer);\n          phase.value = \"ready\";\n          break;\n        case \"datagov:chat-open\": {\n          const prompt = typeof data.prompt === \"string\" ? data.prompt.slice(0, 4000).trim() : \"\";\n          if (!prompt) return;\n          openChat(new URLSearchParams({ prefill: prompt, agentKind: \"knowledge-governance\" }));\n          break;\n        }\n\n        case \"datagov:sync-read\":\n          void answerSyncRead(event);\n          break;\n        case \"datagov:open-route\": {\n          // Only allow specific platform settings routes owned by the platform shell.\n          const path = typeof data.path === \"string\" ? data.path : \"\";\n          if (path !== \"/settings/model-config\") return;\n          try {\n            window.top.location.hash = \"#\" + path;\n          } catch {\n            window.open(path, \"_blank\", \"noopener\");\n          }\n          break;\n        }\n      }\n    }\n\n    onMounted(() => {\n      window.addEventListener(\"message\", onMessage);\n      start();\n    });\n    onBeforeUnmount(() => {\n      clearTimeout(timer);\n      window.removeEventListener(\"message\", onMessage);\n    });\n    return { t, frame, phase, start, onFrameLoad, chatUrl, closeChat };\n  },\n});\n",
+          "html": "<div id=\"app\" class=\"gewu-builtin-workbench\">\n  <projection slot=\"modeling\">\n    <template #history=\"view\"><projection class=\"gewu-placement\" slot=\"history\" :values=\"{ context: view.context }\"></projection></template>\n    <template #sources=\"view\"><projection class=\"gewu-placement\" slot=\"sources\" :values=\"{ context: view.context }\"></projection></template>\n    <template #graph=\"view\"><projection class=\"gewu-placement\" slot=\"graph\" :values=\"{ context: view.context }\"></projection></template>\n    <template #report=\"view\"><projection class=\"gewu-placement\" slot=\"report\" :values=\"{ context: view.context }\"></projection></template>\n    <template #changes=\"view\"><projection class=\"gewu-placement\" slot=\"changes\" :values=\"{ context: view.context }\"></projection></template>\n    <template #checks=\"view\"><projection class=\"gewu-placement\" slot=\"checks\" :values=\"{ context: view.context }\">\n        <template #versions><projection class=\"gewu-placement\" slot=\"versions\" :values=\"{ context: view.versions }\"></projection></template>\n      </projection></template>\n    <template #publish=\"view\"><projection class=\"gewu-placement\" slot=\"publish\" :values=\"{ context: view.context }\"></projection></template>\n    <template #waiver=\"view\"><projection class=\"gewu-placement\" slot=\"waiver\" :values=\"{ context: view.context }\"></projection></template>\n    <template #diff=\"view\"><projection class=\"gewu-placement\" slot=\"diff\" :values=\"{ context: view.context }\"></projection></template>\n    <template #locks=\"view\"><projection class=\"gewu-placement\" slot=\"locks\" :values=\"{ context: view.context }\"></projection></template>\n    <template #canvas=\"view\"><projection class=\"gewu-placement\" slot=\"canvas\" :values=\"{ context: view.context }\"></projection></template>\n    <template #wizard=\"view\"><projection class=\"gewu-placement\" slot=\"wizard\" :values=\"{ context: view.context }\"></projection></template>\n    <template #sync><projection slot=\"syncPanel\"></projection></template>\n  </projection>\n</div>\n<style>\n  .gewu-builtin-workbench,\n  .gewu-builtin-workbench > .sdk-panel-member {\n    display: flex;\n    width: 100%;\n    height: 100%;\n    min-width: 0;\n    min-height: 0;\n    overflow: hidden;\n  }\n  /* Preserve the original rail, canvas and portal layout across projection hosts. */\n  .gewu-builtin-workbench .gewu-placement:not([hidden]) {\n    display: contents;\n  }\n</style>\n",
+          "module": "import {mountPanel,usePanelContext,usePanelOperation} from '@ontomato/sdk/panel';\nimport {provide,shallowRef} from 'vue';\nawait mountPanel({ setup(){\n const ctx=usePanelContext();\n const targets={createSession:'platform:AgentDefinition',send:'platform:AgentSession',answer:'platform:AgentSession',cancel:'platform:AgentSession',rename:'platform:AgentSession',stageFile:'platform:AgentSession',archiveTitle:'platform:AgentSession'};\n const inst=ctx.instance\n const op=(name,slot='modeling')=>inst.operationIdOf(slot,'gewu_'+name)\n const read=(name,slot)=>async(...args)=>{\n   const response=await inst.readOperation(op(name,slot),{input:{args}})\n   if(response.kind!=='json')throw Error('未收到格物数据')\n   return response.value\n }\n async function submit(name,input,slot){\n   const answer=await inst.writeOperation(op(name,slot),{call:{target:null,input}})\n   if(answer.decision==='cancel')throw Error('已取消操作')\n   const outcome=answer.response?.outcome\n   if(outcome?.kind!=='success')throw Error(answer.response?.message||outcome?.message||'格物操作未完成')\n   return outcome.data.result\n }\n const write=(name,slot)=>(...args)=>submit(name,{args},slot)\n // Keep the mounted agent surface distinct from the human form commands.\n // No manual draft, lock, mapping administration, delete or release commands.\n for(const name of ['sourceOverview','tableSchema','readModelingScope']){\n   usePanelOperation('modeling','gewu_'+name)\n }\n usePanelOperation('checks','gewu_readGovernanceTodos')\n usePanelOperation('checks','gewu_readWorkbenchChecks')\n usePanelOperation('wizard','gewu_readExpectedMatch')\n usePanelOperation('report','gewu_readWorkbenchCoverage')\n // Bind each callback to the originating session; refresh only from DataGov.\n const canvas=shallowRef(null)\n for(const name of ['reviewOntologyRemoval','readOntologyModel','readMappings','modelingPrescan','directMappingProposal','writeOntology']){\n   const receipts=new WeakMap()\n   usePanelOperation('modeling','gewu_'+name,{\n     available:()=>!!canvas.value?.ready(name),\n     prepareInput(input){\n       if(!canvas.value?.ready(name))throw Error('当前会话未连接建模画布')\n       const call=canvas.value.prepare(name,input.args)\n       receipts.set(call.args,call.receive)\n       return {args:call.args}\n     },\n     async onSettled(result,{input}){\n       const delivery=receipts.get(input.args)\n       if(!delivery)throw Error('无法确认建模操作所属的画布，请重新读取')\n       receipts.delete(input.args)\n       if(result.kind==='json')await delivery(result.value)\n       else if(result.response?.outcome?.kind==='success')await delivery(result.response.outcome.data.result)\n     }\n   })\n }\n const methods={\n   attachCanvas(target){\n     canvas.value=target\n     return ()=>{if(canvas.value===target)canvas.value=null}\n   },\n   // Output for observe_display only. Never resolve a project, source or\n   // write target from this public, non-addressable page state.\n   reportCanvasDisplay(target,summary){\n     if(canvas.value!==target)return\n     return inst.state.set('canvasDisplay',summary)\n   },\n   listProjectChanges:read('listProjectChanges','changes'),\n   composerOptions:read('composerOptions'),\n   conversationAgentId:read('conversationAgentId'),\n   readCanvasProject:read('readCanvasProject','canvas'),\n   readModelingScope:read('readModelingScope'),\n   readCompositionDrafts:read('readCompositionDrafts','canvas'),\n   validateCanvasIdentity:read('validateCanvasIdentity','canvas'),\n   previewCompoundMapping:read('previewCompoundMapping','canvas'),\n   readMappingTrial:read('readMappingTrial','canvas'),\n   compareMappingTrial:read('compareMappingTrial','canvas'),\n   validateMappingRuleCanvas:read('validateMappingRuleCanvas','canvas'),\n   readDataSources:read('readDataSources','sources'),\n   readPermissionSnapshot:read('readPermissionSnapshot'),\n   readMappings:read('readMappings'),\n   manualCanvasPreview:read('manualCanvasPreview','canvas'),\n   listWizardSources:read('listWizardSources','wizard'),\n   readWizardDraft:read('readWizardDraft','wizard'),\n   readExpectedMatch:read('readExpectedMatch','wizard'),\n   directMappingProposal:read('directMappingProposal'),\n   directMappingCommit:write('directMappingCommit','wizard'),\n   manualModelingDraft:read('manualModelingDraft','canvas'),\n   manualCanvasCommit:write('manualCanvasCommit','canvas'),\n   saveMapping:write('saveMapping','canvas'),\n   deleteMapping:write('deleteMapping','canvas'),\n   mappingTransformAdvice:read('mappingTransformAdvice','canvas'),\n   createAttribute:write('createAttribute','graph'),\n   updateAttribute:write('updateAttribute','graph'),\n   deleteAttribute:write('deleteAttribute','graph'),\n   fetchAttributeTypeOptions:read('fetchAttributeTypeOptions','graph'),\n   createObjectType:write('createObjectType','graph'),\n   updateObjectType:write('updateObjectType','graph'),\n   deleteObjectType:write('deleteObjectType','graph'),\n   validateClassIdentity:read('validateClassIdentity','graph'),\n   createModelRelation:write('createModelRelation','graph'),\n   updateModelRelation:write('updateModelRelation','graph'),\n   deleteModelRelation:write('deleteModelRelation','graph'),\n   previewModelRelation:read('previewModelRelation','graph'),\n   readModelRelationValidation:read('readModelRelationValidation','graph'),\n   createDomain:write('createDomain','graph'),\n   saveDomain:write('saveDomain','graph'),\n   deleteDomain:write('deleteDomain','graph'),\n   jointInspect:read('jointInspect','canvas'),\n   jointStart:write('jointStart','canvas'),\n   jointStatus:read('jointStatus','canvas'),\n   jointRetry:write('jointRetry','canvas'),\n   listModelingDrafts:read('listModelingDrafts','canvas'),\n   saveModelingDraft:write('saveModelingDraft','canvas'),\n   readModelingDraft:read('readModelingDraft','canvas'),\n   previewModelingDraft:read('previewModelingDraft','canvas'),\n   applyModelingDraft:write('applyModelingDraft','canvas'),\n   discardModelingDraft:write('discardModelingDraft','canvas'),\n   readLayout:read('readLayout','graph'),\n   saveLayout:write('saveLayout','graph'),\n   readLocks:read('readLocks','locks'),\n   lockTargets:write('lockTargets','locks'),\n   unlockTargets:write('unlockTargets','locks'),\n   validateRelation:read('validateRelation','graph'),\n   readOntologyModel:read('readOntologyModel'),\n   reviewOntologyRemoval:read('reviewOntologyRemoval'),\n   deleteOntologyModel:write('deleteOntologyModel'),\n   readGovernanceTodos:read('readGovernanceTodos','checks'),\n   readWorkbenchCoverage:read('readWorkbenchCoverage','report'),\n   readWorkbenchChecks:read('readWorkbenchChecks','checks'),\n   startWorkbenchCheck:write('startWorkbenchCheck','checks'),\n   setWorkbenchIssueDisposition:write('setWorkbenchIssueDisposition','checks'),\n   updateQualityFindingStatus:write('updateQualityFindingStatus','checks'),\n   readSourceChanges:read('readSourceChanges','changes'),\n   readLatestQualityReport:read('readLatestQualityReport','report'),\n   createSqlDataset:write('createSqlDataset','sources'),\n   readLifecycleSummary:read('readLifecycleSummary','versions'),\n   listReleaseCandidates:read('listReleaseCandidates','versions'),\n   getReleaseCandidate:read('getReleaseCandidate','versions'),\n   getNextReleaseVersion:read('getNextReleaseVersion','publish'),\n   listValidationSnapshots:read('listValidationSnapshots','versions'),\n   getValidationSnapshot:read('getValidationSnapshot','versions'),\n   listValidationFindings:read('listValidationFindings','versions'),\n   getDestinationStatus:read('getDestinationStatus','publish'),\n   previewIdentityRebuild:read('previewIdentityRebuild','versions'),\n   acceptIdentityRebuild:write('acceptIdentityRebuild','versions'),\n   readVersions:read('readVersions','versions'),\n   getVersionDetail:read('getVersionDetail','versions'),\n   readRollbackRecords:read('readRollbackRecords','versions'),\n   diffOntology:read('diffOntology','diff'),\n   getReleasePackage:read('getReleasePackage','versions'),\n   getWaiverDetail:read('getWaiverDetail','waiver'),\n   createReleaseCandidate:write('createReleaseCandidate','publish'),\n   startCandidateValidation:write('startCandidateValidation','versions'),\n   confirmReleaseCandidate:write('confirmReleaseCandidate','versions'),\n   publishReleaseCandidate:write('publishReleaseCandidate','versions'),\n   confirmAndPublishReleaseCandidate:write('confirmAndPublishReleaseCandidate','publish'),\n   cancelReleaseCandidate:write('cancelReleaseCandidate','versions'),\n   publishCurrent:write('publishCurrent','publish'),\n   publishOntology:write('publishOntology','publish'),\n   createReleaseWaiver:write('createReleaseWaiver','waiver'),\n   revokeReleaseWaiver:write('revokeReleaseWaiver','waiver'),\n   initializeDestination:write('initializeDestination','publish'),\n   rollbackOntology:write('rollbackOntology','versions'),\n   listInstanceExtractionVersions:read('listInstanceExtractionVersions','canvas'),\n   extractionDependencies:read('extractionDependencies','canvas'),\n   previewCanvasCompositionDataset:read('previewCanvasCompositionDataset','canvas'),\n   createCanvasCompositionDataset:write('createCanvasCompositionDataset','canvas'),\n   previewInstanceDataset:read('previewInstanceDataset','canvas'),\n   previewData:read('previewData','canvas'),\n   readConnectors:read('readConnectors','sources'),\n   previewSource:read('previewSource','sources'),\n   sourceAction:write('sourceAction','sources'),\n   saveDatasource:write('saveDatasource','sources'),\n   testDatabaseConnection:read('testDatabaseConnection','sources'),\n   testApiSource:read('testApiSource','sources'),\n   discoverApiSourceResources:read('discoverApiSourceResources','sources'),\n   fetchApiSourceSchema:read('fetchApiSourceSchema','sources'),\n   previewApiSource:read('previewApiSource','sources'),\n   updateRelationship:write('updateRelationship','sources'),\n   deleteRelationship:write('deleteRelationship','sources'),\n   confirmRelationships:write('confirmRelationships','sources'),\n   previewModelingScopeImpact:read('previewModelingScopeImpact','sources'),\n   updateModelingScope:write('updateModelingScope','sources'),\n   sourceChanges:{\n     getChange:read('getChange','changes'),\n     getChangeRows:read('getChangeRows','changes'),\n     getSourceChangeRenameCandidates:read('getSourceChangeRenameCandidates','changes'),\n     bindSourceChangeRename:write('bindSourceChangeRename','changes'),\n     previewSourceChangeImpact:read('previewSourceChangeImpact','changes'),\n     approveSourceChange:write('approveSourceChange','changes'),\n     applySourceChange:write('applySourceChange','changes'),\n     createSourceChangeSync:write('createSourceChangeSync','changes'),\n     rejectSourceChange:write('rejectSourceChange','changes'),\n     handleChange:write('handleChange','changes'),\n   },\n   async uploadSourceFile(file){\n     const {uploadId}=await inst.uploadFile(op('uploadSourceFile','sources'),file,{input:'/file'})\n     return submit('uploadSourceFile',{file:{kind:'upload',uploadId}},'sources')\n   },\n   currentPage:async()=>inst.pageSkill,\n   saveSource(values){return methods.saveDatasource(values)},\n   upload(key,file){\n     const inst=ctx.instance;\n     if(!key||!file?.size||file.size>52428800)throw new Error('附件或会话无效');\n     return inst.uploadFile(inst.operationIdOf('modeling','stageFile'),file,{input:'/file',target:{kind:'object',objectType:'platform:AgentSession',primaryKey:key}});\n   },\n   run(name,call){\n     if(!Object.hasOwn(targets,name)||call?.target?.kind!=='object'||call.target.objectType!==targets[name]||!call.target.primaryKey)throw new Error('无效的操作目标');\n     const inst=ctx.instance,slot='modeling',path=inst.memberPathOf(slot);\n     return inst.writeOperation(inst.operationIdOf(slot,name),{call},path.length>1||path[0]?.selection?{memberPath:path}:undefined);\n   }\n }\n provide('gewu.modeling.ops.v1',Object.freeze(methods))\n return {}\n}})\n",
           "messages": {
-            "en": {
-              "panel.name": "Metron workbench",
-              "panel.description": "Ontology data governance workspace",
-              "status.loading": "Loading Metron workbench…",
-              "status.unavailable": "Metron data governance service is not enabled or is currently unavailable.",
-              "status.timeout": "Metron workbench timed out while loading. Confirm the governance service is enabled and try again.",
-              "action.reload": "Reload",
-              "frame.title": "Metron workbench",
-              "chat.title": "Governance chat",
-              "chat.note": "Answered by the platform agent and recorded in platform sessions",
-              "chat.back": "Back to workbench"
-            },
             "zh-CN": {
               "panel.name": "格物工作台",
-              "panel.description": "本体数据治理工作台",
-              "status.loading": "正在加载格物工作台…",
-              "status.unavailable": "格物数据治理服务未启用或当前不可用。",
-              "status.timeout": "格物工作台加载超时，请确认治理服务已启用后重试。",
-              "action.reload": "重新加载",
-              "frame.title": "格物工作台",
-              "chat.title": "治理对话",
-              "chat.note": "此对话由平台智能体回答，记录在平台会话里",
-              "chat.back": "返回工作台"
+              "panel.description": "平台内置的格物数据治理与本体建模工作台。"
             },
-            "zh-TW": {
-              "panel.name": "格物工作台",
-              "panel.description": "本體資料治理工作台",
-              "status.loading": "正在載入格物工作台…",
-              "status.unavailable": "格物資料治理服務未啟用或目前不可用。",
-              "status.timeout": "格物工作台載入逾時，請確認治理服務已啟用後重試。",
-              "action.reload": "重新載入",
-              "frame.title": "格物工作台",
-              "chat.title": "治理對話",
-              "chat.note": "此對話由平台智慧體回答，記錄於平台工作階段中",
-              "chat.back": "返回工作台"
-            },
-            "ja": {
-              "panel.name": "Metron ワークベンチ",
-              "panel.description": "オントロジーデータガバナンスワークスペース",
-              "status.loading": "Metron ワークベンチを読み込んでいます…",
-              "status.unavailable": "Metron データガバナンスサービスが有効になっていないか、現在利用できません。",
-              "status.timeout": "Metron ワークベンチの読み込みがタイムアウトしました。サービスが有効か確認して再試行してください。",
-              "action.reload": "再読み込み",
-              "frame.title": "Metron ワークベンチ",
-              "chat.title": "ガバナンスチャット",
-              "chat.note": "プラットフォームエージェントが回答し、プラットフォームセッションに記録されます",
-              "chat.back": "ワークベンチに戻る"
+            "en": {
+              "panel.name": "GeWu Workbench",
+              "panel.description": "The built-in GeWu data governance and ontology modeling workbench."
             },
             "ar": {
-              "panel.name": "مساحة عمل Metron",
-              "panel.description": "مساحة عمل حوكمة بيانات الأنطولوجيا",
-              "status.loading": "جارٍ تحميل مساحة عمل Metron…",
-              "status.unavailable": "خدمة حوكمة البيانات Metron غير مفعّلة أو غير متاحة حاليًا.",
-              "status.timeout": "انتهت مهلة تحميل مساحة عمل Metron. تأكد من تفعيل خدمة الحوكمة ثم حاول مرة أخرى.",
-              "action.reload": "إعادة التحميل",
-              "frame.title": "مساحة عمل Metron",
-              "chat.title": "محادثة الحوكمة",
-              "chat.note": "يجيب عنها وكيل المنصة وتُسجَّل في جلسات المنصة",
-              "chat.back": "العودة إلى مساحة العمل"
-            },
-            "fr": {
-              "panel.name": "Espace de travail Metron",
-              "panel.description": "Espace de gouvernance des données ontologiques",
-              "status.loading": "Chargement de l'espace de travail Metron…",
-              "status.unavailable": "Le service de gouvernance des données Metron n'est pas activé ou est actuellement indisponible.",
-              "status.timeout": "Le chargement de l'espace de travail Metron a expiré. Vérifiez que le service est activé puis réessayez.",
-              "action.reload": "Recharger",
-              "frame.title": "Espace de travail Metron",
-              "chat.title": "Discussion de gouvernance",
-              "chat.note": "Répondu par l'agent de la plateforme et enregistré dans les sessions de la plateforme",
-              "chat.back": "Retour à l'espace de travail"
+              "panel.name": "GeWu Workbench",
+              "panel.description": "The built-in GeWu data governance and ontology modeling workbench."
             },
             "de": {
-              "panel.name": "Metron-Workbench",
-              "panel.description": "Arbeitsbereich für ontologische Daten-Governance",
-              "status.loading": "Metron-Workbench wird geladen…",
-              "status.unavailable": "Der Metron-Daten-Governance-Dienst ist nicht aktiviert oder derzeit nicht verfügbar.",
-              "status.timeout": "Zeitüberschreitung beim Laden der Metron-Workbench. Prüfen Sie, ob der Dienst aktiviert ist, und versuchen Sie es erneut.",
-              "action.reload": "Neu laden",
-              "frame.title": "Metron-Workbench",
-              "chat.title": "Governance-Chat",
-              "chat.note": "Wird vom Plattform-Agenten beantwortet und in Plattformsitzungen gespeichert",
-              "chat.back": "Zurück zur Workbench"
+              "panel.name": "GeWu Workbench",
+              "panel.description": "The built-in GeWu data governance and ontology modeling workbench."
+            },
+            "fr": {
+              "panel.name": "GeWu Workbench",
+              "panel.description": "The built-in GeWu data governance and ontology modeling workbench."
             },
             "it": {
-              "panel.name": "Workbench Metron",
-              "panel.description": "Spazio di lavoro per la governance dei dati ontologici",
-              "status.loading": "Caricamento della workbench Metron…",
-              "status.unavailable": "Il servizio di governance dei dati Metron non è abilitato o non è attualmente disponibile.",
-              "status.timeout": "Timeout durante il caricamento della workbench Metron. Verifica che il servizio sia abilitato e riprova.",
-              "action.reload": "Ricarica",
-              "frame.title": "Workbench Metron",
-              "chat.title": "Chat di governance",
-              "chat.note": "Risposta dall'agente della piattaforma e salvata nelle sessioni della piattaforma",
-              "chat.back": "Torna alla workbench"
+              "panel.name": "GeWu Workbench",
+              "panel.description": "The built-in GeWu data governance and ontology modeling workbench."
+            },
+            "ja": {
+              "panel.name": "GeWu Workbench",
+              "panel.description": "The built-in GeWu data governance and ontology modeling workbench."
+            },
+            "zh-TW": {
+              "panel.name": "GeWu Workbench",
+              "panel.description": "The built-in GeWu data governance and ontology modeling workbench."
             }
           }
         },
         "manifest": {
-          "state": {},
-          "members": {}
+          "state": {
+            "agentTarget": {
+              "type": {
+                "kind": "object",
+                "objectType": "platform:AgentDefinition"
+              },
+              "personal": false,
+              "deepLink": false,
+              "external": false
+            },
+            "archiveTarget": {
+              "type": {
+                "kind": "object",
+                "objectType": "platform:AgentSession"
+              },
+              "personal": false,
+              "deepLink": false,
+              "external": false
+            },
+            "sessionTarget": {
+              "type": {
+                "kind": "object",
+                "objectType": "platform:AgentSession"
+              },
+              "personal": false,
+              "deepLink": false,
+              "external": false
+            },
+            "workspace": {
+              "type": {
+                "kind": "scalar",
+                "type": "string"
+              },
+              "personal": false,
+              "deepLink": true,
+              "external": false,
+              "default": "ontology.model"
+            },
+            "graphView": {
+              "type": {
+                "kind": "scalar",
+                "type": "string"
+              },
+              "personal": false,
+              "deepLink": true,
+              "external": false,
+              "default": "semantic"
+            },
+            "canvasDisplay": {
+              "type": {
+                "kind": "scalar",
+                "type": "string"
+              },
+              "personal": false,
+              "deepLink": false,
+              "external": false
+            },
+            "checkTab": {
+              "type": {
+                "kind": "scalar",
+                "type": "string"
+              },
+              "personal": false,
+              "deepLink": false,
+              "external": false,
+              "default": "check"
+            },
+            "checksOpen": {
+              "type": {
+                "kind": "scalar",
+                "type": "boolean"
+              },
+              "personal": false,
+              "deepLink": false,
+              "external": false,
+              "default": false
+            },
+            "selectedNode": {
+              "type": {
+                "kind": "scalar",
+                "type": "string"
+              },
+              "personal": false,
+              "deepLink": false,
+              "external": false
+            },
+            "selectedEdge": {
+              "type": {
+                "kind": "scalar",
+                "type": "string"
+              },
+              "personal": false,
+              "deepLink": false,
+              "external": false
+            }
+          },
+          "members": {
+            "syncPanel": {
+              "target": {
+                "panelId": "builtin-product-gewu-data-sync"
+              }
+            },
+            "modeling": {
+              "target": {
+                "projectionId": "builtin-product-gewu-modeling-session"
+              },
+              "inputs": {
+                "agentTarget": {
+                  "state": "agentTarget"
+                },
+                "archiveTarget": {
+                  "state": "archiveTarget"
+                },
+                "sessionTarget": {
+                  "state": "sessionTarget"
+                },
+                "workspace": {
+                  "state": "workspace"
+                }
+              }
+            },
+            "history": {
+              "target": {
+                "projectionId": "builtin-product-gewu-session-list"
+              }
+            },
+            "sources": {
+              "target": {
+                "projectionId": "builtin-product-gewu-source-browser"
+              }
+            },
+            "graph": {
+              "target": {
+                "projectionId": "builtin-product-gewu-ontology-graph"
+              },
+              "inputs": {
+                "graphView": {
+                  "state": "graphView"
+                }
+              },
+              "outputs": {
+                "selectedNode": {
+                  "state": "selectedNode"
+                },
+                "selectedEdge": {
+                  "state": "selectedEdge"
+                }
+              }
+            },
+            "report": {
+              "target": {
+                "projectionId": "builtin-product-gewu-modeling-report"
+              }
+            },
+            "changes": {
+              "target": {
+                "projectionId": "builtin-product-gewu-source-changes"
+              }
+            },
+            "checks": {
+              "target": {
+                "projectionId": "builtin-product-gewu-governance-checks"
+              },
+              "inputs": {
+                "checkTab": {
+                  "state": "checkTab"
+                },
+                "checksOpen": {
+                  "state": "checksOpen"
+                }
+              }
+            },
+            "versions": {
+              "target": {
+                "projectionId": "builtin-product-gewu-release-versions"
+              }
+            },
+            "publish": {
+              "target": {
+                "projectionId": "builtin-product-gewu-release-publish"
+              }
+            },
+            "waiver": {
+              "target": {
+                "projectionId": "builtin-product-gewu-release-waiver"
+              }
+            },
+            "diff": {
+              "target": {
+                "projectionId": "builtin-product-gewu-version-diff"
+              }
+            },
+            "locks": {
+              "target": {
+                "projectionId": "builtin-product-gewu-ontology-locks"
+              }
+            },
+            "canvas": {
+              "target": {
+                "projectionId": "builtin-product-gewu-manual-canvas"
+              }
+            },
+            "wizard": {
+              "target": {
+                "projectionId": "builtin-product-gewu-mapping-wizard"
+              }
+            }
+          }
         },
-        "name": "Metron workbench",
-        "description": "Ontology data governance workspace",
+        "name": "格物工作台",
+        "description": "格物 · 本体建模、数据来源与数据同步工作台（GeWu Workbench）",
         "visibility": "platform"
       }
     },
@@ -7887,6 +8195,201 @@
         },
         "name": "General",
         "description": "Configure knowledge recall count, DSL time limit, and the data engine language",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PANEL",
+      "id": "builtin-product-gewu-data-sync",
+      "name": "格物 · 数据同步",
+      "template": false,
+      "references": [
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-gewu-data-sync-state",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-gewu-sync-api",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-gewu-sync-flows",
+          "usage": "member.projection"
+        },
+        {
+          "targetKind": "PROJECTION",
+          "targetId": "builtin-product-gewu-sync-tools",
+          "usage": "member.projection"
+        }
+      ],
+      "definition": {
+        "content": {
+          "html": "<div id=\"app\" class=\"gewu-data-sync-panel\">\n  <projection slot=\"sync\">\n    <template #api=\"view\"><projection slot=\"api\" :values=\"{ context: view.context }\"></projection></template>\n    <template #flows=\"view\"><projection slot=\"flows\" :values=\"{ context: view.context }\"></projection></template>\n    <template #tools=\"view\"><projection slot=\"tools\" :values=\"{ context: view.context }\"></projection></template>\n  </projection>\n</div>\n<style>\n.gewu-data-sync-panel {\n  display: flex;\n  flex-direction: column;\n  flex: 1 1 auto;\n  min-height: 0;\n  height: 100%;\n  background: #f5f6fa;\n}\n\n.gewu-data-sync-panel > * {\n  flex: 1 1 auto;\n  min-height: 0;\n}\n</style>\n",
+          "module": "// Panel module for the Gewu data-sync panel. The projection binds its data and named operations; the panel\n// module holds no synchronization credential and makes no API requests of its own.\nimport { mountPanel, usePanelContext } from '@ontomato/sdk/panel'\n\nawait mountPanel({\n  setup() {\n    usePanelContext()\n    return {}\n  },\n})\n",
+          "messages": {
+            "zh-CN": {
+              "panel.name": "格物 · 数据同步",
+              "panel.description": "数据发布、API 源、同步任务、同步编排和数据工具。"
+            },
+            "en": {
+              "panel.name": "GeWu Data Sync",
+              "panel.description": "GeWu synchronization batches, targets and release wizard."
+            },
+            "ar": {
+              "panel.name": "GeWu Data Sync",
+              "panel.description": "GeWu synchronization batches, targets and release wizard."
+            },
+            "de": {
+              "panel.name": "GeWu Data Sync",
+              "panel.description": "GeWu synchronization batches, targets and release wizard."
+            },
+            "fr": {
+              "panel.name": "GeWu Data Sync",
+              "panel.description": "GeWu synchronization batches, targets and release wizard."
+            },
+            "it": {
+              "panel.name": "GeWu Data Sync",
+              "panel.description": "GeWu synchronization batches, targets and release wizard."
+            },
+            "ja": {
+              "panel.name": "GeWu Data Sync",
+              "panel.description": "GeWu synchronization batches, targets and release wizard."
+            },
+            "zh-TW": {
+              "panel.name": "GeWu Data Sync",
+              "panel.description": "GeWu synchronization batches, targets and release wizard."
+            }
+          }
+        },
+        "manifest": {
+          "state": {
+            "platformTarget": {
+              "type": {
+                "kind": "object",
+                "objectType": "platform:SyncTarget"
+              },
+              "personal": false,
+              "deepLink": false,
+              "external": false
+            },
+            "batchTarget": {
+              "type": {
+                "kind": "object",
+                "objectType": "platform:SyncBatch"
+              },
+              "personal": false,
+              "deepLink": false,
+              "external": true
+            },
+            "target": {
+              "type": {
+                "kind": "object",
+                "objectType": "platform:SyncTarget"
+              },
+              "personal": false,
+              "deepLink": false,
+              "external": true
+            },
+            "syncModel": {
+              "type": {
+                "kind": "object",
+                "objectType": "platform:SyncModel"
+              },
+              "personal": false,
+              "deepLink": false,
+              "external": false
+            },
+            "apiResource": {
+              "type": {
+                "kind": "object",
+                "objectType": "platform:SyncApiSource"
+              },
+              "personal": false,
+              "deepLink": false,
+              "external": true
+            },
+            "flowResource": {
+              "type": {
+                "kind": "object",
+                "objectType": "platform:SyncFlow"
+              },
+              "personal": false,
+              "deepLink": false,
+              "external": true
+            },
+            "toolResource": {
+              "type": {
+                "kind": "object",
+                "objectType": "platform:SyncTool"
+              },
+              "personal": false,
+              "deepLink": false,
+              "external": true
+            }
+          },
+          "members": {
+            "sync": {
+              "target": {
+                "projectionId": "builtin-product-gewu-data-sync-state"
+              },
+              "inputs": {
+                "platformTarget": {
+                  "state": "platformTarget"
+                },
+                "batchTarget": {
+                  "state": "batchTarget"
+                },
+                "target": {
+                  "state": "target"
+                },
+                "syncModel": {
+                  "state": "syncModel"
+                },
+                "apiResource": {
+                  "state": "apiResource"
+                },
+                "flowResource": {
+                  "state": "flowResource"
+                }
+              }
+            },
+            "api": {
+              "target": {
+                "projectionId": "builtin-product-gewu-sync-api"
+              },
+              "inputs": {
+                "apiResource": {
+                  "state": "apiResource"
+                }
+              }
+            },
+            "flows": {
+              "target": {
+                "projectionId": "builtin-product-gewu-sync-flows"
+              },
+              "inputs": {
+                "flowResource": {
+                  "state": "flowResource"
+                }
+              }
+            },
+            "tools": {
+              "target": {
+                "projectionId": "builtin-product-gewu-sync-tools"
+              },
+              "inputs": {
+                "toolResource": {
+                  "state": "toolResource"
+                }
+              }
+            }
+          }
+        },
+        "name": "格物 · 数据同步",
+        "description": "数据同步任务、批次详情、目标、候选版本与发布预检。通过平台投影和具名操作接入格物数据同步。",
         "visibility": "platform"
       }
     },
@@ -63118,6 +63621,2134 @@
         },
         "name": "entriesForm",
         "description": "entriesForm",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-gewu-data-sync-state",
+      "name": "格物 · 数据同步任务",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:GewuDataSync",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:SyncApiSource",
+          "usage": "projection.object-type"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:SyncBatch",
+          "usage": "projection.object-type"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:SyncFlow",
+          "usage": "projection.object-type"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:SyncModel",
+          "usage": "projection.object-type"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:SyncTarget",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:GewuDataSync",
+        "inputs": {
+          "platformTarget": {
+            "kind": "object",
+            "objectType": "platform:SyncTarget"
+          },
+          "batchTarget": {
+            "kind": "object",
+            "objectType": "platform:SyncBatch"
+          },
+          "target": {
+            "kind": "object",
+            "objectType": "platform:SyncTarget"
+          },
+          "syncModel": {
+            "kind": "object",
+            "objectType": "platform:SyncModel"
+          },
+          "apiResource": {
+            "kind": "object",
+            "objectType": "platform:SyncApiSource"
+          },
+          "flowResource": {
+            "kind": "object",
+            "objectType": "platform:SyncFlow"
+          }
+        },
+        "outputs": {},
+        "data": {
+          "syncRuns": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:SyncBatch"
+              }
+            },
+            "read": "list",
+            "params": {}
+          },
+          "syncTargets": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:SyncTarget"
+              }
+            },
+            "read": "list",
+            "params": {}
+          },
+          "syncBatch": {
+            "source": {
+              "object": {
+                "input": "batchTarget"
+              }
+            },
+            "read": "record",
+            "params": {}
+          },
+          "syncBatchProgress": {
+            "source": {
+              "object": {
+                "input": "batchTarget"
+              }
+            },
+            "read": "progress",
+            "params": {}
+          },
+          "syncModels": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:SyncModel"
+              }
+            },
+            "read": "list",
+            "params": {}
+          },
+          "syncReleaseCandidates": {
+            "source": {
+              "object": {
+                "input": "syncModel"
+              }
+            },
+            "read": "releaseCandidates",
+            "params": {}
+          },
+          "syncPreflight": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:SyncBatch"
+              }
+            },
+            "read": "preflight",
+            "params": {}
+          },
+          "syncExecution": {
+            "source": {
+              "object": {
+                "input": "batchTarget"
+              }
+            },
+            "read": "execution",
+            "params": {}
+          },
+          "syncTargetPreflight": {
+            "source": {
+              "object": {
+                "input": "target"
+              }
+            },
+            "read": "structurePreflight",
+            "params": {}
+          },
+          "platformTargets": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:SyncTarget"
+              }
+            },
+            "read": "platformTargets",
+            "params": {}
+          },
+          "syncContext": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:SyncBatch"
+              }
+            },
+            "read": "syncContext",
+            "params": {}
+          },
+          "taskCounts": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:SyncBatch"
+              }
+            },
+            "read": "taskCounts",
+            "params": {}
+          },
+          "apiDispatches": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:SyncApiSource"
+              }
+            },
+            "read": "apiDispatches",
+            "params": {}
+          },
+          "flowOverview": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:SyncFlow"
+              }
+            },
+            "read": "flowOverview",
+            "params": {}
+          }
+        },
+        "operations": {
+          "deleteRecord": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.batches.deleteRecord"
+            },
+            "target": {
+              "input": "batchTarget"
+            }
+          },
+          "createRecord": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.releases.create"
+            },
+            "target": {
+              "input": "target"
+            }
+          },
+          "cancelRecord": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.releases.cancel"
+            },
+            "target": {
+              "input": "batchTarget"
+            }
+          },
+          "prepareRebuildTarget": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.releases.prepareRebuildTarget"
+            },
+            "target": {
+              "input": "target"
+            }
+          },
+          "usePlatformTarget": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.targets.usePlatformTarget"
+            },
+            "target": {
+              "input": "platformTarget"
+            }
+          },
+          "cancelBatch": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.batches.cancelBatch"
+            },
+            "target": {
+              "input": "batchTarget"
+            }
+          },
+          "resumeBatch": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.batches.resumeBatch"
+            },
+            "target": {
+              "input": "batchTarget"
+            }
+          },
+          "dispatchPolicy": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.api.dispatchPolicy"
+            },
+            "target": {
+              "input": "apiResource"
+            }
+          },
+          "initializeDispatch": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.api.initializeDispatch"
+            },
+            "target": {
+              "input": "apiResource"
+            }
+          },
+          "deleteDispatch": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.api.deleteDispatch"
+            },
+            "target": {
+              "input": "apiResource"
+            }
+          },
+          "deleteFlowRun": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.flows.deleteFlowRun"
+            },
+            "target": {
+              "input": "flowResource"
+            }
+          }
+        },
+        "config": {},
+        "name": "格物 · 数据同步任务",
+        "description": "数据同步任务、批次详情、目标、候选版本与发布预检。通过平台投影和具名操作接入格物数据同步。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-gewu-governance-checks",
+      "name": "格物 · 治理与发布检查",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:GewuGovernanceChecks",
+          "usage": "projection.component"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:GewuGovernanceChecks",
+        "inputs": {
+          "checkTab": {
+            "kind": "scalar",
+            "type": "string"
+          },
+          "checksOpen": {
+            "kind": "scalar",
+            "type": "boolean"
+          }
+        },
+        "outputs": {},
+        "data": {},
+        "operations": {
+          "gewu_readGovernanceTodos": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readGovernanceTodos"
+            }
+          },
+          "gewu_readWorkbenchChecks": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readWorkbenchChecks"
+            }
+          },
+          "gewu_startWorkbenchCheck": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.startWorkbenchCheck"
+            }
+          },
+          "gewu_setWorkbenchIssueDisposition": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.setWorkbenchIssueDisposition"
+            }
+          },
+          "gewu_updateQualityFindingStatus": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.updateQualityFindingStatus"
+            }
+          }
+        },
+        "config": {},
+        "name": "格物 · 治理与发布检查",
+        "description": "展示治理待办及阻断项，刷新检查、处理问题和切换版本页。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-gewu-manual-canvas",
+      "name": "格物 · 手动建模画布",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:GewuManualCanvas",
+          "usage": "projection.component"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:GewuManualCanvas",
+        "inputs": {},
+        "outputs": {},
+        "data": {},
+        "operations": {
+          "gewu_readCanvasProject": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readCanvasProject"
+            }
+          },
+          "gewu_readCompositionDrafts": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readCompositionDrafts"
+            }
+          },
+          "gewu_validateCanvasIdentity": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.validateCanvasIdentity"
+            }
+          },
+          "gewu_previewCompoundMapping": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.previewCompoundMapping"
+            }
+          },
+          "gewu_readMappingTrial": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readMappingTrial"
+            }
+          },
+          "gewu_compareMappingTrial": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.compareMappingTrial"
+            }
+          },
+          "gewu_validateMappingRuleCanvas": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.validateMappingRuleCanvas"
+            }
+          },
+          "gewu_manualCanvasPreview": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.manualCanvasPreview"
+            }
+          },
+          "gewu_manualModelingDraft": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.manualModelingDraft"
+            }
+          },
+          "gewu_manualCanvasCommit": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.manualCanvasCommit"
+            }
+          },
+          "gewu_saveMapping": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.saveMapping"
+            }
+          },
+          "gewu_deleteMapping": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.deleteMapping"
+            }
+          },
+          "gewu_mappingTransformAdvice": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.mappingTransformAdvice"
+            }
+          },
+          "gewu_jointInspect": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.jointInspect"
+            }
+          },
+          "gewu_jointStart": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.jointStart"
+            }
+          },
+          "gewu_jointStatus": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.jointStatus"
+            }
+          },
+          "gewu_jointRetry": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.jointRetry"
+            }
+          },
+          "gewu_listModelingDrafts": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.listModelingDrafts"
+            }
+          },
+          "gewu_applyModelingDraft": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.applyModelingDraft"
+            }
+          },
+          "gewu_discardModelingDraft": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.discardModelingDraft"
+            }
+          },
+          "gewu_listInstanceExtractionVersions": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.listInstanceExtractionVersions"
+            }
+          },
+          "gewu_extractionDependencies": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.extractionDependencies"
+            }
+          },
+          "gewu_previewCanvasCompositionDataset": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.previewCanvasCompositionDataset"
+            }
+          },
+          "gewu_createCanvasCompositionDataset": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.createCanvasCompositionDataset"
+            }
+          },
+          "gewu_previewInstanceDataset": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.previewInstanceDataset"
+            }
+          },
+          "gewu_previewData": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.previewData"
+            }
+          },
+          "gewu_readModelingDraft": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readModelingDraft"
+            }
+          },
+          "gewu_previewModelingDraft": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.previewModelingDraft"
+            }
+          },
+          "gewu_saveModelingDraft": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.saveModelingDraft"
+            }
+          }
+        },
+        "config": {},
+        "name": "格物 · 手动建模画布",
+        "description": "编辑投影、血缘、映射与组合规则，预览结果和管理画布草稿。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-gewu-mapping-wizard",
+      "name": "格物 · 直映建模向导",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:GewuMappingWizard",
+          "usage": "projection.component"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:GewuMappingWizard",
+        "inputs": {},
+        "outputs": {},
+        "data": {},
+        "operations": {
+          "gewu_listWizardSources": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.listWizardSources"
+            }
+          },
+          "gewu_readWizardDraft": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readWizardDraft"
+            }
+          },
+          "gewu_readExpectedMatch": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readExpectedMatch"
+            }
+          },
+          "gewu_directMappingCommit": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.directMappingCommit"
+            }
+          }
+        },
+        "config": {},
+        "name": "格物 · 直映建模向导",
+        "description": "选择数据表和匹配策略，查看直映结果，转入手动画布。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-gewu-modeling-report",
+      "name": "格物 · 建模诊断报告",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:GewuModelingReport",
+          "usage": "projection.component"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:GewuModelingReport",
+        "inputs": {},
+        "outputs": {},
+        "data": {},
+        "operations": {
+          "gewu_readWorkbenchCoverage": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readWorkbenchCoverage"
+            }
+          },
+          "gewu_readLatestQualityReport": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readLatestQualityReport"
+            }
+          }
+        },
+        "config": {},
+        "name": "格物 · 建模诊断报告",
+        "description": "展示工作稿覆盖率与关系诊断，定位待处理项。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-gewu-modeling-session",
+      "name": "格物 · 本体建模",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:GewuModelingWorkbench",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:AgentDefinition",
+          "usage": "projection.object-type"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:AgentSession",
+          "usage": "projection.object-type"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:SyncModel",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:GewuModelingWorkbench",
+        "inputs": {
+          "agentTarget": {
+            "kind": "object",
+            "objectType": "platform:AgentDefinition"
+          },
+          "archiveTarget": {
+            "kind": "object",
+            "objectType": "platform:AgentSession"
+          },
+          "sessionTarget": {
+            "kind": "object",
+            "objectType": "platform:AgentSession"
+          },
+          "workspace": {
+            "kind": "scalar",
+            "type": "string"
+          }
+        },
+        "outputs": {},
+        "data": {
+          "history": {
+            "source": {
+              "object": {
+                "input": "sessionTarget"
+              }
+            },
+            "read": "history",
+            "params": {}
+          },
+          "candidates": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:AgentDefinition"
+              }
+            },
+            "read": "conversationCandidates",
+            "params": {}
+          },
+          "sourceOverview": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:SyncModel"
+              }
+            },
+            "read": "gewuSourceOverview",
+            "params": {}
+          }
+        },
+        "operations": {
+          "send": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "agentSessions.send"
+            },
+            "target": {
+              "input": "sessionTarget"
+            }
+          },
+          "answer": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "agentSessions.answer"
+            },
+            "target": {
+              "input": "sessionTarget"
+            }
+          },
+          "cancel": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "agentSessions.cancel"
+            },
+            "target": {
+              "input": "sessionTarget"
+            }
+          },
+          "rename": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "agentSessions.rename"
+            },
+            "target": {
+              "input": "sessionTarget"
+            }
+          },
+          "stageFile": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "agentSessions.stageFile"
+            },
+            "target": {
+              "input": "sessionTarget"
+            }
+          },
+          "archiveTitle": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "agentSessions.rename"
+            },
+            "target": {
+              "input": "archiveTarget"
+            }
+          },
+          "createSession": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "agents.createSession"
+            },
+            "target": {
+              "input": "agentTarget"
+            }
+          },
+          "gewu_composerOptions": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.composerOptions"
+            }
+          },
+          "gewu_conversationAgentId": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.conversationAgentId"
+            }
+          },
+          "gewu_readModelingScope": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readModelingScope"
+            }
+          },
+          "gewu_readPermissionSnapshot": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readPermissionSnapshot"
+            }
+          },
+          "gewu_readMappings": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readMappings"
+            }
+          },
+          "gewu_writeOntology": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.writeOntology"
+            }
+          },
+          "gewu_modelingPrescan": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.modelingPrescan"
+            }
+          },
+          "gewu_directMappingProposal": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.directMappingProposal"
+            }
+          },
+          "gewu_reviewOntologyRemoval": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.reviewOntologyRemoval"
+            }
+          },
+          "gewu_deleteOntologyModel": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.deleteOntologyModel"
+            }
+          },
+          "gewu_readOntologyModel": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readOntologyModel"
+            }
+          },
+          "gewu_sourceOverview": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.sourceOverview"
+            }
+          },
+          "gewu_tableSchema": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.tableSchema"
+            }
+          }
+        },
+        "config": {},
+        "name": "格物 · 本体建模",
+        "description": "格物建模会话。当前本体来自 DataGov 活动项目的 readOntologyModel，与右侧本体树和图谱一致；sourceOverview 仅用于核对数据来源与活动本体标识。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-gewu-ontology-graph",
+      "name": "格物 · 本体树与图谱",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:GewuOntologyGraph",
+          "usage": "projection.component"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:GewuOntologyGraph",
+        "inputs": {
+          "graphView": {
+            "kind": "scalar",
+            "type": "string"
+          }
+        },
+        "outputs": {
+          "selectedNode": {
+            "kind": "scalar",
+            "type": "string"
+          },
+          "selectedEdge": {
+            "kind": "scalar",
+            "type": "string"
+          }
+        },
+        "data": {},
+        "operations": {
+          "gewu_readLayout": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readLayout"
+            }
+          },
+          "gewu_saveLayout": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.saveLayout"
+            }
+          },
+          "gewu_createAttribute": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.createAttribute"
+            }
+          },
+          "gewu_updateAttribute": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.updateAttribute"
+            }
+          },
+          "gewu_deleteAttribute": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.deleteAttribute"
+            }
+          },
+          "gewu_fetchAttributeTypeOptions": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.fetchAttributeTypeOptions"
+            }
+          },
+          "gewu_createObjectType": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.createObjectType"
+            }
+          },
+          "gewu_updateObjectType": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.updateObjectType"
+            }
+          },
+          "gewu_deleteObjectType": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.deleteObjectType"
+            }
+          },
+          "gewu_validateClassIdentity": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.validateClassIdentity"
+            }
+          },
+          "gewu_createModelRelation": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.createModelRelation"
+            }
+          },
+          "gewu_updateModelRelation": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.updateModelRelation"
+            }
+          },
+          "gewu_deleteModelRelation": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.deleteModelRelation"
+            }
+          },
+          "gewu_previewModelRelation": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.previewModelRelation"
+            }
+          },
+          "gewu_readModelRelationValidation": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readModelRelationValidation"
+            }
+          },
+          "gewu_createDomain": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.createDomain"
+            }
+          },
+          "gewu_saveDomain": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.saveDomain"
+            }
+          },
+          "gewu_deleteDomain": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.deleteDomain"
+            }
+          },
+          "gewu_validateRelation": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.validateRelation"
+            }
+          }
+        },
+        "config": {},
+        "name": "格物 · 本体树与图谱",
+        "description": "联动对象树、关系图与详情，定位对象、编辑结构及保存布局。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-gewu-ontology-locks",
+      "name": "格物 · 本体锁定管理",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:GewuOntologyLocks",
+          "usage": "projection.component"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:GewuOntologyLocks",
+        "inputs": {},
+        "outputs": {},
+        "data": {},
+        "operations": {
+          "gewu_readLocks": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readLocks"
+            }
+          },
+          "gewu_lockTargets": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.lockTargets"
+            }
+          },
+          "gewu_unlockTargets": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.unlockTargets"
+            }
+          }
+        },
+        "config": {},
+        "name": "格物 · 本体锁定管理",
+        "description": "查看已锁定对象和属性，按选中范围发起锁定或解锁。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-gewu-release-publish",
+      "name": "格物 · 本体发布确认",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:GewuRelease",
+          "usage": "projection.component"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:GewuRelease",
+        "inputs": {},
+        "outputs": {},
+        "data": {},
+        "operations": {
+          "gewu_getNextReleaseVersion": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.getNextReleaseVersion"
+            }
+          },
+          "gewu_getDestinationStatus": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.getDestinationStatus"
+            }
+          },
+          "gewu_createReleaseCandidate": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.createReleaseCandidate"
+            }
+          },
+          "gewu_confirmAndPublishReleaseCandidate": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.confirmAndPublishReleaseCandidate"
+            }
+          },
+          "gewu_publishCurrent": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.publishCurrent"
+            }
+          },
+          "gewu_publishOntology": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.publishOntology"
+            }
+          },
+          "gewu_initializeDestination": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.initializeDestination"
+            }
+          }
+        },
+        "config": {
+          "view": "publish"
+        },
+        "name": "格物 · 本体发布确认",
+        "description": "展示发布准备、版本号及交付目标，按授权确认发布。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-gewu-release-versions",
+      "name": "格物 · 本体版本与候选",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:GewuRelease",
+          "usage": "projection.component"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:GewuRelease",
+        "inputs": {},
+        "outputs": {},
+        "data": {},
+        "operations": {
+          "gewu_readLifecycleSummary": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readLifecycleSummary"
+            }
+          },
+          "gewu_listReleaseCandidates": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.listReleaseCandidates"
+            }
+          },
+          "gewu_getReleaseCandidate": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.getReleaseCandidate"
+            }
+          },
+          "gewu_listValidationSnapshots": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.listValidationSnapshots"
+            }
+          },
+          "gewu_getValidationSnapshot": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.getValidationSnapshot"
+            }
+          },
+          "gewu_listValidationFindings": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.listValidationFindings"
+            }
+          },
+          "gewu_previewIdentityRebuild": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.previewIdentityRebuild"
+            }
+          },
+          "gewu_acceptIdentityRebuild": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.acceptIdentityRebuild"
+            }
+          },
+          "gewu_readVersions": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readVersions"
+            }
+          },
+          "gewu_getVersionDetail": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.getVersionDetail"
+            }
+          },
+          "gewu_readRollbackRecords": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readRollbackRecords"
+            }
+          },
+          "gewu_getReleasePackage": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.getReleasePackage"
+            }
+          },
+          "gewu_startCandidateValidation": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.startCandidateValidation"
+            }
+          },
+          "gewu_confirmReleaseCandidate": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.confirmReleaseCandidate"
+            }
+          },
+          "gewu_publishReleaseCandidate": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.publishReleaseCandidate"
+            }
+          },
+          "gewu_cancelReleaseCandidate": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.cancelReleaseCandidate"
+            }
+          },
+          "gewu_rollbackOntology": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.rollbackOntology"
+            }
+          }
+        },
+        "config": {
+          "view": "versions"
+        },
+        "name": "格物 · 本体版本与候选",
+        "description": "展示生命周期、校验快照、候选版本和回滚记录。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-gewu-release-waiver",
+      "name": "格物 · 风险豁免",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:GewuRelease",
+          "usage": "projection.component"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:GewuRelease",
+        "inputs": {},
+        "outputs": {},
+        "data": {},
+        "operations": {
+          "gewu_getWaiverDetail": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.getWaiverDetail"
+            }
+          },
+          "gewu_createReleaseWaiver": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.createReleaseWaiver"
+            }
+          },
+          "gewu_revokeReleaseWaiver": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.revokeReleaseWaiver"
+            }
+          }
+        },
+        "config": {
+          "view": "waiver"
+        },
+        "name": "格物 · 风险豁免",
+        "description": "查看校验风险与豁免详情，提交或撤销豁免。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-gewu-session-list",
+      "name": "格物 · 建模会话列表",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:GewuSessionList",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:AgentSession",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:GewuSessionList",
+        "inputs": {},
+        "outputs": {},
+        "data": {
+          "sessions": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:AgentSession"
+              }
+            },
+            "read": "tasks",
+            "params": {
+              "limit": {
+                "literal": 50
+              },
+              "search": {
+                "literal": "【格物"
+              },
+              "origins": {
+                "literal": [
+                  "user"
+                ]
+              }
+            }
+          }
+        },
+        "operations": {},
+        "config": {},
+        "name": "格物 · 建模会话列表",
+        "description": "展示本项目会话与归档列表，切换当前会话或请求恢复。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-gewu-source-browser",
+      "name": "格物 · 数据来源与表结构",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:GewuSourceBrowser",
+          "usage": "projection.component"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:GewuSourceBrowser",
+        "inputs": {},
+        "outputs": {},
+        "data": {},
+        "operations": {
+          "gewu_readDataSources": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readDataSources"
+            }
+          },
+          "gewu_readConnectors": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readConnectors"
+            }
+          },
+          "gewu_previewSource": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.previewSource"
+            }
+          },
+          "gewu_sourceAction": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.sourceAction"
+            }
+          },
+          "gewu_saveDatasource": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.saveDatasource"
+            }
+          },
+          "gewu_testDatabaseConnection": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.testDatabaseConnection"
+            }
+          },
+          "gewu_testApiSource": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.testApiSource"
+            }
+          },
+          "gewu_discoverApiSourceResources": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.discoverApiSourceResources"
+            }
+          },
+          "gewu_fetchApiSourceSchema": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.fetchApiSourceSchema"
+            }
+          },
+          "gewu_previewApiSource": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.previewApiSource"
+            }
+          },
+          "gewu_uploadSourceFile": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.uploadSourceFile"
+            }
+          },
+          "gewu_updateRelationship": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.updateRelationship"
+            }
+          },
+          "gewu_deleteRelationship": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.deleteRelationship"
+            }
+          },
+          "gewu_confirmRelationships": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.confirmRelationships"
+            }
+          },
+          "gewu_previewModelingScopeImpact": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.previewModelingScopeImpact"
+            }
+          },
+          "gewu_updateModelingScope": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.updateModelingScope"
+            }
+          },
+          "gewu_createSqlDataset": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.createSqlDataset"
+            }
+          }
+        },
+        "config": {},
+        "name": "格物 · 数据来源与表结构",
+        "description": "浏览数据来源、表字段及关联，预览样本，编辑接入配置和建模范围。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-gewu-source-changes",
+      "name": "格物 · 数据来源变更中心",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:GewuSourceChanges",
+          "usage": "projection.component"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:GewuSourceChanges",
+        "inputs": {},
+        "outputs": {},
+        "data": {},
+        "operations": {
+          "gewu_listProjectChanges": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.listProjectChanges"
+            }
+          },
+          "gewu_readSourceChanges": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readSourceChanges"
+            }
+          },
+          "gewu_getChange": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.getChange"
+            }
+          },
+          "gewu_getChangeRows": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.getChangeRows"
+            }
+          },
+          "gewu_getSourceChangeRenameCandidates": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.getSourceChangeRenameCandidates"
+            }
+          },
+          "gewu_bindSourceChangeRename": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.bindSourceChangeRename"
+            }
+          },
+          "gewu_previewSourceChangeImpact": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.previewSourceChangeImpact"
+            }
+          },
+          "gewu_approveSourceChange": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.approveSourceChange"
+            }
+          },
+          "gewu_applySourceChange": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.applySourceChange"
+            }
+          },
+          "gewu_createSourceChangeSync": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.createSourceChangeSync"
+            }
+          },
+          "gewu_rejectSourceChange": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.rejectSourceChange"
+            }
+          },
+          "gewu_handleChange": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.handleChange"
+            }
+          }
+        },
+        "config": {},
+        "name": "格物 · 数据来源变更中心",
+        "description": "展示源结构变化、影响分析和变更明细，承接处理及定位。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-gewu-sync-api",
+      "name": "格物 · API 源",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:GewuSyncApiSources",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:SyncApiSource",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:GewuSyncApiSources",
+        "inputs": {
+          "apiResource": {
+            "kind": "object",
+            "objectType": "platform:SyncApiSource"
+          }
+        },
+        "outputs": {},
+        "data": {
+          "apiBindings": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:SyncApiSource"
+              }
+            },
+            "read": "apiBindings",
+            "params": {}
+          },
+          "apiPolicies": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:SyncApiSource"
+              }
+            },
+            "read": "apiPolicies",
+            "params": {}
+          },
+          "apiDispatches": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:SyncApiSource"
+              }
+            },
+            "read": "apiDispatches",
+            "params": {}
+          }
+        },
+        "operations": {
+          "certifyBinding": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.api.certifyBinding"
+            },
+            "target": {
+              "input": "apiResource"
+            }
+          },
+          "createPolicy": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.api.createPolicy"
+            },
+            "target": {
+              "input": "apiResource"
+            }
+          },
+          "updatePolicy": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.api.updatePolicy"
+            },
+            "target": {
+              "input": "apiResource"
+            }
+          },
+          "deletePolicy": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.api.deletePolicy"
+            },
+            "target": {
+              "input": "apiResource"
+            }
+          },
+          "dispatchPolicy": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.api.dispatchPolicy"
+            },
+            "target": {
+              "input": "apiResource"
+            }
+          },
+          "retryDispatch": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.api.retryDispatch"
+            },
+            "target": {
+              "input": "apiResource"
+            }
+          },
+          "initializeDispatch": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.api.initializeDispatch"
+            },
+            "target": {
+              "input": "apiResource"
+            }
+          },
+          "deleteDispatch": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.api.deleteDispatch"
+            },
+            "target": {
+              "input": "apiResource"
+            }
+          }
+        },
+        "config": {},
+        "name": "格物 · API 源",
+        "description": "格物数据同步 · API 源，使用当前项目授权与具名操作。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-gewu-sync-flows",
+      "name": "格物 · 同步编排",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:GewuSyncFlows",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:SyncFlow",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:GewuSyncFlows",
+        "inputs": {
+          "flowResource": {
+            "kind": "object",
+            "objectType": "platform:SyncFlow"
+          }
+        },
+        "outputs": {},
+        "data": {
+          "flowOverview": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:SyncFlow"
+              }
+            },
+            "read": "flowOverview",
+            "params": {}
+          },
+          "flowPermission": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:SyncFlow"
+              }
+            },
+            "read": "flowPermission",
+            "params": {}
+          },
+          "flowAsset": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:SyncFlow"
+              }
+            },
+            "read": "flowAsset",
+            "params": {}
+          },
+          "flowRun": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:SyncFlow"
+              }
+            },
+            "read": "flowRun",
+            "params": {}
+          },
+          "flowCompare": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:SyncFlow"
+              }
+            },
+            "read": "flowCompare",
+            "params": {}
+          }
+        },
+        "operations": {
+          "publishFlow": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.flows.publishFlow"
+            },
+            "target": {
+              "input": "flowResource"
+            }
+          },
+          "deleteFlow": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.flows.deleteFlow"
+            },
+            "target": {
+              "input": "flowResource"
+            }
+          },
+          "runFlow": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.flows.runFlow"
+            },
+            "target": {
+              "input": "flowResource"
+            }
+          },
+          "cancelFlow": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.flows.cancelFlow"
+            },
+            "target": {
+              "input": "flowResource"
+            }
+          },
+          "retryFlow": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.flows.retryFlow"
+            },
+            "target": {
+              "input": "flowResource"
+            }
+          },
+          "deleteFlowRun": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.flows.deleteFlowRun"
+            },
+            "target": {
+              "input": "flowResource"
+            }
+          },
+          "publishScript": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.flows.publishScript"
+            },
+            "target": {
+              "input": "flowResource"
+            }
+          },
+          "testScript": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.flows.testScript"
+            },
+            "target": {
+              "input": "flowResource"
+            }
+          },
+          "deleteScript": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.flows.deleteScript"
+            },
+            "target": {
+              "input": "flowResource"
+            }
+          }
+        },
+        "config": {},
+        "name": "格物 · 同步编排",
+        "description": "格物数据同步 · 同步编排，使用当前项目授权与具名操作。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-gewu-sync-tools",
+      "name": "格物 · 数据工具",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:GewuSyncTools",
+          "usage": "projection.component"
+        },
+        {
+          "targetKind": "OBJECT_TYPE",
+          "targetId": "platform:SyncTool",
+          "usage": "projection.object-type"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:GewuSyncTools",
+        "inputs": {
+          "toolResource": {
+            "kind": "object",
+            "objectType": "platform:SyncTool"
+          }
+        },
+        "outputs": {},
+        "data": {
+          "namespaces": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:SyncTool"
+              }
+            },
+            "read": "namespaces",
+            "params": {}
+          },
+          "remoteClasses": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:SyncTool"
+              }
+            },
+            "read": "remoteClasses",
+            "params": {}
+          },
+          "structureDiff": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:SyncTool"
+              }
+            },
+            "read": "structureDiff",
+            "params": {}
+          },
+          "structurePreview": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:SyncTool"
+              }
+            },
+            "read": "structurePreview",
+            "params": {}
+          },
+          "structureOperations": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:SyncTool"
+              }
+            },
+            "read": "structureOperations",
+            "params": {}
+          },
+          "structureOperation": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:SyncTool"
+              }
+            },
+            "read": "structureOperation",
+            "params": {}
+          },
+          "structureProgress": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:SyncTool"
+              }
+            },
+            "read": "structureProgress",
+            "params": {}
+          },
+          "ontomapPreview": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:SyncTool"
+              }
+            },
+            "read": "ontomapPreview",
+            "params": {}
+          },
+          "semanticDiff": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:SyncTool"
+              }
+            },
+            "read": "semanticDiff",
+            "params": {}
+          },
+          "exportHistory": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:SyncTool"
+              }
+            },
+            "read": "exportHistory",
+            "params": {}
+          },
+          "mqlPreview": {
+            "source": {
+              "type": {
+                "kind": "PlatformObjectType",
+                "id": "platform:SyncTool"
+              }
+            },
+            "read": "mqlPreview",
+            "params": {}
+          }
+        },
+        "operations": {
+          "publishStructure": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.tools.publishStructure"
+            },
+            "target": {
+              "input": "toolResource"
+            }
+          },
+          "createNamespace": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.tools.createNamespace"
+            },
+            "target": {
+              "input": "toolResource"
+            }
+          },
+          "publishOntomap": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.tools.publishOntomap"
+            },
+            "target": {
+              "input": "toolResource"
+            }
+          },
+          "publishSemantics": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.tools.publishSemantics"
+            }
+          },
+          "createSemantic": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.tools.createSemantic"
+            },
+            "target": {
+              "input": "toolResource"
+            }
+          },
+          "generateExport": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.tools.generateExport"
+            },
+            "target": {
+              "input": "toolResource"
+            }
+          },
+          "cancelExport": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.tools.cancelExport"
+            },
+            "target": {
+              "input": "toolResource"
+            }
+          }
+        },
+        "config": {},
+        "name": "格物 · 数据工具",
+        "description": "格物数据同步 · 数据工具，使用当前项目授权与具名操作。",
+        "visibility": "platform"
+      }
+    },
+    {
+      "kind": "PROJECTION",
+      "id": "builtin-product-gewu-version-diff",
+      "name": "格物 · 本体版本差异",
+      "references": [
+        {
+          "targetKind": "COMPONENT",
+          "targetId": "@ontomato/sdk:GewuRelease",
+          "usage": "projection.component"
+        }
+      ],
+      "definition": {
+        "componentId": "@ontomato/sdk:GewuRelease",
+        "inputs": {},
+        "outputs": {},
+        "data": {},
+        "operations": {
+          "gewu_diffOntology": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.diffOntology"
+            }
+          }
+        },
+        "config": {
+          "view": "diff"
+        },
+        "name": "格物 · 本体版本差异",
+        "description": "对照工作稿与目标版本，显示结构差异。",
         "visibility": "platform"
       }
     },

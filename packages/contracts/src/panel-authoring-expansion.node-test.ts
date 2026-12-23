@@ -539,6 +539,22 @@ test("short list row operations, fromSlot nested projections, object-union targe
   }));
 });
 
+test("a targetless operation can be declared on an OperationButton", () => {
+  const noTarget = panelOperationDeclarationSchema.parse({
+    id: "sync.tools.publishSemantics", kind: "action", effect: "write", batch: false,
+    target: { source: "none" }, inputSchema: { type: "object" },
+  });
+  const table = { objectTypes: {}, operations: [noTarget] };
+  const member = panelAuthoringMemberSchema.parse({
+    component: "OperationButton", operations: { publish: { operation: noTarget.id } },
+  });
+  assert("component" in member);
+  const expanded = expandPanelAuthoringMember("publish", member, {
+    typeTable: { objectTypes: {}, operations: [noTarget] }, components, state,
+  });
+  assert.deepEqual(expanded.projection.operations?.publish, { operation: { kind: "Action", id: noTarget.id } });
+});
+
 test("customer ObjectType expands standard form/createForm, cross-member operations.<name>.draft, and ObjectRefCard navigate output", async () => {
   const { customerOntologyReads } = await import("./platform-object-types");
   const { platformTypeTableResponseSchema } = await import("./platform-type-table");

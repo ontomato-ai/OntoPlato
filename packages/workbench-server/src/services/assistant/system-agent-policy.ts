@@ -13,6 +13,7 @@ import { AgentDefinitionFieldError } from "./definition-form-schema";
 import { RUN_SKILL_CALLBACKS } from "./execution-callback";
 import {
   isPresetAgentKind,
+  presetAgentDefinitions,
   RETRIEVAL_AGENT,
   RETRIEVAL_BUILT_IN_SKILLS,
   RETRIEVAL_KIND,
@@ -31,7 +32,7 @@ export function supportedCallbacksForAgent(kind?: string): ReadonlySet<Ontoplato
   return kind !== undefined && isRetrievalKind(kind) ? RETRIEVAL_SUPPORTED_CALLBACK_SET : RUN_SKILL_CALLBACKS;
 }
 
-export const SYSTEM_AGENT_KINDS = [APP_BUILDER_KIND, OPS_DIAGNOSIS_KIND, RETRIEVAL_KIND] as const;
+export const SYSTEM_AGENT_KINDS = [APP_BUILDER_KIND, OPS_DIAGNOSIS_KIND, RETRIEVAL_KIND, "gewu-modeling"] as const;
 export type SystemAgentKind = (typeof SYSTEM_AGENT_KINDS)[number];
 
 const SYSTEM_AGENT_KIND_SET: ReadonlySet<string> = new Set(SYSTEM_AGENT_KINDS);
@@ -57,6 +58,7 @@ export async function systemAgentBuiltInSkills(
   kind: SystemAgentKind,
   locale?: string,
 ): Promise<RuntimeSkillSelection[]> {
+  if (kind === "gewu-modeling") return [...presetAgentDefinitions[kind].builtInSkills];
   if (kind === APP_BUILDER_KIND) {
     const publicById = new Map((await skillRegistryManager.publicSkills(locale)).map(meta => [meta.id, meta]));
     return (await appBuilderSkills(locale)).filter(ref => {
@@ -95,6 +97,7 @@ export async function systemAgentPrompt(
   locale: string | undefined,
   readRetrieverPrompt: () => Promise<string>,
 ): Promise<string> {
+  if (kind === "gewu-modeling") return defaultSystemPrompt(kind, locale) ?? "";
   if (kind === APP_BUILDER_KIND) return defaultSystemPrompt(APP_BUILDER_KIND, locale) ?? "";
   if (kind === OPS_DIAGNOSIS_KIND) return opsDiagnosisBasePrompt();
   return readRetrieverPrompt();

@@ -1,0 +1,92 @@
+<main id="app" class="dgov-inspector" aria-label="对象类型详情">
+  <template v-if="selectedClass && selectedClass.primaryKey">
+    <section class="dgov-card dgov-summary-card">
+      <div class="dgov-summary-head">
+        <span class="dgov-kicker">{{ t('datagov.ontology.kicker') }}</span>
+        <projection slot="header"></projection>
+      </div>
+      <div class="dgov-summary-divider" aria-hidden="true"></div>
+      <div class="dgov-metrics">
+        <projection slot="metrics"></projection>
+      </div>
+    </section>
+
+    <div class="dgov-tabs" role="tablist" :aria-label="t('datagov.ontology.tabsAria')">
+      <button
+        type="button"
+        role="tab"
+        class="dgov-tab"
+        :class="{ 'is-active': activeTab === 'attributes' }"
+        :aria-selected="activeTab === 'attributes'"
+        @click="selectTab('attributes')"
+      >
+        <span>{{ t('datagov.ontology.tabAttributes') }}</span>
+        <i class="dgov-tab-indicator" aria-hidden="true"></i>
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="dgov-tab"
+        :class="{ 'is-active': activeTab === 'relations' }"
+        :aria-selected="activeTab === 'relations'"
+        @click="selectTab('relations')"
+      >
+        <span>{{ t('datagov.ontology.tabRelations') }}</span>
+        <i class="dgov-tab-indicator" aria-hidden="true"></i>
+      </button>
+    </div>
+
+    <section v-if="activeTab === 'attributes'" class="dgov-card dgov-table-section" aria-label="属性">
+      <header class="dgov-section-head">
+        <div class="dgov-section-heading">
+          <strong>{{ t('datagov.ontology.tabAttributes') }}</strong>
+          <span>{{ t('datagov.ontology.sectionHint') }}</span>
+        </div>
+      </header>
+      <projection slot="attributes"></projection>
+      <section
+        v-if="selectedAttribute && selectedAttribute.primaryKey"
+        class="dgov-attribute-editor"
+        :aria-label="t('datagov.ontology.editAttributeTitle')"
+      >
+        <header class="dgov-attribute-editor-head">
+          <div>
+            <strong>{{ t('datagov.ontology.editAttributeTitle') }} · {{ selectedAttribute.label || selectedAttribute.primaryKey }}</strong>
+            <span>{{ t('datagov.ontology.editAttributeHint') }}</span>
+          </div>
+          <button
+            type="button"
+            class="dgov-attribute-editor-close"
+            :aria-label="t('datagov.ontology.attributeFormClose')"
+            :title="t('datagov.ontology.attributeFormClose')"
+            @click="closeAttributeEditor"
+          >{{ t('datagov.ontology.attributeFormClose') }}</button>
+        </header>
+        <projection slot="attributeForm" @saved="onAttributeSaved"></projection>
+      </section>
+    </section>
+
+    <section v-else class="dgov-card dgov-table-section" aria-label="关联关系">
+      <header class="dgov-section-head">
+        <div class="dgov-section-heading">
+          <strong>{{ t('datagov.ontology.tabRelations') }}</strong>
+          <span>{{ t('datagov.ontology.relationHint') }}</span>
+        </div>
+      </header>
+      <projection slot="relations"></projection>
+    </section>
+  </template>
+
+  <section v-else class="dgov-card dgov-empty" role="status">
+    <div class="dgov-empty-art" aria-hidden="true">
+      <svg viewBox="0 0 48 48" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="8" y="8" width="14" height="14" rx="3"/>
+        <rect x="26" y="26" width="14" height="14" rx="3"/>
+        <path d="M22 15h9a4 4 0 0 1 4 4v7"/>
+        <path d="M15 22v8a4 4 0 0 0 4 4h7"/>
+      </svg>
+    </div>
+    <strong>{{ t('datagov.ontology.emptyTitle') }}</strong>
+    <p>{{ t('datagov.ontology.emptyDesc') }}</p>
+  </section>
+</main>

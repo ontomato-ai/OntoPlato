@@ -145,7 +145,7 @@ export const projects = {
   }),
 
   /**
-   * 左栏菜单统计（用户 2026-10-19）：一次请求返回资料库/数据源/知识资产/问数语义四个数字。
+   * 左栏菜单统计（用户 2026-10-19）：一次请求返回资料库/数据来源/知识资产/问数语义四个数字。
    * 口径由后端统一（知识资产走 COUNT，不再拉完整知识目录）；`fresh: true` 绕过服务端短 TTL 缓存，
    * 用于用户上传/AI 完成后的及时刷新。前端失败静默（徽章保留旧值，不弹 toast）。
    */
@@ -453,7 +453,7 @@ export const dataAccess = {
     params: { project_id: projectId },
   }),
 
-  // 在线数据源确定性结构读取（DDL + 受控采样），不做 AI 结构识别
+  // 在线数据来源确定性结构读取（DDL + 受控采样），不做 AI 结构识别
   recognizeConnectionStructure: (sourceId, projectId) => request({
     url: `/v1/data-access/sources/${sourceId}/recognize-structure`,
     method: 'POST',
@@ -465,13 +465,13 @@ export const dataAccess = {
     method: 'POST',
     data,
   }),
-  // 复测已保存数据源的连接（服务端水合凭据，不回传密码）
+  // 复测已保存数据来源的连接（服务端水合凭据，不回传密码）
   testExistingDatasourceConnection: (sourceId, projectId) => request({
     url: `/v1/data-access/sources/${sourceId}/test-connection`,
     method: 'POST',
     params: { project_id: projectId },
   }),
-  // 轮询在线数据源确定性结构读取进度（新增数据源后的进度弹框）
+  // 轮询在线数据来源确定性结构读取进度（新增数据来源后的进度弹框）
   getStructureRecognitionStatus: (sourceId, projectId) => request({
     url: `/v1/data-access/sources/${sourceId}/structure-recognition-status`,
     method: 'GET',
@@ -499,7 +499,7 @@ export const dataAccess = {
     data,
   }),
 
-  // 文件型数据源：表/字段中文注释维护与表移除（不改动原始文件）
+  // 文件型数据来源：表/字段中文注释维护与表移除（不改动原始文件）
   updateFileTableComment: (sourceId, tableName, data, projectId) => request({
     url: `/v1/data-access/sources/${sourceId}/tables/${encodeURIComponent(tableName)}/comment`,
     method: 'PUT',
@@ -535,14 +535,14 @@ export const dataAccess = {
   }),
 
   // 类型就绪摘要（2026-10-11）：逐列给出裁决类型/定稿来源/依据状态/是否需复核，
-  // 编辑表信息弹框与数据源树徽标都读这一份事实，避免两处各算一遍。
+  // 编辑表信息弹框与数据来源树徽标都读这一份事实，避免两处各算一遍。
   fetchSourceTypeReadiness: (sourceId, projectId, refreshTable) => request({
     url: `/v1/data-access/sources/${sourceId}/type-readiness`,
     method: 'get',
     params: { project_id: projectId, ...(refreshTable ? { refresh_table: refreshTable } : {}) },
   }),
 
-  // 身份就绪摘要（2026-10-11）：文件型数据源的主键/候选键契约。
+  // 身份就绪摘要（2026-10-11）：文件型数据来源的主键/候选键契约。
   // scan=false 只回传声明主键（轻量，供树徽标）；scan=true 按已落库全量行做唯一性扫描，耗时。
   fetchSourceIdentityReadiness: (sourceId, projectId, options = {}) => request({
     url: `/v1/data-access/sources/${sourceId}/identity-readiness`,
@@ -666,7 +666,7 @@ export const dataAccess = {
     params: { project_id: projectId, ...params },
   }),
 
-  // 数据源
+  // 数据来源
   listSources: (params, config = {}) => request({ url: '/v1/data-access/sources', method: 'GET', params, ...config }),
 
   reconcileSourceCatalog: (data, projectId) => request({
@@ -1735,7 +1735,7 @@ export const ontology = {
     timeout: 0,
   }),
 
-  // 本体迁移包：用于内外网迁移/拷贝，只含本体（本体模型 + 字段映射 + 数据映射 + 数据源配置与原件）
+  // 本体迁移包：用于内外网迁移/拷贝，只含本体（本体模型 + 字段映射 + 数据映射 + 数据来源配置与原件）
   exportOntologyPackage: (projectId, ontologyId, params = {}) => request({
     url: '/v1/ontology/package/export',
     method: 'GET',
@@ -2490,7 +2490,7 @@ export const ontology = {
   }),
 
   // 手动建模工作台的「本体优先底稿」：打开工作台时先铺当前本体现状（只读）。
-  // 需要按数据源铺字段时再调下面的 direct-mapping-proposal 并进同一份底稿。
+  // 需要按数据来源铺字段时再调下面的 direct-mapping-proposal 并进同一份底稿。
   getManualModelingDraft: (projectId, data = {}) => request({
     url: '/v1/ontology/manual-modeling-draft',
     method: 'POST',
@@ -2558,10 +2558,10 @@ export const ontology = {
     },
   }),
 
-  // 资源树「一键映射为本体对象」：表粒度直映，支持跨数据源多选（用户 2026-09-29）
+  // 资源树「一键映射为本体对象」：表粒度直映，支持跨数据来源多选（用户 2026-09-29）
   // selections: [{ datasource_id, table_names: [...] }]
   // preview 只读，返回将新建/复用的对象、关系与被跳过的表（建模范围外 / 缺字段说明）；
-  // commit 逐数据源确定性写入，失败源不影响已写入的源（data.results[] 逐源汇报）。
+  // commit 逐数据来源确定性写入，失败源不影响已写入的源（data.results[] 逐源汇报）。
   previewTableMapping: (projectId, selections = [], data = {}) => request({
     url: '/v1/ontology/table-mapping-preview',
     method: 'POST',
@@ -2743,7 +2743,7 @@ export const aiRuntime = {
     method: 'DELETE',
   }),
 
-  /** 会话级模型绑定现状 + 可切换候选（AI 对话框底部模型入口的数据源）。 */
+  /** 会话级模型绑定现状 + 可切换候选（AI 对话框底部模型入口的数据来源）。 */
   getConversationModel: (conversationId) => request({
     url: `/v1/ai/conversations/${encodeURIComponent(conversationId)}/model`,
     method: 'GET',
@@ -2761,10 +2761,9 @@ export const aiRuntime = {
    * 当前登录用户自己的默认模型（2026-10-08 P1：多网关场景下每个用户默认走自己那套）。
    * 解析链：会话绑定 → 用户默认 → 平台默认；会话未绑定时才轮到它。
    */
-  getModelPreference: (params = {}) => request({
+  getModelPreference: () => request({
     url: '/v1/ai/model-preference',
     method: 'GET',
-    params,
     silentError: true,
   }),
 
@@ -3954,13 +3953,13 @@ export const quality = {
 
   applyConstraintSuggestions: (data) => request({ url: '/v1/quality/constraint-suggestions/apply', method: 'PUT', data }),
 
-  // 数据源级采样预算（每次评估每表最多拉取行数）
+  // 数据来源级采样预算（每次评估每表最多拉取行数）
   getSamplingConfig: (projectId, datasourceId) =>
     request({ url: '/v1/quality/sampling-config', method: 'GET', params: { project_id: projectId, datasource_id: datasourceId } }),
 
   updateSamplingConfig: (data) => request({ url: '/v1/quality/sampling-config', method: 'PUT', data }),
 
-  // 准确性比对基准：要检查的字段与权威清单（文件型数据源字段）配对，逐行核对值域
+  // 准确性比对基准：要检查的字段与权威清单（文件型数据来源字段）配对，逐行核对值域
   getReferenceBindings: (projectId, datasourceId) =>
     request({ url: '/v1/quality/reference-bindings', method: 'GET', params: { project_id: projectId, datasource_id: datasourceId } }),
 

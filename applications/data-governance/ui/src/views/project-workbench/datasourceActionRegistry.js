@@ -6,12 +6,12 @@ const IDENTITY_SCAN_DATASOURCE_TYPES = new Set([
   'http_api',
   'api_source',
 ])
-const DATASOURCE_MANAGE_DISABLED_REASON = t('当前账号没有管理数据源的权限')
+const DATASOURCE_MANAGE_DISABLED_REASON = t('当前账号没有管理数据来源的权限')
 
 export const DATASOURCE_ACTION_GROUPS = Object.freeze({
   ai: Object.freeze({ key: 'ai', label: t('AI 治理') }),
   quality: Object.freeze({ key: 'quality', label: t('质量治理') }),
-  source: Object.freeze({ key: 'source', label: t('数据源') }),
+  source: Object.freeze({ key: 'source', label: t('数据来源') }),
   management: Object.freeze({ key: 'management', label: t('管理') }),
 })
 
@@ -39,16 +39,16 @@ const BASE_ACTIONS = Object.freeze([
   Object.freeze({
     key: 'recognize_schema',
     label: t('识别结构'),
-    tooltip: t('识别或刷新数据源的表结构与字段'),
+    tooltip: t('识别或刷新数据来源的表结构与字段'),
     group: 'ai',
     type: 'primary',
   }),
   Object.freeze({
     key: 'direct_mapping_quick_modeling',
-    // 2026-10-13（A 案命名统一）：「手动建模」已归画布，这个入口做的是**按数据源铺本体**这件事
+    // 2026-10-13（A 案命名统一）：「手动建模」已归画布，这个入口做的是**按数据来源铺本体**这件事
     // （表→对象、列→属性、外键→关系，零 AI、确定性），名字跟它实际干的事对齐。
-    label: t('按数据源铺本体'),
-    tooltip: t('按数据源 Schema 一次铺好：表→对象、列→属性、外键→关系（零 AI、确定性），复核后一次写入；要手动改对象/关系请用「手动建模」画布'),
+    label: t('按数据来源铺本体'),
+    tooltip: t('按数据来源 Schema 一次铺好：表→对象、列→属性、外键→关系（零 AI、确定性），复核后一次写入；要手动改对象/关系请用「手动建模」画布'),
     group: 'ai',
   }),
   Object.freeze({
@@ -60,7 +60,7 @@ const BASE_ACTIONS = Object.freeze([
   Object.freeze({
     key: 'extract_knowledge',
     label: t('知识提取'),
-    tooltip: t('基于当前数据源提取对象、关系、术语、规则和流程等知识资产'),
+    tooltip: t('基于当前数据来源提取对象、关系、术语、规则和流程等知识资产'),
     group: 'ai',
   }),
   Object.freeze({
@@ -78,7 +78,7 @@ const BASE_ACTIONS = Object.freeze([
   Object.freeze({
     key: 'configure_source_change_policy',
     label: t('变更策略'),
-    tooltip: t('配置当前数据源的结构与数据变更监测策略'),
+    tooltip: t('配置当前数据来源的结构与数据变更监测策略'),
     group: 'source',
   }),
 ])
@@ -86,23 +86,23 @@ const BASE_ACTIONS = Object.freeze([
 const MANAGEMENT_ACTIONS = Object.freeze([
   Object.freeze({
     key: 'edit_datasource',
-    label: t('编辑数据源'),
-    tooltip: t('编辑当前数据源'),
+    label: t('编辑数据来源'),
+    tooltip: t('编辑当前数据来源'),
     group: 'management',
   }),
   Object.freeze({
     key: 'delete_datasource',
-    label: t('删除数据源'),
-    tooltip: t('删除当前数据源'),
+    label: t('删除数据来源'),
+    tooltip: t('删除当前数据来源'),
     group: 'management',
     danger: true,
   }),
-  // 用户 2026-09-25：批量删除移到「行尾更多菜单」里、删除数据源的下方（原来挂在左树底部固定区）。
+  // 用户 2026-09-25：批量删除移到「行尾更多菜单」里、删除数据来源的下方（原来挂在左树底部固定区）。
   // 点击效果与原来的批量删除一致：进入批量选择模式，勾选后统一确认删除。
   Object.freeze({
     key: 'batch_delete_datasource',
-    label: t('批量删除数据源'),
-    tooltip: t('进入批量选择，勾选数据源后统一删除'),
+    label: t('批量删除数据来源'),
+    tooltip: t('进入批量选择，勾选数据来源后统一删除'),
     group: 'management',
     danger: true,
   }),
@@ -157,7 +157,7 @@ function resolveSourceMonitoringPolicy(source = {}, context = {}) {
 }
 
 function monitoringPolicyLabel({ hasProjectPolicy, hasSourcePolicy }) {
-  if (hasSourcePolicy) return t('当前数据源变更策略')
+  if (hasSourcePolicy) return t('当前数据来源变更策略')
   if (hasProjectPolicy) return t('项目变更策略')
   return t('变更策略')
 }
@@ -172,7 +172,7 @@ function sourceMonitoringAction(source = {}, context = {}) {
   const dataModeConfigured = monitoringEnabled && ['cdc', 'hybrid'].includes(dataMode)
   const nativeModeActive = ['cdc', 'hybrid'].includes(dataMode)
 
-  // 水位/稳定身份字段可能来自变更策略的 data 段，或「认证增量能力」后落进数据源 config
+  // 水位/稳定身份字段可能来自变更策略的 data 段，或「认证增量能力」后落进数据来源 config
   const sourceConfig = isPolicyObject(source.config) ? source.config : {}
   const capabilities = isPolicyObject(sourceConfig.cdc_capabilities) ? sourceConfig.cdc_capabilities : {}
   const nativeCertified = Boolean(capabilities.native_cdc && capabilities.transaction_position)
@@ -216,7 +216,7 @@ function sourceMonitoringAction(source = {}, context = {}) {
     return {
       key: 'stop_source_cdc',
       label: t('停止增量监测'),
-      tooltip: t('停止当前数据源的增量监测任务{0}；已记录的变更和检查点会保留', [taskModeLabel ? `（${taskModeLabel}）` : '']),
+      tooltip: t('停止当前数据来源的增量监测任务{0}；已记录的变更和检查点会保留', [taskModeLabel ? `（${taskModeLabel}）` : '']),
       group: 'source',
     }
   }
@@ -265,7 +265,7 @@ function scanIdentityAction(source = {}) {
   return {
     key: 'scan_source_identity',
     label: t('扫描身份'),
-    tooltip: t('全量扫描当前数据源的表数据，确认记录的唯一身份；大表可能需要较长时间'),
+    tooltip: t('全量扫描当前数据来源的表数据，确认记录的唯一身份；大表可能需要较长时间'),
     group: 'source',
   }
 }
@@ -310,19 +310,19 @@ export function buildDatasourceResourceActions(source = {}, context = {}) {
     : {
         key: 'test_connection',
         label: t('测试连接'),
-        tooltip: t('测试当前数据源连接'),
+        tooltip: t('测试当前数据来源连接'),
         group: 'source',
       }
   const monitoringAction = sourceMonitoringAction(source, context)
   const dataChangeScanAction = scanDataChangeAction(source, context)
   const identityScanAction = scanIdentityAction(source)
-  // 「识别结构」对不同数据源含义不同：文件源是重新解析并可在向导里纠正表头，
+  // 「识别结构」对不同数据来源含义不同：文件源是重新解析并可在向导里纠正表头，
   // 关系型数据库是确定性读取 DDL + 采样（并非 AI）。这里按类型给出明确 tooltip。
   const recognizeSchemaTooltip = isFileDatasource(source)
     ? t('重新解析文件，识别表头与字段结构；可在向导中纠正表头行与数据起始行')
     : RELATIONAL_DATASOURCE_TYPES.has(sourceType)
       ? t('从数据库 DDL 与受控采样确定性读取表结构（不使用 AI）')
-      : t('识别或刷新数据源的表结构与字段')
+      : t('识别或刷新数据来源的表结构与字段')
   const definitions = [
     ...BASE_ACTIONS
       .filter(action => !(apiSource && (action.key === 'recognize_schema' || action.key === 'direct_mapping_quick_modeling')))
@@ -377,7 +377,7 @@ const ACTION_SHORT_LABELS = Object.freeze({
   validate_business_question: t('验证问题'),
   generate_question_analytics_semantics: t('生成语义'),
   ask_ai_handle_question_next_step: t('AI建议'),
-  create_datasource: t('新增数据源'),
+  create_datasource: t('新增数据来源'),
   sediment_flow_all: t('沉淀素材'),
 })
 

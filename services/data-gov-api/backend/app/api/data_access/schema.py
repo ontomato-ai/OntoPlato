@@ -95,6 +95,7 @@ async def fetch_table_schemas(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
     table_name: str | None = None,
+    modeling_evidence: bool = False,
 ):
     """获取表结构
 
@@ -141,7 +142,32 @@ async def fetch_table_schemas(
     selector = or_(TableSchema.table_name == table_name, TableSchema.table_ref == table_name) if table_name else catalog_table_filter()
     result = await db.execute(select(TableSchema).where(TableSchema.data_source_id == datasource_id, selector))
     schemas = result.scalars().all()
-    if source_type in DATABASE_SOURCE_TYPES | API_SOURCE_TYPES:
+    if source_type in API_SOURCE_TYPES:
+        from services.api_sources.modeling_evidence import api_identity, ready_bindings, sample_evidence
+
+        payload = _build_tables_response(
+            schemas, loaded_from="recognized_schema",
+            source_relationship_facts=relationship_facts, source_type=source_type,
+        )
+        bindings = await ready_bindings(db, project_id, [datasource_id])
+        resources = {key for _, key in bindings}
+        for schema, table in zip(schemas, payload["tables"]):
+            ref = schema.table_ref or schema.table_name
+            binding = bindings.get((datasource_id, ref))
+            if not binding:
+                continue
+            identity = api_identity(schema, binding, datasource.config or {})
+            table["primary_key"] = identity["fields"]
+            if modeling_evidence and len(schemas) == 1 and table_name:
+                snapshots = await ready_bindings(db, project_id, [datasource_id], samples_for=ref)
+                snapshot = snapshots.get((datasource_id, ref))
+                if snapshot:
+                    table["api_evidence"] = {
+                        **sample_evidence(snapshot, schema.columns or [], resources),
+                        "identitySource": identity["source"], "identityExcluded": identity["excluded"],
+                    }
+        return BaseResponse.ok(data=payload)
+    if source_type in DATABASE_SOURCE_TYPES:
         return BaseResponse.ok(data=_build_tables_response(
             schemas,
             loaded_from="recognized_schema",

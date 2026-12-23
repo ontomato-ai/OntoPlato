@@ -298,7 +298,7 @@ export const useActiveConversationStore = defineStore('aiRuntime.activeConversat
   }
 
   /**
-   * 拉取会话 Token 用量与上下文占用（底部统计条数据源）。
+   * 拉取会话 Token 用量与上下文占用（底部统计条数据来源）。
    *
    * 只做投影读取：失败不当成错误抛给界面（统计条缺数据就不显示），
    * 避免 AI 用量读取失败影响正常对话。
@@ -1344,7 +1344,7 @@ export const useAiRuntimeStore = defineStore('aiRuntime', () => {
      *
      * 之前这里无条件 dispatch：切会话/打开会话时是 `replay(…, 0, …, {replaceExisting:true})`
      * 的**全量历史重放**，于是把历史事件又当成一次"刚发生的业务动作"，导致每点开一个会话就
-     * 重拉右侧画布（数据源表/分析、本体版本、发布候选…）和左侧列表等一大堆无关数据。
+     * 重拉右侧画布（数据来源表/分析、本体版本、发布候选…）和左侧列表等一大堆无关数据。
      * 全量重放（afterSequence 为 0/空）＝历史，不应该产生副作用。
      */
     const incremental = Number(afterSequence) > 0
@@ -1464,7 +1464,7 @@ export const useAiRuntimeStore = defineStore('aiRuntime', () => {
       stage: null,
       title: t('新对话'),
       // entityType/entityId 显式传入时以传入值为准（含显式 null 的项目级意图），
-      // 否则回退到当前页面上下文，避免把页面选中的数据源烘焙进会话绑定。
+      // 否则回退到当前页面上下文，避免把页面选中的数据来源烘焙进会话绑定。
       related_entity_type: options.entityType !== undefined
         ? (options.entityType || null)
         : (currentPageContext.value?.entityType || null),
@@ -1526,7 +1526,7 @@ export const useAiRuntimeStore = defineStore('aiRuntime', () => {
     let content = String(options.content || '').trim()
     const executionContext = options.executionContext || null
     // 执行上下文里显式声明的实体绑定（含显式 null 的项目级意图）优先于页面上下文，
-    // 避免「一键建模/项目级」入口在会话创建时被页面选中的数据源错误收窄。
+    // 避免「一键建模/项目级」入口在会话创建时被页面选中的数据来源错误收窄。
     const explicitEntityType = executionContext && Object.prototype.hasOwnProperty.call(executionContext, 'entity_type')
       ? (executionContext.entity_type ?? null)
       : undefined
@@ -2697,13 +2697,13 @@ function selectedDatasourceScopeText(value: any) {
       const tableText = tables.length
         ? t('（{0}{1}）', [tables.slice(0, 6).join('、'), tables.length > 6 ? t(' 等 {0} 张表', [tables.length]) : ''])
         : ''
-      return t('{0}{1}', [name || t('数据源'), tableText])
+      return t('{0}{1}', [name || t('数据来源'), tableText])
     })
     .filter(Boolean)
     .slice(0, 5)
   if (!normalized.length) return ''
-  const suffix = value.length > normalized.length ? t(' 等 {0} 个数据源', [value.length]) : ''
-  return t('已选择数据源：{0}{1}', [normalized.join('；'), suffix])
+  const suffix = value.length > normalized.length ? t(' 等 {0} 个数据来源', [value.length]) : ''
+  return t('已选择数据来源：{0}{1}', [normalized.join('；'), suffix])
 }
 
 function entityFromExecutionContext(context: Record<string, any>) {

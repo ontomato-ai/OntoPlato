@@ -552,6 +552,7 @@
            上下文占用 / 会话 Token 总量 / 首 token / 输出速度；整条可点，
            点开 AI 执行链弹框看明细。没有用量时不占位。 -->
       <AiUsageStats
+        v-if="showUsageStats"
         :stats="usageStats"
         :running="Boolean(sending)"
         :interactive="executionChainEnabled"
@@ -662,6 +663,8 @@ const props = withDefaults(defineProps<{
   usageStats?: Record<string, any> | null
   /** 宿主是否有 AI 执行链弹框：没有时统计条退化成纯读数 */
   executionChainEnabled?: boolean
+  /** Hide the usage bar when the host has no usage projection and would only see a duplicate running placeholder. */
+  showUsageStats?: boolean
 }>(), {
   emptyTitle: t('格物 AI 助手'),
   emptyHint: t('描述你的数据需求，或上传文件作为当前会话上下文'),
@@ -676,6 +679,7 @@ const props = withDefaults(defineProps<{
   loadingEarlier: false,
   usageStats: null,
   executionChainEnabled: true,
+  showUsageStats: true,
 })
 
 const readOnly = computed(() => props.readOnly)

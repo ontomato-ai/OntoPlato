@@ -30,15 +30,49 @@ class PluginApiProxyMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         plugin, claim, remote_path = matched
-        if settings.DATA_SYNC_INTERNAL_TOKEN and not await self._authenticated(request):
-            return JSONResponse(status_code=401, content={"code": 401, "success": False, "message": "请先登录再访问数据同步"})
+        body = await request.body()
+        project_id = self._extract_project_id(request, body)
+        platform_path = request.url.path.rstrip("/")
+        binding_target = request.method == "POST" and platform_path == "/api/v1/application/targets/platform-auto"
+        platform_target = binding_target or platform_path == "/api/v1/application/targets/platform-datasource"
+        if platform_target and (not project_id or request.query_params.getlist("project_id") != [str(project_id)]
+                                or "projectId" in request.query_params):
+            return JSONResponse(status_code=400, content={"success": False, "message": "请指定当前治理项目"})
+        if settings.DATA_SYNC_INTERNAL_TOKEN or platform_target:
+            user = await self._authenticated(request)
+            if user is None:
+                return JSONResponse(status_code=401, content={"code": 401, "success": False, "message": "请先登录再访问数据同步"})
+            # Authenticated is not enough: the proxied sync-engine endpoints trust
+            # this hop and filter only by the caller-supplied project_id. Verify the
+            # project belongs to this reader before forwarding, using the same
+            # project visibility rule as every first-party project-scoped API.
+            if project_id is not None:
+                from app.database import AsyncSessionLocal
+                from app.exceptions import NotFoundException
+                from app.services.authz.project_access import verify_project_access
+                async with AsyncSessionLocal() as db:
+                    try:
+                        await verify_project_access(int(project_id), user, db)
+                    except NotFoundException:
+                        return JSONResponse(
+                            status_code=404,
+                            content={"code": 404, "success": False, "message": f"Project with id {project_id} not found"},
+                        )
+                    if binding_target:
+                        from app.services.authz.authorization_service import AuthorizationService
+                        from app.exceptions import ForbiddenException
+                        try:
+                            allowed = await AuthorizationService(db).has_permission(
+                                user, "data_sync.manage", "project", int(project_id))
+                        except ForbiddenException:
+                            allowed = False
+                        if not allowed:
+                            return JSONResponse(status_code=403, content={"success": False, "message": "没有管理同步目标的权限"})
         request.scope['diagnostic_proxy_module'] = plugin.get('name')
         target_base = self._remote_api_base(plugin)
         if not target_base:
             return await call_next(request)
 
-        body = await request.body()
-        project_id = self._extract_project_id(request, body)
         for target_candidate in remote_localhost_candidates(target_base):
             proxied = await self._proxy(request, target_candidate, remote_path, plugin.get("name"), project_id, body)
             if proxied is not None:
@@ -52,28 +86,35 @@ class PluginApiProxyMiddleware(BaseHTTPMiddleware):
             },
         )
 
-    async def _authenticated(self, request: Request) -> bool:
-        """只允许持有效登录令牌的读者触发插件代理；密钥不下发到浏览器。"""
+    async def _authenticated(self, request: Request):
+        """只允许持有效登录令牌的读者触发插件代理；密钥不下发到浏览器。
+
+        Returns the authenticated User on success, otherwise None. The caller
+        additionally checks project visibility before proxying a project-scoped
+        request.
+        """
         header = str(request.headers.get("authorization") or "")
         if not header.lower().startswith("bearer "):
-            return False
+            return None
         token = header[7:].strip()
         if not token:
-            return False
+            return None
         try:
             payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
             user_id = int(payload.get("sub"))
             token_version = int(payload.get("token_version", 1))
         except (JWTError, ValueError, TypeError):
-            return False
+            return None
         from app.database import AsyncSessionLocal
         from app.models import User
         from sqlalchemy import select
         async with AsyncSessionLocal() as db:
             user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
         if user is None or not user.is_active or user.status != "active":
-            return False
-        return int(getattr(user, "token_version", 1) or 1) == token_version
+            return None
+        if int(getattr(user, "token_version", 1) or 1) != token_version:
+            return None
+        return user
 
     def _remote_plugins(self) -> list[dict]:
         try:

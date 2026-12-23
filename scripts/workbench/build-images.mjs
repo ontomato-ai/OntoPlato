@@ -1,5 +1,6 @@
 // Host builder for the workbench final image.
-import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
@@ -21,6 +22,8 @@ import { copyOwnerOperationCatalogs } from "./stage-app.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SCRIPTS = dirname(HERE);
 const FLAGS = { "--arch": "value" };
+const GEWU_MODELING_SDK_ENTRY = "applications/data-governance/component-package/modeling/builtin/build-sdk-entry.mjs";
+const GEWU_MODELING_SDK_OUTPUT = "packages/apps-sdk/src/generated/gewu-modeling.js";
 
 const TOOLS = [
   "apt-install.sh",
@@ -47,6 +50,23 @@ function resolveSkillsRoot(repoRoot) {
   const skills = join(repoRoot, "skills");
   if (existsSync(skills)) return skills;
   throw new Error(`Skills directory not found at ${skills}`);
+}
+
+function buildGeWuModelingSdk(repoRoot) {
+  const entry = join(repoRoot, GEWU_MODELING_SDK_ENTRY);
+  if (!existsSync(entry)) throw new Error(`GeWu modeling SDK entry not found at ${entry}`);
+  execFileSync(process.execPath, [entry], { cwd: repoRoot, stdio: "inherit" });
+}
+
+function stageGeWuModelingSdk(repoRoot, context) {
+  const source = join(repoRoot, GEWU_MODELING_SDK_OUTPUT);
+  if (!existsSync(source)) throw new Error(`Generated GeWu modeling SDK not found at ${source}`);
+  const destination = join(context, "workspace", GEWU_MODELING_SDK_OUTPUT);
+  mkdirSync(dirname(destination), { recursive: true });
+  cpSync(source, destination);
+  for (const file of ["gewu-data-sync.js", "GewuDataSync.vue"]) {
+    cpSync(join(dirname(source), file), join(dirname(destination), file));
+  }
 }
 
 async function copyTools(repoRoot, context) {
@@ -88,6 +108,7 @@ export async function buildWorkbenchImage(app, args) {
   const version = readRevision(readFileSync(join(app.repoRoot, "pom.xml"), "utf8"));
   const source = sourceIdentity(app.repoRoot);
   const stamp = buildStamp(version, source);
+  buildGeWuModelingSdk(app.repoRoot);
   const tag = `${app.component}:${stamp}-${arch}`;
   const alias = `${app.component}:deploy-${arch}`;
 
@@ -103,6 +124,7 @@ export async function buildWorkbenchImage(app, args) {
   })}\n`);
   writeMarketBuiltins(app.repoRoot, join(context, "market-builtins.json"));
   copyWorkspaceWithInstallMetadata(app.repoRoot, context, record);
+  stageGeWuModelingSdk(app.repoRoot, context);
   const assembly = join(context, "assembly");
   cpSync(resolveSkillsRoot(app.repoRoot), join(assembly, "skills"), { recursive: true });
   const applications = "packages/data-engine-core/src/main/resources/applications";
