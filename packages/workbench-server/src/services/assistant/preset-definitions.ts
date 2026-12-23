@@ -1,5 +1,5 @@
 import type { AgentRef } from "@ontomato/contracts/agent-channel";
-import { defaultAssistantSkills } from "../../config/assistant-defaults";
+import { defaultAssistantSkills, regularAssistantSkills } from "../../config/assistant-defaults";
 import {
   platformSkillRef,
   runtimeSkillKey,
@@ -52,7 +52,7 @@ export const presetAgentDefinitions = {
     applicationId: "agents",
     name: "Assistant",
     description: "Ask questions about your data",
-    skills: withWorkflowOperator(defaultAssistantSkills),
+    skills: withWorkflowOperator(regularAssistantSkills),
     delegationTargets: [RETRIEVER_AGENT_REF] as readonly AgentRef[],
     icon: JSON.stringify({ key: "MessageSquare", color: "#EEF7FF" }),
   },

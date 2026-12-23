@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import { agentRunIntentSchema } from "@ontomato/contracts/agent-channel";
 import { runtimeMessageSchema } from "@ontomato/contracts/agent-runtime-messages";
@@ -78,7 +79,7 @@ export class RuntimeClient {
     key?: string,
     signal?: AbortSignal,
   ): Promise<unknown> {
-    // Only idempotent admission requests are retried after a lost transport response.
+    // Safe reads recover transient dependency failures. Writes retain admission-only transport retries.
     for (let attempt = 0; ; attempt++) {
       const started = performance.now();
       let outcome: "success" | "failure" | "cancelled" = "success";
@@ -104,6 +105,13 @@ export class RuntimeClient {
         return result;
       } catch (error) {
         outcome = signal?.aborted ? "cancelled" : "failure";
+        const transientRead = method === "GET" && attempt < 2 && (
+          error instanceof TypeError || error instanceof HttpError && [502, 503, 504].includes(error.status)
+        );
+        if (transientRead && !signal?.aborted) {
+          await delay(150 * 2 ** attempt, undefined, { signal });
+          continue;
+        }
         if (
           key &&
           attempt === 0 &&

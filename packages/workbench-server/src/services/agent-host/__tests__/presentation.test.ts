@@ -11,6 +11,7 @@ import {
   receivePresentation,
   releasePresentationRun,
   requestPresentation,
+  resumePresentationView,
   visibilityReader,
 } from "../presentation";
 
@@ -37,7 +38,7 @@ it("keeps the reader across a notification wakeup and distinguishes an inherited
   expect(visibilityReader({ ...direct, userRecipient: null })).toBeUndefined();
 });
 
-it("issues a callback for any run in the same user's bound conversation while the view is online", () => {
+it("preserves the authorized callback when the user leaves before run preparation completes", () => {
   vi.stubEnv("AGENT_RUNTIME_SERVICE_TOKEN", "presentation-test-only");
   const view = new AbortController();
   const binding = { viewId: "44444444-4444-4444-8444-444444444444" };
@@ -100,8 +101,8 @@ it("issues a callback for any run in the same user's bound conversation while th
     view.abort();
     expect(hasActivePresentationForRun("workbench", owner, runId)).toBe(false);
     expect(hasActivePresentationForRun("workbench", owner, followUpRunId)).toBe(false);
-    expect(issue(bound)).toBeUndefined();
-    expect(issue({ ...bound, runId: followUpRunId, input: answer })).toBeUndefined();
+    expect(issue(bound)?.url).toContain(`/runs/${runId}/presentation-call/${binding.viewId}`);
+    expect(issue({ ...bound, runId: followUpRunId, input: answer })?.url).toContain(`/runs/${followUpRunId}/presentation-call/${binding.viewId}`);
 
     const reconnected = new AbortController();
     openPresentationView("workbench", owner, binding.viewId, () => {}, reconnected.signal);
@@ -889,5 +890,43 @@ it("strips internal binding tokens from compact receipts while keeping formRevis
   } finally {
     view.abort();
     releasePresentationRun("workbench", owner, driftRunId);
+  }
+});
+
+
+it("reattaches a waiting run after remount only for the same owner and session", async () => {
+  vi.stubEnv("AGENT_RUNTIME_SERVICE_TOKEN", "presentation-test-only");
+  const original = new AbortController();
+  const reopened = new AbortController();
+  const oldView = "66666666-6666-4666-8666-666666666666";
+  const newView = "77777777-7777-4777-8777-777777777777";
+  const sent: PresentationFrame[] = [];
+  const service = { ownRun: vi.fn(async () => {}), resolve: vi.fn() };
+  openPresentationView("workbench", owner, oldView, () => {}, original.signal);
+  presentationCallback("workbench", { ...direct, presentationBinding: { viewId: oldView } }, owner, { token: "fixture" });
+  original.abort();
+  const connectionId = openPresentationView("workbench", owner, newView, frame => {
+    if (frame.type === "presentation") sent.push(frame);
+  }, reopened.signal);
+  try {
+    await resumePresentationView(service, "workbench", { ...owner, userId: "another" }, session.sessionId, newView)
+      .then(() => { throw new Error("Expected owner isolation"); }, error => expect(error.code).toBe("VIEW_UNAVAILABLE"));
+    await resumePresentationView(service, "workbench", owner, "another-session", newView);
+    expect(hasActivePresentationForRun("workbench", owner, runId)).toBe(false);
+    await resumePresentationView(service, "workbench", owner, session.sessionId, newView);
+    expect(hasActivePresentationForRun("workbench", owner, runId)).toBe(true);
+    const pending = requestPresentation(service, "workbench", owner, {
+      viewId: oldView, sessionId: session.sessionId, runId, toolCallId: "resume-observe", input: { mode: "observe" },
+    }, new AbortController().signal);
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    receivePresentation("workbench", owner, session.sessionId, runId, {
+      connectionId, toolCallId: "resume-observe",
+      result: { status: "observed", reason: "current_display", current: { known: true, observedAt: new Date().toISOString(), target: null } },
+    });
+    expect(await pending).toMatchObject({ status: "observed", reason: "current_display" });
+  } finally {
+    reopened.abort();
+    releasePresentationRun("workbench", owner, runId);
+    vi.unstubAllEnvs();
   }
 });

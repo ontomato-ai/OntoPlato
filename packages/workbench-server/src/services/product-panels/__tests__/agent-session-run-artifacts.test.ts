@@ -117,6 +117,8 @@ it("stops before Runtime for missing or foreign ownership and absent or invalid 
 
 it("propagates a Runtime failure instead of reporting an empty artifact list", async () => {
   const fetch = runtimeFetch();
-  fetch.mockResolvedValueOnce(Response.json({ error: { code: "RUNTIME_FAILURE", message: "Fixture failure" } }, { status: 502 }));
+  const failure = () => Response.json({ error: { code: "RUNTIME_FAILURE", message: "Fixture failure" } }, { status: 502 });
+  fetch.mockResolvedValueOnce(failure()).mockResolvedValueOnce(failure()).mockResolvedValueOnce(failure());
   await expect(read()).rejects.toMatchObject({ status: 502, code: "RUNTIME_FAILURE" });
+  expect(fetch).toHaveBeenCalledTimes(3);
 });

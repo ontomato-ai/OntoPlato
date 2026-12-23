@@ -106,6 +106,8 @@ const label = computed(() => {
       return dict?.model ?? "Model";
     case "moderation":
       return dict?.moderation ?? "Moderation";
+    case "performance":
+      return dict?.performance ?? "Performance";
     case "review":
       return dict?.review ?? "Review";
     default:
@@ -134,6 +136,12 @@ const subject = computed(() => {
 
 const subtext = computed(() => {
   const detail = knownDetail.value;
+  if (detail?.category === "performance") {
+    const { timings } = detail;
+    const seconds = (value: number | null) => value === null ? "—" : `${(value / 1000).toFixed(1)}s`;
+    const dict = shell.labels.value.runDetails;
+    return `${dict?.model ?? "Model"} ${seconds(timings.modelMs)} · ${dict?.tool ?? "Tools"} ${seconds(timings.toolMs)} · ${dict?.pageWait ?? "Page wait"} ${seconds(timings.presentationWaitMs)}`;
+  }
   if (detail?.category === "diagnostic" && detail.action) return detail.action;
   if (detail?.category === "moderation" && detail.reason) return detail.reason;
   return "";
