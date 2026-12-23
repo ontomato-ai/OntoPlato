@@ -44,3 +44,12 @@
 - 根因：原生桥注入的 ComposerModelChip 在两个 composerOptions 请求返回前把 config 置空；且 composerOptions 串行等待智能体表单与技能目录，它实际读取的是平台模型配置，不是业务数据。
 - 修复：文案改为“读取模型配置…”；按 agentId 缓存上次成功结果、刷新不清空；composerOptions 增加 part=models|skills，分别加载模型与技能目录并各自更新。
 - 防再犯：UI 状态命名必须写清读取对象；慢的辅助数据不能阻塞主状态展示；切换会话不要清空缓存后等待全量返回。
+
+## 2026-12-23 · 信息环境官方 rc.43 只启动基础栈，原生格物报项目未就绪
+
+- 现象：10.100.31.66 运行官方 `ontoplato-*:5.0.0-rc.43`（workbench 构建记录 `g2fae043e6f49`），页面出现 `DATA_SYNC_SESSION_UNCONFIGURED`、数据来源失败、项目未就绪；不是旧 iframe，rc.43 已是原生融合界面且已含域管理员桥修复。
+- 根因：只启动了基础 6 容器，没有启动 `docker-compose.datagov.yml` 的 backend/worker/redis/sync；workbench 容器无 `DATAGOV_ASSERTION_SECRET`、`DATAGOV_API_URL`、`DATA_ENGINE_DATABASE_URL`，`governance-session.ts` 在请求时才抛 503。`/opt/ontoplato/deploy` 仍是旧部署文件，缺该 overlay。
+- 修复原则：可选特性不能以“镜像里带 UI、部署里当必选后台缺失”的半启用状态交付；功能 UI 可见就必须有完整默认部署，否则整体关闭该功能并明确提示。
+- 配置极简原则：可推导的不配（服务 DNS/URL、由既有 `POSTGRES_*` 拼出的 DB URL）；可生成的不手填（一次性生成并共享给所有相关服务的断言密钥，由 prepare-env 持久化）；必须显式的是拓扑选择、外部凭据、外部地址等不可推导项。
+- 校验原则：health 必须覆盖“可见功能能否工作”的能力检查，不能只看进程存活；启动时 fail-fast，给出可操作错误（缺 DataGov 服务/请启用 overlay），不要等用户点功能才返回内部 error code。
+- 防再犯：部署验收要同时核对镜像 revision、compose 全量服务与关键 env 是否存在、功能级读接口 smoke；禁止只凭 healthy 或“镜像已更新”宣称部署完成。
