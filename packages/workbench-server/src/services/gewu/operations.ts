@@ -128,7 +128,7 @@ export async function invokeGeWu(host: PanelOperationHost, name: string, input: 
   const session = name === "composerOptions" || name === "conversationAgentId"
     ? null : await governanceSession(executor.owner);
   const methods = modelingMethods({ projectId: session?.projectId ?? 0 }, async (path, options = {}) => {
-    if (!session || !/^\/v1\/(?:auth|projects|ontology|data-access|knowledge|quality|file-onboarding)\//.test(path)
+    if (!session || !/^\/v1\/(?:auth|projects|ontology|data-access|knowledge|analytics-semantics|quality|file-onboarding)\//.test(path)
         || /(?:^|\/)\.{1,2}(?:\/|$)|%2[ef]|%5c|[\\#]/i.test(path.split("?")[0]!)) rejectScope();
     const url = new URL(governanceApiBase() + "/api" + path);
     const pid = session.projectId;
@@ -234,6 +234,16 @@ function operation(name: string, write: boolean): PanelServerOperation {
         if (args.length !== 1 || !args[0] || typeof args[0] !== "object" || Array.isArray(args[0])) rejectScope();
         return call;
       }
+      if (name === "applyAnalyticsSemantics") {
+        const args = argsSchema.parse(call.input).args;
+        if (args.length !== 1 || !args[0] || typeof args[0] !== "object" || Array.isArray(args[0])) rejectScope();
+        return call;
+      }
+      if (name === "publishAnalyticsSemantics") {
+        const args = argsSchema.parse(call.input).args;
+        if (args.length !== 0) rejectScope();
+        return call;
+      }
       if (name !== "writeOntology") {
         if (agentRun) rejectScope();
         return call;
@@ -243,7 +253,17 @@ function operation(name: string, write: boolean): PanelServerOperation {
       checkModelingContract(change);
       return call;
     },
-    describeConfirmation: name === "saveBusinessQuestion" ? async (_host, call) => {
+    describeConfirmation: name === "applyAnalyticsSemantics" ? async (_host, call) => {
+      const args = argsSchema.parse(call.input).args;
+      const values = args[0] && typeof args[0] === "object" && !Array.isArray(args[0]) ? args[0] as Record<string, unknown> : {};
+      const op = values.op || "upsert_assets";
+      const count = op === "delete_assets" ? (Array.isArray(values.asset_ids) ? values.asset_ids.length : 0) : (Array.isArray(values.assets) ? values.assets.length : 0);
+      return { target: (op === "delete_assets" ? "删除问数语义（" : "保存问数语义（") + count + " 条）",
+        summary: "写入后返回引用与重复校验报告，由 Agent 继续裁决重复项。" };
+    } : name === "publishAnalyticsSemantics" ? async (_host, _call) => ({
+      target: "发布问数语义到 OntoPlato 问数知识索引",
+      summary: "只发布已确认的问数术语与规则，并核对发布结果。",
+    }) : name === "saveBusinessQuestion" ? async (_host, call) => {
       const args = argsSchema.parse(call.input).args;
       const values = args[0] && typeof args[0] === "object" && !Array.isArray(args[0]) ? args[0] as Record<string, unknown> : {};
       const title = typeof values.title === "string" ? values.title.trim().slice(0, 255) : "";

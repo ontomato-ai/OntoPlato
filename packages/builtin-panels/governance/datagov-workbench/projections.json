@@ -239,6 +239,36 @@
             "kind": "PlatformOperation",
             "id": "gewu.saveQuestionValidation"
           }
+        },
+        "gewu_readAnalyticsSemantics": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.readAnalyticsSemantics"
+          }
+        },
+        "gewu_loadAnalyticsSemanticContext": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.loadAnalyticsSemanticContext"
+          }
+        },
+        "gewu_validateQuestionSemantics": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.validateQuestionSemantics"
+          }
+        },
+        "gewu_applyAnalyticsSemantics": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.applyAnalyticsSemantics"
+          }
+        },
+        "gewu_publishAnalyticsSemantics": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.publishAnalyticsSemantics"
+          }
         }
       },
       "config": {}

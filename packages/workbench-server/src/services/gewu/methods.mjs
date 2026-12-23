@@ -2,8 +2,8 @@
 // Only these named methods cross the panel boundary. Transport and project identity
 // are supplied by the server, never by the panel or the agent.
 import { createHash } from "node:crypto"
-export const reads = ["reviewOntologyRemoval","modelingPrescan","sourceOverview","tableSchema","listProjectChanges", "composerOptions", "conversationAgentId", "readCanvasProject", "readModelingScope", "readCompositionDrafts", "validateCanvasIdentity", "previewCompoundMapping", "readMappingTrial", "compareMappingTrial", "validateMappingRuleCanvas", "readDataSources", "readPermissionSnapshot", "readMappings", "manualCanvasPreview", "listWizardSources", "readWizardDraft", "readExpectedMatch", "directMappingProposal", "manualModelingDraft", "mappingTransformAdvice", "fetchAttributeTypeOptions", "validateClassIdentity", "previewModelRelation", "readModelRelationValidation", "jointInspect", "jointStatus", "listModelingDrafts", "readModelingDraft", "previewModelingDraft", "readLayout", "readLocks", "validateRelation", "readOntologyModel", "readGovernanceTodos", "readWorkbenchCoverage", "readWorkbenchChecks", "readSourceChanges", "readLatestQualityReport", "readLifecycleSummary", "listReleaseCandidates", "getReleaseCandidate", "getNextReleaseVersion", "listValidationSnapshots", "getValidationSnapshot", "listValidationFindings", "getDestinationStatus", "previewIdentityRebuild", "readVersions", "getVersionDetail", "readRollbackRecords", "diffOntology", "getReleasePackage", "getWaiverDetail", "listInstanceExtractionVersions", "extractionDependencies", "previewCanvasCompositionDataset", "previewInstanceDataset", "previewData", "readConnectors", "previewSource", "testDatabaseConnection", "testApiSource", "discoverApiSourceResources", "fetchApiSourceSchema", "previewApiSource", "previewModelingScopeImpact", "getChange", "getChangeRows", "getSourceChangeRenameCandidates", "previewSourceChangeImpact","readKnowledge","fieldProfile","readBusinessQuestions","searchQuestionSupportPaths"];
-export const writes = ["deleteOntologyModel","writeOntology","directMappingCommit", "manualCanvasCommit", "saveMapping", "deleteMapping", "createAttribute", "updateAttribute", "deleteAttribute", "createObjectType", "updateObjectType", "deleteObjectType", "createModelRelation", "updateModelRelation", "deleteModelRelation", "createDomain", "saveDomain", "deleteDomain", "jointStart", "jointRetry", "saveModelingDraft", "applyModelingDraft", "discardModelingDraft", "saveLayout", "lockTargets", "unlockTargets", "startWorkbenchCheck", "setWorkbenchIssueDisposition", "updateQualityFindingStatus", "createSqlDataset", "createReleaseCandidate", "startCandidateValidation", "confirmReleaseCandidate", "publishReleaseCandidate", "confirmAndPublishReleaseCandidate", "cancelReleaseCandidate", "publishCurrent", "publishOntology", "createReleaseWaiver", "revokeReleaseWaiver", "initializeDestination", "acceptIdentityRebuild", "rollbackOntology", "createCanvasCompositionDataset", "sourceAction", "saveDatasource", "uploadSourceFile", "updateRelationship", "deleteRelationship", "confirmRelationships", "updateModelingScope", "bindSourceChangeRename", "approveSourceChange", "applySourceChange", "createSourceChangeSync", "rejectSourceChange", "handleChange","saveKnowledgeAsset","saveBusinessQuestion","saveQuestionValidation"];
+export const reads = ["reviewOntologyRemoval","modelingPrescan","sourceOverview","tableSchema","listProjectChanges", "composerOptions", "conversationAgentId", "readCanvasProject", "readModelingScope", "readCompositionDrafts", "validateCanvasIdentity", "previewCompoundMapping", "readMappingTrial", "compareMappingTrial", "validateMappingRuleCanvas", "readDataSources", "readPermissionSnapshot", "readMappings", "manualCanvasPreview", "listWizardSources", "readWizardDraft", "readExpectedMatch", "directMappingProposal", "manualModelingDraft", "mappingTransformAdvice", "fetchAttributeTypeOptions", "validateClassIdentity", "previewModelRelation", "readModelRelationValidation", "jointInspect", "jointStatus", "listModelingDrafts", "readModelingDraft", "previewModelingDraft", "readLayout", "readLocks", "validateRelation", "readOntologyModel", "readGovernanceTodos", "readWorkbenchCoverage", "readWorkbenchChecks", "readSourceChanges", "readLatestQualityReport", "readLifecycleSummary", "listReleaseCandidates", "getReleaseCandidate", "getNextReleaseVersion", "listValidationSnapshots", "getValidationSnapshot", "listValidationFindings", "getDestinationStatus", "previewIdentityRebuild", "readVersions", "getVersionDetail", "readRollbackRecords", "diffOntology", "getReleasePackage", "getWaiverDetail", "listInstanceExtractionVersions", "extractionDependencies", "previewCanvasCompositionDataset", "previewInstanceDataset", "previewData", "readConnectors", "previewSource", "testDatabaseConnection", "testApiSource", "discoverApiSourceResources", "fetchApiSourceSchema", "previewApiSource", "previewModelingScopeImpact", "getChange", "getChangeRows", "getSourceChangeRenameCandidates", "previewSourceChangeImpact","readKnowledge","fieldProfile","readBusinessQuestions","searchQuestionSupportPaths","readAnalyticsSemantics","loadAnalyticsSemanticContext","validateQuestionSemantics"];
+export const writes = ["deleteOntologyModel","writeOntology","directMappingCommit", "manualCanvasCommit", "saveMapping", "deleteMapping", "createAttribute", "updateAttribute", "deleteAttribute", "createObjectType", "updateObjectType", "deleteObjectType", "createModelRelation", "updateModelRelation", "deleteModelRelation", "createDomain", "saveDomain", "deleteDomain", "jointStart", "jointRetry", "saveModelingDraft", "applyModelingDraft", "discardModelingDraft", "saveLayout", "lockTargets", "unlockTargets", "startWorkbenchCheck", "setWorkbenchIssueDisposition", "updateQualityFindingStatus", "createSqlDataset", "createReleaseCandidate", "startCandidateValidation", "confirmReleaseCandidate", "publishReleaseCandidate", "confirmAndPublishReleaseCandidate", "cancelReleaseCandidate", "publishCurrent", "publishOntology", "createReleaseWaiver", "revokeReleaseWaiver", "initializeDestination", "acceptIdentityRebuild", "rollbackOntology", "createCanvasCompositionDataset", "sourceAction", "saveDatasource", "uploadSourceFile", "updateRelationship", "deleteRelationship", "confirmRelationships", "updateModelingScope", "bindSourceChangeRename", "approveSourceChange", "applySourceChange", "createSourceChangeSync", "rejectSourceChange", "handleChange","saveKnowledgeAsset","saveBusinessQuestion","saveQuestionValidation","applyAnalyticsSemantics","publishAnalyticsSemantics"];
 export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("Assistant unavailable") }) {
  const dgGet = path => dgRequest(path)
  const sourceId = id => {
@@ -351,6 +351,66 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
    const result=await apiPost('/v1/ontology/questions/validate',{...payload,project_id:Number(dg.projectId)})
    if(result?.success===false)throw Error('QUESTION_VALIDATION_FAILED')
    if(!result||typeof result.summary!=='object'||!Array.isArray(result.items))throw Error('QUESTION_VALIDATION_UNVERIFIED')
+   return result
+  }
+  const semanticAssetTypes=new Set(['term','rule'])
+  async function readAnalyticsSemantics(filter={}){
+   if(!filter||typeof filter!=='object'||Array.isArray(filter))throw Error('INVALID_SEMANTICS_FILTER')
+   if(Object.keys(filter).some(key=>!['query','asset_type','limit'].includes(key)))throw Error('INVALID_SEMANTICS_FILTER')
+   if(filter.query!==undefined&&typeof filter.query!=='string')throw Error('INVALID_SEMANTICS_FILTER')
+   if(filter.asset_type!==undefined&&!semanticAssetTypes.has(filter.asset_type))throw Error('INVALID_SEMANTICS_FILTER')
+   if(filter.limit!==undefined&&(!Number.isSafeInteger(filter.limit)||filter.limit<=0||filter.limit>500))throw Error('INVALID_SEMANTICS_FILTER')
+   const payload=await apiRead('/v1/analytics-semantics',filter)
+   return {items:Array.isArray(payload?.items)?payload.items:[],total:Number(payload?.total??0)}
+  }
+  async function loadAnalyticsSemanticContext(options={}){
+   if(!options||typeof options!=='object'||Array.isArray(options))throw Error('INVALID_SEMANTICS_CONTEXT')
+   const allowed=['limit','include_modeling_evidence','include_schema','include_questions']
+   if(Object.keys(options).some(key=>!allowed.includes(key)))throw Error('INVALID_SEMANTICS_CONTEXT')
+   if(options.limit!==undefined&&(!Number.isSafeInteger(options.limit)||options.limit<=0||options.limit>200))throw Error('INVALID_SEMANTICS_CONTEXT')
+   for(const key of ['include_modeling_evidence','include_schema','include_questions'])if(options[key]!==undefined&&typeof options[key]!=='boolean')throw Error('INVALID_SEMANTICS_CONTEXT')
+   const payload=await apiPost('/v1/analytics-semantics/context',options)
+   if(!payload||typeof payload!=='object'||Array.isArray(payload))throw Error('SEMANTICS_CONTEXT_UNAVAILABLE')
+   return payload
+  }
+  async function validateQuestionSemantics(input){
+   if(!input||typeof input!=='object'||Array.isArray(input))throw Error('INVALID_SEMANTICS_VALIDATION')
+   if(Object.keys(input).some(key=>!['question_id','question_text','question'].includes(key)))throw Error('INVALID_SEMANTICS_VALIDATION')
+   if(input.question_id===undefined&&typeof input.question_text!=='string'&&typeof input.question!=='string')throw Error('INVALID_SEMANTICS_VALIDATION')
+   if(input.question_text!==undefined&&typeof input.question_text!=='string')throw Error('INVALID_SEMANTICS_VALIDATION')
+   if(input.question!==undefined&&typeof input.question!=='string')throw Error('INVALID_SEMANTICS_VALIDATION')
+   const payload=await apiPost('/v1/analytics-semantics/validate',pickKnowledgeFields(input,['question_id','question_text','question']))
+   if(!payload||typeof payload!=='object'||Array.isArray(payload))throw Error('SEMANTICS_VALIDATION_UNAVAILABLE')
+   return payload
+  }
+  async function applyAnalyticsSemantics(input){
+   if(!input||typeof input!=='object'||Array.isArray(input))throw Error('INVALID_SEMANTICS_OPERATION')
+   if(Object.keys(input).some(key=>!['op','assets','asset_ids'].includes(key)))throw Error('INVALID_SEMANTICS_OPERATION')
+   const op=input.op||'upsert_assets'
+   if(op==='upsert_assets'){
+    if(!Array.isArray(input.assets)||!input.assets.length||input.assets.length>50)throw Error('INVALID_SEMANTICS_OPERATION')
+    for(const asset of input.assets){
+     if(!asset||typeof asset!=='object'||Array.isArray(asset))throw Error('INVALID_SEMANTICS_OPERATION')
+     if(Object.keys(asset).some(key=>!['id','asset_type','name','term','title','description','definition','aliases','expression','conditions','ontology_refs','field_refs','question_refs','evidence_refs','confidence','metadata','metadata_json'].includes(key)))throw Error('INVALID_SEMANTICS_OPERATION')
+     if(!semanticAssetTypes.has(String(asset.asset_type||''))||typeof (asset.name??asset.term??asset.title)!=='string'||!String(asset.name??asset.term??asset.title).trim())throw Error('INVALID_SEMANTICS_OPERATION')
+     if(asset.id!==undefined&&(!Number.isSafeInteger(Number(asset.id))||Number(asset.id)<=0))throw Error('INVALID_SEMANTICS_OPERATION')
+     if(asset.asset_type==='metric'&&(typeof asset.expression!=='string'||!asset.expression.trim()))throw Error('INVALID_SEMANTICS_OPERATION')
+    }
+    const result=await apiPost('/v1/analytics-semantics/apply',{op,assets:input.assets})
+    if(!result||typeof result!=='object'||Array.isArray(result)||!Array.isArray(result.assets)||typeof result.created_count!=='number'||typeof result.updated_count!=='number')throw Error('SEMANTICS_APPLY_UNVERIFIED')
+    return result
+   }
+   if(op==='delete_assets'){
+    if(!Array.isArray(input.asset_ids)||!input.asset_ids.length||input.asset_ids.some(id=>!Number.isSafeInteger(Number(id))||Number(id)<=0))throw Error('INVALID_SEMANTICS_OPERATION')
+    const result=await apiPost('/v1/analytics-semantics/apply',{op,asset_ids:input.asset_ids})
+    if(!result||typeof result!=='object'||Array.isArray(result)||typeof result.deleted_count!=='number')throw Error('SEMANTICS_APPLY_UNVERIFIED')
+    return result
+   }
+   throw Error('INVALID_SEMANTICS_OPERATION')
+  }
+  async function publishAnalyticsSemantics(){
+   const result=await apiPost('/v1/analytics-semantics/publish-native',{project_id:Number(dg.projectId)})
+   if(!result||typeof result!=='object'||Array.isArray(result)||typeof result.published_count!=='number')throw Error('SEMANTICS_PUBLISH_UNVERIFIED')
    return result
   }
  async function uploadSourceFile(file) {
@@ -708,6 +768,11 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
    saveBusinessQuestion,
    searchQuestionSupportPaths,
    saveQuestionValidation,
+   readAnalyticsSemantics,
+   loadAnalyticsSemanticContext,
+   validateQuestionSemantics,
+   applyAnalyticsSemantics,
+   publishAnalyticsSemantics,
    updateRelationship,
    deleteRelationship,
    confirmRelationships,

@@ -383,6 +383,13 @@
             "kind": "provider",
             "provider": "platform"
           },
+          "name": "ontoplato-gewu-semantics"
+        },
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
           "name": "ontoplato-page-operator"
         }
       ],

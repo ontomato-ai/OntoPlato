@@ -10,6 +10,7 @@ Run node "<actual directory of SKILL.md>/scripts/modeling.mjs" with one of:
 - knowledge / profile: `knowledge` reads saved knowledge assets (object, term, rule, relation, flow, interview_note) by kind, id or query. `profile` takes sourceId, tableName and optional schema/fields and returns low-cardinality enum values, top values and controlled-sample statistics without changing the source.
 - knowledge-save: reads exactly one knowledge asset JSON from standard input and must be followed by readback. It saves objects (including attributes), relations, terms, rules, flows and interview minutes without writing the formal ontology. See ontoplato-gewu-knowledge for the full field contract.
 - questions / question-save / question-paths / question-validate: read and save business questions, query deterministic directed entity support paths, and persist answerability validation. See ontoplato-gewu-questions.
+- semantics / semantic-context / semantic-validate / semantic-save / semantic-delete / semantic-publish: maintain analytics terms/rules/metrics, check question coverage, review overlap/reference reports and publish. See ontoplato-gewu-semantics.
 
 ```sh
 node "<directory>/scripts/modeling.mjs" datasource <<'GEWU_JSON'

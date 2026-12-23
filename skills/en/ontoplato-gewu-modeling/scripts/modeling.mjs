@@ -13,12 +13,15 @@ const reads = {
   'connection-test': 'sources.gewu_testDatabaseConnection',
   knowledge: 'modeling.gewu_readKnowledge', profile: 'modeling.gewu_fieldProfile',
   questions: 'modeling.gewu_readBusinessQuestions', 'question-paths': 'modeling.gewu_searchQuestionSupportPaths',
+  semantics: 'modeling.gewu_readAnalyticsSemantics', 'semantic-context': 'modeling.gewu_loadAnalyticsSemanticContext', 'semantic-validate': 'modeling.gewu_validateQuestionSemantics',
 }
 const writer = 'modeling.gewu_writeOntology'
 const sourceWriter = 'sources.gewu_saveDatasource'
 const knowledgeWriter = 'modeling.gewu_saveKnowledgeAsset'
 const questionWriter = 'modeling.gewu_saveBusinessQuestion'
 const validationWriter = 'modeling.gewu_saveQuestionValidation'
+const semanticWriter = 'modeling.gewu_applyAnalyticsSemantics'
+const semanticPublisher = 'modeling.gewu_publishAnalyticsSemantics'
 const id = n => Number.isSafeInteger(n) && n > 0
 const key = s => typeof s === 'string' && /^[a-zA-Z0-9_-]{1,160}$/.test(s)
 const object = x => !!x && typeof x === 'object' && !Array.isArray(x)
@@ -112,6 +115,56 @@ function questionValidationInput(input) {
   return input
 }
 
+const SEMANTIC_ASSET_TYPES = new Set(['term','rule'])
+const SEMANTIC_ASSET_KEYS = ['id','asset_type','name','term','title','description','definition','aliases','expression','conditions','ontology_refs','field_refs','question_refs','evidence_refs','confidence','metadata','metadata_json']
+function semanticAsset(value) {
+  shape(value, SEMANTIC_ASSET_KEYS)
+  const name = value.name ?? value.term ?? value.title
+  ensure(SEMANTIC_ASSET_TYPES.has(String(value.asset_type || '')) && typeof name === 'string' && name.trim(), 'INVALID_SEMANTICS_ASSET')
+  ensure(value.id === undefined || id(Number(value.id)), 'INVALID_SEMANTICS_ASSET')
+  if (value.asset_type === 'metric') ensure(typeof value.expression === 'string' && value.expression.trim(), 'INVALID_SEMANTICS_ASSET')
+  ensure(value.aliases === undefined || Array.isArray(value.aliases), 'INVALID_SEMANTICS_ASSET')
+  ensure(value.conditions === undefined || Array.isArray(value.conditions), 'INVALID_SEMANTICS_ASSET')
+  for (const key of ['ontology_refs','field_refs','question_refs','evidence_refs']) ensure(value[key] === undefined || Array.isArray(value[key]), 'INVALID_SEMANTICS_ASSET')
+  ensure(value.confidence === undefined || typeof value.confidence === 'number', 'INVALID_SEMANTICS_ASSET')
+  ensure(value.metadata === undefined || object(value.metadata), 'INVALID_SEMANTICS_ASSET')
+  ensure(value.metadata_json === undefined || object(value.metadata_json), 'INVALID_SEMANTICS_ASSET')
+  return value
+}
+function analyticsFilter(input) {
+  shape(input, ['query','asset_type','limit'])
+  ensure(input.query === undefined || typeof input.query === 'string', 'INVALID_SEMANTICS_FILTER')
+  ensure(input.asset_type === undefined || SEMANTIC_ASSET_TYPES.has(input.asset_type), 'INVALID_SEMANTICS_FILTER')
+  ensure(input.limit === undefined || Number.isSafeInteger(input.limit) && input.limit >= 1 && input.limit <= 500, 'INVALID_SEMANTICS_FILTER')
+  return input
+}
+function analyticsContextOptions(input) {
+  shape(input, ['limit','include_modeling_evidence','include_schema','include_questions'])
+  ensure(input.limit === undefined || Number.isSafeInteger(input.limit) && input.limit >= 1 && input.limit <= 200, 'INVALID_SEMANTICS_CONTEXT')
+  for (const key of ['include_modeling_evidence','include_schema','include_questions']) ensure(input[key] === undefined || typeof input[key] === 'boolean', 'INVALID_SEMANTICS_CONTEXT')
+  return input
+}
+function semanticValidationInput(input) {
+  shape(input, ['question_id','question_text','question'])
+  ensure(input.question_id !== undefined || typeof input.question_text === 'string' && input.question_text.trim() || typeof input.question === 'string' && input.question.trim(), 'INVALID_SEMANTICS_VALIDATION')
+  return input
+}
+function analyticsApplyInput(input) {
+  ensure(object(input), 'INVALID_SEMANTICS_OPERATION')
+  if (Object.hasOwn(input, 'op') || Object.hasOwn(input, 'assets') || Object.hasOwn(input, 'asset_ids')) {
+    shape(input, ['op','assets','asset_ids'])
+    const op = input.op || (input.asset_ids !== undefined ? 'delete_assets' : 'upsert_assets')
+    if (op === 'upsert_assets') {
+      ensure(Array.isArray(input.assets) && input.assets.length > 0 && input.assets.length <= 50 && input.asset_ids === undefined, 'INVALID_SEMANTICS_OPERATION')
+      return { op, assets: input.assets.map(semanticAsset) }
+    }
+    ensure(op === 'delete_assets' && Array.isArray(input.asset_ids) && input.asset_ids.length > 0 && input.asset_ids.length <= 100 && input.assets === undefined
+      && input.asset_ids.every(value => id(Number(value))), 'INVALID_SEMANTICS_OPERATION')
+    return { op, asset_ids: input.asset_ids.map(Number) }
+  }
+  return { op: 'upsert_assets', assets: [semanticAsset(input)] }
+}
+
 function validateChange({ action, payload, ontologyId }, sources) {
   const field = action === 'batch_write' ? 'objects' : action
   ensure(['batch_write','entities','attributes','relationships','domains'].includes(action)
@@ -151,7 +204,7 @@ export async function execute(verb, input = {}, env = process.env, request = fet
   const url = new URL(base)
   ensure(['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash
     && url.pathname.endsWith('/sessions/' + sessionId + '/business/workbench'), 'INVALID_CALLBACK')
-  ensure(verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate' || Object.hasOwn(reads, verb), 'UNKNOWN_COMMAND')
+  ensure(verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate' || verb === 'semantic-save' || verb === 'semantic-delete' || verb === 'semantic-publish' || Object.hasOwn(reads, verb), 'UNKNOWN_COMMAND')
 
   // Preserve the run locale across the managed callback, including questions.
   const language = String(env.ONTOMATO_LANGUAGE || '').trim().replaceAll('_', '-')
@@ -172,7 +225,7 @@ export async function execute(verb, input = {}, env = process.env, request = fet
     return result
   }
   function operation(operationId, args) {
-    const call = { ...(operationId === writer || operationId === sourceWriter || operationId === knowledgeWriter || operationId === questionWriter || operationId === validationWriter ? { target: null } : {}), input: { args } }
+    const call = { ...(operationId === writer || operationId === sourceWriter || operationId === knowledgeWriter || operationId === questionWriter || operationId === validationWriter || operationId === semanticWriter || operationId === semanticPublisher ? { target: null } : {}), input: { args } }
     // The platform indexes persisted intents by owner + runId + toolCallId.
     // Include the original target (0=create), never infer an update on retry.
     const digest = createHash('sha256').update(JSON.stringify([operationId, call], canonical)).digest('hex')
@@ -273,6 +326,58 @@ export async function execute(verb, input = {}, env = process.env, request = fet
       && object(data) && object(data.summary) && Array.isArray(data.items), 'QUESTION_VALIDATION_UNVERIFIED')
     return { ...receipt, status: 'applied', validated: data.items.length, summary: data.summary }
   }
+  if (verb === 'semantics') {
+    return { ...context, semantics: await read('semantics', [analyticsFilter(input)]) }
+  }
+  if (verb === 'semantic-context') {
+    return { ...context, semanticContext: await read('semantic-context', [analyticsContextOptions(input)]) }
+  }
+  if (verb === 'semantic-validate') {
+    return { ...context, validation: await read('semantic-validate', [semanticValidationInput(input)]) }
+  }
+  if (verb === 'semantic-save' || verb === 'semantic-delete') {
+    const payload = analyticsApplyInput(input)
+    ensure(verb === 'semantic-save' ? payload.op === 'upsert_assets' : payload.op === 'delete_assets', 'INVALID_SEMANTICS_OPERATION')
+    const intent = await post('intents', operation(semanticWriter, [payload]))
+    ensure(intent.operationId === semanticWriter && key(intent.intentId), 'INVALID_INTENT')
+    const receipt = { kind: 'gewu.analytics-semantics.receipt', ...context, op: payload.op,
+      assetCount: payload.op === 'delete_assets' ? payload.asset_ids.length : payload.assets.length }
+    if (intent.autoMode === false && key(intent.questionId)) return { ...receipt, status: 'pending_confirmation' }
+    ensure(intent.autoMode === true && intent.questionId === undefined, 'CONFIRMATION_REQUIRED')
+    const dispatch = await post('intents/' + intent.intentId + '/dispatch', {})
+    const data = dispatch.outcome?.data?.result
+    ensure(dispatch.intentId === intent.intentId && dispatch.kind === 'dispatched' && dispatch.outcome?.kind === 'success' && object(data), 'SEMANTICS_WRITE_UNVERIFIED')
+    const snapshot = await read('semantics', [{ limit: 500 }])
+    const items = snapshot.items || []
+    if (payload.op === 'upsert_assets') {
+      ensure(Array.isArray(data.assets) && data.assets.length === payload.assets.length
+        && typeof data.created_count === 'number' && typeof data.updated_count === 'number', 'SEMANTICS_WRITE_UNVERIFIED')
+      for (const asset of data.assets) {
+        const saved = items.find(item => Number(item.id) === Number(asset.id))
+        ensure(saved && saved.asset_type === asset.asset_type && saved.name === asset.name, 'SEMANTICS_READBACK_FAILED')
+      }
+      return { ...receipt, status: 'applied', createdCount: data.created_count, updatedCount: data.updated_count,
+        savedAssets: data.assets.map(asset => ({ id: asset.id, assetType: asset.asset_type, name: asset.name })),
+        skipped: Array.isArray(data.skipped) ? data.skipped : [], unresolvedOntologyRefs: data.unresolved_ontology_refs || [],
+        overlapCandidates: data.overlap_candidates || {} }
+    }
+    ensure(typeof data.deleted_count === 'number', 'SEMANTICS_WRITE_UNVERIFIED')
+    for (const assetId of payload.asset_ids) ensure(!items.some(item => Number(item.id) === Number(assetId)), 'SEMANTICS_READBACK_FAILED')
+    return { ...receipt, status: 'applied', deletedCount: data.deleted_count }
+  }
+  if (verb === 'semantic-publish') {
+    shape(input, [])
+    const intent = await post('intents', operation(semanticPublisher, []))
+    ensure(intent.operationId === semanticPublisher && key(intent.intentId), 'INVALID_INTENT')
+    const receipt = { kind: 'gewu.analytics-semantics-publish.receipt', ...context }
+    if (intent.autoMode === false && key(intent.questionId)) return { ...receipt, status: 'pending_confirmation' }
+    ensure(intent.autoMode === true && intent.questionId === undefined, 'CONFIRMATION_REQUIRED')
+    const dispatch = await post('intents/' + intent.intentId + '/dispatch', {})
+    const data = dispatch.outcome?.data?.result
+    ensure(dispatch.intentId === intent.intentId && dispatch.kind === 'dispatched' && dispatch.outcome?.kind === 'success'
+      && object(data) && data.destination === 'ontoplato' && Number(data.project_id) === projectId && typeof data.published_count === 'number', 'SEMANTICS_PUBLISH_UNVERIFIED')
+    return { ...receipt, status: 'applied', destination: 'ontoplato', publishedCount: data.published_count, skippedCount: data.skipped_count || 0 }
+  }
   if (verb === 'write') {
     shape(input, ['ontologyId','action','payload'])
     ensure(input.ontologyId === ontologyId, 'TARGET_CHANGED')
@@ -329,7 +434,7 @@ export async function execute(verb, input = {}, env = process.env, request = fet
 async function main() {
   const [, , verb, inline] = process.argv
   try {
-    const stdinOnly = verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate'
+    const stdinOnly = verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate' || verb === 'semantic-save' || verb === 'semantic-delete'
     ensure(process.argv.length <= 4 && (!stdinOnly || !inline), 'USE_STDIN')
     let raw = inline
     if (stdinOnly || inline === '-') {
@@ -347,7 +452,7 @@ async function main() {
     const code = e instanceof SyntaxError ? 'INVALID_JSON' :
       /^[A-Z][A-Z0-9_]{1,90}$/.test(e.message) ? e.message : 'CALL_FAILED'
     console.log(JSON.stringify({ kind: 'gewu.modeling.error', code, status: 'unverified',
-      ...((verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate') && { next: 'Read model and target assets. Do not retry a write.' }) }))
+      ...((verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate' || verb === 'semantic-save' || verb === 'semantic-delete' || verb === 'semantic-publish') && { next: 'Read model and target assets. Do not retry a write.' }) }))
     process.exitCode = 1
   }
 }

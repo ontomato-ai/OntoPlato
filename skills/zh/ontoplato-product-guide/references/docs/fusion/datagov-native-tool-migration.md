@@ -24,8 +24,9 @@
 | 旧 `business-requirements-interview` 的核心闭环 | 原生 preset `gewu-knowledge`、Skill `ontoplato-gewu-knowledge`；`ontoplato-gewu-modeling` CLI 的 `knowledge`、`knowledge-save` 与 `fieldProfile` 对应的 `profile` 命令；DataGov `/v1/knowledge/interview-notes` | 已迁移第一版：8 阶段访谈、对象/关系/术语/规则/流程/访谈纪要保存与回读、字段受控画像；旧 Python 技能只作为文案/方法参考 |
 | 旧 `business-question-generation` | 原生 Skill `ontoplato-gewu-questions` 的 `questions`、`question-save`；`gewu-modeling` 预置也挂载该 Skill | 本轮迁移：由原生 Agent 基于业务目标/知识资产生成并保存业务问题，不再复制旧 LLM 生成工具 |
 | 旧 `ontology-question-validation` | 原生 Skill `ontoplato-gewu-questions` 的 `question-paths`、`question-validate`；新增只读 DataGov REST `/v1/ontology/questions/support-paths`，复用既有 `/v1/ontology/questions/validate` | 本轮迁移：确定性有向路径查询 + 逐题可回答性验证落库；两者都经 `gewu` 操作和平台确认 |
+| 旧 `analytics-semantic-extraction` | 原生 Skill `ontoplato-gewu-semantics`、`semantics`/`semantic-context`/`semantic-validate`/`semantic-save`/`semantic-delete`/`semantic-publish`；复用确定性适配器新增 `/v1/analytics-semantics/context`、`/validate`、`/apply` | 已迁移：术语/规则维护、问题覆盖校验、引用/重复报告、发布到 OntoPlato 问数知识索引；不迁旧 LLM 生成工具 |
 
-本批新增的原生操作：`readBusinessQuestions`、`saveBusinessQuestion`、`searchQuestionSupportPaths`、`saveQuestionValidation`。均为项目作用域，写操作在 agentRun 下仍需平台原生确认，完成后回读。
+本批新增的原生操作：`readBusinessQuestions`、`saveBusinessQuestion`、`searchQuestionSupportPaths`、`saveQuestionValidation`、`readAnalyticsSemantics`、`loadAnalyticsSemanticContext`、`validateQuestionSemantics`、`applyAnalyticsSemantics`、`publishAnalyticsSemantics`。均为项目作用域，写操作在 agentRun 下仍需平台原生确认，完成后回读。
 
 ## 逐 Skill 结论
 
@@ -40,7 +41,7 @@
 | `mapping-rule-design` | **原生已有** | `gewu-mapping-rule-design` + 映射画布/试跑/编译操作 |
 | `ontology-modeling-report` | **原生已有** | `gewu-ontology-modeling-report` + 报告原生投影 |
 | `knowledge-extraction` | **部分迁移，P1 剩余** | 第一版已有对象/关系/术语/规则/流程与纪要的保存、回读和字段画像；**文档清单/分片取证、结构化事实查询、抽取账本、带 `evidence_refs` 的候选批量保存/完成抽取** 未迁，见下节 |
-| `analytics-semantic-extraction` | **需要迁移，P1** | DataGov 已有 `/v1/analytics-semantics` CRUD/publish-native，但原生 GeWu 没有对应 Skill/命令；迁移问数术语/规则/指标维护与发布，不迁移旧 LLM 生成实现 |
+| `analytics-semantic-extraction` | **已迁移** | `ontoplato-gewu-semantics` + 原生 `semantic-*` 命令；通过 `/v1/analytics-semantics/context\|validate\|apply` 复用旧确定性适配器，`publish-native` 发布确认后的术语/规则 |
 | `data-quality-assessment` | **需要迁移，P1** | 原生目前仅有 `readLatestQualityReport`/`updateQualityFindingStatus`；缺启动质量运行、定向调查、完整报告读取与 findings 处置 |
 | `api-source-onboarding` | **部分替代，P1/P2** | 原生已有 `saveDatasource`、`testApiSource`、`discoverApiSourceResources`、`fetchApiSourceSchema`、`previewApiSource`；旧“API 接入草稿/凭据申请/契约材料”未迁，按 API 来源真实需求再补 |
 | `ai-schema-recognition` | **部分替代，不整包迁移** | 原生已有来源读取、结构识别、prescan、table/profile、来源监控；旧上传文件/SQL dump/批量导入的专用 Python 适配器不复制，缺口按具体入口补原生命令 |
@@ -73,10 +74,6 @@
 - `save_knowledge_candidates`、`finalize_knowledge_extraction`：带 `evidence_refs` 的候选批量保存与完成抽取。现有 `knowledge-save` 可保存基本对象，但**还没有证据引用/批量候选/抽取任务完成语义**，这是与旧访谈/提取质量差距最大的剩余项。
 - `manage_business_flow` 的完整画布编辑/回读仍以原生 `saveKnowledgeAsset(flow)` 为第一版；复杂流程编辑按缺口补。
 
-**问数语义**（旧 `analytics-semantic-extraction`）：
-
-- `load_analytics_semantic_context`、`search_analytics_semantics`、`apply_analytics_semantic_operations`、`validate_question_semantics`；底层写接口用 DataGov `/v1/analytics-semantics`，原生还需一个 Skill 管好“术语/规则/指标、确认、发布到 OntoPlato 问数知识索引”。
-
 **数据质量**（旧 `data-quality-assessment`）：
 
 - `start_quality_run`、`investigate_data_quality`、`read_quality_report`、`configure_quality_identity`、`resolve_quality_findings`；原生需复用 DataGov quality API，先做受控只读调查，写操作走确认。
@@ -97,7 +94,7 @@
 ## 执行顺序
 
 1. 已完成：原生问答闭环的“业务访谈 + 知识资产基本保存/回读 + 字段画像 + 业务问题保存/验证”。
-2. 下一批 P1：知识提取深水区（文档/证据/候选/账本）→ 问数语义提取 → 数据质量评估。
+2. 下一批 P1：知识提取深水区（文档/证据/候选/账本）→ 数据质量评估。
 3. P2 按用户真实入口逐个补；平台原生运行时已替代的旧工具不迁移。
 
 这份清单以当前原生 GeWu 的数据治理主闭环为准，不把旧 142 个工具按数量倒进 Agent 工具池。

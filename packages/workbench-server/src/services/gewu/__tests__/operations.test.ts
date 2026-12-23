@@ -360,4 +360,27 @@ describe("native GeWu product bindings", () => {
     }
   });
 
+  it("allows confirmed analytics-semantics writes and native publish through governed operations", async () => {
+    const agentRun = { sessionId: "local", runId: "test", toolCallId: "fixture-semantics" };
+    const applyOp = gewuOperations.find(o => o.handlerRef === "gewu.applyAnalyticsSemantics");
+    const publishOp = gewuOperations.find(o => o.handlerRef === "gewu.publishAnalyticsSemantics");
+    if (!applyOp || applyOp.effect !== "write" || !applyOp.prepareCall || !applyOp.describeConfirmation) throw Error("missing semantics guard");
+    if (!publishOp || publishOp.effect !== "write" || !publishOp.prepareCall || !publishOp.describeConfirmation) throw Error("missing semantics publish guard");
+    const payload = { op: "upsert_assets", assets: [{ asset_type: "term", name: "Won", description: "Won deal term", aliases: ["closed"] }] };
+    const prepared = await applyOp.prepareCall(host, { target: null, input: { args: [payload] } }, { agentRun });
+    expect(prepared).toEqual({ target: null, input: { args: [payload] } });
+    const described = await applyOp.describeConfirmation(host, prepared);
+    expect(described?.target).toContain("保存问数语义（1 条）");
+    expect(JSON.stringify(described)).not.toContain("closed");
+    const preparedPublish = await publishOp.prepareCall(host, { target: null, input: { args: [] } }, { agentRun });
+    expect(preparedPublish).toEqual({ target: null, input: { args: [] } });
+    const describedPublish = await publishOp.describeConfirmation(host, preparedPublish);
+    expect(describedPublish?.target).toContain("发布问数语义");
+    expect(describedPublish?.summary).toContain("问数术语与规则");
+    for (const args of [[], [null], ["x"], [payload, payload]]) {
+      await expect(applyOp.prepareCall(host, { target: null, input: { args } }, { agentRun })).rejects.toMatchObject({ code: "GEWU_SCOPE_INVALID" });
+    }
+    await expect(publishOp.prepareCall(host, { target: null, input: { args: [payload] } }, { agentRun })).rejects.toMatchObject({ code: "GEWU_SCOPE_INVALID" });
+  });
+
 });

@@ -35,11 +35,44 @@ function fixture(options={}) {
   let knowledgeNext=200
   const questionStore=[]
   let questionNext=0
+  const semanticStore=[]
+  let semanticNext=0
   const methods=modelingMethods({projectId:7},async (path,req)=>{
     if(path.includes('/sources/test-database-connection'))assert.equal(JSON.parse(req.body).project_id,7)
     else assert.match(path,/[?&]project_id=7\b/)
     if(path.startsWith('/v1/ontology/?'))return ontologyId?[{id:ontologyId}]:[]
     if(path.includes('/tables?'))return {tables:[{table_name:'orders',columns:[{name:'id',type:'integer',sample:'private'}]}]}
+    if(path.startsWith('/v1/analytics-semantics')){
+      const url=new URL(path,'http://fixture.invalid'), method=req?.method||'GET', tail=url.pathname.slice('/v1/analytics-semantics'.length)
+      if(method==='GET'&&tail===''){
+        const type=url.searchParams.get('asset_type'), query=(url.searchParams.get('query')||'').toLowerCase()
+        const items=semanticStore.filter(row=>(!type||row.asset_type===type)&&(!query||`${row.name} ${row.description||''}`.toLowerCase().includes(query)))
+        return {items,total:items.length}
+      }
+      if(method==='POST'&&tail==='/context')return {summary:'问数语义上下文已读取',data:{analytics_semantics:semanticStore,business_questions:[],schema_tables:[],modeling_evidence:{},modeling_evidence_counts:{}}}
+      if(method==='POST'&&tail==='/validate')return {summary:'问数语义校验完成',question_text:'订单金额',matched_assets:semanticStore,issues:[],status:'answerable'}
+      if(method==='POST'&&tail==='/publish-native')return {destination:'ontoplato',project_id:7,published_count:semanticStore.filter(row=>['term','rule'].includes(row.asset_type)).length,skipped_count:0}
+      if(method==='POST'&&tail==='/apply'){
+        const data=JSON.parse(req.body);assert.equal(url.searchParams.get('project_id'),'7')
+        if(data.op==='upsert_assets'){
+          let created=0,updated=0;const assets=[]
+          for(const asset of data.assets||[]){
+            let row=asset.id?semanticStore.find(item=>Number(item.id)===Number(asset.id)):semanticStore.find(item=>item.asset_type===asset.asset_type&&item.name===(asset.name||asset.term||asset.title))
+            if(!row){row={id:++semanticNext,status:'confirmed'};semanticStore.push(row);created++}else updated++
+            Object.assign(row,{...asset,id:row.id,asset_type:asset.asset_type,name:asset.name||asset.term||asset.title,description:asset.description||asset.definition||'',status:'confirmed'})
+            assets.push(row)
+          }
+          return {summary:'问数语义已保存',created_count:created,updated_count:updated,skipped:[],assets,unresolved_ontology_refs:[],overlap_candidates:{counts:{with_overlap:0}},business_refresh_events:['analytics_semantics_updated']}
+        }
+        if(data.op==='delete_assets'){
+          const ids=new Set((data.asset_ids||[]).map(Number));const before=semanticStore.length
+          for(let i=semanticStore.length-1;i>=0;i--)if(ids.has(Number(semanticStore[i].id)))semanticStore.splice(i,1)
+          return {summary:'问数语义已删除',deleted_count:before-semanticStore.length}
+        }
+        throw Error('Unexpected semantics apply '+JSON.stringify(data))
+      }
+      throw Error('Unexpected analytics semantics request '+method+' '+path)
+    }
     if(path.startsWith('/v1/knowledge/questions')){
       const url=new URL(path,'http://fixture.invalid'), method=req?.method||'GET'
       if(url.pathname==='/v1/knowledge/questions'){
@@ -133,6 +166,8 @@ function fixture(options={}) {
         :intentMethod==='saveKnowledgeAsset'?methods.saveKnowledgeAsset(...intent.call.input.args)
         :intentMethod==='saveBusinessQuestion'?methods.saveBusinessQuestion(...intent.call.input.args)
         :intentMethod==='saveQuestionValidation'?methods.saveQuestionValidation(...intent.call.input.args)
+        :intentMethod==='applyAnalyticsSemantics'?methods.applyAnalyticsSemantics(...intent.call.input.args)
+        :intentMethod==='publishAnalyticsSemantics'?methods.publishAnalyticsSemantics(...intent.call.input.args)
         :methods.writeOntology(...intent.call.input.args)))
       const result=results.get(toolCallId)
       if(options.lost)throw Error('SIMULATED_LOST_RECEIPT')
@@ -153,10 +188,10 @@ function fixture(options={}) {
     }
     assert.ok(url.endsWith('/intents'))
     createPanelHumanOperationIntentRequestSchema.parse(body)
-    if(method==='saveDatasource'||method==='saveKnowledgeAsset'||method==='saveBusinessQuestion'||method==='saveQuestionValidation'){
-      assert.equal(body.operationId,method==='saveDatasource'?'sources.gewu_saveDatasource':method==='saveKnowledgeAsset'?'modeling.gewu_saveKnowledgeAsset':method==='saveBusinessQuestion'?'modeling.gewu_saveBusinessQuestion':'modeling.gewu_saveQuestionValidation')
+    if(method==='saveDatasource'||method==='saveKnowledgeAsset'||method==='saveBusinessQuestion'||method==='saveQuestionValidation'||method==='applyAnalyticsSemantics'||method==='publishAnalyticsSemantics'){
+      assert.equal(body.operationId,method==='saveDatasource'?'sources.gewu_saveDatasource':method==='saveKnowledgeAsset'?'modeling.gewu_saveKnowledgeAsset':method==='saveBusinessQuestion'?'modeling.gewu_saveBusinessQuestion':method==='saveQuestionValidation'?'modeling.gewu_saveQuestionValidation':method==='applyAnalyticsSemantics'?'modeling.gewu_applyAnalyticsSemantics':'modeling.gewu_publishAnalyticsSemantics')
       assert.equal(body.call.target,null)
-      assert.equal(body.call.input.args.length,1)
+      assert.equal(body.call.input.args.length,method==='publishAnalyticsSemantics'?0:1)
     }else{
       assert.equal(method,'writeOntology')
       assert.equal(body.call.input.args.length,3)
@@ -587,3 +622,50 @@ test('business questions save/update, deterministic paths and validation receipt
   assert.equal(waiting.status, 'pending_confirmation')
   assert.equal(pending.log.dispatch, 0)
 })
+
+test('analytics semantics context, validation, save/update/delete and native publish receipts work in the native Agent bridge', async () => {
+  const { call } = fixture()
+  const context = await call('semantic-context', { limit: 20 })
+  assert.equal(context.semanticContext.summary, '问数语义上下文已读取')
+  assert.equal((await call('semantics')).semantics.total, 0)
+  const saved = await call('semantic-save', { assets: [
+    { asset_type: 'term', name: '赢单', description: '销售已成交的业务口径', aliases: ['成交'], evidence_refs: [{ source: '用户口述' }] },
+    { asset_type: 'rule', name: '赢单金额口径', description: '仅当赢单时按订单金额汇总', metadata: { smartqa: { knowledgeTags: ['销售'] } } },
+  ] })
+  assert.equal(saved.kind, 'gewu.analytics-semantics.receipt')
+  assert.equal(saved.status, 'applied')
+  assert.equal(saved.createdCount, 2)
+  assert.equal(saved.savedAssets.length, 2)
+  assert.equal('description' in saved.savedAssets[0], false)
+  assert.deepEqual(saved.unresolvedOntologyRefs, [])
+  assert.equal((await call('semantics')).semantics.total, 2)
+  const matched = await call('semantic-validate', { question_text: '本季度赢单金额是多少？' })
+  assert.equal(matched.validation.status, 'answerable')
+  assert.equal(matched.validation.summary, '问数语义校验完成')
+
+  const updated = await call('semantic-save', { id: 1, asset_type: 'term', name: '赢单', description: '更新后的定义', aliases: ['成交'] })
+  assert.equal(updated.status, 'applied')
+  assert.equal(updated.updatedCount, 1)
+  assert.equal((await call('semantics', { query: '赢单' })).semantics.items.find(row => row.id === 1).description, '更新后的定义')
+
+  const published = await call('semantic-publish')
+  assert.equal(published.kind, 'gewu.analytics-semantics-publish.receipt')
+  assert.equal(published.status, 'applied')
+  assert.equal(published.destination, 'ontoplato')
+  assert.equal(published.publishedCount, 2)
+  const deleted = await call('semantic-delete', { asset_ids: [1] })
+  assert.equal(deleted.status, 'applied')
+  assert.equal(deleted.deletedCount, 1)
+  assert.equal((await call('semantics')).semantics.total, 1)
+
+  await assert.rejects(call('semantic-save', { asset_type: 'term', name: '' }), /INVALID_SEMANTICS_ASSET/)
+  await assert.rejects(call('semantic-save', { asset_type: 'metric', name: '赢单率', description: '缺少表达式' }), /INVALID_SEMANTICS_ASSET/)
+  await assert.rejects(call('semantic-publish', { unexpected: true }), /INVALID_ARGUMENTS/)
+  await assert.rejects(call('semantic-delete', { asset_ids: [] }), /INVALID_SEMANTICS_OPERATION/)
+
+  const pending = fixture({ ask: true })
+  const waiting = await pending.call('semantic-save', { asset_type: 'term', name: '线索', description: '待确认术语' })
+  assert.equal(waiting.status, 'pending_confirmation')
+  assert.equal(pending.log.dispatch, 0)
+})
+

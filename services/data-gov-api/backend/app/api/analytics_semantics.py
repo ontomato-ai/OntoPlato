@@ -10,7 +10,7 @@ import hashlib
 import logging
 import httpx
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,9 +22,12 @@ from app.models import AnalyticsSemanticAsset, BusinessQuestion, User
 from app.schemas_base import BaseResponse
 from app.time_utils import utc_datetime_iso, utc_now
 from services.tools.adapters.analytics_semantics import (
+    adapter_apply_analytics_semantic_operations,
     adapter_compare_analytics_semantics_with_smartqa,
+    adapter_load_analytics_semantic_context,
     adapter_publish_analytics_semantics_to_smartqa,
     adapter_pull_analytics_semantics_from_smartqa,
+    adapter_validate_question_semantics,
 )
 
 from app.services.authz.project_access import verify_project_access
@@ -479,3 +482,54 @@ async def batch_delete_analytics_semantics(
         message="批量删除问数语义资产完成",
         data={"deleted": result.rowcount or 0, "refresh_events": ["refresh_analytics_semantics"]},
     )
+
+
+@router.post("/context", response_model=BaseResponse)
+async def load_analytics_semantic_context(
+    payload: dict = Body(default={}),
+    project_id: int = Query(..., gt=0),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """原生 Agent 读取有界的问数语义、问题、Schema 与建模依据上下文。"""
+    await verify_project_access(project_id, current_user, db)
+    body = {**dict(payload or {}), "project_id": project_id}
+    result, _status, ok = await adapter_load_analytics_semantic_context(db, payload=body)
+    if not ok:
+        raise HTTPException(status_code=400, detail=str(result.get("error") or "问数语义上下文读取失败"))
+    return BaseResponse.ok(data=result)
+
+
+@router.post("/validate", response_model=BaseResponse)
+async def validate_analytics_question_semantics(
+    payload: dict = Body(default={}),
+    project_id: int = Query(..., gt=0),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """校验一个业务问题当前命中的问数术语/口径，不修改业务数据。"""
+    await verify_project_access(project_id, current_user, db)
+    body = {**dict(payload or {}), "project_id": project_id}
+    result, _status, ok = await adapter_validate_question_semantics(db, payload=body)
+    if not ok:
+        raise HTTPException(status_code=400, detail=str(result.get("error") or "问数语义校验失败"))
+    return BaseResponse.ok(data=result)
+
+
+@router.post("/apply", response_model=BaseResponse)
+async def apply_analytics_semantic_operations(
+    payload: dict = Body(default={}),
+    project_id: int = Query(..., gt=0),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """用旧 Harness 的确定性写入适配器保存/删除问数语义，并返回引用校验报告。"""
+    await verify_project_access(project_id, current_user, db)
+    await _ensure_global_ontology_edit(db, current_user, project_id)
+    body = {**dict(payload or {}), "project_id": project_id}
+    result, _status, ok = await adapter_apply_analytics_semantic_operations(db, payload=body)
+    if not ok:
+        await db.rollback()
+        raise HTTPException(status_code=400, detail=str(result.get("error") or "问数语义写入失败"))
+    await db.commit()
+    return BaseResponse.ok(message=str(result.get("summary") or "问数语义操作完成"), data=result)

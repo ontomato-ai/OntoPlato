@@ -71,6 +71,10 @@ test("gewu-modeling preloads the original modeling method and its platform tool 
     (gewu.builtInSkills ?? []).some((skill) => skill.name === "ontoplato-gewu-questions"),
     true,
   );
+  assert.equal(
+    (gewu.builtInSkills ?? []).some((skill) => skill.name === "ontoplato-gewu-semantics"),
+    true,
+  );
 });
 
 test("gewu-knowledge is a dedicated interview preset with the native knowledge method and commands", () => {
