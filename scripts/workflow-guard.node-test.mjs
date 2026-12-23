@@ -97,6 +97,21 @@ test("images workflow keeps BuildKit cache in a dedicated package and read-only 
   assert.match(registry, /BUILD_CACHE_REF="\$\{BUILD_CACHE_REPO\}:\$\{target\}-\$\{arch\}"/);
 });
 
+test("images workflow installs native GeWu component dependencies before building the final images", () => {
+  const workflow = readFileSync(join(github, "workflows", "images.yml"), "utf8");
+  const buildJob = parseWorkflowJobs(workflow).get("build") ?? "";
+  const buildIndex = buildJob.indexOf('bash scripts/registry.sh build "$ARCH"');
+  assert.ok(buildIndex !== -1, "images workflow must build the final images");
+  for (const command of [
+    "npm ci --prefix services/sync-engine/frontend --no-audit --no-fund",
+    "npm ci --prefix applications/data-governance/ui --no-audit --no-fund",
+  ]) {
+    const installIndex = buildJob.indexOf(command);
+    assert.ok(installIndex !== -1, `images workflow must run: ${command}`);
+    assert.ok(installIndex < buildIndex, `images workflow must run before building images: ${command}`);
+  }
+});
+
 test("images workflow builds amd64-only for develop without waiting on checks and promotes guarded releases without rebuilding", () => {
   const workflow = readFileSync(join(github, "workflows", "images.yml"), "utf8");
   const jobs = parseWorkflowJobs(workflow);
