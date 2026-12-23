@@ -2,8 +2,8 @@
 // Only these named methods cross the panel boundary. Transport and project identity
 // are supplied by the server, never by the panel or the agent.
 import { createHash } from "node:crypto"
-export const reads = ["reviewOntologyRemoval","modelingPrescan","sourceOverview","tableSchema","listProjectChanges", "composerOptions", "conversationAgentId", "readCanvasProject", "readModelingScope", "readCompositionDrafts", "validateCanvasIdentity", "previewCompoundMapping", "readMappingTrial", "compareMappingTrial", "validateMappingRuleCanvas", "readDataSources", "readPermissionSnapshot", "readMappings", "manualCanvasPreview", "listWizardSources", "readWizardDraft", "readExpectedMatch", "directMappingProposal", "manualModelingDraft", "mappingTransformAdvice", "fetchAttributeTypeOptions", "validateClassIdentity", "previewModelRelation", "readModelRelationValidation", "jointInspect", "jointStatus", "listModelingDrafts", "readModelingDraft", "previewModelingDraft", "readLayout", "readLocks", "validateRelation", "readOntologyModel", "readGovernanceTodos", "readWorkbenchCoverage", "readWorkbenchChecks", "readSourceChanges", "readLatestQualityReport", "readLifecycleSummary", "listReleaseCandidates", "getReleaseCandidate", "getNextReleaseVersion", "listValidationSnapshots", "getValidationSnapshot", "listValidationFindings", "getDestinationStatus", "previewIdentityRebuild", "readVersions", "getVersionDetail", "readRollbackRecords", "diffOntology", "getReleasePackage", "getWaiverDetail", "listInstanceExtractionVersions", "extractionDependencies", "previewCanvasCompositionDataset", "previewInstanceDataset", "previewData", "readConnectors", "previewSource", "testDatabaseConnection", "testApiSource", "discoverApiSourceResources", "fetchApiSourceSchema", "previewApiSource", "previewModelingScopeImpact", "getChange", "getChangeRows", "getSourceChangeRenameCandidates", "previewSourceChangeImpact"];
-export const writes = ["deleteOntologyModel","writeOntology","directMappingCommit", "manualCanvasCommit", "saveMapping", "deleteMapping", "createAttribute", "updateAttribute", "deleteAttribute", "createObjectType", "updateObjectType", "deleteObjectType", "createModelRelation", "updateModelRelation", "deleteModelRelation", "createDomain", "saveDomain", "deleteDomain", "jointStart", "jointRetry", "saveModelingDraft", "applyModelingDraft", "discardModelingDraft", "saveLayout", "lockTargets", "unlockTargets", "startWorkbenchCheck", "setWorkbenchIssueDisposition", "updateQualityFindingStatus", "createSqlDataset", "createReleaseCandidate", "startCandidateValidation", "confirmReleaseCandidate", "publishReleaseCandidate", "confirmAndPublishReleaseCandidate", "cancelReleaseCandidate", "publishCurrent", "publishOntology", "createReleaseWaiver", "revokeReleaseWaiver", "initializeDestination", "acceptIdentityRebuild", "rollbackOntology", "createCanvasCompositionDataset", "sourceAction", "saveDatasource", "uploadSourceFile", "updateRelationship", "deleteRelationship", "confirmRelationships", "updateModelingScope", "bindSourceChangeRename", "approveSourceChange", "applySourceChange", "createSourceChangeSync", "rejectSourceChange", "handleChange"];
+export const reads = ["reviewOntologyRemoval","modelingPrescan","sourceOverview","tableSchema","listProjectChanges", "composerOptions", "conversationAgentId", "readCanvasProject", "readModelingScope", "readCompositionDrafts", "validateCanvasIdentity", "previewCompoundMapping", "readMappingTrial", "compareMappingTrial", "validateMappingRuleCanvas", "readDataSources", "readPermissionSnapshot", "readMappings", "manualCanvasPreview", "listWizardSources", "readWizardDraft", "readExpectedMatch", "directMappingProposal", "manualModelingDraft", "mappingTransformAdvice", "fetchAttributeTypeOptions", "validateClassIdentity", "previewModelRelation", "readModelRelationValidation", "jointInspect", "jointStatus", "listModelingDrafts", "readModelingDraft", "previewModelingDraft", "readLayout", "readLocks", "validateRelation", "readOntologyModel", "readGovernanceTodos", "readWorkbenchCoverage", "readWorkbenchChecks", "readSourceChanges", "readLatestQualityReport", "readLifecycleSummary", "listReleaseCandidates", "getReleaseCandidate", "getNextReleaseVersion", "listValidationSnapshots", "getValidationSnapshot", "listValidationFindings", "getDestinationStatus", "previewIdentityRebuild", "readVersions", "getVersionDetail", "readRollbackRecords", "diffOntology", "getReleasePackage", "getWaiverDetail", "listInstanceExtractionVersions", "extractionDependencies", "previewCanvasCompositionDataset", "previewInstanceDataset", "previewData", "readConnectors", "previewSource", "testDatabaseConnection", "testApiSource", "discoverApiSourceResources", "fetchApiSourceSchema", "previewApiSource", "previewModelingScopeImpact", "getChange", "getChangeRows", "getSourceChangeRenameCandidates", "previewSourceChangeImpact","readKnowledge","fieldProfile"];
+export const writes = ["deleteOntologyModel","writeOntology","directMappingCommit", "manualCanvasCommit", "saveMapping", "deleteMapping", "createAttribute", "updateAttribute", "deleteAttribute", "createObjectType", "updateObjectType", "deleteObjectType", "createModelRelation", "updateModelRelation", "deleteModelRelation", "createDomain", "saveDomain", "deleteDomain", "jointStart", "jointRetry", "saveModelingDraft", "applyModelingDraft", "discardModelingDraft", "saveLayout", "lockTargets", "unlockTargets", "startWorkbenchCheck", "setWorkbenchIssueDisposition", "updateQualityFindingStatus", "createSqlDataset", "createReleaseCandidate", "startCandidateValidation", "confirmReleaseCandidate", "publishReleaseCandidate", "confirmAndPublishReleaseCandidate", "cancelReleaseCandidate", "publishCurrent", "publishOntology", "createReleaseWaiver", "revokeReleaseWaiver", "initializeDestination", "acceptIdentityRebuild", "rollbackOntology", "createCanvasCompositionDataset", "sourceAction", "saveDatasource", "uploadSourceFile", "updateRelationship", "deleteRelationship", "confirmRelationships", "updateModelingScope", "bindSourceChangeRename", "approveSourceChange", "applySourceChange", "createSourceChangeSync", "rejectSourceChange", "handleChange","saveKnowledgeAsset"];
 export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("Assistant unavailable") }) {
  const dgGet = path => dgRequest(path)
  const sourceId = id => {
@@ -130,6 +130,164 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
  async function discoverApiSourceResources(payload){return dgRequest('/v1/data-access/api-sources/discover',{method:'POST',body:JSON.stringify(payload)})}
  async function fetchApiSourceSchema(payload){return dgRequest('/v1/data-access/api-sources/schema',{method:'POST',body:JSON.stringify(payload)})}
  async function previewApiSource(payload){return dgRequest('/v1/data-access/api-sources/preview',{method:'POST',body:JSON.stringify(payload)})}
+
+  const knowledgeCollections={object:'objects',term:'terms',rule:'rules',relation:'relations',flow:'flows',interview_note:'interview-notes'}
+  const knowledgeTextFields={object:'name',term:'name',rule:'name',relation:'predicate',flow:'name',interview_note:'title'}
+  function compactValueProfile(profile){
+   const raw=profile&&typeof profile==='object'&&!Array.isArray(profile)?profile:null
+   if(!raw)return null
+   const out={}
+   for(const [from,to] of [['basis','basis'],['sampled_rows','sampledRows'],['sample_size','sampledRows'],['null_rate','nullRate'],['distinct_count','distinctCount'],['distinct_count_capped','distinctCountCapped'],['distinct_ratio','distinctRatio'],['min_length','minLength'],['max_length','maxLength'],['avg_length','avgLength']]){
+    if(raw[from]!==undefined&&raw[from]!==null)out[to]=raw[from]
+   }
+   if(Array.isArray(raw.sample_values)&&raw.sample_values.length)out.sampleValues=raw.sample_values.slice(0,12)
+   if(raw.enum&&typeof raw.enum==='object'){
+    const values=Array.isArray(raw.enum.values)?raw.enum.values.slice(0,24):[]
+    if(values.length)out.enumValues=values
+    if(raw.enum.suspected)out.enumSuspected=true
+    if(raw.enum.values_truncated)out.enumValuesTruncated=true
+   }
+   if(Array.isArray(raw.top_values)&&raw.top_values.length)out.topValues=raw.top_values.slice(0,5).map(item=>({value:item?.value,count:item?.count,share:item?.share}))
+   if(raw.range&&typeof raw.range==='object')out.range=raw.range
+   return Object.keys(out).length?out:null
+  }
+  async function fieldProfile(sourceIdValue,tableName,schemaName,fields){
+   const sid=sourceId(sourceIdValue)
+   if(typeof tableName!=='string'||!tableName.trim())throw Error('INVALID_PROFILE_ARGUMENTS')
+   if(fields!==undefined&&(!Array.isArray(fields)||fields.some(field=>typeof field!=='string'||!field.trim())))throw Error('INVALID_PROFILE_ARGUMENTS')
+   const name=tableName.trim()
+   const payload=await apiRead('/v1/data-access/sources/'+sid+'/tables',{table_name:name})
+   const tables=(payload?.tables||[]).filter(t=>(t.table_name||t.tableName||t.name)===name&&(!schemaName||(t.schema_name||t.schemaName)===schemaName))
+   if(tables.length!==1)throw Error(tables.length?'TABLE_NOT_UNIQUE':'TABLE_NOT_FOUND')
+   const table=tables[0]
+   const keys=typeof table.primary_key==='string'?[table.primary_key]:asArray(table.primary_key)
+   const wanted=Array.isArray(fields)&&fields.length?new Set(fields.map(field=>field.trim()).filter(Boolean)):null
+   const columns=[]
+   for(const c of table.columns||[]){
+    const columnName=c.name||c.field_name||c.column_name||null
+    if(!columnName||(wanted&&!wanted.has(columnName)))continue
+    const rawProfile=c.value_profile||c.type_evidence?.value_tags||null
+    columns.push({name:columnName,type:c.type||c.data_type||c.column_type||null,label:c.display_name||c.semantic_name||c.comment||c.column_comment||c.alias||null,
+     primaryKey:keys.includes(columnName),nullable:c.nullable??null,profile:compactValueProfile(rawProfile)})
+   }
+   return {sourceId:Number(sid),tableName:name,schema:table.schema_name||table.schemaName||null,label:table.table_comment||table.comment||table.table_alias||null,
+    ...(wanted&&{requestedFields:[...wanted]}),columns}
+  }
+  function summarizeKnowledge(kind,item){
+   const omitted=new Set(['evidences','risk_reasons','source_summary','created_from_job_id','extraction_task_id'])
+   const row=Object.fromEntries(Object.entries(item||{}).filter(([key])=>!omitted.has(key)))
+   row.kind=kind
+   if(kind==='interview_note')row.name=item.title||item.name||''
+   return row
+  }
+  function knowledgeBucket(kind){return kind==='interview_note'?'interview_notes':kind+'s'}
+  async function readKnowledge(filter={}){
+   if(!filter||typeof filter!=='object'||Array.isArray(filter))throw Error('INVALID_KNOWLEDGE_FILTER')
+   const requestedKind=typeof filter.kind==='string'?filter.kind.trim():''
+   const kind=requestedKind&&requestedKind!=='all'?requestedKind:null
+   if(kind&&!knowledgeCollections[kind])throw Error('UNKNOWN_KNOWLEDGE_KIND')
+   let wantedId=0
+   if(filter.id!==undefined){wantedId=Number(filter.id);if(!Number.isSafeInteger(wantedId)||wantedId<=0)throw Error('INVALID_KNOWLEDGE_ID')}
+   const query=typeof filter.query==='string'?filter.query.trim().toLowerCase():''
+   const kinds=kind?[kind]:Object.keys(knowledgeCollections)
+   const result={projectId:Number(dg.projectId)}
+   for(const current of kinds){
+    const payload=await apiRead('/v1/knowledge/'+knowledgeCollections[current])
+    let rows=Array.isArray(payload)?payload:(Array.isArray(payload?.items)?payload.items:[])
+    if(wantedId)rows=rows.filter(row=>Number(row?.id)===wantedId)
+    if(query)rows=rows.filter(row=>JSON.stringify(row).toLowerCase().includes(query))
+    result[knowledgeBucket(current)]=rows.map(row=>summarizeKnowledge(current,row))
+   }
+   return result
+  }
+  function pickKnowledgeFields(values,keys){return Object.fromEntries(keys.filter(key=>values[key]!==undefined).map(key=>[key,values[key]]))}
+  async function saveKnowledgeAsset(input){
+   if(!input||typeof input!=='object'||Array.isArray(input))throw Error('INVALID_KNOWLEDGE_ASSET')
+   const kind=typeof input.kind==='string'?input.kind.trim():''
+   if(!knowledgeCollections[kind])throw Error('UNKNOWN_KNOWLEDGE_KIND')
+   const givenId=input.id===undefined?0:Number(input.id)
+   if(input.id!==undefined&&(!Number.isSafeInteger(givenId)||givenId<=0))throw Error('INVALID_KNOWLEDGE_ID')
+   const fields=Object.fromEntries(Object.entries(input).filter(([key])=>key!=='kind'&&key!=='id'))
+   const pid=String(dg.projectId)
+   if(kind==='interview_note'){
+    const allowed=['title','content','evidence_refs']
+    if(Object.keys(fields).some(key=>!allowed.includes(key)))throw Error('INVALID_KNOWLEDGE_FIELDS')
+    if(typeof fields.title!=='string'||!fields.title.trim()||typeof fields.content!=='string'||!fields.content.trim())throw Error('INVALID_KNOWLEDGE_ASSET')
+    if(fields.evidence_refs!==undefined&&!Array.isArray(fields.evidence_refs))throw Error('INVALID_KNOWLEDGE_ASSET')
+    const result=await apiPost('/v1/knowledge/interview-notes',pickKnowledgeFields(fields,allowed))
+    const savedId=Number(result?.id)
+    if(!Number.isSafeInteger(savedId)||savedId<=0)throw Error('KNOWLEDGE_SAVE_UNVERIFIED')
+    const snapshot=await readKnowledge({kind,id:savedId})
+    const asset=(snapshot.interview_notes||[]).find(row=>Number(row.id)===savedId)
+    if(!asset||asset.title!==fields.title.trim())throw Error('KNOWLEDGE_READBACK_FAILED')
+    return {id:savedId,kind,changed:result.created===false?'updated':'created',asset}
+   }
+   const updateAllowed={
+    object:['name','definition','object_type','domain','status','attributes'],
+    term:['name','definition','status'],
+    rule:['name','description','status'],
+    relation:['subject_object_id','predicate','object_object_id','relation_type','description','status'],
+    flow:['name','flow_type','description','status','participants','nodes','edges','lane_positions'],
+   }
+   const createAllowed={
+    object:['name','definition','object_type','domain','attributes'],
+    term:['name','aliases','english_name','definition','domain','related_object_id','field_mapping_hint'],
+    rule:['name','rule_kind','description','applicable_scope','applicable_object_id','condition_expression','business_formula','severity'],
+    relation:['subject_object_id','predicate','object_object_id','relation_type','description'],
+    flow:['name','flow_type','description','participants','nodes','edges','lane_positions'],
+   }
+   const updating=givenId>0
+   const allowed=updating?updateAllowed[kind]:createAllowed[kind]
+   if(Object.keys(fields).some(key=>!allowed.includes(key)))throw Error('INVALID_KNOWLEDGE_FIELDS')
+   if(!updating){
+    const required={object:['name'],term:['name'],rule:['name'],relation:['subject_object_id','predicate','object_object_id'],flow:['name']}[kind]
+    if(required.some(key=>fields[key]===undefined||fields[key]===null||String(fields[key]).trim()===''))throw Error('INVALID_KNOWLEDGE_ASSET')
+   }
+   let payload=pickKnowledgeFields(fields,allowed)
+   if(kind==='object'&&payload.attributes!==undefined){
+    if(!Array.isArray(payload.attributes)||payload.attributes.some(attr=>!attr||typeof attr!=='object'||Array.isArray(attr)))throw Error('INVALID_KNOWLEDGE_ASSET')
+    const attrKeys=updating?['id','name','display_name','data_type','definition','is_identifier','is_required']:['name','display_name','data_type','definition','is_identifier','is_required']
+    payload={...payload,attributes:payload.attributes.map(attr=>pickKnowledgeFields(attr,attrKeys))}
+   }
+   const collection=knowledgeCollections[kind]
+   let savedId=givenId
+   let result
+   if(updating){
+    if(kind==='object'&&payload.attributes!==undefined){
+     const {attributes:attrs,...top}=payload
+     if(Object.keys(top).length)await dgRequest('/v1/knowledge/'+collection+'/'+savedId+'?project_id='+pid,{method:'PUT',body:JSON.stringify(top)})
+     for(const attr of attrs){
+      const aid=attr.id===undefined?0:Number(attr.id)
+      const body=Object.fromEntries(Object.entries(attr).filter(([key])=>key!=='id'))
+      if(attr.id!==undefined&&(!Number.isSafeInteger(aid)||aid<=0))throw Error('INVALID_KNOWLEDGE_ASSET')
+      if(aid)await dgRequest('/v1/knowledge/objects/'+savedId+'/attributes/'+aid+'?project_id='+pid,{method:'PUT',body:JSON.stringify(body)})
+      else await apiPost('/v1/knowledge/objects/'+savedId+'/attributes',body)
+     }
+    }else{
+     await dgRequest('/v1/knowledge/'+collection+'/'+savedId+'?project_id='+pid,{method:'PUT',body:JSON.stringify(payload)})
+    }
+   }else{
+    let createPayload=payload
+    if(kind==='flow'){
+     const extras=pickKnowledgeFields(payload,['nodes','edges','lane_positions'])
+     createPayload=pickKnowledgeFields(payload,['name','flow_type','description','participants'])
+     result=await apiPost('/v1/knowledge/flows',createPayload)
+     savedId=Number(result?.id)
+     if(!Number.isSafeInteger(savedId)||savedId<=0)throw Error('KNOWLEDGE_SAVE_UNVERIFIED')
+     if(Object.keys(extras).length)await dgRequest('/v1/knowledge/flows/'+savedId+'?project_id='+pid,{method:'PUT',body:JSON.stringify(extras)})
+    }else{
+     result=await apiPost('/v1/knowledge/'+collection,createPayload)
+     savedId=Number(result?.id)
+     if(!Number.isSafeInteger(savedId)||savedId<=0)throw Error('KNOWLEDGE_SAVE_UNVERIFIED')
+    }
+   }
+   const snapshot=await readKnowledge({kind,id:savedId})
+   const bucket=snapshot[knowledgeBucket(kind)]||[]
+   const asset=bucket.find(row=>Number(row.id)===savedId)
+   const nameField=knowledgeTextFields[kind],expected=fields[nameField]
+   if(!asset||(expected!==undefined&&String(asset[nameField]??'')!==String(expected).trim()))throw Error('KNOWLEDGE_READBACK_FAILED')
+   return {id:savedId,kind,changed:updating?'updated':'created',asset}
+  }
  async function uploadSourceFile(file) {
    const body = new FormData()
    body.append('file', file.blob, file.name)
@@ -332,9 +490,9 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
        nullable:c.nullable??null
      }))}
    },
-   async conversationAgentId(){
+   async conversationAgentId(kind='gewu-modeling'){
      const agents = await assistant('agents?applicationId=app-datagov-workbench&entryKey=datagov-workbench-main&pageKey=datagov-workbench-main')
-     return agents.presetAgentIds?.['gewu-modeling'] || null
+     return agents.presetAgentIds?.[kind] || null
    },
    async composerOptions(agentId,part='all'){
     const mode=part||'all'
@@ -478,6 +636,9 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
    fetchApiSourceSchema,
    previewApiSource,
    uploadSourceFile,
+   readKnowledge,
+   fieldProfile,
+   saveKnowledgeAsset,
    updateRelationship,
    deleteRelationship,
    confirmRelationships,

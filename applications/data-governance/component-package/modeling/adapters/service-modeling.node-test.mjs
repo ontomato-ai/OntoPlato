@@ -30,11 +30,30 @@ function fixture(options={}) {
   if(options.language)env.ONTOMATO_LANGUAGE=options.language
   const log={calls:[],writes:0,keys:[],dispatch:0,languages:[],created:[],tests:[]}
   let ontologyId=options.ontologyId??null, intent, result, intentMethod, sources=[{id:3,name:'test',config:'private'}]
+  const knowledgeStore={objects:[],terms:[],rules:[],relations:[],flows:[],'interview-notes':[]}
+  let knowledgeNext=200
   const methods=modelingMethods({projectId:7},async (path,req)=>{
     if(path.includes('/sources/test-database-connection'))assert.equal(JSON.parse(req.body).project_id,7)
     else assert.match(path,/[?&]project_id=7\b/)
     if(path.startsWith('/v1/ontology/?'))return ontologyId?[{id:ontologyId}]:[]
     if(path.includes('/tables?'))return {tables:[{table_name:'orders',columns:[{name:'id',type:'integer',sample:'private'}]}]}
+    if(path.startsWith('/v1/knowledge/')){
+      const url=new URL(path,'http://fixture.invalid'), method=req?.method||'GET', collection=url.pathname.split('/').pop()
+      const rows=knowledgeStore[collection]
+      if(!rows)throw Error('Unexpected knowledge collection '+collection)
+      if(method==='GET')return {items:rows,total:rows.length}
+      if(method==='POST'){
+        const data=JSON.parse(req.body)
+        if(collection==='interview-notes'){
+          const previous=rows.find(row=>row.title===data.title)
+          if(previous){previous.content=data.content;previous.evidence_refs=data.evidence_refs||[];return {...previous,created:false}}
+          const created={id:++knowledgeNext,title:data.title,content:data.content,evidence_refs:data.evidence_refs||[]}
+          rows.push(created);return {...created,created:true}
+        }
+        const created={id:++knowledgeNext,...data};rows.push(created);return created
+      }
+      throw Error('Unexpected knowledge request '+method+' '+path)
+    }
     if(path.includes('/sources/test-database-connection')){
       assert.equal(req.method,'POST');const data=JSON.parse(req.body);assert.equal(data.project_id,7)
       log.tests.push(data);return {connected:true,status:'connected',message:'连接成功',elapsed_ms:12}
@@ -79,7 +98,9 @@ function fixture(options={}) {
       assert.deepEqual(body,{})
       log.dispatch++
       // Like the platform store, replay an existing receipt instead of executing again.
-      result??=await (intentMethod==='saveDatasource'?methods.saveDatasource(...intent.call.input.args):methods.writeOntology(...intent.call.input.args))
+      result??=await (intentMethod==='saveDatasource'?methods.saveDatasource(...intent.call.input.args)
+        :intentMethod==='saveKnowledgeAsset'?methods.saveKnowledgeAsset(...intent.call.input.args)
+        :methods.writeOntology(...intent.call.input.args))
       if(options.lost)throw Error('SIMULATED_LOST_RECEIPT')
       return respond({kind:'dispatched',intentId,outcome:{kind:'success',data:{result}}})
     }
@@ -98,8 +119,8 @@ function fixture(options={}) {
     }
     assert.ok(url.endsWith('/intents'))
     createPanelHumanOperationIntentRequestSchema.parse(body)
-    if(method==='saveDatasource'){
-      assert.equal(body.operationId,'sources.gewu_saveDatasource')
+    if(method==='saveDatasource'||method==='saveKnowledgeAsset'){
+      assert.equal(body.operationId,method==='saveDatasource'?'sources.gewu_saveDatasource':'modeling.gewu_saveKnowledgeAsset')
       assert.equal(body.call.target,null)
       assert.equal(body.call.input.args.length,1)
     }else{
@@ -302,3 +323,194 @@ test('native composer never clears its last model while refreshing and loads ski
   assert.match(source, /applyComposerOptions\(agentId,\{error:error\?\.message\|\|String\(error\)\}\)/)
 })
 
+test('field profile is read-only and returns bounded enum/top values from existing DataGov column profiles', async () => {
+  const calls = []
+  const methods = modelingMethods({ projectId: 7 }, async (path, options) => {
+    calls.push({ path, options })
+    if (path.startsWith('/v1/data-access/sources/3/tables?')) return { tables: [{
+      table_name: 'crm_lead', schema_name: 'public', table_comment: '销售线索', primary_key: ['id'],
+      columns: [
+        { name: 'id', type: 'bigint', nullable: false, value_profile: { basis: 'controlled_sample', sampled_rows: 200, distinct_count: 200, distinct_count_capped: true } },
+        { name: 'status', type: 'varchar', nullable: true, value_profile: {
+          basis: 'controlled_sample', sampled_rows: 200, distinct_count: 4, distinct_ratio: 0.02,
+          sample_values: ['new', 'won', 'lost'], enum: { suspected: true, values: ['new', 'won', 'lost'] },
+          top_values: [{ value: 'new', count: 100, share: 0.5, internal_note: 'do not expose' }],
+          range: { min: 'a', max: 'z' },
+        } },
+      ],
+    }] }
+    throw Error('Unexpected request ' + path)
+  })
+  const profile = await methods.fieldProfile(3, 'crm_lead', undefined, ['status'])
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].options, undefined)
+  assert.match(calls[0].path, /^\/v1\/data-access\/sources\/3\/tables\?project_id=7&table_name=crm_lead$/)
+  assert.equal(profile.columns.length, 1)
+  assert.equal(profile.columns[0].name, 'status')
+  assert.equal(profile.columns[0].primaryKey, false)
+  assert.deepEqual(profile.columns[0].profile.enumValues, ['new', 'won', 'lost'])
+  assert.equal(profile.columns[0].profile.enumSuspected, true)
+  assert.deepEqual(profile.columns[0].profile.topValues, [{ value: 'new', count: 100, share: 0.5 }])
+  assert.deepEqual(profile.columns[0].profile.sampleValues, ['new', 'won', 'lost'])
+  assert.deepEqual(profile.columns[0].profile.range, { min: 'a', max: 'z' })
+  assert.equal('internal_note' in profile.columns[0].profile.topValues[0], false)
+})
+
+test('knowledge assets save through project-scoped APIs and are verified by readback; interview notes upsert by title', async () => {
+  const store = { objects: [], terms: [], rules: [], relations: [], flows: [], interviewNotes: [] }
+  const calls = []
+  let sequence = 100
+  const sourcePath = { object: 'objects', term: 'terms', rule: 'rules', relation: 'relations', flow: 'flows' }
+  const dgRequest = async (path, options = {}) => {
+    const url = new URL(path, 'http://fixture.invalid')
+    assert.equal(url.searchParams.get('project_id'), '7')
+    const method = options.method || 'GET'
+    const segments = url.pathname.split('/').filter(Boolean)
+    calls.push(method + ' ' + url.pathname)
+    if (method === 'GET') {
+      if (url.pathname === '/v1/knowledge/interview-notes') return { items: store.interviewNotes, total: store.interviewNotes.length }
+      const resource = url.pathname.split('/').pop()
+      return { items: store[resource] || [], total: (store[resource] || []).length }
+    }
+    const data = options.body ? JSON.parse(options.body) : {}
+    if (method === 'POST') {
+      if (url.pathname === '/v1/knowledge/interview-notes') {
+        const previous = store.interviewNotes.find(row => row.title === data.title)
+        if (previous) { previous.content = data.content; previous.evidence_refs = data.evidence_refs || []; return { id: previous.id, title: previous.title, content: previous.content, created: false } }
+        const created = { id: ++sequence, title: data.title, content: data.content, evidence_refs: data.evidence_refs || [] }
+        store.interviewNotes.push(created)
+        return { ...created, created: true }
+      }
+      const kind = segments[2]
+      const created = { id: ++sequence, ...data }
+      store[kind].push(created)
+      return created
+    }
+    if (method === 'PUT') {
+      const id = Number(segments.at(-1))
+      const kind = segments[2]
+      const row = store[kind].find(item => item.id === id)
+      assert.ok(row, 'PUT target exists')
+      Object.assign(row, data)
+      return { ok: true }
+    }
+    throw Error('Unexpected request ' + method + ' ' + path)
+  }
+  const methods = modelingMethods({ projectId: 7 }, dgRequest)
+
+  const object = await methods.saveKnowledgeAsset({ kind: 'object', name: '销售线索', definition: '待跟进的客户机会', attributes: [{ name: 'status', data_type: 'String' }] })
+  assert.equal(object.changed, 'created')
+  assert.equal(object.id, 101)
+  assert.equal(object.asset.name, '销售线索')
+  assert.equal(object.asset.attributes[0].name, 'status')
+  assert.equal(calls[0], 'POST /v1/knowledge/objects')
+  assert.equal(calls.at(-1), 'GET /v1/knowledge/objects')
+
+  const term = await methods.saveKnowledgeAsset({ kind: 'term', name: '线索', definition: '销售线索简称', aliases: ['潜客'] })
+  assert.equal(term.id, 102)
+  const relation = await methods.saveKnowledgeAsset({ kind: 'relation', subject_object_id: 101, predicate: '拥有', object_object_id: 101, description: '自关联示例' })
+  assert.equal(relation.id, 103)
+  assert.equal(relation.asset.predicate, '拥有')
+  const rule = await methods.saveKnowledgeAsset({ kind: 'rule', name: '赢单金额口径', description: '按确认收入统计', business_formula: 'sum(amount)' })
+  assert.equal(rule.id, 104)
+  const flow = await methods.saveKnowledgeAsset({ kind: 'flow', name: '线索转化流程', participants: ['销售'], nodes: [{ id: 'start', name: '创建' }] })
+  assert.equal(flow.id, 105)
+  assert.equal(flow.asset.nodes[0].name, '创建')
+  assert.ok(calls.includes('PUT /v1/knowledge/flows/105'))
+
+  const updated = await methods.saveKnowledgeAsset({ id: 101, kind: 'object', definition: '更新后的定义' })
+  assert.equal(updated.changed, 'updated')
+  assert.equal(updated.asset.definition, '更新后的定义')
+  assert.ok(calls.includes('PUT /v1/knowledge/objects/101'))
+
+  const all = await methods.readKnowledge()
+  assert.deepEqual(Object.keys(all).sort(), ['flows', 'interview_notes', 'objects', 'projectId', 'relations', 'rules', 'terms'])
+  assert.equal(all.objects.length, 1)
+  assert.equal(all.objects[0].evidences, undefined)
+  assert.equal((await methods.readKnowledge({ kind: 'term', query: '潜客' })).terms.length, 1)
+
+  const note = await methods.saveKnowledgeAsset({ kind: 'interview_note', title: '业务需求访谈纪要', content: '# 纪要\n已确认线索状态', evidence_refs: [{ source: '用户口述', summary: '状态有四种' }] })
+  assert.equal(note.changed, 'created')
+  assert.equal(note.asset.title, '业务需求访谈纪要')
+  const noteAgain = await methods.saveKnowledgeAsset({ kind: 'interview_note', title: '业务需求访谈纪要', content: '# 纪要\n更新' })
+  assert.equal(noteAgain.changed, 'updated')
+  assert.equal(noteAgain.id, note.id)
+  assert.equal(store.interviewNotes.length, 1)
+  assert.equal(noteAgain.asset.content, '# 纪要\n更新')
+  await assert.rejects(methods.saveKnowledgeAsset({ kind: 'unknown', name: 'x' }), /UNKNOWN_KNOWLEDGE_KIND/)
+  await assert.rejects(methods.saveKnowledgeAsset({ kind: 'term', name: 'x', unsupported: true }), /INVALID_KNOWLEDGE_FIELDS/)
+})
+
+test('native quick actions resolve interview and knowledge work to gewu-knowledge while generic tasks use the platform assistants', async () => {
+  const source = await file('applications/data-governance/component-package/modeling/build.mjs')
+  assert.match(source, /function nativeAgentKindForTask\(task=\{\}\)/)
+  assert.match(source, /module==='business_interview'\|\|module==='knowledge_extraction'/)
+  assert.match(source, /module==='general_ai'\|\|module==='skill_creator'\|\|module==='platform_navigation_assistant'/)
+  assert.match(source, /const resolved=await requireBridge\(\)\.conversationAgentId\(kind\)/)
+  assert.match(source, /preferredId:preferredAgentId/)
+  assert.match(source, /const nativeSession=computed\(\(\)=>/)
+  assert.match(source, /if\(!id\.value&&!await selectPreferredAgent\(nativeAgentKindForTask\(task\)\)\)return/)
+  assert.match(source, /void selectPreferredAgent\(nativeAgentKindForTask\(task\),\{quiet:true\}\)/)
+})
+test('platform conversation agent ids resolve by preset kind and the knowledge preset preloads its dedicated method', async () => {
+  const requested = []
+  const assistant = async path => {
+    requested.push(path)
+    return { presetAgentIds: { 'gewu-modeling': 'modeling-id', 'gewu-knowledge': 'knowledge-id', regular: 'regular-id' } }
+  }
+  const methods = modelingMethods({ projectId: 7 }, async () => { throw Error('Unexpected governance request') }, assistant)
+  assert.equal(await methods.conversationAgentId(), 'modeling-id')
+  assert.equal(await methods.conversationAgentId('gewu-knowledge'), 'knowledge-id')
+  assert.equal(await methods.conversationAgentId('regular'), 'regular-id')
+  assert.equal(requested.length, 3)
+  const presets = await file('packages/workbench-server/src/services/assistant/preset-definitions.ts')
+  assert.match(presets, /"gewu-knowledge":\s*\{/)
+  assert.match(presets, /platformSkillRef\("ontoplato-gewu-knowledge"\), preload: true/)
+  const knowledge = await file('skills/zh/ontoplato-gewu-knowledge/SKILL.md')
+  assert.match(knowledge, /profile/)
+  assert.match(knowledge, /knowledge-save/)
+  assert.match(knowledge, /最多 12 轮/)
+})
+
+test('knowledge-save waits for native confirmation and reports only the applied readback receipt; knowledge and profile commands stay project scoped', async () => {
+  const objectFixture = fixture()
+  const object = await objectFixture.call('knowledge-save', { kind: 'object', name: '销售线索', definition: '待跟进的客户机会', attributes: [{ name: '状态', data_type: 'String' }] })
+  assert.equal(object.kind, 'gewu.knowledge.receipt')
+  assert.equal(object.status, 'applied')
+  assert.equal(object.assetKind, 'object')
+  assert.equal(object.assetName, '销售线索')
+  assert.equal(object.assetId, 201)
+  assert.equal(object.readback.name, '销售线索')
+  assert.equal('asset' in object, false)
+  assert.equal('definition' in object, false)
+
+  const all = await objectFixture.call('knowledge')
+  assert.equal(all.knowledge.objects.length, 1)
+  assert.equal(all.knowledge.objects[0].kind, 'object')
+  const termFixture = fixture()
+  const term = await termFixture.call('knowledge-save', { kind: 'term', name: '线索', definition: '销售线索的简称', aliases: ['潜客'] })
+  assert.equal(term.status, 'applied')
+  const termReadback = await termFixture.call('knowledge', { kind: 'term', id: term.assetId })
+  assert.deepEqual(termReadback.knowledge.terms.map(row => row.name), ['线索'])
+
+  const noteFixture = fixture()
+  const note = await noteFixture.call('knowledge-save', { kind: 'interview_note', title: '业务需求访谈纪要', content: '# 纪要\n已确认线索状态', evidence_refs: [{ source: '用户口述', summary: '状态需要确认' }] })
+  assert.equal(note.status, 'applied')
+  assert.equal(note.readback.kind, 'interview_note')
+  assert.equal(note.readback.name, '业务需求访谈纪要')
+  assert.equal(JSON.stringify(note).includes('已确认线索状态'), false)
+
+  const profile = await objectFixture.call('profile', { sourceId: 3, tableName: 'orders', fields: ['id'] })
+  assert.equal(profile.profile.columns[0].name, 'id')
+  assert.equal(profile.profile.columns[0].profile, null)
+  assert.doesNotMatch(JSON.stringify(profile), /private/)
+
+  await assert.rejects(objectFixture.call('knowledge-save', { kind: 'term', name: 'x', bad: true }), /INVALID_ARGUMENTS/)
+  await assert.rejects(objectFixture.call('knowledge-save', { kind: 'term', name: '' }), /INVALID_KNOWLEDGE_ASSET/)
+  await assert.rejects(objectFixture.call('knowledge', { kind: 'nope' }), /INVALID_KNOWLEDGE_FILTER/)
+
+  const pending = fixture({ ask: true })
+  const waiting = await pending.call('knowledge-save', { kind: 'flow', name: '线索转化流程' })
+  assert.equal(waiting.status, 'pending_confirmation')
+  assert.equal(pending.log.dispatch, 0)
+})

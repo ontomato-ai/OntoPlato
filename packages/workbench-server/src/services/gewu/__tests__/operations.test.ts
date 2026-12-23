@@ -317,4 +317,23 @@ describe("native GeWu product bindings", () => {
     if (blocked?.effect !== "write" || !blocked?.prepareCall) throw Error("missing write guard");
     await expect(blocked.prepareCall(host, { target: null, input: { args: [1, payload] } }, { agentRun })).rejects.toThrow();
   });
+
+  it("allows confirmed knowledge asset writes and keeps their confirmation free of unrelated secrets", async () => {
+    const op = gewuOperations.find(o => o.handlerRef === "gewu.saveKnowledgeAsset");
+    if (!op || op.effect !== "write" || !op.prepareCall || !op.describeConfirmation) throw Error("missing knowledge guard");
+    const agentRun = { sessionId: "local", runId: "test", toolCallId: "fixture-knowledge" };
+    const payload = { kind: "term", name: "Lead", definition: "A qualified opportunity", aliases: ["prospect"] };
+    const prepared = await op.prepareCall(host, { target: null, input: { args: [payload] } }, { agentRun });
+    expect(prepared).toEqual({ target: null, input: { args: [payload] } });
+    const described = await op.describeConfirmation(host, prepared);
+    expect(described?.target).toContain("新增业务术语「Lead」");
+    expect(described?.summary).toContain("知识资产");
+    expect(JSON.stringify(described)).not.toContain("prospect");
+    for (const args of [[], [null], ["x"], [payload, payload]]) {
+      await expect(op.prepareCall(host, { target: null, input: { args } }, { agentRun })).rejects.toMatchObject({ code: "GEWU_SCOPE_INVALID" });
+    }
+    const blocked = gewuOperations.find(o => o.handlerRef === "gewu.saveMapping");
+    if (blocked?.effect !== "write" || !blocked?.prepareCall) throw Error("missing write guard");
+    await expect(blocked.prepareCall(host, { target: null, input: { args: [1, payload] } }, { agentRun })).rejects.toThrow();
+  });
 });

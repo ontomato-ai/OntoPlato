@@ -757,23 +757,51 @@ function choose(kind,key){selected.value=key?kind+':'+key:null}
 function domainName(id){return graph.value.domains.find(d=>d.id===id)?.name||id}
 host.upload=(key,file)=>requireBridge().upload(key,file)
 host.importAttachment=(file)=>requireBridge().uploadSourceFile(file)
-const changeProjectId=ref(0),sourceCount=ref(0),entryAgent=ref(null)
-async function resolveEntryAgent(){
- try{entryAgent.value=await requireBridge().conversationAgentId()}
- catch{notice.value='无法读取本页默认智能体，请刷新后再试'}
+const changeProjectId=ref(0),sourceCount=ref(0),entryAgent=ref(null),preferredAgentId=ref(null),entryAgents=ref({})
+const NATIVE_AGENT_KINDS={modeling:'gewu-modeling',knowledge:'gewu-knowledge',regular:'regular'}
+function nativeAgentKindForTask(task={}){
+ const action=String(task?.requested_capability||task?.action||'').trim()
+ const module=String(task?.module||'').trim()
+ if(action==='business_requirements_interview'||action==='process_document'||action==='extract_knowledge'||action==='reextract_knowledge_file'||module==='business_interview'||module==='knowledge_extraction')return NATIVE_AGENT_KINDS.knowledge
+ if(module==='general_ai'||module==='skill_creator'||module==='platform_navigation_assistant')return NATIVE_AGENT_KINDS.regular
+ return NATIVE_AGENT_KINDS.modeling
 }
-onMounted(resolveEntryAgent)
+async function resolveEntryAgent(kind='gewu-modeling'){
+ if(entryAgents.value[kind]){if(kind==='gewu-modeling')entryAgent.value=entryAgents.value[kind];return entryAgents.value[kind]}
+ try{
+  const resolved=await requireBridge().conversationAgentId(kind)
+  if(resolved)entryAgents.value={...entryAgents.value,[kind]:resolved}
+  if(kind==='gewu-modeling')entryAgent.value=resolved||null
+  return resolved||null
+ }catch(error){
+  if(kind==='gewu-modeling')notice.value='无法读取本页默认智能体，请刷新后再试'
+  return null
+ }
+}
+async function selectPreferredAgent(kind,{quiet=false}={}){
+ const resolved=await resolveEntryAgent(kind)
+ if(!resolved){if(!quiet)notice.value='当前任务对应的格物智能体尚未就绪，请刷新后再试';return null}
+ preferredAgentId.value=resolved
+ return resolved
+}
+onMounted(async()=>{
+ const modeling=await resolveEntryAgent('gewu-modeling')
+ if(modeling&&!preferredAgentId.value)preferredAgentId.value=modeling
+ void resolveEntryAgent('gewu-knowledge')
+ void resolveEntryAgent('regular')
+})
 const {input,items,runs,notice,loading,busy,dispatching,send,stop,title,id,sessionAgentId,sessionRun,question,answerDecision,clear,refreshHistory,uploads,addFiles,removeUpload,archive,download,recovery}=conversation({
- member,host,agent,session,candidates,resources,current,onRunProgress,preferredId:entryAgent
+ member,host,agent,session,candidates,resources,current,onRunProgress,preferredId:preferredAgentId
 })
 const composerConfig=ref(null)
 const composerAgentId=computed(()=>{
  // A just-created session has no history page yet; keep its entry agent so the
  // model chip does not flash back while the composer configuration loads.
- if(id.value)return sessionAgentId.value||entryAgent.value||null
+ if(id.value)return sessionAgentId.value||preferredAgentId.value||entryAgent.value||null
  const rows=candidates.value
  if(rows?.status!=='ready')return null
- return rows.value.find(r=>r.primaryKey===entryAgent.value)?.primaryKey||null
+ const preferred=preferredAgentId.value||entryAgent.value
+ return rows.value.find(r=>r.primaryKey===preferred)?.primaryKey||null
 })
 // Keep the last successful options per agent. A refresh must not blank the
 // composer while the platform answers, and the chip keeps its previous model
@@ -859,10 +887,11 @@ onBeforeUnmount(unsubscribeProgress)
 let canvasEpoch=0,viewSequence=0
 const confirmedSession=ref(''),switching=ref(false)
 const modelingSession=computed(()=>!!(id.value&&confirmedSession.value===id.value&&entryAgent.value&&sessionAgentId.value===entryAgent.value))
+const nativeSession=computed(()=>!!(id.value&&confirmedSession.value===id.value&&sessionAgentId.value&&Object.values(entryAgents.value).includes(sessionAgentId.value)))
 // A new session has no channel actor until its first send. Read the host
 // preference only for a bound session; do not carry it over to a new chat.
 const panelSettings=inject('gewu.panelSettings',null)
-const settingSession=computed(()=>panelSettings&&modelingSession.value&&sessionRun.value?.id?id.value:null)
+const settingSession=computed(()=>panelSettings&&nativeSession.value&&sessionRun.value?.id?id.value:null)
 const confirmBeforeExecute=ref(null),savingMode=ref(false),modeOpen=ref(false),modeError=ref(false)
 let modeVersion=0
 async function readSessionMode(){
@@ -1264,7 +1293,7 @@ const turns=computed(()=>conversationTurns(items.value,interrupt.value,
 async function reconcileVisibleTurn(){
  if(document.visibilityState!=='visible')return
  if(backgroundRunning.value&&!listLoading.value)void reloadList()
- if(!id.value||loading.value||switching.value||!modelingSession.value)return
+ if(!id.value||loading.value||switching.value||!nativeSession.value)return
  if(checkingResume)return
  void readSessionMode()
  const key=id.value
@@ -2258,8 +2287,8 @@ async function dispatchChat(text,context){
  if(checkingResume||busy.value||loading.value||switching.value){notice.value='请稍后再发送，草稿已保留';return}
  input.value=text
  if(question.value)return resumeDecision({ask_request_id:question.value.requestId,user_input:text})
- if(id.value&&!modelingSession.value){
-  notice.value='当前历史会话未连接内置格物建模助手，请新建格物会话后继续。';return
+ if(id.value&&!nativeSession.value){
+  notice.value='当前历史会话未连接内置格物智能体，请新建格物会话后继续。';return
  }
  // A stopped run is not a suspended ask. Re-bind a new user turn only
  // after checking both history and the active model (including id=0).
@@ -2284,6 +2313,7 @@ async function dispatchChat(text,context){
   finally{checkingResume=false}
  }
  const task=resume?{module:'ontology_modeling',source:'interrupted_modeling',last_write:'not_executed'}:context||prefill.value||{}
+ if(!id.value&&!await selectPreferredAgent(nativeAgentKindForTask(task)))return
  const page=activeWorkbenchPageContext.value
  const executionContext={...buildPageExecutionContextEvidence(task.module||'ontology_modeling'),...task}
  const projectWide=task.entity_id===null&&task.entity_type===null
@@ -2321,7 +2351,7 @@ async function dispatchChat(text,context){
  if(sessionKey!==id.value||input.value!==text||busy.value||switching.value||savingMode.value||modeError.value==='write')return
  // Bind the turn after createSession / session.set and attachment staging.
  return send(async key=>{
-  if(!modelingSession.value)throw Error('未能核实当前格物会话，未发送。请刷新后再试。')
+  if(!nativeSession.value)throw Error('未能核实当前格物会话，未发送。请刷新后再试。')
   if(typeof navigator!=='undefined'&&navigator.onLine===false)throw Error('网络已断开，请恢复连接后再发送。')
   // Only an explicit UI task needs a live browser. Keep pageSkillContext
   // for skill resolution but don't attach a view to service-only turns.
@@ -2340,8 +2370,10 @@ async function dispatchChat(text,context){
 }
 function handleAdviceActionSelected(action){
  if(!action.prompt)return
- prefill.value={source:'project_next_step_advice',module:action.module||'project_workbench',
+ const task={source:'project_next_step_advice',module:action.module||'project_workbench',
   requested_capability:action.action_key||'',...(action.entry_action?{action:action.entry_action}:{}),params:action.params||{}}
+ prefill.value=task
+ if(!id.value)void selectPreferredAgent(nativeAgentKindForTask(task),{quiet:true})
 }
 function autoSend(action){
  if(!action?.prompt)return

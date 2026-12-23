@@ -7,6 +7,8 @@ Run node "<actual directory of SKILL.md>/scripts/modeling.mjs" with one of:
 - model / mappings / coverage / checks / todos use the active ontology; stop these reads on no_ontology.
 - connection-test '{"type":"postgresql","config":{...}}': read-only relational connectivity check; nothing is saved. Put the connector fields (host, port, database, schema, username, user, password, etc.) in config.
 - datasource: only when the user explicitly asks to add a data source and supplies the connection details. Stdin takes one JSON object with only name, type, optional description, optional tags and config. Never pass project_id, ontologyId, user or approval flags. The example is only a format; substitute the real connector fields and user-supplied values, never guess credentials. After saving, verify the receipt and overview.
+- knowledge / profile: `knowledge` reads saved knowledge assets (object, term, rule, relation, flow, interview_note) by kind, id or query. `profile` takes sourceId, tableName and optional schema/fields and returns low-cardinality enum values, top values and controlled-sample statistics without changing the source.
+- knowledge-save: reads exactly one knowledge asset JSON from standard input and must be followed by readback. It saves objects (including attributes), relations, terms, rules, flows and interview minutes without writing the formal ontology. See ontoplato-gewu-knowledge for the full field contract.
 
 ```sh
 node "<directory>/scripts/modeling.mjs" datasource <<'GEWU_JSON'

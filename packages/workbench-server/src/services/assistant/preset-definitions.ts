@@ -90,6 +90,21 @@ export const presetAgentDefinitions = {
     delegationTargets: [] as readonly AgentRef[],
     icon: JSON.stringify({ key: "Workflow", color: "#EAF3FF" }),
   },
+  "gewu-knowledge": {
+    kind: "gewu-knowledge",
+    applicationId: "app-datagov-workbench",
+    name: "格物知识访谈助手",
+    description: "在格物工作台中通过业务访谈沉淀有依据的对象、关系、术语、规则、流程与访谈纪要。",
+    skills: [] as readonly RuntimeSkillSelection[],
+    builtInSkills: [
+      { ...platformSkillRef("ontoplato-gewu-modeling"), preload: true },
+      { ...platformSkillRef("ontoplato-gewu-knowledge"), preload: true },
+      DEFAULT_PAGE_OPERATOR_SKILL,
+    ],
+    supportedCallbacks: ["page-control"] as readonly OntoplatoSkillCallback[],
+    delegationTargets: [] as readonly AgentRef[],
+    icon: JSON.stringify({ key: "BookOpenCheck", color: "#FFF4E5" }),
+  },
 } as const;
 
 export type PresetAgentKind = keyof typeof presetAgentDefinitions;
@@ -121,6 +136,7 @@ export const presetAgents: readonly PresetAgent[] = [
   presetAgentDefinitions.analysis,
   presetAgentDefinitions[GOVERNANCE_KIND],
   presetAgentDefinitions["gewu-modeling"],
+  presetAgentDefinitions["gewu-knowledge"],
   { ...APP_BUILDER, kind: APP_BUILDER_KIND, skills: [] },
   { ...OPS_DIAGNOSIS, kind: OPS_DIAGNOSIS_KIND, skills: [], builtInSkills: OPS_DIAGNOSIS.skills },
   { ...RETRIEVAL_AGENT, skills: [], builtInSkills: RETRIEVAL_BUILT_IN_SKILLS },

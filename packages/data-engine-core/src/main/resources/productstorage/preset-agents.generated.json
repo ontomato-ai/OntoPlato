@@ -405,9 +405,64 @@
       "references": []
     },
     {
+      "kind": "gewu-knowledge",
+      "name": "格物知识访谈助手",
+      "sortOrder": 4,
+      "applicationId": "app-datagov-workbench",
+      "builtInSkills": [
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
+          "name": "ontoplato-gewu-modeling",
+          "preload": true
+        },
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
+          "name": "ontoplato-gewu-knowledge",
+          "preload": true
+        },
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
+          "name": "ontoplato-page-operator"
+        }
+      ],
+      "supportedCallbacks": [
+        "page-control"
+      ],
+      "definition": {
+        "kind": "gewu-knowledge",
+        "name": "格物知识访谈助手",
+        "description": "在格物工作台中通过业务访谈沉淀有依据的对象、关系、术语、规则、流程与访谈纪要。",
+        "icon": "{\"key\":\"BookOpenCheck\",\"color\":\"#FFF4E5\"}",
+        "enabled": true,
+        "systemPrompt": null,
+        "engine": null,
+        "modelSelection": {
+          "modelId": null
+        },
+        "skills": [],
+        "classNames": [],
+        "enabledMcpServiceIds": [],
+        "delegationTargets": [],
+        "starterPrompts": [],
+        "sortOrder": 4,
+        "applicationId": "app-datagov-workbench",
+        "executionUserId": null
+      },
+      "references": []
+    },
+    {
       "kind": "app-builder",
       "name": "App builder",
-      "sortOrder": 4,
+      "sortOrder": 5,
       "applicationId": "app-builder",
       "definition": {
         "kind": "app-builder",
@@ -425,7 +480,7 @@
         "enabledMcpServiceIds": [],
         "delegationTargets": [],
         "starterPrompts": [],
-        "sortOrder": 4,
+        "sortOrder": 5,
         "applicationId": "app-builder",
         "executionUserId": null
       },
@@ -434,7 +489,7 @@
     {
       "kind": "ops-diagnosis",
       "name": "Quality diagnosis",
-      "sortOrder": 5,
+      "sortOrder": 6,
       "applicationId": "operations",
       "builtInSkills": [
         {
@@ -475,7 +530,7 @@
         "enabledMcpServiceIds": [],
         "delegationTargets": [],
         "starterPrompts": [],
-        "sortOrder": 5,
+        "sortOrder": 6,
         "applicationId": "operations",
         "executionUserId": null
       },
@@ -485,7 +540,7 @@
       "id": "dd3b91b9-9214-4aa6-9937-fb07fd37b232",
       "kind": "retrieval",
       "name": "Data retrieval",
-      "sortOrder": 6,
+      "sortOrder": 7,
       "applicationId": null,
       "builtInSkills": [
         {
@@ -525,7 +580,7 @@
         "enabledMcpServiceIds": [],
         "delegationTargets": [],
         "starterPrompts": [],
-        "sortOrder": 6,
+        "sortOrder": 7,
         "applicationId": null,
         "executionUserId": null
       },

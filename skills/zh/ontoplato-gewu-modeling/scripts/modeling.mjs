@@ -11,9 +11,11 @@ const reads = {
   mappings: 'modeling.gewu_readMappings', coverage: 'report.gewu_readWorkbenchCoverage',
   checks: 'checks.gewu_readWorkbenchChecks', todos: 'checks.gewu_readGovernanceTodos',
   'connection-test': 'sources.gewu_testDatabaseConnection',
+  knowledge: 'modeling.gewu_readKnowledge', profile: 'modeling.gewu_fieldProfile',
 }
 const writer = 'modeling.gewu_writeOntology'
 const sourceWriter = 'sources.gewu_saveDatasource'
+const knowledgeWriter = 'modeling.gewu_saveKnowledgeAsset'
 const id = n => Number.isSafeInteger(n) && n > 0
 const key = s => typeof s === 'string' && /^[a-zA-Z0-9_-]{1,160}$/.test(s)
 const object = x => !!x && typeof x === 'object' && !Array.isArray(x)
@@ -32,6 +34,38 @@ function datasourceValues(input) {
   return { name: input.name.trim(), type: input.type.trim().toLowerCase(),
     ...(input.description !== undefined && { description: input.description }),
     ...(input.tags !== undefined && { tags: [...input.tags] }), config: input.config }
+}
+
+const KNOWLEDGE_KINDS = new Set(['object','term','rule','relation','flow','interview_note'])
+const KNOWLEDGE_KEYS = ['kind','id','name','title','content','evidence_refs','definition','object_type','domain','status','attributes','aliases','english_name','related_object_id','field_mapping_hint','rule_kind','applicable_scope','applicable_object_id','condition_expression','business_formula','severity','subject_object_id','predicate','object_object_id','relation_type','description','flow_type','participants','nodes','edges','lane_positions']
+function knowledgeAssetInput(input) {
+  shape(input, KNOWLEDGE_KEYS)
+  ensure(typeof input.kind === 'string' && KNOWLEDGE_KINDS.has(input.kind), 'INVALID_KNOWLEDGE_ASSET')
+  ensure(input.id === undefined || id(input.id), 'INVALID_KNOWLEDGE_ASSET')
+  if (input.kind === 'interview_note') {
+    ensure(!input.id && typeof input.title === 'string' && input.title.trim() && input.title.trim().length <= 200
+      && typeof input.content === 'string' && input.content.trim(), 'INVALID_KNOWLEDGE_ASSET')
+    ensure(input.evidence_refs === undefined || Array.isArray(input.evidence_refs), 'INVALID_KNOWLEDGE_ASSET')
+  } else if (input.id === undefined) {
+    const required = input.kind === 'relation' ? ['subject_object_id','predicate','object_object_id'] : ['name']
+    ensure(required.every(key => input[key] !== undefined && input[key] !== null && typeof input[key] !== 'object' && String(input[key]).trim()), 'INVALID_KNOWLEDGE_ASSET')
+  }
+  return input
+}
+function knowledgeReadInput(input) {
+  shape(input, ['kind','id','query'])
+  ensure(input.kind === undefined || input.kind === 'all' || KNOWLEDGE_KINDS.has(input.kind), 'INVALID_KNOWLEDGE_FILTER')
+  ensure(input.id === undefined || id(input.id), 'INVALID_KNOWLEDGE_ID')
+  ensure(input.query === undefined || typeof input.query === 'string', 'INVALID_KNOWLEDGE_FILTER')
+  return input
+}
+function profileArguments(input) {
+  shape(input, ['sourceId','tableName','schema','fields'])
+  ensure(id(input.sourceId) && typeof input.tableName === 'string' && input.tableName.trim(), 'INVALID_PROFILE_ARGUMENTS')
+  ensure(input.schema === undefined || typeof input.schema === 'string', 'INVALID_PROFILE_ARGUMENTS')
+  ensure(input.fields === undefined || (Array.isArray(input.fields) && input.fields.length > 0
+    && input.fields.every(field => typeof field === 'string' && field.trim())), 'INVALID_PROFILE_ARGUMENTS')
+  return [input.sourceId, input.tableName.trim(), input.schema || undefined, input.fields]
 }
 
 function validateChange({ action, payload, ontologyId }, sources) {
@@ -73,7 +107,7 @@ export async function execute(verb, input = {}, env = process.env, request = fet
   const url = new URL(base)
   ensure(['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash
     && url.pathname.endsWith('/sessions/' + sessionId + '/business/workbench'), 'INVALID_CALLBACK')
-  ensure(verb === 'write' || verb === 'datasource' || Object.hasOwn(reads, verb), 'UNKNOWN_COMMAND')
+  ensure(verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || Object.hasOwn(reads, verb), 'UNKNOWN_COMMAND')
 
   // Preserve the run locale across the managed callback, including questions.
   const language = String(env.ONTOMATO_LANGUAGE || '').trim().replaceAll('_', '-')
@@ -94,7 +128,7 @@ export async function execute(verb, input = {}, env = process.env, request = fet
     return result
   }
   function operation(operationId, args) {
-    const call = { ...(operationId === writer || operationId === sourceWriter ? { target: null } : {}), input: { args } }
+    const call = { ...(operationId === writer || operationId === sourceWriter || operationId === knowledgeWriter ? { target: null } : {}), input: { args } }
     // The platform indexes persisted intents by owner + runId + toolCallId.
     // Include the original target (0=create), never infer an update on retry.
     const digest = createHash('sha256').update(JSON.stringify([operationId, call], canonical)).digest('hex')
@@ -134,6 +168,31 @@ export async function execute(verb, input = {}, env = process.env, request = fet
     ensure(typeof input.type === 'string' && /^[a-z0-9][a-z0-9_-]{0,63}$/i.test(input.type) && object(input.config) && Object.keys(input.config).length > 0, 'INVALID_DATASOURCE')
     const tested = await read(verb, [{ project_id: projectId, connector_type: input.type.trim().toLowerCase(), config: input.config }])
     return { ...context, connection: tested }
+  }
+  if (verb === 'knowledge') {
+    return { ...context, knowledge: await read('knowledge', [knowledgeReadInput(input)]) }
+  }
+  if (verb === 'profile') {
+    return { ...context, profile: await read('profile', profileArguments(input)) }
+  }
+  if (verb === 'knowledge-save') {
+    const values = knowledgeAssetInput(input)
+    const intent = await post('intents', operation(knowledgeWriter, [values]))
+    ensure(intent.operationId === knowledgeWriter && key(intent.intentId), 'INVALID_INTENT')
+    const assetName = values.kind === 'relation' ? values.predicate : values.kind === 'interview_note' ? values.title : values.name
+    const receipt = { kind: 'gewu.knowledge.receipt', ...context, assetKind: values.kind, mode: values.id ? 'update' : 'create', assetName: String(assetName || '').slice(0, 200) }
+    if (intent.autoMode === false && key(intent.questionId)) return { ...receipt, status: 'pending_confirmation' }
+    ensure(intent.autoMode === true && intent.questionId === undefined, 'CONFIRMATION_REQUIRED')
+    const dispatch = await post('intents/' + intent.intentId + '/dispatch', {})
+    const data = dispatch.outcome?.data?.result
+    ensure(dispatch.intentId === intent.intentId && dispatch.kind === 'dispatched' && dispatch.outcome?.kind === 'success'
+      && data && data.kind === values.kind && id(data.id) && object(data.asset) && Number(data.asset.id) === data.id, 'KNOWLEDGE_WRITE_UNVERIFIED')
+    const snapshot = await read('knowledge', [{ kind: values.kind, id: data.id }])
+    const bucket = values.kind === 'interview_note' ? 'interview_notes' : values.kind + 's'
+    const saved = (snapshot[bucket] || []).find(row => Number(row.id) === data.id)
+    const savedName = values.kind === 'relation' ? saved?.predicate : values.kind === 'interview_note' ? saved?.title : saved?.name
+    ensure(saved && typeof savedName === 'string' && (!assetName || savedName === String(assetName).trim()), 'KNOWLEDGE_READBACK_FAILED')
+    return { ...receipt, status: 'applied', assetId: data.id, changed: data.changed || null, readback: { id: data.id, kind: values.kind, name: savedName } }
   }
   if (verb === 'write') {
     shape(input, ['ontologyId','action','payload'])
@@ -191,7 +250,7 @@ export async function execute(verb, input = {}, env = process.env, request = fet
 async function main() {
   const [, , verb, inline] = process.argv
   try {
-    const stdinOnly = verb === 'write' || verb === 'datasource'
+    const stdinOnly = verb === 'write' || verb === 'datasource' || verb === 'knowledge-save'
     ensure(process.argv.length <= 4 && (!stdinOnly || !inline), 'USE_STDIN')
     let raw = inline
     if (stdinOnly || inline === '-') {
@@ -209,7 +268,7 @@ async function main() {
     const code = e instanceof SyntaxError ? 'INVALID_JSON' :
       /^[A-Z][A-Z0-9_]{1,90}$/.test(e.message) ? e.message : 'CALL_FAILED'
     console.log(JSON.stringify({ kind: 'gewu.modeling.error', code, status: 'unverified',
-      ...((verb === 'write' || verb === 'datasource') && { next: 'Read model and sources. Do not retry a write.' }) }))
+      ...((verb === 'write' || verb === 'datasource' || verb === 'knowledge-save') && { next: 'Read model and target assets. Do not retry a write.' }) }))
     process.exitCode = 1
   }
 }

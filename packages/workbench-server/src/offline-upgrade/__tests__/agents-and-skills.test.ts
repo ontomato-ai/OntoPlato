@@ -7,6 +7,7 @@ import { DOMAIN_SKILL_MAX_PACKAGE_BYTES } from "@ontomato/contracts/skills";
 import { overrideContentPaths } from "../../content/layout";
 import type { QueryableClient } from "../../infrastructure/postgres-migrations/helpers";
 import type { StoredAgentDefinition } from "../../services/assistant/store";
+import { presetAgents } from "../../services/assistant/preset-definitions";
 import { runOfflineAgentsAndSkillsUpgrade, type OfflineStorageItem } from "../agents-and-skills";
 
 /** Read-only fake client exposing only `agent_runtime.model_settings` and rejecting any writes. */
@@ -451,7 +452,7 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
     expect(loopDef.executionUserId).toBeNull();
     expect(loopDef.delegationTargets).toBeNull();
     expect(loopDef.enabled).toBe(true);
-    expect(loopDef.sortOrder).toBe(7);
+    expect(loopDef.sortOrder).toBe(8);
     expect(loopDef.classNames).toEqual(["Order", "Customer"]);
     expect(loopDef.enabledMcpServiceIds).toEqual([mcpUuid]);
     expect(loopDef.systemPrompt).toBe("Focus on Q4 sales.");
@@ -716,7 +717,7 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
     });
     const analysisPreset = findAgentItem(result.storageItems, (item, def) => item.domainId === "d1" && def.kind === "analysis")!;
     expect(analysisPreset.id).toBe(seededDefaultId);
-    expect(result.storageItems.filter((item) => item.kind === "AGENT" && item.domainId === "d1")).toHaveLength(8);
+    expect(result.storageItems.filter((item) => item.kind === "AGENT" && item.domainId === "d1")).toHaveLength(presetAgents.length + 1);
 
     const customItem = findAgentItem(result.storageItems, (item) => item.id === customWithTrailerId)!;
     const customDef = customItem.definition as unknown as StoredAgentDefinition;

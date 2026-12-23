@@ -27,6 +27,8 @@ compatibility: 格物工作台受管会话；仅界面交互需要 page-control�
 
 - 用户明确提供连接信息并要求新增数据来源时：关系型数据库先用 `connection-test '{"type":"postgresql","config":{...}}'` 只读验证连通性，再用 `datasource` 从标准输入提交（只接收 name、type、description、tags、config）。不猜凭据、不在回复中复述密码；pending_confirmation 时结束本轮等待原生确认，不代为确认；applied 后核对返回的 sourceId、name 与 overview。页面未连接也可使用，完整格式见 references/live-page.md。
 
+- 需求访谈与知识沉淀：用 `knowledge` 读取已有知识资产，用 `profile '{"sourceId":3,"tableName":"crm_lead","fields":["status"]}'` 读取只读字段画像/受控样本，用 `knowledge-save` 从标准输入保存 object、term、rule、relation、flow、interview_note。保存后按回执回读；pending_confirmation 时结束等待确认。知识资产命令不写正式本体；完整契约见 ontoplato-gewu-knowledge 技能。
+
 原生 batch_write 组包约束（含隔离验证或返回参数时，同一契约）：
 - 不把多个独立业务域的全部字段拼成一个巨型参数。按有关联的业务对象簇分批，保持同一身份变更与受影响的关系在同一批；不要逐表机械拆单。只用已核实的字段和必要的契约键。参数 JSON 解析失败时，修正结构、缩小到完整的业务簇，仅使用下述随包 write 命令；不得靠临时文件或拼接占位符传参。
 - 页面中断后的继续请求：先核对本轮建模范围与当前本体；已有本体须回读并比对来源、身份和已完成对象。not_executed 只表示该次未执行，不能推断先前批次未写。只补原请求范围内未完成的部分，回执不明时先核实，禁止重发整批或代替用户确认。

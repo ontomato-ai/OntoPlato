@@ -7,6 +7,8 @@
 - model / mappings / coverage / checks / todos：自动读取活动本体，no_ontology 时不重复调用。
 - connection-test '{"type":"postgresql","config":{...}}'：只读验证关系型数据库连通性，不保存；config 填该连接器需要的 host、port、database、schema、username、user、password 等字段。
 - datasource：只在用户明确要求新增数据来源且已提供连接信息时使用，从标准输入接收单一 JSON，顶层只允许 name、type、description（可选）、tags（可选）、config。不传 project_id、ontologyId、用户或确认标记。示例仅说明格式，按实际连接器与用户提供的值替换，不猜凭据；保存后按回执和 overview 核对。
+- knowledge / profile：knowledge 可按 kind、id、query 回读知识资产（object、term、rule、relation、flow、interview_note）；profile 传入 sourceId、tableName 及可选 schema、fields，只读返回低基数枚举值、最高频值与受控样本统计，不改变来源。
+- knowledge-save：仅从标准输入接收一个知识资产 JSON，保存后必须回读；支持对象（含属性）、关系、术语、规则、流程与访谈纪要；不写正式本体。完整字段契约为 ontoplato-gewu-knowledge。
 
 ```sh
 node "<目录>/scripts/modeling.mjs" datasource <<'GEWU_JSON'

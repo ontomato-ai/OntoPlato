@@ -152,7 +152,7 @@ class LegacyAuthorizationUpgradeTest {
         var kinds = java.util.stream.StreamSupport.stream(contract.required("presetAgentKinds").spliterator(), false)
                 .map(com.fasterxml.jackson.databind.JsonNode::asText)
                 .toList();
-        assertEquals(List.of("regular", "analysis", "knowledge-governance", "gewu-modeling", "app-builder", "ops-diagnosis", "retrieval"),
+        assertEquals(List.of("regular", "analysis", "knowledge-governance", "gewu-modeling", "gewu-knowledge", "app-builder", "ops-diagnosis", "retrieval"),
                 kinds);
     }
 

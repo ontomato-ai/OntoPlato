@@ -214,7 +214,7 @@ export function effectiveAssistantSkills(
   view?: Pick<AssistantSkillView, "hasSkill" | "isSkillSelectable">,
 ): RuntimeSkillRef[] {
   const extra = view ? agent.skills.filter(view.isSkillSelectable) : agent.skills;
-  const builtIn = agent.kind === "gewu-modeling"
+  const builtIn = (agent.kind === "gewu-modeling" || agent.kind === "gewu-knowledge")
     ? presetAgentDefinitions[agent.kind].builtInSkills
     : isOpsDiagnosisKind(agent.kind)
     ? OPS_DIAGNOSIS.skills

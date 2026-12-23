@@ -66043,6 +66043,24 @@
               "kind": "PlatformOperation",
               "id": "gewu.tableSchema"
             }
+          },
+          "gewu_readKnowledge": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readKnowledge"
+            }
+          },
+          "gewu_fieldProfile": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.fieldProfile"
+            }
+          },
+          "gewu_saveKnowledgeAsset": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.saveKnowledgeAsset"
+            }
           }
         },
         "config": {},

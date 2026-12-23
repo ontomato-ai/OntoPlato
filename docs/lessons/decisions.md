@@ -151,3 +151,4 @@
 - 2026-12-21：数据同步目标不再要求重复填库连接：sync-engine 通过 PLATFORM_DATABASE_URL 读取当前域 business_config（dataAdapterConnections 或 multiDataSource.dataSources），自动填 PostgreSQL/MySQL 目标；密码仅在后端解析，候选列表不回传密码。
 - 2026-12-21：iframe 主线 `feature-datagov-fusion` 以最新 develop 为基线，选择性移植 V2 建模 Skill/治理元数据/审查与同步目标自动化提交；未带入 `feature-datagov-fusion-fix` 的原生工作台面板改造。两项改造在 fix 分支存在不代表在主线存在，PR 前要按分支核对。
 - 2026-12-23：按用户口径，数据治理/格物模块的简体中文前端文案把「数据源」统一改为「数据来源」，避免与 OntoPlato 平台自身的数据源概念冲突；i18n key 一并重命名，API 字段、变量名和协议不改，其他语言的译文保持原意。
+- 2026-12-23：用户明确：格物原生数据治理对话统一到 OntoPlato Agent Runtime，不再把需求访谈/知识提取入口路由回旧 Python Harness。落地方向为新增 `gewu-knowledge` 平台 preset + `ontoplato-gewu-knowledge` system Skill，复用 `ontoplato-gewu-modeling` 的随包 CLI 增加只读字段画像和知识资产读写；quick action 按 module/action 选择平台 preset（业务访谈/知识提取→gewu-knowledge，通用任务→regular 等，建模→gewu-modeling）。知识资产以 DataGov 的 object/relation/term/rule/flow 和 interview_note(KnowledgeSource) 为落点，不写正式本体。
