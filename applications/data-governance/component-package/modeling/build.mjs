@@ -756,7 +756,6 @@ function removeMention(key){if(current.value&&mentionKey.value===current.value.k
 function choose(kind,key){selected.value=key?kind+':'+key:null}
 function domainName(id){return graph.value.domains.find(d=>d.id===id)?.name||id}
 host.upload=(key,file)=>requireBridge().upload(key,file)
-host.importAttachment=(file)=>requireBridge().uploadSourceFile(file)
 const changeProjectId=ref(0),sourceCount=ref(0),entryAgent=ref(null),preferredAgentId=ref(null),entryAgents=ref({})
 const NATIVE_AGENT_KINDS={modeling:'gewu-modeling',knowledge:'gewu-knowledge',regular:'regular'}
 function nativeAgentKindForTask(task={}){

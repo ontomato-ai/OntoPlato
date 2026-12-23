@@ -916,3 +916,12 @@ test('native import-tables ingests Agent-prepared Parquet/CSV from a legacy JSON
   } finally { rmSync(dir,{recursive:true,force:true}) }
 })
 
+test('GeWu chat attachments stay conversation inputs and are never implicitly imported as data sources', async () => {
+  const candidate=await file('applications/data-governance/component-package/modeling-candidate/modeling-session.mjs')
+  const build=await file('applications/data-governance/component-package/modeling/build.mjs')
+  assert.match(candidate,/Attachments stay conversation inputs/)
+  assert.doesNotMatch(candidate,/host\.importAttachment/)
+  assert.doesNotMatch(build,/host\.importAttachment\s*=/)
+  assert.match(candidate,/const receipt=await host\.upload\(key,x\.file\)/)
+})
+
