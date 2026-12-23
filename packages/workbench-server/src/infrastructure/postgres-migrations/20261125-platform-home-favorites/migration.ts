@@ -1,10 +1,12 @@
-import { z } from "zod";
 import {
+  homeDashboardCardsSchema,
+  homeDashboardsSchema,
   homeFavoritesSchema,
   homeItemRefSchema,
   homePinnedObjectSchema,
   homePinnedObjectsSchema,
   homePinnedSessionsSchema,
+  type HomeDashboardCards,
   type HomeItemRef,
   type HomePinnedObject,
 } from "@ontomato/contracts/platform-home";
@@ -16,18 +18,6 @@ export const PLATFORM_HOME_FAVORITES_VERSION = "20261125_platform_home_favorites
 export const PLATFORM_HOME_FAVORITES_NAME = "migrate personal home favorites and dashboards to platform_home_preferences";
 export const PLATFORM_HOME_FAVORITES_V2_VERSION = "20261125_platform_home_favorites_v2";
 export const PLATFORM_HOME_FAVORITES_V2_NAME = "migrate legacy dashboard cards, pinned sessions, and pinned objects to platform_home_preferences";
-
-const distinctIds = (ids: string[]) => new Set(ids).size === ids.length;
-const homeDashboardsSchema = z
-  .object({ ids: z.array(z.string().min(1)).refine(distinctIds, "duplicate dashboard") })
-  .strict();
-
-/** Ordered selected card IDs per followed dashboard; an absent or empty list displays all cards of that dashboard. */
-const homeDashboardCardsSchema = z.record(
-  z.string().min(1),
-  z.array(z.string().min(1)).refine(distinctIds, "duplicate card"),
-);
-type HomeDashboardCards = z.infer<typeof homeDashboardCardsSchema>;
 
 const EXCLUDED_APP_IDS = new Set(["home", "personal-workspace", "workplace", "application-gallery"]);
 

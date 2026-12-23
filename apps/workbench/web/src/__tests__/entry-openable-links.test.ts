@@ -207,7 +207,7 @@ describe("shared entry link & display degradation when target entry cannot be op
         status: "ready",
         value: {
           primaryKey: "card-1",
-          className: "platform:ProductProjection",
+          className: "platform:DashboardCard",
           label: "Card",
           fields: {
             metric: { kind: "reference", className: METRIC_VIEW, primaryKey: "mv-1", label: "Revenue" },
@@ -419,12 +419,12 @@ describe("shared entry link & display degradation when target entry cannot be op
       read: async () => ({
         status: "ready",
         value: [
-          { primaryKey: "fav-1", className: "platform:Favorite", label: "Sales Board", fields: {}, outputs: { openPath: "/home?board=1" } },
+          { primaryKey: "fav-1", className: "platform:Favorite", label: "Sales Board", fields: {}, outputs: { openPath: "/dashboards?id=1" } },
           { primaryKey: "fav-2", className: "platform:Favorite", label: "Admin Members", fields: {}, outputs: { openPath: "/permissions/members" } },
         ] as never,
       }),
       navigate: pureNavigate,
-      canOpenEntry: (address: string) => address.split("?", 1)[0] === "/home",
+      canOpenEntry: (address: string) => address.split("?", 1)[0] === "/dashboards",
     });
 
     const container = document.createElement("div");
@@ -454,7 +454,7 @@ describe("shared entry link & display degradation when target entry cannot be op
 
     pureRows[0]!.click();
     await nextTick();
-    expect(pureNavigate).toHaveBeenCalledWith("/home?board=1");
+    expect(pureNavigate).toHaveBeenCalledWith("/dashboards?id=1");
 
     // 2. openOutput combined with outputs.selected + @choose: unopenable row skips navigation but still selects and emits choose.
     const selectNavigate = vi.fn(async () => undefined);

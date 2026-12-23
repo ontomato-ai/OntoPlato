@@ -33,7 +33,7 @@ node <this-skill>/scripts/client.mjs find "采购审批" [className]    # 在已
 node <this-skill>/scripts/client.mjs action <actionId>             # 查看动作完整参数（类型/枚举/说明/logic）
 ```
 
-- `inbox` 是“我的待办”的**唯一来源**，直接返回当前登录主体在 Praxis 中的全部待办（含 `workflowName`、`nodeName`、`requester`、`actsOn`、`runId`、`workItemId`）。平台生成的“我的待办”指标视图仅供问数与个人看板使用，不是待办命令来源。`inbox` 可能包含 `kind="workItem"`、`kind="agentQuestion"` 和旧固定步骤兼容项；办理优先使用包含 `runId + workItemId` 的 WorkItem。
+- `inbox` 是“我的待办”的**唯一来源**，直接返回当前登录主体在 Praxis 中的全部待办（含 `workflowName`、`nodeName`、`requester`、`actsOn`、`runId`、`workItemId`）。平台生成的“我的待办”指标视图仅供问数与仪表盘使用，不是待办命令来源。`inbox` 可能包含 `kind="workItem"`、`kind="agentQuestion"` 和旧固定步骤兼容项；办理优先使用包含 `runId + workItemId` 的 WorkItem。
 - `my-actions` 返回当前用户和独立动作候选的标识、名称、说明、状态、审批模式、目标与参数。`find` 只按关键词和可选类名筛选这些候选。
 - **严禁靠反复试跑或 `--dry-run` 探测参数**：先从 `my-actions` 或 `action <actionId>` 读取真实参数定义。
 - `workItemId` 不是业务对象 ID，也不是 NodeInstance ID。`run_id` Action 参数仍是业务对象 ID。
@@ -50,6 +50,11 @@ node <this-skill>/scripts/client.mjs run act_leave_start '{
 ```
 
 - 底层调用 multipart `/action/execute`，参数键名与 Action 的 `function.parameters` 对齐；缺参报 `Missing parameter: <name>`（`null` 允许，空串与 `0` 视为真实值）。
+- Action 声明 `TYPE_FILE` 参数时，在对话中附带的文件可通过 `--file <path>` 传入；文件顺序按 Action 的文件参数声明顺序绑定：
+
+```bash
+node <this-skill>/scripts/client.mjs run action_id '{"space_id":"space-1","title":"Uploaded guide","idempotency_key":"upload-1"}' --file ../inputs/guide.md
+```
 - 授权、作用域与 `submissionCriteria` 全部由服务端判定，客户端不做二次猜测。
 - **仅出现在 ACTIVE 流程 `caseScoped` 节点中的 Action，普通 `run` 会直接返回未授权**——必须走 Praxis `inbox` → WorkItem `decide-item`，绝不尝试补角色授权或绕过 WorkItem actor。
 - 常见业务拒绝：非当前回合（前置条件失败）、无权限（`notGranted`）、作用域外（`Action.targetOutsideScope`）、动作未发布/已冻结（`Action.notPublished` / `publishedIsFrozen`）。

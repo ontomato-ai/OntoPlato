@@ -502,11 +502,8 @@ public class OntologyQueryService {
   }
 
   private MetricView executableMetric(String id, QueryAccessService.Access access) {
-    return metrics.requireExecutableForAccess(id, access);
-  }
-
-  public void authorizeMetricInputs(MetricView metric, QueryAccessService.Access access) {
-    QueryPermissions.authorizeInputs(metricAnalysis(metric), access.permission(), classes(access));
+    return access.credentialLimit() == null ? metrics.requireExecutable(id, access.user())
+        : metrics.requireExecutable(id, access.user(), access.credentialLimit());
   }
 
   private JSONObject metricAnalysis(MetricView metric) {

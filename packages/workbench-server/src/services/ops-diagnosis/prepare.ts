@@ -6,8 +6,8 @@ import { runDefinition } from "../../platform/agent-runtime/runtime";
 import { agentVisibilityPrompt } from "../agent-host/visibility";
 import { diagnosisEvidenceCallback, panelOperationsCallback } from "../assistant/execution-callback";
 import { prepareSkillCallbacks, type AssistantPreparation } from "../assistant/prepare";
-import { prepareAssistantSkills } from "../assistant/skills";
-import { opsDiagnosisSystemPrompt } from "./definition";
+import { prepareSystemAgentSkills } from "../assistant/skills";
+import { OPS_DIAGNOSIS, opsDiagnosisSystemPrompt } from "./definition";
 
 /**
  * Prepares a quality diagnosis turn on the unified `assistant_sessions` host.
@@ -16,9 +16,8 @@ import { opsDiagnosisSystemPrompt } from "./definition";
 export async function prepareOpsDiagnosisRun(preparation: AssistantPreparation): Promise<RuntimeStartRunRequest> {
   const { a, turn, input, owner, credentials, pageSkillContext, reader } = preparation;
   const language = resolveLocale(credentials.locale);
-  const { skills, callbacks, pageControl, currentPage } = await prepareAssistantSkills(
-    owner.domainId, a, { ...credentials, locale: language }, pageSkillContext, owner.userId,
-    input.role === "user" ? input.referencedSkills : undefined,
+  const { skills, callbacks, pageControl, currentPage } = await prepareSystemAgentSkills(
+    owner.domainId, OPS_DIAGNOSIS.skills, a.skills, { ...credentials, locale: language }, pageSkillContext, owner.userId,
   );
   const needsScope = callbacks.has("retrieval") || callbacks.has("knowledge-submit") || callbacks.has("governance")
     || Boolean(a.knowledge_space_ids?.length);

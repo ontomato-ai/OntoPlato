@@ -1,4 +1,3 @@
-import { APPLICATION_SHARE_HEADER } from "@ontomato/contracts/application-share-links";
 import { AGENT_EXECUTION_HEADER } from "@ontomato/contracts/agent-runtime-business-callbacks";
 import { EXECUTION_CONTEXT_HEADER, previewExecutionContextHeader } from "@ontomato/contracts/execution-context";
 import type { RequestIdentity } from "@ontomato/contracts/identity";
@@ -22,16 +21,14 @@ export function credentialsFromRequest(request:AuthenticatedRequest) {
   const {token,apiKey,locale}=request;
   const caller = request.header("X-Ontomato-Retrieval-Caller-Id");
   const execution = request.header(AGENT_EXECUTION_HEADER);
-  const share = request.header(APPLICATION_SHARE_HEADER);
   const scope = {
-    ...(share !== undefined && { [APPLICATION_SHARE_HEADER]: share }),
-    ...(caller !== undefined && { "X-Ontomato-Retrieval-Caller-Id": caller }),
+    ...(caller && { "X-Ontomato-Retrieval-Caller-Id": caller }),
     ...(execution !== undefined && { [AGENT_EXECUTION_HEADER]: execution }),
   };
   return {
     token, apiKey, locale,
-    ...(request.interactiveLogin === true && !apiKey && execution === undefined && share === undefined && { interactiveLogin: true }),
-    ...((caller !== undefined || execution !== undefined || share !== undefined) && {
+    ...(request.interactiveLogin === true && !apiKey && execution === undefined && { interactiveLogin: true }),
+    ...((caller || execution !== undefined) && {
       headers: buildBackendHeaders(token, undefined, locale, apiKey, scope),
     }),
     // A preview arrives as the header its caller sends and stays here as a marker: execution requests Node then sends

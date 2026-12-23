@@ -3,12 +3,13 @@ import type { Server } from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { AGENT_EXECUTION_HEADER } from "@ontomato/contracts/agent-runtime-business-callbacks";
 import { EXECUTION_CONTEXT_HEADER, PREVIEW_WRITE_FORBIDDEN, previewExecutionContextHeader } from "@ontomato/contracts/execution-context";
 import type { CatalogApplication } from "@ontomato/contracts/platform-identity";
 import { appBuilderRouter } from "../app-builder";
 import { overrideContentPaths } from "../../../content/layout";
+import { en } from "../../../i18n/locales/en";
 
 const fixture = vi.hoisted(() => ({
   builderAgent: "11111111-1111-4111-8111-111111111111",
@@ -18,6 +19,9 @@ const fixture = vi.hoisted(() => ({
 }));
 const publishApplicationSourceFiles = vi.hoisted(() => vi.fn());
 vi.mock("../../../services/app-builder/project-service", () => ({ publishApplicationSourceFiles }));
+vi.mock("../../../services/product-panels/type-table", () => ({
+  readPanelTypeTable: async () => ({ objectTypes: {}, resultSchemas: {} }),
+}));
 vi.mock("../../../services/assistant/service", () => ({
   assistantService: {
     create: async (_id: string, _owner: unknown, input: { agentId: string }) => ({ agentId: input.agentId }),
@@ -43,7 +47,7 @@ beforeAll(async () => {
   app.use(express.json());
   app.use((req, _res, next) => {
     Object.assign(req, {
-      userId: "alice", domainId: req.header("X-Test-Domain") ?? "domain-a", token: req.header("tk"), apiKey: req.header("x-api-key"),
+      userId: "alice", domainId: "domain-a", token: req.header("tk"), apiKey: req.header("x-api-key"),
     });
     next();
   });
@@ -71,78 +75,47 @@ function request(entry: string, headers: Record<string, string> = { tk: "synthet
   });
 }
 
-const sourceFiles = [{ path: "application.json", encoding: "utf8", content: "{}" }];
-function publish(appId: string, body: unknown = { files: sourceFiles }) {
-  return realFetch(`${base}/api/app-builder/projects/${appId}/publish-source`, {
-    method: "POST", headers: { tk: "synthetic-token", "Content-Type": "application/json" }, body: JSON.stringify(body),
+for (const [entry, allowedStatus] of [["type-table", 200]] as const) {
+  describe(entry, () => {
+    it.each([
+      ["token", { tk: "synthetic-token" }],
+      ["API key", { "x-api-key": "synthetic-key" }],
+      ["open source", {}],
+    ] as const)("allows an application present in the navigation catalog with %s credentials", async (_kind, credentials) => {
+      vi.stubGlobal("fetch", vi.fn(async (url, options) => {
+        expect(new URL(String(url)).pathname + new URL(String(url)).search)
+          .toBe("/platform/applications?purpose=navigation");
+        const headers = new Headers(options?.headers);
+        expect(headers.get("tk")).toBe("tk" in credentials ? credentials.tk : null);
+        expect(headers.get("x-api-key")).toBe("x-api-key" in credentials ? credentials["x-api-key"] : null);
+        return Response.json({ success: true, data: [builder] });
+      }));
+      expect((await request(entry, credentials)).status).toBe(allowedStatus);
+    });
+
+    it.each([
+      ["empty", []],
+      ["another application", [{ ...builder, id: "other-app" }]],
+    ])("denies access when the successful catalog contains %s", async (_label, catalog) => {
+      vi.stubGlobal("fetch", vi.fn(async () => Response.json({ success: true, data: catalog })));
+      const response = await request(entry);
+      expect(response.status).toBe(403);
+      expect(await response.json()).toMatchObject({ error: { code: "FORBIDDEN" } });
+    });
+
+    it.each(["http", "network", "business", "malformed"])("reports a %s catalog failure as upstream unavailable", async (failure) => {
+      vi.stubGlobal("fetch", vi.fn(async () => {
+        if (failure === "network") throw new Error("connection refused");
+        if (failure === "http") return new Response(null, { status: 503 });
+        if (failure === "business") return Response.json({ success: false, code: 200, message: "upstream error" });
+        return Response.json({ success: true, data: {} });
+      }));
+      const response = await request(entry);
+      expect(response.status).toBe(502);
+      expect(await response.json()).toMatchObject({ error: { code: "APPLICATION_CATALOG_UNAVAILABLE" } });
+    });
   });
 }
-
-it.each([
-  ["token", { tk: "synthetic-token" }],
-  ["API key", { "x-api-key": "synthetic-key" }],
-  ["open source", {}],
-] as const)("serves the type table without navigation access with %s credentials", async (_kind, credentials) => {
-  const upstream = vi.fn(async (url, options) => {
-    const pathname = new URL(String(url), "http://ontology.test").pathname;
-    const headers = new Headers(options?.headers);
-    expect(headers.get("tk")).toBe("tk" in credentials ? credentials.tk : null);
-    expect(headers.get("x-api-key")).toBe("x-api-key" in credentials ? credentials["x-api-key"] : null);
-    if (pathname === "/action/queryList") return Response.json({ success: true, data: [] });
-    expect(["/ontology/model/object-types", "/ontology/model/interface-types"]).toContain(pathname);
-    return Response.json([]);
-  });
-  vi.stubGlobal("fetch", upstream);
-  const response = await request("type-table", credentials);
-  expect(response.status).toBe(200);
-  expect(await response.json()).toMatchObject({ objectTypes: { "platform:Action": expect.any(Object) } });
-  expect(upstream.mock.calls.map(([url]) => new URL(String(url), "http://ontology.test").pathname))
-    .not.toContain("/platform/applications");
-});
-
-it.each([
-  [{ tk: "oq.synthetic-grant" }, 401],
-  [{ "X-Test-Domain": "" }, 403],
-] as const)("refuses type table requests outside the user and domain boundary (%j)", async (headers, status) => {
-  const upstream = vi.fn();
-  vi.stubGlobal("fetch", upstream);
-  expect((await request("type-table", headers)).status).toBe(status);
-  expect(upstream).not.toHaveBeenCalled();
-});
-
-it("propagates an expired identity on the type table", async () => {
-  vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 401 })));
-  const response = await request("type-table");
-  expect(response.status).toBe(401);
-  expect(await response.json()).not.toHaveProperty("objectTypes");
-});
-
-it.each([
-  { label: "empty", catalogue: [] },
-  { label: "unrelated", catalogue: [{ ...builder, id: "other-app" }] },
-])("denies source publication with an $label navigation catalog", async ({ catalogue }) => {
-  vi.stubGlobal("fetch", vi.fn(async (url) => {
-    expect(new URL(String(url)).pathname + new URL(String(url)).search).toBe("/platform/applications?purpose=navigation");
-    return Response.json({ success: true, data: catalogue });
-  }));
-  const response = await publish("app-demo");
-  expect(response.status).toBe(403);
-  expect(await response.json()).toMatchObject({ error: { code: "FORBIDDEN" } });
-  expect(publishApplicationSourceFiles).not.toHaveBeenCalled();
-});
-
-it.each(["http", "network", "business", "malformed"])("refuses source publication on a %s navigation catalog failure", async failure => {
-  vi.stubGlobal("fetch", vi.fn(async () => {
-    if (failure === "network") throw new Error("connection refused");
-    if (failure === "http") return new Response(null, { status: 503 });
-    if (failure === "business") return Response.json({ success: false, code: 200, message: "upstream error" });
-    return Response.json({ success: true, data: {} });
-  }));
-  const response = await publish("app-demo");
-  expect(response.status).toBe(502);
-  expect(await response.json()).toMatchObject({ error: { code: "APPLICATION_CATALOG_UNAVAILABLE" } });
-  expect(publishApplicationSourceFiles).not.toHaveBeenCalled();
-});
 
 it.each([["session", 201], ["run", 202]] as const)("keeps regular assistant %s access independent of the App Builder catalog", async (entry, status) => {
   vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("catalog unavailable"); }));
@@ -152,8 +125,11 @@ it.each([["session", 201], ["run", 202]] as const)("keeps regular assistant %s a
 
 it("hands a CLI source tree to the application's builder publish", async () => {
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ success: true, data: [builder] })));
-  const files = sourceFiles;
+  const files = [{ path: "application.json", encoding: "utf8", content: "{}" }];
   publishApplicationSourceFiles.mockResolvedValueOnce({ appId: "app-demo", releaseId: "r", commit: "c" });
+  const publish = (appId: string, body: unknown) => realFetch(`${base}/api/app-builder/projects/${appId}/publish-source`, {
+    method: "POST", headers: { tk: "synthetic-token", "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
 
   const response = await publish("app-demo", { files });
   expect(response.status).toBe(200);

@@ -1,5 +1,4 @@
 import type { RuntimeRun } from "@ontomato/contracts/agent-runtime";
-import { platformSkillRef } from "@ontomato/contracts/agent-runtime-skills";
 import { config } from "../../config/application";
 import { environment } from "../../config/environment";
 import { backendPost, buildBackendHeaders } from "../../utils/backend-client";
@@ -13,7 +12,6 @@ import { agentExecutionCredentials, ownedRun } from "./execution";
 import type { AssistantOwner } from "./store";
 
 const AUTHORING_PATH = "/ontology/ai/generation/platform";
-const CAPABILITY_BUILDER_SKILL = platformSkillRef("ontoplato-capability-builder");
 export type AuthoringOperation = keyof typeof authoringOperations.action;
 
 const draftKinds = new Map<string, AuthoringKind>([
@@ -39,10 +37,13 @@ function java(path: string, domainId: string, body: unknown, credentials: Assist
   });
 }
 
-async function capabilityAuthoringRun(
+async function authoringRun(
   owner: AssistantOwner,
+  credentials: AssistantCredentials,
   runId: string,
+  kind: AuthoringKind,
   sessionId?: string,
+  appBuilderOnly = false,
   activeRun?: RuntimeRun,
 ) {
   const { run, turn } = await ownedRun(owner, runId, activeRun);
@@ -51,9 +52,9 @@ async function capabilityAuthoringRun(
       (sessionId && run.sessionId !== sessionId) || !turn.admitted) {
     throw new HttpError(404, "Authoring run not found", "NOT_FOUND");
   }
-  if (!loadedSkillVersion(APP_BUILDER_SKILL, run.resolvedSkills) &&
-      !loadedSkillVersion(CAPABILITY_BUILDER_SKILL, run.resolvedSkills)) {
-    throw new HttpError(403, "The App Builder or Capability Builder skill is required", "FORBIDDEN");
+  if (!loadedSkillVersion(APP_BUILDER_SKILL, run.resolvedSkills)) {
+    if (appBuilderOnly) throw new HttpError(403, "The App Builder skill is required", "FORBIDDEN");
+    throw new HttpError(403, "The App Builder skill is required", "FORBIDDEN");
   }
   return {
     run,
@@ -73,7 +74,7 @@ async function capabilityAuthoringRun(
   };
 }
 
-function requireActiveAuthoring({ run, turn }: Awaited<ReturnType<typeof capabilityAuthoringRun>>, activeRun?: RuntimeRun) {
+function requireActiveAuthoring({ run, turn }: Awaited<ReturnType<typeof authoringRun>>, activeRun?: RuntimeRun) {
   if ((!activeRun && run.status !== "running") || turn.settled) {
     throw new HttpError(409, "Authoring run is closed", "RUN_CLOSED");
   }
@@ -89,7 +90,7 @@ export async function executeAuthoring(
   sessionId?: string,
   activeRun?: RuntimeRun,
 ) {
-  const authoring = await capabilityAuthoringRun(owner, runId, sessionId, activeRun);
+  const authoring = await authoringRun(owner, credentials, runId, kind, sessionId, false, activeRun);
   const { run, binding, actor, agentId } = authoring;
   if (operation === "read-test") {
     const result = await java(`/${kind}/read-test`, owner.domainId, { run: binding, input }, { locale: credentials.locale });
@@ -109,15 +110,15 @@ export async function adoptAuthoringDefinition(
   credentials: AssistantCredentials,
   input: { sessionId: string; runId: string; kind: AuthoringKind; definition: Record<string, unknown> },
 ) {
-  const { run, binding } = await capabilityAuthoringRun(owner, input.runId, input.sessionId);
+  const { run, binding } = await authoringRun(owner, credentials, input.runId, input.kind, input.sessionId);
   if (run.status === "stopped" && (run.stopReason !== "stop" || run.errorMessage)) {
     throw new HttpError(409, "Authoring run did not complete", "RUN_CLOSED");
   }
   return adoptDefinition(binding, input.kind, input.definition, credentials.locale);
 }
 
-/** The active authoring callback submits the exact definition it is about to deliver. */
-export async function adoptAuthoringCallbackDefinition(
+/** App Builder submits the exact definition it is about to deliver from its current callback. */
+export async function adoptAppBuilderDefinition(
   owner: AssistantOwner,
   credentials: AssistantCredentials,
   runId: string,
@@ -125,7 +126,7 @@ export async function adoptAuthoringCallbackDefinition(
   definition: Record<string, unknown>,
   activeRun?: RuntimeRun,
 ) {
-  const authoring = await capabilityAuthoringRun(owner, runId, undefined, activeRun);
+  const authoring = await authoringRun(owner, credentials, runId, kind, undefined, true, activeRun);
   requireActiveAuthoring(authoring, activeRun);
   return adoptDefinition(authoring.binding, kind, definition, credentials.locale);
 }

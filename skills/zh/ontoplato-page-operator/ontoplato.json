@@ -2,6 +2,5 @@
   "callbacks": [
     "page-control"
   ],
-  "selectionScope": "all",
-  "surface": "internal"
+  "selectionScope": "all"
 }

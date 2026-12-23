@@ -1,12 +1,12 @@
 <style>
   .if-root { container: interfaces-page / inline-size; }
   .if-root:not(.sdk-table-page) { display: flex; flex-direction: column; min-width: 0; min-height: 100%; }
-  .if-catalog { min-width: 0; padding: var(--spacing-lg) var(--page-gutter) var(--page-content-gap); }
-  .if-toolbar { display: flex; flex-wrap: wrap; min-height: 40px; align-items: center; gap: var(--spacing-sm); }
+  .if-catalog { min-width: 0; }
+  .if-toolbar { display: flex; flex-wrap: wrap; min-height: var(--control-height); align-items: center; gap: var(--spacing-sm); }
   .if-toolbar .if-search { width: 260px; max-width: 100%; }
   .if-search-icon { color: var(--sdk-text-color-placeholder); }
   .if-count { color: var(--sdk-text-color-secondary); font-size: var(--text-sm); }
-  .if-table-host { margin-top: var(--spacing-lg); min-width: 0; }
+  .if-table-host { margin-top: var(--spacing-sm); min-width: 0; }
   .if-table-host .sdk-object-list { gap: 0; }
   .if-table-host .sdk-object-list-table td { height: var(--list-row-height, 44px); }
   .if-table-host .sdk-object-list-table td:first-child .sdk-object-list-cell-main,

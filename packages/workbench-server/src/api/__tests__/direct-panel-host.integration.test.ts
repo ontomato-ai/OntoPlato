@@ -180,7 +180,7 @@ beforeAll(async () => {
   });
   const callerDomains = new Map([
     ["host-reader", "pilot"], ["host-no-entry", "pilot"], ["domain-component-reader", "pilot"],
-    ["ordinary-reader", "pilot"], ["another-domain-reader", "another-domain"],
+    ["another-domain-reader", "another-domain"],
   ]);
   app.post("/sso/verify", (req, res) => {
     const token = String(req.body?.tk || "");
@@ -275,50 +275,21 @@ beforeAll(async () => {
     }] });
   });
   app.get("/ontology/model/object-types", (req, res) => {
-    const token = req.header("tk")!;
-    if (!callerDomains.has(token)) {
-      res.sendStatus(401);
-      return;
-    }
+    expect(req.header("tk")).toBe("host-reader");
     expect(req.header("Accept-Language")).toBe("en");
     if (state.denyCustomerTypes) {
       res.status(403).json({ success: false, code: "ONTOLOGY_FORBIDDEN", message: "The author may not read the domain's object types" });
       return;
     }
-    const visibleTypes = token === "host-reader" ? ["expense", "CostCenter"] : ["expense"];
-    res.json(visibleTypes.map(className => ({
+    res.json(["expense", "CostCenter"].map(className => ({
       className, showName: className, displayLabel: className, classDesc: "", attributeCount: 1,
       businessKeyCount: 0, relationshipCount: 0, primaryKey: { status: "ok", count: 1, name: "id", showName: "id" },
     })));
   });
-  app.get("/ontology/model/interface-types", (req, res) => {
-    const token = req.header("tk")!;
-    if (!callerDomains.has(token)) {
-      res.sendStatus(401);
-      return;
-    }
-    if (state.denyCustomerTypes) {
-      res.status(403).json({ success: false, code: "ONTOLOGY_FORBIDDEN", message: "The author may not read the domain's object types" });
-      return;
-    }
-    res.json([{
-      name: "Billable",
-      showName: "Billable",
-      desc: "Billable contract",
-      attrs: [{ name: "amount", type: "double" }],
-      relationships: [],
-      actionDefs: [{ name: "approve" }],
-      implementations: token === "host-reader" ? ["expense", "CostCenter"] : ["expense"],
-    }]);
-  });
   app.post("/action/queryList", (req, res) => {
-    const token = req.header("tk")!;
-    if (!callerDomains.has(token)) {
-      res.sendStatus(401);
-      return;
-    }
+    expect(req.header("tk")).toBe("host-reader");
     expect(req.body).toEqual({ purpose: "execute", status: "PUBLISHED" });
-    res.json({ success: true, data: token === "host-reader" ? [
+    res.json({ success: true, data: [
       ...["missing-function-one", "missing-function-two", "missing-function-three"].map(id => ({
         id, name: "author-private-name", codeHash: "author-private-hash", target: null, function: null,
       })),
@@ -329,7 +300,7 @@ beforeAll(async () => {
           { name: "id", type: "TYPE_STRING" }, { name: "amount", type: "TYPE_NUMBER" },
         ] },
       },
-    ] : [] });
+    ] });
   });
   app.get("/platform/applications/panel-skill-sources", (req, res) => {
     expect(req.header("X-Ontomato-Query-Service-Token")).toBe("fixture-service");
@@ -596,35 +567,8 @@ it("reads the authoritative operation type table while isolating stale published
     }),
   })]);
   expect(raw).not.toContain("author-private");
-});
-
-it("serves the ordinary domain member's visible types while preserving authoring write gates", async () => {
-  const headers = { "X-Test-Token": "ordinary-reader", "X-Test-User": "ordinary-reader", "Content-Type": "application/json" };
-  const response = await fetch(state.base + "/api/app-builder/type-table", { headers });
-  expect(response.status).toBe(200);
-  const raw = await response.text();
-  const table = platformTypeTableResponseSchema.parse(JSON.parse(raw));
-  expect(table.objectTypes.expense.reads).toMatchObject({ query: { source: "type" } });
-  expect(table.objectTypes.expense.operations).toBeUndefined();
-  expect(table.objectTypes.CostCenter).toBeUndefined();
-  expect(table.unavailableActions).toBeUndefined();
-  expect(raw).not.toContain("author-private");
-
-  const publication = await fetch(state.base + "/api/app-builder/projects/app-demo/publish-source", {
-    method: "POST", headers, body: JSON.stringify({ files: [{ path: "application.json", encoding: "utf8", content: "{}" }] }),
-  });
-  expect(publication.status).toBe(403);
-  const summary = trial.projections.find(projection => projection.id === "projection-schedules-summary")!;
-  const projection = await fetch(state.base + "/api/product-projections/reader-private-projection", {
-    method: "PUT", headers, body: JSON.stringify(projectionRequest(summary.input, 0)),
-  });
-  expect(projection.status).toBe(403);
-});
-
-it.each(["oq.synthetic-grant", "expired-reader"])("refuses type table reads with %s", async token => {
-  const response = await fetch(state.base + "/api/app-builder/type-table", { headers: { "X-Test-Token": token } });
-  expect(response.status).toBe(401);
-  expect(await response.json()).not.toHaveProperty("objectTypes");
+  const denied = await fetch(state.base + "/api/app-builder/type-table", { headers: { "X-Test-Token": "ordinary-reader" } });
+  expect(denied.status).toBe(403);
 });
 
 it("keeps the author type table available when Java denies access to the customer type catalogue", async () => {

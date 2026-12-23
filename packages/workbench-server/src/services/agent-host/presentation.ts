@@ -42,6 +42,8 @@ interface Connection {
 }
 
 interface AuthorizedRunView {
+  runId: string;
+  sessionId: string;
   viewId: string;
 }
 
@@ -227,6 +229,8 @@ function buildFillFormBasis(page: TrackedPageSnapshot, input: FillFormRequest): 
   expectedFormInstanceId?: string;
   expectedTarget?: ExpectedPageTarget;
   expectedFormRevisions?: Record<string, string>;
+  expectedDashboardId?: string;
+  expectedCardId?: string;
 } {
   const matchedForm = findMatchingForm(page, input.member, input.memberPath);
   const expectedMemberInstanceId = resolveMemberInstanceId(
@@ -242,6 +246,8 @@ function buildFillFormBasis(page: TrackedPageSnapshot, input: FillFormRequest): 
     ...(expectedFormInstanceId ? { expectedFormInstanceId } : {}),
     ...(expectedTarget ? { expectedTarget } : {}),
     ...(page.formRevisions && Object.keys(page.formRevisions).length ? { expectedFormRevisions: { ...page.formRevisions } } : {}),
+    ...(page.dashboardId ? { expectedDashboardId: page.dashboardId } : {}),
+    ...(page.cardId ? { expectedCardId: page.cardId } : {}),
   };
 }
 
@@ -253,6 +259,8 @@ function buildPageActionBasis(page: TrackedPageSnapshot, input: PageActionReques
   expectedTarget?: ExpectedPageTarget;
   expectedFormRevisions?: Record<string, string>;
   expectedCheckedKeys?: string[];
+  expectedDashboardId?: string;
+  expectedCardId?: string;
 } {
   const prefix = input.memberPath?.length ? `${input.memberPath.join(".")}.` : "";
   const fullOp = prefix && !input.operation.startsWith(prefix)
@@ -301,6 +309,8 @@ function buildPageActionBasis(page: TrackedPageSnapshot, input: PageActionReques
     ...(expectedTarget ? { expectedTarget } : {}),
     ...(page.formRevisions && Object.keys(page.formRevisions).length ? { expectedFormRevisions: { ...page.formRevisions } } : {}),
     ...(expectedCheckedKeys ? { expectedCheckedKeys } : {}),
+    ...(page.dashboardId ? { expectedDashboardId: page.dashboardId } : {}),
+    ...(page.cardId ? { expectedCardId: page.cardId } : {}),
   };
 }
 
@@ -318,6 +328,22 @@ export function openPresentationView(
     if (views.get(key) === connection) views.delete(key);
   }, { once: true });
   return connection.id;
+}
+
+/** Reattaches only this owner's already-authorized runs when their conversation is reopened. */
+export async function resumePresentationView(
+  service: Pick<AgentHostService, "ownRun">, host: AgentPresentationHost, owner: AgentHostOwner,
+  sessionId: string, viewId: string,
+): Promise<void> {
+  if (!views.has(viewKey(host, owner, viewId))) throw new HttpError(409, "Presentation view is not connected", "VIEW_UNAVAILABLE");
+  for (const [key, bound] of runViews) {
+    if (bound.sessionId !== sessionId) continue;
+    const { runId } = bound;
+    if (key !== runViewKey(host, owner, runId)) continue;
+    await service.ownRun(sessionId, runId, owner);
+    // The run may have settled while ownership was checked.
+    if (runViews.get(key) === bound && views.has(viewKey(host, owner, viewId))) bound.viewId = viewId;
+  }
 }
 
 export function publishObjectChanged(initiator: AgentHostOwner, frame: AgentHostObjectChangedFrame): void {
@@ -339,10 +365,9 @@ export function presentationCallback(
 ): RuntimePresentationCallback | undefined {
   const binding = body.presentationBinding;
   if (!binding || body.mode !== "run" ||
-      !isLivePresentationEligibleRun({ host, owner, sessionId: body.sessionId, channel: body }) ||
-      !views.has(viewKey(host, owner, binding.viewId))) return;
+      !isLivePresentationEligibleRun({ host, owner, sessionId: body.sessionId, channel: body })) return;
   const { viewId, initialPage } = binding;
-  runViews.set(runViewKey(host, owner, body.runId), { viewId });
+  runViews.set(runViewKey(host, owner, body.runId), { viewId, sessionId: body.sessionId, runId: body.runId });
   const snapshotKey = runSnapshotKey(host, owner, body.runId);
   if (initialPage) storePageSnapshot(snapshotKey, initialPage);
   else lastPageSnapshots.delete(snapshotKey);
@@ -386,7 +411,8 @@ export async function requestPresentation(
   signal: AbortSignal,
 ): Promise<PresentationResult> {
   const { viewId, sessionId, runId, toolCallId, input } = call;
-  const route = viewKey(host, owner, viewId);
+  const bound = runViews.get(runViewKey(host, owner, runId));
+  const route = viewKey(host, owner, bound?.viewId ?? viewId);
   const snapshotKey = runSnapshotKey(host, owner, runId);
   const connection = views.get(route);
   const isObserve = "mode" in input && input.mode === "observe";

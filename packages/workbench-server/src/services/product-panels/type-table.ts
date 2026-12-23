@@ -3,8 +3,7 @@ import { formatOperationTargetTypes, projectionOperationTargetMatches } from "@o
 import { customerOntologyReads, customerRelationReads, platformObjectTypes, platformReadResultShapes } from "@ontomato/contracts/platform-object-types";
 import { platformTypeTableResponseSchema, type PlatformTypeTableOperation } from "@ontomato/contracts/platform-type-table";
 import { retiredProductReadResultGuidance, type ProductProjectionInput } from "@ontomato/contracts/product-panels";
-import { isQueryRuntimeGrant, type AssistantCredentials } from "../../utils/assistant-credentials";
-import { requireDomainId } from "../../utils/request-identity";
+import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { createActionReadAdapter } from "../action/panel-reads";
 import { createOntologyModelReadAdapter } from "../ontology-model/model-reads";
 import { HttpError } from "../../utils/errors";
@@ -14,20 +13,19 @@ import { registeredPanelOperation } from "./server-operations";
 import { allowsOperationDraft, boundProjectionOperations } from "./operation-bindings";
 import type { PortMismatchIssue } from "./port-mismatch";
 
-function unavailableCustomerTypes(error: unknown) {
-  if (!(error instanceof HttpError && error.status === 403)) throw error;
-  return { unavailable: { reason: error.message } };
-}
-
-async function customerTypeCatalogue(owner: ProductOwner, viewer: AssistantCredentials) {
-  const adapter = createOntologyModelReadAdapter(owner, viewer);
-  const [names, interfaces] = await Promise.all([
-    adapter.objectTypeNames().catch(unavailableCustomerTypes),
-    adapter.interfaceTypes().catch(unavailableCustomerTypes),
-  ]);
-  if ("unavailable" in names) return names;
-  if ("unavailable" in interfaces) return interfaces;
-  return { names, interfaces };
+async function customerTypeCatalogue(owner: ProductOwner, viewer: AssistantCredentials):
+  Promise<{ names: string[]; interfaces: Awaited<ReturnType<ReturnType<typeof createOntologyModelReadAdapter>["interfaceTypes"]>> } | { unavailable: { reason: string } }> {
+  try {
+    const adapter = createOntologyModelReadAdapter(owner, viewer);
+    const [names, interfaces] = await Promise.all([
+      adapter.objectTypeNames(),
+      adapter.interfaceTypes(),
+    ]);
+    return { names, interfaces };
+  } catch (error) {
+    if (!(error instanceof HttpError && (error.status === 401 || error.status === 403))) throw error;
+    return { unavailable: { reason: error.message || `The customer type catalogue returned HTTP ${error.status}` } };
+  }
 }
 
 export function platformTypeEntries() {
@@ -43,10 +41,6 @@ export function platformTypeEntries() {
 }
 
 export async function readPanelTypeTable(owner: ProductOwner, viewer: AssistantCredentials) {
-  if (isQueryRuntimeGrant(viewer.token || viewer.headers?.tk)) {
-    throw new HttpError(401, "Normal user authentication is required.");
-  }
-  requireDomainId(owner);
   const objectTypes = platformTypeEntries();
   const [catalogue, { actions, unavailableActions }] = await Promise.all([
     customerTypeCatalogue(owner, viewer),

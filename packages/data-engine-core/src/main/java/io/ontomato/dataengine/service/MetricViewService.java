@@ -63,8 +63,6 @@ public interface MetricViewService {
         return List.of();
     }
 
-    MetricView requireExecutableForAccess(String id, QueryAccessService.Access access);
-
     MetricView requireExecutable(String id, User user);
 
     MetricView requireExecutable(String id, User user, CredentialLimit limit);

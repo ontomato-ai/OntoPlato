@@ -7,7 +7,6 @@
 - 修复：`/api/v1/platform/session` 首次访问幂等创建项目（id=平台 projectId，`config.platform_domain_id` 记录归属）；
   桥接改调 `/api/v1/platform/projects?subject=域:用户`，只读该域所属项目；部署脚本 `ensure_sync_worker/bridge` 参数化。
 - 防再犯：新环境先跑 `post_deploy.sh` 的 worker/bridge/自检三步；映射错误只会返回空列表，不会报错。
-
 ## 2026-12-20 · 数据同步平台读法不要等外部指定（用户纠偏）
 - 平台无法指定读法；OntoPlato 与格物是同一代码仓库、同一数据库，B 可以直接扩展 contracts read-owners / workbench-server handler / data-engine-core 与 DataAdapter，并可直接读取同一库的数据表；不再以「需平台属主指定读法/接口」为阻塞。
 - 后续按 docs/design/2026-12-20-datasync-target-shape-plan.md 的 P1→P5 直接实施：先 platform:SyncBatch 等同步对象读法 + 具名操作 + 投影接线，再 DataAdapter 批量写与调度身份。
@@ -148,3 +147,4 @@
 - 2026-12-21：data-gov 三类本体对象增加可选 `governance_spec`（对象/属性/关系），带 Pydantic 归一化与建议性 `governance_v2` 审查；data-engine 原生 ObjectType/Attribute/Relationship 表单、保存与回读已接入治理字段，旧格式更新保留未提交值。
 - 2026-12-21：暴露视图、流程状态机、季度指标持久化、真实数据库迁移与 155 部署验证仍未完成；`coreLocked` 只是标记，不是权限/评审门禁。
 - 2026-12-21：数据同步目标不再要求重复填库连接：sync-engine 通过 PLATFORM_DATABASE_URL 读取当前域 business_config（dataAdapterConnections 或 multiDataSource.dataSources），自动填 PostgreSQL/MySQL 目标；密码仅在后端解析，候选列表不回传密码。
+- 2026-12-21：iframe 主线 `feature-datagov-fusion` 以最新 develop 为基线，选择性移植 V2 建模 Skill/治理元数据/审查与同步目标自动化提交；未带入 `feature-datagov-fusion-fix` 的原生工作台面板改造。两项改造在 fix 分支存在不代表在主线存在，PR 前要按分支核对。

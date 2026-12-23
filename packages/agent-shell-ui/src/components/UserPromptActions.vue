@@ -3,10 +3,9 @@ import { computed, inject, onBeforeUnmount, ref } from "vue";
 import { Check, Copy, Pencil } from "lucide-vue-next";
 import { copyText } from "@ontomato/foundation-ui/clipboard";
 import { shellContextKey } from "../context";
-import type { AgentReferencedSkills } from "@ontomato/contracts/agent-runtime-skills";
 
-const props = defineProps<{ text: string; referencedSkills?: AgentReferencedSkills }>();
-const emit = defineEmits<{ refill: [text: string, referencedSkills?: AgentReferencedSkills] }>();
+const props = defineProps<{ text: string }>();
+const emit = defineEmits<{ refill: [text: string] }>();
 const shell = inject(shellContextKey)!;
 const labels = computed(() => shell.labels.value);
 
@@ -55,7 +54,7 @@ onBeforeUnmount(() => {
       class="prompt-action"
       :title="labels.editPrompt"
       :aria-label="labels.editPrompt"
-      @click="emit('refill', text, props.referencedSkills)"
+      @click="emit('refill', text)"
     >
       <Pencil :size="15" aria-hidden="true" />
     </button>

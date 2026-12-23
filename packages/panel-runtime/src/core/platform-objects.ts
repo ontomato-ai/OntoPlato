@@ -1,4 +1,5 @@
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
+import type { chartProjectionTemplateSchema, DashboardMetricOutput } from "@ontomato/contracts/dashboard";
 import type { PlatformErrorBody } from "@ontomato/contracts/error-body";
 import {
   panelFormTargetSchema,
@@ -345,6 +346,17 @@ export interface PlatformObjectAdapter {
   forms?: PlatformObjectForms;
   options?: PlatformObjectOptions;
   graph?: PlatformObjectGraph;
+  metric?: PlatformObjectMetric;
+}
+
+/**
+ * A registered chart's two reads in a panel's frame, for the chart projection the frame read: its source card's chart
+ * file and saved parameters, and its MetricView's output for those parameters with `parameters` laid over them — what
+ * the card's owner answers on the platform's own read. The chart projection names both the source and the MetricView.
+ */
+export interface PlatformObjectMetric {
+  template(chart: { id: string }): Promise<ReturnType<typeof chartProjectionTemplateSchema.parse>>;
+  result(chart: { id: string; metricId: string }, parameters: Readonly<Record<string, RuntimeJsonValue>>): Promise<DashboardMetricOutput>;
 }
 
 /**
@@ -431,7 +443,7 @@ export function registeredPlatformObjects(): readonly string[] {
 }
 
 /** One part of a type's adapter, or a visible failure naming the type and the part it lacks. */
-export function adapterPart<Part extends "list" | "query" | "read" | "forms" | "options" | "graph">(
+export function adapterPart<Part extends "list" | "query" | "read" | "forms" | "options" | "graph" | "metric">(
   objectType: string,
   part: Part,
 ): NonNullable<PlatformObjectAdapter[Part]> {

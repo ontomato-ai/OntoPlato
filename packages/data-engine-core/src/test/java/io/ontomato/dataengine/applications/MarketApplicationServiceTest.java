@@ -75,7 +75,6 @@ class MarketApplicationServiceTest {
         assertThrows(IllegalStateException.class, () -> service.publish("app-test", request, user));
         var writes = inOrder(txManager, products, catalog, records);
         writes.verify(txManager).getTransaction(any());
-        writes.verify(catalog).lockEntryEventStream();
         writes.verify(products).batchUpsertForMarket(any(), eq(subject), isNull());
         writes.verify(catalog).publishMarketPanelSource(eq("app-test"), isNull(), eq(user), eq(true), isNull(), isNull(), any());
         writes.verify(records).create(argThat(record -> record.facts().title().equals("Example package")));
@@ -117,7 +116,6 @@ class MarketApplicationServiceTest {
         service.uninstall(appId, user);
 
         var writes = inOrder(products, catalog, installations);
-        writes.verify(catalog).lockEntryEventStream();
         writes.verify(products).requireDeleteAuthorized(domain, panel, subject, installationId);
         writes.verify(catalog).deleteDomainApplication(appId, user, installationId);
         writes.verify(products).deletePreauthorized(new DeleteInput(domain, Kind.PANEL, panel.id(), null, false,

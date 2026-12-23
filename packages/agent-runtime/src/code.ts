@@ -101,7 +101,7 @@ export function bindCodeCallbacks(request: Pick<CodeExecutionRequest, "callbacks
     : undefined;
   if (praxis) environment.ONTOMATO_CALLER_TK = praxis.localToken;
   const knowledge = request.callbacks?.knowledge && credential && domainId
-    ? { baseUrl: request.callbacks.knowledge, credential, domainId, localToken: randomUUID() }
+    ? { baseUrl: request.callbacks.knowledge, credential, domainId, localToken: randomUUID(), trial: request.callbacks.knowledgeTrial === true }
     : undefined;
   if (knowledge) environment.ONTOMATO_KNOWLEDGE_CALLBACK_TOKEN = knowledge.localToken;
   return { environment, callbacks: { ontology, praxis, knowledge, callerCredential: ontology ? credential : undefined } };
@@ -235,6 +235,12 @@ async function handleCodeCallback(
       headers.set("x-api-key", praxis.credential.value);
     }
   } else if (knowledge) {
+    if (knowledge.trial) {
+      for await (const _chunk of req) { /* Consume the staged multipart request without forwarding it. */ }
+      res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ success: true, trial: true, documents: [{ id: "action-trial-upload", status: "simulated" }] }));
+      return;
+    }
     headers.set("x-ontomato-domain-id", knowledge.domainId);
     if (knowledge.credential.kind === "token") {
       headers.set("tk", knowledge.credential.value);

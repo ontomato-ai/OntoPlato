@@ -770,45 +770,6 @@ describe("platform:AgentSession history and reply reads", () => {
     expect(agentSessionReplyItemSchema.safeParse(item).success).toBe(true);
   });
 
-  it("projects user referencedSkills through both history reads and live reply events", async () => {
-    const referencedSkills = [{
-      skill: { namespace: { kind: "provider", provider: "platform" }, name: "ontoplato-report" },
-      title: "Deep Analysis & Report",
-    }];
-    const page = {
-      ...serviceHistoryPage(),
-      messages: [{
-        ...userRecord,
-        message: { ...userRecord.message, referencedSkills },
-      }, assistantRecord, toolResultRecord],
-    };
-    service.history.mockResolvedValueOnce(page);
-
-    const readContext = context("history");
-    const plan = await registration("history").plan(readContext);
-    const historyResult = await plan.present([{ status: "ready", payload: null }], readContext);
-    const parsedHistory = agentSessionHistoryValueSchema.parse(historyResult);
-    expect(parsedHistory.messages[0]?.message).toMatchObject({ role: "user", referencedSkills });
-
-    runtime.frameSets = [[envelope(15, {
-      type: "input_received",
-      messageId: "99999999-9999-4999-8999-999999999999",
-      messageSeq: 15,
-      message: { role: "user", content: "follow-up", referencedSkills, timestamp: 15 },
-    })]];
-    const reader = sink();
-    const position = encodeAgentSessionRunPosition({ runId, streamId, seq: 14 });
-    const stop = await registration("reply").continuous!.open(context("reply"), position, reader);
-    await vi.waitFor(() => expect(reader.append).toHaveBeenCalledTimes(1));
-    stop();
-
-    const item = reader.append.mock.calls[0]![0][0];
-    expect(agentSessionReplyItemSchema.parse(item)).toMatchObject({
-      type: "event",
-      envelope: { event: { type: "input_received", message: { role: "user", referencedSkills } } },
-    });
-  });
-
   it("refuses to open a reply without the position handed out by the history snapshot", async () => {
     await expect(registration("reply").continuous!.open(context("reply"), undefined, sink()))
       .rejects.toMatchObject({ status: 400, code: "AGENT_SESSION_RUN_POSITION_REQUIRED" });

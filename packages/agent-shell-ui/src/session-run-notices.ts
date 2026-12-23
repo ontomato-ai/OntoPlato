@@ -9,6 +9,8 @@ export const sessionRunNotices: InjectionKey<DeepReadonly<Ref<AgentHostSessionRu
 
 /** The shell that shows the page's conversation, as the page's feed hands it the view's live frames. */
 export interface SessionStreamShell {
+  /** The conversation explicitly opened by the user in this view. */
+  sessionId?(): string | null;
   /** A request to show something beside the conversation, answered once. */
   present(frame: PresentationFrame): Promise<PresentationReceipt["result"]>;
   /** An agent changed an object in the conversation rooted at `frame.session`. */
@@ -31,6 +33,7 @@ export const pageSessionStream: InjectionKey<PageSessionStream> = Symbol("page-s
 /** The live display belongs to the visible conversation whose run sent the request. */
 export function conversationStreamShell(display: ConversationDisplay, sessionId: () => string | null): SessionStreamShell {
   return {
+  sessionId,
   present: async (frame) => {
     const verifyActive = () =>
       !documentVisible()

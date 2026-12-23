@@ -2,7 +2,6 @@ package io.ontomato.dataengine.dao.sys;
 
 import java.util.Date;
 import io.ontomato.dataengine.core.bean.Entity;
-import io.ontomato.dataengine.core.db.jdbc.TableDesc.DatabaseSequence;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import lombok.Builder;
@@ -16,8 +15,6 @@ import lombok.AllArgsConstructor;
 @Schema(name = "sys_domain_membership", description = "Global user's domain access eligibility and credentials for this domain")
 public class SysDomainMembership implements Entity {
     private String id;
-    @DatabaseSequence
-    private Long membershipSeq;
     private String userId;
     private String domainId;
     /** Set only during domain creation, not modified by role or member forms. */

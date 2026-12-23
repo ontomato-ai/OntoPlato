@@ -1,10 +1,17 @@
 import {
+  dashboardCardPrimaryKey,
+  parseDashboardCardPrimaryKey,
+} from "@ontomato/contracts/dashboard";
+import {
+  homeDashboardCardsSchema,
   homeFavoritesSchema,
   homePinnedObjectSchema,
   homePinnedObjectsSchema,
   homePinnedSessionsSchema,
   type FavoriteMoveDirection,
   type HomeApplicationOpened,
+  type HomeDashboardCards,
+  type HomeDashboards,
   type HomeFavorites,
   type HomeItemRef,
   type HomePinnedObject,
@@ -15,12 +22,15 @@ import {
   AGENT_DEFINITION,
   AGENT_SESSION,
   APPLICATION,
+  DASHBOARD,
+  DASHBOARD_CARD,
 } from "@ontomato/contracts/platform-object-types";
 import { assistantStore } from "../assistant/store";
 import { platformHomeStore, type PlatformHomeOwner } from "./store";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { HttpError } from "../../utils/errors";
 import { tForLocale as platformHomeOperationText } from "../../i18n";
+import { readCurrentPanel, requireCurrentProduct } from "../product-panels/current";
 import { config } from "../../config/application";
 import { backendGet, buildBackendHeaders } from "../../utils/backend-client";
 
@@ -51,6 +61,17 @@ export async function platformHomeTargetLabel(primaryKey: string, read: () => Pr
     if (error instanceof HttpError && (error.status === 403 || error.status === 404)) return primaryKey;
     throw error;
   }
+}
+
+export async function readHomePanel(owner: PlatformHomeOwner, credentials: AssistantCredentials) {
+  const homePanelId = await platformHomeStore.homePanelId(owner);
+  return homePanelId === null ? null : readCurrentPanel(owner, credentials, homePanelId);
+}
+
+export async function saveHomePanel(owner: PlatformHomeOwner, credentials: AssistantCredentials, homePanelId: string | null) {
+  if (homePanelId !== null)
+    await requireCurrentProduct(owner, credentials, "panel", homePanelId, "use");
+  await platformHomeStore.saveHomePanelId(owner, homePanelId);
 }
 
 export async function readFavorites(owner: PlatformHomeOwner): Promise<HomeItemRef[]> {
@@ -104,6 +125,14 @@ export async function saveFavorites(
 ): Promise<HomeFavorites> {
   await platformHomeStore.saveFavorites(owner, items);
   return { items };
+}
+
+export async function saveDashboards(
+  owner: PlatformHomeOwner,
+  ids: string[],
+): Promise<HomeDashboards> {
+  await platformHomeStore.saveDashboards(owner, ids);
+  return { ids };
 }
 
 export async function recordApplicationOpen(
@@ -180,6 +209,14 @@ export async function readFavoriteKeySet(owner: PlatformHomeOwner): Promise<Set<
   for (const item of state.favorites) {
     keys.add(favoriteTargetKey(item.kind === "application" ? APPLICATION : AGENT_DEFINITION, item.id));
   }
+  for (const dashboardId of state.dashboardIds) {
+    keys.add(favoriteTargetKey(DASHBOARD, dashboardId));
+  }
+  for (const [dashboardId, cardIds] of Object.entries(state.dashboardCards)) {
+    for (const cardId of cardIds) {
+      keys.add(favoriteTargetKey(DASHBOARD_CARD, dashboardCardPrimaryKey({ dashboardId, cardId })));
+    }
+  }
   for (const sessionId of state.pinnedSessions) {
     keys.add(favoriteTargetKey(AGENT_SESSION, sessionId));
   }
@@ -206,6 +243,31 @@ export async function addFavoriteTarget(
   }
   if (objectType === AGENT_DEFINITION) {
     await addHomeFavorite(owner, { kind: "agent", id: primaryKey });
+    return;
+  }
+  if (objectType === DASHBOARD) {
+    const current = (await platformHomeStore.preferences(owner)).dashboardIds;
+    if (!current.includes(primaryKey)) {
+      await platformHomeStore.saveDashboards(owner, [...current, primaryKey]);
+    }
+    return;
+  }
+  if (objectType === DASHBOARD_CARD) {
+    const { dashboardId, cardId } = parseDashboardCardPrimaryKey(primaryKey);
+    const [prefs, cards] = await Promise.all([
+      platformHomeStore.preferences(owner),
+      platformHomeStore.dashboardCards(owner),
+    ]);
+    if (!prefs.dashboardIds.includes(dashboardId)) {
+      await platformHomeStore.saveDashboards(owner, [...prefs.dashboardIds, dashboardId]);
+    }
+    const existing = cards[dashboardId] ?? [];
+    if (!existing.includes(cardId)) {
+      await platformHomeStore.saveDashboardCards(owner, {
+        ...cards,
+        [dashboardId]: [...existing, cardId],
+      });
+    }
     return;
   }
   if (objectType === AGENT_SESSION) {
@@ -237,6 +299,34 @@ export async function removeFavoriteTarget(
     await removeHomeFavorite(owner, { kind: "agent", id: primaryKey });
     return;
   }
+  if (objectType === DASHBOARD) {
+    const [prefs, cards] = await Promise.all([
+      platformHomeStore.preferences(owner),
+      platformHomeStore.dashboardCards(owner),
+    ]);
+    if (prefs.dashboardIds.includes(primaryKey)) {
+      await platformHomeStore.saveDashboards(owner, prefs.dashboardIds.filter(id => id !== primaryKey));
+    }
+    if (Object.hasOwn(cards, primaryKey)) {
+      const nextCards: HomeDashboardCards = { ...cards };
+      delete nextCards[primaryKey];
+      await platformHomeStore.saveDashboardCards(owner, homeDashboardCardsSchema.parse(nextCards));
+    }
+    return;
+  }
+  if (objectType === DASHBOARD_CARD) {
+    const { dashboardId, cardId } = parseDashboardCardPrimaryKey(primaryKey);
+    const cards = await platformHomeStore.dashboardCards(owner);
+    const existing = cards[dashboardId];
+    if (existing && existing.includes(cardId)) {
+      const nextList = existing.filter(id => id !== cardId);
+      const nextCards: HomeDashboardCards = { ...cards };
+      if (nextList.length > 0) nextCards[dashboardId] = nextList;
+      else delete nextCards[dashboardId];
+      await platformHomeStore.saveDashboardCards(owner, homeDashboardCardsSchema.parse(nextCards));
+    }
+    return;
+  }
   if (objectType === AGENT_SESSION) {
     const current = await platformHomeStore.pinnedSessions(owner);
     if (current.includes(primaryKey)) {
@@ -263,6 +353,23 @@ export async function moveFavoriteTarget(
     const index = current.findIndex(item => item.kind === kind && item.id === primaryKey);
     if (index < 0) return;
     await platformHomeStore.saveFavorites(owner, reorderList(current, index, direction));
+    return;
+  }
+  if (objectType === DASHBOARD) {
+    const current = (await platformHomeStore.preferences(owner)).dashboardIds;
+    const index = current.indexOf(primaryKey);
+    if (index < 0) return;
+    await platformHomeStore.saveDashboards(owner, reorderList(current, index, direction));
+    return;
+  }
+  if (objectType === DASHBOARD_CARD) {
+    const { dashboardId, cardId } = parseDashboardCardPrimaryKey(primaryKey);
+    const cards = await platformHomeStore.dashboardCards(owner);
+    const current = cards[dashboardId];
+    if (!current) return;
+    const index = current.indexOf(cardId);
+    if (index < 0) return;
+    await platformHomeStore.saveDashboardCards(owner, { ...cards, [dashboardId]: reorderList(current, index, direction) });
     return;
   }
   if (objectType === AGENT_SESSION) {

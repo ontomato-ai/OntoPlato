@@ -45,36 +45,6 @@ public class GovernedProductStorageController {
         this.graph = graph;
     }
 
-    @org.springframework.beans.factory.annotation.Autowired
-    private PersonalProductStorage personal;
-    @org.springframework.beans.factory.annotation.Autowired
-    private io.ontomato.dataengine.service.QueryAccessService queryAccess;
-
-    @PostMapping("/personal/get")
-    public PersonalProductStorage.GetResult personalGet(HttpServletRequest request, @RequestBody PersonalProductStorage.Get input) {
-        workbench.authenticate(request);
-        return personal.get(queryAccess.personalAccess(request), input);
-    }
-
-    @PostMapping("/personal/list")
-    public ListResult personalList(HttpServletRequest request, @RequestBody PersonalProductStorage.ListInput input) {
-        workbench.authenticate(request);
-        return personal.list(queryAccess.personalAccess(request), input);
-    }
-
-    @PostMapping("/personal/batch-upsert")
-    public PersonalProductStorage.BatchResult personalBatchUpsert(HttpServletRequest request, @RequestBody PersonalProductStorage.Batch input)
-            throws Exception {
-        workbench.authenticate(request);
-        return personal.batchUpsert(queryAccess.personalAccess(request), input, LocaleContextHolder.getLocale().toLanguageTag());
-    }
-
-    @PostMapping("/personal/delete")
-    public PersonalProductStorage.DeleteResult personalDelete(HttpServletRequest request, @RequestBody PersonalProductStorage.Delete input) {
-        workbench.authenticate(request);
-        return personal.delete(queryAccess.personalAccess(request), input);
-    }
-
     @PostMapping("/get")
     public GetResult get(HttpServletRequest request, @RequestBody GetInput input) {
         workbench.authenticate(request);
@@ -91,12 +61,6 @@ public class GovernedProductStorageController {
         workbench.authenticate(request);
         requireDomain(input.domainId());
         requireTargets(input.targets());
-        if (Boolean.TRUE.equals(input.includePersonal())) {
-            var actor = queryAccess.personalAccess(request).verifiedIdentity();
-            if (!actor.domainId().equals(input.domainId()))
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The product must be in your domain.");
-            return storage.revisionsWithPersonal(input, actor.userId());
-        }
         return storage.revisions(input);
     }
 
@@ -216,7 +180,7 @@ public class GovernedProductStorageController {
         if (!domain.equals(user.getDomainId()))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The product must be in your domain.");
         return authorization.resolveSubject(new VerifiedIdentity(domain, identity.workbenchSubjectId(user),
-                QueryGrantService.limit(request), identity.interactiveLogin(request, user))).withJavaUserId(user.getId());
+                QueryGrantService.limit(request))).withJavaUserId(user.getId());
     }
 
     public record BatchUpsertItem(String id, Kind kind, String ownerId, String ownerAppId, String name, String status,

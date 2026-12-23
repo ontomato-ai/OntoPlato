@@ -32,15 +32,13 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
     gap: var(--spacing-sm);
     min-width: 0;
   }
   .schedules-toolbar-right {
-    display: grid;
-    grid-template-columns: 150px minmax(0, 1fr);
-    flex: 0 1 418px;
-    min-width: min(100%, 350px);
+    display: flex;
+    flex: 0 0 150px;
+    min-width: 0;
     align-items: center;
     gap: var(--spacing-sm);
   }
@@ -48,7 +46,8 @@
     width: 100%;
   }
   .schedules-search {
-    width: 100%;
+    width: 260px;
+    max-width: 100%;
     min-width: 0;
   }
   .schedules-empty-actions-bar {
@@ -333,6 +332,13 @@
   <section v-if="!inline || !formDialogOpen" ref="schedulePage" class="schedules">
     <div class="schedules-list-col">
       <div v-if="!inline" class="schedules-toolbar">
+        <sdk-input
+          v-model="searchModel"
+          class="schedules-search"
+          clearable
+          :placeholder="t('filter.search')"
+          :aria-label="t('filter.search')"
+        ></sdk-input>
         <projection slot="appFilter"></projection>
         <div class="schedules-toolbar-right">
           <sdk-select
@@ -346,13 +352,6 @@
             <sdk-option value="PUBLISHED" :label="t('filter.statusPublished')"></sdk-option>
             <sdk-option value="UNUSED" :label="t('filter.statusUnused')"></sdk-option>
           </sdk-select>
-          <sdk-input
-            v-model="searchModel"
-            class="schedules-search"
-            clearable
-            :placeholder="t('filter.search')"
-            :aria-label="t('filter.search')"
-          ></sdk-input>
         </div>
       </div>
 

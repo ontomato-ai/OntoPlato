@@ -319,6 +319,14 @@
         },
         "id": "builtin-product-c4555adc-8896-4c43-95bf-c77e20aea8ec"
       },
+      "setAsHome": {
+        "component": "PanelData",
+        "target": "selected",
+        "operation": "productPanels.setAsHome",
+        "name": "面板详情 · 设为个人首页",
+        "description": "将当前选中的可用面板设为当前用户的个人首页。",
+        "id": "builtin-product-e41b6a20-7d3c-4f91-9b25-8a6021e4f001"
+      },
       "unavailableSummary": {
         "component": "ObjectSummary",
         "target": "selected",
@@ -466,6 +474,8 @@
       "en": {
         "panel.name": "Panels",
         "action.edit": "Edit",
+        "action.setAsHome": "Set as personal home",
+        "action.setAsHomeDone": "Set as personal home.",
         "layout.title": "Visual layout & members",
         "layout.mode": "Layout mode",
         "layout.modeMainSide": "Main / Side",
@@ -566,6 +576,8 @@
       "zh-CN": {
         "panel.name": "面板",
         "action.edit": "编辑",
+        "action.setAsHome": "设为个人首页",
+        "action.setAsHomeDone": "已设为个人首页。",
         "layout.title": "可视化成员布局与操作",
         "layout.mode": "布局模式",
         "layout.modeMainSide": "主/侧栏",
@@ -666,6 +678,8 @@
       "zh-TW": {
         "panel.name": "面板",
         "action.edit": "編輯",
+        "action.setAsHome": "設為個人首頁",
+        "action.setAsHomeDone": "已設為個人首頁。",
         "layout.title": "視覺化成員版面與操作",
         "layout.mode": "版面模式",
         "layout.modeMainSide": "主/側欄",
@@ -766,6 +780,8 @@
       "ja": {
         "panel.name": "パネル",
         "action.edit": "編集",
+        "action.setAsHome": "個人ホームに設定",
+        "action.setAsHomeDone": "個人ホームに設定しました。",
         "layout.title": "ビジュアルメンバーレイアウトと操作",
         "layout.mode": "レイアウトモード",
         "layout.modeMainSide": "メイン／サイド",
@@ -866,6 +882,8 @@
       "ar": {
         "panel.name": "اللوحات",
         "action.edit": "تحرير",
+        "action.setAsHome": "تعيين كصفحة رئيسية شخصية",
+        "action.setAsHomeDone": "تم التعيين كصفحة رئيسية شخصية.",
         "layout.title": "التخطيط المرئي للأعضاء والعمليات",
         "layout.mode": "وضع التخطيط",
         "layout.modeMainSide": "رئيسي / جانبي",
@@ -966,6 +984,8 @@
       "fr": {
         "panel.name": "Panneaux",
         "action.edit": "Modifier",
+        "action.setAsHome": "Définir comme page d'accueil personnelle",
+        "action.setAsHomeDone": "Défini comme page d'accueil personnelle.",
         "layout.title": "Disposition visuelle et membres",
         "layout.mode": "Mode de disposition",
         "layout.modeMainSide": "Principal / Latéral",
@@ -1066,6 +1086,8 @@
       "de": {
         "panel.name": "Panels",
         "action.edit": "Bearbeiten",
+        "action.setAsHome": "Als persönliche Startseite festlegen",
+        "action.setAsHomeDone": "Als persönliche Startseite festgelegt.",
         "layout.title": "Visuelles Layout & Mitglieder",
         "layout.mode": "Layoutmodus",
         "layout.modeMainSide": "Haupt / Seite",
@@ -1166,6 +1188,8 @@
       "it": {
         "panel.name": "Pannelli",
         "action.edit": "Modifica",
+        "action.setAsHome": "Imposta come pagina iniziale personale",
+        "action.setAsHomeDone": "Impostato come pagina iniziale personale.",
         "layout.title": "Layout visivo e membri",
         "layout.mode": "Modalità layout",
         "layout.modeMainSide": "Principale / Laterale",

@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, inject, markRaw, onBeforeUnmount, provide, reactive, ref, shallowRef, toRaw, watch, type Ref } from "vue";
+import { computed, inject, markRaw, onBeforeUnmount, provide, reactive, ref, shallowRef, toRaw, unref, watch, type Ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
-import { ElButton, ElMessage } from "element-plus";
+import { ElButton } from "element-plus";
 import { DataState } from "@ontomato/foundation-ui/data-state";
 import { onDocumentVisibility } from "@ontomato/foundation-ui/visibility";
 import { PageLoadingPlaceholder, PlatformPageHeader, useApplicationFrame, useApplicationTheme, useAppTheme, useUnsavedChanges } from "@ontomato/platform-shell";
@@ -16,7 +16,7 @@ import {
 import { applicationRootPath } from "@ontomato/contracts/platform-identity";
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import { localizedApplicationText } from "@ontomato/contracts/application-metadata";
-import { applicationFrameContextOf, isApplicationPanelUse, isFrameConversationEntry, isNativeApplicationEntry, type ApplicationOpenResponse, type ApplicationPanelUse } from "@ontomato/contracts/product-panels";
+import { applicationFrameContextOf, isApplicationPanelUse, isFrameConversationEntry, isNativeApplicationEntry, type ApplicationOpenResponse, type ApplicationPanelUse, type BundledPanelProjection, type ProductPanel } from "@ontomato/contracts/product-panels";
 import type { DisplayLoad, DisplayPageAddressInput } from "@ontomato/contracts/agent-presentation";
 import { PageComposer, pagePaneElementKey, usePageCounter, type DisplayObjectRefresh, type DisplayPageController, type DisplayStateUpdate } from "@ontomato/agent-shell-ui";
 import { ApiRequestError } from "@ontomato/platform-core";
@@ -24,10 +24,8 @@ import { attachmentLabels } from "@ontomato/platform-core/composables/useShellLa
 import type { PageContext } from "@ontomato/contracts/page-context";
 import type { PageSkillContext } from "@ontomato/contracts/page-context";
 import { AGENT_DEFINITION, APPLICATION, FAVORITE, PRODUCT_PANEL } from "@ontomato/contracts/platform-object-types";
-import { FAVORITES_CHANGED, HOME_PREFERENCES_CHANGED } from "../features/home/api";
-import { selectPersonalBoard } from "../features/personal-board/api";
-import { isLegacyDashboardNotice, LEGACY_NOTICE_QUERY, type LegacyDashboardNotice } from "../legacy-dashboards";
-import { platformPanelHost, resolveApplicationEntry, type PanelObjectChange } from "@ontomato/panel-runtime";
+import { FAVORITES_CHANGED, HOME_PREFERENCES_CHANGED, readHomePanel, saveHomePanel } from "../features/home/api";
+import { panelHasInlineConversationEntry, platformPanelHost, resolveApplicationEntry, type PanelObjectChange } from "@ontomato/panel-runtime";
 import { registerKeptPageAddressResolver } from "../kept-page-address";
 import { panelEntryInputs, routeOpenedEntry } from "../panel-entries";
 import {
@@ -467,7 +465,9 @@ const resolvedUse = computed<EntryUse | null>(() => {
   if (!path || !answer) return null;
   return panelUsePath(answer.use.path) === path ? answer.use : null;
 });
-/** The use relation the opened address names, once resolved and admitted. */
+/**
+ * The base use relation the opened address names before any per-user home panel override.
+ */
 const baseUse = computed<EntryUse | null>(() => {
   const path = entryPath.value;
   if (!path || verifying.value || deniedPath.value === path) return null;
@@ -476,13 +476,85 @@ const baseUse = computed<EntryUse | null>(() => {
 
 const isHomeRoute = computed(() => props.applicationId === "home" && entryPath.value === "/home");
 const isHomeMainEntry = computed(() => props.applicationId === "home" && baseUse.value?.id === "home");
+const homePanelStatus = ref<"idle" | "loading" | "ready" | "unavailable">("idle");
+const customHomePanel = shallowRef<ProductPanel | null>(null);
+const customHomeHasInlineComposer = ref(false);
+const homePanelError = ref("");
+const restoringDefaultHome = ref(false);
+let homePanelEpoch = 0;
+
+async function loadCustomHomePanel(options: { blocking: boolean }) {
+  const epoch = ++homePanelEpoch;
+  if (options.blocking) {
+    homePanelStatus.value = "loading";
+    homePanelError.value = "";
+  }
+  try {
+    const { panel } = await readHomePanel();
+    if (unmounted || epoch !== homePanelEpoch || !isHomeMainEntry.value) return;
+    customHomePanel.value = panel;
+    customHomeHasInlineComposer.value = panel ? panelHasInlineConversationEntry(panel) : false;
+    homePanelError.value = "";
+    homePanelStatus.value = "ready";
+  } catch {
+    if (unmounted || epoch !== homePanelEpoch || !isHomeMainEntry.value) return;
+    customHomePanel.value = null;
+    customHomeHasInlineComposer.value = false;
+    homePanelError.value = t("home.customHomeUnavailable");
+    homePanelStatus.value = "unavailable";
+  }
+}
+
+async function restoreDefaultHomeWorkspace() {
+  if (restoringDefaultHome.value) return;
+  restoringDefaultHome.value = true;
+  homePanelError.value = "";
+  try {
+    await saveHomePanel(null);
+    const wasHomeEntry = isHomeMainEntry.value;
+    homePanelStatus.value = "loading";
+    kept.value = kept.value.filter((page) => page.use.id !== "home");
+    refreshInFlight = null;
+    const path = entryPath.value;
+    if (path) {
+      await requestEntryResolution(props.applicationId, path, {
+        blocking: false,
+        preserveOnTransientError: false,
+      });
+    }
+    if (!currentResolution.value) return;
+    if (wasHomeEntry) {
+      await loadCustomHomePanel({ blocking: true });
+    }
+  } catch (reason) {
+    const detail = reason instanceof Error && reason.message ? reason.message : String(reason);
+    homePanelError.value = t("home.restoreDefaultWorkspaceFailed", { reason: detail });
+  } finally {
+    restoringDefaultHome.value = false;
+  }
+}
+
+watch(isHomeMainEntry, (active) => {
+  homePanelEpoch += 1;
+  if (!active) {
+    homePanelStatus.value = "idle";
+    customHomePanel.value = null;
+    customHomeHasInlineComposer.value = false;
+    homePanelError.value = "";
+    return;
+  }
+  void loadCustomHomePanel({ blocking: true });
+}, { immediate: true });
 
 function onHomePreferencesChanged() {
-  if (!isHomeRoute.value) return;
+  if (restoringDefaultHome.value || !isHomeRoute.value) return;
   refreshInFlight = null;
   const path = entryPath.value;
   if (path) {
     void requestEntryResolution(props.applicationId, path, { blocking: false });
+  }
+  if (isHomeMainEntry.value) {
+    void loadCustomHomePanel({ blocking: false });
   }
 }
 window.addEventListener(HOME_PREFERENCES_CHANGED, onHomePreferencesChanged);
@@ -497,13 +569,24 @@ onBeforeUnmount(() => {
 });
 
 /**
- * The panel use relation the opened address names: admitted immediately when present in this application's known entry
- * table or already kept in this application (and confirmed by resolve-entry for direct links), and null while awaiting
- * verification or once refused. `/home` always opens the built-in personal workspace its entry names.
+ * The effective use relation the opened address names: admitted immediately when present in this application's known
+ * entry table or already kept in this application (and confirmed by resolve-entry for direct links), overridden by
+ * the user's custom `homePanelId` on the `"home"` entry when set, and null while awaiting verification or once refused.
  */
 const use = computed<ApplicationPanelUse | null>(() => {
   const resolved = baseUse.value;
-  return resolved && isApplicationPanelUse(resolved) ? resolved : null;
+  if (!resolved || !isApplicationPanelUse(resolved)) return null;
+  if (props.applicationId === "home" && resolved.id === "home") {
+    if (homePanelStatus.value === "loading" || homePanelStatus.value === "unavailable") return null;
+    if (customHomePanel.value) {
+      return {
+        ...resolved,
+        panelId: customHomePanel.value.id,
+        pageComposer: customHomeHasInlineComposer.value ? "none" : "bottom",
+      };
+    }
+  }
+  return resolved;
 });
 const frameConversation = computed(() => Boolean(baseUse.value && isFrameConversationEntry(baseUse.value)));
 watch(frameConversation, (active) => {
@@ -512,35 +595,15 @@ watch(frameConversation, (active) => {
     emit("display-loaded", { status: "ready" });
   }
 });
-/**
- * A retired dashboards address landed here (`?legacyNotice=`): say what became of it until the reader dismisses it. A link
- * to one dashboard or card is a warning that it no longer exists; a bare bookmark is told where boards are now.
- */
-const legacyNotice = computed(() => {
-  const value = route.query[LEGACY_NOTICE_QUERY];
-  return isHomeMainEntry.value && !props.navigate && isLegacyDashboardNotice(value) ? value : null;
+const homeUnavailableBanner = computed(() => isHomeMainEntry.value && homePanelStatus.value === "unavailable");
+const homeEntryFailed = computed(() => isHomeRoute.value && (Boolean(failure.value) || Boolean(missing.value)));
+const homeMountFailed = computed(() => {
+  if (!isHomeRoute.value) return false;
+  const page = shownPage.value;
+  if (page?.load.status !== "error") return false;
+  return !unref(page.controller?.personalStateFailure);
 });
-const LEGACY_NOTICE_TEXT = {
-  "dashboards-moved": "personalBoard.legacy.dashboardsMoved",
-  "dashboard-retired": "personalBoard.legacy.dashboardRetired",
-  "dashboard-card-retired": "personalBoard.legacy.dashboardCardRetired",
-} as const satisfies Record<LegacyDashboardNotice, string>;
-function dismissLegacyNotice() {
-  const { [LEGACY_NOTICE_QUERY]: _notice, ...query } = route.query;
-  void router.replace({ path: route.path, query, hash: route.hash });
-}
-/**
- * The personal board tab the reader opens (`?board=`) becomes their selected board, the default target of a pin made
- * without choosing one. When that preference cannot be written the reader is told, since a later pin without a chosen
- * board would still go to the previously selected one.
- */
-watch(() => (isHomeMainEntry.value ? route.query.board : null), (board) => {
-  if (typeof board !== "string" || !board) return;
-  selectPersonalBoard(board).catch((reason: unknown) => {
-    const detail = reason instanceof Error && reason.message ? reason.message : String(reason);
-    ElMessage.warning(t("personalBoard.selectFailed", { reason: detail }));
-  });
-});
+const homeRecoveryBanner = computed(() => homeUnavailableBanner.value || homeMountFailed.value || homeEntryFailed.value);
 /**
  * The application's theme from Java's answer (a `panels` application's only). At full page the platform's layout assigns
  * it on the application's area, its menu and its page; beside a conversation it is assigned on this content alone.
@@ -557,6 +620,7 @@ if (props.navigate) {
 const missing = computed(() =>
   !verifying.value
   && !failure.value
+  && !(isHomeMainEntry.value && (homePanelStatus.value === "loading" || homePanelStatus.value === "unavailable"))
   && !use.value
   && !frameConversation.value
     ? t("platform.panelNotInApplication", { path: openedPath.value })
@@ -616,6 +680,7 @@ const frameContext = computed(() => {
 
 const showContentLoading = computed(() =>
   !missing.value
+  && !homeUnavailableBanner.value
   && !frameConversation.value
   && !displayedPage.value
   && !(outerFrame?.active.value && !outerFrame.surfaceReady.value),
@@ -665,13 +730,6 @@ const composerLabels = computed(() => ({
   collapseComposer: t("assistant.collapseComposer"),
   expandComposer: t("assistant.expandComposer"),
   attachments: attachmentLabels(t),
-  skillMenu: t("assistant.skillMenu"),
-  availableSkills: t("assistant.availableSkills"),
-  skillMenuEmpty: t("assistant.skillMenuEmpty"),
-  skillSelected: t("assistant.skillSelected"),
-  skillRequiresMessage: t("assistant.skillRequiresMessage"),
-  skillLoadFailed: t("assistant.skillLoadFailed"),
-  removeSkill: (title: string) => t("assistant.removeSkill", { title }),
   sendFailed: t("assistant.sendFailed"),
   sendOutcomeUnknown: t("assistant.sendOutcomeUnknown"),
   sendNetworkUnreachable: t("assistant.sendNetworkUnreachable"),
@@ -909,6 +967,13 @@ function openPage(use: ApplicationPanelUse): KeptPage {
     surfaceReady: true,
     lastShown: ++showings,
   };
+  const onPanelLoaded = props.applicationId === "home" && use.id === "home"
+    ? (loaded: ProductPanel, projections?: Readonly<Record<string, BundledPanelProjection>>) => {
+        if (customHomePanel.value?.id === loaded.id) {
+          customHomeHasInlineComposer.value = panelHasInlineConversationEntry(loaded, projections);
+        }
+      }
+    : undefined;
   const initialContent = currentResolution.value?.content?.panel.id === use.panelId
     ? currentResolution.value.content
     : null;
@@ -928,7 +993,7 @@ function openPage(use: ApplicationPanelUse): KeptPage {
         else embeddedChatCounts[use.id] = next;
       };
     },
-    undefined,
+    onPanelLoaded,
     () => shownPage.value?.use.id === use.id ? embeddedDisplay : null,
     feed,
     initialContent,
@@ -1007,17 +1072,26 @@ function reportDirty(page: KeptPage, dirty: boolean) {
       <ElButton text size="small" @click="refreshEntryTable">{{ t("common.retry") }}</ElButton>
     </div>
     <div
-      v-if="legacyNotice"
-      class="panel-application-legacy-notice platform-page-gutter"
-      :class="legacyNotice === 'dashboards-moved' ? 'is-info' : 'is-warning'"
-      :role="legacyNotice === 'dashboards-moved' ? 'status' : 'alert'"
-      :data-testid="`legacy-notice-${legacyNotice}`"
+      v-if="homeRecoveryBanner"
+      class="panel-application-home-recovery platform-page-gutter"
+      role="alert"
+      :data-testid="homeUnavailableBanner ? 'custom-home-unavailable' : 'custom-home-mount-failed'"
     >
-      <p class="panel-application-legacy-notice-text">{{ t(LEGACY_NOTICE_TEXT[legacyNotice]) }}</p>
-      <ElButton text size="small" data-testid="legacy-notice-dismiss" @click="dismissLegacyNotice">{{ t("personalBoard.legacy.dismiss") }}</ElButton>
+      <p class="panel-application-home-recovery-text">
+        {{ homePanelError || (homeUnavailableBanner ? t("home.customHomeUnavailable") : t("home.customHomeMountFailed")) }}
+      </p>
+      <ElButton
+        type="primary"
+        size="small"
+        :loading="restoringDefaultHome"
+        data-testid="restore-default-home-btn"
+        @click="restoreDefaultHomeWorkspace"
+      >
+        {{ t("home.restoreDefaultWorkspace") }}
+      </ElButton>
     </div>
-    <p v-if="!failure && missing" class="panel-application-status platform-page-gutter" role="alert">{{ missing }}</p>
-    <EntryUnit v-if="!failure">
+    <p v-else-if="!failure && missing" class="panel-application-status platform-page-gutter" role="alert">{{ missing }}</p>
+    <EntryUnit v-if="!failure && !homeUnavailableBanner">
       <PanelHost
         v-for="page in kept"
         v-show="page === displayedPage"
@@ -1094,25 +1168,20 @@ function reportDirty(page: KeptPage, dirty: boolean) {
   margin: 0;
   padding-block: var(--page-content-gap);
 }
-.panel-application-legacy-notice {
+.panel-application-home-recovery {
   display: flex;
-  flex-shrink: 0;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--spacing-sm, 8px);
-  margin: var(--spacing-sm, 8px) var(--page-gutter, 20px) 0;
-  padding: var(--spacing-sm, 8px) var(--spacing-md, 12px);
-  border: 1px solid var(--el-color-info-light-7, var(--el-border-color));
+  gap: var(--spacing-md, 12px);
+  margin: var(--page-content-gap, 16px) var(--page-gutter, 20px);
+  padding: var(--spacing-md, 16px) var(--spacing-lg, 20px);
+  border: 1px solid var(--el-color-warning-light-5, var(--el-border-color));
   border-radius: var(--radius-md, 8px);
-  background: var(--el-color-info-light-9, var(--el-fill-color-light));
-}
-.panel-application-legacy-notice.is-warning {
-  border-color: var(--el-color-warning-light-5, var(--el-border-color));
   background: var(--el-color-warning-light-9, var(--el-fill-color-light));
 }
-.panel-application-legacy-notice-text {
+.panel-application-home-recovery-text {
   margin: 0;
-  min-width: 0;
   color: var(--el-text-color-primary);
   font-size: var(--text-sm, 14px);
 }

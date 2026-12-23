@@ -101,8 +101,8 @@ public abstract class AbsJdbcBaseDao<E extends Entity, C extends Condition> impl
         List<Object> values = extract(row);
         List<String> assignments = new ArrayList<>();
         List<Object> params = new ArrayList<>();
-        for (int i = 0; i < tableDesc.writableColumns.size(); i++) {
-            String column = tableDesc.writableColumns.get(i).columnName();
+        for (int i = 0; i < tableDesc.columns.size(); i++) {
+            String column = tableDesc.columns.get(i).columnName();
             if (!"id".equals(column)) {
                 assignments.add(column + " = ?");
                 params.add(values.get(i));
@@ -157,7 +157,7 @@ public abstract class AbsJdbcBaseDao<E extends Entity, C extends Condition> impl
         StringBuilder sql = new StringBuilder(tableDesc.insertSql);
         sql.append(" ON CONFLICT (id) DO UPDATE SET ");
         List<String> setClauses = new ArrayList<>();
-        for (TableDesc.ColumnInfo c : tableDesc.writableColumns) {
+        for (TableDesc.ColumnInfo c : tableDesc.columns) {
             if (!"id".equals(c.columnName())) {
                 setClauses.add(c.columnName() + " = EXCLUDED." + c.columnName());
             }
@@ -182,7 +182,7 @@ public abstract class AbsJdbcBaseDao<E extends Entity, C extends Condition> impl
         List<String> updateFields = new ArrayList<>();
         Date date = new Date();
         tableDesc.setModifyTime(data, date);
-        tableDesc.writableColumns.forEach(c -> {
+        tableDesc.columns.forEach(c -> {
             try {
                 Object object = c.field().get(data);
                 if (object != null) {
@@ -221,7 +221,7 @@ public abstract class AbsJdbcBaseDao<E extends Entity, C extends Condition> impl
         StringBuilder upsertSql = new StringBuilder(tableDesc.insertSql);
         upsertSql.append(" ON CONFLICT (id) DO UPDATE SET ");
         List<String> setClauses = new ArrayList<>();
-        for (TableDesc.ColumnInfo c : tableDesc.writableColumns) {
+        for (TableDesc.ColumnInfo c : tableDesc.columns) {
             if (!"id".equals(c.columnName())) {
                 setClauses.add(c.columnName() + " = EXCLUDED." + c.columnName());
             }
@@ -289,7 +289,7 @@ public abstract class AbsJdbcBaseDao<E extends Entity, C extends Condition> impl
 
     public List<Object> extract(Entity entity) {
         List<Object> r = new ArrayList<>();
-        tableDesc.writableColumns.forEach(c -> {
+        tableDesc.columns.forEach(c -> {
             try {
                 Object val = c.field().get(entity);
                 if (val instanceof Date dt && !(dt instanceof Timestamp)) {

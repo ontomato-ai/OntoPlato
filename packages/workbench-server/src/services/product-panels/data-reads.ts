@@ -72,7 +72,7 @@ export async function resolveReadMember(
   const { uses, collect } = panelReadUseCollector(owner.domainId);
   const useCollector = collectUse ?? collect;
   const { panel, entry } = await requireRegisteredPanelRoot(owner, viewer, source, { batchCache, collectUse: useCollector });
-  const placement = await resolvePanelMemberPath(owner, viewer, panel, memberPath, entry, undefined, batchCache, undefined, useCollector, source);
+  const placement = await resolvePanelMemberPath(owner, viewer, panel, memberPath, entry, undefined, batchCache, undefined, useCollector);
   if (placement.kind !== "projection")
     throw new HttpError(403, "The member path does not select a projection", "PANEL_MEMBER_FORBIDDEN");
   const inputs = { ...request.inputs };

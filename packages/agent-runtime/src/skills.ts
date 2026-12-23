@@ -56,10 +56,9 @@ export function skillDocumentBody(document: string): string {
 }
 
 /** A skill writes its own directory as `<this-skill>`; the preloaded copy names the mounted directory instead. */
-export function preloadedSkillDocument(name: string, directory: string, document: string, explicitlyReferenced?: boolean): string {
-  return `Skill "${name}" is already loaded below. Its files are in ${directory}, and paths in it are relative to that directory. Do not read its SKILL.md again.`
-    + (explicitlyReferenced ? " The user explicitly selected this skill for this turn. Follow the skill instructions below." : "")
-    + "\n\n" + skillDocumentBody(document).replaceAll("<this-skill>", directory);
+export function preloadedSkillDocument(name: string, directory: string, document: string): string {
+  return `Skill "${name}" is already loaded below. Its files are in ${directory}, and paths in it are relative to that directory. Do not read its SKILL.md again.\n\n`
+    + skillDocumentBody(document).replaceAll("<this-skill>", directory);
 }
 export class SkillRegistry {
   constructor(

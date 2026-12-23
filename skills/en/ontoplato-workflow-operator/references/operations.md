@@ -33,7 +33,7 @@ node <this-skill>/scripts/client.mjs find "purchase" [className]     # Filter au
 node <this-skill>/scripts/client.mjs action <actionId>               # Full Action definition (parameters, types, enums, logic)
 ```
 
-- `inbox` is the **sole source of truth** for "my to-do items", returning all Praxis items for the signed-in principal enriched with `workflowName`, `nodeName`, `requester`, `actsOn`, `runId`, and `workItemId`. Platform-generated "My Pending" MetricViews are for data Q&A and personal boards, not a to-do command source. `inbox` may return `kind="workItem"`, `kind="agentQuestion"`, and legacy fixed-step compatibility items; prefer every item containing `runId + workItemId`.
+- `inbox` is the **sole source of truth** for "my to-do items", returning all Praxis items for the signed-in principal enriched with `workflowName`, `nodeName`, `requester`, `actsOn`, `runId`, and `workItemId`. Platform-generated "My Pending" MetricViews are for data Q&A and dashboards, not a to-do command source. `inbox` may return `kind="workItem"`, `kind="agentQuestion"`, and legacy fixed-step compatibility items; prefer every item containing `runId + workItemId`.
 - `my-actions` returns the current user and standalone candidates with ID, name, description, status, approval mode, target and parameters. `find` filters these candidates by keyword and optional class name.
 - **Never probe parameters by trial-running or `--dry-run`ing**: always read the real parameter schema from `my-actions` or `action <actionId>`.
 - `workItemId` is neither the business-object ID nor the NodeInstance ID. Approval Action `run_id` still means the business-object ID.
@@ -50,6 +50,11 @@ node <this-skill>/scripts/client.mjs run act_leave_start '{
 ```
 
 - Calls multipart `/action/execute` with keys matching `function.parameters`; missing keys return `Missing parameter: <name>` (`null` is allowed; empty string and `0` are real values).
+- For an Action with `TYPE_FILE` parameters, pass files attached in the Agent conversation with `--file <path>`. The file order follows the Action's declared file parameters:
+
+```bash
+node <this-skill>/scripts/client.mjs run action_id '{"space_id":"space-1","title":"Uploaded guide","idempotency_key":"upload-1"}' --file ../inputs/guide.md
+```
 - Authorization, data scope, and `submissionCriteria` are enforced server-side.
 - **Actions belonging solely to `caseScoped` nodes of ACTIVE workflows return unauthorized on direct `run`**—handle them through Praxis `inbox` → WorkItem `decide-item`; never request role-level grants to bypass the WorkItem actor.
 - Common rejections: out-of-turn (`preconditions are not met`), unauthorized (`notGranted`), out of scope (`Action.targetOutsideScope`), unpublished/frozen (`Action.notPublished` / `publishedIsFrozen`).

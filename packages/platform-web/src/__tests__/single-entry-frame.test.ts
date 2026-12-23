@@ -100,17 +100,17 @@ describe("singleEntry application frame behavior", () => {
           ],
         },
         {
-          id: "schedules",
-          label: "Scheduled tasks",
-          icon: "calendar-clock",
+          id: "dashboards",
+          label: "Dashboards",
+          icon: "layout-dashboard",
           category: "business",
-          prefix: "/schedules",
-          openAddress: "/schedules",
+          prefix: "/dashboards",
+          openAddress: "/dashboards",
           framePanelId: "builtin-product-platform-frame",
           sections: [
             {
-              key: "schedules:all",
-              paths: ["/schedules"],
+              key: "dashboards:all",
+              paths: ["/dashboards"],
             },
           ],
         },
@@ -119,7 +119,7 @@ describe("singleEntry application frame behavior", () => {
     );
 
     expect(declarations.find((app) => app.id === "operations")?.singleEntry).toBe(false);
-    expect(declarations.find((app) => app.id === "schedules")?.singleEntry).toBe(true);
+    expect(declarations.find((app) => app.id === "dashboards")?.singleEntry).toBe(true);
   });
 
   it("forwards catalog singleEntry through catalogPartition and preserves it when user sees 1 entry", () => {
@@ -140,7 +140,7 @@ describe("singleEntry application frame behavior", () => {
       history: createMemoryHistory(),
       routes: [
         { path: "/ops/feedback", component: { render: () => h("div", "feedback") } },
-        { path: "/schedules", component: { render: () => h("div", "schedules") } },
+        { path: "/dashboards", component: { render: () => h("div", "dashboards") } },
       ],
     });
     const apps: PlatformAppDeclaration[] = [
@@ -156,20 +156,20 @@ describe("singleEntry application frame behavior", () => {
         groups: [{ key: "ops", pages: [{ id: "/ops/feedback", label: "User feedback", icon: "message" }] }],
       },
       {
-        id: "schedules",
-        label: "Scheduled tasks",
-        icon: "calendar-clock",
+        id: "dashboards",
+        label: "Dashboards",
+        icon: "layout-dashboard",
         category: "business",
-        prefix: "/schedules",
-        openAddress: "/schedules",
+        prefix: "/dashboards",
+        openAddress: "/dashboards",
         framePanelId: "builtin-product-platform-frame",
         singleEntry: true,
-        groups: [{ key: "sched", pages: [{ id: "/schedules", label: "Overview", icon: "calendar-clock" }] }],
+        groups: [{ key: "dash", pages: [{ id: "/dashboards", label: "Overview", icon: "layout-dashboard" }] }],
       },
     ];
 
     useApplicationCatalog().applications.value = catalogFixture()
-      .filter((app) => ["operations", "schedules"].includes(app.id))
+      .filter((app) => ["operations", "dashboards"].includes(app.id))
       .map((app) => app.id === "operations"
         ? { ...app, panelUses: app.panelUses?.filter((use) => !("kind" in use && use.kind === "frame-conversation")) }
         : app);
@@ -196,16 +196,16 @@ describe("singleEntry application frame behavior", () => {
     // Multi-entry frame shows sub-page title in the right-hand page header.
     expect(wrapper.find(".platform-page-header").text()).toContain("User feedback");
 
-    await router.push("/schedules");
+    await router.push("/dashboards");
     await wrapper.setProps({ shownPage: { title: "Overview" } });
     await flushPromises();
     expect(capturedMenus.at(-1)).toEqual({
-      applicationId: "schedules",
+      applicationId: "dashboards",
       singleEntry: true,
-      title: "Scheduled tasks",
+      title: "Dashboards",
     });
     // Inherently single-entry app has no left menu, so header displays the application's name.
-    expect(wrapper.find(".platform-page-header").text()).toContain("Scheduled tasks");
+    expect(wrapper.find(".platform-page-header").text()).toContain("Dashboards");
     wrapper.unmount();
   });
 });

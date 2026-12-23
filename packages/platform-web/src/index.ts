@@ -41,8 +41,7 @@ export { installAppHost } from "./app-host";
 export { serviceHome } from "./view";
 export { legacyAdminRoutes, managerLocation, managerViewQuery, workbenchAdminRedirects } from "./admin-routes";
 export { observeRoutes } from "./observe-routes";
-export { appBuilderPages, personalWorkspacePages, retiredDashboardPages, schedulePages, workbenchPages } from "./workbench-routes";
-export { LEGACY_NOTICE_QUERY, legacyDashboardNotice, type LegacyDashboardNotice } from "./legacy-dashboards";
+export { appBuilderPages, dashboardPages, personalWorkspacePages, schedulePages, workbenchPages } from "./workbench-routes";
 
 export type { NativeLayout } from "./native-layouts";
 export { useApplicationCatalog } from "./catalog";
@@ -67,6 +66,7 @@ export {
   workbenchFeatures,
   readRememberedAgent,
   readRememberedSession,
+  type DashboardSidebarItem,
 } from "./features/workbench";
 export {
   createManager,

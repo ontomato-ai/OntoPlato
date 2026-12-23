@@ -62,6 +62,7 @@ import { getRequestId } from "../logging/log-context";
 import { sendProblem } from "../utils/http-error-response";
 import { config } from "../config/application";
 import analysisTasksRouter from "../api/routes/analysis-tasks";
+import dashboardsRouter from "../api/routes/dashboards";
 import feedbackRouter from "../api/routes/feedback";
 import memoriesRouter from "../api/routes/memories";
 import mcpRouter from "../api/routes/mcp";
@@ -71,8 +72,11 @@ import preferencesRouter from "../api/routes/preferences";
 import personalWorkspaceRouter from "../api/routes/personal-workspace";
 import { objectDetailsRouter } from "../api/routes/object-details";
 import {businessDefinitionsRouter,definitionTriggersRouter} from "../api/routes/business-definitions";
-import { productPanelOpeningRouter, productPanelsRouter, productProjectionsRouter, panelOperationsRouter } from "../api/routes/product-panels";
+import { createChartProjectionsRouter, productPanelOpeningRouter, productPanelsRouter, productProjectionsRouter, panelOperationsRouter } from "../api/routes/product-panels";
 import { createProductPanelReadRouter } from "../api/routes/product-panel-data";
+import { dashboardChartSources } from "../services/dashboard/chart-sources";
+import { installDashboardChartProjectionReferences } from "../services/dashboard/projection-references";
+import { createChartProjectionService, deleteChartProjectionsForDashboards, findChartProjectionsForCards } from "../services/product-panels/chart-sources";
 import { platformOntologyRouter } from "../api/routes/platform-ontology";
 import { applicationsRouter } from "../api/routes/applications";
 import {installPlatformObjectProviders} from '../services/product-assets/platform-object-builtins';
@@ -121,6 +125,7 @@ function bindRuntime(): void {
 
 export function createWorkbenchApp(): Express {
   installPlatformObjectProviders();
+  installDashboardChartProjectionReferences({ find: findChartProjectionsForCards, remove: deleteChartProjectionsForDashboards });
   bindRuntime();
   const app: Express = express();
   const isDev = config.nodeEnv !== "production";
@@ -266,6 +271,7 @@ export function createWorkbenchApp(): Express {
   app.use("/api/platform/applications", applicationsRouter);
   app.use("/api/platform/schedule-applications", scheduleApplicationsRouter);
   app.use("/api/platform/home", platformHomeRouter);
+  app.use("/api/dashboards", dashboardsRouter);
   app.use("/api/feedback", feedbackRouter);
   app.use("/api/preferences", preferencesRouter);
   app.use("/api/personal-workspace", personalWorkspaceRouter);
@@ -278,6 +284,7 @@ export function createWorkbenchApp(): Express {
   app.use(APPLICATION_FILES_PATH, applicationFilesRouter);
   app.use(AGENT_SESSION_STATE_PATH, agentSessionStateRouter);
   app.use("/api/product-panels", productPanelsRouter);
+  app.use("/api/product-projections", createChartProjectionsRouter(createChartProjectionService(dashboardChartSources)));
   app.use("/api/product-projections", productProjectionsRouter);
   app.use("/api/platform-ontology", platformOntologyRouter);
   app.use("/api/memories", memoriesRouter);

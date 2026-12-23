@@ -1,9 +1,3 @@
-import { readPanelScopes } from "../../infrastructure/personal-product-storage-client";
-import { previewPanelCredentials, verifiedPanelCredentials } from "../../infrastructure/personal-identity";
-import type { PersonalProductRecord } from "@ontomato/contracts/java-product-storage";
-import { extractPanelReferenceEdges } from "@ontomato/contracts/product-reference-edges";
-import { isPersonalBoardLogin } from "../personal-board/identity";
-import { getPersonalProducts, personalPanel, personalProjection } from "../personal-board/records";
 import {
   matchesDirectPanelValue, panelObjectRefSchema, panelPlacementSchema,
   type PanelMember, type PanelMemberPath, type PanelMemberTarget, type PanelPlacement,
@@ -38,7 +32,7 @@ import { findObjectDetailPanelId } from "./object-detail";
 import { panelStateKey, type PanelStatePathKey } from "./personal-state-key";
 import { resolvePanelAssetContext } from "../application-assets/panel-assets";
 import { platformHomeStore } from "../platform-home/store";
-import { admitEntryViaJava, locateViaJava } from "./java-panel-reads";
+import { admitEntryViaJava } from "./java-panel-reads";
 
 type QueryClient = Pick<PoolClient, "query">;
 type Target = { kind: CurrentProductKind; id: string };
@@ -73,7 +67,6 @@ const defaultPlacementPolicy: PanelPlacementPolicy = { personalState: true, unre
 export class PanelReadBatchCache {
   private readonly entries = new Map<string, Promise<PanelEntry>>();
   private readonly grants = new Map<string, Promise<void>>();
-  private readonly panelScopes = new Map<string, Promise<"personal" | "domain" | undefined>>();
   private readonly products = new Map<string, Promise<CurrentProductRow | undefined>>();
   private readonly reads = new Map<string, Promise<unknown>>();
   private scheduledApplications?: Promise<ScheduledApplicationsStatus>;
@@ -83,7 +76,7 @@ export class PanelReadBatchCache {
 
   constructor(owner: ProductOwner, private readonly viewer: AssistantCredentials,
     registeredEntry?: (source: PanelUseRef) => Promise<PanelEntry>,
-    readonly placementPolicy = defaultPlacementPolicy, readonly shared = false) {
+    readonly placementPolicy = defaultPlacementPolicy) {
     this.domainId = owner.domainId;
     this.registeredEntry = registeredEntry ?? (source => readRegisteredPanelEntry(viewer, source, owner));
   }
@@ -98,10 +91,6 @@ export class PanelReadBatchCache {
 
   product(target: Target) {
     return memoize(this.products, targetKey(target), () => findCurrentProduct(this.domainId, target.kind, target.id));
-  }
-
-  panelScope(panelId: string) {
-    return memoize(this.panelScopes, panelId, async () => (await readPanelScopes(this.domainId, [panelId], this.viewer)).get(panelId));
   }
 
   read(key: string, load: () => Promise<unknown>) {
@@ -275,19 +264,17 @@ function pathKey(segment: Pick<PanelMemberPath[number], "member" | "itemKey">): 
 export function resolvePanelMemberPath<Root extends PanelPathRoot>(
   owner: ProductOwner, viewer: AssistantCredentials, root: Root, memberPath: readonly AnyPathSegment[],
   entry?: ApplicationPanelUse, client?: QueryClient, batchCache?: PanelReadBatchCache,
-  candidateDefinition?: CandidateDefinition, collectUse?: PanelUseCollector, source?: RegisteredSource,
+  candidateDefinition?: CandidateDefinition, collectUse?: PanelUseCollector,
 ) {
-  return resolveMemberPath(owner, viewer, root, memberPath, entry, client, batchCache, candidateDefinition, collectUse, source);
+  return resolveMemberPath(owner, viewer, root, memberPath, entry, client, batchCache, candidateDefinition, collectUse);
 }
 
 async function resolveMemberPath<Root extends PanelPathRoot>(
   owner: ProductOwner, viewer: AssistantCredentials, root: Root, memberPath: readonly AnyPathSegment[],
   entry?: ApplicationPanelUse, client?: QueryClient, batchCache?: PanelReadBatchCache,
-  candidateDefinition?: CandidateDefinition, collectUse?: PanelUseCollector, source?: RegisteredSource,
+  candidateDefinition?: CandidateDefinition, collectUse?: PanelUseCollector,
 ) {
   let panel: Root | ProductPanel = root;
-  let scope: "personal" | "domain" = "domain";
-  let rootBoardPanelId: string | undefined;
   const ancestors = new Set(root.id === undefined ? [] : [root.id]);
   const policy = batchCache?.placementPolicy ?? defaultPlacementPolicy;
   const keys: PanelStatePathKey[] = [];
@@ -295,79 +282,47 @@ async function resolveMemberPath<Root extends PanelPathRoot>(
   let controlled = Object.keys(entry && root.id === entry.panelId ? entry.inputs ?? {} : {});
   for (const [index, segment] of memberPath.entries()) {
     const isFinal = index === memberPath.length - 1;
-    const declared: PanelMember | undefined = panel.manifest.members[segment.member];
-    const placement: PanelPlacement | undefined = segment.member.startsWith("$state.")
+    const declared = panel.manifest.members[segment.member];
+    const placement = segment.member.startsWith("$state.")
       ? await selectedPlacement(owner, root, panel, keys, segment, controlled, policy, client) : undefined;
     if (!declared && !placement) {
       if (panel.id === undefined)
         throw new HttpError(403, `Panel does not declare member '${segment.member}'`, "FORBIDDEN");
       unavailable();
     }
-    const member: PanelMember | PanelPlacement = declared ?? placement!;
+    const member = declared ?? placement!;
     const key = pathKey(segment);
     if (placement) keys.push([key[0], key[1], placement.id]);
     else keys.push(key);
     const target = await declaredTarget(owner, panel, member.target, placement ? undefined : segment.selection, entry, policy);
     if (target.kind === "panel" && ancestors.has(target.id))
       throw new HttpError(409, `Panel member '${segment.member}' forms a cycle`, "PANEL_REFERENCE_CYCLE");
-    // Only the registered home slot may establish personal scope. A public target and its descendants stay public.
-    const entersBoard: boolean = index === 0 && source?.kind === "registered"
-      && source.applicationId === "home" && source.useId === "home"
-      && root.id === "builtin-product-personal-workspace" && segment.member === "activeBoard"
-      && "fromState" in member.target && member.target.fromState === "selectedBoard" && target.kind === "panel";
-    if (entersBoard) {
-      if (batchCache?.shared || !isPersonalBoardLogin(viewer)) unavailable();
-      const preferences = await platformHomeStore.personalBoards(owner);
-      if (!preferences.panelIds.includes(target.id)) unavailable();
-      const boardScope = batchCache ? await batchCache.panelScope(target.id)
-        : (await readPanelScopes(owner.domainId, [target.id], viewer)).get(target.id);
-      if (boardScope === "personal") rootBoardPanelId = target.id;
-    }
-    const kind = target.kind === "panel" ? "PANEL" : "PROJECTION";
-    const savedReference: boolean = scope === "personal" && extractPanelReferenceEdges(panel).some(
-      edge => edge.targetKind === kind && edge.targetId === target.id,
-    );
-    const personal: PersonalProductRecord | undefined = (entersBoard && rootBoardPanelId !== undefined) || savedReference
-      ? (await getPersonalProducts(owner, viewer, [{ kind, id: target.id }])).items[0] : undefined;
-    if (entersBoard && rootBoardPanelId !== undefined && !personal) unavailable();
     const candidate = candidateDefinition?.(target);
-    const row: CurrentProductRow | undefined = personal || candidate ? undefined : await requireTarget(owner, viewer, target, batchCache, collectUse);
+    const row = candidate ? undefined : await requireTarget(owner, viewer, target, batchCache, collectUse);
     if (target.kind === "projection") {
       if (!isFinal) unavailable();
-      const projection = personal ? personalProjection(personal)
-        : parseStoredDefinition(productProjectionSchema, candidate ?? currentProductRecord(row!, false), "Projection");
+      const projection = parseStoredDefinition(productProjectionSchema, candidate ?? currentProductRecord(row!, false), "Projection");
       const component = await requireProjectionComponentUse(owner, viewer, projection, client, collectUse);
-      return { kind: "projection" as const, projection, panel, member, keys, trail, component, scope: personal ? "personal" as const : "domain" as const, rootBoardPanelId };
+      return { kind: "projection" as const, projection, panel, member, keys, trail, component };
     }
     if ("itemKey" in segment && segment.itemKey !== undefined) {
       throw new HttpError(422, "Row itemKey is only allowed on a projection member", "ROW_OPERATION_MEMBER_INVALID");
     }
     ancestors.add(target.id);
-    const childPanel: ProductPanel = personal ? personalPanel(personal) : candidate
+    const childPanel = candidate
       ? parseStoredDefinition(productPanelSchema, candidate, "Panel")
       : panelDefinition(row!, false);
     trail.push({ parentPanel: panel, childPanel, member, selection: placement ? undefined : segment.selection });
     panel = childPanel;
-    scope = personal ? "personal" : "domain";
     controlled = Object.keys("fromPlatform" in member.target ? entry?.inputs ?? {} : member.inputs ?? {});
   }
-  return { kind: "panel" as const, panel, keys, controlled, ancestors, trail, scope };
+  return { kind: "panel" as const, panel, keys, controlled, ancestors, trail };
 }
 
 export async function readNestedPanel(
   owner: ProductOwner, credentials: AssistantCredentials, { source, memberPath }: ProductPanelNestedReadRequest,
   bundleForRender = false, batchCache?: PanelReadBatchCache,
 ): Promise<ProductPanelNestedReadResponse> {
-  if (source.kind === "candidate" || source.kind === "app-candidate" || credentials.executionKind === "preview") {
-    credentials = previewPanelCredentials(credentials);
-  }
-  if (!batchCache && (source.kind === "registered" || source.kind === "frame")) {
-    const { viewer, entries: [located] } = await locateViaJava([source], credentials);
-    if (located.kind === "error") throw new HttpError(located.status, located.error, located.code);
-    owner = viewer;
-    credentials = verifiedPanelCredentials(credentials, viewer);
-    batchCache = new PanelReadBatchCache(owner, credentials, async () => withPanelReadRegistration(located.entry));
-  }
   let entryInputs: ApplicationPanelUse["inputs"];
   const placement = await (async () => {
     if (source.kind === "candidate") {
@@ -381,7 +336,7 @@ export async function readNestedPanel(
     }
     const { panel, entry } = await requireRegisteredPanelRoot(owner, credentials, source, { batchCache });
     entryInputs = entry?.inputs;
-    return resolveMemberPath(owner, credentials, panel, memberPath, entry, undefined, batchCache, undefined, undefined, source);
+    return resolveMemberPath(owner, credentials, panel, memberPath, entry, undefined, batchCache);
   })();
   if (placement.kind !== "panel" || !("revision" in placement.panel))
     throw new HttpError(404, "The member path does not select a panel", "PANEL_MEMBER_UNAVAILABLE");
@@ -393,8 +348,10 @@ export async function readNestedPanel(
     if ((source.kind !== "registered" && source.kind !== "frame") || scanPanelContentAssetReferences(resolvedPanel.content).all.length === 0) {
       return null;
     }
+    const isPersonalHome = source.kind === "registered" && source.applicationId === "home" && source.useId === "home";
+    const homePanelId = isPersonalHome ? await platformHomeStore.homePanelId(owner) : null;
     const decision = await admitEntryViaJava(
-      { applicationId: source.applicationId, useId: source.useId },
+      { applicationId: source.applicationId, useId: source.useId, ...(homePanelId !== null && { panelId: homePanelId }) },
       credentials,
     );
     if (decision.status !== "ready") return null;
@@ -406,7 +363,7 @@ export async function readNestedPanel(
     readPanelDomainComponents({ domainId, viewerDomainId: owner.domainId, credentials }, manifest.components),
     projectionsForRender ? readBundledPanelProjections(owner, credentials, bundledPanelProjectionIds(
       placement.panel, "fromPlatform" in member.target ? entryInputs : member.inputs,
-    ), undefined, placement.scope) : undefined,
+    )) : undefined,
     resolveNestedAssetsIfAdmitted(),
   ]);
   const assetApplicationId = assetContext && (source.kind === "registered" || source.kind === "frame") && assetContext.assetApplicationId !== source.applicationId

@@ -27,7 +27,6 @@ public record ApplicationShareContext(String applicationId, User user, SubjectCo
                 case ObjectAccess access -> domainId.equals(access.target().domainId())
                         && (PRODUCTS.contains(access.target().kind()) || access.target().kind() == Kind.METRIC)
                         && access.verb() == Verb.USE
-                        && !access.ownerFacts().personal()
                         && access.ownerFacts().state() == DefinitionState.PUBLISHED;
                 case Data ignored -> true;
                 case Management ignored -> false;

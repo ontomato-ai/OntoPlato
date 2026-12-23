@@ -1,12 +1,14 @@
-import { METRIC_VIEW } from "@ontomato/contracts/platform-object-types";
+import { DASHBOARD_CARD } from "@ontomato/contracts/platform-object-types";
 import { productProjectionSchema } from "@ontomato/contracts/product-panels";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { en } from "../../../i18n/locales/en";
 
 let readPanelData: typeof import("../registered-read-plan").readPanelData;
 
 const mocks = vi.hoisted(() => ({
   resolveMember: vi.fn(),
   resolveRoot: vi.fn(),
+  ownedCard: vi.fn(),
   locate: vi.fn(),
   read: vi.fn(),
 }));
@@ -21,6 +23,16 @@ vi.mock("../java-panel-reads", async importOriginal => ({
   ...await importOriginal<typeof import("../java-panel-reads")>(),
   locateViaJava: mocks.locate,
   readViaJava: mocks.read,
+}));
+
+vi.mock("../../dashboard/chart-sources", async importOriginal => ({
+  ...await importOriginal<typeof import("../../dashboard/chart-sources")>(),
+  createDashboardCardReadSource: () => ({
+    ownedCard: mocks.ownedCard,
+    ownedChartTemplate: vi.fn(),
+    chartTemplate: vi.fn(),
+    registeredCard: vi.fn(),
+  }),
 }));
 
 beforeAll(async () => {
@@ -51,14 +63,19 @@ function makeCardChartProjection(extra?: {
     revision: 1,
     createdAt: "2026-11-26T00:00:00.000Z",
     updatedAt: "2026-11-26T00:00:00.000Z",
-    componentId: "@ontomato/sdk:MetricTable",
+    componentId: "@ontomato/sdk:MetricChart",
     inputs: {
-      target: { kind: "object", objectType: METRIC_VIEW },
+      target: { kind: "object", objectType: DASHBOARD_CARD },
       ...(extra?.inputs ?? {}),
     },
     outputs: {},
     config: {},
     data: {
+      template: {
+        source: { object: { input: "target" } },
+        read: "chartTemplate",
+        params: {},
+      },
       result: {
         source: { object: { input: "target" } },
         read: "result",
@@ -71,6 +88,7 @@ function makeCardChartProjection(extra?: {
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.resolveRoot.mockResolvedValue({});
+  mocks.ownedCard.mockResolvedValue({ id: "card-1", valueField: "cnt", query: { metricId: "metric", parameters: {} } });
   mocks.locate.mockResolvedValue({ viewer: owner, entries: [{ kind: "ready", entry: {
     applicationId: "personal-workspace", framePanelId: "home-frame",
     use: { id: "home", names: { en: "Home" }, pageKey: "home", panelId: "home", path: "/home" },
@@ -95,11 +113,12 @@ describe("owner-parameter reads with state-bound object targets", () => {
       memberPath: [{ member: "cardChartPreview" }],
       dataName: "result",
       inputs: {
-        target: { className: METRIC_VIEW, primaryKey: "metric" },
+        target: { className: DASHBOARD_CARD, primaryKey: "dash-1:card-1" },
       },
     });
 
     expect(response).toMatchObject({ status: "ready" });
+    expect(mocks.ownedCard).toHaveBeenCalledWith("dash-1:card-1");
     expect(mocks.read.mock.lastCall?.[1][0].call).toEqual({
       type: "platform:MetricView", name: "result", parameters: { primaryKey: "metric", parameters: {} },
     });
@@ -124,7 +143,7 @@ describe("owner-parameter reads with state-bound object targets", () => {
       memberPath: [{ member: "cardChartPreview" }],
       dataName: "result",
       inputs: {
-        target: { className: METRIC_VIEW, primaryKey: "metric" },
+        target: { className: DASHBOARD_CARD, primaryKey: "dash-1:card-1" },
         region: "east",
       },
     });
@@ -157,7 +176,7 @@ describe("owner-parameter reads with state-bound object targets", () => {
       memberPath: [{ member: "cardChartPreview" }],
       dataName: "result",
       inputs: {
-        target: { className: METRIC_VIEW, primaryKey: "metric" },
+        target: { className: DASHBOARD_CARD, primaryKey: "dash-1:card-1" },
         targetMetricParam: "Q4",
       },
     });

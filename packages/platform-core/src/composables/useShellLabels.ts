@@ -70,13 +70,6 @@ return computed<ShellLabels>(() => ({
   collapseComposer: t("assistant.collapseComposer"),
   expandComposer: t("assistant.expandComposer"),
   attachments: attachmentLabels(t),
-  skillMenu: t("assistant.skillMenu"),
-  availableSkills: t("assistant.availableSkills"),
-  skillMenuEmpty: t("assistant.skillMenuEmpty"),
-  skillSelected: t("assistant.skillSelected"),
-  skillRequiresMessage: t("assistant.skillRequiresMessage"),
-  skillLoadFailed: t("assistant.skillLoadFailed"),
-  removeSkill: (title) => t("assistant.removeSkill", { title }),
   // A page the shell cannot name yet is named by its address alone: no name is invented for it.
   pageContext: (page) => t("assistant.pageContext", { page: page.label, url: page.url }),
   pageContextAddress: (url) => t("assistant.pageContextAddress", { url }),
@@ -91,6 +84,9 @@ return computed<ShellLabels>(() => ({
   toolOutcomeUnknown: t("assistant.toolOutcomeUnknown"),
   toolOutcomeUnknownHint: t("assistant.toolOutcomeUnknownHint"),
   runDetails: {
+    performance: t("assistant.detailPerformance"),
+    tool: t("assistant.detailTools"),
+    pageWait: t("assistant.detailPageWait"),
     fileAdded: t("assistant.detailFileAdded"),
     fileModified: t("assistant.detailFileModified"),
     fileDeleted: t("assistant.detailFileDeleted"),

@@ -169,22 +169,10 @@ public class SSOController {
     public static final class VerifiedUser {
         private final User user;
         private final boolean interactiveLogin;
-        private final String membershipId;
-        private final Long membershipSeq;
 
         public VerifiedUser(User user, boolean interactiveLogin) {
-            this(user, interactiveLogin, null, null);
-        }
-
-        public VerifiedUser(User user, boolean interactiveLogin, String membershipId) {
-            this(user, interactiveLogin, membershipId, null);
-        }
-
-        public VerifiedUser(User user, boolean interactiveLogin, String membershipId, Long membershipSeq) {
             this.user = user;
             this.interactiveLogin = interactiveLogin;
-            this.membershipId = membershipId;
-            this.membershipSeq = membershipSeq;
         }
 
         @JsonUnwrapped
@@ -195,43 +183,26 @@ public class SSOController {
         public boolean isInteractiveLogin() {
             return interactiveLogin;
         }
-
-        @JsonInclude(JsonInclude.Include.NON_NULL)
-        public String getMembershipId() {
-            return membershipId;
-        }
-
-        @JsonInclude(JsonInclude.Include.NON_NULL)
-        public Long getMembershipSeq() {
-            return membershipSeq;
-        }
-    }
-
-    private static boolean hasVerifiedMembership(User user) {
-        return user.getDomainId() == null || (user.getMembershipId() != null && !user.getMembershipId().isBlank()
-                && user.getMembershipSeq() != null);
     }
 
     @PostMapping("/verify")
     public ResponseEntity<R<VerifiedUser>> verifyToken(@RequestBody(required = false) TokenParam token, HttpServletRequest request) {
         String rawToken = credential(token, request, "tk");
         User user = ssoSvc.verifyToken(rawToken);
-        if (user == null || !hasVerifiedMembership(user)) {
+        if (user == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(new R<>(
                     false, HttpStatus.UNAUTHORIZED.value(), GovernanceRefusals.currentCopy().get("auth.error.credentialExpired")));
         }
-        return ResponseEntity.status(HttpStatus.OK).body(R.of(new VerifiedUser(
-                user, SaTokenSession.isInteractiveToken(rawToken), user.getMembershipId(), user.getMembershipSeq())));
+        return ResponseEntity.status(HttpStatus.OK).body(R.of(new VerifiedUser(user, SaTokenSession.isInteractiveToken(rawToken))));
     }
     @PostMapping("/verifyByApiKey")
-    public ResponseEntity<R<VerifiedUser>> verifyByApiKey(@RequestBody(required = false) TokenParam apiKey, HttpServletRequest request) {
+    public ResponseEntity<R<User>> verifyByApiKey(@RequestBody(required = false) TokenParam apiKey, HttpServletRequest request) {
         UserDetail user = userSvc.getUserByApiKeyHash(ApiKeyUtil.hashApiKey(credential(apiKey, request, "x-api-key")));
-        if (user == null || !hasVerifiedMembership(user)) {
+        if (user == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(new R<>(
                     false, HttpStatus.UNAUTHORIZED.value(), GovernanceRefusals.currentCopy().get("auth.error.apiKeyInvalid")));
         }
-        return ResponseEntity.status(HttpStatus.OK).body(R.of(new VerifiedUser(
-                userPermissionSvc.populateRoles(user), false, user.getMembershipId(), user.getMembershipSeq())));
+        return ResponseEntity.status(HttpStatus.OK).body(R.of(userPermissionSvc.populateRoles(user)));
     }
 
     /**

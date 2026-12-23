@@ -37,7 +37,7 @@ import { diagnosisOperations } from "../ops-diagnosis/panel-operations";
 import { caseSetOperations } from "../ops-diagnosis/case-sets-panel";
 import { marketPanelOperations } from "../market/panel-capability";
 import { builderProjectOperations } from "../app-builder/project-operations";
-import { personalBoardOperations } from "../personal-board/operations";
+import { dashboardOperations } from "../dashboard/panel-operations";
 import { skillOperations } from "../skills/panel-operation-owner";
 import { gewuOperations } from "../gewu/operations";
 import { dataSyncOperations } from "../data-sync/operations";
@@ -279,7 +279,7 @@ const registrations: readonly PanelServerOperation[] = [
   ...builderProjectOperations,
   ...marketPanelOperations,
   revokeApplicationShareLinkOperation,
-  ...personalBoardOperations,
+  ...dashboardOperations,
   ...productCatalogOperations,
   ...objectDetailOperations,
   ...feedbackExportOperations,

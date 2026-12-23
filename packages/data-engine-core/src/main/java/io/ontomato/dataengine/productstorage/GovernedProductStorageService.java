@@ -96,10 +96,8 @@ public class GovernedProductStorageService {
     }
 
     public AuthorizationTypes.OwnerFacts storedAuthorizationFacts(String domain, Kind kind, String id) {
-        var found = store.findAnyScope(new Key(domain, kind, id));
-        if (found != null) {
-            return authorizationFacts(found);
-        }
+        var row = store.find(new Key(domain, kind, id), false, false);
+        if (row != null) return authorizationFacts(row);
         return registeredDistributionProduct(kind, id)
                 ? new AuthorizationTypes.OwnerFacts(null, AuthorizationTypes.DefinitionState.PUBLISHED) : null;
     }
@@ -114,7 +112,7 @@ public class GovernedProductStorageService {
     }
 
     public boolean registered(String domain, Kind kind, String id) {
-        return registeredDistributionProduct(kind, id) || store.existsDomain(new Key(domain, kind, id));
+        return registeredDistributionProduct(kind, id) || store.exists(new Key(domain, kind, id));
     }
 
     /**
@@ -242,10 +240,6 @@ public class GovernedProductStorageService {
 
     public Items revisions(RevisionsInput input) {
         return new Items(store.revisions(input.domainId(), input.targets()));
-    }
-
-    public Items revisionsWithPersonal(RevisionsInput input, String ownerId) {
-        return new Items(store.revisionsWithPersonal(input.domainId(), ownerId, input.targets()));
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -420,17 +414,6 @@ public class GovernedProductStorageService {
         boolean created = existing == null;
         if (created && key.kind().sharedIdSpace() && store.sharedIdTaken(key))
             throw idConflict(key);
-
-        for (var edge : input.references()) {
-            if (edge.targetKind() == TargetKind.PANEL || edge.targetKind() == TargetKind.PROJECTION
-                    || edge.targetKind() == TargetKind.METRIC || edge.targetKind() == TargetKind.READ_FUNCTION) {
-                var target = new AuthorizationTypes.ObjectTarget(domain,
-                        AuthorizationTypes.Kind.valueOf(edge.targetKind().name()), edge.targetId());
-                var facts = authorization.storedOwnerFacts(target);
-                if (facts != null && facts.personal())
-                    throw badRequest("A domain product cannot reference a personal asset.");
-            }
-        }
 
         if (enforce) {
             if (key.kind() == Kind.OBJECT_DETAIL) {
@@ -822,7 +805,7 @@ public class GovernedProductStorageService {
     static AuthorizationTypes.OwnerFacts authorizationFacts(StoredRecord row) {
         var state = "DRAFT".equalsIgnoreCase(row.status())
                 ? AuthorizationTypes.DefinitionState.DRAFT : AuthorizationTypes.DefinitionState.PUBLISHED;
-        return new AuthorizationTypes.OwnerFacts(row.ownerId(), state, row.effectiveCoauthorIds(), "personal".equals(row.scope()));
+        return new AuthorizationTypes.OwnerFacts(row.ownerId(), state, row.effectiveCoauthorIds());
     }
 
     private static Conflict idConflict(Key key) {

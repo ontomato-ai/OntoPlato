@@ -36,8 +36,11 @@ type Execution = {
 Host-managed callbacks may also provide `ontology`, `praxis`, and `knowledge` URLs. For
 knowledge uploads, the runtime exposes only `POST /upload` through a per-execution local
 callback token and forwards the original caller credential plus the trusted execution domain;
-Action code never receives that credential. Action trials do not receive the knowledge upload
-callback, preventing a trial from writing into a live knowledge space.
+Action code never receives that credential. Action-trial requests set `knowledgeTrial: true`;
+the runtime consumes the staged multipart body and returns a simulated receipt without forwarding
+it to the knowledge service. This lets the Action write-path pass against its database sandbox,
+but does not verify live caller authorization. Only non-trial Action executions forward the upload
+to the knowledge service under the original caller identity.
 
 Ordinary `application/json` calls to `POST /v1/code-executions` retain their 64 MiB body limit
 and carry text `files` only. When a write Action supplies `TYPE_FILE` inputs, the caller sends

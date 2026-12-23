@@ -1,18 +1,15 @@
 import type { AgentRef } from "@ontomato/contracts/agent-channel";
-import { defaultAssistantSkills } from "../../config/assistant-defaults";
+import { defaultAssistantSkills, regularAssistantSkills } from "../../config/assistant-defaults";
 import {
   platformSkillRef,
-  runtimeSkillKey,
   type OntoplatoSkillCallback,
   type RuntimeSkillRef,
   type RuntimeSkillSelection,
 } from "@ontomato/contracts/agent-runtime-skills";
 import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
-import { SkillScanner } from "../../core/skills/discovery/scanner";
 import { APP_BUILDER, APP_BUILDER_KIND } from "../app-builder/definition";
 import { OPS_DIAGNOSIS, OPS_DIAGNOSIS_KIND } from "../ops-diagnosis/definition";
 import { GOVERNANCE_KIND, GOVERNANCE_SKILLS } from "./governance-definition";
-import { RUN_SKILL_CALLBACKS } from "./execution-callback";
 
 export const RETRIEVAL_KIND = "retrieval";
 export const RETRIEVAL_SUPPORTED_CALLBACKS: readonly OntoplatoSkillCallback[] = ["retrieval", "retrieval-session"];
@@ -52,7 +49,7 @@ export const presetAgentDefinitions = {
     applicationId: "agents",
     name: "Assistant",
     description: "Ask questions about your data",
-    skills: withWorkflowOperator(defaultAssistantSkills),
+    skills: withWorkflowOperator(regularAssistantSkills),
     delegationTargets: [RETRIEVER_AGENT_REF] as readonly AgentRef[],
     icon: JSON.stringify({ key: "MessageSquare", color: "#EEF7FF" }),
   },
@@ -128,27 +125,6 @@ export const presetAgents: readonly PresetAgent[] = [
   { ...OPS_DIAGNOSIS, kind: OPS_DIAGNOSIS_KIND, skills: [], builtInSkills: OPS_DIAGNOSIS.skills },
   { ...RETRIEVAL_AGENT, skills: [], builtInSkills: RETRIEVAL_BUILT_IN_SKILLS },
 ];
-
-/** Derive the default skills for the regular preset from platform skill descriptors and host callbacks. */
-export function regularPresetSkillsFromCatalogue(
-  entries: readonly { id: string; config: { selectionScope?: string; callbacks: readonly OntoplatoSkillCallback[] } }[],
-): RuntimeSkillSelection[] {
-  const selections = new Map<string, RuntimeSkillSelection>();
-  for (const { id, config } of entries) {
-    if (config.selectionScope === "system-only" || !config.callbacks.every(callback => RUN_SKILL_CALLBACKS.has(callback))) continue;
-    const skill = platformSkillRef(id);
-    selections.set(runtimeSkillKey(skill), id === "ontoplato-analyst" ? { ...skill, preload: true } : skill);
-  }
-  return [...selections.values()].sort((a, b) =>
-    Number(Boolean(b.preload)) - Number(Boolean(a.preload)) || a.name.localeCompare(b.name, "en"));
-}
-
-/** The new-domain catalog uses current platform skills. Offline migration uses the legacy preset definitions above. */
-export async function presetAgentsForDomainSeed(platformSkillsDirectory: string): Promise<readonly PresetAgent[]> {
-  const catalogue = await new SkillScanner(platformSkillsDirectory, true).scan();
-  const skills = regularPresetSkillsFromCatalogue(catalogue);
-  return presetAgents.map(preset => preset.kind === "regular" ? { ...preset, skills } : preset);
-}
 
 export const presetAgentsByKind: ReadonlyMap<string, PresetAgent> = new Map(
   presetAgents.map(agent => [agent.kind, agent]),

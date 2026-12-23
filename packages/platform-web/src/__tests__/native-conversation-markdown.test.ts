@@ -22,7 +22,7 @@ import { workbenchPages } from "../workbench-routes";
 
 const date = "2026-11-30T00:00:00.000Z";
 const knowledge = "#/ontology/knowledge?tab=terms&keyword=order";
-const board = "#/home?board=board-1";
+const board = "#/dashboards?dashboardId=board-1";
 const unknown = "#/nowhere/at/all";
 const external = "https://example.net/ontology/knowledge";
 const artifactPath = "outputs/scope.clarification.json";
@@ -58,7 +58,7 @@ async function nativeReply(markdown: string, failFirstArtifactRead = false) {
   const router = createRouter({ history: createMemoryHistory(), routes: [
     ...workbenchPages(),
     { ...platformRoutes.knowledge, component: { render: () => h("main", "Knowledge page") } },
-    { ...platformRoutes.home, component: { render: () => h("main", "Full personal board") } },
+    { ...platformRoutes.dashboards, component: { render: () => h("main", "Full dashboard") } },
     { path: "/:pathMatch(.*)*", redirect: use.path },
   ] });
   router.beforeEach(to => { if (to.path === use.path) to.meta.openedPanelEntry = opened; });
@@ -134,8 +134,8 @@ async function nativeReply(markdown: string, failFirstArtifactRead = false) {
     plugins: [router, workbenchI18n(), ElementPlus],
     provide: {
       [platformPageAccessKey as symbol]: () => true,
-      [pilotPageKey as symbol]: () => (address: string) => address.split("?")[0] === platformRoutes.home.path
-        ? { id: "panel-application", instance: platformRoutes.home.path, component: { render: () => h("div", "Paired personal board") }, props: {} } : null,
+      [pilotPageKey as symbol]: () => (address: string) => address.split("?")[0] === platformRoutes.dashboards.path
+        ? { id: "panel-application", instance: platformRoutes.dashboards.path, component: { render: () => h("div", "Paired dashboard") }, props: {} } : null,
     },
   } });
   cleanup.add(() => app.unmount());
@@ -145,16 +145,16 @@ async function nativeReply(markdown: string, failFirstArtifactRead = false) {
 }
 
 it("routes ordinary reply links through the native workbench and leaves paired links and external addresses in their own scopes", async () => {
-  const native = await nativeReply(`[Knowledge terms](${knowledge}) · [Personal board](${board}) · [External](${external}) · [Unknown](${unknown})`);
+  const native = await nativeReply(`[Knowledge terms](${knowledge}) · [Dashboard](${board}) · [External](${external}) · [Unknown](${unknown})`);
   const reply = native.reply();
   const links = () => reply.findAll("a");
   expect(links().find(link => link.text() === "External")?.attributes()).toMatchObject({ href: external, target: "_blank" });
   expect(reply.text()).toContain("Unknown");
   expect(links().some(link => link.text() === "Unknown")).toBe(false);
-  const paired = links().find(link => link.text() === "Personal board");
+  const paired = links().find(link => link.text() === "Dashboard");
   expect(paired).toBeDefined();
   await paired!.trigger("click");
-  await vi.waitFor(() => expect(native.router.currentRoute.value.query.page).toBe("/home?board=board-1"));
+  await vi.waitFor(() => expect(native.router.currentRoute.value.query.page).toBe("/dashboards?dashboardId=board-1"));
   expect(native.router.currentRoute.value.path).toBe(native.chatPath);
   const ordinary = links().find(link => link.text() === "Knowledge terms");
   expect(ordinary).toBeDefined();

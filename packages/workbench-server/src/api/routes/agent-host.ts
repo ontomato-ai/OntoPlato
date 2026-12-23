@@ -9,10 +9,9 @@ import { publicSnapshot, runStatusView } from "../../platform/agent-runtime/proj
 import { buildAttachmentContentDisposition } from "../utils/http";
 import { context, id, wrap } from "../utils/agent-host";
 import type { AgentHostService } from "../../services/agent-host/types";
-import { openPresentationView, PRESENTATION_CALL_PATH, receivePresentation, requestPresentation } from "../../services/agent-host/presentation";
+import { openPresentationView, PRESENTATION_CALL_PATH, receivePresentation, requestPresentation, resumePresentationView } from "../../services/agent-host/presentation";
 import type { RuntimeCallback } from "../../services/agent-runtime/callback-credential";
 import { HttpError } from "../../utils/errors";
-import { tForLocale } from "../../i18n";
 import { refuseAgentExecution } from "../../utils/request-identity";
 import { publishBrowserEvents } from "./browser-events";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
@@ -87,6 +86,12 @@ router.post(
   }),
 );
 if (host) {
+  router.post("/sessions/:sessionId/presentation-view", wrap(async (req, res) => {
+    refuseAgentExecution(req);
+    const { viewId } = z.object({ viewId: uuid }).strict().parse(req.body);
+    await resumePresentationView(service, host, context(req).owner, id(req, "sessionId"), viewId);
+    res.sendStatus(204);
+  }));
   router.post(PRESENTATION_CALL_PATH, wrap(async (req, res) => {
     const runId = id(req, "runId");
     const callback = res.locals.runtimeCallback as RuntimeCallback | undefined;
@@ -159,19 +164,13 @@ router.post(
     // A run messages another conversation only through its own agent channel, never as its user.
     refuseAgentExecution(req);
     const c = context(req);
-    const parsed = agentHostSendRequestSchema.safeParse(req.body);
-    if (!parsed.success) {
-      if (parsed.error.issues.some(issue => issue.path[0] === "referencedSkills"))
-        throw new HttpError(400, tForLocale(c.credentials.locale, "assistant.skills.invalidReference"), "INVALID_REQUEST");
-      throw parsed.error;
-    }
     res
       .status(202)
       .json(
         await service.send(
           id(req, "sessionId"),
           uuid.parse(req.header("Idempotency-Key")),
-          parsed.data,
+          agentHostSendRequestSchema.parse(req.body),
           c.owner,
           c.credentials,
           "human",

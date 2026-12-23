@@ -193,7 +193,7 @@ async function setupAppBuilder(options?: {
         if (projection?.status !== "ready") throw new Error("Chat projection unavailable");
         return ready(Object.fromEntries(Object.entries(projection.projection.operations ?? {}).map(([name, binding]) => [name, {
           kind: "action", effect: "write", batch: false, label: name, handlerRef: "operation" in binding ? binding.operation.id : binding.unmappedInput,
-          target: binding.target && "input" in binding.target ? { source: "input", input: binding.target.input } : { source: "none" },
+          target: { source: "input", input: binding.target && "input" in binding.target ? binding.target.input : "" },
           inputSchema: { type: "object" }, resultSchema: { type: "object" },
         }])));
       }

@@ -125,7 +125,7 @@ async function mountConsumer(query: LocationQueryRaw = {}, layout?: Component, o
   if (chat?.status !== "ready") throw new Error("The real chat projection is unavailable");
   const descriptors = Object.fromEntries(Object.entries(chat.projection.operations ?? {}).map(([name, binding]) => [name, {
     kind: "action", effect: "write", batch: false, label: name, handlerRef: "operation" in binding ? binding.operation.id : binding.unmappedInput,
-    target: binding.target && "input" in binding.target ? { source: "input", input: binding.target.input } : { source: "none" },
+    target: { source: "input", input: binding.target && "input" in binding.target ? binding.target.input : "" },
     inputSchema: { type: "object" }, resultSchema: { type: "object" },
   }]));
   const prepared = new Map<string, { descriptor: PanelHumanOperationPreparation; target: string; input: { message?: string; replyTo?: string; selectedOption?: number; pageSkillContext?: PageSkillContext } }>();
@@ -835,6 +835,27 @@ it.each([
   expect(suite.dispatches("chat.createSession")).toEqual([]);
   expect(suite.dispatches("chat.send")).toEqual([]);
   expect(suite.router.currentRoute.value.query).toEqual({});
+});
+
+it("keeps the first submitted question visible until the accepted history arrives", async () => {
+  const suite = await mountConsumer();
+  await vi.waitFor(() => expect(suite.input().element.disabled).toBe(false));
+  let releaseHistory!: () => void;
+  suite.historyRead.set(created, new Promise<void>(resolve => { releaseHistory = resolve; }));
+  const question = "Keep this question visible during the first history read";
+  await suite.type(question);
+  await suite.submit();
+  await vi.waitFor(() => expect(suite.reads("history").some(read =>
+    (read.inputs?.sessionTarget as { primaryKey?: string } | undefined)?.primaryKey === created,
+  )).toBe(true));
+  await flushPromises();
+  expect(suite.center().text()).toContain(question);
+  releaseHistory();
+  await vi.waitFor(() => {
+    expect(suite.center().text()).toContain(question);
+    expect(suite.input().element.disabled).toBe(false);
+  });
+  expect(suite.center().findAll(".user-turn")).toHaveLength(1);
 });
 
 it("keeps a refused first session and refreshes its admitted title even after selecting another row", async () => {

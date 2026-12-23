@@ -109,15 +109,7 @@ public class DomainIdentityContractTest {
         assertEquals(List.of("role-a"), f.permissions.getRoleList((Object) "alice", "login"));
         f.roleSvc.replaceRoleUserRlt("role-a", Set.of(), "A");
         assertFalse(StpUtil.hasRole("role-a"));
-        var personalTables = List.of("governed_product_object", "metric_view", "function");
-        for (String table : personalTables)
-            f.assetRows.update("INSERT INTO " + table + " VALUES ('A','alice','personal'),"
-                    + " ('B','alice','personal'), ('A','alice','domain'), ('A','other','personal')");
         f.userSvc.deleteByIds(Set.of("alice"), "A");
-        for (String table : personalTables) {
-            assertEquals(3, f.assetRows.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class));
-            assertEquals(1, f.assetRows.queryForObject("SELECT COUNT(*) FROM " + table + " WHERE domain_id = 'B'", Integer.class));
-        }
         assertNull(SaTokenSession.getUserByToken(a));
         assertEquals("B", SaTokenSession.getUserByToken(b).getDomainId());
         f.request(null, "/sso/doLogin");
@@ -265,26 +257,6 @@ public class DomainIdentityContractTest {
         assertEquals(List.of("superAdmin"), f.roleSvc.getUserRoles(Set.of("only-b"), "B").get("only-b")
                 .stream().map(SysRole::getRoleName).toList());
         assertEquals(0, f.memberships.get("only-b", "B").getIsAdmin());
-    }
-
-    @Test
-    void interactiveSessionRemainsBoundToItsOriginalMembership() throws Exception {
-        Fixture f = new Fixture();
-        var original = f.memberships.get("alice", "A");
-        original.setMembershipSeq(1L);
-        String oldToken = f.login("alice", "A");
-        assertEquals(original.getId(), SaTokenSession.getUserByToken(oldToken).getMembershipId());
-
-        f.memberDao.deleteByCdt(CSysDomainMembership.builder().domainIdEqual("A").userIdEqual("alice").build());
-        var rejoined = f.memberships.add("alice", "A", false);
-        rejoined.setMembershipSeq(2L);
-        f.request(null, "/sso/verify");
-        assertNull(SaTokenSession.getUserByToken(oldToken));
-
-        String newToken = f.login("alice", "A");
-        User current = SaTokenSession.getUserByToken(newToken);
-        assertEquals(rejoined.getId(), current.getMembershipId());
-        assertEquals(Long.valueOf(2), current.getMembershipSeq());
     }
 
     @Test
@@ -456,7 +428,6 @@ public class DomainIdentityContractTest {
         final OrganizationSvcImpl organization;
         final RoleSvcImpl roleSvc;
         public final UserSvcImpl userSvc;
-        final org.springframework.jdbc.core.JdbcTemplate assetRows = EmptyLockTables.jdbcTemplate();
         final UserPermissionSvcImpl permissions;
         final PraxisDomainProvisioner praxisProvisioner = org.mockito.Mockito.mock(PraxisDomainProvisioner.class);
         final io.ontomato.dataengine.service.authorization.ApplicationEntryPolicies entryPolicies =
@@ -479,7 +450,7 @@ public class DomainIdentityContractTest {
                     posts.proxy(SysPostDao.class), orgGrants.proxy(SysOrgRoleGrantDao.class), memberships, memberDao);
             userSvc = new UserSvcImpl(userDao, roleSvc, attrs.proxy(SysUserPermissionAttrDao.class), organization, memberships, memberDao,
                     apiKeys.proxy(SysApiKeyDao.class),
-                    new TransactionTemplate(new PseudoTransactionManager()), assetRows, org.mockito.Mockito.mock(io.ontomato.dataengine.service.PlatformEvents.class), GovernanceProviders.noop(), org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class), noDerived);
+                    new TransactionTemplate(new PseudoTransactionManager()), EmptyLockTables.jdbcTemplate(), org.mockito.Mockito.mock(io.ontomato.dataengine.service.PlatformEvents.class), GovernanceProviders.noop(), org.mockito.Mockito.mock(io.ontomato.dataengine.schedules.TaskStore.class), noDerived);
             AdminService admin = stub(AdminService.class, (name, args) -> Map.of("classDef", List.of()));
             permissions = new UserPermissionSvcImpl(roleUsers.proxy(SysRoleUserRltDao.class), rolePosts.proxy(SysRolePostRltDao.class),
                     data.proxy(SysDataPermissionDao.class),

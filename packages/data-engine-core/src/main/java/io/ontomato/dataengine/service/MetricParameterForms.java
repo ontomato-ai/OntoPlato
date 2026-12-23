@@ -23,8 +23,7 @@ public class MetricParameterForms {
   }
 
   public JSONObject form(String id, JSONObject parameters, QueryAccessService.Access access, String lang) {
-    var metric = metrics.requireExecutableForAccess(id, access);
-    if (metric.isPersonal()) parameters = MetricViewBindings.resolve(metric, null, parameters);
+    var metric = metrics.requireExecutable(id, access.user());
     validate(metric, parameters);
     var values = new JSONObject();
     parameters.forEach((name, value) -> values.put(name, ParameterForms.text(value)));
@@ -36,7 +35,6 @@ public class MetricParameterForms {
   public JSONObject parse(String id, String revision, JSONObject parameters, JSONObject texts,
       QueryAccessService.Access access, String lang) {
     var metric = ontology.metric(id, revision, access);
-    if (metric.isPersonal()) parameters = MetricViewBindings.resolve(metric, null, parameters);
     validate(metric, parameters);
     var edited = metric.getFunction().getParameters().stream().filter(p -> texts.containsKey(p.getName())).toList();
     if (edited.size() != texts.size()) throw new IllegalArgumentException("Unknown metric parameter");

@@ -1,13 +1,16 @@
+import { createHash } from "node:crypto";
 import type { Request, Response } from "express";
 import { beforeEach, expect, it, vi } from "vitest";
 import { APPLICATION_SHARE_HEADER } from "@ontomato/contracts/application-share-links";
-import { AGENT_SESSION, APPLICATION_SHARE_LINK, METRIC_VIEW, OBJECT_TYPE, customerOntologyReads, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
+import { dashboardCardPrimaryKey } from "@ontomato/contracts/dashboard";
+import { AGENT_SESSION, APPLICATION_SHARE_LINK, DASHBOARD, DASHBOARD_CARD, METRIC_VIEW, OBJECT_TYPE, customerOntologyReads, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
 import { METRIC_CHART_COMPONENT } from "@ontomato/contracts/product-panels";
 import type { JavaPanelRead } from "../../../services/product-panels/java-panel-reads";
 import { HttpError } from "../../../utils/errors";
 
 const mocks = vi.hoisted(() => ({
   post: vi.fn(), open: vi.fn(), member: vi.fn(), history: vi.fn(), subscribe: vi.fn(),
+  dashboard: vi.fn(), listDashboards: vi.fn(),
   readComponentPackage: vi.fn(), bundledProjections: vi.fn(), panelDomainComponents: vi.fn(),
 }));
 vi.mock("../../../utils/backend-client", async original => ({
@@ -40,6 +43,11 @@ vi.mock("../../../services/assistant/session-panel-reads", async original => ({
   ...await original<typeof import("../../../services/assistant/session-panel-reads")>(),
   readAgentSessionHistory: mocks.history,
   openAgentSessionReply: mocks.subscribe,
+}));
+vi.mock("../../../services/dashboard/store", async original => ({
+  ...await original<typeof import("../../../services/dashboard/store")>(),
+  getDashboard: mocks.dashboard,
+  listDashboards: mocks.listDashboards,
 }));
 vi.mock("../../../utils/sse", async original => ({
   ...await original<typeof import("../../../utils/sse")>(),
@@ -201,6 +209,59 @@ it("refuses ObjectType.instances locally while serving the bound business object
   expect(batch).toMatchObject({ status: 200, body: { results: [
     { status: "forbidden" }, { status: "ready", value: { rows } },
   ] } });
+});
+
+it("requires a registered chart, its projection USE and the metric USE before reading the source card", async () => {
+  const sourceBoard = { dashboardId: "board", cardId: "chart" };
+  const primaryKey = dashboardCardPrimaryKey(sourceBoard);
+  const id = "metric-chart-" + createHash("sha256").update(JSON.stringify([viewer.domainId, sourceBoard.dashboardId, sourceBoard.cardId])).digest("hex");
+  const cardSource = { object: { literal: { className: DASHBOARD_CARD, primaryKey } } };
+  const data = { template: { source: cardSource, read: "chartTemplate", params: {} }, result: { source: cardSource, read: "result", params: {} } };
+  const chart = { id, componentId: METRIC_CHART_COMPONENT, ownerId: "author", metricId: "metric" };
+  const chartFile = {
+    name: "trend.chart.json",
+    content: { dataset: [{ id: "metric", dimensions: ["x", "y"], source: [] }],
+      series: [{ id: "line", type: "line", datasetId: "metric", encode: { x: "x", y: "y" } }], ontomato: {} },
+  };
+  const output = { rows: [{ y: 7 }], columns: [{ key: "y", label: "Total", type: null }], truncation: null };
+  mocks.dashboard.mockResolvedValue({ groups: [{
+    charts: [{ id: sourceBoard.cardId, chartFile, query: { metricId: "metric", parameters: {} } }],
+  }] });
+  javaReads(item => {
+    if (!item.call) return { status: "ready" };
+    expect(item.uses).toMatchObject([{ target: { kind: "PROJECTION", id } }]);
+    if (item.call.name === "describe") {
+      expect(item.call).toMatchObject({ type: METRIC_VIEW, parameters: { primaryKey: "metric" } });
+      return { status: "ready", payload: { status: "available", metric: {
+        id: "metric", revision: "r1", status: "published", name: "Metric", parameterDefs: [], outputColumns: [],
+      } } };
+    }
+    expect(item.call).toMatchObject({ type: METRIC_VIEW, name: "result", parameters: { primaryKey: "metric" } });
+    return { status: "ready", payload: output };
+  });
+  placedProjection(data, chart);
+  placedProjection(data, chart);
+  placedProjection(data);
+  placedProjection(data, { ...chart, id: "different-projection" });
+  placedProjection({ rows: { source: { type: { kind: "PlatformObjectType", id: DASHBOARD } }, read: "list", params: {} } });
+  const batch = await call("POST", "/product-panels/read-batch", {
+    reads: ["template", "result", "result", "result", "rows"].map(dataName => ({ ...read, dataName })),
+  });
+  expect(batch).toMatchObject({ status: 200, body: { results: [
+    { status: "ready", value: { chartFile: { name: "trend.chart.json" } } },
+    { status: "ready", value: output },
+    { status: "forbidden" }, { status: "forbidden" }, { status: "forbidden" },
+  ] } });
+  expect(mocks.dashboard).toHaveBeenCalledTimes(2);
+  expect(mocks.dashboard).toHaveBeenCalledWith("author", viewer.domainId, "board", undefined);
+  expect(mocks.listDashboards).not.toHaveBeenCalled();
+
+  javaReads(() => ({ status: "ready", payload: { status: "unavailable" } }));
+  mocks.dashboard.mockClear();
+  placedProjection(data, chart);
+  const denied = await call("POST", "/product-panels/read", { ...read, dataName: "template" });
+  expect(denied).toMatchObject({ body: { status: "forbidden" } });
+  expect(mocks.dashboard).not.toHaveBeenCalled();
 });
 
 it("serves current platform component package releases strictly for components the shared panel depends on", async () => {

@@ -15,6 +15,7 @@ compatibility: Node.js 24+
 - **日常维护：`capability.mjs`**。应用构建、工作台对话中的普通配置和平台外开发都用 `node <this-skill>/scripts/capability.mjs <命令>`，函数包写在定义的 `function.files` 中，路径不带 `outputs/` 前缀。
   - 查找：已知发布名称直接用 `action get --name "动作名"` 或 `metric-view get --name "指标名"`，不用猜所属类。已知 ID 或遇到重名时用 `get <id>`。只知道业务对象时才用 `find <类名> [问题]` 查找候选。
   - 动作按 `save -> trial -> publish` 推进，见[动作命令和完整样例](references/actions.md)。写之前用 `action context` 查实际助手签名。已发布动作的代码冻结，改代码要省略 ID 另存为新草稿，试跑通过后再发布。
+  - 用户在智能体对话附带文件并要求执行文件型 Action 时，先核对 Action 参数和文件权限；运行时会显示确切附件路径（如 `inputs/guide.md`）。从 `work/` 目录调用时，对应路径为 `../inputs/guide.md`；调用 `action execute <id> '<参数 JSON>' --file ../inputs/guide.md`。多个文件按 Action 的 `TYPE_FILE` 参数声明顺序绑定；不得转发会话外文件或猜测路径。
   - 指标按 `generate [--save] -> publish -> execute` 推进，见[指标命令和完整样例](references/metrics.md)。`generate` 先在实时数据上试跑，加 `--save` 才保存草稿；修改已发布指标时保留原 ID，保存后须重新发布。
   - 只要求修改草稿就不发布。
 - **宿主指派的生成会话：`generation.mjs`**。仅当宿主明确把生成、解释、质检或数据集结算交给本轮时，按下方[专用生成会话](#专用生成会话)使用沙箱命令，源文件放在 `outputs/`，结果写入 `outputs/result.json` 由宿主处理。生成会话内不用 `capability.mjs` 保存或发布；编写期自测也不能代替已保存动作的正式试跑。
@@ -24,7 +25,7 @@ compatibility: Node.js 24+
 
 ### 权限与限制
 
-- `action context`、`metric-view context` 和 `metric-view generate`（含加 `--save` 时的试跑）只按当前身份读取数据并试跑。普通工作台对话即可直接使用，按用户的业务意图起草、试跑、解释并保存指标与动作，无需转到应用构建。
+- `action context`、`metric-view context` 和 `metric-view generate`（含加 `--save` 时的试跑）只按当前身份读取数据并试跑。平台内对话中它们经应用构建通道执行，当前对话未挂载应用构建技能时返回 403“The App Builder skill is required”：这是当前对话入口的限制，不是账号缺权限，请用户到应用构建中办理。
 - `save`、`publish`、`retire`、`delete` 等写入由服务端按当前身份裁决：需要对应的管理操作权限，修改他人已有定义还需该定义的编辑权。指标首次发布的使用范围见[指标命令](references/metrics.md)；动作的执行权另按 `ontoplato-permission` 授给使用它的角色。
 
 ## 何时可以交付
@@ -39,7 +40,7 @@ compatibility: Node.js 24+
 
 - **试跑未通过或发布被挡**：是定义、样例或业务条件的问题，按 `publishBlockedReason` 或报错修正后重跑，不是平台不支持。
 - **缺业务对象、字段或关联**：说明缺哪项；能建模的用户转 `ontoplato-model-builder`，否则请其联系本域数据建模负责人。
-- **权限不足（403）**：按结构化 403 报出缺失的权限名称，并按 `ontoplato-permission`「看懂被拒并指路」区分找对象作者还是本域管理员。
+- **权限不足（403，上述应用构建通道限制除外）**：按结构化 403 报出缺失的权限名称，并按 `ontoplato-permission`「看懂被拒并指路」区分找对象作者还是本域管理员。
 - **一次性故障或运行限制**：5xx、超时、凭据过期、参数错误或沙箱出网受限时，如实说明本次没成功及具体限制，不说成平台不支持。核对本技能说明与 `ontoplato-product-guide` 后确认当前版本确实不具备所需能力（例如跨动作共用事务），才用 `ontoplato-feedback` 按本轮情况草拟反馈，经用户确认后提交。
 
 ## 编写函数包

@@ -71,8 +71,10 @@ describe("the platform's applications", () => {
     expect(gallery.home).not.toBe(declarations.find(app=>app.id==='home')?.home);
   });
 
-  it("gives the scheduled tasks an application of their own and keeps no retired dashboards application", () => {
-    expect(declarations.find((app) => app.id === "dashboards")).toBeUndefined();
+  it("gives the dashboards and the scheduled tasks an application of their own, each at its own address", () => {
+    const dashboards = declarations.find((app) => app.id === "dashboards")!;
+    expect(dashboards.prefix).toBe("/dashboards");
+    expect(dashboards.home).toBe("/dashboards");
     const schedules = declarations.find((app) => app.id === "schedules")!;
     expect(schedules.home).toBe("/schedules");
     expect(schedules.framePanelId).toBe("builtin-product-platform-frame");

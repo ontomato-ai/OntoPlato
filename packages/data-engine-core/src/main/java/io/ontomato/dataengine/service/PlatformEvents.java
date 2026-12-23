@@ -3,7 +3,6 @@ package io.ontomato.dataengine.service;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter;
-import com.fasterxml.jackson.annotation.JsonInclude;
 import io.ontomato.dataengine.applications.ApplicationEntryEvents;
 import jakarta.annotation.PostConstruct;
 import java.time.OffsetDateTime;
@@ -27,7 +26,6 @@ import org.springframework.web.server.ResponseStatusException;
 public class PlatformEvents {
     public static final String TABLE = "sys_platform_event";
     public static final String ACCOUNT_DELETED = "account.deleted";
-    public static final String MEMBER_REMOVED = "member.removed";
     public static final String DOMAIN_DELETED = "domain.deleted";
     public static final String APPLICATION_ENTRY_ROOTS_CHANGED = "application.entry-roots.changed";
     private static final long STREAM_LOCK_KEY = 60964989L;
@@ -40,13 +38,6 @@ public class PlatformEvents {
 
     public record AccountDeleted(String type, String sequence, String occurredAt, String userId)
             implements PlatformEvent {}
-
-    public record MemberRemoved(String type, String sequence, String occurredAt,
-                                String domainId, String userId, String membershipId,
-                                @JsonInclude(JsonInclude.Include.NON_NULL) Long membershipSeq)
-            implements PlatformEvent {}
-
-    public record MembershipInstance(String membershipId, Long membershipSeq) {}
 
     public record DomainDeleted(String type, String sequence, String occurredAt,
                                 String domainId, String domainName, String actorId, String actorLoginCode)
@@ -93,22 +84,6 @@ public class PlatformEvents {
         }
     }
 
-    public void appendMemberRemoved(String domainId, Map<String, MembershipInstance> membershipsByUser) {
-        for (String userId : membershipsByUser.keySet().stream().sorted().toList()) {
-            var membership = membershipsByUser.get(userId);
-            if (membership.membershipId() == null || membership.membershipId().isBlank()
-                    || membership.membershipSeq() == null || membership.membershipSeq() <= 0) {
-                throw new IllegalArgumentException("Member removal requires a membership ID and sequence for user " + userId);
-            }
-            jdbc.update(
-                    "INSERT INTO sys_platform_event(event_type, payload) VALUES (?, ?::jsonb)",
-                    MEMBER_REMOVED,
-                    JSON.toJSONString(JSONObject.of("domainId", domainId, "userId", userId,
-                            "membershipId", membership.membershipId(), "membershipSeq", membership.membershipSeq()),
-                            JSONWriter.Feature.WriteMapNullValue));
-        }
-    }
-
     public void appendDomainDeleted(String domainId, String domainName, String actorId, String actorLoginCode) {
         var payload = new JSONObject();
         payload.put("domainId", domainId);
@@ -121,10 +96,10 @@ public class PlatformEvents {
                 JSON.toJSONString(payload, JSONWriter.Feature.WriteMapNullValue));
     }
 
-    /** The application transaction holds the stream lock from before its first write. */
     public static Map<String, String> appendEntryRootsChanged(
             JdbcTemplate db, List<ApplicationEntryEvents.Event> changes) {
         if (changes.isEmpty()) return Map.of();
+        lockStream(db);
         return db.query("""
                 INSERT INTO sys_platform_event(event_type, payload)
                 SELECT ?, change FROM jsonb_array_elements(?::jsonb) AS changes(change)
@@ -152,11 +127,6 @@ public class PlatformEvents {
                 case ACCOUNT_DELETED -> {
                     var payload = JSON.parseObject(rawPayload);
                     yield new AccountDeleted(ACCOUNT_DELETED, sequence, occurredAt, payload.getString("userId"));
-                }
-                case MEMBER_REMOVED -> {
-                    var payload = JSON.parseObject(rawPayload);
-                    yield new MemberRemoved(MEMBER_REMOVED, sequence, occurredAt, payload.getString("domainId"),
-                            payload.getString("userId"), payload.getString("membershipId"), payload.getLong("membershipSeq"));
                 }
                 case DOMAIN_DELETED -> {
                     var payload = JSON.parseObject(rawPayload);

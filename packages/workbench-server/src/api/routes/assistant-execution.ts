@@ -30,7 +30,7 @@ import { credentialsForRun, ownedRun, runForOwner } from "../../services/assista
 import { assistantStore } from "../../services/assistant/store";
 import { isAppBuilderKind } from "../../services/app-builder/definition";
 import type { RuntimeCallback } from "../../services/agent-runtime/callback-credential";
-import { adoptAuthoringCallbackDefinition, executeAuthoring, type AuthoringOperation } from "../../services/assistant/authoring";
+import { adoptAppBuilderDefinition, executeAuthoring, type AuthoringOperation } from "../../services/assistant/authoring";
 import { authoringAdoptionRequestSchema, authoringKindSchema, authoringOperations } from "@ontomato/contracts/authoring";
 import { assistantKnowledge } from "./assistant-knowledge";
 
@@ -186,7 +186,7 @@ assistantExecutionRouter.post("/:runId/authoring/:kind/adopt", wrap(async (req, 
   const kind = authoringKindSchema.parse(req.params.kind);
   const { definition } = authoringAdoptionRequestSchema.shape.input.parse(req.body);
   const { owner, credentials } = context(req);
-  res.json(await adoptAuthoringCallbackDefinition(owner, credentials, callback.runId, kind, definition, callback.run));
+  res.json(await adoptAppBuilderDefinition(owner, credentials, callback.runId, kind, definition, callback.run));
 }));
 
 assistantExecutionRouter.all(assistantOwnerCallbackPath, wrap(async (req, res) => {

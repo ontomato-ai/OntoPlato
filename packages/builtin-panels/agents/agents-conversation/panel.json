@@ -89,8 +89,7 @@
         },
         "external": true
       },
-      "sendError": { "type": { "kind": "json" } },
-      "referencedSkills": { "type": { "kind": "json" } }
+      "sendError": { "type": { "kind": "json" } }
     },
     "members": {
       "agentPicker": {
@@ -121,9 +120,6 @@
           "artifact": { "state": "artifact" },
           "draft": {
             "state": "draft"
-          },
-          "referencedSkills": {
-            "state": "referencedSkills"
           }
         },
         "outputs": {
@@ -141,9 +137,6 @@
           },
           "draft": {
             "state": "draft"
-          },
-          "referencedSkills": {
-            "state": "referencedSkills"
           }
         }
       }

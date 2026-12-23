@@ -11,7 +11,6 @@ Start with what the user needs.
 - **Definition.** Choose the relevant `ontoplato-query` command. Use `dataset-desc` for a dataset description, `classes` for visible classes, `schema <class>...` for fields, `relationships <class>...` for relationships or `knowledge <question>` for a business term.
 - **Follow-up.** Reuse the delivered dataset if its population, period, grain and completeness cover the question. Explaining a figure or changing the chart alone needs no new retrieval.
 - **New data.** Carry forward the conditions settled in the conversation. Look for metrics and delegate retrieval in parallel as described below. Use the delivered scope, including filters, deduplication and grouping.
-- **Deep analysis or report.** When the user asks for root-cause analysis, a multi-angle comparison, an anomaly deep-dive or a formal analysis report, read `ontoplato-report` and follow its method, reusing datasets already in this conversation. Simple lookups and short follow-ups stay with this skill.
 - **Business operation.** Analysis leaves records unchanged. For a separate request to act, use `ontoplato-workflow-operator` to distinguish inbox items from standalone Actions.
 
 ## Connection and Skill Boundaries
@@ -21,7 +20,7 @@ Here `<this-skill>` is the directory containing this `SKILL.md`:
 - **Connection adaptation**: In-platform, the host supplies service URLs, credentials, language, and run context automatically; never ask the user to configure them or print credentials. Outside the platform, `node <this-skill>/scripts/ontomato.mjs <command>` resolves environment variables (`ONTOMATO_ONTOLOGY_URL` / `ONTOMATO_URL` + `ONTOMATO_API_KEY` / `ONTOMATO_TK`) first and falls back to `application.yml` in the working directory or skill directory (including `user`/`password`/`domainId` SSO login).
 - **Cross-skill boundaries**:
   - Ontology structure, business knowledge search, and published metric lookup/execution belong to the `ontoplato-query` skill (`node <ontoplato-query>/scripts/ontomato.mjs <command>`); do not duplicate its query options or DSL rules here.
-  - Charts belong to `ontoplato-chart`, and deep analysis and reports belong to `ontoplato-report`.
+  - Charts belong to `ontoplato-chart`, and reports belong to `ontoplato-report`.
 
 ## When the answer needs new data
 
@@ -60,16 +59,6 @@ This section is the single authoritative evidence-citation policy across OntoPla
   `![title](outputs/agents/<taskId>/<file>.dataset.json)` or `![title](outputs/metrics/<file>.dataset.json)` for a metric.
   The UI renders interactive sortable/filterable tables, so do not retype dataset rows as Markdown tables; single-value answers still state the figure in text and embed their backing dataset. Never link a path that no tool returned.
 - **Saving a definition.** If the user already asked to save it, submit their wording through `ontoplato-knowledge-submit` and report pending administrator review. Ask once only for a reusable definition missing from existing knowledge when the user has given no preference. Keep one-off choices local to this answer.
-
-## Blockers and Hand-offs
-
-Describe progress, limits and blockers in business terms, without field keys, table names or query parameters. Classify a blocker by its facts:
-
-- **Empty data or a missing business model**: Explain what can and cannot be measured as above. Empty data is a fact about the data, not a missing platform capability; when the domain is confirmed to lack a required business object, field or relationship, follow `ontoplato-query` and hand off to `ontoplato-model-builder` (or direct the user to the domain's modeling owner if they lack modeling rights).
-- **A 403 from a tool**: Relay the exact permission it names and follow `ontoplato-permission` to say who can grant it. Do not work around it or delegate to another agent.
-- **A confirmed platform gap or reproducible product defect**: After the relevant skill or `ontoplato-product-guide` confirms the platform cannot do it, or `ontoplato-feedback` confirms a reproducible product defect (excluding a single 5xx or timeout), draft feedback with `ontoplato-feedback` and submit it once the user confirms.
-
-After the lookup, when the user wants to keep this definition as a lasting metric or create a business action, read `ontoplato-capability-builder` and carry on; for a scheduled or anomaly reminder or an approval workflow, read `ontoplato-workflow-admin`.
 
 ## Standalone CLI Delegation and Analysis MCP
 

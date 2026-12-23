@@ -266,6 +266,7 @@ binds explicit sources; the shorthand has no `outputs` key.
 | `prefillKey` | No | ConversationEntry opening sentence as a key in this panel's content.messages, read in the reader's language. Use it instead of prefill in a panel shipped to several languages. |
 | `submit` | No | ConversationEntry flag to submit non-empty prefill immediately on a reader click. |
 | `newSession` | No | ConversationEntry flag to start a fresh conversation session on a reader click. |
+| `sourceCard` | No | Optional for MetricChart. Use {dashboardId, cardId} to bind an existing dashboard card through the chart owner, or omit it and bind MetricChart data directly. |
 | `name` | No | Projection display name. Defaults to the member name. |
 | `description` | No | Projection description. Defaults to the member name. |
 

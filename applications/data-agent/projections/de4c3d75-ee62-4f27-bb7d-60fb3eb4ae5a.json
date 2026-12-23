@@ -28,16 +28,13 @@
         "input": "sessionTarget"
       }
     },
-    "pinToBoard": {
+    "createReportDashboard": {
       "operation": {
         "kind": "PlatformOperation",
-        "id": "personalBoards.pin"
-      }
-    },
-    "saveBoardPanel": {
-      "operation": {
-        "kind": "PlatformOperation",
-        "id": "personalBoards.savePanel"
+        "id": "agentSessions.createReportDashboard"
+      },
+      "target": {
+        "input": "sessionTarget"
       }
     }
   },

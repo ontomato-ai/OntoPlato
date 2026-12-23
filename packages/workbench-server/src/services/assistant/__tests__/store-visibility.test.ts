@@ -33,7 +33,7 @@ function storedAgent(
     name: id,
     status: "ACTIVE",
     revision: 1,
-    scope: "domain" as const, storageVersion: "1",
+    storageVersion: "1",
     createdAt: now,
     updatedAt: now,
     definition: {

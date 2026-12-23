@@ -4,8 +4,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.util.function.Supplier;
 
 /**
- * Execution context at the Java HTTP boundary. Explicit contexts are ineligible for interactive personal access.
- * Preview also restricts business object writes; owners still judge ordinary reads against the caller's permission.
+ * Preview identity at the Java HTTP boundary. It admits or refuses a write of business object data and nothing else: it
+ * never picks a read's route, target, grant filter or cache key, and the definitions, models, triggers, workflows and
+ * platform objects a preview builds are judged by their owner against the caller's permission like any other caller's.
  */
 public final class PreviewExecution {
   public static final String HEADER = "X-Ontomato-Execution-Context";
@@ -13,11 +14,6 @@ public final class PreviewExecution {
   public static final String WRITE_MESSAGE = "预览里不执行写操作，动作的对错用动作试跑验";
 
   private PreviewExecution() {}
-
-  public static boolean hasExecutionContext(HttpServletRequest request) {
-    String context = request.getHeader(HEADER);
-    return context != null && !context.isBlank();
-  }
 
   public static boolean isPreview(HttpServletRequest request) {
     return "preview".equals(request.getHeader(HEADER));

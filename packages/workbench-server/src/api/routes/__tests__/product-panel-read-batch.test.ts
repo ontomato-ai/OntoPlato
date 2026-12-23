@@ -3,9 +3,8 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import type { Request, RequestHandler, Response } from "express";
 import { tmpdir } from "node:os";
 import { AGENT_EXECUTION_HEADER } from "@ontomato/contracts/agent-runtime-business-callbacks";
-import { EXECUTION_CONTEXT_HEADER } from "@ontomato/contracts/execution-context";
 import type { ProductPanelReadRequest } from "@ontomato/contracts/panel-host";
-import { ATTRIBUTE, DELETE_ATTRIBUTE, EXTERNAL_MCP_SERVICE, METRIC_VIEW, OBJECT_TYPE, RELATIONSHIP } from "@ontomato/contracts/platform-object-types";
+import { ATTRIBUTE, DASHBOARD_CARD, DELETE_ATTRIBUTE, EXTERNAL_MCP_SERVICE, METRIC_VIEW, OBJECT_TYPE, RELATIONSHIP } from "@ontomato/contracts/platform-object-types";
 import { workbenchManagement } from "@ontomato/contracts/workbench-management";
 import { HttpError } from "../../../utils/errors";
 import { en } from "../../../i18n/locales/en";
@@ -325,9 +324,8 @@ it("restores item order across live and candidate reads in a mixed batch", async
   expect(authenticate).toHaveBeenCalledTimes(1);
   expect(mocks.post.mock.calls
     .filter(([, url]) => !url.endsWith("/internal/product-storage/get"))
-    .map(([, , body, options]) => [
-      body.kind, new Headers(options.headers).get("x-api-key"), new Headers(options.headers).get(EXECUTION_CONTEXT_HEADER),
-    ])).toEqual([["locate", "live-key", null], ["read", "live-key", null]]);
+    .map(([, , body, options]) => [body.kind, new Headers(options.headers).get("x-api-key")]))
+    .toEqual([["locate", "live-key"], ["read", "live-key"]]);
 });
 
 it("isolates an unexpected candidate resolution failure in a mixed batch", async () => {
@@ -384,12 +382,13 @@ it("keeps other reads when an admitted MCP tools item receives a non-JSON respon
   expect(fetch).toHaveBeenCalledWith(`http://runtime.test/v1/mcp/services/${serviceId}/tools`, expect.anything());
 });
 
-it.each(["metric", "customer relationship", "customer record",
+it.each(["metric", "card result", "card form", "card metric source", "customer relationship", "customer record",
   "model form", "attribute list with row delete"])("checks both callback placements and sends the executor's scope for %s", async kind => {
   const isRelationship = kind === "customer relationship";
   const isRecord = kind === "customer record";
   const isModel = kind === "model form";
   const isAttributeList = kind === "attribute list with row delete";
+  const cardRead = kind === "card result" ? "result" : kind === "card form" ? "form" : kind === "card metric source" ? "metricSource" : undefined;
   const runId = "11111111-1111-4111-8111-111111111111";
   const sessionId = "22222222-2222-4222-8222-222222222222";
   // A preview run that no page presents reads as any run does: the preview adds no refusal to a read.
@@ -419,6 +418,8 @@ it.each(["metric", "customer relationship", "customer record",
   const projectionId = "callback-projection";
   const node = { className: "org", primaryKey: "o1" };
   const metricId = "metric";
+  const cardKey = "board/card";
+  const savedParameters = { region: "APAC" };
   const modelValues = { className: "Item" };
   const modelForm = { fields: [], values: modelValues, errors: [],
     save: { method: "POST", path: "/ontology/model/object-type/update", bodySchema: { type: "object" } },
@@ -429,6 +430,10 @@ it.each(["metric", "customer relationship", "customer record",
   } : isRelationship ? {
     componentId: "@ontomato/sdk:ObjectRelations",
     data: { result: { source: { type: { kind: "Relationship", id: "staff" } }, read: "neighbors", params: { node: { literal: node } } } },
+  } : cardRead ? {
+    componentId: cardRead === "form" ? "@ontomato/sdk:ObjectForm"
+      : cardRead === "metricSource" ? "@ontomato/sdk:ObjectSummary" : "@ontomato/sdk:DataTable",
+    data: { result: { source: { object: { literal: { className: DASHBOARD_CARD, primaryKey: cardKey } } }, read: cardRead, params: {} } },
   } : isModel ? {
     componentId: "@ontomato/sdk:ObjectForm",
     data: { result: { source: { object: { literal: { className: OBJECT_TYPE, primaryKey: "Order" } } },
@@ -442,6 +447,15 @@ it.each(["metric", "customer relationship", "customer record",
     data: { result: { source: { object: { literal: { className: METRIC_VIEW, primaryKey: metricId } } }, read: "result", params: {} } },
   };
   mocks.query.mockImplementation(async (sql: string, args: string[]) => {
+    if (sql.includes("dashboards")) {
+      expect(args).toEqual(["executor", "board", "domain-a"]);
+      return { rows: [{
+        id: "board", name: "Board", owner_id: "executor", created_at: 1, updated_at: 1,
+        groups: [{ id: "group", title: "Group", charts: [], metrics: [{
+          id: "card", name: "Total", valueField: "total", query: { kind: "metric", metricId, parameters: savedParameters },
+        }] }],
+      }] };
+    }
     throw new Error(`Unexpected Postgres query: ${sql}`);
   });
   const columns = [{ key: "total", label: "Total", type: null }];
@@ -516,11 +530,14 @@ it.each(["metric", "customer relationship", "customer record",
       return { text: JSON.stringify({ viewer: body.viewer, results: [{ status: "ready", payload: [null, null] }] }) };
     }
     expect(headers.get(scopeHeader)).toBe(runId);
+    const name = cardRead === "form" ? "parameterForm" : cardRead === "metricSource" ? "describe" : "result";
+    const parameters = name === "describe" ? { primaryKey: metricId }
+      : { primaryKey: metricId, parameters: cardRead ? savedParameters : {} };
     const call = isRecord ? { type: "customer:ObjectType", name: "record", parameters: node }
       : isRelationship ? { type: "customer:Relationship", name: "neighbors", parameters: { relationshipId: "staff", node, limit: 50, offset: 0 } }
       : isModel ? { type: OBJECT_TYPE, name: "form", parameters: { primaryKey: "Order", values: modelValues } }
       : isAttributeList ? { type: ATTRIBUTE, name: "list", parameters: {}, rowOperations: [DELETE_ATTRIBUTE] }
-      : { type: METRIC_VIEW, name: "result", parameters: { primaryKey: metricId, parameters: {} } };
+      : { type: METRIC_VIEW, name, parameters };
     const managementRead = isAttributeList ? allowManagementRead(body.reads[1]?.call) : undefined;
     expect(body.reads.map(({ call }: { call: unknown }) => call)).toEqual(
       isAttributeList
@@ -535,7 +552,9 @@ it.each(["metric", "customer relationship", "customer record",
     const payload = isModel ? modelForm : isAttributeList ? attributeRows : isRecord ? record : isRelationship ? {
       anchorLabel: "o1", label: "Staff", typeLabels: {},
       directions: [{ targetClass: "person", direction: "incoming", status: "ok", rows: [{ primaryKey: "p1", label: "p1" }] }],
-    } : output;
+    } : name === "describe" ? { status: "available", metric: {
+      id: metricId, revision: "rev", status: "PUBLISHED", name: "Metric", parameterDefs: [], outputColumns: columns,
+    } } : name === "parameterForm" ? { revision: "rev", fields: [], values: {}, readOnly: [] } : output;
     const item = isAttributeList ? { status: "ready", ...attributeResult } : { status: "ready", payload };
     return { text: JSON.stringify({ viewer: body.viewer, results: managementRead ? [item, managementRead] : [item] }) };
   });
@@ -558,7 +577,9 @@ it.each(["metric", "customer relationship", "customer record",
 
   const expected = isModel ? modelForm : isAttributeList ? expect.arrayContaining([expect.objectContaining({ primaryKey: '["org","note"]' })])
     : isRecord ? { ...node, label: "o1" }
-    : isRelationship ? { node, neighbors: [{ className: "person", primaryKey: "p1" }] } : output;
+    : isRelationship ? { node, neighbors: [{ className: "person", primaryKey: "p1" }] }
+    : cardRead === "form" ? { revision: "rev", fields: [] }
+    : cardRead === "metricSource" ? { fields: { metric: { primaryKey: metricId, label: "Metric" } } } : output;
   expect(await postCallback()).toMatchObject({ status: 200, body: { status: "ready", value: expected } });
   expect(mocks.get).toHaveBeenCalledWith("resolve-panel-entry", expect.stringContaining("/platform/applications/resolve-entry?"), expect.anything());
   expect(mocks.executor).toHaveBeenCalledWith(
@@ -583,7 +604,7 @@ it.each(["metric", "customer relationship", "customer record",
     }
   }
 
-  if (!isRelationship) {
+  if (isRecord || (!isRelationship && cardRead !== "form")) {
     ownerRefused = true;
     expect(await postCallback()).toEqual({ status: 200, body: { status: "forbidden", reason: "Execution exceeds the caller class scope" } });
     expect(placementChecks.splice(0)).toEqual(["reader-token"]);

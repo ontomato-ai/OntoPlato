@@ -113,9 +113,9 @@ public class ActionAuthorization {
             this(code, message, Map.of());
         }
 
-        public Denied(String code, String message, Map<String, Object> params) {
+        private Denied(String code, String message, Map<String, Object> params) {
             super(code, message);
-            this.params = params == null ? Map.of() : Map.copyOf(params);
+            this.params = params;
         }
 
         public Map<String, Object> params() {

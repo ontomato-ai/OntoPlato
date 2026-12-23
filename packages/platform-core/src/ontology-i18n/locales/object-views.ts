@@ -136,6 +136,13 @@ const translations: Record<ViewKey, readonly [string, string, string, string, st
   ovPrimaryKeyRequired: ["对象类型必须配置主键", "物件類型必須設定主鍵", "オブジェクト型には主キーが必要です", "أنواع الكائنات تتطلب مفتاحًا أساسيًا", "Les types d’objets nécessitent une clé primaire", "Objekttypen benötigen einen Primärschlüssel", "I tipi di oggetto richiedono una chiave primaria"],
   ovUnexpectedResponse: ["关联对象查询的响应格式异常", "關聯物件查詢的回應格式異常", "関連オブジェクトの応答形式が不正です", "استجابة غير متوقعة لاستعلام العلاقة", "Réponse inattendue à la requête de relation", "Unerwartete Antwort auf die Beziehungsabfrage", "Risposta inattesa alla query di relazione"],
   ovConflict: ["视图已被修改，请重新加载后再保存或发布。", "檢視已被修改，請重新載入後再儲存或發佈。", "ビューが変更されました。再読み込みしてから保存または公開してください。", "تم تغيير العرض. أعد التحميل قبل الحفظ أو النشر.", "La vue a changé. Rechargez avant d’enregistrer ou de publier.", "Die Ansicht wurde geändert. Laden Sie sie vor dem Speichern oder Veröffentlichen neu.", "La vista è stata modificata. Ricarica prima di salvare o pubblicare."],
+  ovBringChart: ["带入图表", "帶入圖表", "グラフを持ち込む", "إدراج رسم بياني", "Importer un graphique", "Diagramm übernehmen", "Importa grafico"],
+  ovBringChartHint: ["选择自己看板里的一张图。本版本保存自己的副本：画法、指标视图和参数；源图不会被改动。", "選擇自己看板裡的一張圖。本版本儲存自己的副本：畫法、指標檢視和參數；來源圖不會被改動。", "自分のダッシュボードのグラフを一つ選びます。このバージョンは描画・MetricView・パラメーターの独自のコピーを保存し、元のグラフは変更しません。", "اختر رسمًا بيانيًا من لوحاتك. يحفظ هذا الإصدار نسخته الخاصة من الرسم وعرض المقاييس والمعلمات، ولا يُغيّر الرسم المصدر.", "Choisissez un graphique de vos tableaux de bord. Cette version conserve sa propre copie du dessin, du MetricView et des paramètres ; le graphique source n’est pas modifié.", "Wählen Sie ein Diagramm aus Ihren Dashboards. Diese Version speichert eine eigene Kopie der Darstellung, des MetricView und der Parameter; das Quelldiagramm bleibt unverändert.", "Scegli un grafico delle tue dashboard. Questa versione conserva una propria copia del disegno, del MetricView e dei parametri; il grafico di origine non viene modificato."],
+  ovBringChartDashboard: ["看板", "看板", "ダッシュボード", "لوحة المعلومات", "Tableau de bord", "Dashboard", "Dashboard"],
+  ovBringChartCard: ["图表", "圖表", "グラフ", "الرسم البياني", "Graphique", "Diagramm", "Grafico"],
+  ovBringChartMetric: ["指标视图", "指標檢視", "MetricView", "عرض المقاييس", "MetricView", "MetricView", "MetricView"],
+  ovBringChartConfirm: ["带入", "帶入", "持ち込む", "إدراج", "Importer", "Übernehmen", "Importa"],
+  ovNoDashboardCharts: ["没有可带入的看板图", "沒有可帶入的看板圖", "持ち込めるダッシュボードのグラフがありません", "لا توجد رسوم بيانية في لوحات المعلومات لإدراجها", "Aucun graphique de tableau de bord à importer", "Keine Dashboard-Diagramme zum Übernehmen", "Nessun grafico delle dashboard da importare"],
 };
 
 export const objectViewMessages = Object.fromEntries(locales.map((locale, index) => [

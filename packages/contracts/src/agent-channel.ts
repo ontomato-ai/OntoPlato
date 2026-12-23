@@ -1,7 +1,6 @@
 import { agentFileSchema } from "./agent-task-results";
 import { z } from "zod";
-import { agentReferencedSkillsSchema } from "./agent-runtime-skills";
-import { agentQuestionOptionsSchema, boardEditTargetSchema, runtimeIdSchema as id, runtimeKeySchema as key, runtimeJsonObjectSchema, runtimeTimestampSchema } from "./agent-runtime-values";
+import { agentQuestionOptionsSchema, runtimeIdSchema as id, runtimeKeySchema as key, runtimeJsonObjectSchema, runtimeTimestampSchema } from "./agent-runtime-values";
 import { presentationBindingSchema } from "./agent-presentation";
 import { userAttachmentsSchema } from "./user-attachments";
 
@@ -45,7 +44,7 @@ export const agentNotificationSchema = z.object({
   content: z.string(), timestamp: z.number().int().nonnegative(),
 }).strict();
 export const agentInputSchema = z.discriminatedUnion("role", [
-  z.object({ role: z.literal("user"), content: z.string().min(1), attachments: userAttachmentsSchema.optional(), referencedSkills: agentReferencedSkillsSchema.optional(), boardEditTarget: boardEditTargetSchema.optional(), timestamp: z.number().int().nonnegative() }).strict(),
+  z.object({ role: z.literal("user"), content: z.string().min(1), attachments: userAttachmentsSchema.optional(), timestamp: z.number().int().nonnegative() }).strict(),
   agentNotificationSchema,
 ]);
 export const agentDelegationGrantSchema = z.literal("target-list");

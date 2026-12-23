@@ -8,7 +8,7 @@ import { v5 as uuidv5 } from "uuid";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi, type MockInstance } from "vitest";
 import { AGENT_EXECUTION_HEADER } from "@ontomato/contracts/agent-runtime-business-callbacks";
 import { EXECUTION_CONTEXT_HEADER, PREVIEW_CONVERSATION_WRITE_MESSAGE, PREVIEW_WRITE_FORBIDDEN, previewExecutionContextHeader } from "@ontomato/contracts/execution-context";
-import { AGENT_DEFINITION, AGENT_SESSION, RENAME_AGENT_SESSION, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
+import { AGENT_DEFINITION, AGENT_SESSION, DASHBOARD, RENAME_AGENT_SESSION, platformObjectTypes } from "@ontomato/contracts/platform-object-types";
 import { agentInputSchema } from "@ontomato/contracts/agent-channel";
 import { agentHostSendRequestSchema } from "@ontomato/contracts/agent-host";
 import type { RuntimeRunSnapshot } from "@ontomato/contracts/agent-runtime";
@@ -69,6 +69,7 @@ const operationIds = {
 const reportOperationIds = {
   stageFile: "agentSessions.stageFile",
   downloadReportPdf: "agentSessions.downloadReportPdf",
+  createReportDashboard: "agentSessions.createReportDashboard",
 } as const;
 const createOperationId = "agents.createSession";
 const pageSkillContext = {
@@ -469,7 +470,7 @@ it("rejects preview multipart staging before touching the upload store", async (
   expect(stage).not.toHaveBeenCalled();
 });
 
-it("refuses preview file intents even when dispatched outside preview", async () => {
+it("refuses preview file and dashboard intents even when dispatched outside preview", async () => {
   const bytes = Buffer.from("temporary file");
   vi.spyOn(panelUploadStore, "check").mockResolvedValue(undefined);
   vi.spyOn(panelUploadStore, "read").mockResolvedValue({
@@ -479,6 +480,8 @@ it("refuses preview file intents even when dispatched outside preview", async ()
   const headers = { [EXECUTION_CONTEXT_HEADER]: previewExecutionContextHeader };
   const staged = await prepare("stageFile", { file: { kind: "upload", uploadId: id(20) } }, { headers });
   expect(await dispatch(staged.intentId)).toMatchObject({ outcome: { kind: "refusal", code: PREVIEW_WRITE_FORBIDDEN } });
+  const dashboard = await prepare("createReportDashboard", { artifactId: id(21), name: "Preview" }, { headers });
+  expect(await dispatch(dashboard.intentId)).toMatchObject({ outcome: { kind: "refusal", code: PREVIEW_WRITE_FORBIDDEN } });
   expect(runtimeRequest).not.toHaveBeenCalled();
   expect(remove).not.toHaveBeenCalled();
 });
@@ -496,6 +499,48 @@ it("downloads a PDF from the registered report operation with its selected sessi
   expect(response.headers.get("content-disposition")).toContain("Report.pdf");
   expect(Buffer.from(await response.arrayBuffer())).toEqual(bytes);
   expect(download).toHaveBeenCalledWith(sessionId, artifactId, owner, "en");
+});
+
+it("returns the new dashboard identity or the report owner's refusal", async () => {
+  const artifactId = id(20), name = "Sales", dashboard = { id: id(21), name };
+  const create = vi.spyOn(await import("../../assistant/report-actions"), "createDashboardFromResults").mockResolvedValueOnce(dashboard)
+    .mockRejectedValueOnce(new HttpError(422, "No source", "REPORT_NO_DASHBOARD_SOURCES"));
+  const parameters = { artifactId, name: " Sales " };
+  const success = await prepare("createReportDashboard", parameters);
+  expect(await dispatch(success.intentId)).toMatchObject({
+    outcome: {
+      kind: "success", data: dashboard, created: { objectType: DASHBOARD, primaryKey: dashboard.id },
+      affected: { objects: [{ objectType: DASHBOARD, primaryKey: dashboard.id }] },
+    },
+  });
+  expect(create).toHaveBeenCalledWith(sessionId, [artifactId], name, owner, expect.any(Object));
+  const denied = await prepare("createReportDashboard", parameters);
+  expect(await dispatch(denied.intentId)).toMatchObject({ outcome: { kind: "refusal", code: "REPORT_NO_DASHBOARD_SOURCES" } });
+});
+
+it("preserves skippedCharts and returns a localized refusal when chart data sources are missing", async () => {
+  const artifactId = id(20), relatedArtifactId = id(22), name = "Sales";
+  const dashboard = { id: id(21), name, skippedCharts: 2 };
+  const create = vi.spyOn(await import("../../assistant/report-actions"), "createDashboardFromResults")
+    .mockResolvedValueOnce(dashboard)
+    .mockRejectedValueOnce(new HttpError(422, "No chart has a reusable data source", "METRIC_REFERENCE_REQUIRED"));
+  const parameters = { artifactId, relatedArtifactIds: [relatedArtifactId], name: " Sales " };
+  const success = await prepare("createReportDashboard", parameters);
+  expect(await dispatch(success.intentId)).toMatchObject({
+    outcome: {
+      kind: "success", data: dashboard, created: { objectType: DASHBOARD, primaryKey: dashboard.id },
+      affected: { objects: [{ objectType: DASHBOARD, primaryKey: dashboard.id }] },
+    },
+  });
+  expect(create).toHaveBeenCalledWith(sessionId, [artifactId, relatedArtifactId], name, owner, expect.any(Object));
+  const missingSource = await prepare("createReportDashboard", parameters);
+  expect(await dispatch(missingSource.intentId)).toMatchObject({
+    outcome: {
+      kind: "refusal",
+      code: "METRIC_REFERENCE_REQUIRED",
+      message: en["dashboard.datasetSourceUnavailable"],
+    },
+  });
 });
 
 it("answers by the original question reference and accepts a receipt without a new run", async () => {
