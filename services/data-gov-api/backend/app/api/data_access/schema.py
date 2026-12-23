@@ -300,6 +300,9 @@ async def recognize_connection_source_structure(
                             run_db,
                             project_id=int(project_id),
                             datasource_id=int(datasource_id),
+                            # PostgreSQL connectors tolerate a few concurrent read
+                            # sessions; MySQL family stays sequential to protect shared limits.
+                            concurrency=4 if str(run_ds.type or "").strip().lower() == "postgresql" else 1,
                             max_tables=PROFILE_REFRESH_MAX_TABLES,
                         )
                         logger.info(

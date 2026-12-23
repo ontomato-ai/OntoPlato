@@ -933,8 +933,12 @@ test('GeWu chat attachments accept arbitrary safe file types and never get impli
 
 test('new datasource watches deterministic recognition and refreshes without relying on the optional modal', async () => {
   const source=await file('applications/data-governance/ui/src/views/project-workbench/workbenchDatasourceActions.js')
+  const canvas=await file('applications/data-governance/ui/src/views/project-workbench/manual-canvas/ManualCanvasPage.vue')
   assert.match(source,/getStructureRecognitionStatus/)
   assert.match(source,/watchStructureRecognition\(sourceId\)/)
   assert.match(source,/stage === 'completed' \|\| stage === 'failed'/)
   assert.doesNotMatch(source,/setTimeout\(\(\) => \{\s*void loadWorkbenchResources\(\)\.catch\(\(\) => \{\}\)\s*\}, 8000\)/)
+  assert.match(canvas,/getStructureRecognitionStatus/)
+  assert.match(canvas,/watchStructureRecognition\(sourceId\)/)
+  assert.match(canvas,/try \{ await load\(\{ keepView: true \}\) \} catch \{\}/)
 })
