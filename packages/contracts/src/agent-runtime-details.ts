@@ -24,6 +24,7 @@ export const runtimeRunDetailCategorySchema = z.enum([
   "model",
   "moderation",
   "review",
+  "performance",
 ]);
 /** What a detail is about. `message` and `tool` also name which one, in `ref`. */
 export const runtimeRunDetailScopeSchema = z.enum(["session", "run", "message", "tool"]);
@@ -116,6 +117,29 @@ export const runtimeReviewDetailSchema = z
   })
   .strict();
 
+/** Runtime-observed timings in milliseconds. Tool sums can overlap; absent model boundaries remain null. */
+export const runtimeRunPerformanceSchema = z.object({
+  queueWaitMs: z.number().int().nonnegative().optional(),
+  elapsedMs: z.number().int().nonnegative(),
+  preparationMs: z.number().int().nonnegative().nullable(),
+  firstOutputMs: z.number().int().nonnegative().nullable(),
+  modelMs: z.number().int().nonnegative().nullable(),
+  modelCalls: z.number().int().nonnegative(),
+  incompleteModelCalls: z.number().int().nonnegative(),
+  toolMs: z.number().int().nonnegative(),
+  toolCalls: z.number().int().nonnegative(),
+  incompleteToolCalls: z.number().int().nonnegative(),
+  presentationWaitMs: z.number().int().nonnegative(),
+}).strict();
+export type RuntimeRunPerformance = z.infer<typeof runtimeRunPerformanceSchema>;
+
+export const runtimePerformanceDetailSchema = z.object({
+  ...fields,
+  category: z.literal("performance"),
+  scope: z.literal("run"),
+  timings: runtimeRunPerformanceSchema,
+}).strict();
+
 export const runtimeRunDetailSchema = z
   .discriminatedUnion("category", [
     runtimeFileChangeDetailSchema,
@@ -126,6 +150,7 @@ export const runtimeRunDetailSchema = z
     runtimeModelDetailSchema,
     runtimeModerationDetailSchema,
     runtimeReviewDetailSchema,
+    runtimePerformanceDetailSchema,
   ])
   .superRefine((detail, context) => {
     const named = detail.scope === "message" || detail.scope === "tool";

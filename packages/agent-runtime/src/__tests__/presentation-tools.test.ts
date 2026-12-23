@@ -326,15 +326,15 @@ describe("presentation tools schema & same-batch sequential early-stop", () => {
     });
   });
 
-  type StopTestCase = {
+  type WaitingTestCase = {
     name: "present" | "observe_display" | "fill_form" | "page_action";
     reason: "not_viewing_session" | "view_unavailable";
     args: RuntimeJsonObject;
     body: Record<string, unknown>;
   };
 
-  it.each<StopTestCase>(
-    (["not_viewing_session", "view_unavailable"] as const).flatMap((reason): StopTestCase[] => [
+  it.each<WaitingTestCase>(
+    (["not_viewing_session", "view_unavailable"] as const).flatMap((reason): WaitingTestCase[] => [
       {
         name: "present",
         reason,
@@ -360,24 +360,16 @@ describe("presentation tools schema & same-batch sequential early-stop", () => {
         body: { status: "not_executed", reason, operation: "form.save", current: { known: false, reason } },
       },
     ]),
-  )("notifies onNotViewingSession and stops the batch when $name returns $reason", async ({ name, reason, args, body }) => {
+  )("allows cancellation while $name waits on $reason", async ({ name, args, body }) => {
     const fetchMock = vi.fn(async () => jsonResponse(body));
-    const onNotViewingSession = vi.fn();
-    const batch = createPresentationBatchController();
-    const tools = createPresentationTools("r1", callback, batch, fetchMock as unknown as typeof fetch, onNotViewingSession);
-    const tool = tools.find((t) => t.declaration.name === name)!;
-    const observe = tools.find((t) => t.declaration.name === "observe_display")!;
-    const signal = new AbortController().signal;
-
-    await tool.execute({ toolCallId: "n1", toolName: name, args, signal });
-    const followUp = await observe.execute({ toolCallId: "n2", toolName: "observe_display", args: {}, signal });
-
-    expect(onNotViewingSession).toHaveBeenCalledTimes(1);
-    expect(onNotViewingSession).toHaveBeenCalledWith(name, expect.objectContaining({ reason }));
+    const controller = new AbortController();
+    const waiting = vi.fn(() => controller.abort());
+    const tools = createPresentationTools("r1", callback, createPresentationBatchController(), fetchMock, waiting);
+    const tool = tools.find((entry) => entry.declaration.name === name)!;
+    await expect(tool.execute({ toolCallId: "n1", toolName: name, args, signal: controller.signal }))
+      .rejects.toThrow();
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(JSON.parse((followUp.result.content[0] as { text: string }).text)).toMatchObject({
-      status: "observed",
-      reason: "previous_step_failed",
-    });
+    expect(waiting).toHaveBeenCalledWith(name, true);
+    expect(waiting).toHaveBeenLastCalledWith(name, false);
   });
 });

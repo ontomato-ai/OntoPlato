@@ -1,3 +1,4 @@
+import { Semaphore } from "../../semaphore";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
@@ -222,6 +223,7 @@ export async function startPiSession(options: {
     const runStateDir = path.join(stateDir, `run-${runCounter}`);
     await mkdir(runStateDir, { recursive: true });
     const runtime = Object.assign(Object.create(AgentRuntime.prototype), {
+      startups: new Semaphore(), rootExecutions: new Semaphore(),
       options: { hosts: [{ id: scope.hostId, token: "test-host-token" }], eventBufferSize: 32 },
       store,
       locks: new Map(),

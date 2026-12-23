@@ -42,6 +42,8 @@ interface Connection {
 }
 
 interface AuthorizedRunView {
+  runId: string;
+  sessionId: string;
   viewId: string;
 }
 
@@ -320,6 +322,22 @@ export function openPresentationView(
   return connection.id;
 }
 
+/** Reattaches only this owner's already-authorized runs when their conversation is reopened. */
+export async function resumePresentationView(
+  service: Pick<AgentHostService, "ownRun">, host: AgentPresentationHost, owner: AgentHostOwner,
+  sessionId: string, viewId: string,
+): Promise<void> {
+  if (!views.has(viewKey(host, owner, viewId))) throw new HttpError(409, "Presentation view is not connected", "VIEW_UNAVAILABLE");
+  for (const [key, bound] of runViews) {
+    if (bound.sessionId !== sessionId) continue;
+    const { runId } = bound;
+    if (key !== runViewKey(host, owner, runId)) continue;
+    await service.ownRun(sessionId, runId, owner);
+    // The run may have settled while ownership was checked.
+    if (runViews.get(key) === bound && views.has(viewKey(host, owner, viewId))) bound.viewId = viewId;
+  }
+}
+
 export function publishObjectChanged(initiator: AgentHostOwner, frame: AgentHostObjectChangedFrame): void {
   for (const { host, owner, send } of views.values()) {
     if (host === frame.session.providerId && owner.domainId === initiator.domainId && owner.userId === initiator.userId) {
@@ -339,10 +357,9 @@ export function presentationCallback(
 ): RuntimePresentationCallback | undefined {
   const binding = body.presentationBinding;
   if (!binding || body.mode !== "run" ||
-      !isLivePresentationEligibleRun({ host, owner, sessionId: body.sessionId, channel: body }) ||
-      !views.has(viewKey(host, owner, binding.viewId))) return;
+      !isLivePresentationEligibleRun({ host, owner, sessionId: body.sessionId, channel: body })) return;
   const { viewId, initialPage } = binding;
-  runViews.set(runViewKey(host, owner, body.runId), { viewId });
+  runViews.set(runViewKey(host, owner, body.runId), { viewId, sessionId: body.sessionId, runId: body.runId });
   const snapshotKey = runSnapshotKey(host, owner, body.runId);
   if (initialPage) storePageSnapshot(snapshotKey, initialPage);
   else lastPageSnapshots.delete(snapshotKey);
@@ -386,7 +403,8 @@ export async function requestPresentation(
   signal: AbortSignal,
 ): Promise<PresentationResult> {
   const { viewId, sessionId, runId, toolCallId, input } = call;
-  const route = viewKey(host, owner, viewId);
+  const bound = runViews.get(runViewKey(host, owner, runId));
+  const route = viewKey(host, owner, bound?.viewId ?? viewId);
   const snapshotKey = runSnapshotKey(host, owner, runId);
   const connection = views.get(route);
   const isObserve = "mode" in input && input.mode === "observe";

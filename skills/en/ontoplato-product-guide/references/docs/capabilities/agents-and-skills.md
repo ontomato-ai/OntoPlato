@@ -34,6 +34,10 @@ The agent picks its mounted skills from what you write, so you never have to cho
 
 Before handing results over, do not rely on a single tool step returning success—verify against the original task requirements that generated artifacts and dataset receipts are complete and business definitions are consistent; when truncation or partial failures occur, state them accurately and never label partial results as a complete success.
 
+Page operations require their conversation to be visible. After switching menus, conversations, or browser tabs, background queries, analysis, and file generation continue. When the agent reaches a page operation, it preserves the current run and displays a waiting notice until the conversation is reopened. Reopening the original conversation after a refresh restores its page connection. Remounted pages and changed forms still require a fresh observation and the existing write confirmations. Writes with an unknown receipt retain that outcome for checking by operation receipt. A waiting run can be cancelled.
+
+After a run ends, its Performance process entry records preparation time, time to first model output, model call count and cumulative duration, tool count and cumulative duration, and page waiting time. Concurrent tool durations overlap, so these totals cannot be added to obtain elapsed time. Older runs have no performance entry.
+
 <a name="diagnose-a-run"></a>
 
 ## Diagnose a run
