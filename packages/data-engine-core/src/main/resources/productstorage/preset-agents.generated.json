@@ -404,7 +404,8 @@
             "kind": "provider",
             "provider": "platform"
           },
-          "name": "ontoplato-gewu-import"
+          "name": "ontoplato-gewu-import",
+          "preload": true
         },
         {
           "namespace": {

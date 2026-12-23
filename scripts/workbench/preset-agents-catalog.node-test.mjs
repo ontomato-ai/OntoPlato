@@ -84,7 +84,7 @@ test("gewu-modeling preloads the original modeling method and its platform tool 
     true,
   );
   assert.equal(
-    (gewu.builtInSkills ?? []).some((skill) => skill.name === "ontoplato-gewu-import"),
+    (gewu.builtInSkills ?? []).some((skill) => skill.name === "ontoplato-gewu-import" && skill.preload === true),
     true,
   );
 });
