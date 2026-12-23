@@ -202,14 +202,11 @@ services:
           - data-sync-backend
 
   datagov-sync-dag:
-    image: ${DATAGOV_DAG_IMAGE:-ontoplato-datagov-dag:${ONTOMATO_VERSION:?ONTOMATO_VERSION is not set}}
-    build:
-      context: ./datagov-dag
-      args:
-        SYNC_IMAGE: ${SYNC_ENGINE_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-sync-engine:${ONTOMATO_VERSION:?ONTOMATO_VERSION is not set}}
+    image: ${DATAGOV_DAG_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-data-gov-dag:${ONTOMATO_VERSION:?ONTOMATO_VERSION is not set}}
     platform: linux/${ARCH:?ARCH not set}
     pull_policy: missing
     restart: unless-stopped
+    labels: *datagov-autoupdate-scope
     init: true
     read_only: true
     tmpfs:
