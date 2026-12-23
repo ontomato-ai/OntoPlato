@@ -80,6 +80,90 @@
               "kind": "provider",
               "provider": "platform"
             },
+            "name": "ontoplato-adapter-builder"
+          },
+          {
+            "namespace": {
+              "kind": "provider",
+              "provider": "platform"
+            },
+            "name": "ontoplato-agent-builder"
+          },
+          {
+            "namespace": {
+              "kind": "provider",
+              "provider": "platform"
+            },
+            "name": "ontoplato-book-modeling"
+          },
+          {
+            "namespace": {
+              "kind": "provider",
+              "provider": "platform"
+            },
+            "name": "ontoplato-dashboard"
+          },
+          {
+            "namespace": {
+              "kind": "provider",
+              "provider": "platform"
+            },
+            "name": "ontoplato-demo"
+          },
+          {
+            "namespace": {
+              "kind": "provider",
+              "provider": "platform"
+            },
+            "name": "ontoplato-domain-config"
+          },
+          {
+            "namespace": {
+              "kind": "provider",
+              "provider": "platform"
+            },
+            "name": "ontoplato-engine-adapter-builder"
+          },
+          {
+            "namespace": {
+              "kind": "provider",
+              "provider": "platform"
+            },
+            "name": "ontoplato-identity-plugin-builder"
+          },
+          {
+            "namespace": {
+              "kind": "provider",
+              "provider": "platform"
+            },
+            "name": "ontoplato-knowledge-governance"
+          },
+          {
+            "namespace": {
+              "kind": "provider",
+              "provider": "platform"
+            },
+            "name": "ontoplato-model-builder"
+          },
+          {
+            "namespace": {
+              "kind": "provider",
+              "provider": "platform"
+            },
+            "name": "ontoplato-permission"
+          },
+          {
+            "namespace": {
+              "kind": "provider",
+              "provider": "platform"
+            },
+            "name": "ontoplato-workflow-admin"
+          },
+          {
+            "namespace": {
+              "kind": "provider",
+              "provider": "platform"
+            },
             "name": "ontoplato-workflow-operator"
           }
         ],
