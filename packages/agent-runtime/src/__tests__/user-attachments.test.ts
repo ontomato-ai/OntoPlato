@@ -1,3 +1,4 @@
+import { Semaphore } from "../semaphore";
 import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -183,6 +184,8 @@ it("hands the engine the converted opening message while the run keeps the store
     skillCommands: new Set(), subscribers: new Set(), outputBaseline: new Map(), toolShapes: new Map(), toolArgs: new Map(), nextSeq: 1,
   };
   const runtime = Object.assign(Object.create(AgentRuntime.prototype), {
+    startups: new Semaphore(), rootExecutions: new Semaphore(),
+    emit: async () => {},
     options: { root, hosts }, locks: new Map(), active: new Map(), waiters: new Map(), sessionRunSubscribers: new Map(),
     files: new ArtifactFiles(path.join(root, "artifacts")),
     mcp: { resolve: async () => [] },

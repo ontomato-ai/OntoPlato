@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { Compile } from "typebox/compile";
 import type { Express } from "express";
 import {
@@ -268,10 +269,10 @@ export function presentationToolDeclarations(): RuntimeToolDeclaration[] {
 
 export type PresentationToolName = "present" | "observe_display" | "fill_form" | "page_action";
 
-export type PresentationNotViewingSessionHandler = (
+export type PresentationWaitingHandler = (
   toolName: PresentationToolName,
-  result: PresentationResult,
-) => void;
+  waiting: boolean,
+) => void | Promise<void>;
 
 async function executePresentationCall(
   toolName: PresentationToolName,
@@ -283,7 +284,7 @@ async function executePresentationCall(
   rawInput: Record<string, unknown>,
   signal: AbortSignal,
   fetchImpl: typeof fetch = fetch,
-  onNotViewingSession?: PresentationNotViewingSessionHandler,
+  onPresentationWaiting?: PresentationWaitingHandler,
 ): Promise<PlatformToolCallResult> {
   return batch.runStep(async () => {
     signal.throwIfAborted();
@@ -298,36 +299,44 @@ async function executePresentationCall(
         isError: false,
       };
     }
+    let waiting = false;
     try {
-      const response = await fetchImpl(callback.url, {
-        method: "POST",
-        redirect: "error",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Ontomato-Callback-Credential": callback.credential,
-          "X-Ontomato-Run-Id": runId,
-        },
-        body: JSON.stringify({ toolCallId, input: payloadInput }),
-        signal,
-      });
-      const body: unknown = await response.json();
-      if (!response.ok) {
-        batch.recordFailure(toolName, `http_${response.status}`);
-        return {
-          result: {
-            content: [{ type: "text" as const, text: JSON.stringify(body) }],
-            details: {},
+      let result: PresentationResult;
+      while (true) {
+        const response = await fetchImpl(callback.url, {
+          method: "POST",
+          redirect: "error",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Ontomato-Callback-Credential": callback.credential,
+            "X-Ontomato-Run-Id": runId,
           },
-          isError: true,
-        };
+          body: JSON.stringify({ toolCallId, input: payloadInput }),
+          signal,
+        });
+        const body: unknown = await response.json();
+        if (!response.ok) {
+          batch.recordFailure(toolName, `http_${response.status}`);
+          return {
+            result: {
+              content: [{ type: "text" as const, text: JSON.stringify(body) }],
+              details: {},
+            },
+            isError: true,
+          };
+        }
+        result = presentationResultSchema.parse(body);
+        if (result.reason !== "not_viewing_session" && result.reason !== "view_unavailable") break;
+        if (!waiting) {
+          waiting = true;
+          await onPresentationWaiting?.(toolName, true);
+        }
+        // Only a definitive unavailable receipt can be retried. Unknown writes keep their original outcome.
+        await delay(2000, undefined, { signal });
       }
-      const result = presentationResultSchema.parse(body);
       const failureSummary = stepFailureSummary(toolName, result);
       if (failureSummary !== null) {
         batch.recordFailure(toolName, failureSummary);
-      }
-      if (result.reason === "not_viewing_session" || result.reason === "view_unavailable") {
-        onNotViewingSession?.(toolName, result);
       }
       return {
         result: {
@@ -339,6 +348,8 @@ async function executePresentationCall(
     } catch (error) {
       batch.recordFailure(toolName, error instanceof Error ? error.message : String(error));
       throw error;
+    } finally {
+      if (waiting) await onPresentationWaiting?.(toolName, false);
     }
   });
 }
@@ -349,7 +360,7 @@ export function createPresentationTools(
   callback: RuntimePresentationCallback,
   batch: PresentationBatchController = createPresentationBatchController(),
   fetchImpl: typeof fetch = fetch,
-  onNotViewingSession?: PresentationNotViewingSessionHandler,
+  onPresentationWaiting?: PresentationWaitingHandler,
 ): PlatformTool[] {
   return PRESENTATION_TOOL_SPECS.map((spec) => ({
     declaration: spec.declaration,
@@ -368,7 +379,7 @@ export function createPresentationTools(
         call.args,
         call.signal,
         fetchImpl,
-        onNotViewingSession,
+        onPresentationWaiting,
       );
     },
   }));
@@ -408,7 +419,7 @@ export interface BindPlatformToolsOptions {
   readonly workspaceCommitTool?: PlatformTool;
   readonly presentationCallback?: RuntimePresentationCallback;
   readonly presentationBatch?: PresentationBatchController;
-  readonly onNotViewingSession?: PresentationNotViewingSessionHandler;
+  readonly onPresentationWaiting?: PresentationWaitingHandler;
   readonly authorize?: (call: PlatformToolCall) => void | Promise<void>;
   readonly onClose?: () => Promise<void>;
 }
@@ -471,7 +482,7 @@ export function bindPlatformTools(options: BindPlatformToolsOptions): BoundPlatf
           options.presentationCallback,
           presentationBatch,
           fetch,
-          options.onNotViewingSession,
+          options.onPresentationWaiting,
         )
       : []),
   ];

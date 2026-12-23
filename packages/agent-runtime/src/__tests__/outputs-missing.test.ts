@@ -1,3 +1,4 @@
+import { Semaphore } from "../semaphore";
 import { mkdtemp, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -99,6 +100,7 @@ it("completes the run with a final reply when the model deletes workspace/output
   };
 
   const runtime = Object.assign(Object.create(AgentRuntime.prototype), {
+    startups: new Semaphore(), rootExecutions: new Semaphore(),
     options: { hosts: [{ id: scope.hostId, token: "test-host-token" }], eventBufferSize: 32 },
     store,
     locks: new Map(),

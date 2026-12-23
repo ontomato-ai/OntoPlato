@@ -61,19 +61,25 @@ export function useSessionRunFeed(options: SessionRunFeedOptions) {
   const view: PresentationBinding | null = options.presentation ? { viewId: randomId() } : null;
   /** The connection now serving the view, once ready; a request is answered on the connection it came on. */
   let connection: string | null = null;
-  let shell: SessionStreamShell | null = null;
+  const shell = shallowRef<SessionStreamShell | null>(null);
   const stream: PageSessionStream | null = view
     ? {
       binding: view,
       attach(next) {
-        shell = next;
+        shell.value = next;
         return () => {
-          if (shell === next) shell = null;
+          if (shell.value === next) shell.value = null;
         };
       },
     }
     : null;
   if (stream) provide(pageSessionStream, stream);
+
+  async function resumePresentation() {
+    const sessionId = shell.value?.sessionId?.();
+    if (connection && sessionId && view) await port().resumePresentation?.(sessionId, view.viewId);
+  }
+  watch(() => shell.value?.sessionId?.(), () => void resumePresentation().catch(options.onError));
 
   /**
    * One request, one answer. The shell checks it still shows the conversation and lets its display decide; with no
@@ -81,8 +87,8 @@ export function useSessionRunFeed(options: SessionRunFeedOptions) {
    * the host already settled that call as unknown, and an answer never goes to the connection that replaced it.
    */
   async function answer(frame: PresentationFrame, own: string) {
-    const result: PresentationReceipt["result"] = shell
-      ? await shell.present(frame)
+    const result: PresentationReceipt["result"] = shell.value
+      ? await shell.value.present(frame)
       : { status: "not_opened", reason: "not_viewing_session", current: { known: false, reason: "not_viewing_session" } };
     if (stopped || connection !== own) return;
     await port()
@@ -137,7 +143,8 @@ export function useSessionRunFeed(options: SessionRunFeedOptions) {
           if ("connectionId" in frame) {
             connection = frame.connectionId;
             // What agents changed while no connection served the view reached nobody: the display reads its objects again.
-            shell?.ready();
+            await resumePresentation();
+            shell.value?.ready();
           }
           await read(ids());
           return;
@@ -152,7 +159,7 @@ export function useSessionRunFeed(options: SessionRunFeedOptions) {
               frame(live: AgentHostSessionLiveFrame) {
                 if (stopped || current !== generation) return;
                 if (live.type === "presentation") void answer(live, connection!);
-                else shell?.objectChanged(live);
+                else shell.value?.objectChanged(live);
               },
             },
           }

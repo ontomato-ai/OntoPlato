@@ -49,6 +49,8 @@ export interface SessionRunHandlers {
  * client opens nothing, and only the page's one feed subscribes.
  */
 export interface SessionRunPort {
+  /** Reattach an already-authorized page operation when its conversation is reopened. */
+  resumePresentation?(sessionId: string, viewId: string): Promise<void>;
   read(sessionIds: string[]): Promise<AgentHostSessionRunSnapshot>;
   subscribe(handlers: SessionRunHandlers): () => void;
   /** The one answer to a live presentation request: what the display did and what it shows now. */
@@ -149,6 +151,9 @@ export function createAgentHostClient(options: AgentHostClientOptions): AgentHos
   const run = (sessionId: string, runId: string) => `${session(sessionId)}/runs/${enc(runId)}`;
 
   const sessionRuns: SessionRunPort = {
+    async resumePresentation(sessionId, viewId) {
+      await call(`${session(sessionId)}/presentation-view`, send("POST", { viewId }));
+    },
     async read(sessionIds) {
       return agentHostSessionRunSnapshotSchema.parse(
         await json("/sessions/status", send("POST", { sessionIds })),

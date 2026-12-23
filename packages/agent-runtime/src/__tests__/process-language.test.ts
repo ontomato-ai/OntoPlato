@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { notViewingSessionMessage, processLanguageInstruction, runFailureMessage } from "../process-language";
+import { processLanguageInstruction, runFailureMessage } from "../process-language";
 
 it.each([
   ["en", "English"], ["zh-CN", "Simplified Chinese"], ["zh-TW", "Traditional Chinese"],
@@ -9,13 +9,6 @@ it.each([
   expect(instruction).toContain(`Process display language: ${name}.`);
   expect(instruction).toContain("reasoning/thinking text");
   expect(instruction).toContain("retain the agent's answer-language instructions");
-});
-
-it("localizes the not_viewing_session stop message for Chinese and English locales", () => {
-  expect(notViewingSessionMessage("zh-CN")).toBe("请回到页面再试");
-  expect(notViewingSessionMessage("zh")).toBe("请回到页面再试");
-  expect(notViewingSessionMessage("en")).toBe("Please return to the page and try again.");
-  expect(notViewingSessionMessage("unknown")).toBe("Please return to the page and try again.");
 });
 
 const authRejected = '502: {"message":"Model provider rejected authentication. Check the API key, API base URL, and model access in model settings.","type":"AuthenticationError","code":"MODEL_PROVIDER_AUTH_REJECTED"}';

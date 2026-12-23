@@ -393,6 +393,9 @@ export interface ShellLabels {
     fileModified: string;
     fileDeleted: string;
     compaction: string;
+    performance?: string;
+    tool?: string;
+    pageWait?: string;
     diagnostic: string;
     attachment: string;
     hook: string;
