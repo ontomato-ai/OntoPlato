@@ -42,7 +42,7 @@ export function manualProjection(g, sourceTables = [], rules = []){
   }));
   for(const table of sourceTables){
     const key='ds:'+table.datasourceId;
-    if(!domains.some(domain=>domain.key===key))domains.push({key,name:table.datasourceName||('数据源 '+table.datasourceId),color:'#94a3b8'});
+    if(!domains.some(domain=>domain.key===key))domains.push({key,name:table.datasourceName||('数据来源 '+table.datasourceId),color:'#94a3b8'});
   }
   const tableLookup=new Map(sourceTables.map(table=>[`${String(table.datasourceId)}::${String(table.tableName).toLowerCase()}`,table]));
   const counts=new Map(),tableTargets=new Map(),objectTables=new Map();

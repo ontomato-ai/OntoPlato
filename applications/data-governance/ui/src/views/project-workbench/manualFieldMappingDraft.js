@@ -135,7 +135,7 @@ function normalizeDraft(draft = {}) {
     )),
   }
   if (!Number.isInteger(source.datasourceId) || source.datasourceId <= 0) {
-    throw new Error(t('缺少有效的数据源，无法保存字段映射'))
+    throw new Error(t('缺少有效的数据来源，无法保存字段映射'))
   }
   if (!source.tableName || !source.fieldName) {
     throw new Error(t('缺少来源表或字段，无法保存字段映射'))

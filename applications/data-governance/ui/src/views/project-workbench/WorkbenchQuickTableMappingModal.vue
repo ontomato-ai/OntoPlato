@@ -42,7 +42,7 @@
             class="qtm-source"
           >
             <div class="qtm-source-head">
-              <strong>{{ source.datasource_name || $t('数据源 \u007b0\u007d', [source.datasource_id]) }}</strong>
+              <strong>{{ source.datasource_name || $t('数据来源 \u007b0\u007d', [source.datasource_id]) }}</strong>
               <span class="qtm-source-type">{{ source.datasource_type || '' }}</span>
             </div>
 
@@ -173,7 +173,7 @@ const skippedTables = computed(() => {
   return rows
 })
 
-/** 因「字段缺少正式字段说明」被跳过的数据源：可以一键去语义识别补齐。 */
+/** 因「字段缺少正式字段说明」被跳过的数据来源：可以一键去语义识别补齐。 */
 const semanticRecognitionDatasourceIds = computed(() => {
   const ids = new Set()
   for (const row of skippedTables.value) {
@@ -239,7 +239,7 @@ async function handleConfirm() {
     const failed = data?.failed || []
     if (failed.length) {
       message.warning(
-        t('{0}：{1}', [data?.message || t('部分数据源映射失败'), failed.map(item => `${item.datasource_name}（${item.error}）`).join('；')]),
+        t('{0}：{1}', [data?.message || t('部分数据来源映射失败'), failed.map(item => `${item.datasource_name}（${item.error}）`).join('；')]),
       )
     } else {
       message.success(data?.message || t('已映射为本体对象'))

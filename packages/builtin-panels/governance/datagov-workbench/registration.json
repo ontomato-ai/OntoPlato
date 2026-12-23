@@ -4,7 +4,7 @@
       "id": "builtin-product-datagov-workbench",
       "input": {
         "name": "格物工作台",
-        "description": "格物 · 本体建模、数据源与数据同步工作台（GeWu Workbench）"
+        "description": "格物 · 本体建模、数据来源与数据同步工作台（GeWu Workbench）"
       }
     }
   ]

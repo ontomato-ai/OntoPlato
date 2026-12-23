@@ -41046,7 +41046,7 @@ const fn = 345e3, _g = {
     method: "POST",
     params: { project_id: n }
   }),
-  // 数据源
+  // 数据来源
   listSources: (e, t = {}) => E({ url: "/v1/data-access/sources", method: "GET", params: e, ...t }),
   getSource: (e, t) => E({ url: `/v1/data-access/sources/${e}`, method: "GET", params: { project_id: t } }),
   createSource: (e, t) => E({ url: "/v1/data-access/sources", method: "POST", data: e, params: { project_id: t } }),
@@ -41451,7 +41451,7 @@ const fn = 345e3, _g = {
     ...n,
     projectId: e
   }),
-  // ── API 数据源增量同步（2026-10-24：入口收进一键同步弹框的「API 数据源」TAB）──
+  // ── API 数据来源增量同步（2026-10-24：入口收进一键同步弹框的「API 数据来源」TAB）──
   // 这些路由属于主后端（data-access/api-sources），远程 UI 同源经主后端代理访问。
   listApiSourceBindings: (e, t = {}) => E({
     url: "/v1/data-access/api-sources/bindings",
@@ -48417,7 +48417,7 @@ const DL = { class: "sync-v2-page" }, BL = { class: "v2-page-head" }, NL = { cla
             key: 1,
             type: "warning",
             "show-icon": "",
-            message: "这些对象来自 API 数据源，需要改用 API 源同步",
+            message: "这些对象来自 API 数据来源，需要改用 API 源同步",
             description: "API 表必须先确定读取时间窗口、游标和目标库，普通对象/关系数据发布不能直接读取它们。",
             class: "v2-alert"
           }, {

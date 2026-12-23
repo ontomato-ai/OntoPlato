@@ -382,7 +382,7 @@ const externalErrorItems = computed(() => {
     const impactText = [
       impact.field_mapping_count ? `字段映射 ${impact.field_mapping_count} 条` : '',
       impact.rule_node_count ? `规则节点 ${impact.rule_node_count} 个` : '',
-      impact.non_empty_tables?.length ? `有数据源表 ${impact.non_empty_tables.length} 张` : '',
+      impact.non_empty_tables?.length ? `有数据来源表 ${impact.non_empty_tables.length} 张` : '',
     ].filter(Boolean).join('；')
     return {
       key: `${identity}-${index}`,

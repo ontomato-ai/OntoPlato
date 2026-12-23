@@ -90,7 +90,7 @@
         v-else-if="hasApiDispatchBlocker"
         type="warning"
         show-icon
-        message="这些对象来自 API 数据源，需要改用 API 源同步"
+        message="这些对象来自 API 数据来源，需要改用 API 源同步"
         description="API 表必须先确定读取时间窗口、游标和目标库，普通对象/关系数据发布不能直接读取它们。"
         class="v2-alert"
       >

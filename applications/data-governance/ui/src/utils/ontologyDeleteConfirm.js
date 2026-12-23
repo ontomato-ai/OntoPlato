@@ -2,7 +2,7 @@
  * 本体/关系类「删除」的二次确认与影响分析（**唯一文案源**，2026-09-18）。
  *
  * 用户要求：任何"删除关系"的地方都要先说清"这是真删 + 会带来什么影响"，不要只问一句
- * 「确定删除吗」。各页面（本体图谱、结构治理页、手动建模工作台、数据源结构图、
+ * 「确定删除吗」。各页面（本体图谱、结构治理页、手动建模工作台、数据来源结构图、
  * 行业模型库）都从这里取文案与确认框，避免同一次删除在不同入口有不同说法。
  *
  * 口径依据（与后端一致）：
@@ -27,10 +27,10 @@ export const ONTOLOGY_MODEL_DELETE_IMPACTS = [
   t('建模任务记录作为历史运行保留（其中的本体引用会被清空）。'),
 ]
 
-/** 数据源删除的固定影响（动态条数由影响面接口给） */
+/** 数据来源删除的固定影响（动态条数由影响面接口给） */
 export const DATASOURCE_DELETE_IMPACTS = [
-  t('真删除、不可撤销：数据源会从数据库删除，它下面的表结构、物化数据行、质量报告、结构变更记录、来源修订与变更批次会随外键级联一起删除。'),
-  t('该数据源上的字段映射会被标记为「来源已删」并停止生效，重新上传同一份文件也不会把它们带回来。'),
+  t('真删除、不可撤销：数据来源会从数据库删除，它下面的表结构、物化数据行、质量报告、结构变更记录、来源修订与变更批次会随外键级联一起删除。'),
+  t('该数据来源上的字段映射会被标记为「来源已删」并停止生效，重新上传同一份文件也不会把它们带回来。'),
   t('从它提取的知识素材会保留，但会标记「来源已删」，检索、词表与建模证据默认不再引用。'),
   t('已发布到目标系统的数据不会被撤销，在途同步批次也不会自动取消。'),
 ]
@@ -89,11 +89,11 @@ const ONTOLOGY_KIND_LABELS = {
   domain: t('业务域'),
 }
 
-/** 数据源"关系事实"删除（源结构图）：删的是平台识别/人工录入的关系事实，不动本体与目标端 */
+/** 数据来源"关系事实"删除（源结构图）：删的是平台识别/人工录入的关系事实，不动本体与目标端 */
 export const SOURCE_RELATIONSHIP_FACT_DELETE_IMPACTS = [
   t('删除后画布、对象关系与建模证据里都不再显示这条关系事实；数据库里声明的真实外键不受影响（DDL 外键不允许删除）。'),
   t('如果这个关系事实曾经参与建模：已生成的本体关系不会被自动删除，需要到本体画布或结构治理页删除本体关系，并重新发布 + 全量同步才能落到目标端。'),
-  t('只影响"平台识别出的关系"这一层，不会改动数据源本身的表结构，也不会直接删除目标端已有的关系数据。'),
+  t('只影响"平台识别出的关系"这一层，不会改动数据来源本身的表结构，也不会直接删除目标端已有的关系数据。'),
 ]
 
 /** 草稿关系移除（手动建模工作台里尚未落库的关系） */
@@ -184,7 +184,7 @@ export function buildDatasourceDeletionImpactLines(impact) {
   const counts = impact?.counts || {}
   const lines = []
   if ((impact?.missing_datasource_ids || []).length) {
-    lines.push(t('其中 {0} 个数据源已不存在，会被跳过。', [impact.missing_datasource_ids.length]))
+    lines.push(t('其中 {0} 个数据来源已不存在，会被跳过。', [impact.missing_datasource_ids.length]))
   }
   const fileCount = Number(counts.uploaded_files || 0)
   if (fileCount) {
@@ -238,10 +238,10 @@ export function buildOntologyDeletionImpactLines(impact) {
 }
 
 /**
- * 数据源删除确认：逐条讲影响 + 可勾选「同时删除上传原件」。
+ * 数据来源删除确认：逐条讲影响 + 可勾选「同时删除上传原件」。
  *
  * @param {object} options
- * @param {string} options.subject 数据源描述（单个名字或「N 个数据源」）
+ * @param {string} options.subject 数据来源描述（单个名字或「N 个数据来源」）
  * @param {string[]} [options.impacts] 影响清单（默认 DATASOURCE_DELETE_IMPACTS）
  * @param {{count:number,sizeText:string,defaultChecked?:boolean}} [options.purgeFilesOption] 勾选项事实
  * @param {(ctx:{purgeFiles:boolean}) => Promise<void>} options.onOk
@@ -276,7 +276,7 @@ export function confirmDatasourceDelete({
     },
   })
   Modal.confirm({
-    title: t('删除数据源'),
+    title: t('删除数据来源'),
     width: 640,
     okText: t('删除'),
     okType: 'danger',

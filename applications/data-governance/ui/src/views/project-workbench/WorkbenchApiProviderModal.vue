@@ -177,7 +177,7 @@
           </a-collapse-panel>
           <a-collapse-panel key="discovery" :header="$t('资源发现（可选）')">
             <div class="api-provider-grid">
-              <a-form-item class="field-span-6" :label="$t('资源发现路径')" :extra="$t('配置后可在数据源里一键发现资源列表；不填则需要手工输入资源 ID。')">
+              <a-form-item class="field-span-6" :label="$t('资源发现路径')" :extra="$t('配置后可在数据来源里一键发现资源列表；不填则需要手工输入资源 ID。')">
                 <a-input v-model:value="form.discoveryPath" :placeholder="$t('例如 /v1/resources')" />
               </a-form-item>
               <a-form-item class="field-span-3 api-provider-select-field" :label="$t('发现方法')">
@@ -244,7 +244,7 @@
         <a-alert
           type="info"
           show-icon
-          :message="$t('系统不内置厂商接口配置；本页面由项目用户定义 Provider。请求头、查询参数和请求体中的密钥必须引用认证参数模板。保存后，该接口提供方只在当前项目中可用；数据源和定时同步都引用已保存的版本。')"
+          :message="$t('系统不内置厂商接口配置；本页面由项目用户定义 Provider。请求头、查询参数和请求体中的密钥必须引用认证参数模板。保存后，该接口提供方只在当前项目中可用；数据来源和定时同步都引用已保存的版本。')"
         />
       </a-tab-pane>
     </a-tabs>

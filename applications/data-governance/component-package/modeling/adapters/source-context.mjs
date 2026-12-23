@@ -100,7 +100,7 @@ export async function proposalsFor(ops,scope,ids,table=''){
   const rows=[]
   for(const id of new Set(ids.map(Number))){
     const s=sources.find(x=>Number(x.id)===id)
-    if(!s?.tables?.length)throw Error('数据源 '+id+' 未读取到结构，不能生成候选。')
+    if(!s?.tables?.length)throw Error('数据来源 '+id+' 未读取到结构，不能生成候选。')
     const raw=unwrap(await ops.directMappingProposal({datasource_id:id,ontology_id:ontologyId,include_expected_match:false}))
     if(raw?.success!==true||Number(raw.project_id)!==projectId||Number(raw.ontology_id)!==ontologyId||Number(raw.datasource_id)!==id||!Array.isArray(raw.entities))throw Error('无法确认提案的项目、本体和来源。')
     const entities=raw.entities.filter(e=>!table||norm(e.table_name)===norm(table))

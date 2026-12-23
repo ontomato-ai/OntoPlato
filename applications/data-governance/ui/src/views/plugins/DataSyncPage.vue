@@ -287,9 +287,9 @@ function handlePluginModelingAction(action) {
     return
   }
   if (key === 'direct-mapping-modeling') {
-    // 「按数据源铺本体」没有深链：先回工作台的本体面板，再让用户从数据源上打开它
+    // 「按数据来源铺本体」没有深链：先回工作台的本体面板，再让用户从数据来源上打开它
     router.push({ path: `/project/${numericProjectId.value}/workbench`, query: { panel: 'ontology.model' } })
-    message.info(t('已回到建模工作台：点「手动建模」打开手动建模画布，或在数据源上打开「按数据源铺本体」（插件页里开不了它）'), 4)
+    message.info(t('已回到建模工作台：点「手动建模」打开手动建模画布，或在数据来源上打开「按数据来源铺本体」（插件页里开不了它）'), 4)
     return
   }
   // 其余动作（一键建模 / 实体识别 / 分域 / 关系 / 映射 …）都依赖工作台里的图谱上下文

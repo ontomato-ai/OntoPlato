@@ -178,7 +178,7 @@ const localAddedFacts = ref([])
 const localRemovedFactKeys = ref(new Set())
 // 手动连线模式：开启后字段手柄可见可拖，从来源字段拖到目标字段建立关系
 
-// ── 表维护入口（仅文件型数据源）：编辑表信息 / 标记为不需要 ────────────
+// ── 表维护入口（仅文件型数据来源）：编辑表信息 / 标记为不需要 ────────────
 const FILE_TABLE_EDIT_TYPES = new Set(['excel', 'csv', 'json', 'parquet', 'tsv'])
 
 function isFileTableEditable(table = {}) {
@@ -324,7 +324,7 @@ function confirmDeleteRelationshipEdit() {
     message.warning(t('缺少关系两端信息，无法删除'))
     return
   }
-  // 删的是"平台识别出的关系事实"这一层：讲清它不动数据源结构、也不会自动删本体关系/目标端数据
+  // 删的是"平台识别出的关系事实"这一层：讲清它不动数据来源结构、也不会自动删本体关系/目标端数据
   confirmImpactDelete({
     title: t('删除这条关系事实？'),
     subject: t('关系「{0} → {1}」', [source.table_name, target.table_name]),
@@ -541,9 +541,9 @@ const datasourceOptions = computed(() => {
   const options = new Map()
   for (const table of tables.value) {
     const value = datasourceKey(table)
-    if (!options.has(value)) options.set(value, { value, label: table.datasourceName || t('未命名数据源') })
+    if (!options.has(value)) options.set(value, { value, label: table.datasourceName || t('未命名数据来源') })
   }
-  return [{ value: '', label: t('全部数据源') }, ...Array.from(options.values())]
+  return [{ value: '', label: t('全部数据来源') }, ...Array.from(options.values())]
 })
 
 const filteredDatasourceGroups = computed(() => {
@@ -564,7 +564,7 @@ const filteredDatasourceGroups = computed(() => {
       groups.set(key, {
         key,
         datasourceId: table.datasourceId,
-        datasourceName: table.datasourceName || t('未命名数据源'),
+        datasourceName: table.datasourceName || t('未命名数据来源'),
         tables: [],
       })
     }
@@ -617,7 +617,7 @@ const sourceFlowEdges = computed(() => erGraphModel.value.edges.map(edge => ({
   markerEnd: MarkerType.ArrowClosed,
   data: {
     label: edge.label,
-    caption: t('{0}{1}', [edge.crossSource ? t('跨数据源 · ') : '', edge.caption || '']),
+    caption: t('{0}{1}', [edge.crossSource ? t('跨数据来源 · ') : '', edge.caption || '']),
     crossSource: Boolean(edge.crossSource),
     editable: Boolean(edge.editable),
     factSource: edge.factSource,
@@ -626,7 +626,7 @@ const sourceFlowEdges = computed(() => erGraphModel.value.edges.map(edge => ({
   style: {
     stroke: '#64748b',
     strokeWidth: 2.2,
-    // 跨数据源关系是候选语义连接，用虚线区分同源物理外键
+    // 跨数据来源关系是候选语义连接，用虚线区分同源物理外键
     ...(edge.crossSource ? { strokeDasharray: '7 5' } : {}),
   },
   labelBgStyle: { fill: '#ffffff', fillOpacity: 0.95 },
@@ -773,7 +773,7 @@ function fieldMappingKind(table = {}, field = {}) {
     return 'ignored'
   }
   if (!mappings.length && !hasFieldMapping(field)) return 'unmapped'
-  // 按 (数据源::表::字段) 去重后统计来源字段数，避免后端 payload 中
+  // 按 (数据来源::表::字段) 去重后统计来源字段数，避免后端 payload 中
   // source 与 source_fields 的同名字段镜像把单字段映射误判为多源合并。
   const sourceCount = Math.max(...mappings.map(item => {
     const keys = new Set(normalizeSourceFields(item)
@@ -1058,7 +1058,7 @@ function buildErGraphModel(groups = []) {
     for (const relation of tableRelationHints(node.table)) {
       const targetNode = tableIndex.get(normalizeTableIdentity(relation.targetTable || relation.label))
       if (!targetNode || targetNode.id === node.id) continue
-      // 跨数据源（如 MySQL 表 ↔ Excel 表）的关系是跨源候选语义连接，
+      // 跨数据来源（如 MySQL 表 ↔ Excel 表）的关系是跨源候选语义连接，
       // 与同源物理外键不同，用虚线呈现
       const crossSource = Boolean(
         node.datasourceKey
@@ -1097,9 +1097,9 @@ function buildErGraphModel(groups = []) {
   }
 
   // 布局换成**本体图谱同款语义布局**（用户 2026-11-25）：
-  // 数据源=域、表=对象、表间关系=边，直接复用 relation 图谱那套
+  // 数据来源=域、表=对象、表间关系=边，直接复用 relation 图谱那套
   // buildSemanticInitialPositions（每域一个核心、其余按跳数分环）——
-  // 数据源图画的是"结构关系"，不是流程图，dagre 的上下分层在这里读不出东西。
+  // 数据来源图画的是"结构关系"，不是流程图，dagre 的上下分层在这里读不出东西。
   // 旧的 dagre graph 构建保留着（setNode/setEdge 只是记账），不再影响坐标。
   const semanticClasses = rawNodes.map(node => ({
     class_name: node.id,
@@ -1957,7 +1957,7 @@ function buildFieldResource(table = {}, field = {}) {
 
 <template>
   <section class="source-structure-view">
-    <!-- 画布顶部那一栏只有标题「数据源结构图」，纯占地方（用户 2026-09-25 要求去掉）：
+    <!-- 画布顶部那一栏只有标题「数据来源结构图」，纯占地方（用户 2026-09-25 要求去掉）：
          模块名左栏与右栏标签都已标明，画布直接开始展示内容。 -->
 
     <!-- 用户 2026-09-25：不再占一整行通栏 —— 筛选改成**浮在画布上**的小卡（画布的一部分），
@@ -1973,7 +1973,7 @@ function buildFieldResource(table = {}, field = {}) {
           v-model:value="datasourceFilter"
           size="small"
           class="source-filter source-filter--source"
-          :aria-label="$t('筛选数据源')"
+          :aria-label="$t('筛选数据来源')"
           :options="datasourceOptions"
         />
         <a-select
@@ -2027,7 +2027,7 @@ function buildFieldResource(table = {}, field = {}) {
     >
       <ApartmentOutlined />
       <strong>{{ $t('暂无源结构') }}</strong>
-      <span>{{ $t('在左侧数据源上执行「识别结构」后，这里会显示表和字段。') }}</span>
+      <span>{{ $t('在左侧数据来源上执行「识别结构」后，这里会显示表和字段。') }}</span>
     </div>
 
     <div
@@ -3565,7 +3565,7 @@ function buildFieldResource(table = {}, field = {}) {
 </style>
 
 <style scoped>
-/* 数据源结构图的圆节点（用户 2026-11-25）
+/* 数据来源结构图的圆节点（用户 2026-11-25）
    和本体图谱同一套视觉语言：圆、无卡片、只留表名；
    颜色刻意用中性灰——本体对象有分域色，两者要一眼分得开。 */
 .source-graph-node {

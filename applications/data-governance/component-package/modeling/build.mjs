@@ -231,10 +231,10 @@ async function openWizardScope(payload={}){
  handleSelectPanel('ontology.data');await nextTick()
  const id=Number(payload.datasource_id||payload.relationship_mapping?.datasource_id||wizardSource.value)
  const page=sourcePage.value
- if(!page)return antMessage.warning('未能加载数据源面板')
+ if(!page)return antMessage.warning('未能加载数据来源面板')
  await page.refresh()
  const node=page.sources.find(row=>Number(row.datasourceId||row.id)===id)
- if(!node)return antMessage.warning('请在数据源中选择要调整建模范围的来源')
+ if(!node)return antMessage.warning('请在数据来源中选择要调整建模范围的来源')
  page.openModelingScope(node)
 }
 async function syncWorking(){
@@ -254,7 +254,7 @@ provide('gewu.wizard', {
   const [proposal]=await proposalsFor(ops,scope,[datasource],table)
   if(wizardEpoch!==epoch||!directMappingOpen.value)throw Error('本次向导已关闭')
   const occupied=new Set([...wizardProposals].filter(([id])=>id!==Number(datasource)).flatMap(([,p])=>JSON.parse(p).entities.map(e=>e.table_name.toLowerCase())))
-  if(proposal.entities.some(e=>occupied.has(e.table_name.toLowerCase())))throw Error('所选数据源存在同名表，请逐源建模，避免字段错配')
+  if(proposal.entities.some(e=>occupied.has(e.table_name.toLowerCase())))throw Error('所选数据来源存在同名表，请逐源建模，避免字段错配')
   wizardProposals.set(Number(datasource),JSON.stringify(proposal))
   return proposal
  },
@@ -411,7 +411,7 @@ function manualTargetText(fieldKey){const names=[];const rows=(manualRuleIndex.v
 const manualSelectedTable=computed(()=>manualTables.value.find(table=>table.key===manualSelectedTableKey.value)||null)
 const manualProjectionFields=computed(()=>manualSelectedTable.value?(manualSelectedTable.value.fields||[]).map(field=>({...field,status:manualFieldStatus(field.key),target:manualTargetText(field.key)})):[])
 const manualVisibleTables=computed(()=>{const query=String(manualSourceSearch.value||'').trim().toLowerCase();return manualTables.value.filter(table=>!query||[table.tableName,table.tableAlias,table.datasourceName,...(table.fields||[]).flatMap(field=>[field.name,field.alias])].some(value=>String(value||'').toLowerCase().includes(query)))})
-const manualSourceGroups=computed(()=>{const groups=new Map();for(const table of manualVisibleTables.value){const key=table.datasourceId;if(!groups.has(key))groups.set(key,{key,name:table.datasourceName||'数据源',tables:[],fieldCount:0});const group=groups.get(key);group.tables.push(table);group.fieldCount+=table.fields.length}return [...groups.values()]})
+const manualSourceGroups=computed(()=>{const groups=new Map();for(const table of manualVisibleTables.value){const key=table.datasourceId;if(!groups.has(key))groups.set(key,{key,name:table.datasourceName||'数据来源',tables:[],fieldCount:0});const group=groups.get(key);group.tables.push(table);group.fieldCount+=table.fields.length}return [...groups.values()]})
 const manualDomainGroups=computed(()=>{const query=String(manualTreeSearch.value||'').trim().toLowerCase();const groups=new Map();for(const cls of manualGraph.value.classes||[]){const haystack=[cls.class_name,cls.class_alias,...(cls.attributes||[]).flatMap(attr=>[attr.name,attr.alias])];if(query&&!haystack.some(value=>String(value||'').toLowerCase().includes(query)))continue;const key=cls.domain||'__unassigned__';if(!groups.has(key)){const info=manualDomainInfo(key);groups.set(key,{key,name:info.name,color:info.color,objects:[]})}groups.get(key).objects.push(cls)}return [...groups.values()]})
 const manualLineageClasses=computed(()=>(manualGraph.value.classes||[]).map(cls=>{const domain=cls.domain||'__unassigned__';const info=manualDomainInfo(domain);return {className:cls.class_name,alias:cls.class_alias||cls.class_name,domain,color:info.color,attributes:(cls.attributes||[]).map(attr=>{const name=String(attr.name||attr.attr_key||'').trim();return {...attr,key:manualAttributeKey(cls.class_name,name),attr_key:name,name,alias:attr.alias||attr.name_zh||name,type:attr.type||attr.data_type||'',isPrimaryKey:Boolean(attr.isKey||attr.isPrimaryKey||attr.is_primary_key||String(attr.primaryKey)==='true'),isIdentity:Boolean(attr.isKey||attr.isPrimaryKey||attr.is_primary_key||String(attr.primaryKey)==='true')}})}}))
 const manualObjectGroups=computed(()=>manualLineageClasses.value.map(cls=>({className:cls.className,classAlias:cls.alias,attributes:(cls.attributes||[]).map(attr=>({key:attr.key,name:attr.name,alias:attr.alias,type:attr.type}))})))
@@ -610,10 +610,10 @@ onMounted(()=>window.addEventListener('beforeunload',handleManualBeforeUnload))
 onBeforeUnmount(()=>window.removeEventListener('beforeunload',handleManualBeforeUnload))
 async function openManualCanvas(options={}){
  let payload=null
- try{payload=await requireBridge().readDataSources()}catch(error){notice.value='读取数据源上下文失败：'+(error?.message||String(error));return}
+ try{payload=await requireBridge().readDataSources()}catch(error){notice.value='读取数据来源上下文失败：'+(error?.message||String(error));return}
  const bridge=requireBridge();const projectId=Number(payload?.projectId||0),ontologyId=Number(payload?.ontologyId||0)
  if(!ontologyId||projectId!==nativeModelContext.value.projectId||ontologyId!==nativeModelContext.value.ontologyId){notice.value='工作稿已变化，请刷新模型。';return}
- if(options?.tableName&&!options.sourceId&&manualTables.value.filter(t=>t.tableName===options.tableName).length!==1){notice.value='同名来源表不唯一，请从数据源重新定位。';return}
+ if(options?.tableName&&!options.sourceId&&manualTables.value.filter(t=>t.tableName===options.tableName).length!==1){notice.value='同名来源表不唯一，请从数据来源重新定位。';return}
  const chosen=current.value
  const refs=chosen?.record?.source_field_refs||chosen?.record?.attributes?.flatMap(a=>a.source_field_refs||[])||[]
  const links=new Map((Array.isArray(refs)?refs:[]).filter(r=>r.datasource_id&&r.table_name).map(r=>[r.datasource_id+':'+r.table_name,r]))
@@ -922,7 +922,7 @@ const liveCanvas={
   }else if(name==='directMappingProposal'){
    sourceId=Number(input?.[0]?.datasource_id)
    if(!available(sourceId)||(input[0].ontology_id!=null&&Number(input[0].ontology_id)!==ontologyId)||
-     (input[0].project_id!=null&&Number(input[0].project_id)!==projectId))throw Error('数据源或模型与当前工作台不符')
+     (input[0].project_id!=null&&Number(input[0].project_id)!==projectId))throw Error('数据来源或模型与当前工作台不符')
    args=[{project_id:projectId,ontology_id:ontologyId,datasource_id:sourceId,include_expected_match:false}]
   }else throw Error('不支持的建模操作')
   const showRemoval=name==='reviewOntologyRemoval'&&input[1]==='open_dialog'
@@ -1103,7 +1103,7 @@ const commands=[
  {id:'object.create',label:'新建对象',kinds:['blank']},
  {id:'relation.create',label:'新建关系',kinds:['blank','object']},
  {id:'domain.create',label:'新建业务域',kinds:['blank']},
- {id:'source.attach',label:'接入数据源',kinds:['blank']},
+ {id:'source.attach',label:'接入数据来源',kinds:['blank']},
  {id:'object.fromTable',label:'按这张表新建对象并接入',kinds:['table']},
  {id:'table.scope',label:'建模范围（接入 / 排除）',kinds:['table']},
  {id:'table.ignoreAll',label:'整表字段标成忽略',kinds:['table'],danger:true},
@@ -1116,8 +1116,8 @@ const commands=[
  {id:'domain.newObject',label:'在这个域里新建对象',kinds:['domain']},
  {id:'domain.edit',label:'编辑业务域',kinds:['domain']},
  {id:'domain.delete',label:'删除业务域',kinds:['domain'],danger:true},
- {id:'source.scope',label:'数据源建模范围',kinds:['source']},
- {id:'source.delete',label:'删除数据源',kinds:['source'],danger:true}
+ {id:'source.scope',label:'数据来源建模范围',kinds:['source']},
+ {id:'source.delete',label:'删除数据来源',kinds:['source'],danger:true}
 ]
 function command({id:cmd,target}){
  const kind=String(target?.kind||'')
@@ -1126,9 +1126,9 @@ function command({id:cmd,target}){
  if(cmd==='object.create')return openEditor('node')
  if(cmd==='relation.create')return openEditor('edge',{fromclass:target?.className||''})
  if(cmd==='domain.create')return openManualDomainEditor(null)
- if(cmd==='source.attach')return manualProjectionNotice('接入数据源请从左侧数据源菜单进入；本次未打开或写入数据源。')
+ if(cmd==='source.attach')return manualProjectionNotice('接入数据来源请从左侧数据来源菜单进入；本次未打开或写入数据来源。')
  if(cmd==='object.fromTable'){const table=manualTables.value.find(row=>row.key===String(target?.tableKey||target?.key||''));if(!table)return manualProjectionNotice('未找到要新建对象的来源表');return manualCreateFromTable({tableKey:table.key})}
- if(cmd==='table.scope')return manualProjectionNotice('建模范围（接入 / 排除）属于正式范围写操作，本次未修改；请在数据源菜单的建模范围入口确认。')
+ if(cmd==='table.scope')return manualProjectionNotice('建模范围（接入 / 排除）属于正式范围写操作，本次未修改；请在数据来源菜单的建模范围入口确认。')
  if(cmd==='table.ignoreAll')return manualIgnoreTableDraft(String(target?.tableKey||target?.key||''))
  if(cmd==='object.edit'||cmd==='edit'||cmd==='attr.create'){if(!item)return manualProjectionNotice('未找到当前本体对象');if(!nativeModelContext.value.canEditStructure)return manualProjectionNotice('当前角色没有编辑本体结构的权限');if(cmd==='attr.create')return openEditor('attr',{className:item.id});return openEditor('node',{},item)}
  if(cmd==='object.delete'){if(!item)return manualProjectionNotice('未找到当前本体对象');return handleNativeDeleteObject(item.record||{class_name:item.id,class_alias:item.label})}
@@ -1137,8 +1137,8 @@ function command({id:cmd,target}){
  if(cmd==='reference'){return reference(item)}
  if(cmd==='domain.newObject')return manualCreateInDomainBlocked({domainKey:target?.domainKey||target?.key||''})
  if(cmd==='domain.edit')return openManualDomainEditor(target);if(cmd==='domain.delete')return deleteManualDomain(target)
- if(cmd==='source.scope')return manualProjectionNotice('数据源建模范围请从数据源菜单处理；本次未修改正式范围。')
- if(cmd==='source.delete')return manualProjectionNotice('删除数据源属于高风险正式数据操作，本次未执行。')
+ if(cmd==='source.scope')return manualProjectionNotice('数据来源建模范围请从数据来源菜单处理；本次未修改正式范围。')
+ if(cmd==='source.delete')return manualProjectionNotice('删除数据来源属于高风险正式数据操作，本次未执行。')
 }
 function editItem(item){if(item)return openEditor(item.key.split(':')[0],{},item)}
 async function reference(item){if(!item)return;if(manualOpen.value&&manualDraftDirtyCount.value>0){if(!await confirmManualLeave('引用到会话'))return}manualOpen.value=false;rightMaximized.value=false;if(!refs.value.some(x=>x.key===item.key))input.value+=(input.value?' ':'')+'@'+item.label+' ';addMention(item)}
@@ -1345,7 +1345,7 @@ function openGraphDataPreview(){
  const tableNames=item.type==='ontology_attribute'?(binding.attrs.get(String(item.record?.name||''))||[]):binding.tables
  if(!tableNames.length){notice.value='当前所选内容没有来源表映射，未打开预览。';return}
  const matches=manualTables.value.filter(table=>tableNames.includes(table.tableName))
- if(matches.length!==1){notice.value=matches.length>1?'当前所选内容对应多张来源表，存在歧义，未打开预览。':'来源表不在当前授权数据源范围内，未打开预览。';return}
+ if(matches.length!==1){notice.value=matches.length>1?'当前所选内容对应多张来源表，存在歧义，未打开预览。':'来源表不在当前授权数据来源范围内，未打开预览。';return}
  manualSampleTable.value=matches[0];manualSamplesOpen.value=true
 }
 const visibleGraph=computed(()=>{const filter=relationDomainFilter.value,key=filter==='未分组'||filter==='__ungrouped__'?'__unassigned__':filter;return graphSubset(graph.value,key)})
@@ -1692,7 +1692,7 @@ ${project(5496,5592,'const ontologyModelingStepDrafts')}
 ${project(5604,5616,'function openOntologyModelingStepDraft')}
 function prefillAiWorkbenchForDatasourceTask(label,sourceId,options){
  const source=sourcePage.value?.sources.find(item=>Number(item.id)===Number(sourceId))?.rawSource
- if(!source)return antMessage.warning(t('请先选择一个数据源'))
+ if(!source)return antMessage.warning(t('请先选择一个数据来源'))
  const payload=buildDatasourceHarnessPayload(source,scopeId.value,options)
  openWorkbenchAiDraft({prompt:payload.instruction,executionContext:{...payload.executionContext,action:payload.action,action_label:payload.actionLabel,params:payload.params}})
  return payload
@@ -1878,8 +1878,8 @@ async function handleGovernanceTodoAction(payload={}){
  if(action==='detail'&&['edit_relationship','adjust_scope','remove_attribute','remove_relationship','recompile_rules'].includes(detailAction)){notice.value='该建模范围冲突处置尚未接入当前平台具名操作，本次未修改。';return}
  if(action==='handle'||action==='locate'||action==='open-source-tables'){
   const cls=governanceTargetClass(item,payload.targetKey);if(cls){governanceTodoCenterOpen.value=false;void locate(findNativeNodeResource(cls.class_name));return}
-  if(locator.table_name){governanceTodoCenterOpen.value=false;handleSelectPanel('ontology.data');sourceVisited.value=true;notice.value='已切换到数据源，请定位表 '+locator.table_name+(locator.field_name?' 字段 '+locator.field_name:'');return}
-  notice.value='该待办目标不在当前本体图谱或授权数据源范围，未定位。';return
+  if(locator.table_name){governanceTodoCenterOpen.value=false;handleSelectPanel('ontology.data');sourceVisited.value=true;notice.value='已切换到数据来源，请定位表 '+locator.table_name+(locator.field_name?' 字段 '+locator.field_name:'');return}
+  notice.value='该待办目标不在当前本体图谱或授权数据来源范围，未定位。';return
  }
  if(action==='detail'||action==='open-source-identity'){notice.value='已选中检查项；详细证据见右侧检查内容。';return}
  notice.value='该检查项操作将在对应治理阶段处理，本次未写入。'
@@ -2200,7 +2200,7 @@ function manualSwitchCompositionKind(kind){manualOpenComposition(kind,manualComp
 const manualCompositionFieldGrid=computed(()=>{const tables=manualCompositionTables.value||[];if(!tables.length)return [];const base=tables[0]?.fields||[];return base.map(field=>({name:field.name,label:field.alias||field.name,type:field.type||'',cells:tables.map(table=>{const hit=(table.fields||[]).find(item=>String(item.name||'').toLowerCase()===String(field.name||'').toLowerCase());if(!hit)return '—';const label=hit.alias&&hit.alias!==hit.name?hit.alias+' ('+hit.name+')':hit.name;return label+' · '+(hit.type||'')})}))})
 function manualCompositionApplySelection(){const keys=(manualCompositionSelection.value||[]).filter(Boolean);if(keys.length<2){manualNotice.value='请至少选择两张来源表再生成对齐网格。';return}manualOpenComposition(manualCompositionPlan.value?.kind||'union',keys)}
 function manualSaveCompositionPlan(plan){manualCompositionPlan.value=JSON.parse(JSON.stringify(plan||{}));manualCompositionEditorOpen.value=false;manualCompositionOpen.value=false;manualNotice.value='组合中间表草稿已更新到本地状态（未创建正式数据集）。'}
-function manualCompositionCreated(){manualNotice.value='已收到组合数据集创建回执，请核对数据源。';manualCompositionEditorOpen.value=false;manualCompositionOpen.value=false}
+function manualCompositionCreated(){manualNotice.value='已收到组合数据集创建回执，请核对数据来源。';manualCompositionEditorOpen.value=false;manualCompositionOpen.value=false}
 function manualMergeDroppedTable(targetKey,kind='union'){const source=manualCardImport.value;if(!source||source.kind!=='table'||source.key===targetKey){manualNotice.value='请从左侧拖入另一张表到目标表卡的合并区域。';return}const pair=[String(targetKey),String(source.key)];manualPinnedTables.value=[...new Set([...manualPinnedTables.value,...pair])];manualCardImport.value=null;const plan=manualBuildCompositionPlan(kind==='join'?'join':'union',pair);if(!plan)return;manualCompositionPlan.value=plan;manualCompositionSelection.value=pair;if(kind==='join'){manualCompositionEditorOpen.value=true;manualCompositionOpen.value=false;manualNotice.value='已按原版拖入流程打开按关联字段连接编辑器（本地草稿，未创建正式数据集）。'}else{manualCompositionEditorOpen.value=false;manualCompositionOpen.value=true;manualNotice.value='已按原版拖入流程生成按行合并中间表草稿（本地画布，未创建正式数据集）。'}}
 function manualJointCreated(){manualNotice.value='联合抽取组件已返回回执（仅隔离/夹具路径）。';manualJointTableKey.value=''}
 function manualOpenInstanceDataset(){if(!manualTables.value.length){manualNotice.value='当前没有可用于实例数据集草稿的数据表。';return}manualInstanceDatasetOpen.value=true}
@@ -2211,7 +2211,7 @@ function manualAction(action){
   if(action==='modeling-guidance')return handleNativeTreeAction(action)
   if(action==='manual-modeling-canvas'){void openManualCanvas();return}
   if(action==='direct-mapping-modeling'){void openDirectMappingModal();return}
-  notice.value='当前模型尚未绑定数据源映射。'
+  notice.value='当前模型尚未绑定数据来源映射。'
  }
 async function changeGraphView(mode){if(mode!=='process'){graphViewMode.value=mode;return}const projectId=Number(nativeModelContext.value.projectId||manualProjectId.value||0),ontologyId=Number(nativeModelContext.value.ontologyId||manualOntologyId.value||0);if(!projectId||!ontologyId){notice.value='当前项目或本体上下文尚未就绪，未打开业务流程视图。';return}manualProjectId.value=projectId;manualOntologyId.value=ontologyId;graphViewMode.value=mode}
 async function submitChat(text,context){
@@ -2273,16 +2273,16 @@ async function dispatchChat(text,context){
  }catch(e){if(sessionKey===id.value)notice.value=e.message;return}
  // Send the actual per-turn projection, not the ambient platform ontology or
  // connection metadata. Refuse to carry an old project's data across navigation.
- if(resume||member.projection.data?.sourceOverview && (task.module==='ontology_modeling'||/数据源|建模|表结构|字段映射|data source|modeling/i.test(text))){
+ if(resume||member.projection.data?.sourceOverview && (task.module==='ontology_modeling'||/数据来源|建模|表结构|字段映射|data source|modeling/i.test(text))){
   try{
    const state=await member.data.read('sourceOverview',{})
-   if(state.status!=='ready')throw Error('未能核对本轮数据源范围')
+   if(state.status!=='ready')throw Error('未能核对本轮数据来源范围')
    const scope=state.value
    if(scope.projectId!==page.projectId||scope.projectId!==scopeId.value||scope.ontologyId!==variables.current_ontology.ontologyId)
-    throw Error('数据源和画布的项目或本体不一致，请刷新后再试。')
+    throw Error('数据来源和画布的项目或本体不一致，请刷新后再试。')
    variables.source_overview={projectId:scope.projectId,ontologyId:scope.ontologyId,
     sources:scope.sources.map(({sourceId,name,tableCount,tables})=>({sourceId,name,tableCount,tables:tables.slice(0,40)}))}
-  }catch(error){notice.value=error.message||'未能读取本轮数据源范围';return}
+  }catch(error){notice.value=error.message||'未能读取本轮数据来源范围';return}
  }
  if(sessionKey!==id.value||input.value!==text||busy.value||switching.value||savingMode.value||modeError.value==='write')return
  // Bind the turn after createSession / session.set and attachment staging.
@@ -2676,7 +2676,7 @@ if(id.endsWith('/CanvasJointExtraction.vue')){
  const shim=`import {inject as __injectApi} from 'vue';
 import __AModal from 'ant-design-vue/es/modal';
 const __bridgeApi=__injectApi('gewu.modeling.ops.v1',null);
-const __confirmJointWrite=()=>new Promise(resolve=>__AModal.confirm({title:'确认启动联合抽取作业',content:'该动作会在数据源侧启动联合抽取准备作业并保存数据集定义，请确认。',okText:'确认启动',cancelText:'取消',onOk(){resolve(true)},onCancel(){resolve(false)}}));
+const __confirmJointWrite=()=>new Promise(resolve=>__AModal.confirm({title:'确认启动联合抽取作业',content:'该动作会在数据来源侧启动联合抽取准备作业并保存数据集定义，请确认。',okText:'确认启动',cancelText:'取消',onOk(){resolve(true)},onCancel(){resolve(false)}}));
 const api={ontology:{readModelingDraft:(pid,oid,opts={})=>__bridgeApi.readModelingDraft(Number(oid),{project_id:Number(pid),ontology_id:Number(oid),draft_key:opts.draftKey||opts.draft_key||'joint'}),saveModelingDraft:(pid,oid,opts={})=>__bridgeApi.saveModelingDraft(Number(oid),{project_id:Number(pid),ontology_id:Number(oid),draft_key:opts.draftKey||opts.draft_key||'joint',title:opts.title||'',payload:opts.payload||{},expected_revision:Number(opts.expectedRevision||0)})},dataAccess:{previewData:(sourceId,params)=>__bridgeApi.previewData(sourceId,params||{}),extractionDependencies:(pid,ds,table,offset,limit)=>__bridgeApi.extractionDependencies(ds,table,offset,limit),createSqlDataset:async(pid,body)=>{if(body?.preview){if(typeof __bridgeApi.previewInstanceDataset!=='function')throw Error('当前未接入联合抽取只读预览桥接');return __bridgeApi.previewInstanceDataset(body)}const ok=await __confirmJointWrite();if(!ok)throw Error('已取消联合抽取写入');return __bridgeApi.createSqlDataset({...body,project_id:pid})},inspectJointPreparation:(pid,body)=>__bridgeApi.jointInspect(body||{}),startJointPreparation:(pid,body)=>__bridgeApi.jointStart(body||{}),jointPreparationStatus:(pid,runId)=>__bridgeApi.jointStatus(runId),retryJointPreparation:(pid,runId)=>__bridgeApi.jointRetry(runId,{})}};`;
  code=code.replace("import api from '@/api'",shim);
  assert(!code.includes("from '@/api'"),'CanvasJointExtraction must not call the legacy API');
@@ -2794,7 +2794,7 @@ provideCanvasOps('gewu.canvas.ops',api)
 const useRoute=()=>({params:{projectId:hostCanvas.session.projectId},query:hostCanvas.session.query})
 const useRouter=()=>({push:target=>leaveCanvas(target.path?.endsWith('/data-access')?'sources':'leave')})
 `).replace("import api from '@/api'",'')
-    .replace("import { useDataAccessStore } from '@/stores/data-access'", "const useDataAccessStore=()=>({createDataSource:async()=>{throw Error('请在数据源菜单接入数据源')},deleteDataSource:async()=>{throw Error('请在数据源菜单管理数据源')}})")
+    .replace("import { useDataAccessStore } from '@/stores/data-access'", "const useDataAccessStore=()=>({createDataSource:async()=>{throw Error('请在数据来源菜单接入数据来源')},deleteDataSource:async()=>{throw Error('请在数据来源菜单管理数据来源')}})")
     .replace(/onBeforeRouteLeave\(async \(\) => \{[\s\S]*?\n\}\)/,'')
     .replace('class="mcv" @keydown','class="mcv" :style="hostCanvas.bounds" @keydown')
     .replace('<strong>手动建模画布</strong>',"<strong>{{ hostCanvas.session.directPreview ? '只读建模预览' : '手动建模画布' }}</strong>")
@@ -3082,7 +3082,7 @@ function normalizeTable(table,source,index){
 }
 function normalizeSource(source){
  const tables=(source?.tables||[]).map((table,index)=>normalizeTable(table,source,index)).filter(Boolean)
- const node={...source,datasourceId:Number(source.id),id:String(source.id),key:'source:'+source.id,title:source.name||('数据源 '+source.id),type:source.type||source.datasource_type||source.datasourceType||'未知类型',subtitle:source.type||source.datasource_type||source.datasourceType||'未知类型',datasourceType:source.type||source.datasource_type||source.datasourceType||'未知类型',nodeType:'datasource',verified:true,children:tables,rawSource:source,modelingScope:{},structureChange:null}
+ const node={...source,datasourceId:Number(source.id),id:String(source.id),key:'source:'+source.id,title:source.name||('数据来源 '+source.id),type:source.type||source.datasource_type||source.datasourceType||'未知类型',subtitle:source.type||source.datasource_type||source.datasourceType||'未知类型',datasourceType:source.type||source.datasource_type||source.datasourceType||'未知类型',nodeType:'datasource',verified:true,children:tables,rawSource:source,modelingScope:{},structureChange:null}
  node.detail={...(source.detail||{}),actions:buildDatasourceResourceActions(node,{canManage:true})}
  return node
 }
@@ -3101,7 +3101,7 @@ function getTreeNodeKey(node){return node?.key||''}
 function getTreeNodeTitle(node){return node?.title||node?.tableName||node?.fieldName||''}
 function getTreeNodeType(node){if(node?.datasourceType&&node?.key?.startsWith('source:'))return 'datasource';if(node?.fieldName||node?.key?.startsWith('source-field:'))return 'source-field';if(node?.tableName||node?.key?.includes('::'))return 'source-table';return node?.type||''}
 function getTreeNodeSubtitle(node){if(getTreeNodeType(node)==='source-field')return node?.type||node?.fieldType||'';if(getTreeNodeType(node)==='source-table')return node?.tableAlias||node?.schemaName||'';return node?.type||''}
-function getTreeNodeMetaText(node){if(getTreeNodeType(node)==='datasource')return '数据源 · '+(node?.children?.length||0)+' 张表';if(getTreeNodeType(node)==='source-table')return (node?.children?.length||0)+' 个字段';return fieldTooltip(node)}
+function getTreeNodeMetaText(node){if(getTreeNodeType(node)==='datasource')return '数据来源 · '+(node?.children?.length||0)+' 张表';if(getTreeNodeType(node)==='source-table')return (node?.children?.length||0)+' 个字段';return fieldTooltip(node)}
 function compactTreeSubtitle(value){return String(value||'')}
 function renderRailIconKey(){return 'database'}
 function getRailTabBadge(){return ''}
@@ -3160,11 +3160,11 @@ function handleDatasourceAction(action,node){
  if(!action||!node)return
  if(action==='edit_datasource'){openEdit(node);return}
  if(action==='delete_datasource'){
-  AModal.confirm({title:'删除数据源',content:'确认删除数据源「'+node.title+'」？',okText:'确认删除',okType:'danger',cancelText:'取消',async onOk(){try{await props.bridge.sourceAction(action,node.rawSource||node);await refresh()}catch(error){message.error(error?.message||String(error))}}})
+  AModal.confirm({title:'删除数据来源',content:'确认删除数据来源「'+node.title+'」？',okText:'确认删除',okType:'danger',cancelText:'取消',async onOk(){try{await props.bridge.sourceAction(action,node.rawSource||node);await refresh()}catch(error){message.error(error?.message||String(error))}}})
   return
  }
  if(action==='direct_mapping_quick_modeling'){emit('model',{source:node.datasourceId||node.id});return}
- if(action==='batch_delete_datasource'){status.value='批量删除需要先勾选数据源并二次确认；当前未执行删除';message.info(status.value);return}
+ if(action==='batch_delete_datasource'){status.value='批量删除需要先勾选数据来源并二次确认；当前未执行删除';message.info(status.value);return}
  if(['semantic_recognition','extract_knowledge'].includes(action)){emit('action',{key:action,sourceNode:node,sourceId:node.id});return}
  if(action==='assess_quality'){void showQualitySummary();return}
  void runSourceAction(action,node)
@@ -3172,14 +3172,14 @@ function handleDatasourceAction(action,node){
 async function runSourceAction(action,node){pending.value=true;status.value='';try{await props.bridge.sourceAction(action,node.rawSource||node);status.value='操作完成，目录已刷新';await refresh(node.key)}catch(error){status.value=(error?.message||String(error));message.error(status.value)}finally{pending.value=false}}
 function handleTableAction(action,node){if(action==='preview-data'){openPreview(node);return}if(action==='map-to-ontology'||action==='quick-map-source-table'){
  const table=node.tableName||node.table_name,source=node.datasourceId||node.datasource_id
- if(!table||!source){message.warning('请从数据源目录选择具体的表。');return}
- emit('model',{table,source});return}status.value='该表操作已转交数据源模块'}
+ if(!table||!source){message.warning('请从数据来源目录选择具体的表。');return}
+ emit('model',{table,source});return}status.value='该表操作已转交数据来源模块'}
 function openPreview(node){const table=selectedTableFromAny(node);if(!table)return;selectedKey.value=table.key;previewTable.value=table;previewTableIndex.value=Math.max(0,sourceSchemaTables.value.findIndex(item=>item.key===table.key));previewOpen.value=true}
 function closePreview(){previewOpen.value=false}
 async function handleSqlDatasetSaved(){status.value='只读 SQL 数据集已保存，正在刷新目录';await refresh()}
 function handleGraphSelectTable(table){handleTreeTitleClick(table)}
 function handleGraphSelectField(payload){const field=payload?.field||payload;const table=payload?.table||sourceSchemaTables.value.find(item=>(item.fields||[]).some(x=>x.name===field?.name));if(field&&table){const node=(table.fields||[]).find(item=>item.name===field.name)||field;handleTreeTitleClick(node)}}
-function handleGraphEvent(event,node){if(event==='preview')openPreview(node);else if(event==='quick-map')handleTableAction('map-to-ontology',node);else if(event==='detail')handleTreeTitleClick(node);else if(event==='edit')status.value='编辑表信息暂沿用原数据源工作台入口';else if(event==='remove')handleTableAction('remove-table',node)}
+function handleGraphEvent(event,node){if(event==='preview')openPreview(node);else if(event==='quick-map')handleTableAction('map-to-ontology',node);else if(event==='detail')handleTreeTitleClick(node);else if(event==='edit')status.value='编辑表信息暂沿用原数据来源工作台入口';else if(event==='remove')handleTableAction('remove-table',node)}
 function sourceTableKeysForGraph(){return sourceSchemaTables.value.map(table=>table.key)}
 async function refresh(keepKey=''){
  if(pending.value)return
@@ -3192,18 +3192,18 @@ async function refresh(keepKey=''){
   const expand=new Set(expandedKeys.value);for(const source of sources.value){expand.add(source.key)};if(found?.tableName){expand.add('source:'+found.datasourceId);expand.add(found.key)};expandedKeys.value=[...expand]
   if(found?.tableName)previewTable.value=found
   emit('reload-changes')
- }catch(error){status.value='无法读取数据源：'+(error?.message||String(error));message.error(status.value)}finally{pending.value=false}
+ }catch(error){status.value='无法读取数据来源：'+(error?.message||String(error));message.error(status.value)}finally{pending.value=false}
 }
 function openCreate(){modalMode.value='create';selectedKey.value='';modalOpen.value=true}
 function openEdit(node){selectedKey.value=node?.key||selectedKey.value;modalMode.value='edit';modalOpen.value=true}
-async function handleModalCreate(payload){pending.value=true;try{await props.bridge.saveDatasource(payload?.datasourcePayload||payload);modalOpen.value=false;status.value='数据源已创建，正在读取结构';await refresh()}catch(error){message.error(error?.message||String(error))}finally{pending.value=false}}
-async function handleModalUpdate(payload){pending.value=true;try{const node=selectedNode.value;const id=Number(node?.id||node?.rawSource?.id||0);if(!id)throw Error('未找到要更新的数据源');await props.bridge.saveDatasource(payload?.updatePayload||payload?.datasourcePayload||payload,id);modalOpen.value=false;status.value='数据源已更新，目录已刷新';await refresh(selectedKey.value)}catch(error){message.error(error?.message||String(error))}finally{pending.value=false}}
+async function handleModalCreate(payload){pending.value=true;try{await props.bridge.saveDatasource(payload?.datasourcePayload||payload);modalOpen.value=false;status.value='数据来源已创建，正在读取结构';await refresh()}catch(error){message.error(error?.message||String(error))}finally{pending.value=false}}
+async function handleModalUpdate(payload){pending.value=true;try{const node=selectedNode.value;const id=Number(node?.id||node?.rawSource?.id||0);if(!id)throw Error('未找到要更新的数据来源');await props.bridge.saveDatasource(payload?.updatePayload||payload?.datasourcePayload||payload,id);modalOpen.value=false;status.value='数据来源已更新，目录已刷新';await refresh(selectedKey.value)}catch(error){message.error(error?.message||String(error))}finally{pending.value=false}}
 function handlePreviewFromSidebar(table){openPreview(table)}
 function currentDatasourceNode(){const n=selectedNode.value||null;if(n?.rawSource)return n;const sid=Number(n?.datasourceId||n?.id||0);return (sid&&sources.value.find(x=>Number(x.id)===sid))||sources.value[0]||null}
-async function showChangePolicySummary(){const node=currentDatasourceNode();if(!node){status.value='当前没有可读取的数据源';return}pending.value=true;try{const raw=await props.bridge.sourceAction('configure_source_change_policy',node.rawSource||node);const policy=raw?.policy||raw?.source_change_policy||raw?.data?.policy||raw||{};const schema=policy.schema||{},data=policy.data||{};status.value='变更策略（只读摘要）：'+(policy.enabled===false?'已停用':'已启用')+'；结构监测 '+(schema.mode||schema.enabled||'未配置')+'；数据监测 '+(data.mode||data.enabled||'未配置');message.info(status.value)}catch(error){status.value='变更策略读取失败：'+(error?.message||String(error));message.error(status.value)}finally{pending.value=false}}
-async function showQualitySummary(){const node=currentDatasourceNode();if(!node){status.value='当前没有可读取的数据源';return}pending.value=true;try{const raw=await props.bridge.readLatestQualityReport(Number(node.id));const report=raw?.report||raw?.data?.report||raw||{};const id=report.id||report.run_id||report.quality_run_id||'';const statusText=report.status||report.run_status||'';const score=report.score??report.overall_score??report.quality_score;status.value=id||score!=null||statusText?'质量报告（只读摘要）：'+(id?('报告 '+id+'；'):'')+(statusText?('状态 '+statusText+'；'):'')+(score!=null?('得分 '+score):'无得分'):'尚未生成质量报告';message.info(status.value)}catch(error){status.value='尚未生成质量报告或当前不可读';message.info(status.value)}finally{pending.value=false}}
-function handleModuleAction(action){if(action==='create-datasource')openCreate();else if(action==='upload-file-datasource')fileUploadInput.value?.click();else if(action==='create-sql-dataset'||action==='open-sql-dataset')sqlDatasetOpen.value=true;else if(action==='modeling-scope')openModelingScope(selectedNode.value);else if(action==='configure-project-change-policy'||action==='change-policy')void showChangePolicySummary();else if(action==='source-change-records')emit('records');else if(action==='quality-assessment')void showQualitySummary();else status.value='未识别的数据源操作：'+String(action||'')}
-async function handleFileUpload(event){const file=event?.target?.files?.[0];if(event?.target)event.target.value='';if(!file)return;pending.value=true;status.value='';try{await props.bridge.uploadSourceFile(file);status.value='文件已上传，正在读取数据源目录';await refresh()}catch(error){status.value='文件上传失败：'+(error?.message||String(error));message.error(status.value)}finally{pending.value=false}}
+async function showChangePolicySummary(){const node=currentDatasourceNode();if(!node){status.value='当前没有可读取的数据来源';return}pending.value=true;try{const raw=await props.bridge.sourceAction('configure_source_change_policy',node.rawSource||node);const policy=raw?.policy||raw?.source_change_policy||raw?.data?.policy||raw||{};const schema=policy.schema||{},data=policy.data||{};status.value='变更策略（只读摘要）：'+(policy.enabled===false?'已停用':'已启用')+'；结构监测 '+(schema.mode||schema.enabled||'未配置')+'；数据监测 '+(data.mode||data.enabled||'未配置');message.info(status.value)}catch(error){status.value='变更策略读取失败：'+(error?.message||String(error));message.error(status.value)}finally{pending.value=false}}
+async function showQualitySummary(){const node=currentDatasourceNode();if(!node){status.value='当前没有可读取的数据来源';return}pending.value=true;try{const raw=await props.bridge.readLatestQualityReport(Number(node.id));const report=raw?.report||raw?.data?.report||raw||{};const id=report.id||report.run_id||report.quality_run_id||'';const statusText=report.status||report.run_status||'';const score=report.score??report.overall_score??report.quality_score;status.value=id||score!=null||statusText?'质量报告（只读摘要）：'+(id?('报告 '+id+'；'):'')+(statusText?('状态 '+statusText+'；'):'')+(score!=null?('得分 '+score):'无得分'):'尚未生成质量报告';message.info(status.value)}catch(error){status.value='尚未生成质量报告或当前不可读';message.info(status.value)}finally{pending.value=false}}
+function handleModuleAction(action){if(action==='create-datasource')openCreate();else if(action==='upload-file-datasource')fileUploadInput.value?.click();else if(action==='create-sql-dataset'||action==='open-sql-dataset')sqlDatasetOpen.value=true;else if(action==='modeling-scope')openModelingScope(selectedNode.value);else if(action==='configure-project-change-policy'||action==='change-policy')void showChangePolicySummary();else if(action==='source-change-records')emit('records');else if(action==='quality-assessment')void showQualitySummary();else status.value='未识别的数据来源操作：'+String(action||'')}
+async function handleFileUpload(event){const file=event?.target?.files?.[0];if(event?.target)event.target.value='';if(!file)return;pending.value=true;status.value='';try{await props.bridge.uploadSourceFile(file);status.value='文件已上传，正在读取数据来源目录';await refresh()}catch(error){status.value='文件上传失败：'+(error?.message||String(error));message.error(status.value)}finally{pending.value=false}}
 function relationCandidateKey(candidate){const s=candidate?.source||{},t=candidate?.target||{};return [s.datasource_id,s.table_name,s.field_name,t.datasource_id,t.table_name,t.field_name].join('|')}
 function inferRelationshipCandidates(){
  const tables=sourceSchemaTables.value;const existing=new Set()
@@ -3214,7 +3214,7 @@ function inferRelationshipCandidates(){
 }
 function handleRecognizeRelationships(){
  const candidates=inferRelationshipCandidates()
- if(!candidates.length){status.value=sourceSchemaTables.value.some(table=>(table.relations||[]).length)?'已加载数据源声明的表间关系':'未发现可确认的表间关系候选';return}
+ if(!candidates.length){status.value=sourceSchemaTables.value.some(table=>(table.relations||[]).length)?'已加载数据来源声明的表间关系':'未发现可确认的表间关系候选';return}
  const names=candidates.map(item=>item.source.table_name+'.'+item.source.field_name+' → '+item.target.table_name+'.'+item.target.field_name).join('、')
  AModal.confirm({title:'识别表间关系',content:'发现 '+candidates.length+' 条关系候选：'+names+'。确认后将写入来源关系事实并显示在结构图中。',okText:'确认采纳',cancelText:'取消',async onOk(){pending.value=true;try{await props.bridge.confirmRelationships(candidates);status.value='已采纳 '+candidates.length+' 条表间关系';await refresh(selectedKey.value)}catch(error){status.value=error?.message||String(error);message.error(status.value)}finally{pending.value=false}}})
 }
@@ -3233,9 +3233,9 @@ function focusChange(path){
 defineExpose({refresh,changeProjection,focusChange,selectedNode,sources,openModelingScope})
 </script>
 <template>
-  <section class="gewu-source-workbench" aria-label="数据源工作台">
+  <section class="gewu-source-workbench" aria-label="数据来源工作台">
     <WorkbenchResourceSidebar
-      :resource-tabs="[{key:'data',label:'数据源'}]"
+      :resource-tabs="[{key:'data',label:'数据来源'}]"
       :resource-navigation-groups="[]"
       :active-rail-tab="activeRailTab"
       :resource-pane-visible="true"
@@ -3287,7 +3287,7 @@ defineExpose({refresh,changeProjection,focusChange,selectedNode,sources,openMode
       @tree-mapping-chip-click="handleTreeMappingChipClick"
       @tree-select="keys => { selectedKey = keys?.[0] || selectedKey }"
     />
-    <main class="gewu-source-canvas" aria-label="数据源结构图">
+    <main class="gewu-source-canvas" aria-label="数据来源结构图">
       <WorkbenchSourceStructureGraph
         :source-tables="sourceSchemaTables"
         :source-changes="props.changes"
@@ -3359,7 +3359,7 @@ const sourcePage=ref(null),sourceVisited=ref(false),syncRefreshKey=ref(0)
 function handleSelectPanel(key){if(!shellMenuItems.value.some(x=>x.panelKey===key&&isConnected(x)))return;if(!shellLayout.openPanels.includes(key))shellLayout.openPanels.push(key);rightActivePanel.value=key;shellLayout.rightVisible=true;if(key==='ontology.data')sourceVisited.value=true}
 function handleCloseOtherPanels(key){handleSelectPanel(key);shellLayout.openPanels=[key];if(key==='ontology.model')sourceVisited.value=false}
 async function fromTable({table,source}){if(!Number(source)){notice.value='无法确定来源，请重新选择';return}openDirectMappingModal(source,table||'')}
-function handleSourceAiAction(payload={}){const action=String(payload.key||''),name=String(payload.sourceNode?.title||payload.sourceNode?.name||'当前数据源');if(action==='semantic_recognition')return startSemanticRecognitionForDatasource(payload.sourceId);if(action!=='extract_knowledge')return;const prompt='请只读提取数据源「'+name+'」中的对象、关系、术语、规则和流程候选；区分已核验与推测内容，未经确认不要写入知识资产。';input.value=(payload.sourceId?'数据源编号 '+payload.sourceId+'：':'')+prompt;rightMaximized.value=false;shellLayout.rightVisible=true;notice.value='知识提取'+' AI 指令已填入输入框，请确认后发送'}`).replace("item=>item.panelKey==='ontology.model'","item=>['ontology.model','ontology.data'].includes(item.panelKey)")
+function handleSourceAiAction(payload={}){const action=String(payload.key||''),name=String(payload.sourceNode?.title||payload.sourceNode?.name||'当前数据来源');if(action==='semantic_recognition')return startSemanticRecognitionForDatasource(payload.sourceId);if(action!=='extract_knowledge')return;const prompt='请只读提取数据来源「'+name+'」中的对象、关系、术语、规则和流程候选；区分已核验与推测内容，未经确认不要写入知识资产。';input.value=(payload.sourceId?'数据来源编号 '+payload.sourceId+'：':'')+prompt;rightMaximized.value=false;shellLayout.rightVisible=true;notice.value='知识提取'+' AI 指令已填入输入框，请确认后发送'}`).replace("item=>item.panelKey==='ontology.model'","item=>['ontology.model','ontology.data'].includes(item.panelKey)")
  .replace("shellLayout.rightVisible?'workbench-ontology':null","shellLayout.rightVisible?(rightActivePanel.value==='ontology.data'?'workbench-data':'workbench-ontology'):null")
  .replace("const rightActivePanel='ontology.model'","const rightActivePanel=ref('ontology.model')")
  .replace('if(!isConnected(item))return','if(!isConnected(item))return;handleSelectPanel(item.panelKey)')
@@ -3370,7 +3370,7 @@ function handleSourceAiAction(payload={}){const action=String(payload.key||''),n
 
 };
 const sourceTransform=bind.transform;
-bind.transform=function(code,id){if(typeof code==='string')code=code.replace(/\r\n/g,'\n');if(id===dsId||id.endsWith('/GovernanceResourceSearch.vue'))return;const baseId=id.split('?')[0];if(baseId.endsWith('/WorkbenchSourceStructureGraph.vue'))code=code.replace("import api from '@/api'","import {inject as injectBridge} from 'vue';const bridge=injectBridge('gewu.modeling.ops.v1',null);const api={dataAccess:{updateRelationship:(projectId,data)=>bridge.updateRelationship(data),deleteRelationship:(projectId,payload)=>bridge.deleteRelationship(payload),confirmRelationships:(projectId,candidates)=>bridge.confirmRelationships(candidates)}}");if(baseId.endsWith('/WorkbenchDatasourceModal.vue'))code=code.replace("import api from '@/api'","import {inject as injectBridge} from 'vue';const bridge=injectBridge('gewu.modeling.ops.v1',null);const api={dataAccess:{testDatabaseConnection:payload=>bridge.testDatabaseConnection(payload),testApiSource:payload=>bridge.testApiSource(payload),discoverApiSourceResources:payload=>bridge.discoverApiSourceResources(payload),fetchApiSourceSchema:payload=>bridge.fetchApiSourceSchema(payload),previewApiSource:payload=>bridge.previewApiSource(payload)}}");if(baseId.endsWith('/WorkbenchApiProviderModal.vue'))code=code.replace("import api from '@/api'","const api={dataAccess:{createApiProviderDefinition:async()=>({}),updateApiProviderDefinition:async()=>({})}}");if(baseId.endsWith('/WorkbenchModelingScopeQuickEdit.vue')){code=code.replace(/<a-textarea/g,'<AInput.TextArea').replace(/<\/a-textarea>/g,'</AInput.TextArea>').replace('<script setup>','<script setup>\nimport {Input as AInput} from \'ant-design-vue\'')}if(baseId.endsWith('/WorkbenchSqlDatasetModal.vue')){code=code.replace("import api from '@/api'","import {inject as injectBridge} from 'vue';const bridge=injectBridge('gewu.modeling.ops.v1',null);const api={dataAccess:{createSqlDataset:(projectId,data)=>bridge.createSqlDataset(data)}}");assert(!code.includes("from '@/api'"))}if(baseId.endsWith('/WorkbenchSourceDataPreviewDrawer.vue'))code=code.replace("import api from '@/api'","import {inject as injectBridge} from 'vue';const bridge=injectBridge('gewu.modeling.ops.v1',null);const api={dataAccess:{previewData:(datasourceId,params)=>bridge.previewData(datasourceId,params)}}");if(baseId.endsWith('/WorkbenchSourceKeyLookup.vue'))code=code.replace("import api from '@/api'","const api={dataAccess:{lookupPreviewKeys:async()=>({data:{rows:[],columns:[]}})}}");if(baseId.endsWith('/WorkbenchManagedDataGrid.vue'))code=code.replace("import api from '@/api'","const api={dataAccess:{listManagedRows:async()=>({data:{rows:[],columns:[]}}),updateManagedRow:async()=>({}),createManagedRow:async()=>({}),deleteManagedRow:async()=>({}),previewManagedRowRevisionRepair:async()=>({}),applyManagedRowRevisionRepair:async()=>({})}}");if(baseId.endsWith('/ActionProductPages.vue')){code=code.replace("import api from '@/api'","const api={ontology:{}}").replace("import { useAuthzStore } from '@/stores/authz'","const useAuthzStore=()=>({hasProjectPermission:()=>false})");assert(!code.includes("from '@/api'")&&!code.includes("from '@/stores/authz'"))}if(baseId.endsWith('/OntologyCapabilityEditorModal.vue')||baseId.endsWith('/FunctionCodeVersions.vue')){code=code.replace("import api from '@/api'","const api={ontology:{}}");assert(!code.includes("from '@/api'"))}if(baseId.endsWith('/WorkbenchInspectorPanel.vue')){code=code.replace("import { useArtifactPreviewStore } from '@/stores/artifact-preview.js'","const useArtifactPreviewStore=()=>({openArtifact:()=>{}})").replace("import { downloadProtectedFile } from '@/utils/protectedDownload'","const downloadProtectedFile=()=>{}");for(const name of ['WorkbenchAttributeList','BusinessQuestionEvidenceChain','WorkbenchOntologyCapabilities','WorkbenchEvidenceCards','WorkbenchInspectorHistory','WorkbenchKnowledgeFlowDiagram','WorkbenchKnowledgeRelationDiagram','WorkbenchMappingFlow','WorkbenchSectionTable','WorkbenchSourceFieldList','WorkbenchFieldModelingAdvice','WorkbenchSourceQualitySummary','OntologyBuildReportCard']){code=code.replace(new RegExp("import "+name+" from '[^']+'"),"const "+name+"={name:'"+name+"',render(){return null}}")}assert(!code.includes('@/stores/artifact-preview.js')&&!code.includes("import WorkbenchOntologyCapabilities"))}if(baseId.endsWith('/WorkbenchOntologyCapabilities.vue')){code=code.replace("import api from '@/api'","const api={ontology:{listActions:async()=>[],listFunctions:async()=>[],deleteAction:async()=>{},deleteFunction:async()=>{}}}");assert(!code.includes("from '@/api'"))}const out=sourceTransform.call(this,code,id);if(id===moduleId){out.code=out.code.replace("notice.value='当前模型尚未绑定数据源映射。'","handleSelectPanel('ontology.data');notice.value='选择数据源并测试连接，再选择表生成对象草稿。'");assert(out.code.includes('ModelingSource')&&out.code.includes('NativeWorkbench'))}return out};
+bind.transform=function(code,id){if(typeof code==='string')code=code.replace(/\r\n/g,'\n');if(id===dsId||id.endsWith('/GovernanceResourceSearch.vue'))return;const baseId=id.split('?')[0];if(baseId.endsWith('/WorkbenchSourceStructureGraph.vue'))code=code.replace("import api from '@/api'","import {inject as injectBridge} from 'vue';const bridge=injectBridge('gewu.modeling.ops.v1',null);const api={dataAccess:{updateRelationship:(projectId,data)=>bridge.updateRelationship(data),deleteRelationship:(projectId,payload)=>bridge.deleteRelationship(payload),confirmRelationships:(projectId,candidates)=>bridge.confirmRelationships(candidates)}}");if(baseId.endsWith('/WorkbenchDatasourceModal.vue'))code=code.replace("import api from '@/api'","import {inject as injectBridge} from 'vue';const bridge=injectBridge('gewu.modeling.ops.v1',null);const api={dataAccess:{testDatabaseConnection:payload=>bridge.testDatabaseConnection(payload),testApiSource:payload=>bridge.testApiSource(payload),discoverApiSourceResources:payload=>bridge.discoverApiSourceResources(payload),fetchApiSourceSchema:payload=>bridge.fetchApiSourceSchema(payload),previewApiSource:payload=>bridge.previewApiSource(payload)}}");if(baseId.endsWith('/WorkbenchApiProviderModal.vue'))code=code.replace("import api from '@/api'","const api={dataAccess:{createApiProviderDefinition:async()=>({}),updateApiProviderDefinition:async()=>({})}}");if(baseId.endsWith('/WorkbenchModelingScopeQuickEdit.vue')){code=code.replace(/<a-textarea/g,'<AInput.TextArea').replace(/<\/a-textarea>/g,'</AInput.TextArea>').replace('<script setup>','<script setup>\nimport {Input as AInput} from \'ant-design-vue\'')}if(baseId.endsWith('/WorkbenchSqlDatasetModal.vue')){code=code.replace("import api from '@/api'","import {inject as injectBridge} from 'vue';const bridge=injectBridge('gewu.modeling.ops.v1',null);const api={dataAccess:{createSqlDataset:(projectId,data)=>bridge.createSqlDataset(data)}}");assert(!code.includes("from '@/api'"))}if(baseId.endsWith('/WorkbenchSourceDataPreviewDrawer.vue'))code=code.replace("import api from '@/api'","import {inject as injectBridge} from 'vue';const bridge=injectBridge('gewu.modeling.ops.v1',null);const api={dataAccess:{previewData:(datasourceId,params)=>bridge.previewData(datasourceId,params)}}");if(baseId.endsWith('/WorkbenchSourceKeyLookup.vue'))code=code.replace("import api from '@/api'","const api={dataAccess:{lookupPreviewKeys:async()=>({data:{rows:[],columns:[]}})}}");if(baseId.endsWith('/WorkbenchManagedDataGrid.vue'))code=code.replace("import api from '@/api'","const api={dataAccess:{listManagedRows:async()=>({data:{rows:[],columns:[]}}),updateManagedRow:async()=>({}),createManagedRow:async()=>({}),deleteManagedRow:async()=>({}),previewManagedRowRevisionRepair:async()=>({}),applyManagedRowRevisionRepair:async()=>({})}}");if(baseId.endsWith('/ActionProductPages.vue')){code=code.replace("import api from '@/api'","const api={ontology:{}}").replace("import { useAuthzStore } from '@/stores/authz'","const useAuthzStore=()=>({hasProjectPermission:()=>false})");assert(!code.includes("from '@/api'")&&!code.includes("from '@/stores/authz'"))}if(baseId.endsWith('/OntologyCapabilityEditorModal.vue')||baseId.endsWith('/FunctionCodeVersions.vue')){code=code.replace("import api from '@/api'","const api={ontology:{}}");assert(!code.includes("from '@/api'"))}if(baseId.endsWith('/WorkbenchInspectorPanel.vue')){code=code.replace("import { useArtifactPreviewStore } from '@/stores/artifact-preview.js'","const useArtifactPreviewStore=()=>({openArtifact:()=>{}})").replace("import { downloadProtectedFile } from '@/utils/protectedDownload'","const downloadProtectedFile=()=>{}");for(const name of ['WorkbenchAttributeList','BusinessQuestionEvidenceChain','WorkbenchOntologyCapabilities','WorkbenchEvidenceCards','WorkbenchInspectorHistory','WorkbenchKnowledgeFlowDiagram','WorkbenchKnowledgeRelationDiagram','WorkbenchMappingFlow','WorkbenchSectionTable','WorkbenchSourceFieldList','WorkbenchFieldModelingAdvice','WorkbenchSourceQualitySummary','OntologyBuildReportCard']){code=code.replace(new RegExp("import "+name+" from '[^']+'"),"const "+name+"={name:'"+name+"',render(){return null}}")}assert(!code.includes('@/stores/artifact-preview.js')&&!code.includes("import WorkbenchOntologyCapabilities"))}if(baseId.endsWith('/WorkbenchOntologyCapabilities.vue')){code=code.replace("import api from '@/api'","const api={ontology:{listActions:async()=>[],listFunctions:async()=>[],deleteAction:async()=>{},deleteFunction:async()=>{}}}");assert(!code.includes("from '@/api'"))}const out=sourceTransform.call(this,code,id);if(id===moduleId){out.code=out.code.replace("notice.value='当前模型尚未绑定数据来源映射。'","handleSelectPanel('ontology.data');notice.value='选择数据来源并测试连接，再选择表生成对象草稿。'");assert(out.code.includes('ModelingSource')&&out.code.includes('NativeWorkbench'))}return out};
 const {output}=await build({root,configFile:false,plugins:[memberPlugin,sections.plugin,sourcePlugin,nativeAdaptersPlugin,bind,vuePlugin],resolve:{alias:{'@':src,'ant-design-vue':file('../../ui/node_modules/ant-design-vue'),'@ant-design/icons-vue':file('../../ui/node_modules/@ant-design/icons-vue')}},define:{'process.env.NODE_ENV':'"production"'},build:{write:false,cssCodeSplit:false,lib:{entry:sdkComponentOut?builtinEntry:moduleId,formats:['es']},rollupOptions:{external:['vue','@ontomato/sdk/panel'],output:{inlineDynamicImports:true}}}}).then(o=>Array.isArray(o)?o[0]:o);
 const chunk=output.find(x=>x.type==='chunk'),css=output.find(x=>x.fileName.endsWith('.css')).source;
 const mods=Object.keys(chunk.modules);

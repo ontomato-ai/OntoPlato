@@ -16,7 +16,7 @@
         {
           "name": "activeTableKey",
           "type": "string",
-          "description": "当前选中的数据源表 key",
+          "description": "当前选中的数据来源表 key",
           "required": false,
           "default": "\"\""
         },
@@ -30,7 +30,7 @@
         {
           "name": "expandedKey",
           "type": "string",
-          "description": "当前展开字段的数据源表 key",
+          "description": "当前展开字段的数据来源表 key",
           "required": false,
           "default": "\"\""
         },

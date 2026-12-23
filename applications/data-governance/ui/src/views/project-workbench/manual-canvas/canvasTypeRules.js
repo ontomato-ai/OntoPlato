@@ -24,7 +24,7 @@ const NUMERIC_DIRECT_TARGETS = {
   decimal: ['double'],
 }
 
-/** 物理类型 → 治理类型（只收录本项目数据源里真实会出现的那批别名）。 */
+/** 物理类型 → 治理类型（只收录本项目数据来源里真实会出现的那批别名）。 */
 export function governanceTypeOf(rawType = '') {
   const raw = String(rawType || '')
     .toLowerCase()

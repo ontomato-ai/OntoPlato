@@ -98,7 +98,7 @@ function inferRiskSuggestion(text) {
   if (/字段|映射|覆盖/.test(text)) return t('进入字段覆盖或属性详情，补齐关键字段映射并重新检查。')
   if (/业务问题|问数|可答/.test(text)) return t('补充业务问题样本，重新执行问题可回答性验证。')
   if (/关系|孤立|外键|关联/.test(text)) return t('复核对象之间的业务关系，必要时补充关系两端和身份规则。')
-  if (/数据质量|时效|缺失|为空|null/i.test(text)) return t('回到数据源或质量检查结果，确认是否需要标准化映射规则或字段说明。')
+  if (/数据质量|时效|缺失|为空|null/i.test(text)) return t('回到数据来源或质量检查结果，确认是否需要标准化映射规则或字段说明。')
   return t('请结合当前模型和源数据依据复核，确认是否需要调整本体或映射规则。')
 }
 
@@ -184,7 +184,7 @@ function normalizeIndustryKnowledgeTrace(trace = {}) {
         text: finding,
         title: t('行业素材依据门禁 {0}', [index + 1]),
         detail: finding,
-        suggestion: t('请补充项目文档、业务问题、数据源 Schema 或样本依据后再采纳。'),
+        suggestion: t('请补充项目文档、业务问题、数据来源 Schema 或样本依据后再采纳。'),
       }
     }
     const target = textValue(finding.target, finding.name, finding.title, t('行业素材候选 {0}', [index + 1]))
@@ -465,7 +465,7 @@ function buildPrincipleComplianceGroups({
       title: textValue(finding.title, t('行业素材依据不足')),
       detail: textValue(finding.detail, finding.text, t('仅来自行业知识素材包，缺少项目依据支撑。')),
       explanation: t('行业知识素材包是候选参考，不是本项目事实；正式对象、关系或规则不能只靠行业素材支撑。'),
-      suggestion: textValue(finding.suggestion, t('请补充项目文档、业务问题、数据源 Schema 或样本依据后再采纳。')),
+      suggestion: textValue(finding.suggestion, t('请补充项目文档、业务问题、数据来源 Schema 或样本依据后再采纳。')),
       level: finding.level || 'warn',
       group: ontologyGroup,
     }))

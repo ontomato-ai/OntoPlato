@@ -12,7 +12,7 @@
                 <span class="v3-proto">{{ pageMode ? '页面版 · 交互验证' : '原型 v3 · 不写回本体' }}</span>
                 <span v-if="demoMode" class="v3-demo" :title="demoReason">演示数据</span>
               </div>
-              <p>左边是数据源（表 / 字段 / 样例），右边是本体（对象 / 属性），中间是映射。点一张表，左右和面板一起切到这张表。</p>
+              <p>左边是数据来源（表 / 字段 / 样例），右边是本体（对象 / 属性），中间是映射。点一张表，左右和面板一起切到这张表。</p>
             </div>
           </div>
 
@@ -112,7 +112,7 @@
         </div>
 
         <div v-if="walkthrough" class="v3-walkthrough-bar">
-          <span class="v3-walkthrough-kicker"><AimOutlined /> 逐批建模 · {{ walkthrough.dimension === 'relation' ? '关系' : (walkthrough.dimension === 'object' ? '对象' : (walkthrough.dimension === 'field_mapping' ? '字段' : '数据源')) }}</span>
+          <span class="v3-walkthrough-kicker"><AimOutlined /> 逐批建模 · {{ walkthrough.dimension === 'relation' ? '关系' : (walkthrough.dimension === 'object' ? '对象' : (walkthrough.dimension === 'field_mapping' ? '字段' : '数据来源')) }}</span>
           <strong>第 {{ walkthrough.current_batch_no }} / {{ walkthrough.batches?.length || 0 }} 批</strong>
           <span class="v3-walkthrough-title">{{ walkthrough.current_batch?.title || '等待批次' }}</span>
           <span class="v3-walkthrough-progress">
@@ -137,7 +137,7 @@
           <section class="v3-canvas-pane">
             <div class="v3-canvas-head">
               <div class="v3-zone-legend">
-                <span class="v3-zone-pill is-left"><DatabaseOutlined /> 数据源</span>
+                <span class="v3-zone-pill is-left"><DatabaseOutlined /> 数据来源</span>
                 <span class="v3-zone-pill is-mid"><NodeIndexOutlined /> 映射</span>
                 <span class="v3-zone-pill is-right"><ApartmentOutlined /> 本体对象</span>
               </div>
@@ -154,7 +154,7 @@
               <div class="v3-world" :style="worldStyle">
                 <!-- 三个分区标题 -->
                 <div class="v3-zone-label is-left" :style="{ left: `${TABLE_X}px`, top: '18px' }">
-                  数据源 · 表 / 字段 / 样例
+                  数据来源 · 表 / 字段 / 样例
                 </div>
                 <div class="v3-zone-label is-mid" :style="{ left: `${SEAM_X + 8}px`, top: '18px' }">
                   映射关系
@@ -1046,7 +1046,7 @@
 
         <div v-else class="v3-tree-layout" ref="treeLayoutRef">
           <section class="v3-tree-column is-source" @scroll="updateTreeLink">
-            <header class="v3-tree-head"><DatabaseOutlined /> 数据源画布 <em>{{ tables.length }} 表 · {{ summary.fieldCount }} 字段</em></header>
+            <header class="v3-tree-head"><DatabaseOutlined /> 数据来源画布 <em>{{ tables.length }} 表 · {{ summary.fieldCount }} 字段</em></header>
             <div v-for="group in treeSourceGroups" :key="group.name" class="v3-tree-group">
               <div class="v3-tree-group-title"><DatabaseOutlined /> {{ group.name }}</div>
               <details
@@ -2130,7 +2130,7 @@ const treeLink = ref('')
 const treeSourceGroups = computed(() => {
   const groups = new Map()
   for (const table of tables.value) {
-    const name = table.datasourceName || '未命名数据源'
+    const name = table.datasourceName || '未命名数据来源'
     if (!groups.has(name)) groups.set(name, { name, tables: [] })
     groups.get(name).tables.push(table)
   }

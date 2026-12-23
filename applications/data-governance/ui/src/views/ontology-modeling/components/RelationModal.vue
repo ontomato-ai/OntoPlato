@@ -638,7 +638,7 @@ defineExpose({ canSave })
           <template v-else-if="isEditing && mappingActive">
             <p class="connection-path">{{ fromLabel }} <span class="pair-arrow">↔</span> {{ $t('关联表') }} <span class="pair-arrow">↔</span> {{ toLabel }}</p>
             <a-form-item :label="$t('关联表')">
-              <a-select :value="selectedMappingTableKey" :options="sourceTableOptions" allow-clear :placeholder="$t('可稍后选择数据源中的关联表')" @change="selectMappingTable" />
+              <a-select :value="selectedMappingTableKey" :options="sourceTableOptions" allow-clear :placeholder="$t('可稍后选择数据来源中的关联表')" @change="selectMappingTable" />
             </a-form-item>
             <div v-if="mappingReference" class="binding-actions">
               <a-tooltip :title="mappingReference"><small>{{ selectedMappingTable ? $t('已选关联表') : $t('原关联表不可用') }}</small></a-tooltip>

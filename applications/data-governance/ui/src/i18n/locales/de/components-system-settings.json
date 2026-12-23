@@ -197,7 +197,7 @@
   "关系已创建": "Beziehung erstellt",
   "关系已更新": "Beziehung aktualisiert",
   "管理数据同步服务提供的关系型目标驱动；停用后不会出现在目标配置中。": "Verwaltet die vom Datensynchronisierungsdienst bereitgestellten relationalen Zieltreiber; nach Deaktivierung erscheinen sie nicht mehr in der Zielkonfiguration.",
-  "管理员确认后可供项目绑定使用；项目建模仍以用户资料、数据源和业务问题优先。": "Nach Bestätigung durch den Administrator können Projekte sie binden und nutzen; bei der Projektmodellierung haben Benutzerdaten, Datenquellen und Geschäftsfragen weiterhin Vorrang.",
+  "管理员确认后可供项目绑定使用；项目建模仍以用户资料、数据来源和业务问题优先。": "Nach Bestätigung durch den Administrator können Projekte sie binden und nutzen; bei der Projektmodellierung haben Benutzerdaten, Datenquellen und Geschäftsfragen weiterhin Vorrang.",
   "管理员已确认": "Vom Administrator bestätigt",
   "规范名称": "Standardname",
   "规则域": "Regeldomäne",

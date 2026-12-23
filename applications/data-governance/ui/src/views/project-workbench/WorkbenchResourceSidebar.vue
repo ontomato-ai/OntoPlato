@@ -10,7 +10,7 @@
       v-if="resourcePaneVisible"
       class="resource-pane"
     >
-      <!-- 数据源的项目级入口（变更策略 / 建模范围 / 质量评估）已上提到「模块功能顶栏」
+      <!-- 数据来源的项目级入口（变更策略 / 建模范围 / 质量评估）已上提到「模块功能顶栏」
            （用户 2026-09-25：左树顶部那行撤掉，避免同一个动作在顶栏与树顶两处重复露出）。 -->
       <header
         v-if="paneHeadVisible && activeRailTab !== 'objects'"
@@ -32,8 +32,8 @@
           </template>
           <!-- 模块入口动作（上传/新增/一键建模…）不再放在资源树顶部：
                用户 2026-09-25 —— 创建类动作上提到右栏标签栏右侧的 + 下拉，
-               项目级配置（变更策略/建模范围）挂到左栏「数据源」菜单行，
-               树里只留"看 / 筛 / 选"。数据源模块的入口因此整块不在这里渲染。 -->
+               项目级配置（变更策略/建模范围）挂到左栏「数据来源」菜单行，
+               树里只留"看 / 筛 / 选"。数据来源模块的入口因此整块不在这里渲染。 -->
           <template
             v-for="action in activePrimaryActions"
             :key="action.key"
@@ -55,7 +55,7 @@
           </template>
 
           <template v-if="activeRailTab === 'knowledge'">
-            <a-tooltip :title="$t('让 AI 从知识资产、数据源和当前本体中补充业务问题')">
+            <a-tooltip :title="$t('让 AI 从知识资产、数据来源和当前本体中补充业务问题')">
               <button
                 class="pane-action-text"
                 type="button"
@@ -106,7 +106,7 @@
             </a-tooltip>
           </template>
           <template v-else-if="activeRailTab === 'data'">
-            <!-- 数据源的创建/配置入口已上提（右栏标签栏 + / 左栏数据源行 ⋯），树顶不再重复 -->
+            <!-- 数据来源的创建/配置入口已上提（右栏标签栏 + / 左栏数据来源行 ⋯），树顶不再重复 -->
           </template>
           <template v-else-if="activeRailTab === 'questions'">
             <a-dropdown
@@ -183,7 +183,7 @@
       >
         <GovernanceResourceSearch
           v-model:value="treeSearchKeyword"
-          :placeholder="activeRailTab === 'data' ? $t('搜索数据源、表或字段') : $t('搜索资源')"
+          :placeholder="activeRailTab === 'data' ? $t('搜索数据来源、表或字段') : $t('搜索资源')"
         />
         <template v-if="activeRailTab === 'data'">
           <div class="source-tree-filters">
@@ -198,7 +198,7 @@
           size="small"
           :options="knowledgeReferenceOptions"
         />
-        <!-- 数据源的批量删除已移到树列底部固定操作区（用户 2026-09-25：跟"选中/删除"的操作逻辑放在一起）；
+        <!-- 数据来源的批量删除已移到树列底部固定操作区（用户 2026-09-25：跟"选中/删除"的操作逻辑放在一起）；
              其它模块（本体模型）仍保留 ⋯ 菜单，因为那里还有"删除全部关系/属性/业务域"等多项。 -->
         
       </div>
@@ -288,7 +288,7 @@
               :class="{ 'is-structure-focused': sourceChangeFocus?.key === getTreeNodeKey(datasource) }"
             >
               <template v-if="datasource.structurePlaceholder">
-                <button v-if="datasource.children.length" type="button" class="datasource-expand-button" :aria-expanded="isDataNodeExpanded(datasource)" :aria-label="$t('展开或收起数据源')" @click="event => toggleDataNode(datasource, event)"><RightOutlined /></button>
+                <button v-if="datasource.children.length" type="button" class="datasource-expand-button" :aria-expanded="isDataNodeExpanded(datasource)" :aria-label="$t('展开或收起数据来源')" @click="event => toggleDataNode(datasource, event)"><RightOutlined /></button>
                 <span class="datasource-group-identity source-structure-placeholder">{{ datasource.alias || datasource.title }}</span>
                 <div class="datasource-group-actions"><SourceStructureMarkers :marker="datasource.structureChange" @open="emit('open-structure-changes', $event)" /></div>
               </template>
@@ -308,7 +308,7 @@
                 type="button"
                 class="datasource-expand-button"
                 :class="{ expanded: isDataNodeExpanded(datasource) }"
-                :aria-label="isDataNodeExpanded(datasource) ? $t('收起数据源 \u007b0\u007d', [getTreeNodeTitle(datasource)]) : $t('展开数据源 \u007b0\u007d', [getTreeNodeTitle(datasource)])"
+                :aria-label="isDataNodeExpanded(datasource) ? $t('收起数据来源 \u007b0\u007d', [getTreeNodeTitle(datasource)]) : $t('展开数据来源 \u007b0\u007d', [getTreeNodeTitle(datasource)])"
                 :aria-expanded="isDataNodeExpanded(datasource)"
                 @click="event => toggleDataNode(datasource, event)"
               >
@@ -328,7 +328,7 @@
                   trigger="click"
                   placement="bottomRight"
                 >
-                  <a-tooltip :title="$t('更多数据源操作')">
+                  <a-tooltip :title="$t('更多数据来源操作')">
                     <button
                       type="button"
                       class="datasource-more-button"
@@ -675,7 +675,7 @@
             </div>
           </section>
           <!-- 多选表 → 一键映射为本体对象（用户 2026-09-29）：Ctrl/⌘ 点击表名累积多选，
-               跨数据源也可以；右键任意一张已选表即对整批操作。 -->
+               跨数据来源也可以；右键任意一张已选表即对整批操作。 -->
           <div
             v-if="selectedSourceTableKeys.length"
             class="source-table-selection-bar"
@@ -687,7 +687,7 @@
               type="button"
               class="source-table-selection-map"
               :disabled="!sourceTableMapEnabled"
-              :title="sourceTableMapEnabled ? '' : $t('当前账号没有管理数据源的权限')"
+              :title="sourceTableMapEnabled ? '' : $t('当前账号没有管理数据来源的权限')"
               @click="emit('map-selected-source-tables')"
             > {{ $t('映射为本体对象') }} </button>
             <button
@@ -697,9 +697,9 @@
             > {{ $t('清空') }} </button>
           </div>
         </div>
-        <!-- 知识资产：顶级分类做成和数据源同语言的卡片区块——伸缩箭头在卡片内，
+        <!-- 知识资产：顶级分类做成和数据来源同语言的卡片区块——伸缩箭头在卡片内，
              素材行在同一张卡片里展开，不再有 a-tree 外面那一列伸缩/缩进图标
-             （2026-09-19 用户要求：父子关系与伸缩样式都和数据源保持一致）。 -->
+             （2026-09-19 用户要求：父子关系与伸缩样式都和数据来源保持一致）。 -->
         <div
           v-else-if="activeRailTab === 'knowledge'"
           class="knowledge-group-list"
@@ -760,7 +760,7 @@
                   </button>
                 </a-tooltip>
               </div>
-              <!-- 第二行：分类说明 + 素材条数（对齐数据源区块的 subline） -->
+              <!-- 第二行：分类说明 + 素材条数（对齐数据来源区块的 subline） -->
               <div class="knowledge-group-subline">
                 <span class="knowledge-group-desc">{{ group.subtitle }}</span>
                 <span
@@ -864,7 +864,7 @@
         </div>
         <!-- 用户 2026-09-29：本体对象树改成「每域一张卡片」——每个域一棵小树、外面包卡片。
              这样域行/对象行/属性行的现有标记与全部交互（展开/选中/逐行操作/批量/映射标签）都不用动，
-             只是把「一棵大树」拆成「每域一棵小树 + 卡片外壳」，视觉与数据源树一致。 -->
+             只是把「一棵大树」拆成「每域一棵小树 + 卡片外壳」，视觉与数据来源树一致。 -->
         <OntologyModelTree
           v-else
           :domains="visibleTreeData"
@@ -1080,9 +1080,9 @@
               </span>
               <!-- 知识资产 rail 的「已引」徽标与数量徽标已随卡片式区块一起搬到
                    .knowledge-group-* / .knowledge-asset-* 模板里，这里不再重复渲染。 -->
-              <!-- 数据源节点的行内快捷操作已移除：数据源节点只出现在「数据源」rail 的扁平列表里，
+              <!-- 数据来源节点的行内快捷操作已移除：数据来源节点只出现在「数据来源」rail 的扁平列表里，
                    那些操作在行尾「更多」菜单中（走 datasourceActionRegistry 的下划线 key），
-                   而这里的 a-tree 模板永远不会渲染数据源节点（映射树/知识树都不产出该类型），
+                   而这里的 a-tree 模板永远不会渲染数据来源节点（映射树/知识树都不产出该类型），
                    原先这段 emit 的连字符 key 与 handleDrawerAction 的下划线 key 也对不上。 -->
               <span
                 v-if="getTreeNodeType(node) === 'table'"
@@ -1260,7 +1260,7 @@
           </template>
         </OntologyModelTree>
       </div>
-          <!-- 本体模型底部固定操作区（用户 2026-09-25：按数据源页的模式来）：
+          <!-- 本体模型底部固定操作区（用户 2026-09-25：按数据来源页的模式来）：
            一键建模＝主体（实心主按钮，左半），发布＝次级（右半），中间一条竖分割线。
            「一键建模」原本在本体树顶部的 pane-head 里，现下移到这里，避免两处重复；
            顶部只保留「更多建模方式」下拉（识别本体/直接映射等其它入口仍在其中）。 -->
@@ -1284,7 +1284,7 @@
             type="button"
             class="tree-action-bar-btn is-primary"
             :aria-label="$t('一键建模')"
-            :title="$t('AI 建模：让 AI 基于数据源、知识和业务问题完整生成或更新本体模型（悬停可选择其它建模方式）')"
+            :title="$t('AI 建模：让 AI 基于数据来源、知识和业务问题完整生成或更新本体模型（悬停可选择其它建模方式）')"
             @click.stop="handleOneClickModeling"
           >
             <ThunderboltOutlined />
@@ -1333,19 +1333,19 @@
              「发布检查」与「版本与发布」已合并成同一个宿主弹框的两个顶级 TAB，
              看版本从「发布」进去切 TAB 即可，树底部不再并列第二颗。 -->
       </div>
-      <!-- 项目级操作在数据源树底部直接打开。建模范围沿用现有权限判定。 -->
+      <!-- 项目级操作在数据来源树底部直接打开。建模范围沿用现有权限判定。 -->
       <div
         v-if="activeRailTab === 'data'"
         class="tree-config-bar"
         role="group"
         data-onboarding="data-config-bar"
         data-ai-guide="data-config-bar"
-        :aria-label="$t('数据源项目级配置')"
+        :aria-label="$t('数据来源项目级配置')"
       >
         <button
           type="button"
           class="tree-config-bar__btn"
-          :title="$t('配置当前项目的数据源结构与数据变更监测策略')"
+          :title="$t('配置当前项目的数据来源结构与数据变更监测策略')"
           @click.stop="emit('module-action', 'configure-project-change-policy')"
         >
           <SettingOutlined aria-hidden="true" />
@@ -1378,7 +1378,7 @@
       </div>
       <!-- 批量操作通栏（用户 2026-09-25）：从顶部 pane-head 下移到这里——就放在底部操作区**上方**，
            做成一整条不显眼的通栏（细、灰字、无边框、悬停才出浅底），比顶部的按钮更安静，
-           也不再和搜索/标题挤在同一行。数据源模块不显示它（那边的批量删除在数据源行 ⋯ 菜单里）。 -->
+           也不再和搜索/标题挤在同一行。数据来源模块不显示它（那边的批量删除在数据来源行 ⋯ 菜单里）。 -->
       <div
         v-if="activeRailTab !== 'data'"
         class="batch-action-bar"
@@ -1433,7 +1433,7 @@
         </a-dropdown>
       </div>
       <!-- 树列底部固定操作区（用户 2026-09-25）：作用域是「这棵树」的动作——
-           往树里加东西（新建连接型数据源 / 上传文件）与基于勾选的批量删除。
+           往树里加东西（新建连接型数据来源 / 上传文件）与基于勾选的批量删除。
            项目级动作（变更策略 / 建模范围 / 质量评估）留在画布上方的模块功能顶栏。
            本区域随树列一起隐藏（它就在资源树列组件内，空态/其它模块整列不渲染时自然消失）。 -->
       <div
@@ -1442,23 +1442,23 @@
         role="toolbar"
         data-onboarding="data-tree-actions"
         data-ai-guide="data-tree-actions"
-        :aria-label="$t('数据源树操作')"
+        :aria-label="$t('数据来源树操作')"
       >
         <button
           type="button"
           class="tree-action-bar-btn is-primary"
-          :aria-label="$t('新建连接型数据源')"
-          :title="$t('新建连接型数据源')"
+          :aria-label="$t('新建连接型数据来源')"
+          :title="$t('新建连接型数据来源')"
           @click.stop="emit('module-action', 'create-datasource')"
         >
           <PlusOutlined />
-          <span>{{ $t('新建数据源') }}</span>
+          <span>{{ $t('新建数据来源') }}</span>
         </button>
         <button
           type="button"
           class="tree-action-bar-btn"
           :aria-label="$t('上传文件')"
-          :title="$t('上传文件型数据源/文档')"
+          :title="$t('上传文件型数据来源/文档')"
           @click.stop="emit('module-action', 'upload-file-datasource')"
         >
           <UploadOutlined />
@@ -1469,7 +1469,7 @@
   </aside>
 
   <!-- 表行右键菜单（用户 2026-09-29：表行不再放行尾 ⋯，改为右键；
-       保留 ⋯ 的数据源行不受影响）。菜单挂到 body 上，避免被树的滚动容器裁掉。 -->
+       保留 ⋯ 的数据来源行不受影响）。菜单挂到 body 上，避免被树的滚动容器裁掉。 -->
   <Teleport to="body">
     <div
       v-if="tableContextMenu.open"
@@ -1489,7 +1489,7 @@
         class="source-table-context-item"
         role="menuitem"
         :disabled="!sourceTableMapEnabled"
-        :title="sourceTableMapEnabled ? '' : $t('当前账号没有管理数据源的权限')"
+        :title="sourceTableMapEnabled ? '' : $t('当前账号没有管理数据来源的权限')"
         @click="runTableContextAction('map-to-ontology')"
       > {{ $t('映射为本体对象\u007b0\u007d', [tableContextMenu.multiCount > 1 ? $t('（\u007b0\u007d 张表）', [tableContextMenu.multiCount]) : '']) }}
       </button>
@@ -1585,9 +1585,9 @@ import {
 import { t } from '@/i18n'
 import { DATA_QUALITY_ASSESSMENT_ENABLED } from '@/utils/dataQualityAssessment.js'
 
-/** 壳提供的动作（用户 2026-09-25）：从数据源树顶部打开质量评估面板。 */
+/** 壳提供的动作（用户 2026-09-25）：从数据来源树顶部打开质量评估面板。 */
 const openProjectQualityCenter = inject('openProjectQualityCenter', null)
-/** 数据源项目级动作（项目变更策略 / 管理建模范围）：壳 provide，见 ProjectLayout。 */
+/** 数据来源项目级动作（项目变更策略 / 管理建模范围）：壳 provide，见 ProjectLayout。 */
 const dataSourceTreeActions = inject('dataSourceTreeActions', null)
 
 const props = defineProps({
@@ -1631,7 +1631,7 @@ const props = defineProps({
   getTreeTypeReviewCount: { type: Function, required: true },
   getTreeTypeReviewBadgeLabel: { type: Function, required: true },
   getTreeTypeReviewBadgeTooltip: { type: Function, required: true },
-  // 身份就绪徽标（主键候选，2026-10-11）：返回徽标数组（可能为空），关系型数据源恒为空
+  // 身份就绪徽标（主键候选，2026-10-11）：返回徽标数组（可能为空），关系型数据来源恒为空
   getTreeIdentityBadges: { type: Function, required: true },
   // 就绪徽标统一清单 + 折叠项（2026-10-11：徽标独立成行，最多 2 条，其余 +N）
   getTreeReadinessBadges: { type: Function, required: true },
@@ -1692,7 +1692,7 @@ const emit = defineEmits([
   'type-review-click',
   // 树徽标「N 表身份未定 / 主键候选待采用 / 身份未扫描」点击：同样落到「编辑表信息 → 身份就绪」
   'identity-review-click',
-  // 数据源行的「全部采纳（N）」：一次采用该数据源全部"全量扫描证明唯一且非空"的主键候选（用户 2026-10-14）
+  // 数据来源行的「全部采纳（N）」：一次采用该数据来源全部"全量扫描证明唯一且非空"的主键候选（用户 2026-10-14）
   'identity-bulk-adopt',
   'ontology-tree-row-action',
   // 本体锁定：批量加锁/解锁（带勾选的树节点 key）与打开锁定清单
@@ -1714,11 +1714,11 @@ const navigationItems = computed(() => props.resourceNavigationGroups.flatMap(gr
 const activeNavigationItem = computed(() => (
   navigationItems.value.find(item => (item.tabKeys || []).includes(props.activeRailTab)) || null
 ))
-// 数据源模块的入口动作已上提（右栏标签栏的 + / 左栏数据源行的 ⋯），树顶不再渲染它们。
+// 数据来源模块的入口动作已上提（右栏标签栏的 + / 左栏数据来源行的 ⋯），树顶不再渲染它们。
 const activePrimaryActions = computed(() => (
   props.activeRailTab === 'data' ? [] : getWorkbenchPrimaryActions(props.activeRailTab)
 ))
-/** 头部整行是否渲染：数据源模块既没有标题（railTabsWithoutPaneTitle）也没有自己的入口动作了，
+/** 头部整行是否渲染：数据来源模块既没有标题（railTabsWithoutPaneTitle）也没有自己的入口动作了，
  *  整行省掉，把高度让给资源树（用户 2026-09-25）。 */
 const paneHeadVisible = computed(() => (
   !railTabsWithoutPaneTitle.has(props.activeRailTab) || props.activeRailTab !== 'data'
@@ -1744,7 +1744,7 @@ function handleQuickModeling() {
 }
 
 // 下拉里的「AI 直映建模」走 AI 对话链路（Agent 按表/Sheet 即对象直接建模并写入）；
-// 确定性的「按数据源预填」在「手动建模」工作台里，是工作台内的一个动作，不在这里。
+// 确定性的「按数据来源预填」在「手动建模」工作台里，是工作台内的一个动作，不在这里。
 function handleNoDataModeling() {
   emit('tree-action', 'ai-no-data-modeling')
 }
@@ -1978,7 +1978,7 @@ function treeObjectEnglishName(node = {}) {
 
 function handleDatasourceMenuAction(action = {}, datasource = {}) {
   if (action.disabled) return
-  // 用户 2026-09-25：批量删除就放在「删除数据源」下方，点击效果与原来的批量删除一致
+  // 用户 2026-09-25：批量删除就放在「删除数据来源」下方，点击效果与原来的批量删除一致
   // —— 进入批量选择模式、清空已勾选，具体删除仍由批量条的「确认删除」发起。
   if (action.key === 'batch_delete_datasource') {
     batchSelectMode.value = true
@@ -1988,7 +1988,7 @@ function handleDatasourceMenuAction(action = {}, datasource = {}) {
   emit('datasource-row-action', action.key, datasource, action)
 }
 
-// ── 文件型数据源表维护：编辑表信息 / 标记为不需要（不移除原始文件） ──
+// ── 文件型数据来源表维护：编辑表信息 / 标记为不需要（不移除原始文件） ──
 const FILE_TABLE_EDIT_TYPES = new Set(['excel', 'csv', 'json', 'parquet', 'tsv'])
 
 function isFileTableNode(node = {}) {
@@ -1996,8 +1996,8 @@ function isFileTableNode(node = {}) {
   return FILE_TABLE_EDIT_TYPES.has(type)
 }
 
-// API 接口数据源也允许打开「编辑表信息」：字段级关联键取值（value_binding）
-// 属于数据源物化层，API 的嵌套关联记录同样需要在这里查看/覆盖。
+// API 接口数据来源也允许打开「编辑表信息」：字段级关联键取值（value_binding）
+// 属于数据来源物化层，API 的嵌套关联记录同样需要在这里查看/覆盖。
 const API_TABLE_EDIT_TYPES = new Set(['http_api'])
 
 function canEditTableNode(node = {}) {
@@ -2098,7 +2098,7 @@ function recognizeSchemaTooltip(node = {}) {
   if (isFileTableNode(node)) {
     return t('重新解析文件，识别表头与字段结构；可在向导中纠正表头行与数据起始行')
   }
-  return t('识别或刷新数据源的表结构与字段')
+  return t('识别或刷新数据来源的表结构与字段')
 }
 
 function excludedSourceCount(node = {}) {
@@ -2162,16 +2162,16 @@ function navigationItemBadge(item = {}) {
 }
 const treeEmptyGuides = {
   data: {
-    title: t('还没有数据源'),
-    description: t('上传文件型数据源，或新增连接型数据源后，表、字段和源结构会显示在这里。'),
+    title: t('还没有数据来源'),
+    description: t('上传文件型数据来源，或新增连接型数据来源后，表、字段和源结构会显示在这里。'),
     actions: [
-      { key: 'upload-file', label: t('上传文件型数据源'), icon: 'upload', action: 'upload-file-datasource' },
-      { key: 'create', label: t('新增连接型数据源'), icon: 'plus', action: 'create-datasource' },
+      { key: 'upload-file', label: t('上传文件型数据来源'), icon: 'upload', action: 'upload-file-datasource' },
+      { key: 'create', label: t('新增连接型数据来源'), icon: 'plus', action: 'create-datasource' },
     ],
   },
   knowledge: {
     title: t('还没有知识资产'),
-    description: t('上传文档提取知识，或基于数据源沉淀对象、关系、术语、规则和业务流程。'),
+    description: t('上传文档提取知识，或基于数据来源沉淀对象、关系、术语、规则和业务流程。'),
     actions: [
       { key: 'upload-document', label: t('上传文档提取知识'), icon: 'upload', action: 'upload-knowledge-document' },
       { key: 'create-extraction', label: t('提取知识'), icon: 'plus', action: 'create-knowledge-extraction' },
@@ -2376,7 +2376,7 @@ const treeHostHeight = ref(560)
 // 用户 2026-09-29 修复「本体左树空白」：真机 DOM 证据 —— virtual=true 时 ant-tree 的
 // `.ant-tree-list` 高度算成 0（listHeight=0、.ant-tree-list-holder 高 0），于是 23 个节点
 // （1 个域 + 22 个对象）全部渲染成 `<!---->` 空占位，title 槽 0 个 → 左树看起来完全空白；
-// 数据源树因为 virtual=false 一直正常。对象树规模有限（域+对象+属性），与数据源树一致改用非虚拟渲染。
+// 数据来源树因为 virtual=false 一直正常。对象树规模有限（域+对象+属性），与数据来源树一致改用非虚拟渲染。
 const treeVirtualEnabled = computed(() => (
   props.activeRailTab !== 'data' && props.activeRailTab !== 'objects'
 ))
@@ -2405,7 +2405,7 @@ onBeforeUnmount(() => {
   treeHostResizeObserver = null
 })
 
-// 数据源树字段列表分批渲染：单表字段特别多时先渲染前 200 条，
+// 数据来源树字段列表分批渲染：单表字段特别多时先渲染前 200 条，
 // 其余通过「展开剩余 N 个字段」按需渲染，防止展开一张大表直接拖垮页面
 const FIELD_RENDER_BATCH = 200
 const fieldOverflowExpandedKeys = ref(new Set())
@@ -2460,7 +2460,7 @@ function toggleDataNode(node = {}, event) {
 function getDatasourceGroupMeta(node = {}) {
   const typeLabel = String(props.getTreeNodeSubtitle(node) || '').trim()
   const summary = String(props.getTreeNodeMetaText(node) || '')
-    .replace(/^数据源\s*·\s*/, '')
+    .replace(/^数据来源\s*·\s*/, '')
     .trim()
   return [typeLabel, summary].filter(Boolean).join(' · ')
 }
@@ -2513,7 +2513,7 @@ const treeNodeTypeBadgeTitles = {
   'ontology-domain': t('业务域：组织一组相关本体对象'),
   'ontology-object': t('本体对象：承载业务实体及其属性'),
   'ontology-attribute': t('本体属性：对象的字段语义与映射规则'),
-  field: '源字段：数据源中的字段',
+  field: '源字段：数据来源中的字段',
 }
 
 function getTreeNodeTypeBadgeKey(node = {}) {
@@ -2678,7 +2678,7 @@ function knowledgeStatusChipClass(node = {}) {
 </script>
 
 <style scoped>
-/* 数据源树顶部的入口行（用户 2026-09-25）：项目变更策略 / 建模范围 / 质量评估，
+/* 数据来源树顶部的入口行（用户 2026-09-25）：项目变更策略 / 建模范围 / 质量评估，
    一排低调胶囊 + 一条 hairline，尽量不占视觉。 */
 .pane-top-entry {
   flex: 0 0 auto;
@@ -3578,9 +3578,9 @@ function knowledgeStatusChipClass(node = {}) {
   padding-right: 6px;
 }
 
-/* ── 知识资产：分类区块（与数据源区块同一套语言，伸缩箭头在卡片内）────────────
+/* ── 知识资产：分类区块（与数据来源区块同一套语言，伸缩箭头在卡片内）────────────
    2026-09-19 用户要求：不要 a-tree 外面那一列伸缩/缩进图标，父子关系与伸缩样式都
-   和数据源保持一致，素材在同一张卡片里展开查看。 */
+   和数据来源保持一致，素材在同一张卡片里展开查看。 */
 .knowledge-group-list {
   display: grid;
   gap: 8px;
@@ -4507,7 +4507,7 @@ function knowledgeStatusChipClass(node = {}) {
   background: #f8fafc;
 }
 
-/* 就绪徽标行（数据源级）：可换行、不截断、不设固定高度 */
+/* 就绪徽标行（数据来源级）：可换行、不截断、不设固定高度 */
 .datasource-group-readiness-badges {
   grid-area: readiness;
   display: flex;
@@ -4742,7 +4742,7 @@ function knowledgeStatusChipClass(node = {}) {
   background: #dbe3ff;
 }
 
-/* 多选表 → 一键映射操作条：贴着数据源树底部（用户 2026-09-29） */
+/* 多选表 → 一键映射操作条：贴着数据来源树底部（用户 2026-09-29） */
 .source-table-selection-bar {
   position: sticky;
   bottom: 0;
@@ -5089,7 +5089,7 @@ function knowledgeStatusChipClass(node = {}) {
 
 
 <style scoped>
-/* 数据源的「批量删除」：与模块顶栏同族的胶囊样式，弱红字表达破坏性（用户 2026-09-25） */
+/* 数据来源的「批量删除」：与模块顶栏同族的胶囊样式，弱红字表达破坏性（用户 2026-09-25） */
 .pane-batch-delete-btn {
   flex: 0 0 auto;
   /* 侧栏那一行会把这颗按钮撑满整宽（真机实测 298px）→ 给紧凑上限，不依赖父容器是 flex 还是 grid */
@@ -5150,7 +5150,7 @@ function knowledgeStatusChipClass(node = {}) {
   border-left: 1px solid #eef0f2;
 }
 .tree-action-bar-btn:hover { background: #f6f8fb; color: #1e293b; }
-/* 用户 2026-09-25：页面**主体**动作就在这里 —— 「新建数据源」做实心主按钮，
+/* 用户 2026-09-25：页面**主体**动作就在这里 —— 「新建数据来源」做实心主按钮，
    与画布上方那三颗次级按钮形成明确层级（主体不能被配置类按钮抢走）。 */
 .tree-action-bar-btn.is-primary {
   background: #4f46e5;
@@ -5193,7 +5193,7 @@ function knowledgeStatusChipClass(node = {}) {
 
 /* 顶部「批量操作」：从只有图标的 ⋯ 改成带文字 + 三角的按钮（用户 2026-09-25 问"应该怎么做"）——
    图标-only 表达不出"这里能做破坏性批量操作"，而且它是本体页唯一的全局清理入口，必须可发现。
-   数据源模块不显示它（那边的批量删除已挪到数据源行的 ⋯ 菜单里）。 */
+   数据来源模块不显示它（那边的批量删除已挪到数据来源行的 ⋯ 菜单里）。 */
 .pane-more-action--labeled {
   display: inline-flex;
   align-items: center;
@@ -5275,7 +5275,7 @@ function knowledgeStatusChipClass(node = {}) {
 /* 用户 2026-09-25：批量操作通栏要位于底部操作区**上方**。
    模板里它插在两个底部操作区之间（data / objects 各一块），直接用 CSS order 排序更稳：
    pane-head 与 tree 用默认 order 0；通栏 order 1；两块底部操作区 order 2。
-   用户 2026-10-09：数据源模块的那条换成了 .tree-config-bar（三颗项目级入口），同一格、同一个 order。 */
+   用户 2026-10-09：数据来源模块的那条换成了 .tree-config-bar（三颗项目级入口），同一格、同一个 order。 */
 .resource-pane > .batch-action-bar { order: 1; }
 .resource-pane > .tree-config-bar { order: 1; }
 .resource-pane > .tree-action-bar { order: 2; }
@@ -5417,12 +5417,12 @@ function knowledgeStatusChipClass(node = {}) {
 </style>
 
 <style scoped>
-/* 用户 2026-09-29 修复（本体树被压扁 / 数据源树同样 + 底部两排按钮"跑到上面去"）：
+/* 用户 2026-09-29 修复（本体树被压扁 / 数据来源树同样 + 底部两排按钮"跑到上面去"）：
    左栏在 .workbench-grid 里的摆放必须由**本组件自己**声明。
    父组件 ProjectWorkbench 里那条 `.workbench-grid > .resource-shell { grid-row: 1 / span 2 }`
    在真机上没匹配到本组件根元素（同段的 `.left-panel-resize-handle` 能匹配，说明是跨组件根元素的 scoped 属性问题），
    于是左栏被**隐式自动放置**到第 1 行：本体树能渲染出 23 行后，左栏高度被自身内容支配（真机曾测出 grid rows=271px 581px、
-   左栏只剩 271px、树仅 160px）；数据源树同样是这个原因。
+   左栏只剩 271px、树仅 160px）；数据来源树同样是这个原因。
    这里用本组件 scoped 规则显式声明定位，保证跨两行、撑满高度。 */
 .resource-shell {
   grid-column: 1;
@@ -5461,7 +5461,7 @@ function knowledgeStatusChipClass(node = {}) {
 </style>
 
 <style scoped>
-/* 用户 2026-09-29：本体对象树向数据源树看齐 —— "去缩进、去图标占位、域行做成卡片头"，
+/* 用户 2026-09-29：本体对象树向数据来源树看齐 —— "去缩进、去图标占位、域行做成卡片头"，
    目标是省掉左侧多出的横向空间。保留 a-tree 的全部交互（展开/选中/逐行操作/批量/映射标签），只改视觉，
    因此全部用 :deep() 覆写 ant-tree 内部 DOM。 */
 /* ① 干掉层级缩进（它的 indent-unit 同时承载 show-line 的贯穿竖线） */
@@ -5497,7 +5497,7 @@ function knowledgeStatusChipClass(node = {}) {
 
 
 <style scoped>
-/* 用户 2026-09-29：域卡片外壳（对齐数据源树 .datasource-group 的观感）——
+/* 用户 2026-09-29：域卡片外壳（对齐数据来源树 .datasource-group 的观感）——
    卡片之间留 8px、圆角描边白底；卡片内那棵小树只负责对象/属性行。 */
 .ontology-domain-list {
   display: grid;
@@ -5536,7 +5536,7 @@ function knowledgeStatusChipClass(node = {}) {
 
 
 <style scoped>
-/* 用户 2026-09-29：本体对象树的展开箭头严格对齐数据源树（数值直接取自 .datasource-expand-button/.datasource-chevron）。 */
+/* 用户 2026-09-29：本体对象树的展开箭头严格对齐数据来源树（数值直接取自 .datasource-expand-button/.datasource-chevron）。 */
 .ontology-tree-toggle {
   display: inline-grid;
   place-items: center;
@@ -5687,7 +5687,7 @@ function knowledgeStatusChipClass(node = {}) {
 
 <style scoped>
 /* 用户 2026-09-30：本体树每行本来就有「类型徽标」（域/对象/属性），前面再叠一个类型图标是**重复信息**，
-   在 258px 的窄栏里白占约 16px 左空间。这里只在**本体对象树卡片**里隐藏类型图标（数据源页保持原样），
+   在 258px 的窄栏里白占约 16px 左空间。这里只在**本体对象树卡片**里隐藏类型图标（数据来源页保持原样），
    域色标记保留（它表达的是"哪个域"，徽标表达"是什么类型"，两者不重复）。 */
 .ontology-domain-card :deep(.tree-node-icon) { display: none; }
 </style>

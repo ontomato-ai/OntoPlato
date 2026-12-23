@@ -58,7 +58,7 @@
           <p v-if="selectedChoice?.candidate || (platformItems.length && !canManage && !dataTargets.length)" class="v2-task-desc">
             {{ selectedChoice?.target || canManage ? '直接使用 OntoPlato 当前域的连接配置，无需填写账号密码。' : '请联系项目管理员绑定此平台目标。' }}
           </p>
-          <p v-else-if="!dataChoices.length && !platformError" class="v2-task-desc">请先在平台配置数据源，或联系管理员添加同步目标。</p>
+          <p v-else-if="!dataChoices.length && !platformError" class="v2-task-desc">请先在平台配置数据来源，或联系管理员添加同步目标。</p>
           <p v-if="dataBlocked && (!selectedChoice?.candidate || selectedChoice?.target)" class="v2-task-blocked">
             {{ dataBlockedReason }} <a-button type="link" size="small" @click="handleBlockedTargets">去处理</a-button>
           </p>

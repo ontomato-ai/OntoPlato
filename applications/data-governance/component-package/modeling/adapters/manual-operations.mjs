@@ -7,7 +7,7 @@ export function canvasChildBridge(bridge,session){
     'previewCompoundMapping','fetchAttributeTypeOptions','mappingTransformAdvice',
     'listInstanceExtractionVersions','previewInstanceDataset','previewCanvasCompositionDataset',
     'previewData','previewSource','extractionDependencies','jointInspect','jointStatus'])
-  const stop=async()=>{throw Error('当前为直映预览，不能更改工作稿、共享草稿或数据源。请先返回工作稿。')}
+  const stop=async()=>{throw Error('当前为直映预览，不能更改工作稿、共享草稿或数据来源。请先返回工作稿。')}
   return Object.freeze(Object.fromEntries(Object.keys(bridge).map(k=>[k,readable.has(k)?bridge[k]:stop])))
 }
 // Per-mount snapshot: an open canvas cannot accidentally pick up another
@@ -56,7 +56,7 @@ export function manualOperations(bridge,initial) {
       async fetchSchemas(id,pid){
         check(pid)
         const source=snapshot.sources.find(s=>String(s.id)===String(id))
-        if(!source)throw Error('当前项目没有这个数据源')
+        if(!source)throw Error('当前项目没有这个数据来源')
         return {tables:source.tables}
       },
       previewData:(id,p)=>bridge.previewSource({sourceId:id,tableName:p.table_name,schemaName:p.schema_name,tableRef:p.table_ref,limit:p.limit||8}),

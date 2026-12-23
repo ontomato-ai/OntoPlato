@@ -66,9 +66,9 @@ export function conversation({member,host,agent,session,candidates,resources,cur
         try{
           if(!x.dataSourceId&&/\.(xlsx|xls|csv|tsv)$/i.test(String(x.fileName||x.file?.name||''))&&typeof host.importAttachment==='function'){
             let imported
-            try{imported=await host.importAttachment(x.file)}catch(error){throw new Error('附件已读取，但自动登记为数据源失败：'+(error?.message||'请到数据源页面重试'))}
+            try{imported=await host.importAttachment(x.file)}catch(error){throw new Error('附件已读取，但自动登记为数据来源失败：'+(error?.message||'请到数据来源页面重试'))}
             x.dataSourceId=imported?.datasource?.id||null
-            if(!x.dataSourceId)throw new Error('附件已读取，但平台未返回数据源编号')
+            if(!x.dataSourceId)throw new Error('附件已读取，但平台未返回数据来源编号')
           }
           const receipt=await host.upload(key,x.file);
           if(!receipt?.uploadId||disposed||id.value!==key||generation!==stamp)throw new Error('上传未确认');

@@ -46,7 +46,7 @@
   "例如 0 23 * * 1-5": "z. B. 0 23 * * 1-5",
   "例如 夜间继续完善售后本体": "z. B. After-Sales-Ontologie nachts weiter ausbauen",
   "每次运行创建独立 AI 会话，可追溯执行链、产物与结果。": "Jede Ausführung erstellt eine eigene AI-Konversation; Ausführungskette, Artefakte und Ergebnisse sind nachvollziehbar.",
-  "每次运行读取当前项目的最新数据源、本体、知识资产与映射结果。": "Jede Ausführung liest die aktuellsten Datenquellen, Ontologien, Wissensbestände und Zuordnungsergebnisse des Projekts.",
+  "每次运行读取当前项目的最新数据来源、本体、知识资产与映射结果。": "Jede Ausführung liest die aktuellsten Datenquellen, Ontologien, Wissensbestände und Zuordnungsergebnisse des Projekts.",
   "每天": "Täglich",
   "每月": "Monatlich",
   "每月 {0} 日": "Monatlich am {0}.",

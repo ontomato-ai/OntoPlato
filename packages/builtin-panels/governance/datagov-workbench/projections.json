@@ -3,7 +3,7 @@
     "id": "builtin-product-gewu-modeling-session",
     "input": {
       "name": "格物 · 本体建模",
-      "description": "格物建模会话。当前本体来自 DataGov 活动项目的 readOntologyModel，与右侧本体树和图谱一致；sourceOverview 仅用于核对数据源与活动本体标识。",
+      "description": "格物建模会话。当前本体来自 DataGov 活动项目的 readOntologyModel，与右侧本体树和图谱一致；sourceOverview 仅用于核对数据来源与活动本体标识。",
       "visibility": "platform",
       "componentId": "@ontomato/sdk:GewuModelingWorkbench",
       "inputs": {
@@ -242,8 +242,8 @@
   {
     "id": "builtin-product-gewu-source-browser",
     "input": {
-      "name": "格物 · 数据源与表结构",
-      "description": "浏览数据源、表字段及关联，预览样本，编辑接入配置和建模范围。",
+      "name": "格物 · 数据来源与表结构",
+      "description": "浏览数据来源、表字段及关联，预览样本，编辑接入配置和建模范围。",
       "visibility": "platform",
       "componentId": "@ontomato/sdk:GewuSourceBrowser",
       "inputs": {},
@@ -529,7 +529,7 @@
   {
     "id": "builtin-product-gewu-source-changes",
     "input": {
-      "name": "格物 · 数据源变更中心",
+      "name": "格物 · 数据来源变更中心",
       "description": "展示源结构变化、影响分析和变更明细，承接处理及定位。",
       "visibility": "platform",
       "componentId": "@ontomato/sdk:GewuSourceChanges",

@@ -150,3 +150,4 @@
 - 2026-12-21：暴露视图、流程状态机、季度指标持久化、真实数据库迁移与 155 部署验证仍未完成；`coreLocked` 只是标记，不是权限/评审门禁。
 - 2026-12-21：数据同步目标不再要求重复填库连接：sync-engine 通过 PLATFORM_DATABASE_URL 读取当前域 business_config（dataAdapterConnections 或 multiDataSource.dataSources），自动填 PostgreSQL/MySQL 目标；密码仅在后端解析，候选列表不回传密码。
 - 2026-12-21：iframe 主线 `feature-datagov-fusion` 以最新 develop 为基线，选择性移植 V2 建模 Skill/治理元数据/审查与同步目标自动化提交；未带入 `feature-datagov-fusion-fix` 的原生工作台面板改造。两项改造在 fix 分支存在不代表在主线存在，PR 前要按分支核对。
+- 2026-12-23：按用户口径，数据治理/格物模块的简体中文前端文案把「数据源」统一改为「数据来源」，避免与 OntoPlato 平台自身的数据源概念冲突；i18n key 一并重命名，API 字段、变量名和协议不改，其他语言的译文保持原意。
