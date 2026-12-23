@@ -12,10 +12,15 @@ const argsSchema = z.object({ args: z.array(runtimeJsonValueSchema).max(8) }).st
 const fileSchema = z.object({ file: panelFileInputSchema }).strict();
 const resultSchema = z.object({ result: z.unknown() }).strict();
 const withoutImpact = new Set(["saveLayout", "saveModelingDraft", "uploadSourceFile"]);
-// An Agent may call the native structural writer only. The platform owns the
-// user and domain; the operation carries only the ontology and conversation
-// session. The governance project is resolved server-side, never supplied by
-// the agent.
+const saveDatasourceSecretFields = [
+  "/args/0/config/password", "/args/0/config/token", "/args/0/config/secret",
+  "/args/0/config/api_key", "/args/0/config/access_token", "/args/0/config/auth_token",
+  "/args/0/config/client_secret",
+] as const;
+// An Agent may call the native structural writer or the confirmed source registration only.
+// The platform owns the user and domain; the operation carries only the ontology,
+// source values and conversation session. The governance project is resolved
+// server-side, never supplied by the agent.
 const list = z.array(z.record(z.unknown()));
 const rows = list.min(1);
 const scope = { scope_hash: z.string().optional() };
@@ -211,7 +216,14 @@ function operation(name: string, write: boolean): PanelServerOperation {
       : name === "startWorkbenchCheck" ? "panels.gewu.checkCurrent" : "panels.gewu.write",
     targetSchema: z.null(),
     inputSchema: name === "uploadSourceFile" ? fileSchema : argsSchema, resultSchema,
+    ...(name === "saveDatasource" && { secretFields: saveDatasourceSecretFields }),
     async prepareCall(_host, call, { agentRun }) {
+      if (name === "saveDatasource") {
+        const [values, sourceId] = argsSchema.parse(call.input).args;
+        if (!values || typeof values !== "object" || Array.isArray(values)
+            || (sourceId !== undefined && !(Number.isSafeInteger(sourceId) && Number(sourceId) > 0))) rejectScope();
+        return call;
+      }
       if (name !== "writeOntology") {
         if (agentRun) rejectScope();
         return call;
@@ -221,7 +233,15 @@ function operation(name: string, write: boolean): PanelServerOperation {
       checkModelingContract(change);
       return call;
     },
-    describeConfirmation: name === "writeOntology" ? async (_host, call) => {
+    describeConfirmation: name === "saveDatasource" ? async (_host, call) => {
+      const args = argsSchema.parse(call.input).args;
+      const values = args[0] && typeof args[0] === "object" && !Array.isArray(args[0]) ? args[0] as Record<string, unknown> : {};
+      const kind = args.length > 1 ? "更新" : "新增";
+      const name = typeof values.name === "string" && values.name.trim() ? values.name.trim().slice(0, 200) : "未命名";
+      const type = typeof values.type === "string" && /^[a-z0-9_-]{1,64}$/i.test(values.type) ? values.type : "未知类型";
+      return { target: kind + "数据来源「" + name + "」（" + type + "）",
+        summary: kind + "数据来源并保存连接配置，随后读取数据来源目录。" };
+    } : name === "writeOntology" ? async (_host, call) => {
       const [ontology, , { action, payload }] = writeArgs.parse(argsSchema.parse(call.input).args);
       const labels = {batch_write:"对象簇",entities:"对象",attributes:"属性",relationships:"关系",domains:"业务域"};
       const items = "objects" in payload ? payload.objects : "entities" in payload ? payload.entities :

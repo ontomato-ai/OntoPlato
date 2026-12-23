@@ -5,6 +5,14 @@ Run node "<actual directory of SKILL.md>/scripts/modeling.mjs" with one of:
 - overview / scope: check project, ontology, source IDs and physical tables.
 - prescan '{"sourceIds":[3]}' / table '{"sourceId":3,"tableName":"orders","schema":"public"}': substitute actual IDs and physical names, schema optional. match takes sourceId and relationships. For special characters pass - and a quoted heredoc.
 - model / mappings / coverage / checks / todos use the active ontology; stop these reads on no_ontology.
+- connection-test '{"type":"postgresql","config":{...}}': read-only relational connectivity check; nothing is saved. Put the connector fields (host, port, database, schema, username, user, password, etc.) in config.
+- datasource: only when the user explicitly asks to add a data source and supplies the connection details. Stdin takes one JSON object with only name, type, optional description, optional tags and config. Never pass project_id, ontologyId, user or approval flags. The example is only a format; substitute the real connector fields and user-supplied values, never guess credentials. After saving, verify the receipt and overview.
+
+```sh
+node "<directory>/scripts/modeling.mjs" datasource <<'GEWU_JSON'
+{"name":"sales_warehouse","type":"postgresql","description":"Sales reporting database","config":{"name":"sales_warehouse","host":"192.0.2.10","port":5432,"database":"sales","schema":"public","username":"readonly_user","user":"readonly_user","password":"<user-supplied password>","charset":"utf8mb4","connect_timeout":30,"timeout":30}}
+GEWU_JSON
+```
 - write only for authorized, evidence-backed modeling. Format only; substitute actual data. Use null to create.
 
 ```sh

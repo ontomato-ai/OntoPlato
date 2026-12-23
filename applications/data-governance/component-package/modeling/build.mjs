@@ -133,7 +133,7 @@ import {buildDatasourceHarnessPayload} from '@/utils/dataAccessWorkbench.js'
 import {buildProjectWideAiExecutionContext} from '@/views/project-workbench/workbenchMappingActions.js'
 import {wizardBatches,scoreBySource} from '${file('adapters/wizard-sources.mjs')}'
 import {conversationTurns,interruptOf,decisionAnswer} from '${file('adapters/conversation-projection.mjs')}'
-import {modelGraph,checkedOntology,currentOntologyEvidence,canvasEvidence,turnCanvasEvidence,serviceReadbackKey,sourcePreview,proposalsFor,proposalConflicts,assertWritable} from '${chatContextPath}'
+import {modelGraph,checkedOntology,currentOntologyEvidence,canvasEvidence,turnCanvasEvidence,serviceReadbackKey,sourceReadbackKey,sourcePreview,proposalsFor,proposalConflicts,assertWritable} from '${chatContextPath}'
 import { TableOutlined } from '@ant-design/icons-vue'
 import AModal from 'ant-design-vue/es/modal'
 import AInput from 'ant-design-vue/es/input'
@@ -970,7 +970,7 @@ onBeforeUnmount(()=>{canvasEpoch++;confirmedSession.value='';detachCanvas?.()})
 // A completed operation is a hint only. Re-open the authorized active model,
 // including the transition from an empty project to its first ontology.
 const backgroundSessions=new Set()
-let lastObservedRun='',lastServiceRead='',pendingRead=false,readTimer
+let lastObservedRun='',lastServiceRead='',lastSourceRead='',pendingRead=false,readTimer
 function scheduleModelRead(){
  pendingRead=true
  clearTimeout(readTimer)
@@ -986,7 +986,7 @@ function scheduleModelRead(){
    void loadReleaseChainState()
  },200)
 }
-watch(id,()=>{clearTimeout(readTimer);lastObservedRun='';lastServiceRead='';pendingRead=false},{flush:'sync'})
+watch(id,()=>{clearTimeout(readTimer);lastObservedRun='';lastServiceRead='';lastSourceRead='';pendingRead=false},{flush:'sync'})
 watch([manualOpen,directMappingOpen,directPreview,switching],()=>{if(pendingRead)scheduleModelRead()})
 onBeforeUnmount(()=>clearTimeout(readTimer))
 function onRunProgress(snapshot){
@@ -998,6 +998,8 @@ function onRunProgress(snapshot){
  const run=snapshot.run,receipt=serviceReadbackKey(run,projectId,ontologyId)
  // Also reconcile after native confirmation or truncated tool output.
  if(receipt&&lastServiceRead!==receipt){lastServiceRead=receipt;scheduleModelRead()}
+ const sourceReceipt=sourceReadbackKey(run)
+ if(sourceReceipt&&lastSourceRead!==sourceReceipt){lastSourceRead=sourceReceipt;void sourcePage.value?.refresh()}
  if(run.status==='running')lastObservedRun=run.id
  else if(lastObservedRun===run.id){lastObservedRun='';scheduleModelRead()}
  if(directMappingOpen.value||manualOpen.value||directPreview.value)return
@@ -3182,7 +3184,6 @@ function handleGraphSelectField(payload){const field=payload?.field||payload;con
 function handleGraphEvent(event,node){if(event==='preview')openPreview(node);else if(event==='quick-map')handleTableAction('map-to-ontology',node);else if(event==='detail')handleTreeTitleClick(node);else if(event==='edit')status.value='编辑表信息暂沿用原数据来源工作台入口';else if(event==='remove')handleTableAction('remove-table',node)}
 function sourceTableKeysForGraph(){return sourceSchemaTables.value.map(table=>table.key)}
 async function refresh(keepKey=''){
- if(pending.value)return
  pending.value=true;status.value=''
  try{
   const payload=await props.bridge.readDataSources();datasourceProjectId.value=Number(payload?.projectId||payload?.data?.projectId||0);connectors.value=await props.bridge.readConnectors().catch(()=>[]);const list=payload?.sources||payload?.data?.sources||[];modelingScopePayload.value=(()=>{const scope=payload?.modelingScope||{};return {...scope,loaded:scope.loaded===true,can_edit:scope.loaded===true&&scope.can_edit===true,inline_preview:scope.loaded===true&&scope.inline_preview===true}})();sources.value=applyModelingScope(list.map(normalizeSource),modelingScopePayload.value)
@@ -3195,6 +3196,7 @@ async function refresh(keepKey=''){
  }catch(error){status.value='无法读取数据来源：'+(error?.message||String(error));message.error(status.value)}finally{pending.value=false}
 }
 function openCreate(){modalMode.value='create';selectedKey.value='';modalOpen.value=true}
+function handleTreeAction(action){if(action==='create')openCreate();else handleModuleAction(action)}
 function openEdit(node){selectedKey.value=node?.key||selectedKey.value;modalMode.value='edit';modalOpen.value=true}
 async function handleModalCreate(payload){pending.value=true;try{await props.bridge.saveDatasource(payload?.datasourcePayload||payload);modalOpen.value=false;status.value='数据来源已创建，正在读取结构';await refresh()}catch(error){message.error(error?.message||String(error))}finally{pending.value=false}}
 async function handleModalUpdate(payload){pending.value=true;try{const node=selectedNode.value;const id=Number(node?.id||node?.rawSource?.id||0);if(!id)throw Error('未找到要更新的数据来源');await props.bridge.saveDatasource(payload?.updatePayload||payload?.datasourcePayload||payload,id);modalOpen.value=false;status.value='数据来源已更新，目录已刷新';await refresh(selectedKey.value)}catch(error){message.error(error?.message||String(error))}finally{pending.value=false}}
@@ -3283,6 +3285,8 @@ defineExpose({refresh,changeProjection,focusChange,selectedNode,sources,openMode
       @open-table-data-preview="handlePreviewFromSidebar"
       @quick-map-source-tables="node => handleTableAction('map-to-ontology', node)"
       @module-action="handleModuleAction"
+      @tree-action="handleTreeAction"
+      @upload-file-datasource="handleModuleAction('upload-file-datasource')"
       @modeling-scope-action="openModelingScope"
       @tree-mapping-chip-click="handleTreeMappingChipClick"
       @tree-select="keys => { selectedKey = keys?.[0] || selectedKey }"

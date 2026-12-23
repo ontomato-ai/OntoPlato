@@ -5,6 +5,14 @@
 - overview / scope：核实当前项目、本体、来源 ID、物理表与建模范围。只要本轮数量时可用 source_overview。
 - prescan '{"sourceIds":[3]}' / table '{"sourceId":3,"tableName":"orders","schema":"public"}'：用真实 ID 和物理名替换示例，schema 可省。match 传 {"sourceId":数字,"relationships":[候选项]}。含特殊字符用命令后跟 - 及单引号 heredoc 输入 JSON。
 - model / mappings / coverage / checks / todos：自动读取活动本体，no_ontology 时不重复调用。
+- connection-test '{"type":"postgresql","config":{...}}'：只读验证关系型数据库连通性，不保存；config 填该连接器需要的 host、port、database、schema、username、user、password 等字段。
+- datasource：只在用户明确要求新增数据来源且已提供连接信息时使用，从标准输入接收单一 JSON，顶层只允许 name、type、description（可选）、tags（可选）、config。不传 project_id、ontologyId、用户或确认标记。示例仅说明格式，按实际连接器与用户提供的值替换，不猜凭据；保存后按回执和 overview 核对。
+
+```sh
+node "<目录>/scripts/modeling.mjs" datasource <<'GEWU_JSON'
+{"name":"sales_warehouse","type":"postgresql","description":"销售分析库","config":{"name":"sales_warehouse","host":"192.0.2.10","port":5432,"database":"sales","schema":"public","username":"readonly_user","user":"readonly_user","password":"<用户提供的密码>","charset":"utf8mb4","connect_timeout":30,"timeout":30}}
+GEWU_JSON
+```
 - write：只在用户要求且证据齐备时。下例仅说明格式，不可照抄；按实际范围、动作与业务事实填写。新建本体时 ontologyId 为 null。
 
 ```sh

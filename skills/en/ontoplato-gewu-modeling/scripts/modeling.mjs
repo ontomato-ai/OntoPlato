@@ -10,8 +10,10 @@ const reads = {
   match: 'wizard.gewu_readExpectedMatch', model: 'modeling.gewu_readOntologyModel',
   mappings: 'modeling.gewu_readMappings', coverage: 'report.gewu_readWorkbenchCoverage',
   checks: 'checks.gewu_readWorkbenchChecks', todos: 'checks.gewu_readGovernanceTodos',
+  'connection-test': 'sources.gewu_testDatabaseConnection',
 }
 const writer = 'modeling.gewu_writeOntology'
+const sourceWriter = 'sources.gewu_saveDatasource'
 const id = n => Number.isSafeInteger(n) && n > 0
 const key = s => typeof s === 'string' && /^[a-zA-Z0-9_-]{1,160}$/.test(s)
 const object = x => !!x && typeof x === 'object' && !Array.isArray(x)
@@ -19,6 +21,18 @@ const rows = a => Array.isArray(a) && a.length > 0 && a.every(object)
 const ensure = (valid, code) => { if (!valid) throw new Error(code) }
 const shape = (arg, keys) => ensure(object(arg) && Object.keys(arg).every(k => keys.includes(k)), 'INVALID_ARGUMENTS')
 const canonical = (_, v) => object(v) ? Object.fromEntries(Object.keys(v).sort().map(k => [k, v[k]])) : v
+
+function datasourceValues(input) {
+  shape(input, ['name','type','description','tags','config'])
+  ensure(typeof input.name === 'string' && input.name.trim() && input.name.trim().length <= 200, 'INVALID_DATASOURCE')
+  ensure(typeof input.type === 'string' && /^[a-z0-9][a-z0-9_-]{0,63}$/i.test(input.type), 'INVALID_DATASOURCE')
+  ensure(input.description === undefined || typeof input.description === 'string', 'INVALID_DATASOURCE')
+  ensure(input.tags === undefined || (Array.isArray(input.tags) && input.tags.length <= 100 && input.tags.every(tag => typeof tag === 'string')), 'INVALID_DATASOURCE')
+  ensure(object(input.config) && Object.keys(input.config).length > 0, 'INVALID_DATASOURCE')
+  return { name: input.name.trim(), type: input.type.trim().toLowerCase(),
+    ...(input.description !== undefined && { description: input.description }),
+    ...(input.tags !== undefined && { tags: [...input.tags] }), config: input.config }
+}
 
 function validateChange({ action, payload, ontologyId }, sources) {
   const field = action === 'batch_write' ? 'objects' : action
@@ -59,7 +73,7 @@ export async function execute(verb, input = {}, env = process.env, request = fet
   const url = new URL(base)
   ensure(['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash
     && url.pathname.endsWith('/sessions/' + sessionId + '/business/workbench'), 'INVALID_CALLBACK')
-  ensure(verb === 'write' || Object.hasOwn(reads, verb), 'UNKNOWN_COMMAND')
+  ensure(verb === 'write' || verb === 'datasource' || Object.hasOwn(reads, verb), 'UNKNOWN_COMMAND')
 
   // Preserve the run locale across the managed callback, including questions.
   const language = String(env.ONTOMATO_LANGUAGE || '').trim().replaceAll('_', '-')
@@ -80,7 +94,7 @@ export async function execute(verb, input = {}, env = process.env, request = fet
     return result
   }
   function operation(operationId, args) {
-    const call = { ...(operationId === writer ? { target: null } : {}), input: { args } }
+    const call = { ...(operationId === writer || operationId === sourceWriter ? { target: null } : {}), input: { args } }
     // The platform indexes persisted intents by owner + runId + toolCallId.
     // Include the original target (0=create), never infer an update on retry.
     const digest = createHash('sha256').update(JSON.stringify([operationId, call], canonical)).digest('hex')
@@ -97,6 +111,30 @@ export async function execute(verb, input = {}, env = process.env, request = fet
   // projectId is an internal DataGov routing value. Never expose it as a
   // GeWu conversation concept or require it from the Agent input.
   const context = { ontologyId }
+  if (verb === 'datasource') {
+    const values = datasourceValues(input)
+    const intent = await post('intents', operation(sourceWriter, [values]))
+    ensure(intent.operationId === sourceWriter && key(intent.intentId), 'INVALID_INTENT')
+    const receipt = { kind: 'gewu.datasource.receipt', ...context, name: values.name, sourceType: values.type }
+    if (intent.autoMode === false && key(intent.questionId)) return { ...receipt, status: 'pending_confirmation' }
+    ensure(intent.autoMode === true && intent.questionId === undefined, 'CONFIRMATION_REQUIRED')
+    const dispatch = await post('intents/' + intent.intentId + '/dispatch', {})
+    const data = dispatch.outcome?.data?.result
+    const created = data?.datasource || data?.source || (data?.id ? data : null)
+    ensure(dispatch.intentId === intent.intentId && dispatch.kind === 'dispatched' && dispatch.outcome?.kind === 'success'
+      && created && id(created.id) && Number(created.project_id) === projectId && created.name === values.name, 'WRITE_UNVERIFIED')
+    const active = await read('overview')
+    ensure(active.projectId === projectId && Array.isArray(active.sources), 'SOURCE_UNVERIFIED')
+    const saved = active.sources.find(source => source.sourceId === created.id)
+    ensure(saved && saved.name === values.name, 'SOURCE_UNVERIFIED')
+    return { ...receipt, status: 'applied', sourceId: created.id, sourceType: saved.sourceType || values.type }
+  }
+  if (verb === 'connection-test') {
+    shape(input, ['type','config'])
+    ensure(typeof input.type === 'string' && /^[a-z0-9][a-z0-9_-]{0,63}$/i.test(input.type) && object(input.config) && Object.keys(input.config).length > 0, 'INVALID_DATASOURCE')
+    const tested = await read(verb, [{ project_id: projectId, connector_type: input.type.trim().toLowerCase(), config: input.config }])
+    return { ...context, connection: tested }
+  }
   if (verb === 'write') {
     shape(input, ['ontologyId','action','payload'])
     ensure(input.ontologyId === ontologyId, 'TARGET_CHANGED')
@@ -153,9 +191,10 @@ export async function execute(verb, input = {}, env = process.env, request = fet
 async function main() {
   const [, , verb, inline] = process.argv
   try {
-    ensure(process.argv.length <= 4 && (verb !== 'write' || !inline), 'USE_STDIN_FOR_WRITE')
+    const stdinOnly = verb === 'write' || verb === 'datasource'
+    ensure(process.argv.length <= 4 && (!stdinOnly || !inline), 'USE_STDIN')
     let raw = inline
-    if (verb === 'write' || inline === '-') {
+    if (stdinOnly || inline === '-') {
       raw = ''
       process.stdin.setEncoding('utf8')
       for await (const chunk of process.stdin) {
@@ -170,7 +209,7 @@ async function main() {
     const code = e instanceof SyntaxError ? 'INVALID_JSON' :
       /^[A-Z][A-Z0-9_]{1,90}$/.test(e.message) ? e.message : 'CALL_FAILED'
     console.log(JSON.stringify({ kind: 'gewu.modeling.error', code, status: 'unverified',
-      ...(verb === 'write' && { next: 'Read model and mappings. Do not retry a write.' }) }))
+      ...((verb === 'write' || verb === 'datasource') && { next: 'Read model and sources. Do not retry a write.' }) }))
     process.exitCode = 1
   }
 }

@@ -25,6 +25,8 @@ compatibility: 格物工作台受管会话；仅界面交互需要 page-control�
 - 来源清单 overview，建模范围 scope。每项命令直接读取标准输出，不创建或依赖 /tmp、共享目录、历史文件或其他临时文件。需要汇总较长的只读 JSON 时在同一命令内用管道将输出传给 node 进行内存统计；不要重复查同一份数据。按来源分析用 `prescan '{"sourceIds":[3]}'`，按资源查 `table '{"sourceId":3,"tableName":"物理名"}'`，同名表补 schema。按实际 ID 和物理名填写。候选匹配 match 传 sourceId、relationships。查询数量可直接用本轮 source_overview.tableCount。
 - 当前详情 model，映射 mappings，检查 checks，覆盖率 coverage，待办 todos。不传 ID。无本体时返回 no_ontology，跳过详情。读取失败不等于空模型。用户只要分析、建议或预览时不写入。完整调用格式见 references/live-page.md。
 
+- 用户明确提供连接信息并要求新增数据来源时：关系型数据库先用 `connection-test '{"type":"postgresql","config":{...}}'` 只读验证连通性，再用 `datasource` 从标准输入提交（只接收 name、type、description、tags、config）。不猜凭据、不在回复中复述密码；pending_confirmation 时结束本轮等待原生确认，不代为确认；applied 后核对返回的 sourceId、name 与 overview。页面未连接也可使用，完整格式见 references/live-page.md。
+
 原生 batch_write 组包约束（含隔离验证或返回参数时，同一契约）：
 - 不把多个独立业务域的全部字段拼成一个巨型参数。按有关联的业务对象簇分批，保持同一身份变更与受影响的关系在同一批；不要逐表机械拆单。只用已核实的字段和必要的契约键。参数 JSON 解析失败时，修正结构、缩小到完整的业务簇，仅使用下述随包 write 命令；不得靠临时文件或拼接占位符传参。
 - 页面中断后的继续请求：先核对本轮建模范围与当前本体；已有本体须回读并比对来源、身份和已完成对象。not_executed 只表示该次未执行，不能推断先前批次未写。只补原请求范围内未完成的部分，回执不明时先核实，禁止重发整批或代替用户确认。

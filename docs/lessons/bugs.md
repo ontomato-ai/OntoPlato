@@ -30,3 +30,10 @@
 - 防再犯：平台身份桥新增角色事实必须显式签名并按项目作用域映射；不要用全局管理员或普通 viewer 角色代替域管理员，也不能让客户端自行声明角色。
 
 - 2026-12-22: 155 native GeWu chat files were session workspace attachments, not data sources. Template import also failed because compose env pointed DATA_GOV storage at /app/storage while API/worker share datagov_api_data at /app/uploads. Import structured chat attachments through uploadSourceFile and keep storage path/mount aligned.
+
+## 2026-12-23 · 格物原生数据来源接入（AI 注册、目录刷新、空态入口）
+
+- 现象：155 原生格物会话中用户要求新增 PostgreSQL 数据来源，AI 回答“没有数据来源注册能力”；手工新增确认后 toast 提示创建成功但右侧数据来源列表仍为空；空态“上传文件型数据来源 / 新增连接型数据来源”按钮无响应。
+- 根因：原生会话技能 CLI 只暴露读取与 `writeOntology`，`gewu.saveDatasource` 虽已注册但 `prepareCall` 拒绝所有非 `writeOntology` 的 agentRun，模型因此没有可执行命令；原生 source browser 的 `refresh()` 用 `pending` 防重入，而 `handleModalCreate/Update`、`handleFileUpload`、`runSourceAction` 在 `pending=true` 内调用 `await refresh()` 所以直接返回；生成模板只绑定 `module-action`，漏绑 `tree-action` 与 `upload-file-datasource`。
+- 修复：`ontoplato-gewu-modeling` 增加 `connection-test` 与 `datasource`（stdin JSON，只允许 name/type/description/tags/config）；允许 agentRun 的 `saveDatasource` 经平台确认与回读，密码字段声明为 secretFields；移除 refresh 的错误重入短路，补齐空态事件，并让 `serviceReadbackKey`/`sourceReadbackKey` 驱动数据来源目录自动刷新。
+- 防再犯：新增原生写操作要同时打通 CLI、SKILL.md/references、operations.prepareCall allowlist、投影与测试；pending 状态不能作为刷新函数的全局互斥；原生转换模板监听的事件要与源 Vue 组件 emits 对齐。

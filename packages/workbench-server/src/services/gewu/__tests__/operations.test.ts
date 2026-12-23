@@ -297,4 +297,24 @@ describe("native GeWu product bindings", () => {
       expect(op?.effect === "write" && op.inspectImpact).toBeTruthy();
     }
   });
+
+  it("allows an agent-confirmed datasource registration without opening other native writes", async () => {
+    const op = gewuOperations.find(o => o.handlerRef === "gewu.saveDatasource");
+    if (!op || op.effect !== "write" || !op.prepareCall || !op.describeConfirmation) throw Error("missing datasource guard");
+    expect(op.secretFields).toContain("/args/0/config/password");
+    const agentRun = { sessionId: "local", runId: "test", toolCallId: "fixture-source" };
+    const payload = { name: "mokua_test_admin", type: "postgresql", config: { host: "192.0.2.10", port: "5432", database: "mokua_test", username: "root", user: "root", password: "fixture-secret" } };
+    const prepared = await op.prepareCall(host, { target: null, input: { args: [payload] } }, { agentRun });
+    expect(prepared).toEqual({ target: null, input: { args: [payload] } });
+    const described = await op.describeConfirmation(host, prepared);
+    expect(described?.target).toContain("新增数据来源「mokua_test_admin」（postgresql）");
+    expect(described?.summary).toContain("数据来源目录");
+    expect(JSON.stringify(described)).not.toContain("fixture-secret");
+    for (const args of [[], [null], [payload, 0], ["x"]]) {
+      await expect(op.prepareCall(host, { target: null, input: { args } }, { agentRun })).rejects.toMatchObject({ code: "GEWU_SCOPE_INVALID" });
+    }
+    const blocked = gewuOperations.find(o => o.handlerRef === "gewu.saveMapping");
+    if (blocked?.effect !== "write" || !blocked?.prepareCall) throw Error("missing write guard");
+    await expect(blocked.prepareCall(host, { target: null, input: { args: [1, payload] } }, { agentRun })).rejects.toThrow();
+  });
 });

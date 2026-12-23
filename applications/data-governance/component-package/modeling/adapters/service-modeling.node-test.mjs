@@ -8,7 +8,7 @@ import { readPanelOperationRequestSchema, createPanelHumanOperationIntentRequest
   dispatchPanelHumanOperationIntentRequestSchema } from '../../../../../packages/contracts/src/panel-agent.ts'
 import { modelingMethods } from '../../../../../packages/workbench-server/src/services/gewu/methods.mjs'
 import { execute } from '../../../../../skills/zh/ontoplato-gewu-modeling/scripts/modeling.mjs'
-import { serviceReadbackKey } from './source-context.mjs'
+import { serviceReadbackKey, sourceReadbackKey } from './source-context.mjs'
 
 const file = p => readFile(new URL('../../../../../' + p, import.meta.url), 'utf8')
 test('reactive session dependencies initialize before eager watchers; no foreground requirement for service calls',async()=>{
@@ -28,13 +28,25 @@ function fixture(options={}) {
   const base='http://fixture.invalid/v1/channel/hosts/workbench/domains/fixture/sessions/'+sessionId+'/business/workbench'
   const env={ONTOMATO_WORKBENCH_URL:base, ONTOMATO_EXECUTION_CALLBACK:'fixture', ONTOMATO_RUN_ID:runId, ONTOMATO_SESSION_ID:sessionId}
   if(options.language)env.ONTOMATO_LANGUAGE=options.language
-  const log={calls:[],writes:0,keys:[],dispatch:0,languages:[]}
-  let ontologyId=options.ontologyId??null, intent, result
+  const log={calls:[],writes:0,keys:[],dispatch:0,languages:[],created:[],tests:[]}
+  let ontologyId=options.ontologyId??null, intent, result, intentMethod, sources=[{id:3,name:'test',config:'private'}]
   const methods=modelingMethods({projectId:7},async (path,req)=>{
-    assert.match(path,/[?&]project_id=7\b/)
+    if(path.includes('/sources/test-database-connection'))assert.equal(JSON.parse(req.body).project_id,7)
+    else assert.match(path,/[?&]project_id=7\b/)
     if(path.startsWith('/v1/ontology/?'))return ontologyId?[{id:ontologyId}]:[]
     if(path.includes('/tables?'))return {tables:[{table_name:'orders',columns:[{name:'id',type:'integer',sample:'private'}]}]}
-    if(path.includes('/sources?'))return {sources:[{id:3,name:'test',config:'private'}]}
+    if(path.includes('/sources/test-database-connection')){
+      assert.equal(req.method,'POST');const data=JSON.parse(req.body);assert.equal(data.project_id,7)
+      log.tests.push(data);return {connected:true,status:'connected',message:'连接成功',elapsed_ms:12}
+    }
+    if(path.includes('/sources?')){
+      if((req?.method||'GET')==='POST'){
+        const values=JSON.parse(req.body);assert.equal('project_id' in values,false)
+        const created={id:10,project_id:7,name:values.name,type:values.type,status:'pending',...options.created}
+        sources=[...sources,created];log.created.push(values);return created
+      }
+      return {sources}
+    }
     if(path.includes('modeling-scope'))return {items:[]}
     if(path.includes('modeling-prescan')){
       assert.deepEqual(JSON.parse(req.body),{project_id:7,datasource_ids:[3]})
@@ -67,7 +79,7 @@ function fixture(options={}) {
       assert.deepEqual(body,{})
       log.dispatch++
       // Like the platform store, replay an existing receipt instead of executing again.
-      result??=await methods.writeOntology(...intent.call.input.args)
+      result??=await (intentMethod==='saveDatasource'?methods.saveDatasource(...intent.call.input.args):methods.writeOntology(...intent.call.input.args))
       if(options.lost)throw Error('SIMULATED_LOST_RECEIPT')
       return respond({kind:'dispatched',intentId,outcome:{kind:'success',data:{result}}})
     }
@@ -86,12 +98,18 @@ function fixture(options={}) {
     }
     assert.ok(url.endsWith('/intents'))
     createPanelHumanOperationIntentRequestSchema.parse(body)
-    assert.equal(method,'writeOntology')
-    assert.equal(body.call.input.args.length,3)
-    assert.equal(body.call.input.args[0],ontologyId??0)
-    assert.equal(body.call.input.args[1],sessionId)
+    if(method==='saveDatasource'){
+      assert.equal(body.operationId,'sources.gewu_saveDatasource')
+      assert.equal(body.call.target,null)
+      assert.equal(body.call.input.args.length,1)
+    }else{
+      assert.equal(method,'writeOntology')
+      assert.equal(body.call.input.args.length,3)
+      assert.equal(body.call.input.args[0],ontologyId??0)
+      assert.equal(body.call.input.args[1],sessionId)
+    }
     log.keys.push(body.agentRun.toolCallId)
-    intent=body
+    intent=body;intentMethod=method
     return respond({intentId,operationId:body.operationId,autoMode:!options.ask,
       ...(options.ask||options.ambiguous?{questionId:randomUUID()}:{})})
   }
@@ -174,4 +192,60 @@ test('loss after dispatch, invalid receipt or wrong readback never produce a rep
     assert.equal(log.dispatch,1)
     assert.equal(log.writes,1)
   }
+})
+
+test('native source browser wires empty-state actions and refreshes after pending writes',async()=>{
+  const source=await file('applications/data-governance/component-package/modeling/build.mjs')
+  assert.match(source,/function handleTreeAction\(action\)\{if\(action==='create'\)openCreate\(\);else handleModuleAction\(action\)\}/)
+  assert.match(source,/@tree-action="handleTreeAction"/)
+  assert.match(source,/@upload-file-datasource="handleModuleAction\('upload-file-datasource'\)"/)
+  assert.doesNotMatch(source,/async function refresh\(keepKey=''\)\{\r?\n\s*if\(pending\.value\)return/)
+  assert.match(source,/sourceReadbackKey\(run\)/)
+  assert.match(source,/if\(sourceReceipt&&lastSourceRead!==sourceReceipt\)\{lastSourceRead=sourceReceipt;void sourcePage\.value\?\.refresh\(\)\}/)
+})
+const datasourceInput={name:'mokua_test_admin',type:'PostgreSQL',description:'agent created source',tags:['ops'],config:{host:'192.0.2.10',port:5432,database:'mokua_test',schema:'public',username:'root',user:'root',password:'fixture-secret',charset:'utf8mb4',connect_timeout:30,timeout:30,remark:''}}
+test('datasource uses the same confirmed native write, verifies readback and never returns its secret',async()=>{
+  const {call,log,runId}=fixture()
+  const receipt=await call('datasource',datasourceInput)
+  assert.equal(receipt.kind,'gewu.datasource.receipt')
+  assert.equal(receipt.status,'applied')
+  assert.equal(receipt.sourceId,10)
+  assert.equal(receipt.name,datasourceInput.name)
+  assert.equal(receipt.sourceType,'postgresql')
+  assert.equal('config' in receipt,false)
+  assert.equal(JSON.stringify(receipt).includes('fixture-secret'),false)
+  assert.deepEqual(log.calls,['sourceOverview','saveDatasource','sourceOverview'])
+  assert.equal(log.created.length,1)
+  assert.equal(log.created[0].type,'postgresql')
+  assert.deepEqual(log.created[0],{...datasourceInput,type:'postgresql'})
+  const tool={kind:'tool',toolName:'bash',status:'completed',runId,toolCallId:'source-1',output:JSON.stringify(receipt)}
+  assert.equal(sourceReadbackKey({id:runId,process:[tool]}),runId+':source-1')
+  for(const patch of [{output:'created'},{runId:'previous'},{status:'failed'},{output:JSON.stringify({...receipt,status:'pending_confirmation'})},{output:JSON.stringify({...receipt,sourceId:0})}])
+    assert.equal(sourceReadbackKey({id:runId,process:[{...tool,...patch}]}),null)
+})
+test('datasource waits for native confirmation, rejects bad input and never trusts a mismatched readback',async()=>{
+  const ask=fixture({ask:true})
+  const receipt=await ask.call('datasource',datasourceInput)
+  assert.equal(receipt.status,'pending_confirmation')
+  assert.equal(ask.log.dispatch,0)
+  assert.equal(ask.log.created.length,0)
+  assert.equal(JSON.stringify(receipt).includes('fixture-secret'),false)
+  for(const patch of [{name:''},{type:'post gres'},{config:{}},{project_id:7},{config:{},extra:true}])
+    await assert.rejects(ask.call('datasource',{...datasourceInput,...patch}),/INVALID_ARGUMENTS|INVALID_DATASOURCE/)
+  assert.equal(ask.log.keys.length,1)
+  await assert.rejects(fixture({ambiguous:true}).call('datasource',datasourceInput),/CONFIRMATION_REQUIRED/)
+  await assert.rejects(fixture({created:{project_id:9}}).call('datasource',datasourceInput),/WRITE_UNVERIFIED/)
+  await assert.rejects(fixture({created:{name:'other'}}).call('datasource',datasourceInput),/WRITE_UNVERIFIED/)
+})
+test('connection-test is a read scoped by the server project and exposes only the result',async()=>{
+  const {call,log}=fixture()
+  const res=await call('connection-test',{type:'PostgreSQL',config:datasourceInput.config})
+  assert.equal(res.connection.connected,true)
+  assert.equal(log.tests.length,1)
+  assert.equal(log.tests[0].connector_type,'postgresql')
+  assert.equal(log.tests[0].config.password,'fixture-secret')
+  assert.equal(log.created.length,0)
+  assert.equal(log.dispatch,0)
+  for(const patch of [{type:''},{config:{}},{type:'postgresql',config:{},extra:true}])
+    await assert.rejects(call('connection-test',{type:'postgresql',config:datasourceInput.config,...patch}),/INVALID_ARGUMENTS|INVALID_DATASOURCE/)
 })
