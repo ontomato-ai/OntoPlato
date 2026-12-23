@@ -916,12 +916,14 @@ test('native import-tables ingests Agent-prepared Parquet/CSV from a legacy JSON
   } finally { rmSync(dir,{recursive:true,force:true}) }
 })
 
-test('GeWu chat attachments stay conversation inputs and are never implicitly imported as data sources', async () => {
+test('GeWu chat attachments accept arbitrary safe file types and never get implicitly imported as data sources', async () => {
   const candidate=await file('applications/data-governance/component-package/modeling-candidate/modeling-session.mjs')
   const build=await file('applications/data-governance/component-package/modeling/build.mjs')
   assert.match(candidate,/Attachments stay conversation inputs/)
   assert.doesNotMatch(candidate,/host\.importAttachment/)
   assert.doesNotMatch(build,/host\.importAttachment\s*=/)
   assert.match(candidate,/const receipt=await host\.upload\(key,x\.file\)/)
+  assert.doesNotMatch(candidate,/请选择常用文档、表格、文本或图片文件/)
+  assert.doesNotMatch(candidate,/txt\|csv\|tsv\|json\|md\|xml\|sql/)
+  assert.match(candidate,/不能包含路径分隔符或控制字符/)
 })
-
