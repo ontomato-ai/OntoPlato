@@ -38,11 +38,18 @@ function copyTree(source, destination) {
 }
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const args = parseOptions(process.argv.slice(2), { "--arch": "value" });
+const args = parseOptions(process.argv.slice(2), { "--arch": "value", "--image": "value" });
 const arch = args["--arch"];
+const imageKey = args["--image"] ?? "sync-engine";
+const imageSpecs = {
+  "sync-engine": { target: "sync-engine", image: "ontoplato-sync-engine" },
+  "data-gov-dag": { target: "data-gov-dag", image: "ontoplato-data-gov-dag" },
+};
+const imageSpec = imageSpecs[imageKey];
+if (!imageSpec) throw new Error(`Unknown image: ${imageKey}`);
 const version = readRevision(readFileSync(join(root, "pom.xml"), "utf8"));
 const stamp = buildStamp(version, sourceIdentity(root));
-const context = stagingDirectory(root, "sync-engine", arch);
+const context = stagingDirectory(root, imageKey, arch);
 
 copyTree(join(root, "services/sync-engine/backend"), join(context, "backend"));
 
@@ -60,13 +67,15 @@ docker([
   "--platform",
   `linux/${arch}`,
   "--load",
+  "--target",
+  imageSpec.target,
   ...imageCacheArgs(),
   ...imageBuildArgs(),
-  ...imageLabels("ontoplato-sync-engine", version, stamp),
+  ...imageLabels(imageSpec.image, version, stamp),
   "-t",
-  `ontoplato-sync-engine:${stamp}-${arch}`,
+  `${imageSpec.image}:${stamp}-${arch}`,
   "-t",
-  `ontoplato-sync-engine:deploy-${arch}`,
+  `${imageSpec.image}:deploy-${arch}`,
   "-f",
   dockerfile,
   context,
