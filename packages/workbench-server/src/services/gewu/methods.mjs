@@ -599,7 +599,15 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
     for(const key of ['table_name','datasource_name','datasource_id','source_group','expected_rows','column_metadata','table_comment','sheet_name','source_paths'])if(raw[key]!==undefined)table[key]=raw[key]
     uploadedTables.push(table)
    }
-   return apiPost('/v1/data-access/prepared-tables/import',{tables:uploadedTables})
+   const result=await apiPost('/v1/data-access/prepared-tables/import',{tables:uploadedTables})
+   if(!result||typeof result!=='object'||Array.isArray(result))throw Error('PREPARED_TABLES_IMPORT_UNVERIFIED')
+   if(result.success!==true){
+    const receipts=Array.isArray(result.receipts)?result.receipts:[]
+    const failed=receipts.filter(item=>!item?.success).map(item=>String(item?.table_name||'unknown')+'：'+String(item?.error||'导入失败').slice(0,500))
+    const saved=receipts.filter(item=>item?.success).length
+    throw Error((saved?'部分表已导入，但仍有表失败：':'数据表导入失败：')+(failed.join('；')||'平台未返回成功回执'))
+   }
+   return result
   }
  async function uploadSourceFile(file, options={}) {
    const body = new FormData()

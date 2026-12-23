@@ -655,8 +655,12 @@ export async function execute(verb, input = {}, env = process.env, request = fet
     ensure(intent.autoMode === true && intent.questionId === undefined, 'CONFIRMATION_REQUIRED')
     const dispatch = await post('intents/' + intent.intentId + '/dispatch', {})
     const data = dispatch.outcome?.data?.result
-    ensure(dispatch.intentId === intent.intentId && dispatch.kind === 'dispatched' && dispatch.outcome?.kind === 'success'
-      && object(data) && Array.isArray(data.receipts), 'PREPARED_TABLES_IMPORT_UNVERIFIED')
+    ensure(dispatch.intentId === intent.intentId && dispatch.kind === 'dispatched', 'PREPARED_TABLES_IMPORT_UNVERIFIED')
+    if (dispatch.outcome?.kind !== 'success') {
+      const reason = dispatch.outcome?.message || dispatch.outcome?.error?.message || dispatch.outcome?.error || ''
+      throw Error('PREPARED_TABLES_IMPORT_FAILED' + (reason ? ': ' + String(reason).slice(0,1500) : ''))
+    }
+    ensure(object(data) && Array.isArray(data.receipts), 'PREPARED_TABLES_IMPORT_UNVERIFIED')
     const ok = data.receipts.filter(item => item?.success)
     const failed = data.receipts.filter(item => !item?.success)
     if (ok.length) {

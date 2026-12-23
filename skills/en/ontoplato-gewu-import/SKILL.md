@@ -13,6 +13,7 @@ Old data governance already established the right split; do not invent a “stan
 1. The Agent writes code in its workspace to read and parse the original file (JSON/Parquet/XML/HTML/messy Excel/tables extracted from documents, any format).
 2. Emit standard table data files, **preferring Parquet** (columnar, compressed, typed, fast), with CSV/TSV as fallback; a single-row header is only a simple-file convention, not a reason to force every input into multi-row-header Excel.
 3. Write one UTF-8 JSON manifest (`manifest_path`, or inline `tables`) describing every table. Each item has `table_name`, `file_path`, and optional `datasource_name`, `source_group`, `expected_rows`, `column_metadata`, `table_comment`, `source_paths`, etc. Data rows stay in the referenced files and are streamed—**never inline large row batches into JSON/model output**.
+   Each `column_metadata` column accepts only `display_name` (business name) and `description`; the Parquet/CSV file itself defines column types, and extra hints such as `data_type`/`type` are ignored.
 4. Use the deterministic legacy `import_prepared_tables` capability: per-table validation/import, streaming batched inserts, Chinese names/descriptions in `column_metadata`, real row-count receipts and idempotent retries. Do not use Excel as the universal intermediate format.
 
 5. Write the manifest in the workspace (for example `outputs/import.json`) and call native `import-tables` on stdin:

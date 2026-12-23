@@ -59,11 +59,13 @@ function fixture(options={}) {
       assert.equal(req.method,'POST')
       const data=JSON.parse(req.body)
       const receipts=data.tables.map(table=>{
+        if(table.table_name==='reject')return {success:false,table_name:'reject',error:'字段 id 只支持业务名称和说明；字段类型以文件为准'}
         const dsId=table.datasource_id||10
         if(!sources.some(source=>source.id===dsId))sources=[...sources,{id:dsId,name:table.datasource_name||table.table_name,type:'staging'}]
         return {success:true,reused:false,datasource_id:dsId,table_name:table.table_name,row_count:table.expected_rows??2,column_count:2}
       })
-      return {success:true,receipts,failed_tables:[],verified_rows:receipts.reduce((n,item)=>n+item.row_count,0),datasource_ids:[...new Set(receipts.map(item=>item.datasource_id))]}
+      const success=receipts.every(item=>item.success)
+      return {success,receipts,failed_tables:receipts.filter(item=>!item.success).map(item=>item.table_name),verified_rows:receipts.filter(item=>item.success).reduce((n,item)=>n+item.row_count,0),datasource_ids:[...new Set(receipts.filter(item=>item.success).map(item=>item.datasource_id))]}
     }
     if(path.startsWith('/v1/file-onboarding/template-layout-suggestion')){
       const file=req.body.get('file');assert.ok(file)
@@ -913,6 +915,7 @@ test('native import-tables ingests Agent-prepared Parquet/CSV from a legacy JSON
     await assert.rejects(call('import-tables',{tables:[{table_name:'raw',file_path:jsonPath}]}),/INVALID_PREPARED_IMPORT/)
     await assert.rejects(call('import-tables',{tables:[{table_name:'missing',file_path:join(dir,'missing.parquet')}]}),/PREPARED_FILE_NOT_FOUND/)
     await assert.rejects(call('import-tables',{manifest_path:join(dir,'missing.json')}),/INVALID_PREPARED_MANIFEST/)
+    await assert.rejects(call('import-tables',{tables:[{table_name:'reject',file_path:csvPath}]}),/字段 id 只支持业务名称和说明/)
   } finally { rmSync(dir,{recursive:true,force:true}) }
 })
 

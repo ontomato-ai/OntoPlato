@@ -41,6 +41,32 @@ def _text(item: dict[str, Any], key: str, *, required: bool = False) -> str | No
     return value.strip()
 
 
+def _column_metadata(raw: Any) -> dict[str, dict[str, str]]:
+    """Keep business annotations accepted by the legacy importer.
+
+    Agents often include ``data_type``/``type`` hints copied from their parser.
+    Column types must come from the normalized Parquet/CSV file itself, so such
+    extra annotations are ignored instead of rejecting every table in a batch.
+    """
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise ValueError("column_metadata 必须是对象")
+    cleaned: dict[str, dict[str, str]] = {}
+    for name, labels in raw.items():
+        if not isinstance(name, str) or not isinstance(labels, dict):
+            raise ValueError("column_metadata 每列必须是对象")
+        entry: dict[str, str] = {}
+        for key in ("display_name", "description"):
+            value = labels.get(key)
+            if value is not None:
+                if not isinstance(value, str):
+                    raise ValueError(f"column_metadata.{name}.{key} 必须是字符串")
+                entry[key] = value
+        cleaned[name] = entry
+    return cleaned
+
+
 @router.post("/prepared-tables/import", response_model=BaseResponse)
 async def import_prepared_tables_native(
     project_id: int = Query(..., gt=0),
@@ -108,7 +134,7 @@ async def import_prepared_tables_native(
                 datasource_id=datasource_id,
                 sheet_name=_text(raw, "sheet_name"),
                 expected_rows=expected_rows,
-                column_metadata=metadata or {},
+                column_metadata=_column_metadata(metadata),
                 source_fingerprint=_sha256_file(path),
                 source_group=_text(raw, "source_group"),
                 table_comment=_text(raw, "table_comment"),
