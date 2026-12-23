@@ -2,7 +2,10 @@
   "manifest": {
     "state": {
       "platformTarget": {
-        "type": { "kind": "object", "objectType": "platform:SyncTarget" }
+        "type": {
+          "kind": "object",
+          "objectType": "platform:SyncTarget"
+        }
       },
       "batchTarget": {
         "type": {
@@ -54,7 +57,9 @@
     "members": {
       "sync": {
         "inputs": {
-          "platformTarget": { "state": "platformTarget" },
+          "platformTarget": {
+            "state": "platformTarget"
+          },
           "batchTarget": {
             "state": "batchTarget"
           },
@@ -114,6 +119,30 @@
         "panel.description": "数据发布、API 源、同步任务、同步编排和数据工具。"
       },
       "en": {
+        "panel.name": "GeWu Data Sync",
+        "panel.description": "GeWu synchronization batches, targets and release wizard."
+      },
+      "ar": {
+        "panel.name": "GeWu Data Sync",
+        "panel.description": "GeWu synchronization batches, targets and release wizard."
+      },
+      "de": {
+        "panel.name": "GeWu Data Sync",
+        "panel.description": "GeWu synchronization batches, targets and release wizard."
+      },
+      "fr": {
+        "panel.name": "GeWu Data Sync",
+        "panel.description": "GeWu synchronization batches, targets and release wizard."
+      },
+      "it": {
+        "panel.name": "GeWu Data Sync",
+        "panel.description": "GeWu synchronization batches, targets and release wizard."
+      },
+      "ja": {
+        "panel.name": "GeWu Data Sync",
+        "panel.description": "GeWu synchronization batches, targets and release wizard."
+      },
+      "zh-TW": {
         "panel.name": "GeWu Data Sync",
         "panel.description": "GeWu synchronization batches, targets and release wizard."
       }

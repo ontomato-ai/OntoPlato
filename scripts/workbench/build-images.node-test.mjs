@@ -77,6 +77,17 @@ packages: {}
   );
   mkdirSync(join(dir, "skills/en/ontoplato-app-builder"), { recursive: true });
   writeFileSync(join(dir, "skills/en/ontoplato-app-builder/SKILL.md"), appName);
+  const gewuSdkEntry = join(dir, "applications/data-governance/component-package/modeling/builtin/build-sdk-entry.mjs");
+  mkdirSync(dirname(gewuSdkEntry), { recursive: true });
+  writeFileSync(gewuSdkEntry, [
+    "import { mkdirSync, writeFileSync } from 'node:fs';",
+    "const out = 'packages/apps-sdk/src/generated';",
+    "mkdirSync(out, { recursive: true });",
+    "writeFileSync(out + '/gewu-modeling.js', 'export const GewuModelingWorkbench = {};\\n');",
+    "writeFileSync(out + '/gewu-data-sync.js', 'export default {};\\n');",
+    "writeFileSync(out + '/GewuDataSync.vue', '<template><div /></template>\\n');",
+    "",
+  ].join("\n"));
   writeOwnerOperationCatalogs(dir);
   const applications = join(dir, "packages/data-engine-core/src/main/resources/applications");
   mkdirSync(applications, { recursive: true });

@@ -1496,7 +1496,13 @@ export default {
       "modelUsage": "Model usage",
       "favorite": "Favorite",
       "recentVisit": "Recent visit",
-      "agentSession": "Session"
+      "agentSession": "Session",
+      "syncApiSource": "SyncApiSource",
+      "syncFlow": "SyncFlow",
+      "syncTool": "SyncTool",
+      "syncBatch": "Sync batch",
+      "syncTarget": "Sync target",
+      "syncModel": "Sync model"
     },
     "relations": {
       "object-type": {

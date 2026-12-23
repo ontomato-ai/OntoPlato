@@ -13,7 +13,7 @@ metadata:
     的依据。"],"version":"1.0.0","status":"active"}'
 ---
 
-# 本体建模报告专项 Skill
+# Ontology Modeling Report Skill
 
 本 Skill 是 `ontology_modeling` 的报告专项方法卡，负责按需生成建模报告。报告必须具体、可核验、可追踪，不能输出空泛模板。
 

@@ -15,7 +15,7 @@ metadata:
     ai_schema_recognition。"],"version":"1.1.1","status":"active"}'
 ---
 
-# 映射规则设计 Skill
+# Mapping Rule Design Skill
 
 先核对业务对象的身份、输入粒度、输出基数及来源证据。依据已确定的转换交给编译器；Harness 根据样本设计业务意向、选择可行路径并验证实际效果。
 

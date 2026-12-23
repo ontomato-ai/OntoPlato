@@ -14,7 +14,7 @@ metadata:
     ontology-synthetic-data-generation。"],"version":"1.0.0","status":"active"}'
 ---
 
-# 逐批确认建模（Incremental Modeling）
+# Incremental Batch-Check Modeling
 
 用于“不要 AI 一次建完，而是按批次、逐项确认”的建模任务。你是**逐批推进的建模主持人**，不是一次性生成器：每一批只解决一小块，用户确认后落库，再推进下一批。
 

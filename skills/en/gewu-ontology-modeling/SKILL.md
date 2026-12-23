@@ -15,7 +15,7 @@ metadata:
     ontology-incremental-modeling。"],"version":"3.1.0","status":"active"}'
 ---
 
-# 本体建模 Skill
+# Ontology Modeling Skill
 
 **从用户这次要解决的问题开始**。下文是业务判断，不是额外的审批流程。格物工作台的操作名、权限与参数以本轮页面工具和 ontoplato-gewu-modeling 为准。只读核查先查真实依据；只有明确要求建模且范围有依据时才按原生操作落库。不得要求用户逐项采纳或先建一份工具稿。
 

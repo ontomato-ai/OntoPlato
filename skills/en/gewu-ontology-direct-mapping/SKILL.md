@@ -20,7 +20,7 @@ metadata:
     project_fact_query。"],"version":"1.0.0","status":"active"}'
 ---
 
-# 本体直接映射建模 Skill（1:1 直映）
+# Direct Ontology Mapping Skill (1:1 Direct Mapping)
 
 ## 定位
 

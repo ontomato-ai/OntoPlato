@@ -193,6 +193,30 @@
       "en": {
         "panel.name": "GeWu Workbench",
         "panel.description": "The built-in GeWu data governance and ontology modeling workbench."
+      },
+      "ar": {
+        "panel.name": "GeWu Workbench",
+        "panel.description": "The built-in GeWu data governance and ontology modeling workbench."
+      },
+      "de": {
+        "panel.name": "GeWu Workbench",
+        "panel.description": "The built-in GeWu data governance and ontology modeling workbench."
+      },
+      "fr": {
+        "panel.name": "GeWu Workbench",
+        "panel.description": "The built-in GeWu data governance and ontology modeling workbench."
+      },
+      "it": {
+        "panel.name": "GeWu Workbench",
+        "panel.description": "The built-in GeWu data governance and ontology modeling workbench."
+      },
+      "ja": {
+        "panel.name": "GeWu Workbench",
+        "panel.description": "The built-in GeWu data governance and ontology modeling workbench."
+      },
+      "zh-TW": {
+        "panel.name": "GeWu Workbench",
+        "panel.description": "The built-in GeWu data governance and ontology modeling workbench."
       }
     }
   }
