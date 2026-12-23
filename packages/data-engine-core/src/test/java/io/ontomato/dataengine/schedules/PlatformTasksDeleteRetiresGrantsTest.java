@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.ontomato.dataengine.service.authorization.DomainCoauthorValidator;
 import io.ontomato.dataengine.bean.trigger.Trigger;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.CredentialLimit;
@@ -45,7 +46,7 @@ class PlatformTasksDeleteRetiresGrantsTest {
         var tasks = new PlatformTasks(
                 store, identities, mock(ScheduleIdentity.class), mock(UserCredentials.class),
                 mock(ScheduleApplications.class), mock(TriggerCapabilities.class),
-                definitions, new TransactionTemplate(txManager));
+                definitions, new TransactionTemplate(txManager), mock(DomainCoauthorValidator.class));
         ReflectionTestUtils.setField(tasks, "authorizationPolicies", policies);
 
         var user = new UserDetail();

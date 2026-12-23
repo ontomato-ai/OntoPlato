@@ -308,6 +308,7 @@ Read `sdk read docs/components/AgentChat.md` and `AgentArtifactPreview.md` befor
 - On `AgentChat`, `customInput(text) => boolean` selects which user messages use `#input`. The slot receives `{ inputId, text, queued, run, preparationFailed }`. `inlineArtifactAlreadyShown(runId, path)` can reduce a Markdown artifact link to its label when the application already renders that artifact inline.
 - Both components accept `artifactRenderers` for body renderer overrides by path pattern or extension. Pass these overrides and the chat predicates through the placement's runtime `:values`. `AgentArtifactPreview` also accepts an optional `continueConversation(message): Promise<void>` callback through `:values` for renderers that request continuation. Back that callback with the application's declared session operation.
 - `#header-actions` exposes the current session ID, agent ID, title, origin, whether an initial instruction exists, and the initial-instruction reader.
+- When the page must remember something for one conversation (such as which draft it is editing), use `useAgentSessionState()`; the platform deletes it with the conversation. Do not key personal application files by session ID: those files outlive the conversation. Preview images that can be redrawn from conversation artifacts belong in the browser cache only. See [RUNTIME.md](../RUNTIME.md#agent-session-state).
 
 ## Select reports from run artifacts
 

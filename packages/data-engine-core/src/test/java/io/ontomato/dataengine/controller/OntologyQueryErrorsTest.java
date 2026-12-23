@@ -1,6 +1,7 @@
 package io.ontomato.dataengine.controller;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -35,6 +36,7 @@ import io.ontomato.dataengine.service.agent.AgentHttpException;
 import io.ontomato.dataengine.service.agent.AgentRuntimeClient;
 import io.ontomato.dataengine.service.ai.EmbeddingService;
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
+import io.ontomato.dataengine.service.sys.bean.permission.FieldPermission;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 import io.ontomato.dataengine.service.vector.VectorRebuildTracker;
 import io.ontomato.dataengine.service.vector.VectorRetrievalGate;
@@ -161,6 +163,31 @@ class OntologyQueryErrorsTest {
   }
 
   @Test
+  void fieldRefusalDoesNotDiscloseTheFieldOrOtherSchema() throws Exception {
+    var harness = harness((language, key) -> key);
+    var fields = new FieldPermission("orders");
+    fields.setVisibleFields(Set.of("id"));
+    var permission = new UserDataPermission();
+    permission.setFieldPermissions(List.of(fields));
+    var user = new QueryAccessService.GrantUser("reader", DOMAIN);
+    when(harness.authorization.access(any())).thenReturn(new QueryAccessService.Access(user, permission, null, null, null));
+    when(harness.admin.getJSONRule(DOMAIN)).thenReturn(JSON.parseObject("""
+        {"classDef":[{"className":"orders","attrs":[{"name":"id","type":"varchar"},{"name":"margin","type":"text"}]},
+                     {"className":"hidden_class","attrs":[]}]}
+        """));
+
+    var response = harness.mvc.perform(post("/ontology/query/distinct-values")
+            .contentType(MediaType.APPLICATION_JSON).content("{\"className\":\"orders\",\"attribute\":\"margin\"}"))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("FIELD_FORBIDDEN"))
+        .andExpect(jsonPath("$.message").isNotEmpty())
+        .andReturn().getResponse();
+    assertEquals(Set.of("code", "message"), JSON.parseObject(response.getContentAsString()).keySet());
+    assertFalse(response.getContentAsString().contains("margin"));
+    assertFalse(response.getContentAsString().contains("hidden_class"));
+  }
+
+  @Test
   void explicitAgentHttpExceptionPreservesStatusAndCode() throws Exception {
     var harness = harness((language, key) -> key);
     when(harness.knowledgeDao.findKnowledge(anyString(), anyInt(), eq(DOMAIN)))
@@ -195,8 +222,9 @@ class OntologyQueryErrorsTest {
         .setControllerAdvice(new OntologyQueryErrors(messages), new BaseControllerAdvice())
         .setMessageConverters(new MappingJackson2HttpMessageConverter())
         .build();
-    return new Harness(mvc, metrics, knowledgeDao);
+    return new Harness(mvc, metrics, knowledgeDao, authorization, admin);
   }
 
-  private record Harness(MockMvc mvc, MetricViewService metrics, KnowledgeDao knowledgeDao) {}
+  private record Harness(MockMvc mvc, MetricViewService metrics, KnowledgeDao knowledgeDao,
+                         QueryAccessService authorization, AdminService admin) {}
 }

@@ -286,6 +286,20 @@ class WorkflowDaoDuckDbTest {
     }
 
     @Test
+    void latestEventPrincipalsAreReadForTheNamedWorkflowsInOneBatch() {
+        dao.initIndex();
+        insertEvent("e1", "w1", Workflow.EVENT_ACTIVATED, "U1", 100);
+        insertEvent("e2", "w1", Workflow.EVENT_DEACTIVATED, "U2", 200);
+        insertEvent("e3", "w1", Workflow.EVENT_ACTIVATED, "U3", 300);
+        insertEvent("e4", "w2", Workflow.EVENT_ACTIVATED, "U4", 150);
+        insertEvent("e5", "w3", Workflow.EVENT_ACTIVATED, "U5", 400);
+
+        assertEquals(Map.of("w1", "U3", "w2", "U4"),
+                dao.lastEventPrincipals(List.of("w1", "w2"), Workflow.EVENT_ACTIVATED));
+        assertEquals(Map.of(), dao.lastEventPrincipals(List.of(), Workflow.EVENT_ACTIVATED));
+    }
+
+    @Test
     void aWorkflowWithNoRecordedCreatorReadsBackAsAbsent() {
         dao.initIndex();
         // Rows written before provenance existed must stay readable; absence is not an error.
@@ -300,6 +314,13 @@ class WorkflowDaoDuckDbTest {
                 "SELECT steps FROM workflow_version WHERE workflow_id = 'w1' AND version = ?",
                 String.class, version);
         return rows.isEmpty() ? List.of() : WorkflowDao.parseSteps(rows.getFirst());
+    }
+
+    private void insertEvent(String id, String workflowId, String event, String principal, long timestamp) {
+        jdbc.update("INSERT INTO workflow_event "
+                        + "(id, workflow_id, domain_id, version, event, principal_id, create_timestamp) "
+                        + "VALUES (?, ?, ?, 1, ?, ?, ?)",
+                id, workflowId, "d1", event, principal, timestamp);
     }
 
     private Workflow workflow(String id, WorkflowStep... steps) {
@@ -353,7 +374,7 @@ class WorkflowDaoDuckDbTest {
         var config = new DataRagConfig(); config.setDslMightTimeFormats(new String[0]);
         var configs = mock(BusinessConfigService.class);
         var business = new BusinessConfig(); when(configs.get("domain")).thenReturn(business);
-        var registry = mock(DataAdapterRegistry.class); when(registry.create(business, rule)).thenReturn(new DuckDBAdapter(db, rule));
+        var registry = mock(DataAdapterRegistry.class); when(registry.create(any(), any())).thenReturn(new DuckDBAdapter(db, rule));
         var dsl = new DslServiceImpl();
         ReflectionTestUtils.setField(dsl, "dataRagConfig", config);
         ReflectionTestUtils.setField(dsl, "dataAdapterRegistry", registry);
@@ -403,7 +424,7 @@ class WorkflowDaoDuckDbTest {
         var cfg = new DataRagConfig(); cfg.setDslMightTimeFormats(new String[0]);
         var bc = new BusinessConfig(); var configs = mock(BusinessConfigService.class); when(configs.get("domain")).thenReturn(bc);
         var db = new DataAdapterConnection(); db.put("url", "jdbc:duckdb:" + directory.resolve("engine.db"));
-        var registry = mock(DataAdapterRegistry.class); when(registry.create(bc, rule)).thenReturn(new DuckDBAdapter(db, rule));
+        var registry = mock(DataAdapterRegistry.class); when(registry.create(any(), any())).thenReturn(new DuckDBAdapter(db, rule));
         var dsl = new DslServiceImpl();
         ReflectionTestUtils.setField(dsl,"dataRagConfig",cfg); ReflectionTestUtils.setField(dsl,"businessConfigService",configs);
         ReflectionTestUtils.setField(dsl,"dataAdapterRegistry",registry); ReflectionTestUtils.setField(dsl,"adminService",admin);
@@ -420,6 +441,7 @@ class WorkflowDaoDuckDbTest {
         when(policies.policies("domain", Set.of("reader")))
             .thenReturn(List.of(new AuthorizationTypes.PolicyRef("reader", "metric-read", AuthorizationTypes.PolicyKind.OBJECT)));
         var metricTarget = new AuthorizationTypes.ObjectTarget("domain", AuthorizationTypes.Kind.METRIC, "metric");
+        when(policies.registeredTarget(metricTarget)).thenReturn(true);
         when(policies.objectGrantsForVerbs(metricTarget, Set.of(AuthorizationTypes.Verb.USE, AuthorizationTypes.Verb.EDIT),
                 Set.of("metric-read")))
             .thenReturn(List.of(new AuthorizationTypes.ObjectGrant("metric-read", metricTarget, AuthorizationTypes.Verb.USE, null)));

@@ -45,8 +45,7 @@ import {
   bindApplicationInputs, findComponentPackageRootProduct, installedApplicationMembers,
   validateApplicationInputs, validateApplicationProvides,
 } from "./market-inputs";
-import { assertNoForeignResourceOwnership, deleteBuilderRecords } from "./project-service";
-import { appBuilderProjectStore, type OwnedResourceRef } from "./project-store";
+import { deleteBuilderRecords } from "./project-service";
 import { readCurrentAppSdkRelease } from "./sdk";
 import { parseApplicationSource } from "./source-codec";
 
@@ -186,9 +185,19 @@ async function nativeChoices(input: SiteInput, context: MarketInstallContext, ac
   const credentials = context.actor.credentials;
   const parent = input.dependsOn?.[0];
   switch (input.inputType) {
-    case "OBJECT_TYPE":
-      return (await createOntologyModelReadAdapter(actor, credentials).objectTypeOptions()).options
+    case "OBJECT_TYPE": {
+      const ontology = createOntologyModelReadAdapter(actor, credentials);
+      const sourceId = typeof input.constraints.sourceId === "string" ? input.constraints.sourceId : undefined;
+      if (sourceId && await ontology.objectTypeModelLayer(sourceId) === "knowledge") {
+        // Explicit built-in knowledge references accept only the same knowledge class when available in the target domain.
+        const resolved = await ontology.resolveObjectTypes([sourceId], { modelLayer: "knowledge" });
+        return resolved.options
+          .filter(item => String(item.value) === sourceId)
+          .map(item => ({ id: String(item.value), label: item.label, unavailable: item.unavailable?.reason }));
+      }
+      return (await ontology.objectTypeOptions({ modelLayer: "business" })).options
         .map(item => ({ id: String(item.value), label: item.label, unavailable: item.unavailable?.reason }));
+    }
     case "FIELD": {
       const className = parent && marketRequestedInput(context, parent)?.id;
       if (!className) return [];
@@ -377,15 +386,12 @@ export const applicationMarketOwner: MarketOwner = {
       const panels = new Map(relocated.panels.map(row => [row.id, row.input]));
       const projections = new Map(relocated.projections.map(row => [row.id, row.input]));
       const proposed = { panels, projections };
-      const owned: OwnedResourceRef[] = [
-        ...[...panels.keys()].map(resourceId => ({ kind: "panel" as const, resourceId })),
-        ...[...projections.keys()].map(resourceId => ({ kind: "projection" as const, resourceId })),
-      ];
-      const owners = await appBuilderProjectStore.claimUnclaimedResources(actor.domainId, appId, owned, client);
-      assertNoForeignResourceOwnership(appId, owners.panels, owners.projections, credentials.locale);
+      const [existingPanels, existingProjections] = await Promise.all([
+        findCurrentProducts(actor.domainId, "panel", [...panels.keys()]),
+        findCurrentProducts(actor.domainId, "projection", [...projections.keys()]),
+      ]);
       const removed = (command.previous?.products ?? []).filter(product => product.ownership === "installed" &&
         (product.kind === "PANEL" ? !panels.has(product.id) : product.kind === "PROJECTION" && !projections.has(product.id)));
-      await appBuilderProjectStore.removeOwnedResources(actor.domainId, appId, removed.map(product => product.id), client);
       for (const [id, input] of projections) {
         await validateProjectionForSave(client, actor, credentials, id, input);
         await validateCurrentProductReferences(actor, credentials, "projection", id, input, client, proposed);
@@ -397,20 +403,16 @@ export const applicationMarketOwner: MarketOwner = {
         "prepare", appId, credentials, { registration, previousVersion })).references;
       await applicationAssetsStore.replaceAll(actor.domainId, appId, relocated.assets, client);
       await validateApplicationPanelReferences({ ...references, registrant: credentials }, credentials.locale, client, proposed);
-      const [existingPanels, existingProjections] = await Promise.all([
-        findCurrentProducts(actor.domainId, "panel", [...panels.keys()]),
-        findCurrentProducts(actor.domainId, "projection", [...projections.keys()]),
-      ]);
       const definitions: Array<{ sourceId: string; product: ProductStorageBatchUpsertItem }> = [];
       for (const [sourceId, id] of Object.entries(plan.panelIdMap)) {
         const input = panels.get(id)!;
-        definitions.push({ sourceId, product: { id, kind: "PANEL", ownerId: actor.userId, status: "ACTIVE",
+        definitions.push({ sourceId, product: { id, kind: "PANEL", ownerId: actor.userId, ownerAppId: appId, status: "ACTIVE",
           name: input.name ?? "", expectedRevision: existingPanels.get(id)?.revision ?? 0,
           definition: { ...input }, references: extractPanelReferenceEdges(input), enforceUserAuthorization: true } });
       }
       for (const [sourceId, id] of Object.entries(plan.projectionIdMap)) {
         const input = projections.get(id)!;
-        definitions.push({ sourceId, product: { id, kind: "PROJECTION", ownerId: actor.userId, status: "ACTIVE",
+        definitions.push({ sourceId, product: { id, kind: "PROJECTION", ownerId: actor.userId, ownerAppId: appId, status: "ACTIVE",
           name: input.name ?? "", expectedRevision: existingProjections.get(id)?.revision ?? 0,
           definition: { ...input }, references: extractProjectionReferenceEdges(input), enforceUserAuthorization: true } });
       }

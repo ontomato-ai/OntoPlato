@@ -24,6 +24,7 @@ import { tForLocale as text } from "../../i18n";
 import { objectDecisionSchema, type Decision } from "../product-governance/authorization";
 import {
   doneMessage,
+  httpRefusal,
   inspectImpact,
   runWithHttpRefusal,
   selectedTargetSchema,
@@ -33,7 +34,7 @@ import { readyPayload } from "../product-panels/registered-data-read";
 import type {
   PanelImpactInspector, PanelOperationActor, PanelOperationAvailability, PanelOperationHost, PanelRecordTarget, PanelServerOperation,
 } from "../product-panels/server-operations";
-import type { PanelUploadedFile } from "../product-panels/upload-store";
+import { readPanelUploadedBytes, type PanelUploadedFile } from "../product-panels/upload-store";
 import { hasMarketManifest } from "../market/manifest";
 import { marketInstaller } from "../market/use-cases";
 import { importMarketSkillArchive } from "./market-owner";
@@ -114,9 +115,10 @@ type ImportedSkillInput = Omit<z.infer<typeof importInput>, "file"> & { file: Pa
 
 const inspectImport: PanelImpactInspector["inspect"] = async ({ initiator: { owner, credentials }, locale }, [call]) => {
   const { file, overwrite } = call.input as ImportedSkillInput;
+  const bytes = await readPanelUploadedBytes(file, locale);
   let existing;
   try {
-    existing = await (await loadSkillManager()).inspectImport(owner.domainId, file.bytes, credentials, overwrite === true);
+    existing = await (await loadSkillManager()).inspectImport(owner.domainId, bytes, credentials, overwrite === true);
   } catch (error) {
     // The write reports an invalid package as a refusal. There is nothing to confirm.
     if (error instanceof InvalidSkillPackageError) return null;
@@ -147,18 +149,17 @@ const inspectDelete: PanelImpactInspector["inspect"] = async ({ initiator, local
 };
 
 function writeRefusal(error: HttpError, locale: string | undefined, defaultCode: string) {
-  let message = error.message;
-  if (error.code === "PUBLIC_SKILL_READ_ONLY") message = readOnlyReason({ kind: "public" }, locale);
+  const message = error.code === "PUBLIC_SKILL_READ_ONLY" ? readOnlyReason({ kind: "public" }, locale) : error.message;
   if (error.code === "SKILL_PROVIDER_READ_ONLY") {
     const details = error.details as { providerId: string; providerName: string };
-    message = readOnlyReason({ kind: "provider", ...details }, locale);
+    const message = readOnlyReason({ kind: "provider", ...details }, locale);
     return { kind: "refusal" as const, code: error.code, message };
   }
   const parsedDetails = error.details !== undefined ? runtimeJsonObjectSchema.safeParse(error.details) : undefined;
   return {
-    kind: "refusal" as const,
-    code: error.code ?? defaultCode,
-    message,
+    ...(error.status === 403 && error.code !== "PUBLIC_SKILL_READ_ONLY"
+      ? httpRefusal(error, error.code ?? defaultCode)
+      : { kind: "refusal" as const, code: error.code ?? defaultCode, message }),
     ...(parsedDetails?.success ? { details: parsedDetails.data } : {}),
   };
 }
@@ -212,15 +213,16 @@ export const skillOperations: readonly PanelServerOperation[] = [
         let message: string | undefined;
         let marketManaged = false;
         try {
-          if (hasMarketManifest(file.bytes)) {
+          const bytes = await readPanelUploadedBytes(file, locale);
+          if (hasMarketManifest(bytes)) {
             const imported = await importMarketSkillArchive(
-              marketInstaller, owner.domainId, owner.userId, file.bytes, credentials, overwrite === true,
+              marketInstaller, owner.domainId, owner.userId, bytes, credentials, overwrite === true,
             );
             data = importResult.parse({ id: imported.skill.id, title: imported.skill.title });
             message = imported.guidance?.message;
             marketManaged = true;
           } else {
-            const { id, title } = await manager.importSkill(owner.domainId, file.bytes, credentials, overwrite === true, owner.userId);
+            const { id, title } = await manager.importSkill(owner.domainId, bytes, credentials, overwrite === true, owner.userId);
             data = importResult.parse({ id, title });
           }
         } catch (error) {

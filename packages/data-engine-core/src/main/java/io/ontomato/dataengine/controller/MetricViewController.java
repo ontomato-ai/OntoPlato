@@ -58,6 +58,7 @@ import io.ontomato.dataengine.bean.metricView.MetricView;
 import io.ontomato.dataengine.bean.metricView.MetricViewContent;
 import io.ontomato.dataengine.config.BusinessConfig;
 import io.ontomato.dataengine.config.ControllerConst;
+import io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException;
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.service.BackendSessionEntrance;
 import io.ontomato.dataengine.service.BusinessConfigService;
@@ -483,7 +484,7 @@ public class MetricViewController {
 
 	private Stream<MetricView> metricInstances(SubjectContext subject) {
 		return metricViewService.queryList(null, null, null, subject.identity().domainId()).stream()
-				.filter(metric -> definitions.canRead(subject, access(metric, Verb.USE)));
+				.filter(metric -> definitions.canReadStored(subject, metric));
 	}
 
 	@Bean
@@ -584,7 +585,7 @@ public class MetricViewController {
 		String expectedOrigin = origin == null ? "" : origin.trim();
 		return metricViewService.queryList(status, null, className, subject.identity().domainId()).stream()
 				.filter(metric -> expectedOrigin.isEmpty() || expectedOrigin.equals(metric.getOrigin()))
-				.filter(metric -> definitions.canRead(subject, access(metric, Verb.USE))).toList();
+				.filter(metric -> definitions.canReadStored(subject, metric)).toList();
 	}
 
 	/** Resolves the metric's creator and reviewer display names. */
@@ -685,6 +686,8 @@ public class MetricViewController {
 			MetricViewContent metricViewContent = metricViewService.test(metricView, lang, user, curUserDataPermission, timeoutMinutes, agentExecutionScope.target(executionRequest,user,curUserDataPermission,io.ontomato.dataengine.service.ExecutionTarget.LIVE));
 			ret.put("success", true);
 			ret.put("data", metricViewContent);
+		} catch (DataAdapterUpstreamAuthException e) {
+            throw e;
 		} catch (OwnerRefusal e) {
 			e.writeTo(ret);
 		} catch (org.springframework.web.server.ResponseStatusException e) {
@@ -715,6 +718,8 @@ public class MetricViewController {
 			ret.put("success", true);
 			ret.put("data", o[0]);
 			((PythonExecuteResult)o[1]).markCompleteness(ret);
+		} catch (DataAdapterUpstreamAuthException e) {
+            throw e;
 		} catch (org.springframework.web.server.ResponseStatusException e) {
             throw e;
         } catch (Exception e) {
@@ -745,6 +750,8 @@ public class MetricViewController {
 			ret.put("success", true);
 			ret.put("data", o[0]);
 			((PythonExecuteResult)o[1]).markCompleteness(ret);
+		} catch (DataAdapterUpstreamAuthException e) {
+            throw e;
 		} catch (OwnerRefusal e) {
 			e.writeTo(ret);
 		} catch (org.springframework.web.server.ResponseStatusException e) {

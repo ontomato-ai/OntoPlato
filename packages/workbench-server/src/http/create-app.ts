@@ -1,8 +1,13 @@
+import { APPLICATION_SHARE_API } from "@ontomato/contracts/application-share-links";
+import { createApplicationShareRouter } from "../api/routes/application-share-links";
+import { shareResponseHeaders } from "../utils/share-response-headers";
 import { epistemeParserRouter } from "../api/routes/episteme-parser";
 import { APPLICATION_ASSETS_API_PATH } from "@ontomato/contracts/application-assets";
 import { applicationAssetsRouter } from "../api/routes/application-assets";
 import { applicationFilesRouter, applicationFileResourcesRouter } from "../api/routes/application-files";
 import { APPLICATION_FILES_PATH, APPLICATION_FILE_RESOURCES_PATH } from "@ontomato/contracts/application-files";
+import { AGENT_SESSION_STATE_PATH } from "@ontomato/contracts/agent-session-state";
+import { agentSessionStateRouter } from "../api/routes/agent-session-state";
 import { DOMAIN_COMPONENTS_PATH } from "@ontomato/contracts/domain-components";
 import { domainComponentsRouter } from "../api/routes/domain-components";
 import { governanceStatusRouter, governanceWindowsRouter } from "../api/routes/governance";
@@ -31,6 +36,7 @@ import { createDatagovSessionRouter } from "../api/routes/datagov-session";
 import { createDomainMembersRouter } from "../api/routes/domain-members";
 import { scheduleApplicationsRouter, scheduleExecutionStatus } from "../api/routes/schedule-applications";
 import { startAssistantReconciliation } from "../services/assistant/service";
+import { startOwnerAppMigration } from "../services/app-builder/owner-app-migration";
 import { registerAssistantSkills } from "../services/assistant/skills";
 import {
   readAssistantTurnEvidence,
@@ -132,6 +138,10 @@ export function createWorkbenchApp(): Express {
     withServiceLogContext({ correlationId: correlation, runId: req.header("X-Ontomato-Run-Id"), sessionId: req.header("X-Ontomato-Session-Id") }, () =>
       runWithLogContext({ requestId: generateRequestId(), correlationId: correlation }, next));
   });
+  app.use(APPLICATION_SHARE_API, (_req, res, next) => {
+    res.set(shareResponseHeaders);
+    next();
+  });
   app.use(accessLogger);
   const corsOrigins = new Set((process.env.ONTOMATO_CORS_ALLOWED_ORIGINS ?? "").split(",").map(origin => origin.trim())
     .filter(origin => /^https?:\/\/(?:[A-Za-z0-9.-]+|\[[0-9a-fA-F:]+\])(?::[0-9]{1,5})?$/.test(origin)));
@@ -149,7 +159,9 @@ export function createWorkbenchApp(): Express {
   })));
   app.all(assistantExecutionMountPath + assistantOwnerCallbackPath, express.raw({ type: () => true, limit: "50mb" }));
   app.use("/internal/episteme/parse", epistemeParserRouter);
-  app.use(express.json({ limit: "50mb" }));
+  const parseJsonBody = express.json({ limit: "50mb" });
+  app.use(APPLICATION_SHARE_API, createApplicationShareRouter(parseJsonBody));
+  app.use(parseJsonBody);
   app.use((_req: Request, res: Response, next: NextFunction) => {
     const originalJson = res.json.bind(res);
     res.json = ((body?: any) => {
@@ -284,6 +296,7 @@ export function createWorkbenchApp(): Express {
   app.use(DOMAIN_COMPONENTS_PATH, domainComponentsRouter);
   app.use(APPLICATION_ASSETS_API_PATH, applicationAssetsRouter);
   app.use(APPLICATION_FILES_PATH, applicationFilesRouter);
+  app.use(AGENT_SESSION_STATE_PATH, agentSessionStateRouter);
   app.use("/api/product-panels", productPanelsRouter);
   app.use("/api/product-projections", createChartProjectionsRouter(createChartProjectionService(dashboardChartSources)));
   app.use("/api/product-projections", productProjectionsRouter);
@@ -328,8 +341,11 @@ export async function startWorkbench(
   getWorkbenchLogStore();
   const { startWorkbenchPlatformEvents } = await import("../services/admin/platform-event-consumer");
   const stopPlatformEvents = startWorkbenchPlatformEvents();
+  const { startPanelUploadCleanup } = await import("../services/product-panels/upload-store");
+  const stopPanelUploadCleanup = startPanelUploadCleanup();
   const shutdown = async () => {
     try {
+      stopPanelUploadCleanup();
       await stopPlatformEvents();
     } finally { await closeWorkbenchLogging(); }
   };
@@ -339,6 +355,7 @@ export async function startWorkbench(
 
   startArtifactCleanupScheduler();
   startAssistantReconciliation();
+  startOwnerAppMigration();
   logger.info(tApp("foundation.log.boot.cleanupStarted"));
   const server = app.listen(port, () => {
     logger.info(`Server running on http://localhost:${port}`);

@@ -29,12 +29,13 @@
         <module>packages/data-adapters/mongodb</module>
         <module>packages/data-adapters/clickhouse</module>
         <module>packages/data-adapters/arangodb</module>
+        <module>packages/data-adapters/tdengine</module>
         <module>packages/data-adapters/m3</module>
         <module>apps/data-engine</module>
     </modules>
 
     <properties>
-        <revision>5.1.0-dev</revision>
+        <revision>5.0.0</revision>
         <!-- spring-boot:run executes in every module selected with -am; only apps/data-engine turns it on. -->
         <spring-boot.run.skip>true</spring-boot.run.skip>
         <java.version>21</java.version>
@@ -117,6 +118,11 @@
                 <groupId>com.arangodb</groupId>
                 <artifactId>arangodb-java-driver</artifactId>
                 <version>7.20.0</version>
+            </dependency>
+            <dependency>
+                <groupId>com.taosdata.jdbc</groupId>
+                <artifactId>taos-jdbcdriver</artifactId>
+                <version>3.10.1</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

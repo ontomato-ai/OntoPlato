@@ -84,6 +84,9 @@ return computed<ShellLabels>(() => ({
   toolOutcomeUnknown: t("assistant.toolOutcomeUnknown"),
   toolOutcomeUnknownHint: t("assistant.toolOutcomeUnknownHint"),
   runDetails: {
+    performance: t("assistant.detailPerformance"),
+    tool: t("assistant.detailTools"),
+    pageWait: t("assistant.detailPageWait"),
     fileAdded: t("assistant.detailFileAdded"),
     fileModified: t("assistant.detailFileModified"),
     fileDeleted: t("assistant.detailFileDeleted"),

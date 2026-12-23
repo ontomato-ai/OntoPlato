@@ -17,7 +17,8 @@ or cross-domain access returns 404. The ontology host retains its own principal.
 ```ts
 type ExecuteCode = {
   language: "python"; locale?: string; // defaults to en
-  files: {path:string; content:string; encoding?:"utf8"|"base64"}[]; // entry must be utf8 text
+  files: {path:string; content:string}[]; // UTF-8 text files
+  uploadedFiles?: {path:string; size:number}[]; // binary _uploads/... files streamed via multipart/form-data
   entry: string; arguments: string[]; outputPaths: string[];
   libraries: {skill: SkillRef; digest:string; path:string}[];
   environment: {values:Record<string,string>; secrets:Record<string,string>};
@@ -31,6 +32,24 @@ type Execution = {
   outputs: {name:string; sha256:string; size:number; mediaType:string}[];
 };
 ```
+
+Host-managed callbacks may also provide `ontology`, `praxis`, and `knowledge` URLs. For
+knowledge uploads, the runtime exposes only `POST /upload` through a per-execution local
+callback token and forwards the original caller credential plus the trusted execution domain;
+Action code never receives that credential. Action-trial requests set `knowledgeTrial: true`;
+the runtime consumes the staged multipart body and returns a simulated receipt without forwarding
+it to the knowledge service. This lets the Action write-path pass against its database sandbox,
+but does not verify live caller authorization. Only non-trial Action executions forward the upload
+to the knowledge service under the original caller identity.
+
+Ordinary `application/json` calls to `POST /v1/code-executions` retain their 64 MiB body limit
+and carry text `files` only. When a write Action supplies `TYPE_FILE` inputs, the caller sends
+`multipart/form-data` with a `metadata` JSON part (`ExecuteCode` declaring `uploadedFiles`)
+followed by binary `file` parts named with their declared `_uploads/...` relative paths.
+The runtime authenticates the request first, streams each binary part into an exclusive
+per-request incoming directory while computing its SHA-256 into the admission fingerprint, and
+moves `_uploads/` into the execution workspace only on first admission (`replayed === false`);
+replays, conflicts, and aborted uploads clean only their own incoming directory.
 
 Library entries use the digest returned by skill publication. Execution reads that
 version and the digest participates in the admission fingerprint.

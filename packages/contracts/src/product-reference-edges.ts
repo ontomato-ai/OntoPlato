@@ -29,6 +29,7 @@ export const REFERENCE_TARGET_KINDS = [
   "PROJECTION",
   "COMPONENT",
   "OBJECT_TYPE",
+  "INTERFACE",
   "ACTION",
   "METRIC",
   "READ_FUNCTION",
@@ -48,6 +49,7 @@ export const REFERENCE_USAGES = [
   "panel.object-detail-class",
   "projection.component",
   "projection.object-type",
+  "projection.interface",
   "projection.action",
   "projection.metric",
   "projection.read-function",
@@ -294,7 +296,12 @@ export function extractProjectionReferenceEdges(definition: unknown): ProductRef
 
       const typeSource = asRecord(source.type);
       if (typeSource) {
-        addConcreteObjectType(objectTypes, typeSource.id);
+        const typeId = nonEmptyString(typeSource.id);
+        if (typeSource.kind === "Interface" && typeId) {
+          edges.push({ targetKind: "INTERFACE", targetId: typeId, usage: "projection.interface" });
+        } else {
+          addConcreteObjectType(objectTypes, typeSource.id);
+        }
         continue;
       }
 

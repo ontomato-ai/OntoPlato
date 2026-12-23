@@ -290,6 +290,8 @@ const conversationPanelMounted = ref(false);
 const panelChoosesAgents = computed(() => Boolean(props.conversationPanel));
 const conversationAgentPickerShown = computed(() => panelChoosesAgents.value && props.agentPicker !== false);
 let pendingPrefill: string | null = null;
+/** Prevent a stale panel state emission from reopening the session the reader just left. */
+let pendingNewConversation = false;
 function writeConversationDraft(value: string) {
   if (!conversationPanelMounted.value || !conversationPanelHost.value) {
     pendingPrefill = value;
@@ -353,6 +355,14 @@ function objectTarget(className: string, primaryKey: string | null) {
 function reportConversationState(state: Readonly<Record<string, RuntimeJsonValue>>) {
   conversationPanelState.value = state;
   const id = queryText(state.sessionId);
+  if (pendingNewConversation) {
+    const target = state.sessionTarget;
+    const targetId = target && typeof target === "object" && "primaryKey" in target
+      ? queryText(target.primaryKey)
+      : null;
+    if (id !== null || targetId !== null) return;
+    pendingNewConversation = false;
+  }
   if (id && conversationId.value === null && state.sessionTarget && typeof state.sessionTarget === "object"
     && "primaryKey" in state.sessionTarget && state.sessionTarget.primaryKey === id) {
     conversationId.value = id;
@@ -421,6 +431,7 @@ async function createReportDashboard(artifactId: string, name: string) {
 
 let paneSubmission = 0;
 function resetPaneSubmission() {
+  pendingNewConversation = true;
   paneSubmission++;
   sendingFromPane.value = false;
 }

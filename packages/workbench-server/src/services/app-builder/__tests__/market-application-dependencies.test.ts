@@ -68,12 +68,6 @@ vi.mock("../../application-assets/store", () => ({
     listManifest: async () => ({}),
   },
 }));
-vi.mock("../project-store", () => ({
-  appBuilderProjectStore: {
-    claimUnclaimedResources: async () => ({ panels: new Map(), projections: new Map() }),
-    removeOwnedResources: async () => {},
-  },
-}));
 vi.mock("../sdk", () => ({
   readCurrentAppSdkRelease: async () => ({ manifest: sdk }),
   readCurrentAppSdkComponents: async () => ({
@@ -137,7 +131,6 @@ vi.mock("../../product-panels/application-catalogue", () => ({
   }),
 }));
 vi.mock("../project-service", () => ({
-  assertNoForeignResourceOwnership: () => {},
   deleteBuilderRecords: async () => {},
   authorizeBuilderProject: async (_owner: unknown, _creds: unknown, appId: string) => {
     const app = state.applications.get(appId)!;

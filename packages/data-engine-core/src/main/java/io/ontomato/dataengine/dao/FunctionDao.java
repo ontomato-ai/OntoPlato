@@ -59,7 +59,7 @@ public class FunctionDao {
 
 	private static final String TABLE_NAME = "function";
 
-	private static final String COLUMNS = "id, name, origin, description, operation, parameters, return_def, files, code_segments, business_meaning, code_hash, explanation_version, explanation_error, frozen_write_classes, logic, class_names, create_timestamp, modify_timestamp, domain_id, source_artifact, created_by, published";
+	private static final String COLUMNS = "id, name, origin, description, operation, parameters, return_def, files, code_segments, business_meaning, code_hash, explanation_version, explanation_error, frozen_write_classes, logic, class_names, create_timestamp, modify_timestamp, domain_id, source_artifact, created_by, coauthor_ids, published";
 
 	@PostConstruct
 	public void initIndex() {
@@ -91,6 +91,7 @@ public class FunctionDao {
 		jdbcTemplate.execute("ALTER TABLE " + TABLE_NAME + " ADD COLUMN IF NOT EXISTS frozen_write_classes TEXT");
 		jdbcTemplate.execute("ALTER TABLE " + TABLE_NAME + " ADD COLUMN IF NOT EXISTS source_artifact JSONB");
 		jdbcTemplate.execute("ALTER TABLE " + TABLE_NAME + " ADD COLUMN IF NOT EXISTS created_by VARCHAR(64)");
+		jdbcTemplate.execute("ALTER TABLE " + TABLE_NAME + " ADD COLUMN IF NOT EXISTS coauthor_ids TEXT");
 		jdbcTemplate.execute("ALTER TABLE " + TABLE_NAME + " ADD COLUMN IF NOT EXISTS published BOOLEAN NOT NULL DEFAULT TRUE");
 		jdbcTemplate.execute("CREATE INDEX IF NOT EXISTS idx_" + TABLE_NAME + "_domain_id ON " + TABLE_NAME + "(domain_id)");
 		jdbcTemplate.execute("CREATE INDEX IF NOT EXISTS idx_" + TABLE_NAME + "_domain_op_hash ON " + TABLE_NAME + "(domain_id, operation, code_hash)");
@@ -125,7 +126,7 @@ public class FunctionDao {
 		String classNamesStr = buildClassNamesStr(function);
 
 		int updated = jdbcTemplate.update(
-				"INSERT INTO " + TABLE_NAME + " (" + COLUMNS + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?) "
+				"INSERT INTO " + TABLE_NAME + " (" + COLUMNS + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?) "
 						+ "ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, origin = EXCLUDED.origin, "
 						+ "description = EXCLUDED.description, operation = EXCLUDED.operation, "
 						+ "parameters = EXCLUDED.parameters, return_def = EXCLUDED.return_def, "
@@ -136,7 +137,8 @@ public class FunctionDao {
 						+ "logic = EXCLUDED.logic, class_names = EXCLUDED.class_names, "
 						+ "create_timestamp = EXCLUDED.create_timestamp, modify_timestamp = EXCLUDED.modify_timestamp, "
 						+ "domain_id = EXCLUDED.domain_id, source_artifact = EXCLUDED.source_artifact, "
-						+ "created_by = COALESCE(function.created_by, EXCLUDED.created_by), published = EXCLUDED.published "
+						+ "created_by = COALESCE(function.created_by, EXCLUDED.created_by), "
+						+ "coauthor_ids = COALESCE(EXCLUDED.coauthor_ids, function.coauthor_ids), published = EXCLUDED.published "
 						+ "WHERE function.domain_id IS NOT DISTINCT FROM EXCLUDED.domain_id",
 				function.getId(), function.getName(), function.getOrigin(), function.getDescription(),
 				function.getOperation(),
@@ -152,7 +154,9 @@ public class FunctionDao {
 				function.getLogic(), classNamesStr,
 				function.getCreateTimestamp(), function.getModifyTimestamp(), function.getDomainId(),
                 function.getSourceArtifact() == null ? null : JSON.toJSONString(function.getSourceArtifact()),
-                function.getCreatedBy(), function.isPublished());
+                function.getCreatedBy(),
+                function.getCoauthorIds() == null ? null : JSON.toJSONString(function.getCoauthorIds()),
+                function.isPublished());
 		if (updated == 0)
 			throw new IllegalArgumentException("Function ID '" + function.getId() + "' belongs to another domain");
 		return function;
@@ -272,6 +276,12 @@ public class FunctionDao {
 		return sb.toString();
 	}
 
+	public void updateCoauthors(String id, String domainId, List<String> coauthorIds) {
+		jdbcTemplate.update(
+				"UPDATE " + TABLE_NAME + " SET coauthor_ids = ?, modify_timestamp = ? WHERE id = ? AND domain_id = ?",
+				JSON.toJSONString(coauthorIds == null ? List.of() : coauthorIds), System.currentTimeMillis(), id, domainId);
+	}
+
 	public void delete(String id) {
 		jdbcTemplate.update("DELETE FROM " + TABLE_NAME + " WHERE id = ?", id);
 	}
@@ -354,13 +364,13 @@ public class FunctionDao {
 	}
 
 	public List<Function> queryReadCandidates(String domainId) {
-		return jdbcTemplate.query("SELECT id, operation, domain_id, created_by, published FROM " + TABLE_NAME + " WHERE domain_id = ?",
+		return jdbcTemplate.query("SELECT id, operation, domain_id, created_by, coauthor_ids, published FROM " + TABLE_NAME + " WHERE domain_id = ?",
 				(rs, rowNum) -> mapReadFacts(rs), domainId);
 	}
 
 	public List<Function> queryReadCandidates(String domainId, String id) {
 		return jdbcTemplate.query(
-				"SELECT id, name, operation, domain_id, created_by, published FROM " + TABLE_NAME + " WHERE domain_id = ? AND id = ?",
+				"SELECT id, name, operation, domain_id, created_by, coauthor_ids, published FROM " + TABLE_NAME + " WHERE domain_id = ? AND id = ?",
 				(rs, rowNum) -> {
 					var function = mapReadFacts(rs);
 					function.setName(rs.getString("name"));
@@ -373,7 +383,7 @@ public class FunctionDao {
 	public List<Function> queryReadCandidates(String domainId, Set<String> ids) {
 		if (ids.isEmpty()) return List.of();
 		return jdbcTemplate.query(
-				"SELECT id, name, operation, domain_id, created_by, published FROM " + TABLE_NAME + " WHERE domain_id = ? AND id = ANY (?)",
+				"SELECT id, name, operation, domain_id, created_by, coauthor_ids, published FROM " + TABLE_NAME + " WHERE domain_id = ? AND id = ANY (?)",
 				(rs, rowNum) -> {
 					var function = mapReadFacts(rs);
 					function.setName(rs.getString("name"));
@@ -383,7 +393,7 @@ public class FunctionDao {
 
 	public List<ObjectTypeReferences> objectTypeReferences(String domainId, String centerId, boolean outgoing) {
 		var sql = """
-				SELECT id, name, operation, domain_id, created_by, published, refs.class_ids
+				SELECT id, name, operation, domain_id, created_by, coauthor_ids, published, scope, refs.class_ids
 				FROM function
 				CROSS JOIN LATERAL (
 					SELECT ARRAY(
@@ -416,6 +426,7 @@ public class FunctionDao {
 		function.setOperation(rs.getString("operation"));
 		function.setDomainId(rs.getString("domain_id"));
 		function.setCreatedBy(rs.getString("created_by"));
+		function.setCoauthorIds(JSON.parseArray(rs.getString("coauthor_ids"), String.class));
 		function.setPublished(rs.getBoolean("published"));
 		return function;
 	}

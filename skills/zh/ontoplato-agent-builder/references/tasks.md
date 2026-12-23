@@ -8,9 +8,9 @@
 
 先查是否已有合适的智能体。根据任务拟好职责、提示词和开场问题，按需查 `skills draft` 和 `models`。选择满足任务所需的技能和数据范围。未要求设置自动化身份时保留 `executionUserId` 默认值。执行 `create @tmp/agent.json`。
 
-## 修改提示词、开场问题、技能或模型
+## 修改提示词、开场问题、技能、模型或执行引擎
 
-按[当前页或列表](pages.md)找到目标。要基于原内容修改时用 `get <id>`。在 `tmp/changes.json` 只写变动字段，执行 `update <id> @tmp/changes.json`。
+按[当前页或列表](pages.md)找到目标。要基于原内容修改时用 `get <id>`。在 `tmp/changes.json` 只写变动字段，执行 `update <id> @tmp/changes.json`。换执行引擎时写 `{"engine":"<引擎标识>"}`，改回运行时默认写 `{"engine":null}`；可选的标识见[表单字段](forms.md)中的 `engine`。验证新引擎要新开对话。
 
 ### 调整技能选择
 

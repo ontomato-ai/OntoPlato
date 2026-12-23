@@ -9,6 +9,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.ontomato.dataengine.service.authorization.DomainCoauthorValidator;
 import io.ontomato.dataengine.bean.PythonExecuteResult;
 import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.action.BusinessMeaning;
@@ -167,7 +168,7 @@ class ActionWriteScopeFreezeTest {
 
   @Test
   void publishFreezesWriteScopeAndSubsequentReExplainNeverExpandsRuntimeScope() throws Exception {
-    ActionServiceImpl service = new ActionServiceImpl();
+    ActionServiceImpl service = new ActionServiceImpl(mock(DomainCoauthorValidator.class));
     ActionDao actionDao = mock(ActionDao.class);
     FunctionDao functionDao = mock(FunctionDao.class);
     AdminService adminService = mock(AdminService.class);
@@ -251,7 +252,7 @@ class ActionWriteScopeFreezeTest {
 
   @Test
   void publishedActionWithoutFrozenWriteClassesIsRefusedOnLiveExecutionInsteadOfFallingBack() throws Exception {
-    ActionServiceImpl service = spy(new ActionServiceImpl());
+    ActionServiceImpl service = spy(new ActionServiceImpl(mock(DomainCoauthorValidator.class)));
     ActionAuthorization authorization = mock(ActionAuthorization.class);
     when(authorization.requireExecution(any(), any(), any(), any()))
         .thenReturn(io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup.Admission.ALL);

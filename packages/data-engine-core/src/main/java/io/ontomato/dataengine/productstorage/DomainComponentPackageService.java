@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.productstorage;
 
+import io.ontomato.dataengine.config.BaseControllerAdvice;
 import static io.ontomato.dataengine.productstorage.ProductStorageTypes.*;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -65,7 +66,6 @@ public class DomainComponentPackageService {
 
     public record DeleteInput(String domainId, String name, String expectedDigest) {}
     public record MarketDeleteInput(String domainId, UUID instanceId, String name, String expectedDigest) {}
-    public record MarketAdoptInput(String domainId, String name, String expectedDigest, PackageFacts artifact) {}
 
     public record ResolveInput(String domainId, List<String> componentIds) {}
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -140,7 +140,7 @@ public class DomainComponentPackageService {
         if ("delete".equals(input.operation())) {
             if (existing == null) throw packageNotFound(input.name());
             var members = packages.findMembersByPackage(input.domainId(), input.name());
-            requireEditAll(subject, members);
+            requireEditAll(subject, members, null);
             return new PrepareResult(existing.release());
         }
 
@@ -148,7 +148,7 @@ public class DomainComponentPackageService {
         validateFirstPublication(subject, selection);
         if (existing != null) {
             var members = packages.findMembersByPackage(input.domainId(), input.name());
-            requireEditAll(subject, members);
+            requireEditAll(subject, members, null);
         }
         return new PrepareResult(existing == null ? null : existing.release());
     }
@@ -167,7 +167,7 @@ public class DomainComponentPackageService {
             String domainId = metadata.domainId();
             products.lockDomain(domainId);
             var summary = persistPackage(domainId, metadata.expectedDigest(), metadata.release(),
-                    validated, validatedFiles, selection, subject, null);
+                    validated, validatedFiles, selection, subject, null, null);
             installations.deleteByProduct(domainId, PRODUCT_KIND, packageProductId(validated.name()));
             return summary;
         });
@@ -214,7 +214,7 @@ public class DomainComponentPackageService {
 
             var createdGrants = new ArrayList<Grant>();
             var summary = persistPackage(domainId, metadata.expectedDigest(), metadata.release(),
-                    validated, validatedFiles, selection, subject, createdGrants);
+                    validated, validatedFiles, selection, subject, createdGrants, prior == null ? null : prior.instanceId());
             if (prior != null && grants != null) {
                 var currentIds = new LinkedHashSet<>(summary.componentIds());
                 for (var grant : prior.facts().grants()) {
@@ -244,7 +244,7 @@ public class DomainComponentPackageService {
         transactions.executeWithoutResult(tx -> {
             String domainId = input.domainId();
             products.lockDomain(domainId);
-            removePackage(domainId, input.name(), input.expectedDigest(), subject);
+            removePackage(domainId, input.name(), input.expectedDigest(), subject, null);
             installations.deleteByProduct(domainId, PRODUCT_KIND, packageProductId(input.name()));
         });
     }
@@ -271,55 +271,8 @@ public class DomainComponentPackageService {
                 throw new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_UPGRADE_MISMATCH",
                         "Installation does not own domain component package: " + input.name());
             }
-            removePackage(domainId, input.name(), input.expectedDigest(), subject);
+            removePackage(domainId, input.name(), input.expectedDigest(), subject, prior.instanceId());
             installations.delete(domainId, input.instanceId());
-        });
-    }
-
-    public Installation marketAdopt(MarketAdoptInput input, SubjectContext subject) {
-        if (input == null || input.artifact() == null) {
-            throw invalidRequest("Market adopt request and artifact facts are required.");
-        }
-        requireDomain(input.domainId());
-        requirePackageName(input.name());
-        if (!isValidDigest(input.expectedDigest())) {
-            throw invalidRequest("Expected digest must be a 64-character lowercase SHA-256 hex string.");
-        }
-        var artifact = input.artifact();
-
-        return transactions.execute(tx -> {
-            String domainId = input.domainId();
-            products.lockDomain(domainId);
-
-            var existing = packages.findPackage(domainId, input.name());
-            if (existing == null) throw packageNotFound(input.name());
-            if (!input.expectedDigest().equals(existing.digest())) {
-                throw revisionConflict("Package digest has changed: " + input.name());
-            }
-            var members = packages.findMembersByPackage(domainId, input.name());
-            requireEditAll(subject, members);
-
-            String productId = packageProductId(input.name());
-            if (!installations.findByProduct(domainId, PRODUCT_KIND, productId).isEmpty()) {
-                throw new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_ALREADY_MANAGED",
-                        "Domain component package is already managed by the market: " + input.name());
-            }
-            if (!installations.findByMarketId(domainId, artifact.id()).isEmpty()) {
-                throw new PlatformRefusalException(HttpStatus.CONFLICT, "MARKET_ALREADY_INSTALLED",
-                        "Market package is already installed in this domain: " + artifact.id());
-            }
-
-            var productRecords = new ArrayList<Product>(members.size() + 1);
-            productRecords.add(new Product(PRODUCT_KIND, productId, existing.version(), "installed", existing.name()));
-            for (var member : members) {
-                productRecords.add(new Product("COMPONENT", member.componentId(), existing.version(), "installed",
-                        member.declarationId()));
-            }
-            var facts = new Facts(artifact.id(), artifact.title(), artifact.version(), artifact.platformRange(),
-                    artifact.checksum(), artifact.sourceLevel(), artifact.acquisition(),
-                    artifact.inputs() == null ? Map.of() : artifact.inputs(),
-                    List.copyOf(productRecords), List.of());
-            return installations.create(new Installation(artifact.instanceId(), domainId, facts));
         });
     }
 
@@ -331,7 +284,8 @@ public class DomainComponentPackageService {
             Map<String, byte[]> validatedFiles,
             AuthorizationPolicies.Selection selection,
             SubjectContext subject,
-            List<Grant> createdGrants) {
+            List<Grant> createdGrants,
+            UUID installationId) {
         requireAllowed(authorization.decide(subject, ObjectSave.request(AuthorizationTypes.Kind.COMPONENT)));
         var existing = packages.findPackage(domainId, validated.name());
         var existingMembers = existing == null
@@ -339,7 +293,7 @@ public class DomainComponentPackageService {
                 : packages.findMembersByPackage(domainId, validated.name());
 
         if (existing != null) {
-            requireEditAll(subject, existingMembers);
+            requireEditAll(subject, existingMembers, installationId);
         }
         if (existing == null) {
             if (expectedDigest != null) {
@@ -431,7 +385,7 @@ public class DomainComponentPackageService {
             packages.upsertMember(domainId, validated.name(), member.fullId(), member.declarationId(),
                     writeJson(validated.memberFiles().get(member.fullId())));
             if (selection != null && selection.kind() != AuthorizationPolicies.Audience.self) {
-                applyFirstPublication(subject, componentTarget(domainId, member.fullId()), actorId, selection);
+                applyFirstPublication(subject, componentTarget(domainId, member.fullId()), selection);
             }
             audit(key, subject, AuditLog.OPERATION_ADD);
         }
@@ -448,12 +402,12 @@ public class DomainComponentPackageService {
         return new PackageSummary(validated.name(), validated.version(), validated.digest(), componentIds);
     }
 
-    private void removePackage(String domainId, String name, String expectedDigest, SubjectContext subject) {
+    private void removePackage(String domainId, String name, String expectedDigest, SubjectContext subject, UUID installationId) {
         var existing = packages.findPackage(domainId, name);
         if (existing == null) throw packageNotFound(name);
 
         var members = packages.findMembersByPackage(domainId, name);
-        requireEditAll(subject, members);
+        requireEditAll(subject, members, installationId);
 
         if (!expectedDigest.equals(existing.digest())) {
             throw revisionConflict("Package digest has changed: " + name);
@@ -850,17 +804,17 @@ public class DomainComponentPackageService {
     }
 
     private void applyFirstPublication(SubjectContext subject, AuthorizationTypes.ObjectTarget target,
-            String ownerId, AuthorizationPolicies.Selection selection) {
+            AuthorizationPolicies.Selection selection) {
         try {
-            policies.firstPublication(subject, target,
-                    new AuthorizationTypes.OwnerFacts(ownerId, AuthorizationTypes.DefinitionState.DRAFT),
-                    selection);
+            // Package persistence has created this member for the acting author in the current transaction.
+            policies.grantUse(subject, target, selection);
         } catch (ResponseStatusException e) {
             throw translatePolicyError(e);
         }
     }
 
-    private static Failure translatePolicyError(ResponseStatusException e) {
+    private static RuntimeException translatePolicyError(ResponseStatusException e) {
+        if (e instanceof PlatformRefusalException refusal) return refusal;
         int status = e.getStatusCode().value();
         String message = e.getReason() != null ? e.getReason() : e.getMessage();
         if (status == HttpStatus.FORBIDDEN.value()) {
@@ -869,31 +823,26 @@ public class DomainComponentPackageService {
         return new Failure(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", message, null);
     }
 
-    private void requireEditAll(SubjectContext subject, List<DomainComponentPackageStore.MemberRecord> members) {
+    private void requireEditAll(SubjectContext subject, List<DomainComponentPackageStore.MemberRecord> members,
+            UUID installationId) {
         for (var member : members) {
-            requireAllowed(edit(subject, member));
+            requireAllowed(authorization.decidePackageMemberEdit(subject, componentTarget(member.domainId(), member.componentId()),
+                    new AuthorizationTypes.OwnerFacts(member.ownerId(), AuthorizationTypes.DefinitionState.PUBLISHED,
+                            member.coauthorIds()), installationId));
         }
-    }
-
-    private AuthorizationService.Decision edit(SubjectContext subject, DomainComponentPackageStore.MemberRecord member) {
-        return authorization.decide(subject, new AuthorizationService.ObjectAccess(
-                componentTarget(member.domainId(), member.componentId()),
-                AuthorizationTypes.Verb.EDIT,
-                new AuthorizationTypes.OwnerFacts(member.ownerId(), AuthorizationTypes.DefinitionState.PUBLISHED)));
     }
 
     private AuthorizationService.Decision use(SubjectContext subject, DomainComponentPackageStore.MemberRecord member) {
         return authorization.decide(subject, new AuthorizationService.ObjectAccess(
                 componentTarget(member.domainId(), member.componentId()),
                 AuthorizationTypes.Verb.USE,
-                new AuthorizationTypes.OwnerFacts(member.ownerId(), AuthorizationTypes.DefinitionState.PUBLISHED)));
+                new AuthorizationTypes.OwnerFacts(member.ownerId(), AuthorizationTypes.DefinitionState.PUBLISHED,
+                        member.coauthorIds())));
     }
 
     private static void requireAllowed(AuthorizationService.Decision decision) {
         if (!decision.allowed()) {
-            String code = blank(decision.code()) ? "FORBIDDEN" : decision.code();
-            String message = blank(decision.reason()) ? "Forbidden" : decision.reason();
-            throw new Failure(HttpStatus.FORBIDDEN, code, message, null);
+            throw new Failure(HttpStatus.FORBIDDEN, decision.code(), decision.reason(), null, decision.params());
         }
     }
 
@@ -1003,17 +952,24 @@ public class DomainComponentPackageService {
         final HttpStatus status;
         final String code;
         final UsedBy usedBy;
+        private final Map<String, Object> params;
 
         Failure(HttpStatus status, String code, String message, UsedBy usedBy) {
+            this(status, code, message, usedBy, Map.of());
+        }
+
+        Failure(HttpStatus status, String code, String message, UsedBy usedBy, Map<String, Object> params) {
             super(message);
             this.status = status;
             this.code = code;
             this.usedBy = usedBy;
+            this.params = params;
         }
 
         Map<String, Object> body() {
-            return usedBy == null ? Map.of("code", code, "message", getMessage())
-                    : Map.of("code", code, "message", getMessage(), "usedBy", usedBy);
+            var body = BaseControllerAdvice.platformRefusalBody(new PlatformRefusalException(status, code, getMessage(), params));
+            if (usedBy != null) body.put("usedBy", usedBy);
+            return body;
         }
     }
 }

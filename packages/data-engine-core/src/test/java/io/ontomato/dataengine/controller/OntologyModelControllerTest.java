@@ -45,6 +45,7 @@ import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
 import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.Product;
 import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.References;
 import io.ontomato.dataengine.service.FormFields;
+import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.OntologyModelException;
 import io.ontomato.dataengine.service.OntologyModelService;
@@ -145,6 +146,35 @@ class OntologyModelControllerTest {
 				fields.stream().map(field -> ((com.alibaba.fastjson2.JSONObject) field).getString("code")).toList());
 		assertEquals("A display name is required",
 				fields.getJSONObject(0).getString("message"));
+	}
+
+	@Test
+	void interfaceTypesExposeTheTypeShapeAndImplementationsWithoutMethods() {
+		AdminService admin = mock(AdminService.class);
+		ReflectionTestUtils.setField(controller, "adminService", admin);
+		when(admin.getJSONRule(DOMAIN)).thenReturn(JSON.parseObject("""
+				{
+				  "classDef": [{"className": "airport", "attrs": [{"name": "name", "type": "varchar"}]}],
+				  "relationship_rule": {},
+				  "interfaceDefs": [{
+				    "name": "Facility",
+				    "showName": "Facility",
+				    "desc": "Facility contract",
+				    "attrs": [{"name": "name", "type": "varchar"}],
+				    "relationships": []
+				  }],
+				  "interfaceImplementations": [{
+				    "interface": "Facility", "className": "airport", "attributes": {"name": "name"}
+				  }]
+				}
+				"""));
+
+		List<Map<String, Object>> interfaces = controller.interfaceTypes("en");
+
+		assertEquals(1, interfaces.size());
+		assertEquals("Facility", interfaces.get(0).get("name"));
+		assertFalse(interfaces.get(0).containsKey("methods"));
+		assertEquals(List.of("airport"), interfaces.get(0).get("implementations"));
 	}
 
 	@Test
@@ -367,7 +397,7 @@ class OntologyModelControllerTest {
 		assertEquals("[\"Device\",\"id\"]", impact.at("/objects/1/target/primaryKey").asText());
 		var changed = panel(access, "platform:Attribute.save/write", replace, 200).get("data");
 		verify(service).updateAttribute("Device", "size", new AttributeUpdate("Size", "Stored description", true, false,
-				true, List.of()), user, "en");
+				true, List.of(), "", "", "", "", "", ""), user, "en");
 		assertEquals("[\"Device\",\"id\"]", changed.at("/changed/2/primaryKey").asText());
 		when(service.attributes("Device", DOMAIN, "en")).thenReturn(List.of(
 				new AttributeView("Device", "size", "Size", "int", "", true, false, true)));
@@ -442,7 +472,30 @@ class OntologyModelControllerTest {
 		var edit = object("target", object("kind", "object", "objectType", "platform:ObjectType", "primaryKey", "Device"),
 				"input", object("values", object("className", "Site", "showName", "New"), "submittedFields", List.of("/showName")));
 		assertTrue(panel(access, "platform:ObjectType.save/write", edit, 200).at("/data/created").isMissingNode());
-		verify(service).updateObjectType("Device", new ObjectTypeUpdate("New", "Stored"), user, "en");
+		verify(service).updateObjectType("Device", new ObjectTypeUpdate("New", "Stored", "", "", "", false, "", "", ""),
+				user, "en");
+	}
+
+	@Test
+	void panelObjectTypeSaveCarriesGovernanceFieldsToTheOwner() throws Exception {
+		var access = mock(ManagementRequestAccess.class);
+		var view = new ObjectTypeView("Instrument", "Instrument display", "仪器", 1, 0, 0, Map.of(), List.of());
+		when(service.createObjectType(any(), eq(user), eq("en"))).thenReturn(view);
+		var draft = object("target", object("kind", "draft"), "input", object("values",
+				object("className", "Instrument", "primaryKeyName", "instrument_no", "showName", "Instrument",
+						"classDesc", "仪器", "owner", "设备管理部", "synonyms", "设备,仪器",
+						"modelTier", "core", "coreLocked", true, "capabilityTags", "可巡检,有生命周期",
+						"lifecycleNotes", "状态线：运行状态；历史来源：审计表", "designDecisions", "业务方确认")));
+		panel(access, "platform:ObjectType.save/write", draft, 200);
+		var captured = ArgumentCaptor.forClass(ObjectTypeCreate.class);
+		verify(service).createObjectType(captured.capture(), eq(user), eq("en"));
+		assertEquals("设备管理部", captured.getValue().owner());
+		assertEquals("设备,仪器", captured.getValue().synonyms());
+		assertEquals("core", captured.getValue().modelTier());
+		assertEquals(true, captured.getValue().coreLocked());
+		assertEquals("可巡检,有生命周期", captured.getValue().capabilityTags());
+		assertEquals("状态线：运行状态；历史来源：审计表", captured.getValue().lifecycleNotes());
+		assertEquals("业务方确认", captured.getValue().designDecisions());
 	}
 
 	@Test
@@ -494,7 +547,8 @@ class OntologyModelControllerTest {
 		var edit = object("target", target, "input", object("values", object("relationship", "runs", "desc", "Updated"),
 				"submittedFields", List.of("/desc")));
 		panel(access, "platform:Relationship.save/write", edit, 200);
-		verify(service).updateRelationship("owns", new RelationshipUpdate("Updated", "site_id", "id"), user, "en");
+		verify(service).updateRelationship("owns", new RelationshipUpdate("Updated", "site_id", "id", "", "", ""),
+				user, "en");
 		var deleted = panel(access, "relationships.delete/write", object("target", target, "input", object()), 200);
 		assertEquals("owns", deleted.at("/data/removed/0/primaryKey").asText());
 		assertEquals("Site", deleted.at("/data/changed/2/primaryKey").asText());

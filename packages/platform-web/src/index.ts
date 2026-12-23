@@ -6,6 +6,21 @@ export type { PlatformShownPage } from "./PlatformLayout.vue";
 export { appAt, railApp, type PlatformAppDeclaration } from "./apps";
 export { appDeclarations, type AppPartition } from "./partition";
 export { startWorkbenchWeb, type WorkbenchWebOptions } from "./start";
+export { startShareWeb, type ShareWebOptions } from "./share/start-share";
+export { default as CreateShareLinkDialog } from "./share/CreateShareLinkDialog.vue";
+export {
+  createShareLink,
+  createShareTransport,
+  fetchShareLinkOptions,
+  isShareDocumentPath,
+  readShareToken,
+  shareLinkUrl,
+  type ShareClientTransport,
+  type ShareFatalKind,
+  type ShareLinkCreateInput,
+  type ShareLinkCreated,
+  type ShareLinkOptions,
+} from "./share/share-api";
 export { unknownAddressRoute } from "./panel-entries";
 export { platformLayoutRoute } from "./layout-route";
 export {

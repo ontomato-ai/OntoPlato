@@ -129,13 +129,15 @@ class ActionFileUploadEndpointTest {
         .thenReturn(new io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup.Admission(true, List.of()));
 
     JSONObject execDef = ActionController.executionDefinition(action);
-    assertEquals(Boolean.FALSE, execDef.getBoolean("agentAvailable"));
-    assertEquals(ActionExecutionFiles.AGENT_UNAVAILABLE_REASON, execDef.getString("agentUnavailableReason"));
-    assertEquals(ActionExecutionFiles.MAX_FILE_BYTES, execDef.getLongValue("maxFileBytes"));
+    assertEquals(Boolean.TRUE, execDef.getBoolean("agentAvailable"));
+    assertNull(execDef.getString("agentUnavailableReason"));
+    assertEquals(ActionExecutionFiles.maxFileBytes(), execDef.getLongValue("maxFileBytes"));
+    assertEquals(ActionExecutionFiles.maxTotalUploadBytes(), execDef.getLongValue("maxTotalFileBytes"));
 
     var trialInput = (JSONObject) controller.actionPanelTrialInput().handler()
         .read(subject("domain", "user-1"), Map.of("primaryKey", "a-file"));
-    assertEquals(ActionExecutionFiles.MAX_FILE_BYTES, trialInput.getLongValue("maxFileBytes"));
+    assertEquals(ActionExecutionFiles.maxFileBytes(), trialInput.getLongValue("maxFileBytes"));
+    assertEquals(ActionExecutionFiles.maxTotalUploadBytes(), trialInput.getLongValue("maxTotalFileBytes"));
     assertEquals(2, trialInput.getList("parameters", JSONObject.class).size());
 
     var mvc = MockMvcBuilders.standaloneSetup(controller)
@@ -148,29 +150,10 @@ class ActionFileUploadEndpointTest {
     var findBody = JSON.parseObject(findRes.getContentAsString());
     assertTrue(findBody.getBooleanValue("success"));
     JSONObject found = findBody.getJSONArray("data").getJSONObject(0);
-    assertEquals(Boolean.FALSE, found.getBoolean("agentAvailable"));
-    assertEquals(ActionExecutionFiles.AGENT_UNAVAILABLE_REASON, found.getString("agentUnavailableReason"));
-    assertEquals(ActionExecutionFiles.MAX_FILE_BYTES, found.getLongValue("maxFileBytes"));
-  }
-
-  @Test
-  void executeRefusesAgentExecutionHeaderOnFileActions() throws Exception {
-    var action = fileAction("a-file");
-    when(actionService.queryById("a-file")).thenReturn(action);
-
-    var mvc = MockMvcBuilders.standaloneSetup(controller)
-        .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
-    var res = mvc.perform(post("/action/execute")
-            .header(ControllerConst.LANG_HEADER_KEY, "en")
-            .header(OntologyAgentAccess.AGENT_EXECUTION_HEADER, "run-1")
-            .param("id", "a-file")
-            .param("param", "{\"note\":\"hi\"}"))
-        .andExpect(status().isOk()).andReturn().getResponse();
-    var body = JSON.parseObject(res.getContentAsString());
-    assertFalse(body.getBooleanValue("success"));
-    assertEquals("AGENT_UPLOAD_UNSUPPORTED", body.getString("code"));
-    verify(actionService, never()).execute(anyString(), any(), anyString(), any(), any(), anyInt(), any(), any(), any());
-    verify(actionService, never()).execute(anyString(), any(), anyString(), any(), any(), anyInt(), any(), any(), any(), anyList());
+    assertEquals(Boolean.TRUE, found.getBoolean("agentAvailable"));
+    assertNull(found.getString("agentUnavailableReason"));
+    assertEquals(ActionExecutionFiles.maxFileBytes(), found.getLongValue("maxFileBytes"));
+    assertEquals(ActionExecutionFiles.maxTotalUploadBytes(), found.getLongValue("maxTotalFileBytes"));
   }
 
   @Test
@@ -211,7 +194,10 @@ class ActionFileUploadEndpointTest {
     List<ActionExecutionFiles.UploadedFile> uploads = filesCaptor.getValue();
     assertEquals(1, uploads.size());
     assertEquals("_uploads/doc/invoice.txt", uploads.get(0).path());
-    assertEquals(Base64.getEncoder().encodeToString(bytes), uploads.get(0).base64Content());
+    assertEquals(bytes.length, uploads.get(0).size());
+    try (var stream = uploads.get(0).openStream()) {
+      assertArrayEquals(bytes, stream.readAllBytes());
+    }
   }
 
   @Test
@@ -247,6 +233,9 @@ class ActionFileUploadEndpointTest {
     assertEquals("_uploads/doc/sample.pdf", paramsCaptor.getValue().getJSONObject("doc").getString("path"));
     List<ActionExecutionFiles.UploadedFile> uploads = filesCaptor.getValue();
     assertEquals(1, uploads.size());
-    assertEquals(Base64.getEncoder().encodeToString(bytes), uploads.get(0).base64Content());
+    assertEquals(bytes.length, uploads.get(0).size());
+    try (var stream = uploads.get(0).openStream()) {
+      assertArrayEquals(bytes, stream.readAllBytes());
+    }
   }
 }

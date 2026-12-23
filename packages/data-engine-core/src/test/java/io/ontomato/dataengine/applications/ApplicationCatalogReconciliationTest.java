@@ -58,11 +58,11 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
 
 
         icons = new ApplicationIconCatalog(new ObjectMapper());
-        catalog = new ApplicationCatalog(jdbc,
-            new TransactionTemplate(new DataSourceTransactionManager(dataSource)), access, "{}", icons, identity, grants,
+        var tx = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+        catalog = new ApplicationCatalog(jdbc, tx, access, "{}", icons, identity, grants,
             authorization, EntryAuthorizationFixture.allPanelsPresent());
         http = MockMvcBuilders.standaloneSetup(new ApplicationController(catalog, identity,
-            new WorkbenchServiceAuthentication("test-service")))
+            new WorkbenchServiceAuthentication("test-service"), null, tx))
             .setControllerAdvice(new ApplicationErrors())
             .setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
     }
@@ -365,14 +365,14 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
     }
 
     @Test void aBuiltinEntryResolvesTheSamePanelForTwoDomainsWithoutGrantRows() throws Exception {
-        var actualCatalog = new ApplicationCatalog(jdbc,
-            new TransactionTemplate(new DataSourceTransactionManager(dataSource)), access, "{}", icons, identity, grants,
+        var tx = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+        var actualCatalog = new ApplicationCatalog(jdbc, tx, access, "{}", icons, identity, grants,
             authorization, EntryAuthorizationFixture.allPanelsPresent());
         actualCatalog.builtins("data-engine", List.of(builtInBrowser("builtin-product-browser")));
         var first = new QueryAccessService.GrantUser("one", "domain-one");
         var second = new QueryAccessService.GrantUser("two", "domain-two");
         var mvc = MockMvcBuilders.standaloneSetup(new ApplicationController(actualCatalog, identity,
-            new WorkbenchServiceAuthentication("test-service"))).setControllerAdvice(new ApplicationErrors()).build();
+            new WorkbenchServiceAuthentication("test-service"), null, tx)).setControllerAdvice(new ApplicationErrors()).build();
         var request = get("/platform/applications/resolve-entry").param("path", "/browser/data");
         for (var reader : List.of(first, second)) {
             when(identity.getCurrentUser()).thenReturn(reader);

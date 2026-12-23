@@ -10,6 +10,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -21,12 +22,29 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 @Repository
-@DependsOn("governedProductStorageSchema")
+@DependsOn({"governedProductStorageSchema", "applicationCatalogUpgrade"})
 class GovernedProductStore {
-    private static final String OBJECTS = " FROM governed_product_object o ";
+    private static final String OBJECTS_DIRECT = " FROM governed_product_object o ";
+    private static final String OBJECTS = """
+             FROM governed_product_object o
+             LEFT JOIN sys_application a
+               ON o.owner_app_id IS NOT NULL AND a.domain_id = o.domain_id AND a.id = o.owner_app_id
+            """;
     private static final String METADATA = """
-            SELECT o.domain_id, o.kind, o.id, o.owner_id, o.name, o.status, o.revision,
-                   o.xmin::text AS storage_version, o.created_at, o.updated_at
+            SELECT o.domain_id, o.kind, o.id, o.owner_id,
+                   o.coauthor_ids::text AS coauthor_ids_json, o.owner_app_id,
+                   a.owner_user_id AS app_owner_id, a.coauthor_ids::text AS app_coauthor_ids_json,
+                   o.name, o.status, o.revision,
+                   CASE WHEN a.id IS NULL THEN o.xmin::text ELSE o.xmin::text || ':' || a.xmin::text END AS storage_version,
+                   o.created_at, o.updated_at
+            """;
+    private static final String METADATA_DIRECT = """
+            SELECT o.domain_id, o.kind, o.id, o.owner_id,
+                   o.coauthor_ids::text AS coauthor_ids_json, o.owner_app_id,
+                   NULL::text AS app_owner_id, NULL::text AS app_coauthor_ids_json,
+                   o.name, o.status, o.revision,
+                   o.xmin::text AS storage_version,
+                   o.created_at, o.updated_at
             """;
     private static final String REFERENCES = """
             , (SELECT coalesce(jsonb_agg(jsonb_build_object(
@@ -39,8 +57,8 @@ class GovernedProductStore {
     private static final String KEY = "o.domain_id = :domain AND o.kind = :kind AND o.id = :id";
     private static final String INSERT = """
             INSERT INTO governed_product_object
-                (domain_id, kind, id, owner_id, name, status, revision, definition, created_at, updated_at)
-            VALUES (:domain, :kind, :id, :owner, :name, :status, :revision, CAST(:definition AS jsonb),
+                (domain_id, kind, id, owner_id, owner_app_id, name, status, revision, definition, created_at, updated_at)
+            VALUES (:domain, :kind, :id, :owner, :ownerApp, :name, :status, :revision, CAST(:definition AS jsonb),
                     coalesce(:created, now()), coalesce(:updated, now()))
             """;
 
@@ -64,7 +82,13 @@ class GovernedProductStore {
     }
 
     boolean exists(Key key) {
-        return sql.queryForObject("SELECT EXISTS (SELECT 1" + OBJECTS + "WHERE " + KEY + ")", params(key), Boolean.class);
+        return sql.queryForObject("SELECT EXISTS (SELECT 1" + OBJECTS_DIRECT + "WHERE " + KEY + ")", params(key), Boolean.class);
+    }
+
+    boolean domainApplicationExists(String domainId, String appId) {
+        return Boolean.TRUE.equals(db.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM sys_application WHERE domain_id = ? AND id = ?)",
+                Boolean.class, domainId, appId));
     }
 
     boolean sharedIdTaken(Key key) {
@@ -110,7 +134,12 @@ class GovernedProductStore {
         filter(filters, values, "o.kind = :kind", "kind", input.kind().name());
         if (!input.allDomains()) filter(filters, values, "o.domain_id = :domain", "domain", input.domainId());
         filter(filters, values, "o.id IN (:ids)", "ids", input.ids());
-        filter(filters, values, "o.owner_id IN (:owners)", "owners", input.ownerIds());
+        filter(filters, values, """
+                (o.owner_id IN (:owners)
+                 OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(o.coauthor_ids) AS c(id) WHERE c.id IN (:owners))
+                 OR (a.id IS NOT NULL AND (a.owner_user_id IN (:owners)
+                     OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(a.coauthor_ids) AS ac(id) WHERE ac.id IN (:owners)))))
+                """, "owners", input.ownerIds());
         if (input.targetFilter() != null) {
             var target = input.targetFilter();
             values.put("targetKind", target.targetKind().name());
@@ -187,7 +216,7 @@ class GovernedProductStore {
     }
 
     List<StoredRecord> presetAgents(String domain, List<String> kinds) {
-        return sql.query(select(true, false) + """
+        return sql.query(METADATA_DIRECT + ", o.definition::text AS definition_json" + OBJECTS_DIRECT + """
                 WHERE o.domain_id = :domain AND o.kind = 'AGENT' AND o.definition ->> 'kind' IN (:kinds)
                 """, Map.of("domain", domain, "kinds", kinds), mapper(true, false));
     }
@@ -224,7 +253,12 @@ class GovernedProductStore {
 
     int insert(Key key, String owner, String name, String status, int revision, String definition,
             Instant created, Instant updated, boolean migrate) {
-        var values = writeParams(key, owner, name, status, definition);
+        return insert(key, owner, null, name, status, revision, definition, created, updated, migrate);
+    }
+
+    int insert(Key key, String owner, String ownerAppId, String name, String status, int revision, String definition,
+            Instant created, Instant updated, boolean migrate) {
+        var values = writeParams(key, owner, ownerAppId, name, status, definition);
         values.put("revision", revision);
         values.put("created", created == null ? null : created.atOffset(ZoneOffset.UTC));
         values.put("updated", updated == null ? null : updated.atOffset(ZoneOffset.UTC));
@@ -232,11 +266,47 @@ class GovernedProductStore {
     }
 
     void update(Key key, String owner, String name, String status, String definition) {
+        update(key, owner, null, name, status, definition);
+    }
+
+    void update(Key key, String owner, String ownerAppId, String name, String status, String definition) {
         sql.update("""
-                UPDATE governed_product_object o SET owner_id = :owner, name = :name, status = :status,
+                UPDATE governed_product_object o SET owner_id = :owner, owner_app_id = :ownerApp, name = :name, status = :status,
                     revision = revision + 1, definition = CAST(:definition AS jsonb), updated_at = now()
                 WHERE
-                """ + KEY, writeParams(key, owner, name, status, definition));
+                """ + KEY, writeParams(key, owner, ownerAppId, name, status, definition));
+    }
+
+    void updateCoauthors(Key key, List<String> coauthorIds) {
+        var values = new LinkedHashMap<>(params(key));
+        try {
+            values.put("coauthors", json.writeValueAsString(coauthorIds == null ? List.of() : coauthorIds));
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Failed to serialize coauthor IDs", e);
+        }
+        sql.update("""
+                UPDATE governed_product_object o
+                SET coauthor_ids = CAST(:coauthors AS jsonb), updated_at = now()
+                WHERE
+                """ + KEY, values);
+    }
+
+    int setOwnerAppIfNull(Key key, String ownerAppId) {
+        var values = new LinkedHashMap<>(params(key));
+        values.put("ownerApp", ownerAppId);
+        return sql.update("""
+                UPDATE governed_product_object o
+                SET owner_app_id = :ownerApp, updated_at = now()
+                WHERE
+                """ + KEY + " AND o.owner_app_id IS NULL", values);
+    }
+
+    int clearOwnerApp(String domainId, String appId) {
+        return db.update("""
+                UPDATE governed_product_object
+                SET owner_app_id = NULL, updated_at = now()
+                WHERE domain_id = ? AND owner_app_id = ?
+                """, domainId, appId);
     }
 
     void delete(Key key) {
@@ -270,9 +340,10 @@ class GovernedProductStore {
         return Map.of("domain", key.domainId(), "kind", key.kind().name(), "id", key.id());
     }
 
-    private static Map<String, Object> writeParams(Key key, String owner, String name, String status, String definition) {
+    private static Map<String, Object> writeParams(Key key, String owner, String ownerAppId, String name, String status, String definition) {
         var values = new LinkedHashMap<>(params(key));
         values.put("owner", owner);
+        values.put("ownerApp", ownerAppId);
         values.put("name", name);
         values.put("status", status);
         values.put("definition", definition);
@@ -287,8 +358,17 @@ class GovernedProductStore {
     private RowMapper<StoredRecord> mapper(boolean definition, boolean references) {
         return (rs, row) -> {
             try {
+                String ownerId = rs.getString("owner_id");
+                List<String> coauthorIds = parseStringList(rs.getString("coauthor_ids_json"));
+                String ownerAppId = rs.getString("owner_app_id");
+                var effective = new LinkedHashSet<String>(coauthorIds);
+                String appOwnerId = rs.getString("app_owner_id");
+                if (appOwnerId != null && !appOwnerId.isBlank()) effective.add(appOwnerId);
+                effective.addAll(parseStringList(rs.getString("app_coauthor_ids_json")));
+                if (ownerId != null && !ownerId.isBlank()) effective.remove(ownerId);
                 return new StoredRecord(rs.getString("domain_id"), Kind.valueOf(rs.getString("kind")), rs.getString("id"),
-                        rs.getString("owner_id"), rs.getString("name"), rs.getString("status"), rs.getInt("revision"),
+                        ownerId, coauthorIds, List.copyOf(effective), ownerAppId,
+                        rs.getString("name"), rs.getString("status"), rs.getInt("revision"),
                         rs.getString("storage_version"), rs.getObject("created_at", OffsetDateTime.class).toInstant().toString(),
                         rs.getObject("updated_at", OffsetDateTime.class).toInstant().toString(),
                         definition ? json.readTree(rs.getString("definition_json")) : null,
@@ -298,5 +378,16 @@ class GovernedProductStore {
                 throw new IllegalStateException("Invalid persisted governed product JSON", e);
             }
         };
+    }
+
+    private List<String> parseStringList(String raw) throws JsonProcessingException {
+        if (raw == null || raw.isBlank()) return List.of();
+        List<String> parsed = json.readValue(raw, json.getTypeFactory().constructCollectionType(List.class, String.class));
+        if (parsed == null || parsed.isEmpty()) return List.of();
+        var clean = new LinkedHashSet<String>();
+        for (String item : parsed) {
+            if (item != null && !item.isBlank()) clean.add(item);
+        }
+        return List.copyOf(clean);
     }
 }

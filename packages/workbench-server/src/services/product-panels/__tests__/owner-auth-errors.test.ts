@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { ownerEnvelopeSchema, ownerPost, requestOwnerPost } from "../data-query-operations";
+import { ownerEnvelopeSchema, ownerPost, ownerReadPost, readOwnerReceipt, requestOwnerPost } from "../data-query-operations";
 import { declaredServerOperation } from "../declared-operation-executor";
 import type { DeclaredOperation } from "../owner-operation";
 import { registeredPanelOperation, type PanelOperationHost } from "../server-operations";
@@ -45,13 +45,81 @@ it("keeps the default 401 handling for an owner without the policy", async () =>
     .rejects.toMatchObject({ status: 401, code: "OWNER_UNAVAILABLE" });
 });
 
-it("leaves malformed authentication bodies and transport errors visible", async () => {
+it("preserves HTTP 401 on non-JSON authentication bodies and keeps transport errors visible", async () => {
   const call = (host: PanelOperationHost) => ownerPost(host, path, {}, ownerEnvelopeSchema, "preserve");
-  await expect(call(hostWith(async () => new Response("malformed", { status: 401 })))).rejects.toBeInstanceOf(SyntaxError);
+  await expect(call(hostWith(async () => new Response("<html>401 Unauthorized</html>", {
+    status: 401, headers: { "content-type": "text/html", "x-correlation-id": "corr-auth-html" },
+  })))).rejects.toMatchObject({
+    status: 401, code: "UNAUTHORIZED", message: `Owner request failed: ${path}`,
+    problem: { code: "UNAUTHORIZED", correlationId: "corr-auth-html" },
+  });
   const disconnected = new Error("Owner disconnected");
   const request = vi.fn(async () => { throw disconnected; });
   await expect(call(hostWith(request))).rejects.toBe(disconnected);
   expect(request).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  { label: "HTML gateway page", body: "<!doctype html><html><body>403 Forbidden</body></html>", contentType: "text/html" },
+  { label: "truncated HTML fragment", body: "<html>Private upstream error</html>", contentType: "text/plain" },
+])("keeps HTTP 403 and strips raw HTML across authErrors=preserve and ownerReadPost ($label)", async ({ body, contentType }) => {
+  const reply = () => new Response(body, {
+    status: 403, headers: { "content-type": contentType, "x-correlation-id": "corr-raw-403" },
+  });
+
+  const preserved = await requestOwnerPost(hostWith(async () => reply()), path, {}, { authErrors: "preserve" })
+    .catch((error: unknown) => error);
+  expect(preserved).toMatchObject({
+    status: 403, code: "FORBIDDEN", message: `Owner request failed: ${path}`,
+    problem: { code: "FORBIDDEN", correlationId: "corr-raw-403" },
+  });
+  expect(JSON.stringify(preserved)).not.toContain(body);
+
+  const readError = await ownerReadPost(hostWith(async () => reply()), path, {}, {
+    httpErrors: "ownerRead", code: "APPLICATION_NOT_FOUND", unavailable: "Entry unavailable",
+  }).catch((error: unknown) => error);
+  expect(readError).toMatchObject({
+    status: 403, code: "APPLICATION_NOT_FOUND", message: "Entry unavailable",
+    problem: { code: "FORBIDDEN", correlationId: "corr-raw-403" },
+  });
+  expect(JSON.stringify(readError)).not.toContain(body);
+});
+
+it("sanitizes embedded error detail and fills missing correlationId on valid non-success PanelOwnerReceipts", async () => {
+  const params = { operation: "applications.save", operationLabel: "Save applications" };
+  const errors = [{ field: "/name", code: "required", message: "Name is required" }];
+  const savedFields = { "/description": "kept" };
+
+  const headerFilled = await readOwnerReceipt(Response.json({
+    kind: "refusal",
+    code: "MANAGEMENT_FORBIDDEN",
+    message: "你没有保存应用的权限。",
+    errors,
+    savedFields,
+    error: { code: "MANAGEMENT_FORBIDDEN", message: "你没有保存应用的权限。", params, detail: "<html>Raw gateway trace</html>" },
+  }, { status: 403, headers: { "x-correlation-id": "corr-header" } }), path);
+  expect(headerFilled).toEqual({
+    kind: "refusal",
+    code: "MANAGEMENT_FORBIDDEN",
+    message: "你没有保存应用的权限。",
+    errors,
+    savedFields,
+    error: { code: "MANAGEMENT_FORBIDDEN", message: "你没有保存应用的权限。", params, correlationId: "corr-header" },
+  });
+  expect(JSON.stringify(headerFilled)).not.toContain("Raw gateway trace");
+
+  const bodyWins = await readOwnerReceipt(Response.json({
+    kind: "refusal",
+    code: "MANAGEMENT_FORBIDDEN",
+    message: "你没有保存应用的权限。",
+    error: { code: "MANAGEMENT_FORBIDDEN", message: "你没有保存应用的权限。", params, correlationId: "corr-body" },
+  }, { status: 403, headers: { "x-correlation-id": "corr-header" } }), path);
+  expect(bodyWins).toEqual({
+    kind: "refusal",
+    code: "MANAGEMENT_FORBIDDEN",
+    message: "你没有保存应用的权限。",
+    error: { code: "MANAGEMENT_FORBIDDEN", message: "你没有保存应用的权限。", params, correlationId: "corr-body" },
+  });
 });
 
 it("keeps an ownerReceipt HTTP 403 as a structured refusal by default", async () => {
@@ -80,17 +148,18 @@ it("preserves the Java PlatformErrorBody management refusal on ownerReceipt and 
     throw new Error("Expected single write");
   }
   const refusal = { code: "MANAGEMENT_FORBIDDEN", message: "你没有执行此管理操作的权限。" };
-  const javaErrorBody = { ...refusal, correlationId: "corr-mgmt-403" };
-  await expect(action.execute(hostWith(async () => Response.json(javaErrorBody, { status: 403 })), null, {}, "intent"))
-    .resolves.toEqual({ kind: "refusal", ...refusal });
+  const params = { operation: "test.change", operationLabel: "Change test settings" };
+  const javaErrorBody = { ...refusal, params, detail: "<html>Internal gateway diagnostic</html>" };
+  const reply = () => Response.json(javaErrorBody, { status: 403, headers: { "x-correlation-id": "corr-mgmt-403" } });
+  const expected = { kind: "refusal", ...refusal, error: { ...refusal, params, correlationId: "corr-mgmt-403" } };
+  await expect(action.execute(hostWith(async () => reply()), null, {}, "intent"))
+    .resolves.toEqual(expected);
 
   const handler = registeredPanelOperation("users.addMember")!.handler;
   if (handler.kind !== "action" || handler.effect !== "write" || handler.batch || handler.targetInput !== undefined)
     throw new Error("Expected a targetless write");
-  const host = hostWith(async () => Response.json(javaErrorBody, { status: 403 }));
-  await expect(handler.execute(host, null, { userId: "member" }, "intent")).resolves.toEqual({
-    kind: "refusal", ...refusal,
-  });
+  const host = hostWith(async () => reply());
+  await expect(handler.execute(host, null, { userId: "member" }, "intent")).resolves.toEqual(expected);
 });
 
 it.each([

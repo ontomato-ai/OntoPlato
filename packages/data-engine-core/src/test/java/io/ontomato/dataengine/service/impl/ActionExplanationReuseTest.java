@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service.impl;
 
+import io.ontomato.dataengine.service.authorization.DomainCoauthorValidator;
 import io.ontomato.dataengine.service.authorization.ActionAuthorization;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -40,7 +41,7 @@ class ActionExplanationReuseTest {
   private final ActionDao actions = mock(ActionDao.class);
   private final OntologyGenerationService generation = mock(OntologyGenerationService.class);
   private final ThreadLocal<Boolean> inTransaction = ThreadLocal.withInitial(() -> false);
-  private final ActionServiceImpl service = new ActionServiceImpl();
+  private final ActionServiceImpl service = new ActionServiceImpl(mock(DomainCoauthorValidator.class));
   private final Owner owner = new Owner("user-a", "domain-a");
   private final JSONArray segments = JSONArray.of(JSONObject.of("id", "s1"));
   private final FunctionExplanations explanations = mock(FunctionExplanations.class);

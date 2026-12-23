@@ -3,8 +3,8 @@ import { runtimeJsonObjectSchema, type RuntimeJsonObject } from "@ontomato/contr
 import { createPlatformErrorBody } from "@ontomato/contracts/error-body";
 import { hostedAppIdSchema } from "@ontomato/contracts/workspaces";
 import {
-  MARKET, MARKET_OPERATIONS, marketAdoptableKindSchema, marketIdSchema, marketKindSchema, parseMarketCatalogRef,
-  type MarketAdoptableKind, type MarketCatalogCoordinate, type MarketInstallReceipt, type MarketKind,
+  MARKET, MARKET_OPERATIONS, marketIdSchema, marketKindSchema, parseMarketCatalogRef,
+  type MarketInstallReceipt, type MarketKind,
 } from "@ontomato/contracts/market";
 import { localizedApplicationText } from "@ontomato/contracts/application-metadata";
 import { APPLICATION, SDK_COMPONENT, SKILL } from "@ontomato/contracts/platform-object-types";
@@ -13,34 +13,32 @@ import {
   panelOwnerReceiptSchema,
   type SinglePanelOperationOutcome,
 } from "@ontomato/contracts/panel-agent";
-import { PANEL_UPLOAD_MAX_FILES, type PanelFileInput, type PanelUploadDeclaration } from "@ontomato/contracts/panel-upload";
+import {
+  PANEL_UPLOAD_MAX_FILES, type PanelFileInput, type PanelUploadDeclaration,
+} from "@ontomato/contracts/panel-upload";
 import { installedApplicationId } from "../app-builder/market-owner";
 import { exportMarketApplication, previewMarketApplicationExport } from "../app-builder/market-export";
 import { selectedTargetSchema } from "../product-panels/local-operations";
 import { applicationCatalogueClient } from "../product-panels/application-catalogue";
 import { localReadRegistration, formParams, RegisteredDataReadFailure } from "../product-panels/registered-data-read";
 import type { PanelOperationActor, PanelOperationAvailability, PanelOperationHost, PanelRecordTarget, PanelServerOperation } from "../product-panels/server-operations";
-import type { PanelUploadedFile } from "../product-panels/upload-store";
+import { readPanelUploadedBytes, type PanelUploadedFile } from "../product-panels/upload-store";
 import { javaMarketInstallations, readMarketAccess } from "./installation-store";
 import { resolveLocale } from "../../i18n";
 import type { AssistantCredentials } from "../../utils/assistant-credentials";
 import { HttpError } from "../../utils/errors";
 import {
-  adoptMarketAsset, listAdoptableAssets, prepareMarketAdoptForm, prepareMarketAdoptSourceForm,
-} from "./adopt";
-import {
-  applyMarketFromSource, browseMarketCatalog, downloadMarketBundle, prepareMarketCatalogPlanForm,
-  prepareMarketSourceForm, prepareMarketUpgradeForm, readMarketCatalogEntry, readMarketCatalogVersions,
-  scopeUnsupportedReason,
+  applyMarketFromSource, browseMarketCatalog, downloadMarketBundle, MARKET_DOMAIN_PANEL_UPLOAD_MAX_BYTES,
+  prepareMarketCatalogPlanForm, prepareMarketSourceForm, prepareMarketUpgradeForm, readMarketCatalogEntry,
+  readMarketCatalogVersions, scopeUnsupportedReason,
 } from "./catalog";
-import { MARKET_PACKAGE_BYTE_LIMIT, marketKindOf, type MarketSource } from "./manifest";
+import { marketKindOf, type MarketSource } from "./manifest";
 import {
-  describeMarketExport, marketAdoptDraftSchema, marketAdoptSourceDraftSchema, marketApplyDraftSchema,
-  marketApplySourceDraftSchema, marketCatalogPlanRequestFromDraft, marketDraftRequest, marketExportRequest,
-  marketSourceDraftRequest,
+  describeMarketExport, marketApplyDraftSchema, marketApplySourceDraftSchema, marketCatalogPlanRequestFromDraft,
+  marketDraftRequest, marketExportRequest, marketSourceDraftRequest,
 } from "./panel-forms";
 import {
-  canMaintainApplication, marketAdoptableRows, marketCatalogEntryRecord, marketCatalogQueryResult,
+  canMaintainApplication, marketCatalogEntryRecord, marketCatalogQueryResult,
   marketCatalogVersionRows, marketInventoryRows, marketUninstallPreflightQuery, resolveInstalledProductNames,
 } from "./panel-rows";
 import { marketSourcesAvailability } from "./sources";
@@ -53,7 +51,7 @@ import {
 const packages: PanelUploadDeclaration = {
   input: "/packages",
   accept: [{ mime: "application/zip", extension: ".zip" }],
-  maxBytes: MARKET_PACKAGE_BYTE_LIMIT,
+  maxBytes: MARKET_DOMAIN_PANEL_UPLOAD_MAX_BYTES,
   maxFiles: PANEL_UPLOAD_MAX_FILES,
   group: "market-packages",
 };
@@ -224,23 +222,15 @@ function marketMutationMeta(result: { completed: readonly MarketInstallReceipt[]
   };
 }
 
-function marketAdoptionMeta(result: { installation: { instanceId: string; products: readonly { kind: string }[] } }): MarketSuccessMeta {
-  const created = { objectType: MARKET, primaryKey: result.installation.instanceId };
-  return {
-    created,
-    affected: {
-      objects: [created],
-      objectTypes: touchedObjectTypes([result.installation]),
-    },
-  };
-}
-
 export const marketPanelOperations: readonly PanelServerOperation[] = [
   { ...operation("apply"), effect: "write", uploads: [packages], inputSchema: marketApplyDraftSchema,
     availability: change, resultSchema: panelOwnerReceiptSchema,
     execute: ({ executor }: PanelOperationHost, _target: null, { packages, root, instanceId, ...values }: Record<string, unknown>) => write(
-      () => applyMarket(caller(executor), marketDraftRequest(values as RuntimeJsonObject, root as { id: string; version: string },
-        instanceId as string | undefined), (packages as PanelUploadedFile[]).map(file => file.bytes)),
+      async () => applyMarket(
+        caller(executor),
+        marketDraftRequest(values as RuntimeJsonObject, root as { id: string; version: string }, instanceId as string | undefined),
+        await Promise.all((packages as PanelUploadedFile[]).map(file => readPanelUploadedBytes(file, executor.credentials.locale))),
+      ),
       marketMutationMeta,
     ) },
   { ...operation("applySource"), effect: "write", inputSchema: marketApplySourceDraftSchema,
@@ -292,29 +282,6 @@ export const marketPanelOperations: readonly PanelServerOperation[] = [
       await transferMarketApplication(executor.credentials, appId);
       return { appId };
     }) },
-  { ...operation("adopt"), effect: "write", uploads: [packages], inputSchema: marketAdoptDraftSchema,
-    availability: change, resultSchema: panelOwnerReceiptSchema,
-    execute: ({ executor }: PanelOperationHost, _target: null, input: Record<string, unknown>) => write(
-      () => adoptMarketAsset(
-        caller(executor),
-        { kind: input.kind as MarketAdoptableKind, assetId: input.assetId as string },
-        (input.packages as PanelUploadedFile[]).map(file => file.bytes),
-      ),
-      marketAdoptionMeta,
-    ) },
-  { ...operation("adoptSource"), effect: "write", inputSchema: marketAdoptSourceDraftSchema,
-    availability: change, resultSchema: panelOwnerReceiptSchema,
-    execute: ({ executor }: PanelOperationHost, _target: null, input: Record<string, unknown>) => write(
-      () => adoptMarketAsset(
-        caller(executor),
-        {
-          kind: input.kind as MarketAdoptableKind,
-          assetId: input.assetId as string,
-          source: input.coordinate as MarketCatalogCoordinate,
-        },
-      ),
-      marketAdoptionMeta,
-    ) },
 ];
 
 function requireCatalogRef(primaryKey: string | undefined) {
@@ -430,32 +397,6 @@ export const marketDataReads = [
       const { names } = await resolveInstalledProductNames([preflight.installation], owner, credentials);
       return marketUninstallPreflightQuery(preflight, names, credentials.locale);
     },
-  }),
-  localReadRegistration(MARKET, "adoptable", {
-    async read(owner, _visibility, _facts, credentials, _key, params) {
-      const access = await readMarketAccess(credentials);
-      if (!access.canChange) throw new HttpError(403, marketChangeRefusal.reason, "MANAGEMENT_FORBIDDEN");
-      const kind = params.kind === undefined || params.kind === "all"
-        ? undefined
-        : marketAdoptableKindSchema.parse(params.kind);
-      const assets = await listAdoptableAssets({ userId: owner.userId, credentials }, kind);
-      return marketAdoptableRows(assets, access.canChange, credentials.locale);
-    },
-  }),
-  localReadRegistration(MARKET, "prepareAdopt", {
-    read: (owner, _visibility, _facts, credentials, _key, params) => prepareMarketAdoptForm(
-      { userId: owner.userId, credentials },
-      { kind: marketAdoptableKindSchema.parse(params.kind), assetId: String(params.assetId) },
-      (params.packages as { references: PanelFileInput[]; files: PanelUploadedFile[] } | undefined) ?? { references: [], files: [] },
-      formParams(params).values ?? {},
-    ),
-  }),
-  localReadRegistration(MARKET, "prepareAdoptSource", {
-    read: (owner, _visibility, _facts, credentials, _key, params) => mapCatalogReadError(() => prepareMarketAdoptSourceForm(
-      { userId: owner.userId, credentials },
-      { kind: marketAdoptableKindSchema.parse(params.kind), assetId: String(params.assetId) },
-      formParams(params).values ?? {},
-    )),
   }),
   localReadRegistration(APPLICATION, "marketExport", {
     read: async (owner, _visibility, _facts, credentials, key, params) =>

@@ -1,6 +1,7 @@
 package io.ontomato.dataengine.schedules;
 
 import io.ontomato.dataengine.service.authorization.ObjectSave;
+import io.ontomato.dataengine.service.authorization.DomainCoauthorValidator;
 import io.ontomato.dataengine.service.identity.ScheduleIdentity;
 
 import static io.ontomato.dataengine.schedules.ScheduleJson.*;
@@ -65,6 +66,7 @@ public class PlatformTasks {
   private final TriggerCapabilities capabilities;
   private final CapabilityDefinitions definitions;
   private final TransactionTemplate transactions;
+  private final DomainCoauthorValidator coauthorValidator;
 
   @Autowired(required = false)
   private TriggerSourceSecrets sourceSecrets;
@@ -399,24 +401,12 @@ public class PlatformTasks {
     return provider;
   }
 
-  private static List<String> coauthors(JsonNode input, List<String> previous) {
+  private List<String> resolveCoauthors(JsonNode input, String domain, String creator, List<String> previous) {
     if (!input.has("coauthorIds")) return previous;
     var values = input.get("coauthorIds");
     if (!values.isArray()) throw bad("coauthorIds must be a member ID array");
-    return StreamSupport.stream(values.spliterator(), false).map(item -> {
-      if (!item.isTextual() || item.textValue().isBlank()) throw bad("Invalid coauthor member ID");
-      return item.textValue();
-    }).distinct().toList();
-  }
-
-  private void requireNewCoauthors(User actor, List<String> coauthors, List<String> previous) {
-    var existing = Set.copyOf(previous);
-    for (String id : coauthors) {
-      if (existing.contains(id) || actor.getId().equals(id)) continue;
-      var member = identity.creator(actor.getDomainId(), id);
-      if (member == null || !member.isEnable() || !id.equals(member.getId()))
-        throw bad("Coauthor must be an active member of this domain: " + id);
-    }
+    var ids = StreamSupport.stream(values.spliterator(), false).map(JsonNode::textValue).toList();
+    return coauthorValidator.normalizeAndValidate(domain, creator, previous, ids);
   }
 
   private static String executorId(JsonNode input, String creator) {
@@ -478,14 +468,15 @@ public class PlatformTasks {
     var definition = TaskDefinition.input(input, zone(), false);
     String id = key.toString();
     String executor = executorId(input, user.getId());
-    var coauthors = coauthors(input, List.of());
+    var previous = store.get(id, false);
+    var previousCoauthors = previous != null && input.has("coauthorIds")
+        ? previous.coauthors() : List.<String>of();
+    var coauthors = resolveCoauthors(input, user.getDomainId(), user.getId(), previousCoauthors);
     String reviewer = enabled ? review(user, definition, executor, user.getId(), coauthors) : null;
     var secured = sourceSecrets == null
         ? new TriggerSourceSecrets.Prepared(definition, object())
         : sourceSecrets.prepare(id, definition);
-    var previous = store.get(id, false);
     if (previous != null) return replay(previous, user, secured.definition(), executor, coauthors, enabled);
-    requireNewCoauthors(user, coauthors, List.of());
     var prepared = prepare(secured.definition(), user, executor, locale, enabled);
     return transactions.execute(tx -> {
       credentials.lockOwner(user.getDomainId(), user.getId());
@@ -517,8 +508,7 @@ public class PlatformTasks {
     requireIdle(id);
     var definition = TaskDefinition.input(input, zone(), true);
     String executor = executorId(input, old.creator());
-    var coauthors = coauthors(input, old.coauthors());
-    requireNewCoauthors(user, coauthors, old.coauthors());
+    var coauthors = resolveCoauthors(input, old.domain(), old.creator(), old.coauthors());
     boolean publish = Trigger.PUBLISHED.equals(old.status());
     String reviewer = publish ? review(user, definition, executor, old.creator(), old.coauthors()) : old.reviewer();
     var secured = sourceSecrets == null

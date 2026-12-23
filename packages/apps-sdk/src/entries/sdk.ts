@@ -11,4 +11,6 @@ export type { AppHostTheme, AppHostUser, AppPageContext, AppPageSelection } from
 export { createKnowledgeClient } from "../knowledge";
 export { useApplicationFiles } from "@ontomato/panel-runtime/core/application-files";
 export type { ApplicationFilesClient, ApplicationFileMetadata, ApplicationFileSource, ApplicationFileWriteOptions, ApplicationResourceAccess } from "@ontomato/contracts/application-files";
+export { useAgentSessionState } from "@ontomato/panel-runtime/core/agent-session-state";
+export type { AgentSessionState, AgentSessionStateClient } from "@ontomato/contracts/agent-session-state";
 export type { KnowledgeAnswer, KnowledgeAnswerRequest, KnowledgeCitation, KnowledgeSearchRequest } from "@ontomato/contracts/episteme";

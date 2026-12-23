@@ -1,6 +1,7 @@
 package io.ontomato.dataengine.service.impl;
 
 
+import io.ontomato.dataengine.service.authorization.DomainCoauthorValidator;
 import io.ontomato.dataengine.service.authorization.ActionAuthorization;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -35,7 +36,7 @@ class ActionFunctionAdmissionTest {
   private final FunctionDao functions = mock(FunctionDao.class);
   private final ActionDao actions = mock(ActionDao.class);
   private final ABCProgramService programs = mock(ABCProgramService.class);
-  private final ActionServiceImpl service = spy(new ActionServiceImpl());
+  private final ActionServiceImpl service = spy(new ActionServiceImpl(mock(DomainCoauthorValidator.class)));
   private final QueryAccessService.GrantUser user = new QueryAccessService.GrantUser("user-a", "domain-a");
 
   @BeforeEach

@@ -67,6 +67,45 @@ def _praxis_call(method, path, body=None, query=None):
     return result
 
 
+def knowledge_upload(file_path, metadata, idempotency_key, wait=False):
+    """Upload one Action file to the current caller's knowledge space.
+
+    The host callback retains the original caller credential. Action code never
+    reads or forwards that credential. ``file_path`` must name a staged Action
+    upload under ``_uploads/`` and ``metadata`` follows the knowledge upload
+    contract (at minimum ``space_id`` and ``title``).
+    """
+    base = os.environ.get("ONTOMATO_KNOWLEDGE_URL", "").rstrip("/")
+    local_token = os.environ.get("ONTOMATO_KNOWLEDGE_CALLBACK_TOKEN", "").strip()
+    if not base or not local_token:
+        raise RuntimeError("Knowledge upload is unavailable for this Action execution")
+    source = Path(file_path)
+    if not source.is_file() or not source.parts or source.parts[0] != "_uploads":
+        raise ValueError("Knowledge uploads must use a staged Action file under _uploads/")
+    if not isinstance(metadata, dict):
+        raise ValueError("Knowledge upload metadata must be an object")
+    key = str(idempotency_key or "").strip()
+    if not key or len(key) > 200:
+        raise ValueError("Knowledge upload requires an idempotency key of at most 200 characters")
+    with source.open("rb") as stream:
+        response = requests.post(
+            base + "/upload",
+            params={"wait": "true" if wait else "false"},
+            files={"files": (source.name, stream)},
+            data={"metadata": json.dumps(metadata, ensure_ascii=False)},
+            headers={"Accept-Language": os.environ.get("ONTOMATO_LANGUAGE", "en"),
+                     "Idempotency-Key": key, "tk": local_token},
+            timeout=120,
+            allow_redirects=False,
+        )
+    if not response.ok:
+        raise RuntimeError("Knowledge upload failed (%s): %s" % (response.status_code, response.text))
+    result = response.json()
+    if result.get("error") or result.get("success") is False:
+        raise RuntimeError(str(result.get("error") or result.get("message")))
+    return result
+
+
 def praxis_list_runs(status=None, limit=None, target_class=None, target_id=None):
     """List Run summaries visible through the product Praxis entry.
 
@@ -407,9 +446,59 @@ def _query_rows(result):
 
 def write_operation(operation, **arguments):
     """Low-level writeFunctionOperation dispatcher; prefer the named helpers."""
-    if operation not in ("insert", "update", "delete", "createEdge", "deleteEdge", "appendVector", "updateVector", "deleteVector"):
+    if operation not in ("insert", "update", "delete", "createEdge", "deleteEdge", "appendVector", "updateVector", "deleteVector", "callInterface"):
         raise ValueError("Unsupported write operation")
     return _call("/writeFunctionOperation/" + operation, arguments)
+
+
+def callInterface(interface_key, action_key, class_name, object_key=None, arguments=None):
+    """Invoke one concrete Action through an Interface action contract.
+
+    The platform resolves interface_key + action_key + class_name to the Action
+    mapped by the concrete class and runs it with the same caller, domain and
+    sandbox/trial target. The nested Action keeps its own permissions,
+    preconditions, publication state and frozen write scope.
+    The runtime callback bridge preserves the host-bound caller credential
+    without exposing it to the Action program.
+
+    Args:
+        interface_key: Interface name from the ontology model.
+        action_key: actionDef name declared by the Interface.
+        class_name: concrete implementation class name; required.
+        object_key: concrete object key, or None when creating a new object.
+            Acceptance of None is decided by the mapped Action's Python logic.
+        arguments: dict of the remaining named parameters declared by the
+            Interface action. It must match the mapped Action's parameter names
+            and types exactly; missing parameters may be supplied as None.
+
+    Returns:
+        dict: The mapped Action execution data. It contains "result" (the
+        original JSON string), "affects" and "spendTime"; when "result" carries
+        an "answer", that value is also exposed as "answer" for convenience.
+    """
+    if arguments is None:
+        arguments = {}
+    if not isinstance(arguments, dict):
+        raise ValueError("arguments must be a dict")
+    if "objectKey" in arguments:
+        raise ValueError("objectKey must be passed as object_key, not inside arguments")
+    response = write_operation(
+        "callInterface",
+        interfaceKey=interface_key,
+        actionKey=action_key,
+        className=class_name,
+        objectKey=object_key,
+        arguments=arguments,
+    )
+    data = response.get("data")
+    if isinstance(data, dict) and isinstance(data.get("result"), str):
+        try:
+            parsed = json.loads(data["result"])
+            if isinstance(parsed, dict) and "answer" in parsed:
+                data["answer"] = parsed["answer"]
+        except ValueError:
+            pass
+    return data
 
 
 def insert(className, objs):

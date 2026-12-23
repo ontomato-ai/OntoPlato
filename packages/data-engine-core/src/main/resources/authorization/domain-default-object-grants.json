@@ -14,6 +14,7 @@
         "ontology/ontology-objects",
         "ontology/ontology-attributes",
         "ontology/ontology-relations",
+        "ontology/ontology-interfaces",
         "ontology/ontology-relation-detail",
         "ontology/ontology-visual-modeling",
         "ontology/ontology-metric-views",
@@ -137,7 +138,9 @@
         "application-gallery/application-gallery",
         "home/home",
         "home/home-object-detail-body",
+        "home/home-share-links",
         "agents/agents",
+        "app-datagov-workbench/datagov-workbench-main",
         "dashboards/dashboards-main",
         "schedules/schedules-tasks"
       ]

@@ -809,6 +809,65 @@
       padding-inline-start: 24px;
     }
   }
+  .policy-wildcard-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-sm);
+    padding: 10px var(--spacing-md);
+    border: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color));
+    border-radius: var(--radius-sm);
+    background: var(--sdk-fill-color-lighter, transparent);
+  }
+
+  .policy-wildcard-label {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .policy-wildcard-title {
+    font-size: var(--text-sm, 13px);
+    font-weight: 600;
+    color: var(--sdk-text-color-primary);
+  }
+
+  .policy-entry-app-wildcard {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--text-xs, 12px);
+    color: var(--sdk-text-color-regular);
+  }
+
+  .policy-kind-wildcard-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-xs) var(--spacing-md);
+    padding: 8px var(--spacing-md);
+    border-top: 1px solid var(--sdk-border-color-lighter, var(--sdk-border-color));
+    background: var(--sdk-fill-color-blank, var(--sdk-bg-color));
+    font-size: var(--text-sm, 13px);
+  }
+
+  .policy-kind-wildcard-switches {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-md);
+  }
+
+  .policy-kind-wildcard-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--text-xs, 12px);
+    color: var(--sdk-text-color-primary);
+  }
 </style>
 
 <div id="app" v-cloak>
@@ -884,12 +943,46 @@
                     <p class="policy-card-hint">{{ t("detail.managementHint") }}</p>
                   </div>
                   <div class="policy-card-actions">
-                    <sdk-tag size="small" type="info" effect="plain">
+                    <sdk-tag
+                      v-if="isAllManagementOperations"
+                      size="small"
+                      type="warning"
+                      effect="light"
+                      data-all-management-badge
+                    >
+                      {{ t("detail.allManagementBadge") }}
+                    </sdk-tag>
+                    <sdk-tag v-else size="small" type="info" effect="plain">
                       {{ t("detail.managementSelected", managementOperationStats) }}
                     </sdk-tag>
                   </div>
                 </header>
 
+                <div v-if="hasAllManagementSwitch" class="policy-wildcard-bar" data-wildcard-all-management-bar>
+                  <div class="policy-wildcard-label">
+                    <span class="policy-wildcard-title">{{ t("detail.wildcardAllManagement") }}</span>
+                    <span class="policy-card-hint">{{ t("detail.wildcardAllManagementHint") }}</span>
+                  </div>
+                  <sdk-switch
+                    :model-value="isAllManagementOperations"
+                    :disabled="!canEditField('/allManagementOperations')"
+                    :aria-label="t('detail.wildcardAllManagement')"
+                    data-wildcard-all-management
+                    @update:model-value="toggleAllManagementOperations"
+                  ></sdk-switch>
+                </div>
+
+                <sdk-alert
+                  v-if="isAllManagementOperations"
+                  type="warning"
+                  :closable="false"
+                  show-icon
+                  :title="t('detail.allManagementTitle')"
+                  :description="t('detail.allManagementDescription')"
+                  data-all-management-notice
+                ></sdk-alert>
+
+                <template v-else>
                 <div class="policy-table-toolbar" data-op-actions>
                   <operation-button
                     operation="policyForm.save"
@@ -992,6 +1085,7 @@
                   </div>
                 </div>
                 <sdk-empty v-else :description="t('detail.noGrantsGiven')"></sdk-empty>
+                </template>
               </section>
 
               <!-- Entry-and-object policy (postType === 3): shared draft across Entry tree and Object catalog -->
@@ -1032,6 +1126,20 @@
                 <div class="policy-tab-pane" :data-grant-pane="activeTab">
                   <!-- Entry tab: Application -> Entry -> Objects file tree -->
                   <template v-if="activeTab === 'entry'">
+                    <div class="policy-wildcard-bar" data-wildcard-all-entries-bar>
+                      <div class="policy-wildcard-label">
+                        <span class="policy-wildcard-title">{{ t("detail.wildcardAllEntries") }}</span>
+                        <span class="policy-card-hint">{{ t("detail.wildcardAllEntriesHint") }}</span>
+                      </div>
+                      <sdk-switch
+                        :model-value="isGlobalEntryWildcard"
+                        :disabled="!canEditField('/entryIds')"
+                        :aria-label="t('detail.wildcardAllEntries')"
+                        data-wildcard-all-entries
+                        @update:model-value="toggleGlobalEntryWildcard"
+                      ></sdk-switch>
+                    </div>
+
                     <div class="policy-table-toolbar">
                       <operation-button
                         operation="policyForm.save"
@@ -1113,13 +1221,24 @@
                           <sdk-checkbox
                             :model-value="app.allSelected"
                             :indeterminate="app.partialSelected"
-                            :disabled="Boolean(savePolicyUnavailableReason)"
+                            :disabled="Boolean(savePolicyUnavailableReason) || app.coveredByGlobalWildcard || app.wildcardSelected"
                             :title="savePolicyUnavailableReason || app.id"
                             :data-entry-app-check="app.id"
                             @update:model-value="(val) => toggleEntryAppGroup(app, Boolean(val))"
                           >
                             <span class="policy-entry-group-title">{{ app.label }}</span>
                           </sdk-checkbox>
+                          <label v-if="app.supportsWildcard" class="policy-entry-app-wildcard">
+                            <span>{{ t("detail.wildcardAppEntries") }}</span>
+                            <sdk-switch
+                              size="small"
+                              :model-value="app.wildcardSelected"
+                              :disabled="!canEditField('/entryIds') || app.coveredByGlobalWildcard"
+                              :aria-label="`${app.label} · ${t('detail.wildcardAppEntries')}`"
+                              :data-entry-app-wildcard="app.id"
+                              @update:model-value="(val) => toggleAppEntryWildcard(app.id, Boolean(val))"
+                            ></sdk-switch>
+                          </label>
                           <span class="policy-entry-group-meta">
                             <span v-if="app.gapCount > 0" class="policy-entry-gap-warn">
                               {{ t("detail.entryMissingBadge", { count: app.gapCount }) }}
@@ -1151,17 +1270,20 @@
                               </button>
                               <span v-else class="policy-tree-spacer" aria-hidden="true"></span>
                               <sdk-checkbox
-                                :model-value="selectedEntrySet.has(entry.id)"
-                                :disabled="Boolean(savePolicyUnavailableReason)"
+                                :model-value="isEntryEffectivelyGranted(entry, app.id)"
+                                :disabled="Boolean(savePolicyUnavailableReason) || isEntryCoveredByWildcard(entry, app.id)"
                                 :title="savePolicyUnavailableReason || entry.id"
                                 :data-entry-check="entry.id"
                                 @update:model-value="(val) => toggleEntry(entry.id, Boolean(val))"
                               >
                                 {{ entry.label }}
                               </sdk-checkbox>
+                              <span v-if="isEntryCoveredByWildcard(entry, app.id)" class="policy-inline-badge" data-entry-wildcard-covered>
+                                {{ t("detail.coveredByWildcard") }}
+                              </span>
                               <span v-if="entry.objects.length > 0" class="policy-entry-meta" :data-entry-meta="entry.id">
-                                <span v-if="entryGapCount(entry) > 0" class="policy-entry-gap-warn" :data-entry-gap="entry.id">
-                                  {{ t("detail.entryGapCount", { used: entry.objects.length, missing: entryGapCount(entry) }) }}
+                                <span v-if="entryGapCount(entry, app.id) > 0" class="policy-entry-gap-warn" :data-entry-gap="entry.id">
+                                  {{ t("detail.entryGapCount", { used: entry.objects.length, missing: entryGapCount(entry, app.id) }) }}
                                 </span>
                                 <span v-else>
                                   {{ t("detail.entryObjectsCount", { count: entry.objects.length }) }}
@@ -1179,7 +1301,7 @@
                                 v-for="obj in entry.objects"
                                 :key="`${obj.kind}:${obj.id}:${obj.requiredVerb}`"
                                 class="policy-entry-object-row"
-                                :class="{ 'is-gap': isEntryObjectGap(entry, obj) }"
+                                :class="{ 'is-gap': isEntryObjectGap(entry, obj, app.id) }"
                                 :data-entry-object="`${entry.id}:${obj.kind}:${obj.id}`"
                               >
                                 <div class="policy-entry-object-info">
@@ -1189,7 +1311,7 @@
                                     {{ t("detail.builtinTag") }}
                                   </span>
                                   <span
-                                    v-if="isEntryObjectGap(entry, obj)"
+                                    v-if="isEntryObjectGap(entry, obj, app.id)"
                                     class="policy-inline-badge is-gap"
                                     :data-entry-object-gap="`${entry.id}:${obj.kind}:${obj.id}`"
                                   >
@@ -1200,7 +1322,7 @@
 
                                 <div class="policy-entry-object-controls">
                                   <operation-button
-                                    v-if="isEntryObjectGap(entry, obj) && obj.grantable"
+                                    v-if="isEntryObjectGap(entry, obj, app.id) && obj.grantable"
                                     operation="policyForm.save"
                                     trigger-only
                                     size="small"
@@ -1391,6 +1513,61 @@
                           </div>
 
                           <div
+                            v-if="kindGroup.wildcardObj"
+                            class="policy-kind-wildcard-row"
+                            :data-object-kind-wildcard="kindGroup.kind"
+                          >
+                            <span class="policy-wildcard-title">{{ t("detail.wildcardKindLabel") }}</span>
+                            <div v-if="kindGroup.kind === 'ACTION'" class="policy-kind-wildcard-switches">
+                              <label v-if="canActionExecute(kindGroup.wildcardObj)" class="policy-kind-wildcard-switch">
+                                <span>{{ t("detail.wildcardActionExecute") }}</span>
+                                <sdk-switch
+                                  size="small"
+                                  :model-value="Boolean(draftActionExecRow(kindGroup.wildcardObj))"
+                                  :disabled="!canEditField(kindGroup.wildcardObj.field)"
+                                  :aria-label="t('detail.wildcardActionExecute')"
+                                  data-action-wildcard-execute
+                                  @update:model-value="(val) => toggleActionExecute(kindGroup.wildcardObj, Boolean(val))"
+                                ></sdk-switch>
+                              </label>
+                              <label v-if="canActionEdit(kindGroup.wildcardObj)" class="policy-kind-wildcard-switch">
+                                <span>{{ t("detail.wildcardActionEdit") }}</span>
+                                <sdk-switch
+                                  size="small"
+                                  :model-value="draftActionEdit(kindGroup.wildcardObj)"
+                                  :disabled="!canEditField(kindGroup.wildcardObj.editField)"
+                                  :aria-label="t('detail.wildcardActionEdit')"
+                                  data-action-wildcard-edit
+                                  @update:model-value="(val) => toggleActionEdit(kindGroup.wildcardObj, Boolean(val))"
+                                ></sdk-switch>
+                              </label>
+                            </div>
+                            <div
+                              v-else-if="effectiveLevels(kindGroup.wildcardObj).length > 1"
+                              class="policy-seg"
+                              role="group"
+                              :aria-label="`${kindGroup.kindLabel} · ${t('detail.wildcardKindLabel')}`"
+                            >
+                              <button
+                                v-for="opt in effectiveLevels(kindGroup.wildcardObj)"
+                                :key="opt.id"
+                                type="button"
+                                class="policy-seg-btn"
+                                :class="{ 'is-active': draftObjectTier(kindGroup.wildcardObj) === opt.id }"
+                                :disabled="!canEditField(kindGroup.wildcardObj.field)"
+                                :title="savePolicyUnavailableReason || undefined"
+                                :data-tier-btn="`${kindGroup.kind}:*:${opt.id}`"
+                                @click="setObjectTier(kindGroup.wildcardObj, opt.id)"
+                              >
+                                {{ opt.label }}
+                              </button>
+                            </div>
+                            <span v-else class="policy-inline-badge">
+                              {{ effectiveLevels(kindGroup.wildcardObj)[0]?.label ?? draftObjectTier(kindGroup.wildcardObj) }}
+                            </span>
+                          </div>
+
+                          <div
                             v-if="isObjectKindExpanded(kindGroup.kind)"
                             class="policy-object-rows"
                             :data-object-kind-rows="kindGroup.kind"
@@ -1405,6 +1582,9 @@
                                 <span class="policy-object-name" :title="obj.id">{{ obj.label }}</span>
                                 <span v-if="obj.builtin" class="policy-inline-badge" data-builtin-badge>
                                   {{ t("detail.builtinTag") }}
+                                </span>
+                                <span v-if="isObjectCoveredByKindWildcard(obj)" class="policy-inline-badge" data-object-wildcard-covered>
+                                  {{ t("detail.coveredByWildcard") }}
                                 </span>
                               </div>
                               <div>
@@ -1522,6 +1702,19 @@
                     >{{ t("detail.addClass") }}</operation-button>
                   </div>
                 </header>
+                <div v-if="hasFullDataSwitch" class="policy-wildcard-bar" data-wildcard-full-data-bar>
+                  <div class="policy-wildcard-label">
+                    <span class="policy-wildcard-title">{{ t("detail.wildcardFullData") }}</span>
+                    <span class="policy-card-hint">{{ t("detail.wildcardFullDataHint") }}</span>
+                  </div>
+                  <sdk-switch
+                    :model-value="isFullDataPolicy"
+                    :disabled="!canEditField('/fullData')"
+                    :aria-label="t('detail.wildcardFullData')"
+                    data-wildcard-full-data
+                    @update:model-value="toggleFullData"
+                  ></sdk-switch>
+                </div>
                 <sdk-alert
                   v-if="dataPermissionsError"
                   type="error"

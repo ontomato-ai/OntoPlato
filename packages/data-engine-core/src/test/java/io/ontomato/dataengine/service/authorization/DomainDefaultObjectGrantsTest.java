@@ -49,6 +49,7 @@ class DomainDefaultObjectGrantsTest {
         assertTrue(DomainDefaultObjectGrants.memberEntries().containsAll(Set.of(
                 "home/home",
                 "home/home-object-detail-body",
+                "home/home-share-links",
                 "agents/agents",
                 "agents/agents-agent-settings",
                 "agents/agents-agent-detail",
@@ -130,7 +131,7 @@ class DomainDefaultObjectGrantsTest {
         when(members.requireManagement("d")).thenReturn(new PolicyRef("member-role", "management-policy", PolicyKind.MANAGEMENT));
         var store = mock(JdbcAuthorizationStore.class);
         var posts = mock(PostSvc.class);
-        when(posts.createPresetPolicy(any(SysPost.class))).thenReturn("user-policy", "admin-policy", "user-read-mgmt-policy");
+        when(posts.createPresetPolicy(any(SysPost.class))).thenReturn("user-policy", "admin-policy", "admin-data-policy", "admin-mgmt-policy", "user-read-mgmt-policy");
         var deps = mock(io.ontomato.dataengine.productstorage.GovernedEntryDependencies.class);
         var presets = mock(io.ontomato.dataengine.productstorage.PresetAgentInitializer.class);
         var policies = new ApplicationEntryPolicies(members, store, posts, mock(SysRolePostRltDao.class), deps, presets);
@@ -146,7 +147,19 @@ class DomainDefaultObjectGrantsTest {
         for (String operation : DomainDefaultObjectGrants.userManagementOperations()) {
             verify(store).grantManagementOperation("d", "user-read-mgmt-policy", operation);
         }
-        verify(store, never()).grantManagementOperation(eq("d"), eq("admin-policy"), anyString());
+        verify(store).grantManagementOperation("d", "admin-mgmt-policy", AuthorizationWildcards.ALL);
+        verify(store, never()).grantManagementOperation(eq("d"), eq("user-read-mgmt-policy"), eq(AuthorizationWildcards.ALL));
+        verify(store, never()).grantManagementOperation(eq("d"), eq("management-policy"), eq(AuthorizationWildcards.ALL));
+        verify(store, never()).grantObject(argThat(grant -> !grant.policyId().equals("admin-policy")
+                && AuthorizationWildcards.isWildcardKey(grant.target().kind(), grant.target().id())));
+        for (var spec : ObjectPermissionVocabulary.objectSpecs()) {
+            var target = new ObjectTarget("d", spec.kind(), AuthorizationWildcards.ALL);
+            verify(store).grantObject(new ObjectGrant("admin-policy", target, spec.highestAuthorVerb(), null));
+            if (spec.action()) verify(store).grantObject(new ObjectGrant("admin-policy", target, Verb.EXECUTE,
+                    io.ontomato.dataengine.bean.workflow.GrantScope.ALL));
+        }
+        verify(store).grantObject(new ObjectGrant("admin-policy", new ObjectTarget("d", Kind.ENTRY, AuthorizationWildcards.ALL),
+                Verb.ENTER, null));
     }
 
     @Test
@@ -189,23 +202,22 @@ class DomainDefaultObjectGrantsTest {
 
         entries.initializeDomain("d", "role-analyst", "role-admin");
 
-        assertEquals(4, stored.size());
-        assertEquals("Application entries (User) 2", stored.get(1).getPostName());
-        assertEquals(PolicyTypes.OBJECT, stored.get(1).getPostType());
-        assertEquals("Application read operations (User)", stored.get(3).getPostName());
-        assertEquals(PolicyTypes.MANAGEMENT, stored.get(3).getPostType());
-        var linkCaptor = ArgumentCaptor.forClass(SysRolePostRlt.class);
-        verify(links, times(3)).insert(linkCaptor.capture());
-        assertEquals("role-analyst", linkCaptor.getAllValues().getFirst().getRoleId());
-        assertEquals("preset-policy-2", linkCaptor.getAllValues().getFirst().getPostId());
-        assertEquals("role-analyst", linkCaptor.getAllValues().get(2).getRoleId());
-        assertEquals("preset-policy-4", linkCaptor.getAllValues().get(2).getPostId());
-        assertEquals(PolicyTypes.MANAGEMENT, linkCaptor.getAllValues().get(2).getPostType());
-        verify(store).grantObject(new ObjectGrant("preset-policy-2",
+        var userObject = stored.stream().filter(policy -> "Application entries (User) 2".equals(policy.getPostName()))
+                .findFirst().orElseThrow();
+        var userManagement = stored.stream().filter(policy -> "Application read operations (User)".equals(policy.getPostName()))
+                .findFirst().orElseThrow();
+        var fullData = stored.stream().filter(policy -> PolicyTypes.isFullData(policy.getPostType(), policy.getFullData()))
+                .findFirst().orElseThrow();
+        verify(links).insert(argThat(link -> fullData.getId().equals(link.getPostId())
+                && "role-admin".equals(link.getRoleId())));
+        verify(links, never()).insert(argThat(link -> fullData.getId().equals(link.getPostId())
+                && !"role-admin".equals(link.getRoleId())));
+        verify(store).grantObject(new ObjectGrant(userObject.getId(),
                 new ObjectTarget("d", Kind.ENTRY, "browser/browser-data"), Verb.ENTER, null));
         for (String operation : DomainDefaultObjectGrants.userManagementOperations()) {
-            verify(store).grantManagementOperation("d", "preset-policy-4", operation);
+            verify(store).grantManagementOperation("d", userManagement.getId(), operation);
         }
+
     }
 
     @Test
@@ -216,7 +228,7 @@ class DomainDefaultObjectGrantsTest {
         var store = mock(JdbcAuthorizationStore.class);
         when(store.objectGrantsForVerbs(any(), any(), any())).thenReturn(List.of());
         var posts = mock(PostSvc.class);
-        when(posts.createPresetPolicy(any(SysPost.class))).thenReturn("user-policy", "admin-policy", "user-read-mgmt-policy");
+        when(posts.createPresetPolicy(any(SysPost.class))).thenReturn("user-policy", "admin-policy", "admin-data-policy", "admin-mgmt-policy", "user-read-mgmt-policy");
         var deps = mock(io.ontomato.dataengine.productstorage.GovernedEntryDependencies.class);
         when(deps.readRegistered(anyString(), any())).thenReturn(List.of());
         var presets = mock(io.ontomato.dataengine.productstorage.PresetAgentInitializer.class);

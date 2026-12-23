@@ -35,6 +35,7 @@ import {
   type DefinitionVisibilityRange,
   type ProductUseRanges,
 } from "./access";
+import { requireAllowed } from "../product-governance/authorization";
 import { insertCurrentProduct, loadCurrentProduct, readPanelManagementAccess, requireCurrentProduct, requireOrdinaryProjection } from "./current";
 import { panelDefinitionProblem } from "./definition-diagnostics";
 import { closeDeletedDefinitionStreams, notifyProductDefinitionChanged } from "./definition-stream";
@@ -157,8 +158,8 @@ export function cataloguePanel(row: CurrentProductRow, editable: boolean) {
 
 async function loadCataloguePanel(owner: ProductOwner, credentials: AssistantCredentials, id: string) {
   const row = await loadCurrentProduct(owner.domainId, "panel", id);
-  const { allowed, editable } = await readPanelManagementAccess(owner, credentials, row);
-  if (!allowed) throw new HttpError(403, "Product use Grant required", "PRODUCT_FORBIDDEN");
+  const { view, editable } = await readPanelManagementAccess(owner, credentials, row);
+  requireAllowed(view, { code: "PRODUCT_FORBIDDEN", message: "Product use Grant required" });
   return { row, editable };
 }
 

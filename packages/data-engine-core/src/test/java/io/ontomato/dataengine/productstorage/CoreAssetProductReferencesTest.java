@@ -102,11 +102,13 @@ class CoreAssetProductReferencesTest {
         var component = references(item(Kind.PANEL, "builtin", "Builtin", TargetKind.ACTION, "action"));
         when(store.hasCoreAssetReferrer("domain", TargetKind.READ_FUNCTION, "fn")).thenReturn(true);
         when(store.hasCoreAssetReferrer("domain", TargetKind.METRIC, "metric")).thenReturn(true);
+        when(store.hasCoreAssetReferrer("domain", TargetKind.INTERFACE, "Facility")).thenReturn(true);
 
         assertTrue(component.isReferenced("domain", Asset.FUNCTION, "fn"));
         assertFalse(component.isReferenced("other-domain", Asset.FUNCTION, "fn"));
         assertTrue(component.isReferenced("domain", Asset.ACTION, "action"));
         assertTrue(component.isReferenced("domain", Asset.METRIC_VIEW, "metric"));
+        assertTrue(component.isReferenced("domain", Asset.INTERFACE, "Facility"));
         verify(store).hasCoreAssetReferrer("domain", TargetKind.READ_FUNCTION, "fn");
         verifyNoInteractions(authorization);
     }

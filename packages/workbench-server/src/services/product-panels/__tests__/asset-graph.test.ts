@@ -48,6 +48,7 @@ const memberView: AssetGraphSources["projections"][number] = {
   references: [
     { targetKind: "OBJECT_TYPE", targetId: "Order", usage: "projection.object-type" },
     { targetKind: "OBJECT_TYPE", targetId: "platform:User", usage: "projection.object-type" },
+    { targetKind: "INTERFACE", targetId: "Facility", usage: "projection.interface" },
     { targetKind: "ACTION", targetId: "ApproveOrder", usage: "projection.action" },
     { targetKind: "METRIC", targetId: "order-count", usage: "projection.metric" },
   ],
@@ -97,6 +98,7 @@ it.each([
   ["asset:shared-view", "object-projection", "element", "shared-view"],
   ["object-type:Order", "object-type", "ontology", "Orders"],
   ["object-type:platform:User", "object-type", "ontology", "platform:User"],
+  ["interface:Facility", "interface", "ontology", "Facility"],
   ["metric:order-count", "metric", "ontology", "Order Count"],
   ["action:ApproveOrder", "action", "ontology", "Approve Order"],
   ["agent:assistant", "AgentDefinition", "ontology", "Orders assistant"],
@@ -122,6 +124,7 @@ it.each([
   ["asset:main", "asset:shared-view", "contains", "product-index"],
   ["asset:main", "object-type:Order", "renders", "ontology"],
   ["asset:main", "object-type:platform:User", "depends-on", "ontology"],
+  ["asset:main", "interface:Facility", "renders", "ontology"],
   ["asset:main", "metric:order-count", "renders", "ontology"],
   ["asset:main", "action:ApproveOrder", "renders", "ontology"],
   ["asset:child", "object-type:Order", "renders", "ontology"],

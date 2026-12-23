@@ -182,6 +182,53 @@ export class RuntimeModelSettings {
       return this.projection(data);
     });
   }
+  async inferenceStatus(domain: string): Promise<{
+    chat: {
+      configured: boolean;
+      model?: string;
+      contextWindow?: number;
+      maxOutputTokens?: number;
+      supportsVision?: boolean;
+      supportsReasoning?: boolean;
+    };
+    embedding: {
+      configured: boolean;
+      model?: string;
+      dimensions?: number;
+    };
+  }> {
+    const data = await this.read(domain);
+    const chatModel = configuredModel(data, data.defaultModel, "chat");
+    const embeddingModel = configuredModel(data, data.embeddingModel, "embedding");
+    let chat: {
+      configured: boolean;
+      model?: string;
+      contextWindow?: number;
+      maxOutputTokens?: number;
+      supportsVision?: boolean;
+      supportsReasoning?: boolean;
+    } = { configured: false };
+    if (chatModel && data.defaultModel && data.connections[chatModel.connection]) {
+      const connection = data.connections[chatModel.connection]!;
+      const info = describe(connection.provider, connection.apiBase, chatModel);
+      chat = {
+        configured: true,
+        model: data.defaultModel,
+        contextWindow: chatModel.contextWindow ?? DEFAULT_CHAT_CONTEXT_WINDOW,
+        ...(chatModel.maxOutputTokens !== undefined ? { maxOutputTokens: chatModel.maxOutputTokens } : {}),
+        supportsVision: info.capabilities.includes("vision"),
+        supportsReasoning: info.capabilities.includes("reasoning"),
+      };
+    }
+    const embedding = embeddingModel && data.embeddingModel && data.connections[embeddingModel.connection]
+      ? {
+        configured: true,
+        model: data.embeddingModel,
+        dimensions: embeddingModel.dimensions,
+      }
+      : { configured: false };
+    return { chat, embedding };
+  }
   async resolve(domain: string, name: string | null | undefined, kind: "embedding"): Promise<ResolvedEmbeddingModel>;
   async resolve(domain: string, name?: string | null, kind?: "chat", selection?: ReasoningSelection): Promise<ResolvedChatModel>;
   async resolve(domain: string, name?: string | null, kind: "chat" | "embedding" = "chat", selection?: ReasoningSelection): Promise<ResolvedModel> {

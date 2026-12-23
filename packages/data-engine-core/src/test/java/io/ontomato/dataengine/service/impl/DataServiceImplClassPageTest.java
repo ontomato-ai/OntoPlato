@@ -64,6 +64,7 @@ class DataServiceImplClassPageTest {
         permission.addFieldPermission(fields);
         permission.getFullRowPermissions().add("Device");
 
+        when(adapter.executeDsl(anyString(), any(), any(), any(), any())).thenCallRealMethod();
         when(adapter.executeDsl(anyString(), anyString(), any(), anyList())).thenAnswer(call -> {
             var step = JSONArray.parseArray(call.getArgument(0)).getJSONObject(0)
                     .getJSONObject("answer").getJSONArray("steps").getJSONObject(0);
@@ -210,6 +211,7 @@ class DataServiceImplClassPageTest {
         multiConfig.setMultiDataSource(multiDef);
 
         var delegate = mock(DataAdapter.class);
+        when(delegate.executeDsl(anyString(), any(), any(), any(), any())).thenCallRealMethod();
         when(delegate.executeDsl(anyString(), anyString(), any(), anyList())).thenAnswer(call -> {
             var step = JSONArray.parseArray(call.getArgument(0)).getJSONObject(0)
                     .getJSONObject("answer").getJSONArray("steps").getJSONObject(0);

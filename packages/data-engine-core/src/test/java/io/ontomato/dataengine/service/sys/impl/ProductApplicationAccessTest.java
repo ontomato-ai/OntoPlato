@@ -11,6 +11,8 @@ import io.ontomato.dataengine.dao.sys.SysPost;
 import io.ontomato.dataengine.dao.sys.SysRolePostRlt;
 import io.ontomato.dataengine.dao.sys.SysRolePostRltDao;
 import io.ontomato.dataengine.service.authorization.ApplicationEntryPolicies;
+import io.ontomato.dataengine.service.authorization.AuthorizationWildcards;
+import io.ontomato.dataengine.service.authorization.ObjectPermissionVocabulary;
 import io.ontomato.dataengine.service.authorization.DomainDefaultObjectGrants;
 import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
 import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
@@ -19,7 +21,11 @@ import io.ontomato.dataengine.applications.ApplicationAccess;
 import io.ontomato.dataengine.productstorage.MarketInstallationStore;
 import io.ontomato.dataengine.service.sys.PostSvc;
 import io.ontomato.dataengine.service.sys.UserSvc;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -39,7 +45,13 @@ class ProductApplicationAccessTest {
         when(members.require("domain")).thenReturn(new PolicyRef("member", "default", PolicyKind.OBJECT));
         when(members.requireManagement("domain")).thenReturn(new PolicyRef("member", "interface-default", PolicyKind.MANAGEMENT));
         var posts = mock(PostSvc.class);
-        when(posts.createPresetPolicy(any(SysPost.class))).thenReturn("ordinary", "restricted", "ordinary-reads");
+        Map<String, SysPost> created = new LinkedHashMap<>();
+        when(posts.createPresetPolicy(any(SysPost.class))).thenAnswer(call -> {
+            SysPost post = call.getArgument(0);
+            String policyId = "policy-" + created.size();
+            created.put(policyId, post);
+            return policyId;
+        });
         var links = mock(SysRolePostRltDao.class);
         var policies = new ApplicationEntryPolicies(members, store, posts, links,
                 mock(io.ontomato.dataengine.productstorage.GovernedEntryDependencies.class),
@@ -48,14 +60,14 @@ class ProductApplicationAccessTest {
         policies.initializeDomain("domain", "user-role", "admin-role");
 
         var assigned = ArgumentCaptor.forClass(SysRolePostRlt.class);
-        verify(links, times(3)).insert(assigned.capture());
-        assertEquals(List.of("user-role", "admin-role", "user-role"), assigned.getAllValues().stream().map(SysRolePostRlt::getRoleId).toList());
-        assertEquals(List.of("ordinary", "restricted", "ordinary-reads"), assigned.getAllValues().stream().map(SysRolePostRlt::getPostId).toList());
-        var created = ArgumentCaptor.forClass(SysPost.class);
-        verify(posts, times(3)).createPresetPolicy(created.capture());
-        assertEquals(List.of(PolicyTypes.OBJECT, PolicyTypes.OBJECT, PolicyTypes.MANAGEMENT),
-                created.getAllValues().stream().map(SysPost::getPostType).toList());
-        assertTrue(created.getAllValues().stream().allMatch(post -> post.getFullData() == 0));
+        verify(links, times(created.size())).insert(assigned.capture());
+        var ordinary = policiesByType(assigned.getAllValues(), "user-role");
+        var administrator = policiesByType(assigned.getAllValues(), "admin-role");
+        assertEquals(Set.of(PolicyTypes.OBJECT, PolicyTypes.MANAGEMENT), ordinary.keySet());
+        assertEquals(Set.of(PolicyTypes.OBJECT, PolicyTypes.MANAGEMENT, PolicyTypes.BUSINESS_DATA), administrator.keySet());
+        assertTrue(PolicyTypes.isFullData(PolicyTypes.BUSINESS_DATA,
+                created.get(administrator.get(PolicyTypes.BUSINESS_DATA)).getFullData()));
+        assertTrue(java.util.Collections.disjoint(ordinary.values(), administrator.values()));
 
         verify(store).grantObject(new ObjectGrant("default", new ObjectTarget("domain", Kind.ENTRY, "home/home"), Verb.ENTER, null));
         verify(store).grantObject(new ObjectGrant("default", new ObjectTarget("domain", Kind.ENTRY, "agents/agents"), Verb.ENTER, null));
@@ -65,13 +77,27 @@ class ProductApplicationAccessTest {
             verify(store).grantManagementOperation("domain", "interface-default", operation);
         }
         for (String operation : DomainDefaultObjectGrants.userManagementOperations()) {
-            verify(store).grantManagementOperation("domain", "ordinary-reads", operation);
+            verify(store).grantManagementOperation("domain", ordinary.get(PolicyTypes.MANAGEMENT), operation);
         }
-        verify(store).grantObject(new ObjectGrant("ordinary", new ObjectTarget("domain", Kind.ENTRY, "browser/browser-data"), Verb.ENTER, null));
-        verify(store, never()).grantManagementOperation(eq("domain"), eq("restricted"), anyString());
-        var diagnostic = new ObjectTarget("domain", Kind.ENTRY, "operations/ops-diagnosis");
-        verify(store).grantObject(new ObjectGrant("restricted", diagnostic, Verb.ENTER, null));
-        verify(store, never()).grantObject(new ObjectGrant("default", diagnostic, Verb.ENTER, null));
-        verify(store, never()).grantObject(new ObjectGrant("ordinary", diagnostic, Verb.ENTER, null));
+        verify(store).grantObject(new ObjectGrant(ordinary.get(PolicyTypes.OBJECT),
+                new ObjectTarget("domain", Kind.ENTRY, "browser/browser-data"), Verb.ENTER, null));
+        verify(store).grantManagementOperation("domain", administrator.get(PolicyTypes.MANAGEMENT), AuthorizationWildcards.ALL);
+        var adminObjects = administrator.get(PolicyTypes.OBJECT);
+        verify(store).grantObject(new ObjectGrant(adminObjects, new ObjectTarget("domain", Kind.ENTRY, "*"), Verb.ENTER, null));
+        for (var spec : ObjectPermissionVocabulary.objectSpecs()) {
+            var target = new ObjectTarget("domain", spec.kind(), AuthorizationWildcards.ALL);
+            verify(store).grantObject(new ObjectGrant(adminObjects, target, spec.highestAuthorVerb(), null));
+            if (spec.action()) verify(store).grantObject(new ObjectGrant(adminObjects, target, Verb.EXECUTE,
+                    io.ontomato.dataengine.bean.workflow.GrantScope.ALL));
+        }
+        verify(store, never()).grantObject(argThat(grant -> !adminObjects.equals(grant.policyId())
+                && AuthorizationWildcards.isWildcardKey(grant.target().kind(), grant.target().id())));
+        verify(store, never()).grantManagementOperation(eq("domain"),
+                argThat(id -> !administrator.get(PolicyTypes.MANAGEMENT).equals(id)), eq(AuthorizationWildcards.ALL));
+    }
+
+    private static Map<Integer, String> policiesByType(List<SysRolePostRlt> links, String roleId) {
+        return links.stream().filter(link -> roleId.equals(link.getRoleId()))
+                .collect(Collectors.toMap(SysRolePostRlt::getPostType, SysRolePostRlt::getPostId));
     }
 }

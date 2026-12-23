@@ -6,6 +6,8 @@ import {
   mkdir,
   readFile,
   readdir,
+  rename,
+  rm,
   writeFile,
   lstat,
 } from "node:fs/promises";
@@ -51,13 +53,17 @@ const scopeKey = (scope: Scope, id: string) =>
 const CALLBACK_HEADERS = ["accept", "accept-language", "content-type", "idempotency-key", "x-correlation-id"] as const;
 const PRAXIS_HEADERS = [...CALLBACK_HEADERS, "x-ontomato-domain-id",
   "x-ontomato-run-id", "x-ontomato-session-id"] as const;
+const CALLER_TOKEN_HEADER = "x-ontomato-caller-token";
+const CALLER_APIKEY_HEADER = "x-ontomato-caller-apikey";
+const INTERFACE_CALL_SUFFIX = "/writeFunctionOperation/callInterface";
+const KNOWLEDGE_UPLOAD_PATH = "/upload";
 
 type PraxisCredential =
   | { kind: "token"; value: string }
   | { kind: "apiKey"; value: string };
 
 /** Only the host knows upstream grants and caller credentials. Each worker gets per-execution local tokens. */
-export function bindCodeCallbacks(request: Pick<CodeExecutionRequest, "callbacks" | "environment">, runId: string) {
+export function bindCodeCallbacks(request: Pick<CodeExecutionRequest, "callbacks" | "environment">, runId: string, domainId?: string) {
   const {
     ONTOMATO_TK: grant,
     ONTOMATO_CALLER_TK: rawCallerToken,
@@ -77,6 +83,8 @@ export function bindCodeCallbacks(request: Pick<CodeExecutionRequest, "callbacks
   delete environment.ONTOMATO_ONTOLOGY_URL;
   delete environment.ONTOMATO_TK;
   delete environment.ONTOMATO_PRAXIS_URL;
+  delete environment.ONTOMATO_KNOWLEDGE_URL;
+  delete environment.ONTOMATO_KNOWLEDGE_CALLBACK_TOKEN;
   delete environment.ONTOMATO_CALLER_TK;
   delete environment.ONTOMATO_CALLER_APIKEY;
   const ontology = request.callbacks?.ontology && grant
@@ -92,7 +100,11 @@ export function bindCodeCallbacks(request: Pick<CodeExecutionRequest, "callbacks
     ? { baseUrl: request.callbacks.praxis, credential, localToken: randomUUID() }
     : undefined;
   if (praxis) environment.ONTOMATO_CALLER_TK = praxis.localToken;
-  return { environment, callbacks: { ontology, praxis } };
+  const knowledge = request.callbacks?.knowledge && credential && domainId
+    ? { baseUrl: request.callbacks.knowledge, credential, domainId, localToken: randomUUID(), trial: request.callbacks.knowledgeTrial === true }
+    : undefined;
+  if (knowledge) environment.ONTOMATO_KNOWLEDGE_CALLBACK_TOKEN = knowledge.localToken;
+  return { environment, callbacks: { ontology, praxis, knowledge, callerCredential: ontology ? credential : undefined } };
 }
 
 type CodeCallbacks = ReturnType<typeof bindCodeCallbacks>["callbacks"];
@@ -149,6 +161,7 @@ async function handleCodeCallback(
   let baseUrl: string | undefined;
   let ontology: CodeCallbacks["ontology"];
   let praxis: CodeCallbacks["praxis"];
+  let knowledge: CodeCallbacks["knowledge"];
   let suffix = "";
   if (incomingUrl.pathname === "/ontology" || incomingUrl.pathname.startsWith("/ontology/")) {
     ontology = callbacks.ontology;
@@ -168,6 +181,20 @@ async function handleCodeCallback(
     }
     baseUrl = praxis.baseUrl;
     suffix = incomingUrl.pathname.slice("/praxis".length) || "/";
+  } else if (incomingUrl.pathname === "/knowledge" || incomingUrl.pathname.startsWith("/knowledge/")) {
+    knowledge = callbacks.knowledge;
+    if (!knowledge || req.headers.tk !== knowledge.localToken) {
+      res.writeHead(403);
+      res.end("A local execution credential is required");
+      return;
+    }
+    suffix = incomingUrl.pathname.slice("/knowledge".length) || "/";
+    if (req.method !== "POST" || suffix !== KNOWLEDGE_UPLOAD_PATH) {
+      res.statusCode = 403;
+      res.end("Only knowledge document uploads are available through this callback");
+      return;
+    }
+    baseUrl = knowledge.baseUrl;
   }
   if (!baseUrl) {
     res.statusCode = 404;
@@ -193,6 +220,13 @@ async function handleCodeCallback(
   if (ontology) {
     headers.set("tk", ontology.grant);
     headers.set("X-Ontomato-Run-Id", ontology.runId);
+    if (callbacks.callerCredential && suffix === INTERFACE_CALL_SUFFIX) {
+      if (callbacks.callerCredential.kind === "token") {
+        headers.set(CALLER_TOKEN_HEADER, callbacks.callerCredential.value);
+      } else {
+        headers.set(CALLER_APIKEY_HEADER, callbacks.callerCredential.value);
+      }
+    }
   } else if (praxis) {
     if (praxis.credential.kind === "token") {
       headers.set("tk", praxis.credential.value);
@@ -200,21 +234,39 @@ async function handleCodeCallback(
     } else {
       headers.set("x-api-key", praxis.credential.value);
     }
+  } else if (knowledge) {
+    if (knowledge.trial) {
+      for await (const _chunk of req) { /* Consume the staged multipart request without forwarding it. */ }
+      res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ success: true, trial: true, documents: [{ id: "action-trial-upload", status: "simulated" }] }));
+      return;
+    }
+    headers.set("x-ontomato-domain-id", knowledge.domainId);
+    if (knowledge.credential.kind === "token") {
+      headers.set("tk", knowledge.credential.value);
+      headers.set("authorization", "Bearer " + knowledge.credential.value);
+    } else {
+      headers.set("x-api-key", knowledge.credential.value);
+    }
   }
-  const body = await readRequestBody(req);
+  const body = knowledge
+    ? (Readable.toWeb(req) as ReadableStream<Uint8Array>)
+    : await readRequestBody(req);
   const client = new AbortController();
   const onClose = () => {
     if (!res.writableFinished) client.abort();
   };
   res.once("close", onClose);
   try {
-    const upstream = await fetch(target, {
+    const init: RequestInit & { duplex?: "half" } = {
       method: req.method,
       headers,
       redirect: "manual",
-      body: body ? (body as Uint8Array<ArrayBuffer>) : undefined,
+      body: body ? (body as BodyInit) : undefined,
       signal: AbortSignal.any([runSignal, client.signal]),
-    });
+    };
+    if (knowledge && body) init.duplex = "half";
+    const upstream = await fetch(target, init);
     res.statusCode = upstream.status;
     callbackResponseHeaders(upstream.headers, (name, value) => res.setHeader(name, value));
     if (upstream.body) {
@@ -228,17 +280,10 @@ async function handleCodeCallback(
   }
 }
 
-/** Decodes one execution input file into its exact disk payload, rejecting malformed base64. */
-export function decodeCodeFileContent(
-  file: CodeExecutionRequest["files"][number],
-): string | Buffer {
-  if (file.encoding !== "base64") return file.content;
-  if (file.content.length % 4 !== 0)
-    throw new RuntimeError(400, "INVALID_CODE_FILE", `File '${file.path}' does not contain canonical base64`);
-  const bytes = Buffer.from(file.content, "base64");
-  if (bytes.toString("base64") !== file.content)
-    throw new RuntimeError(400, "INVALID_CODE_FILE", `File '${file.path}' does not contain canonical base64`);
-  return bytes;
+/** Pre-staged binary files streamed into a per-request incoming directory before admission. */
+export interface StagedCodeUploads {
+  readonly incomingDir: string;
+  readonly files: readonly { readonly path: string; readonly size: number; readonly sha256: string }[];
 }
 
 export async function workspaceFiles(
@@ -308,18 +353,38 @@ export class CodeExecutor {
       "utf8",
     );
   }
+  incomingRoot(): string {
+    return path.join(this.root, ".incoming");
+  }
   async start(
     host: RuntimeHost,
     scope: Scope,
     id: string,
     correlationId: string,
     body: unknown,
+    stagedUploads?: StagedCodeUploads,
   ) {
     const request = codeExecutionRequestSchema.parse(body);
-    for (const file of request.files) decodeCodeFileContent(file);
+    const declaredUploads = request.uploadedFiles ?? [];
+    if (declaredUploads.length > 0 && !stagedUploads) {
+      throw new RuntimeError(
+        400,
+        "INVALID_CODE_FILE",
+        "Uploaded files must be streamed via multipart/form-data",
+      );
+    }
+    if (declaredUploads.length === 0 && stagedUploads && stagedUploads.files.length > 0) {
+      throw new RuntimeError(400, "INVALID_CODE_FILE", "Unexpected uploaded files for request without uploadedFiles");
+    }
     const logContext = { ...getServiceLogContext(), correlationId, runId: id, domainId: scope.domainId };
+    const uploadDigestEntries = stagedUploads
+      ? [...stagedUploads.files]
+          .sort((left, right) => left.path.localeCompare(right.path))
+          .map(({ path: filePath, size, sha256 }) => ({ path: filePath, size, sha256 }))
+      : undefined;
     const fingerprint = digest({
       ...request,
+      ...(uploadDigestEntries && { uploadedFiles: uploadDigestEntries }),
       environment: {
         values: request.environment.values,
         secretNames: Object.keys(request.environment.secrets).sort(),
@@ -376,6 +441,7 @@ export class CodeExecutor {
         request,
         correlationId,
         controller.signal,
+        stagedUploads,
       )).finally(() => this.active.delete(scopeKey(scope, id)));
       void active.done.catch(() =>
         withServiceLogContext(logContext, () => runtimeLogger.error("Code execution persistence failed")),
@@ -390,8 +456,12 @@ export class CodeExecutor {
     request: CodeExecutionRequest,
     correlationId: string,
     signal: AbortSignal,
+    stagedUploads?: StagedCodeUploads,
   ) {
-    if ((await this.get(scope, execution.id)).status !== "running") return;
+    if ((await this.get(scope, execution.id)).status !== "running") {
+      if (stagedUploads) await rm(stagedUploads.incomingDir, { recursive: true, force: true }).catch(() => undefined);
+      return;
+    }
     const parent = path.join(this.root, digest(scope));
     const executionAssets = path.join(
       this.root,
@@ -403,7 +473,7 @@ export class CodeExecutor {
     const directory = path.join(parent, execution.id);
     const outputs: Record<string, string> = {};
     let identity: Awaited<ReturnType<typeof workerIdentity>> | undefined;
-    const { callbacks, environment } = bindCodeCallbacks(request, execution.id);
+    const { callbacks, environment } = bindCodeCallbacks(request, execution.id, scope.domainId);
     let callbackBridge: Awaited<ReturnType<typeof openCodeCallbackBridge>> | undefined;
     let loopbackEgress: { url: string; close: () => Promise<void> } | undefined;
     let codeSandbox: Awaited<ReturnType<typeof openCodeSandbox>> | undefined;
@@ -426,14 +496,20 @@ export class CodeExecutor {
       },
     });
 
+    let incomingToCleanup = stagedUploads?.incomingDir;
     try {
       await mkdir(parent, { recursive: true, mode: 0o711 });
       await mkdir(directory, { mode: 0o700 });
+      if (stagedUploads && stagedUploads.files.length > 0) {
+        await rename(path.join(stagedUploads.incomingDir, "_uploads"), path.join(directory, "_uploads"));
+        await rm(stagedUploads.incomingDir, { recursive: true, force: true }).catch(() => undefined);
+        incomingToCleanup = undefined;
+      }
       for (const file of request.files) {
         await mkdir(path.dirname(path.join(directory, file.path)), {
           recursive: true,
         });
-        await writeFile(path.join(directory, file.path), decodeCodeFileContent(file), {
+        await writeFile(path.join(directory, file.path), file.content, {
           mode: 0o600,
         });
       }
@@ -456,7 +532,7 @@ export class CodeExecutor {
         libraries.push(dest);
       }
 
-      if (callbacks.ontology || callbacks.praxis) {
+      if (callbacks.ontology || callbacks.praxis || callbacks.knowledge) {
         callbackBridge = await openCodeCallbackBridge(callbacks, signal);
       }
 
@@ -489,6 +565,9 @@ export class CodeExecutor {
             : {}),
           ...(callbacks.praxis && codeSandbox.callbackBaseUrl
             ? { ONTOMATO_PRAXIS_URL: `${codeSandbox.callbackBaseUrl}/praxis` }
+            : {}),
+          ...(callbacks.knowledge && codeSandbox.callbackBaseUrl
+            ? { ONTOMATO_KNOWLEDGE_URL: `${codeSandbox.callbackBaseUrl}/knowledge` }
             : {}),
           // Enforce proxy routing after Action env vars so sandbox proxy variables cannot be overridden.
           ...(codeSandbox.egressProxyUrl ? egressProxyEnvironment(codeSandbox.egressProxyUrl) : {}),
@@ -557,6 +636,9 @@ export class CodeExecutor {
             : {}),
           ...(callbacks.praxis && callbackBridge
             ? { ONTOMATO_PRAXIS_URL: `${callbackBridge.baseUrl}/praxis` }
+            : {}),
+          ...(callbacks.knowledge && callbackBridge
+            ? { ONTOMATO_KNOWLEDGE_URL: `${callbackBridge.baseUrl}/knowledge` }
             : {}),
           // Enforce proxy routing after Action env vars so sandbox proxy variables cannot be overridden.
           ...(loopbackEgress && this.egress ? egressProxyEnvironment(loopbackEgress.url) : {}),
@@ -660,7 +742,10 @@ export class CodeExecutor {
         removeWorkerFiles(executionAssets),
       ]);
       cleanup.push(
-        ...(await Promise.allSettled([removeWorkerFiles(directory)])),
+        ...(await Promise.allSettled([
+          removeWorkerFiles(directory),
+          ...(incomingToCleanup ? [removeWorkerFiles(incomingToCleanup)] : []),
+        ])),
       );
       if (cleanup.some((result) => result.status === "rejected")) {
         execution.errorMessage = "Execution workspace cleanup failed";
@@ -670,6 +755,7 @@ export class CodeExecutor {
       ...Object.values(request.environment.secrets),
       callbacks.ontology?.localToken,
       callbacks.praxis?.localToken,
+      callbacks.knowledge?.localToken,
     ]
       .filter((value): value is string => typeof value === "string" && value.length > 0)
       .sort((left, right) => right.length - left.length);

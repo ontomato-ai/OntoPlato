@@ -1,7 +1,6 @@
 package io.ontomato.dataengine.controller;
 
 import static io.ontomato.dataengine.service.authorization.AuthorizationService.CredentialLimit.UNRESTRICTED;
-import static io.ontomato.dataengine.service.authorization.CapabilityDefinitions.access;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -17,7 +16,6 @@ import io.ontomato.dataengine.service.UserDefinitionProvenance.Summary;
 import io.ontomato.dataengine.service.authorization.ActionAuthorization;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.VerifiedIdentity;
-import io.ontomato.dataengine.service.authorization.AuthorizationTypes.Verb;
 import io.ontomato.dataengine.service.authorization.CapabilityDefinitions;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
 import java.util.List;
@@ -75,7 +73,7 @@ class OntologyUserProvenanceReadsTest {
         metric.setDomainId("domain");
         metric.setCreatedBy("member");
         when(metrics.provenanceCandidates("domain", Set.of("member"))).thenReturn(List.of(metric));
-        when(definitions.canRead(viewer, access(metric, Verb.USE))).thenReturn(true);
+        when(definitions.canReadStored(viewer, metric)).thenReturn(true);
         assertEquals(Map.of("member", new Summary(new Names(List.of("Total"), 1), new Names(List.of(), 0))),
             reads.metricViewUserProvenance().handler().read(subject, parameters));
     }

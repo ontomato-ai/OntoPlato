@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.controller.sys;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.panelreads.WorkbenchPanelRead;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
@@ -14,7 +15,6 @@ import java.util.function.ToLongFunction;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 @Configuration(proxyBeanMethods = false)
 class GovernanceCountPanelReads {
@@ -47,7 +47,7 @@ class GovernanceCountPanelReads {
     private WorkbenchPanelRead count(String type, String operation, ToLongFunction<String> owner) {
         return new WorkbenchPanelRead(type, "count", (subject, parameters) -> {
             var decision = authorization.decide(subject, new Management(operation));
-            if (!decision.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, decision.reason());
+            if (!decision.allowed()) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, decision.code(), decision.reason(), decision.params());
             return Map.of("rows", List.of(), "total", owner.applyAsLong(subject.identity().domainId()));
         });
     }

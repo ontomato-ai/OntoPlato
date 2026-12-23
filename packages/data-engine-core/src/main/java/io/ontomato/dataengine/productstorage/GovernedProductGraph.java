@@ -9,6 +9,7 @@ import io.ontomato.dataengine.controller.AuthorizationPolicyGovernanceController
 import io.ontomato.dataengine.controller.AuthorizationPolicyGovernanceController.ProductGraphAuthorization;
 import io.ontomato.dataengine.controller.OntologyModelPanelReads;
 import io.ontomato.dataengine.service.OntologyQueryService;
+import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.QueryAccessService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.ObjectVisibilityRange;
@@ -37,7 +38,8 @@ public class GovernedProductGraph {
 
     public record Facts(List<Panel> panels, List<Projection> projections, List<DetailMapping> objectDetailMappings,
             List<JSONObject> applications, ProductGraphAuthorization authorization,
-            Map<String, String> objectTypes, Map<String, String> actions, Map<String, String> metrics) {}
+            Map<String, String> objectTypes, Map<String, String> interfaces,
+            Map<String, String> actions, Map<String, String> metrics) {}
 
     private final GovernedProductStore store;
     private final BuiltinProductCatalog builtins;
@@ -48,10 +50,11 @@ public class GovernedProductGraph {
     private final ActionController actions;
     private final OntologyQueryService metrics;
     private final QueryAccessService queryAccess;
+    private final AdminService admin;
 
     GovernedProductGraph(GovernedProductStore store, @Lazy BuiltinProductCatalog builtins, ApplicationCatalog applications,
             AuthorizationService authorization, AuthorizationPolicyGovernanceController grants, OntologyModelPanelReads model,
-            ActionController actions, OntologyQueryService metrics, QueryAccessService queryAccess) {
+            ActionController actions, OntologyQueryService metrics, QueryAccessService queryAccess, AdminService admin) {
         this.store = store;
         this.builtins = builtins;
         this.applications = applications;
@@ -61,6 +64,7 @@ public class GovernedProductGraph {
         this.actions = actions;
         this.metrics = metrics;
         this.queryAccess = queryAccess;
+        this.admin = admin;
     }
 
     @Transactional(readOnly = true)
@@ -101,9 +105,11 @@ public class GovernedProductGraph {
                 edges.addAll(record.references());
             });
         }
+        var interfaceIds = targets(edges, TargetKind.INTERFACE);
         return new Facts(panels, projections, details,
                 candidates.stream().map(ApplicationCatalog.ProductGraphCandidate::references).toList(), grantFacts,
                 model.productGraphLabels(subject, targets(edges, TargetKind.OBJECT_TYPE)),
+                interfaceIds.isEmpty() ? Map.of() : model.productGraphInterfaceLabels(admin, subject, interfaceIds),
                 labels(targets(edges, TargetKind.ACTION), id -> actions.productGraphLabel(subject, id)),
                 metricLabels(targets(edges, TargetKind.METRIC), request));
     }
@@ -114,7 +120,7 @@ public class GovernedProductGraph {
     }
 
     private static boolean visible(StoredRecord row, Kind kind, ObjectVisibilityRange range) {
-        return row.kind() == kind && range != null && range.admits(row.id(), row.ownerId());
+        return row.kind() == kind && range != null && range.admits(row.id(), row.ownerId(), row.effectiveCoauthorIds());
     }
 
     private static Set<String> targets(List<Reference> edges, TargetKind kind) {

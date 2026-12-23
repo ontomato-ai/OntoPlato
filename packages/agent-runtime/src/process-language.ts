@@ -17,20 +17,30 @@ function localized(texts: LocalizedText, language: string): string {
     ?? (language.toLowerCase().startsWith("zh") ? texts["zh-CN"] : texts.en);
 }
 
-const notViewingSession: LocalizedText = {
-  en: "Please return to the page and try again.",
-  "zh-CN": "请回到页面再试",
-  "zh-TW": "請回到頁面再試",
-  ja: "ページに戻ってからもう一度お試しください。",
-  ar: "يرجى العودة إلى الصفحة والمحاولة مرة أخرى.",
-  fr: "Veuillez revenir sur la page et réessayer.",
-  de: "Bitte kehren Sie zur Seite zurück und versuchen Sie es erneut.",
-  it: "Torna alla pagina e riprova.",
+const presentationWaiting: LocalizedText = {
+  en: "Waiting for you to return to this conversation to continue the page operation. Completed work is preserved.",
+  "zh-CN": "等待返回此会话后继续页面操作，已完成的工作会保留。",
+  "zh-TW": "等待返回此對話後繼續頁面操作，已完成的工作會保留。",
+  ja: "この会話に戻るとページ操作を続行します。完了した作業は保持されます。",
+  ar: "بانتظار عودتك إلى هذه المحادثة لمتابعة عملية الصفحة. يتم الاحتفاظ بالعمل المكتمل.",
+  fr: "Revenez à cette conversation pour poursuivre l’opération sur la page. Le travail terminé est conservé.",
+  de: "Kehren Sie zu dieser Unterhaltung zurück, um den Seitenvorgang fortzusetzen. Erledigte Arbeit bleibt erhalten.",
+  it: "Torna a questa conversazione per continuare l’operazione sulla pagina. Il lavoro completato viene conservato.",
+};
+const presentationWaitEnded: LocalizedText = {
+  en: "The wait for the page has ended.",
+  "zh-CN": "页面等待已结束。",
+  "zh-TW": "頁面等待已結束。",
+  ja: "ページの待機が終了しました。",
+  ar: "انتهى انتظار الصفحة.",
+  fr: "L’attente de la page est terminée.",
+  de: "Das Warten auf die Seite ist beendet.",
+  it: "L’attesa della pagina è terminata.",
 };
 
-/** Localized run error shown when a live page tool reports `not_viewing_session` or `view_unavailable`. */
-export function notViewingSessionMessage(language: string): string {
-  return localized(notViewingSession, language);
+/** Localized progress while a live page tool waits for the user to reopen its conversation. */
+export function presentationWaitingMessage(language: string, waiting: boolean): string {
+  return localized(waiting ? presentationWaiting : presentationWaitEnded, language);
 }
 
 /** Reader text per error code a failed run can carry; the code comes from the model gateway's error body. */
@@ -91,4 +101,29 @@ export function runFailureMessage(failure: string, language: string): string {
   return known
     ? localized(known, language)
     : localized(runFailed, language) + localized(errorCodeNote, language).replace("{code}", code);
+}
+
+const startupQueued: LocalizedText = {
+  en: "Waiting for runtime startup capacity.",
+  "zh-CN": "正在排队，等待运行时启动资源。",
+  "zh-TW": "正在排隊，等待執行階段啟動資源。",
+  ja: "実行環境の起動リソースを待機しています。",
+  ar: "بانتظار موارد بدء التشغيل.",
+  fr: "En attente de ressources de démarrage.",
+  de: "Warten auf Startkapazität der Laufzeit.",
+  it: "In attesa delle risorse di avvio.",
+};
+const startupPreparing: LocalizedText = {
+  en: "Preparing the execution environment.",
+  "zh-CN": "正在准备执行环境。",
+  "zh-TW": "正在準備執行環境。",
+  ja: "実行環境を準備しています。",
+  ar: "جارٍ تجهيز بيئة التنفيذ.",
+  fr: "Préparation de l’environnement d’exécution.",
+  de: "Die Ausführungsumgebung wird vorbereitet.",
+  it: "Preparazione dell’ambiente di esecuzione.",
+};
+
+export function startupQueueMessage(language: string, waiting: boolean): string {
+  return localized(waiting ? startupQueued : startupPreparing, language);
 }

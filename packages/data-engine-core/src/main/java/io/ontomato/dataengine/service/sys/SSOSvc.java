@@ -6,6 +6,7 @@ import java.util.Set;
 import org.springframework.http.ResponseEntity;
 
 import io.ontomato.dataengine.core.bean.User;
+import io.ontomato.dataengine.identity.spi.IdentityPlugin.UpstreamCredential;
 import io.ontomato.dataengine.identity.spi.IdentityPlugin.VerifiedExternalIdentity;
 import io.ontomato.dataengine.service.sys.impl.DomainMembershipSvc.DomainOption;
 
@@ -56,6 +57,14 @@ public interface SSOSvc {
 
     default PluginTicketIssueResult issuePluginLoginTicket(VerifiedExternalIdentity identity, String pluginId, String domainHint) {
         throw new UnsupportedOperationException("issuePluginLoginTicket is not implemented");
+    }
+
+    default PluginTicketIssueResult issuePluginLoginTicket(
+            VerifiedExternalIdentity identity,
+            String pluginId,
+            String domainHint,
+            List<UpstreamCredential> upstreamCredentials) {
+        return issuePluginLoginTicket(identity, pluginId, domainHint);
     }
 
     User verifyToken(String token);

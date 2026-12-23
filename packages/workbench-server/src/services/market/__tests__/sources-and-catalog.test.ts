@@ -17,8 +17,9 @@ import { zhCN } from "../../../i18n/locales/zh-CN";
 import { zhTW } from "../../../i18n/locales/zh-TW";
 import {
   applyMarketFromSource, browseMarketCatalog, computeMarketCatalogPlan, downloadMarketBundle,
+  MARKET_DOMAIN_PANEL_UPLOAD_MAX_BYTES,
   preflightMarketSource, prepareMarketCatalogPlanForm, prepareMarketSourceForm, prepareMarketUpgradeForm,
-  readMarketCatalogEntry, readMarketCatalogVersions,
+  readMarketCatalogEntry, readMarketCatalogVersions, setMarketBundleByteLimitForTest,
 } from "../catalog";
 import { applicationMarketOwner } from "../../app-builder/market-owner";
 import {
@@ -561,10 +562,10 @@ describe("catalog details, archived lookup, direct upgrade, and data cleanup", (
     });
   });
 
-  it("enforces offline bundle boundaries (max 16 files and 256 MiB total at the single response boundary) and reports cross-scope prerequisites", async () => {
+  it("enforces offline bundle boundaries (max 16 files, scope-specific 256/512 MiB ceilings, and outer ZIP overhead) and reports cross-scope prerequisites", async () => {
     const depInputs = Array.from({ length: 16 }, (_, index) => ({
       type: "package", key: `dep-${index}`, title: `Dep ${index}`, required: true,
-      id: `example:skill:dep-${index}`, versionRange: "^1.0.0",
+      id: index === 0 ? "example:component-package:dep-0" : `example:skill:dep-${index}`, versionRange: "^1.0.0",
       scopes: index === 0 ? ["deployment"] : ["domain"],
       uses: ["main"], usePoints: ["run"],
     }));
@@ -572,7 +573,12 @@ describe("catalog details, archived lookup, direct upgrade, and data cleanup", (
       id: "example:application:large", kind: "application", version: "1.0.0", source: "public", inputs: depInputs,
     });
     const deps = Array.from({ length: 16 }, (_, index) =>
-      buildArtifact({ id: `example:skill:dep-${index}`, kind: "skill", version: "1.0.0", source: "public" }));
+      buildArtifact({
+        id: index === 0 ? "example:component-package:dep-0" : `example:skill:dep-${index}`,
+        kind: index === 0 ? "component-package" : "skill",
+        version: "1.0.0",
+        source: "public",
+      }));
     const index: MarketIndex = { source: "public", entries: [root.entry, ...deps.map(item => item.entry)] };
     const fetchMock = mockFetch(async () => new Response(JSON.stringify(index), { status: 200 }));
 
@@ -581,7 +587,8 @@ describe("catalog details, archived lookup, direct upgrade, and data cleanup", (
     }, { env: makeEnv({ includePrivate: false }), fetch: fetchMock });
     expect(plan.steps).toHaveLength(17);
     expect(plan.tooManyFiles).toBe(true);
-    expect(plan.crossScopeSteps).toEqual([{ id: "example:skill:dep-0", version: "1.0.0", scope: "deployment" }]);
+    expect(plan.maxBytes).toBe(MARKET_DOMAIN_PANEL_UPLOAD_MAX_BYTES);
+    expect(plan.crossScopeSteps).toEqual([{ id: "example:component-package:dep-0", version: "1.0.0", scope: "deployment" }]);
 
     await expect(downloadMarketBundle(readerCreds, {
       source: "public", id: "example:application:large", version: "1.0.0", platformVersion: "5.0.0", scope: "domain",
@@ -590,7 +597,7 @@ describe("catalog details, archived lookup, direct upgrade, and data cleanup", (
       message: expect.stringContaining("17"),
     });
 
-    // Exceeding 256 MiB via remaining budget reports the total bundle limit in error details.
+    // Domain scope caps offline bundles at 256 MiB (matching the Application gallery panel upload ceiling).
     const depOne = buildArtifact({ id: "example:skill:dep-one", kind: "skill", version: "1.0.0", source: "public" });
     const appWithDep = buildArtifact({
       id: "example:application:big", kind: "application", version: "1.0.0", source: "public",
@@ -600,21 +607,65 @@ describe("catalog details, archived lookup, direct upgrade, and data cleanup", (
       }],
     });
     const bigIndex: MarketIndex = { source: "public", entries: [appWithDep.entry, depOne.entry] };
-    const oversizedFetch = mockFetch(async input => {
+    const oversizedDomainFetch = mockFetch(async input => {
       const url = String(input);
       if (url.endsWith("/index.json")) return new Response(JSON.stringify(bigIndex), { status: 200 });
       if (url.endsWith(depOne.entry.versions[0]!.artifact.path)) return binaryResponse(depOne.bytes);
       return new Response(new Uint8Array(0), {
-        status: 200, headers: { "Content-Length": String(MARKET_PACKAGE_BYTE_LIMIT) },
+        status: 200, headers: { "Content-Length": String(MARKET_DOMAIN_PANEL_UPLOAD_MAX_BYTES) },
       });
     });
     await expect(downloadMarketBundle(readerCreds, {
       source: "public", id: "example:application:big", version: "1.0.0", platformVersion: "5.0.0", scope: "domain",
-    }, { env: makeEnv({ includePrivate: false }), fetch: oversizedFetch })).rejects.toMatchObject({
+    }, { env: makeEnv({ includePrivate: false }), fetch: oversizedDomainFetch })).rejects.toMatchObject({
       status: 413,
       code: "MARKET_BUNDLE_TOO_LARGE",
+      message: expect.stringContaining("256 MiB"),
+      details: { maxBytes: MARKET_DOMAIN_PANEL_UPLOAD_MAX_BYTES },
+    });
+
+    // Deployment scope allows up to 512 MiB and rejects bundles exceeding 512 MiB.
+    const engine = buildArtifact({
+      id: "example:execution-engine-adapter:large-engine", kind: "execution-engine-adapter", version: "1.0.0", source: "public",
+    });
+    const deployIndex: MarketIndex = { source: "public", entries: [engine.entry] };
+    const deployPlanFetch = mockFetch(async input => {
+      const url = String(input);
+      if (url.endsWith("/index.json")) return new Response(JSON.stringify(deployIndex), { status: 200 });
+      return new Response(new Uint8Array(0), {
+        status: 200, headers: { "Content-Length": String(MARKET_PACKAGE_BYTE_LIMIT + 1) },
+      });
+    });
+    const deployPlan = await computeMarketCatalogPlan(readerCreds, {
+      source: "public", id: "example:execution-engine-adapter:large-engine", version: "1.0.0", platformVersion: "5.0.0", scope: "deployment",
+    }, { env: makeEnv({ includePrivate: false }), fetch: deployPlanFetch });
+    expect(deployPlan.maxBytes).toBe(MARKET_PACKAGE_BYTE_LIMIT);
+    await expect(downloadMarketBundle(readerCreds, {
+      source: "public", id: "example:execution-engine-adapter:large-engine", version: "1.0.0", platformVersion: "5.0.0", scope: "deployment",
+    }, { env: makeEnv({ includePrivate: false }), fetch: deployPlanFetch })).rejects.toMatchObject({
+      status: 413,
+      code: "MARKET_BUNDLE_TOO_LARGE",
+      message: expect.stringContaining("512 MiB"),
       details: { maxBytes: MARKET_PACKAGE_BYTE_LIMIT },
     });
+
+    // Final outer ZIP is also checked after packing so ZIP headers cannot push a downloaded bundle past the upload limit.
+    const okDeployFetch = mockFetch(async input => {
+      if (String(input).endsWith("/index.json")) return new Response(JSON.stringify(deployIndex), { status: 200 });
+      return binaryResponse(engine.bytes);
+    });
+    setMarketBundleByteLimitForTest(engine.bytes.byteLength + 10);
+    try {
+      await expect(downloadMarketBundle(readerCreds, {
+        source: "public", id: "example:execution-engine-adapter:large-engine", version: "1.0.0", platformVersion: "5.0.0", scope: "deployment",
+      }, { env: makeEnv({ includePrivate: false }), fetch: okDeployFetch })).rejects.toMatchObject({
+        status: 413,
+        code: "MARKET_BUNDLE_TOO_LARGE",
+        details: { maxBytes: engine.bytes.byteLength + 10 },
+      });
+    } finally {
+      setMarketBundleByteLimitForTest(undefined);
+    }
   });
 
   it("enforces market.read / market.change and owner capability boundaries", async () => {
@@ -663,11 +714,19 @@ describe("catalog details, archived lookup, direct upgrade, and data cleanup", (
     vi.spyOn(installationStore, "readMarketAccess").mockResolvedValue({
       canRead: true, canChange: true, scope: { kind: "deployment" }, installations: [],
     });
+    vi.spyOn(installationStore.javaMarketInstallations, "list").mockResolvedValue({
+      scope: { kind: "deployment" }, installations: [],
+    });
+    const deploymentCatalog = await browseMarketCatalog(readerCreds, {}, deps);
+    expect(deploymentCatalog.items[0]).toMatchObject({
+      id: "example:execution-engine-adapter:only-bundle",
+      installSupported: true,
+    });
     await expect(applyMarketFromSource(caller, {
       operation: "install", source: "public",
       artifact: { id: "example:execution-engine-adapter:only-bundle", version: "1.0.0" },
       coordinates: [{ source: "public", id: "example:execution-engine-adapter:only-bundle", version: "1.0.0" }],
-    }, deps)).rejects.toMatchObject({ status: 422, code: "MARKET_OWNER_UNAVAILABLE" });
+    }, deps)).rejects.toMatchObject({ status: 400, code: "MARKET_PACKAGE_INVALID" });
 
     vi.spyOn(installationStore, "readMarketAccess").mockResolvedValue({
       canRead: false, canChange: true, scope: domainScope, installations: null,
@@ -705,15 +764,12 @@ describe("catalog details, archived lookup, direct upgrade, and data cleanup", (
     expect(registered).toEqual(declared);
     expect(declared).toEqual([
       "access",
-      "adoptable",
       "catalog",
       "catalogEntry",
       "catalogPlan",
       "catalogVersions",
       "inventory",
       "prepare",
-      "prepareAdopt",
-      "prepareAdoptSource",
       "prepareSource",
       "prepareUpgrade",
       "uninstallPreflight",
@@ -729,13 +785,6 @@ describe("catalog details, archived lookup, direct upgrade, and data cleanup", (
       expect(catalogDecl.requiredParams).toBeUndefined();
       expect(catalogDecl.params).not.toHaveProperty("includeArchived");
       expect(catalogDecl.result.id).toBe("panelRecordQuery");
-    }
-    const adoptableDecl = productCatalogueTypes[MARKET]!.reads!.adoptable;
-    expect(adoptableDecl.parameterMode).toBe("fixed");
-    if (adoptableDecl.parameterMode === "fixed") {
-      expect(adoptableDecl.requiredParams).toBeUndefined();
-      expect(adoptableDecl.params).toEqual({ kind: "marketKind" });
-      expect(adoptableDecl.result.id).toBe("panelRecordQuery");
     }
   });
 

@@ -6,6 +6,7 @@ import io.ontomato.dataengine.service.authorization.AuthorizationService.Subject
 
 import io.ontomato.dataengine.service.agent.OntologyAgentStore.Owner;
 import java.util.List;
+import java.util.Set;
 
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.bean.PythonExecuteResult;
@@ -51,6 +52,20 @@ public interface ActionService {
                 ActionCallerCredential.none());
     }
 
+    /**
+     * Execute an Action reached through an Interface action mapping. The chain is attached to the
+     * runtime grant so nested calls can reject recursion across separate Python processes.
+     */
+    default PythonExecuteResult executeNested(String id, JSONObject param, String lang, User user,
+            UserDataPermission permission, int timeoutMinutes, ExecutionTarget target,
+            io.ontomato.dataengine.service.authorization.AuthorizationService.ActionPath path,
+            ActionCallerCredential callerCredential, List<String> callChain) throws Exception {
+        if (callChain == null || callChain.isEmpty()) {
+            return execute(id, param, lang, user, permission, timeoutMinutes, target, path, callerCredential);
+        }
+        throw new UnsupportedOperationException("Nested Action execution is not supported");
+    }
+
 	
 	public Action generateFromNatureLanguage(String question, String lang, String domainId, boolean persistence) throws Exception;
 
@@ -79,6 +94,16 @@ public interface ActionService {
 	public Action queryById(String id);
 	
 	List<Action> listVisibleDefinitions(SubjectContext subject, String status, String className);
+
+	/**
+	 * Visible Action directory facts for the named ids, without hydrating Functions or definitions.
+	 * Visibility uses the same definition-read admission as {@link #listVisibleDefinitions}.
+	 */
+	default List<Action> listVisibleDirectoryEntries(SubjectContext subject, Set<String> ids) {
+		if (ids == null || ids.isEmpty()) return List.of();
+		return listVisibleDefinitions(subject, null, null).stream()
+				.filter(action -> ids.contains(action.getId())).toList();
+	}
 
 	public List<Action> queryList(String status, String functionId, String className, String domainId);
 

@@ -2761,9 +2761,10 @@ export const aiRuntime = {
    * 当前登录用户自己的默认模型（2026-10-08 P1：多网关场景下每个用户默认走自己那套）。
    * 解析链：会话绑定 → 用户默认 → 平台默认；会话未绑定时才轮到它。
    */
-  getModelPreference: () => request({
+  getModelPreference: (params = {}) => request({
     url: '/v1/ai/model-preference',
     method: 'GET',
+    params,
     silentError: true,
   }),
 

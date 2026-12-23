@@ -38,7 +38,7 @@ import { decideObjects, requireAllowed, requireObject } from "../product-governa
 import { applicationAssetsStore } from "../application-assets/store";
 import { assertPanelAssetReferencesExist, type PanelAssetCheckTarget } from "../application-assets/validate";
 import { scanPanelContentAssetReferences } from "@ontomato/contracts/application-assets";
-import { currentDefinition, currentDefinitionAccess, definitionVisibleInRange, panelUseForbidden, requireCurrentDefinitionUse, requireCurrentUseAllowed, type ProductUseRanges } from "./access";
+import { currentDefinition, currentDefinitionAccess, definitionVisibleInRange, requireCurrentDefinitionUse, requireCurrentUseAllowed, type ProductUseRanges } from "./access";
 import { notifyProductDefinitionChanged } from "./definition-stream";
 import { assistantStore } from "../assistant/store";
 import { configuredAssistantSkills } from "../assistant/skill-selection";
@@ -71,6 +71,12 @@ export function translateStorageWriteConflict(error: unknown, kind: CurrentProdu
   }
   if (conflict?.kind === "REVISION_CONFLICT") {
     throw new HttpError(409, "Definition changed; reload before saving", "PRODUCT_CONFLICT");
+  }
+  if (conflict?.kind === "RESOURCE_OWNED_BY_ANOTHER_APP") {
+    throw new HttpError(409, conflict.message, "RESOURCE_OWNED_BY_ANOTHER_APP");
+  }
+  if (conflict?.kind === "RESOURCE_NOT_OWNED_BY_APP") {
+    throw new HttpError(409, conflict.message, "RESOURCE_NOT_OWNED_BY_APP");
   }
   throw error;
 }
@@ -105,8 +111,10 @@ async function readCurrentRecord(
     throw new HttpError(404, management ? `${label} '${id}' does not exist` : "Current product definition not found", "PRODUCT_UNAVAILABLE");
   }
   if (kind === "panel" && management) {
-    const { allowed, editable } = await readPanelManagementAccess(owner, credentials, row);
-    if (!allowed) throw panelUseForbidden(credentials.locale);
+    const { view, editable } = await readPanelManagementAccess(owner, credentials, row);
+    requireAllowed(view, {
+      code: "OBJECT_FORBIDDEN", message: tForLocale(credentials.locale, "panels.objectDetail.forbidden"),
+    });
     return { row, editable };
   }
   const { decisions, editable } = await currentDefinitionAccess(kind, [row], owner.domainId, credentials);
@@ -133,7 +141,7 @@ export async function readCurrentContentInRange(
 export async function readPanelManagementAccess(owner: ProductOwner, credentials: AssistantCredentials, row: CurrentProductRow) {
   const panel = currentDefinition("panel", row, owner.domainId);
   const [view, edit] = await decideObjects([{ ...panel, verb: "VIEW" }, { ...panel, verb: "EDIT" }], credentials);
-  return { allowed: view.allowed, editable: row.domainId !== null && edit.allowed };
+  return { view, editable: row.domainId !== null && edit.allowed };
 }
 export async function readCurrentProjection(owner: ProductOwner, credentials: AssistantCredentials, id: string, reportMissingToAuthor = false) {
   const { row, editable } = await readCurrentRecord(owner, credentials, "projection", id, reportMissingToAuthor);
@@ -404,17 +412,8 @@ async function validateApplicationReferences(client: PoolClient,
   });
   if (request.domainId !== null && rootRows.length) {
     const { decisions } = await currentDefinitionAccess("panel", rootRows, request.domainId, request.registrant, false);
-    for (const [index, decision] of decisions.entries()) {
-      if (!decision.allowed) {
-        const panelId = rootRows[index].id;
-        throw new HttpError(
-          403,
-          tForLocale(locale, "panels.productCatalog.validation.panelUseForbidden", { panelId }),
-          decision.code,
-          { panelId },
-          { localized: true, params: { panelId } },
-        );
-      }
+    for (const decision of decisions) {
+      requireAllowed(decision, { message: tForLocale(locale, "panels.objectDetail.forbidden") });
     }
   }
   for (const panelId of pending) {

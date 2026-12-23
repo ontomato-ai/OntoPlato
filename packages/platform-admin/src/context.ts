@@ -26,7 +26,7 @@ export interface PlatformPageHost<Api extends PlatformApi = PlatformApi> {
    * Signed-in account display name and sign-out, and the account's own API keys when it belongs to a domain (a
    * domain-less super admin holds none).
    */
-  account: { readonly userName: string; signOut(): void; openApiKeys?(): void } | null;
+  account: { readonly userName: string; signOut(): void; openApiKeys?(): void; openShareLinks?(): void } | null;
   /** Links to the other applications at the top of the sidebar, in display order. */
   links: readonly PlatformLink[];
   /**

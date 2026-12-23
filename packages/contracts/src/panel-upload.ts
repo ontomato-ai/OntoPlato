@@ -2,8 +2,8 @@ import { z } from "zod";
 import { runtimeIdSchema } from "./agent-runtime-values";
 import { panelDownloadBasenameSchema } from "./panel-download";
 
-/** The platform ceiling for a single selection. Each owner declares the limit for its input. */
-export const PANEL_UPLOAD_MAX_BYTES = 256 * 1024 * 1024;
+/** Implementation upper bound supported for configured upload limits (4096 MiB). Each owner declares the active limit for its input. */
+export const PANEL_UPLOAD_MAX_BYTES = 4096 * 1024 * 1024;
 export const PANEL_UPLOAD_MAX_FILES = 16;
 /** Node path, under `/api`, where a person stages a file for an operation that declares an upload. */
 export const PANEL_UPLOADS_PATH = "/panel-operations/uploads";

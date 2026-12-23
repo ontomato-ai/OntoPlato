@@ -7,6 +7,9 @@ import type { LitellmEntry, ModelLease } from "./model";
 
 const gatewayDispatcher = new Agent({ headersTimeout: 0, bodyTimeout: 0 });
 
+/** MaaS accepts at most ten embedding inputs in one request. */
+export const EMBEDDING_MAX_BATCH_SIZE = 10;
+
 /**
  * The runtime's side of the model gateway. Every model call of a domain goes through it: a lease names the models the
  * caller may use and holds their resolved parameters, and the gateway answers OpenAI's Chat, Responses and Embeddings
@@ -78,15 +81,20 @@ export class ModelGatewayClient {
 
   async embeddings(lease: ModelLease, model: string, texts: string[], dimensions: number,
     signal: AbortSignal, code = "MODEL_EMBEDDING_FAILED"): Promise<RuntimeEmbeddingsResponse> {
-    const body = await this.reply(await this.call(lease, "/v1/embeddings", { model, input: texts }, "", signal), code) as {
-      data?: { index?: number; embedding?: number[] }[];
-    };
-    const rows = [...(body.data ?? [])].sort((a, b) => a.index! - b.index!);
-    if (rows.length !== texts.length || rows.some((row, index) => row.index !== index))
+    const rows: { index?: number; embedding?: number[] }[] = [];
+    for (let offset = 0; offset < texts.length; offset += EMBEDDING_MAX_BATCH_SIZE) {
+      const batch = texts.slice(offset, offset + EMBEDDING_MAX_BATCH_SIZE);
+      const body = await this.reply(await this.call(lease, "/v1/embeddings", { model, input: batch }, "", signal), code) as {
+        data?: { index?: number; embedding?: number[] }[];
+      };
+      rows.push(...(body.data ?? []).map(row => ({ ...row, index: row.index === undefined ? undefined : row.index + offset })));
+    }
+    const orderedRows = [...rows].sort((a, b) => a.index! - b.index!);
+    if (orderedRows.length !== texts.length || orderedRows.some((row, index) => row.index !== index))
       throw new RuntimeError(502, code, "Embedding response does not match the input batch");
-    if (rows.some(row => row.embedding?.length !== dimensions))
+    if (orderedRows.some(row => row.embedding?.length !== dimensions))
       throw new RuntimeError(502, code, "Embedding dimensions do not match the configuration");
-    return runtimeEmbeddingsResponseSchema.parse({ modelId: model, dimensions, vectors: rows.map(row => row.embedding) });
+    return runtimeEmbeddingsResponseSchema.parse({ modelId: model, dimensions, vectors: orderedRows.map(row => row.embedding) });
   }
 
   async rerank(lease: ModelLease, model: string, query: string, documents: string[], signal: AbortSignal,
@@ -111,6 +119,17 @@ export class ModelGatewayClient {
       body: JSON.stringify({ connection: draft.connection }),
       signal,
     }), "MODEL_DISCOVERY_FAILED") as RuntimeModelDiscoveryResponse;
+  }
+
+  /** Forward an OpenAI-compatible chat/embeddings request to the leased gateway data plane as-is (streaming or JSON). */
+  rawCall(
+    lease: ModelLease,
+    path: "/v1/chat/completions" | "/v1/embeddings",
+    body: unknown,
+    correlationId: string,
+    signal: AbortSignal,
+  ): Promise<Response> {
+    return this.call(lease, path, body, correlationId, signal);
   }
 
   private call(lease: ModelLease, path: string, body: unknown, correlationId: string, signal: AbortSignal) {

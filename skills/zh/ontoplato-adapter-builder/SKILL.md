@@ -1,6 +1,6 @@
 ---
 name: ontoplato-adapter-builder
-description: 按 OntoPlato 插件化架构设计、开发、打包或修复数据适配器实现（Java SPI、接口版本门控、独立插件子目录、DSL 读写契约、向量属性与契约测试）。仅用于新增数据源引擎类型或修复适配器实现；连接已支持的数据库请用 ontoplato-model-builder 或数据适配器设置页。
+description: 按 OntoPlato 插件化架构设计、开发、打包或修复数据适配器实现（Java SPI、接口版本门控、独立插件子目录、DSL 读写契约、Interface 读展开、向量属性与契约测试），需要时打成市场包提交上架。仅用于新增数据源引擎类型或修复适配器实现；连接已支持的数据库请用 ontoplato-model-builder 或数据适配器设置页。
 compatibility: 需要 Java 21+、Maven、OntoPlato 源码工作区（或本地已安装的 io.ontomato:data-engine-core 与 io.ontomato:data-adapter-test-support 依赖）及可用的目标测试引擎。
 ---
 
@@ -15,6 +15,7 @@ compatibility: 需要 Java 21+、Maven、OntoPlato 源码工作区（或本地�
 | 连接已支持的数据库 | 转 `ontoplato-model-builder` 或数据适配器设置页，不在本技能写代码。 |
 | 设计新适配器或排查适配器缺陷 | 按下方架构与读写契约核对差异、规划 SPI / 只读或读写能力与测试边界，只改动约定范围。 |
 | 开发、修复并交付外部插件或内置适配器 | 完成实现、通过真实引擎上的共享契约测试 `AbstractDataAdapterTest` 及 `DataAdapterPluginLoader` 隔离加载校验，交付独立插件子目录或模块改动，并附 Surefire 统计与跳过说明。 |
+| 把外部插件放进市场或经市场安装 | 在开发完成的基础上按下方“上架到市场”打成市场包、校验并提交到用户选定的来源，以 `market-cli stage` 通过和测试实例上从文件安装、重启后能选到该类型为完成。 |
 | 在无源码仓或无目标引擎的隔离环境打包 | 按[插件契约与接口签名](references/plugin-contract.md)完成编码、打包、SPI 与 `DataAdapterPluginLoader` 校验；如实声明共享契约套件尚未在真实引擎运行，不把编译通过说成真机验收通过。 |
 
 ## 不可让步的设计规则
@@ -29,7 +30,7 @@ compatibility: 需要 Java 21+、Maven、OntoPlato 源码工作区（或本地�
 
 内置适配器与外部插件共用同一套标准 Java SPI 发现机制：
 
-- **公开仓内置适配器**（`packages/data-adapters/`）：`postgresql`、`mysql`、`sqlserver`、`gaussdb`、`duckdb`、`neo4j`、`elasticsearch`（同时提供 `elasticsearch` 与 `opensearch`）、`mongodb`、`clickhouse`、`arangodb` 与 `m3`。
+- **公开仓内置适配器**（`packages/data-adapters/`）：`postgresql`、`mysql`、`sqlserver`、`gaussdb`、`duckdb`、`neo4j`、`elasticsearch`（同时提供 `elasticsearch` 与 `opensearch`）、`mongodb`、`clickhouse`、`arangodb`、`m3` 与 `tdengine`。
 - **独立外部插件**（如官方公开插件仓 [`ontomato-ai/ontoplato-plugins`](https://github.com/ontomato-ai/ontoplato-plugins) 中的达梦 DM、DB2、Oracle，或客户自定义数据源）：建为独立 Maven 工程，交付插件子目录即可热插拔接入，不侵入产品仓。
 
 外部插件工程使用供应商自有包名（如 `com.example.adapter.<name>`），通过 `META-INF/services/io.ontomato.dataengine.dataAdapter.DataAdapterProvider` 暴露提供者，并在 `META-INF/MANIFEST.MF` 写入与目标版本 `DataAdapterPluginApi.VERSION` 对齐的 `OntoPlato-Adapter-Api-Version` 头。`DataAdapterPluginLoader` 先验版本再为每个插件子目录创建独立 `URLClassLoader` 并注册同目录 `java.sql.Driver`；版本不匹配、加载失败或 `type()` 重名时仅跳过该插件，不影响后端启动。
@@ -45,6 +46,7 @@ public class FooAdapterProvider implements DataAdapterProvider {
     @Override public String type() { return "foo"; }
     @Override public String label() { return "FooDB"; }
     @Override public boolean requiresJoinFields() { return true; }
+    @Override public boolean supportsInterfaceReads() { return false; }
 
     @Override public List<String> connectionFields() {
         return List.of("url", "user", "password");
@@ -65,6 +67,7 @@ public class FooAdapterProvider implements DataAdapterProvider {
 
 - `type()` 为持久化的稳定小写标识，发布后不可改名；多个 `type()` 可共用同一适配器实现（如 `elasticsearch` / `opensearch`）。
 - `requiresJoinFields()`：关系依赖 `fromField`/`toField` 连接字段时返回 `true`（关系型、搜索引擎）；原生关系边引擎（如 Neo4j）返回 `false`。
+- `supportsInterfaceReads()`：默认 `false`，保持旧插件源码兼容，也用于保存模型和切换数据源时的能力校验；只有真正完成源侧 Interface 展开、关系映射、身份字段和分支权限后再同时把 provider 与 adapter 的同名方法覆写为 `true`。当前 M3、Elasticsearch、OpenSearch 明确保持 `false`。
 - `connectionFields()` 与 `connectionFieldDefinitions()`：支持任意自定义字段键；默认由 `connectionFields()` 与 `connectionExamples()` 派生并通过 `DataAdapterConnectionField.isSecretName(name)` 自动脱敏。需要自定义标签、必填标记或 `fullWidth` 时覆盖 `connectionFieldDefinitions()`，绝不改前端面板分支代码。
 - `connectionExamples()` 只放公开占位示例（`*.example.com` 或 `192.0.2.x`，绝不含真实凭据或内网地址）。
 - `create(...)` 必须透传真实 `jsonRule`，不得按连接缓存实例或用空规则替代。多数据源组合适配器才覆盖 `create(BusinessConfig, ...)`。
@@ -76,6 +79,7 @@ public class FooAdapterProvider implements DataAdapterProvider {
 
 - **请求与响应信封**：`executeDsl(queryJson, sessionId, mode, generatedMqls)` 接收 DSL 文档的 JSON **数组**（取索引 `0`），根在 `answer.steps`：`objects[]` 含 `class`（读路径解析后的物理名）、`variable`、`idx`、`conditions.properties`；`relationship[]` 含 `from`/`to`（均为 `idx` 下标，非类名）与 `type` 数组（图引擎支持 `["*"]`）；两步查询由 `steps[0]` 过滤投影、`steps[1]` 聚合排序分页。将生成的原生语句追加到 `generatedMqls`，响应格式为 JSON 数组 `[{ "answer": [...], "mqls": [...], "truncated"?: true, "rowLimit"?: 20000, "truncationHint"?: "..." }]`，序列化必须启用 `WriteMapNullValue` 保留空值列。
 - **错误边界**：`executeDsl()` 遇错抛异常（`catch` 中必须先原样重抛 `DslContractViolationException`）；`query()` 捕获执行失败并在返回 map 中放入 `error` 而不抛异常，两者不得混并。
+- **Interface 读展开**：声明支持 Interface 读时，`executeDsl()` 必须把 Interface 节点按 `interfaceImplementations` 在同一源内展开为 `UNION ALL`，输出 `__ontomato_interface`、`__ontomato_class`、`__ontomato_key`，并把 Interface 声明属性和关系契约通过映射落到各实现类；行级与列级权限必须在每个实现类分支内应用后再合并。关系契约的 `direction` 缺省为 `outgoing`，可为 `incoming`；`incoming` 时具体关系的 `toclass` 是实现类、`fromclass` 是映射的 `targetClass` 对端类，展开边时仍应按 DSL 的 `from`/`to` 方向输出两端身份。内置 SQL 适配器复用核心 `SqlInterfaceReadCompiler`，保持语义一致。Interface 与具体类可在同一模式中连接，具体关系只用于具体类边，Interface 关系边使用契约名。
 - **条件、投影与默认行上限**：
   - 支持 `and`/`or`/`not` 任意嵌套及 `=`、`!=`、`<`、`<=`、`>`、`>=`、`in`、`not_in`、`between`、`like`（读路径无通配符时补 `%...%`，用 `LikePattern` 转义）、`is_null`、`is_not_null`、`text`（默认由引擎改写为 `like` 条件；自处理时覆写 `handlesTextCondition()`）；不支持的构造或类型不匹配操作符必须抛 `DslContractViolationException`。
   - 支持 `fields`（`as`、`count`/`sum`/`avg`/`min`/`max`、`distinct`）、`group_by`（含 `having`）、`sort`、`limit`（`count`/`offset`）。
@@ -96,9 +100,19 @@ public class FooAdapterProvider implements DataAdapterProvider {
 - [ ] **SPI 与清单完整**：存在 `META-INF/services/io.ontomato.dataengine.dataAdapter.DataAdapterProvider` 且无 Spring `@Component`；插件 JAR 的 `META-INF/MANIFEST.MF` 声明与目标 `DataAdapterPluginApi.VERSION` 一致的 `OntoPlato-Adapter-Api-Version`。
 - [ ] **插件目录规范**：外部插件交付独立子目录 `<name>/`（插件 JAR + 未重打包的 JDBC 驱动 JAR），未将 `data-engine-core` / `fastjson2` / `slf4j` 打入目录，未修改产品仓 POM。
 - [ ] **无静默降级**：不支持的 DSL 构造、操作符与只读写操作均显式抛 `DslContractViolationException` 或 `UnsupportedDataAdapterOperationException`。
+- [ ] **Interface 能力一致**：若声明 `supportsInterfaceReads() = true`，provider 与 adapter 返回值一致，并在真实引擎运行共享 Interface 契约测试；未实现时保持默认 `false`，不得伪装支持。
 - [ ] **关键边界覆盖**：`DslRowLimit` `cap+1` 截断探测、`queryVectorAttr`（含 `name` 字段解析与对象不存在抛异常）、`testConnection()` 严格匹配 `catalog` / `search` 结构。
 - [ ] **真实引擎验证留痕**：交付真机可用版本时，附上测试引擎版本、Surefire XML 统计（`run / failures / errors / skipped` 及跳过原因），并清理临时命名空间与容器；未具备测试引擎时明确标注未跑共享契约套件。
 - [ ] **公开仓卫生**：无真实凭据、内网 IP/域名或客户专有标识进入代码、示例或测试。
+
+## 6. 上架到市场
+
+只在用户要把外部插件放进公开或私有市场，或要经 **超管控制台 → 市场** 安装时做；内置适配器随产品发布，不单独上架。打包、校验与提交的步骤以产品文档《制作与提交市场包》为准：同目录装有 `ontoplato-product-guide` 时（平台内的应用构建智能体总带着它）读 `<this-skill>/../ontoplato-product-guide/references/docs/capabilities/market-packages.md`，否则读目标版本源码的 `docs/zh/capabilities/market-packages.md`。这里只写数据适配器特有的判断：
+
+- **选来源与驱动许可**：载荷里的 JDBC 驱动 JAR 会随市场包一起分发。驱动许可不允许再分发、或插件只服务某个客户时只进私有来源；拿不准时问用户，不要默认公开。
+- **包标识与版本**：包标识的名称段就是插件子目录名，安装后即 `backend_data/adapters/<name>/`。改动后发新版本号，已发布的版本不能覆写。
+- **`provides`**：写插件提供的全部 `type()`；JAR 清单声明了 `OntoPlato-Adapter-Types` 时两者必须完全一致。`type()` 发布后不可改名，改名等于换了一种数据源类型。
+- **完成依据**：`market-cli stage` 退出码为 0 并列出该包；在测试实例的 **超管控制台 → 市场** 用生成的包 **从文件安装**，重启 `data-engine` 后数据适配器设置页能选到该类型。提交到来源的，交付拉取请求链接，并说明合入、发布之前市场目录里还看不到。
 
 ## 按需参考
 

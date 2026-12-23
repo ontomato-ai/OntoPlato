@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { assertResponseOk, reportError } from "../shared/http-error.mjs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,7 +38,7 @@ try {
     headers: { "Content-Type": "application/json", ...conn.headers },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (!response.ok) { const error = await response.json().catch(() => null); throw new Error(`${response.status} ${error?.error?.code ?? "EVIDENCE_UNAVAILABLE"}: ${error?.error?.message ?? "Evidence unavailable"}`); }
+  await assertResponseOk(response);
   if (command === "artifact" && input.content && input.out) {
     const out = input.out;
     if (typeof out !== "string" || !out.startsWith("work/") || out.includes("\\") || out.split("/").includes("..")) throw new Error("Artifact output must be a relative work/ file");
@@ -50,4 +51,4 @@ try {
     if (text.length <= 30000) console.log(text);
     else console.log(JSON.stringify({ source: { command, input }, abbreviated: true, totalCharacters: text.length, shownCharacters: 30000, preview: text.slice(0, 30000), note: "Output abbreviated. Narrow the query; this preview does not cover all evidence." }));
   }
-} catch (error) { console.error(error.message); process.exitCode = 1; }
+} catch (error) { reportError(error); }

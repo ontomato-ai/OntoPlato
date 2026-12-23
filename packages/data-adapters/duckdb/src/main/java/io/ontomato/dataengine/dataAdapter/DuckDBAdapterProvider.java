@@ -8,6 +8,11 @@ import io.ontomato.dataengine.config.DataRagConfig;
 public class DuckDBAdapterProvider implements DataAdapterProvider {
 
 	@Override
+	public boolean supportsInterfaceReads() {
+		return true;
+	}
+
+	@Override
 	public String type() {
 		return "duckdb";
 	}

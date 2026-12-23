@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service.impl;
 
+import io.ontomato.dataengine.service.authorization.DomainCoauthorValidator;
 import io.ontomato.dataengine.service.authorization.ActionAuthorization;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -47,7 +48,7 @@ class ActionParameterDefaultsTest {
     action.setStatus(Action.STATUS_PUBLISHED);
     action.setDomainId("domain-a");
     action.setFunction(definition());
-    var service = spy(new ActionServiceImpl());
+    var service = spy(new ActionServiceImpl(mock(DomainCoauthorValidator.class)));
     doReturn(action).when(service).queryById("action-a");
     var programs = mock(ABCProgramService.class);
     ReflectionTestUtils.setField(service, "abcProgramService", programs);

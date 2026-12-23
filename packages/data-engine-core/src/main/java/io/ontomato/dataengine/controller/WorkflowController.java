@@ -321,7 +321,7 @@ public class WorkflowController {
 
     private JSONArray subjectRows(String domain) {
         JSONArray data = new JSONArray();
-        for (MemberSubjectDirectory.Subject subject : subjects.subjectsInDomain(domain)) {
+        for (MemberSubjectDirectory.MemberIdentity subject : subjects.activeMemberIdentitiesInDomain(domain)) {
             data.add(JSONObject.of("id", subject.id(), "loginCode", subject.loginCode(), "displayName", subject.displayName()));
         }
         return data;
@@ -580,13 +580,16 @@ public class WorkflowController {
 
     @Bean
     WorkbenchPanelRead workflowInstanceProvenance() {
-        return new WorkbenchPanelRead("platform:Workflow", "instanceProvenance", (subject, parameters) ->
-                workflowService.queryList(null, subject.identity().domainId()).stream()
-                        .map(workflow -> {
-                            String name = workflow.getName();
-                            return new WorkflowProvenance(name == null || name.isBlank() ? workflow.getId() : name,
-                                    workflow.getCreatedBy(), workflowReviewer(workflow));
-                        }).toList());
+        return new WorkbenchPanelRead("platform:Workflow", "instanceProvenance", (subject, parameters) -> {
+            var workflows = workflowService.queryList(null, subject.identity().domainId());
+            var reviewers = workflowReviewers(workflows);
+            return workflows.stream()
+                    .map(workflow -> {
+                        String name = workflow.getName();
+                        return new WorkflowProvenance(name == null || name.isBlank() ? workflow.getId() : name,
+                                workflow.getCreatedBy(), reviewers.get(workflow.getId()));
+                    }).toList();
+        });
     }
 
     @Bean
@@ -605,7 +608,8 @@ public class WorkflowController {
             var paging = name.equals("query") ? WorkflowPanelRecords.Paging.from(parameters) : null;
             var workflows = workflowService.queryList(null, subject.identity().domainId());
             var presenter = workflowPanelRecords(subject, workflows);
-            var allRows = workflows.stream().map(workflow -> presenter.describe(workflow, workflowReviewer(workflow))).toList();
+            var reviewers = workflowReviewers(workflows);
+            var allRows = workflows.stream().map(workflow -> presenter.describe(workflow, reviewers.get(workflow.getId()))).toList();
             var filtered = paging == null ? allRows : paging.filter(allRows);
             var rows = paging == null ? filtered : paging.rows(filtered);
             var payload = paging == null ? rows : paging.result(filtered, rows);
@@ -659,7 +663,11 @@ public class WorkflowController {
 
     private WorkflowPanelRecords workflowPanelRecords(SubjectContext subject, List<Workflow> workflows) {
         var directory = workflowPanelSubjects(subject);
-        var actions = actionNames(subject);
+        var actions = actionNames(subject, workflows.stream()
+                .flatMap(workflow -> workflowSteps(workflow).stream())
+                .map(WorkflowStep::getActionId)
+                .filter(id -> id != null && !id.isBlank())
+                .collect(Collectors.toSet()));
         var ids = workflows.stream().map(Workflow::getId).collect(Collectors.toSet());
         // Null is the unavailable-grants state, distinct from an authorized empty list.
         var visibleGrants = authorization.decide(subject, new Management(READ)).allowed()
@@ -673,7 +681,8 @@ public class WorkflowController {
 
     private JSONArray renderWorkflows(List<Workflow> workflows) {
         JSONArray rows = new JSONArray();
-        for (var workflow : workflows) rows.add(render(workflow));
+        var reviewers = workflowReviewers(workflows);
+        for (var workflow : workflows) rows.add(render(workflow, reviewers.get(workflow.getId())));
         return rows;
     }
 
@@ -724,10 +733,11 @@ public class WorkflowController {
         return new WorkbenchPanelRead(WORKFLOW, "grantCaseScopedSteps", (subject, parameters) -> {
             management.require(subject, READ);
             var workflow = requirePanelWorkflow(subject, (String) parameters.get("primaryKey"));
-            var catalogue = actionNames(subject);
+            var steps = caseScopedSteps(workflow);
+            var catalogue = actionNames(subject, actionIds(steps));
             var labels = panelFieldLabels(panelLocale(), "roleCode", "stepName", "actionName");
             var rows = new JSONArray();
-            for (var step : caseScopedSteps(workflow)) {
+            for (var step : steps) {
                 int stepNo = step.getStepNo() == null ? rows.size() + 1 : step.getStepNo();
                 String name = orElse(step.getName(), "s" + stepNo);
                 rows.add(JSONObject.of("primaryKey", Integer.toString(stepNo), "label", name, "fieldLabels", labels,
@@ -770,12 +780,13 @@ public class WorkflowController {
 
     private JSONArray panelGrantRows(SubjectContext subject, Predicate<MemberCapabilityGrantQuery.Grant> includes, String tone) {
         var locale = panelLocale();
-        var catalogue = actionNames(subject);
+        var included = grants.grantsInDomain(subject.identity().domainId()).stream().filter(includes).toList();
+        var catalogue = actionNames(subject, included.stream().map(MemberCapabilityGrantQuery.Grant::capabilityId)
+                .filter(id -> id != null && !id.isBlank()).collect(Collectors.toSet()));
         Map<String, String> roleNames = authorizationStore.domainRoleNames(subject.identity().domainId());
         GovernancePanelCopy copy = GovernancePanelCopy.of(locale);
         var grouped = new LinkedHashMap<String, LinkedHashSet<String>>();
-        for (var grant : grants.grantsInDomain(subject.identity().domainId())) {
-            if (!includes.test(grant)) continue;
+        for (var grant : included) {
             var capability = new java.util.ArrayList<String>();
             capability.add(actionName(catalogue, grant.capabilityId()));
             if (grant.stepNo() != null && grant.stepNo() != 0) capability.add(grant.stepNo().toString());
@@ -841,6 +852,18 @@ public class WorkflowController {
                 .toList();
     }
 
+    private List<JSONObject> actionNames(SubjectContext subject, Set<String> ids) {
+        if (ids.isEmpty()) return List.of();
+        return actions.listVisibleDirectoryEntries(subject, ids).stream()
+                .map(action -> JSONObject.of("id", action.getId(), "name", action.getName(), "status", action.getStatus()))
+                .toList();
+    }
+
+    private static Set<String> actionIds(List<WorkflowStep> steps) {
+        return steps.stream().map(WorkflowStep::getActionId)
+                .filter(id -> id != null && !id.isBlank()).collect(Collectors.toSet());
+    }
+
     private Workflow readWorkflow(String id, String status, String domain) {
         return Workflow.STATUS_ACTIVE.equals(status) ? workflowService.queryActiveById(id, domain)
                 : workflowService.queryById(id, domain);
@@ -900,6 +923,15 @@ public class WorkflowController {
             workflow.setSteps(param.getJSONArray("steps").stream()
                     .map(step -> JSONObject.from(step).to(WorkflowStep.class)).toList());
         }
+        if (param.containsKey("coauthorIds")) {
+            Object raw = param.get("coauthorIds");
+            if (raw != null && (!(raw instanceof List<?> authors)
+                    || authors.stream().anyMatch(item -> !(item instanceof String id) || id.isBlank()))) {
+                throw new IllegalArgumentException("coauthorIds must be a member ID array");
+            }
+            workflow.setCoauthorIds(raw == null ? List.of()
+                    : ((List<?>) raw).stream().map(String.class::cast).distinct().toList());
+        }
         return workflow;
     }
 
@@ -909,6 +941,10 @@ public class WorkflowController {
     }
 
     private JSONObject render(Workflow workflow) {
+        return render(workflow, workflowReviewer(workflow));
+    }
+
+    private JSONObject render(Workflow workflow, String reviewedBy) {
         JSONObject result = renderDirectoryEntry(workflow);
         result.put("description", workflow.getDescription());
         result.put("hasDraft", workflow.getHasDraft());
@@ -920,10 +956,19 @@ public class WorkflowController {
         // Reported so an operator who just activated learns whether the convenient queries were produced.
         result.put("activationNotes", workflow.getActivationNotes());
         result.put("createdBy", workflow.getCreatedBy());
-        result.put("reviewedBy", workflowReviewer(workflow));
+        result.put("coauthorIds", workflow.getCoauthorIds() == null ? List.of() : workflow.getCoauthorIds());
+        result.put("reviewedBy", reviewedBy);
         result.put("steps", workflow.getSteps() == null ? new JSONArray() : JSONArray.of(workflow.getSteps().toArray()));
         return result;
     }
+
+    private Map<String, String> workflowReviewers(List<Workflow> workflows) {
+        var ids = workflows.stream().map(Workflow::getId).filter(id -> id != null && !id.isBlank()).collect(Collectors.toSet());
+        if (ids.isEmpty()) return Map.of();
+        var reviewers = workflowDao.lastEventPrincipals(ids, Workflow.EVENT_ACTIVATED);
+        return reviewers == null ? Map.of() : reviewers;
+    }
+
     private String workflowReviewer(Workflow workflow) {
         // The latest activation event records the review principal.
         return workflow.getId() == null ? null

@@ -18,6 +18,8 @@ import io.ontomato.dataengine.productstorage.MarketInstallationController;
 import io.ontomato.dataengine.productstorage.MarketInstallationStore;
 import io.ontomato.dataengine.productstorage.ProductStorageTypes.BatchResult;
 import io.ontomato.dataengine.productstorage.ProductStorageTypes.GetResult;
+import io.ontomato.dataengine.productstorage.ProductStorageTypes.DeleteInput;
+import io.ontomato.dataengine.productstorage.ProductStorageTypes.Target;
 import io.ontomato.dataengine.productstorage.ProductStorageTypes.Kind;
 import io.ontomato.dataengine.productstorage.ProductStorageTypes.Reference;
 import io.ontomato.dataengine.productstorage.ProductStorageTypes.StoredRecord;
@@ -29,6 +31,7 @@ import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -80,6 +83,130 @@ class MarketApplicationServiceTest {
     }
 
     @Test
+    void appCreatorUninstallsAnUpgradePanelAuthorizedThroughItsApplication() {
+        var catalog = mock(ApplicationCatalog.class);
+        var installations = mock(MarketInstallationStore.class);
+        var products = mock(GovernedProductStorageService.class);
+        var authorization = mock(AuthorizationService.class);
+        var identity = mock(SaTokenIdentityService.class);
+        var txManager = mock(PlatformTransactionManager.class);
+        when(txManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        var user = mock(User.class);
+        var domain = "target";
+        var appId = "app-test";
+        var creator = "creator";
+        var panel = new Target(Kind.PANEL, "maintainer-added-panel");
+        var installationId = UUID.randomUUID();
+        var installation = new MarketInstallationStore.Installation(installationId, domain,
+                new MarketInstallationStore.Facts("example:application:test", "Example", "1.1.0", "^5.0.0",
+                        "sha256:" + "a".repeat(64), "public", "file", Map.of(), List.of(
+                        new MarketInstallationStore.Product("APPLICATION", appId, "1.1.0", "installed", null),
+                        new MarketInstallationStore.Product("PANEL", panel.id(), "1", "installed", null)), List.of()));
+        when(user.getDomainId()).thenReturn(domain);
+        when(user.getId()).thenReturn(creator);
+        when(identity.workbenchSubjectId(user)).thenReturn(creator);
+        var actor = new AuthorizationService.VerifiedIdentity(domain, creator, AuthorizationService.CredentialLimit.UNRESTRICTED);
+        var subject = new AuthorizationService.SubjectContext(actor, null, Map.of(), Set.of(), Set.of());
+        when(authorization.resolveSubject(actor)).thenReturn(subject);
+        when(installations.findByProduct(domain, "APPLICATION", appId)).thenReturn(List.of(installation));
+        var service = new MarketApplicationService(new TransactionTemplate(txManager), catalog, installations, products,
+                mock(GovernedEntryDependencies.class), authorization, mock(AuthorizationPolicies.class),
+                mock(JdbcAuthorizationStore.class), identity);
+
+        service.uninstall(appId, user);
+
+        var writes = inOrder(products, catalog, installations);
+        writes.verify(products).requireDeleteAuthorized(domain, panel, subject, installationId);
+        writes.verify(catalog).deleteDomainApplication(appId, user, installationId);
+        writes.verify(products).deletePreauthorized(new DeleteInput(domain, Kind.PANEL, panel.id(), null, false,
+                null, null, List.of(panel), false), subject, installationId);
+        writes.verify(installations).delete(domain, installationId);
+    }
+
+    @Test
+    void verifiedInstallationCanUpgradeAndUninstallWhileLocalDeletionIsDenied() {
+        String domain = "target";
+        String appId = "app-market";
+        String owner = "owner";
+        var id = UUID.randomUUID();
+        var db = mock(org.springframework.jdbc.core.JdbcTemplate.class);
+        var txManager = mock(PlatformTransactionManager.class);
+        when(txManager.getTransaction(any())).thenAnswer(call -> new SimpleTransactionStatus());
+        var transactions = new TransactionTemplate(txManager);
+        var installations = mock(MarketInstallationStore.class);
+        var facts = new MarketInstallationStore.Facts("example:application:market", "Market app", "1.0.0",
+                "^5.0.0", "sha256:" + "a".repeat(64), "public", "file", Map.of(),
+                List.of(new MarketInstallationStore.Product("APPLICATION", appId, "1.0.0", "installed", null)), List.of());
+        var previous = new MarketInstallationStore.Installation(id, domain, facts);
+        when(installations.findByProduct(domain, "APPLICATION", appId)).thenReturn(List.of(previous));
+        when(installations.blocksProductWrite(eq(domain), eq("APPLICATION"), eq(appId), nullable(UUID.class))).thenCallRealMethod();
+        when(installations.update(any())).thenAnswer(call -> call.getArgument(0));
+
+        // Keep the application row and its write boundary real while substituting the JDBC and installation records.
+        var dataSource = new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                "jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1", "sa", "");
+        var registryDb = new org.springframework.jdbc.core.JdbcTemplate(dataSource);
+        registryDb.execute("CREATE TABLE sys_application (id text, domain_id text, kind text)");
+        registryDb.update("INSERT INTO sys_application VALUES (?, ?, 'product')", appId, domain);
+        var store = new JdbcAuthorizationStore(registryDb, null);
+        org.springframework.test.util.ReflectionTestUtils.setField(store, "installations", installations);
+        var subjects = mock(io.ontomato.dataengine.service.authorization.AuthorizationSubjects.class);
+        when(subjects.resolveRoles(domain, owner)).thenReturn(
+                new io.ontomato.dataengine.service.authorization.AuthorizationTypes.RoleResolution(
+                        Set.of(), Set.of(), List.of(), Set.of(), Map.of(), true));
+        var auth = new AuthorizationService(subjects, store, new io.ontomato.dataengine.service.authorization.ManagementOperations(
+                List.of(new io.ontomato.dataengine.service.authorization.ObjectSave())), null, null);
+        var identity = mock(SaTokenIdentityService.class);
+        var user = mock(User.class);
+        when(user.getDomainId()).thenReturn(domain);
+        when(user.getId()).thenReturn(owner);
+        when(user.isEnable()).thenReturn(true);
+        when(identity.getCurrentUser()).thenReturn(user);
+        when(identity.workbenchSubjectId(user)).thenReturn(owner);
+        var access = mock(ApplicationAccess.class);
+        var app = JSONObject.of("id", appId, "domainId", domain, "ownerUserId", owner, "kind", "product",
+                "names", JSONObject.of("en", "Market app"), "panelSettings", new JSONObject(),
+                "entry", JSONObject.of("renderer", "panels", "path", "/applications/" + appId),
+                "groups", List.of(), "panelUses", List.of());
+        var catalog = spy(new ApplicationCatalog(db, transactions, access, "{}", mock(ApplicationIconCatalog.class),
+                identity, mock(io.ontomato.dataengine.service.sys.impl.MemberPrincipalDirectory.class),
+                auth, EntryAuthorizationFixture.allPanelsPresent()));
+        doReturn(List.of(app)).when(catalog).all();
+        org.springframework.test.util.ReflectionTestUtils.setField(store, "applications", catalog);
+        var products = mock(GovernedProductStorageService.class);
+        when(products.batchUpsertForMarket(any(), any(), eq(id))).thenReturn(new BatchResult(List.of()));
+        var service = new MarketApplicationService(transactions, catalog, installations, products,
+                mock(GovernedEntryDependencies.class), auth, mock(AuthorizationPolicies.class), store, identity);
+        var registration = new ApplicationController.PanelRegistration(
+                new ApplicationController.PanelEntry("/applications/" + appId, "panels"), List.of(), null, null);
+
+        org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+                new org.springframework.web.context.request.ServletRequestAttributes(new org.springframework.mock.web.MockHttpServletRequest()));
+        try {
+            assertEquals(403, assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                    () -> catalog.deleteDomainApplication(appId, user)).getStatusCode().value());
+            assertEquals(403, assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                    () -> catalog.prepareMarketPanelSource(appId, registration, user, false, UUID.randomUUID()))
+                    .getStatusCode().value());
+            var prepared = service.prepare(appId, new MarketApplicationService.Prepared("1.0.0", registration), user);
+            var artifact = new MarketApplicationService.PackageFacts(id, facts.id(), facts.title(), "1.1.0",
+                    facts.platformRange(), facts.checksum(), facts.sourceLevel(), facts.acquisition(), Map.of());
+            var installed = service.publish(appId, new MarketApplicationService.Publication(artifact, "1.0.0",
+                    registration, (ApplicationPanelReferences.References) prepared.get("references"), List.of(),
+                    AuthorizationPolicies.Selection.SELF), user);
+            assertEquals("1.1.0", installed.facts().version());
+
+            service.uninstall(appId, user);
+
+            verify(access, atLeastOnce()).requireProductWrite(app, id);
+            verify(db).update("DELETE FROM sys_application WHERE id=? AND domain_id=?", appId, domain);
+            verify(installations).delete(domain, id);
+        } finally {
+            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
+    @Test
     void localMaintenanceRequiresMarketChangeBeforeCallingTheApplicationOwner() throws Exception {
         var service = mock(MarketApplicationService.class);
         var management = mock(ManagementRequestAccess.class);
@@ -101,77 +228,6 @@ class MarketApplicationServiceTest {
         http.perform(post(path).header(WorkbenchServiceAuthentication.HEADER, "test-service"))
                 .andExpect(status().isNoContent());
         verify(service).transfer("app-test", user);
-    }
-
-    @Test
-    void adoptVerifiesReachabilityRevisionAndEntriesAndRefusesUnrelatedOrStaleDefinitions() {
-        var txManager = mock(PlatformTransactionManager.class);
-        when(txManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        var catalog = mock(ApplicationCatalog.class);
-        var products = mock(GovernedProductStorageService.class);
-        var records = mock(MarketInstallationStore.class);
-        var user = mock(User.class);
-        when(user.getDomainId()).thenReturn("target");
-        when(user.getId()).thenReturn("owner");
-        var use = new ApplicationPanelUse("main", "app-live:main", "app-live-panel-1", "/live/main", null, Map.of("en", "Main"));
-        var app = JSONObject.of("id", "app-live", "domainId", "target", "panelUses", List.of(use));
-        when(catalog.require("app-live")).thenReturn(app);
-        when(records.findByProduct("target", "APPLICATION", "app-live")).thenReturn(List.of());
-        var panelRecord = new StoredRecord(
-                "target", Kind.PANEL, "app-live-panel-1", "owner", "Main", "ACTIVE", 3, "v3", "t", "t", null,
-                List.of(new Reference(TargetKind.PROJECTION, "app-live-proj-1", "member")));
-        var projRecord = new StoredRecord(
-                "target", Kind.PROJECTION, "app-live-proj-1", "owner", "Intro", "ACTIVE", 2, "v2", "t", "t", null, List.of());
-        when(products.get(argThat(input -> input != null && input.kind() == Kind.PANEL && input.ids().contains("app-live-panel-1"))))
-                .thenReturn(new GetResult(List.of(panelRecord), List.of()));
-        when(products.get(argThat(input -> input != null && input.kind() == Kind.PROJECTION && input.ids().contains("app-live-proj-1"))))
-                .thenReturn(new GetResult(List.of(projRecord), List.of()));
-        when(records.isManagedProduct(eq("target"), anyString(), anyString())).thenReturn(false);
-        when(records.create(any())).thenAnswer(call -> call.getArgument(0));
-
-        var service = new MarketApplicationService(new TransactionTemplate(txManager), catalog, records, products,
-                mock(GovernedEntryDependencies.class), mock(AuthorizationService.class), mock(AuthorizationPolicies.class),
-                mock(JdbcAuthorizationStore.class), mock(SaTokenIdentityService.class));
-        var instanceId = UUID.randomUUID();
-        var artifact = new MarketApplicationService.PackageFacts(instanceId, "example:application:live",
-                "Live App", "1.0.0", "^5.0.0", "sha256:" + "a".repeat(64), "private", "file", Map.of());
-
-        // Rejects an unrelated domain panel not wired into the application.
-        var unrelated = new MarketApplicationService.Adoption(artifact, List.of(
-                new MarketApplicationService.AdoptedDefinition(Kind.PANEL, "standalone-other-panel", "main", 1)),
-                List.of("main"));
-        var unrelatedError = assertThrows(PlatformRefusalException.class, () -> service.adopt("app-live", unrelated, user));
-        assertEquals("MARKET_ADOPT_MISMATCH", unrelatedError.code());
-
-        // Rejects a stale expectedRevision.
-        var staleRevision = new MarketApplicationService.Adoption(artifact, List.of(
-                new MarketApplicationService.AdoptedDefinition(Kind.PANEL, "app-live-panel-1", "main", 2)),
-                List.of("main"));
-        var staleError = assertThrows(PlatformRefusalException.class, () -> service.adopt("app-live", staleRevision, user));
-        assertEquals("REVISION_CONFLICT", staleError.code());
-
-        // Rejects changed entry list.
-        var staleEntries = new MarketApplicationService.Adoption(artifact, List.of(
-                new MarketApplicationService.AdoptedDefinition(Kind.PANEL, "app-live-panel-1", "main", 3)),
-                List.of("other-entry"));
-        var entryError = assertThrows(PlatformRefusalException.class, () -> service.adopt("app-live", staleEntries, user));
-        assertEquals("REVISION_CONFLICT", entryError.code());
-
-        // Accepts reachable panel + projection with exact revisions and entry IDs.
-        var adoption = new MarketApplicationService.Adoption(artifact, List.of(
-                new MarketApplicationService.AdoptedDefinition(Kind.PANEL, "app-live-panel-1", "main", 3),
-                new MarketApplicationService.AdoptedDefinition(Kind.PROJECTION, "app-live-proj-1", "intro", 2)),
-                List.of("main"));
-        var installed = service.adopt("app-live", adoption, user);
-        assertEquals(instanceId, installed.instanceId());
-        assertEquals(3, installed.facts().products().size());
-        assertEquals("app-live", installed.facts().products().get(0).id());
-        assertEquals("main", installed.facts().products().get(1).sourceId());
-        assertEquals("3", installed.facts().products().get(1).version());
-        assertEquals("intro", installed.facts().products().get(2).sourceId());
-        assertEquals("2", installed.facts().products().get(2).version());
-        verify(catalog, times(4)).requireDomainMaintainer(app, user);
-        verify(catalog, never()).publishMarketPanelSource(any(), any(), any(), anyBoolean(), any(), any(), any());
     }
 
     @Test

@@ -11,6 +11,9 @@ import java.util.Set;
 
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.dao.KnowledgeEntity;
+import io.ontomato.dataengine.dataAdapter.AdapterQueryContext;
+import io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException;
+import io.ontomato.dataengine.service.DataAdapterQueryContexts;
 import io.ontomato.dataengine.service.KnowledgeService;
 import io.ontomato.dataengine.service.KnowledgeTagConfig;
 import io.ontomato.dataengine.paneloperations.PanelOperationCatalog.Declaration;
@@ -83,6 +86,9 @@ public class AdminController {
 
 	@Autowired
 	private PendingKnowledgeService pendingKnowledgeService;
+
+	@Autowired(required = false)
+	private DataAdapterQueryContexts adapterQueryContexts;
 
 	@ManagementEndpoint(OntologyModelController.Operations.CHANGE)
 	@PostMapping("/admin/editdatasetdesc")
@@ -369,8 +375,13 @@ public class AdminController {
 			String attrName = param.getString("attrName");
 			String like = param.getString("like");
 			Integer limit = param.getInteger("limit");
+			AdapterQueryContext queryContext = adapterQueryContexts == null ? null : adapterQueryContexts.fromUser(user, null);
 			ret.put("success", true);
-			ret.put("data", adminService.queryDistinctAttrValue(className, attrName, like, limit == null ? 0 : limit, permission, user.getDomainId()));
+			ret.put("data", queryContext != null
+					? adminService.queryDistinctAttrValue(className, attrName, like, limit == null ? 0 : limit, permission, user.getDomainId(), queryContext)
+					: adminService.queryDistinctAttrValue(className, attrName, like, limit == null ? 0 : limit, permission, user.getDomainId()));
+		} catch (DataAdapterUpstreamAuthException auth) {
+			throw auth;
 		} catch (Exception e) {
 			ret.put("success", false);
 			ret.put("message", e.getMessage());

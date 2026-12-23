@@ -162,7 +162,7 @@ const objectTypes = Object.fromEntries(Object.entries(platformObjectTypes).map((
   type,
   platformTypeTableEntrySchema.parse({ ...entry, operations: entry.operations?.map(id => {
     const form = id === "platform:Trigger.save" || id === "triggers.create";
-    const untargeted = id === "permissionPolicies.changeObjectPermission";
+    const untargeted = id === "permissionPolicies.changeObjectPermission" || id === "objectCoauthors.update";
     return {
       id, kind: form ? "form.save" : "action", effect: "write", batch: false, inputSchema: {},
       target: form ? { source: "draft" } : untargeted ? { source: "none" } : { source: "input", input: type === "platform:Application" ? "application" : "task" },

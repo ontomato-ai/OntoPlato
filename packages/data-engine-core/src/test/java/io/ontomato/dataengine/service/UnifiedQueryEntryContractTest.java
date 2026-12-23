@@ -88,6 +88,11 @@ class UnifiedQueryEntryContractTest {
     when(config.get(DOMAIN)).thenReturn(new BusinessConfig());
     var registry = mock(DataAdapterRegistry.class);
     when(registry.create(any(), any())).thenReturn(adapter);
+    try {
+      when(adapter.executeDsl(anyString(), any(), any(), any(), any())).thenCallRealMethod();
+    } catch (Exception e) {
+      throw new AssertionError(e);
+    }
     var engine = new DslServiceImpl();
     ReflectionTestUtils.setField(engine, "adminService", admin);
     ReflectionTestUtils.setField(engine, "businessConfigService", config);
@@ -302,6 +307,27 @@ class UnifiedQueryEntryContractTest {
             rejects(RuntimeError, helper._query_rows, {"data": data})
         assert helper.query(dsl) == [{"salary": 100}]
         assert json.loads(Path("query-status.json").read_text(encoding="utf-8")) == marker
+
+        dispatched = {}
+        def call_interface(path, body, **kwargs):
+            dispatched["path"] = path
+            dispatched["body"] = body
+            dispatched["kwargs"] = kwargs
+            return {"success": True, "data": {
+                "result": json.dumps({"answer": {"objectKey": "created-1"}}),
+                "affects": ["OrderItem"],
+            }}
+        helper._call = call_interface
+        result = helper.callInterface("ILinked", "ensureLinked", "OrderItem", None, {"targetId": "b-1"})
+        assert dispatched["path"] == "/writeFunctionOperation/callInterface"
+        assert dispatched["body"] == {
+            "interfaceKey": "ILinked", "actionKey": "ensureLinked", "className": "OrderItem",
+            "objectKey": None, "arguments": {"targetId": "b-1"},
+        }
+        assert dispatched["kwargs"] == {}
+        assert result["answer"] == {"objectKey": "created-1"}
+        rejects(ValueError, helper.callInterface, "ILinked", "ensureLinked", "OrderItem", None,
+                {"objectKey": "must-not-be-nested"})
         """);
     assertEquals(0, runPython(scratch, "contract.py", Map.of("ONTOMATO_ONTOLOGY_URL", "http://ontology", "ONTOMATO_TK", "")),
         Files.readString(scratch.resolve("stderr")));

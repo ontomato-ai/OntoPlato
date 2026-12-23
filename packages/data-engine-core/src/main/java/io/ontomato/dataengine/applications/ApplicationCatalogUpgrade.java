@@ -66,6 +66,30 @@ public class ApplicationCatalogUpgrade implements InitializingBean {
               AND entry->>'entryKey' IS NULL AND entry->>'renderer' IS DISTINCT FROM 'panels'
               AND panel_uses = '[]'::jsonb
             """, ApplicationCatalog.LEGACY_ENTRY_KEY);
+        // Promote a confirmed legacy Metron product row (domain-scoped or older global row)
+        // to built-in ownership so startup builtin reconciliation updates it instead of failing.
+        int promotedMetron = db.update("""
+            UPDATE sys_application
+            SET domain_id = NULL,
+                owner_service = 'data-engine',
+                owner_user_id = NULL,
+                kind = 'native'
+            WHERE id = 'app-datagov-workbench'
+              AND owner_service = 'workbench'
+              AND kind = 'product'
+              AND entry_path = '/applications/app-datagov-workbench'
+            """);
+        if (promotedMetron > 0) {
+            db.execute("""
+                DO $$
+                BEGIN
+                  IF to_regclass('public.object_policy_grant') IS NOT NULL THEN
+                    DELETE FROM object_policy_grant
+                    WHERE target_kind = 'ENTRY' AND target_key = 'app-datagov-workbench/datagov-overview';
+                  END IF;
+                END $$;
+                """);
+        }
 
     }
     @Component("applicationBuiltins")

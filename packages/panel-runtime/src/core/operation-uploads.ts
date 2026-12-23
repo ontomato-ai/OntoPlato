@@ -79,6 +79,21 @@ export function validatePickedFiles(
   return null;
 }
 
+/** Validates combined byte size across multiple upload inputs against the owner's total limit. */
+export function validateTotalUploadSize(
+  files: readonly { readonly size: number }[],
+  maxTotalBytes: number | undefined,
+  locale: string | undefined,
+  t: UploadTranslator,
+): string | null {
+  if (maxTotalBytes === undefined || files.length === 0) return null;
+  const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
+  if (totalBytes > maxTotalBytes) {
+    return t("platform.uploadTotalTooLarge", { size: panelUploadSize(maxTotalBytes, locale) });
+  }
+  return null;
+}
+
 /**
  * Shared internal upload step used by `usePanelOperation`, `OperationButton`/`OperationInputDialog`, and
  * `FileUploadControl`. Validates every browser `File` (or file list for `maxFiles` declarations) present at a declared
@@ -88,7 +103,7 @@ export function validatePickedFiles(
 export async function stageOperationUploads(options: {
   readonly stager: PanelUploadStager;
   readonly operationId: string;
-  readonly descriptor: Pick<PanelOwnerOperationDescriptor, "uploads">;
+  readonly descriptor: Pick<PanelOwnerOperationDescriptor, "uploads" | "uploadMaxTotalBytes">;
   readonly input: Readonly<Record<string, unknown>>;
   readonly target: PanelOperationCall["target"];
   readonly locale?: string;
@@ -98,10 +113,9 @@ export async function stageOperationUploads(options: {
   if (!uploads?.length) {
     return { input: options.input as Record<string, RuntimeJsonValue>, receipts: [] };
   }
-  let nextInput: Record<string, unknown> = { ...options.input };
-  const receipts: PanelUploadReceipt[] = [];
+  const pending: Array<{ readonly declared: PanelUploadDeclaration; readonly files: readonly File[]; readonly multi: boolean }> = [];
   for (const declared of uploads) {
-    const raw = readPanelUploadInput(nextInput, declared.input);
+    const raw = readPanelUploadInput(options.input as Record<string, unknown>, declared.input);
     if (declared.maxFiles !== undefined) {
       const picked = isBrowserFile(raw)
         ? [raw]
@@ -111,29 +125,39 @@ export async function stageOperationUploads(options: {
       if (!picked) continue;
       const problem = validatePickedFiles(declared, picked, options.locale, options.t);
       if (problem) throw new Error(problem);
-      const response = await options.stager.uploadFile(options.operationId, picked, {
-        input: declared.input,
-        target: options.target,
-      });
-      const staged = "files" in response ? response.files : [response];
-      nextInput = writePanelUploadInput(
-        nextInput,
-        declared.input,
-        staged.map(item => ({ kind: "upload", uploadId: item.uploadId })),
-      );
-      receipts.push(...staged);
+      pending.push({ declared, files: picked, multi: true });
       continue;
     }
     if (!isBrowserFile(raw)) continue;
     const problem = validatePickedFile(declared, raw, options.locale, options.t);
     if (problem) throw new Error(problem);
-    const response = await options.stager.uploadFile(options.operationId, raw, {
-      input: declared.input,
-      target: options.target,
-    });
-    const receipt = "files" in response ? response.files[0]! : response;
-    nextInput = writePanelUploadInput(nextInput, declared.input, { kind: "upload", uploadId: receipt.uploadId });
-    receipts.push(receipt);
+    pending.push({ declared, files: [raw], multi: false });
+  }
+  const totalProblem = validateTotalUploadSize(
+    pending.flatMap(item => item.files),
+    options.descriptor.uploadMaxTotalBytes,
+    options.locale,
+    options.t,
+  );
+  if (totalProblem) throw new Error(totalProblem);
+
+  let nextInput: Record<string, unknown> = { ...options.input };
+  const receipts: PanelUploadReceipt[] = [];
+  for (const { declared, files, multi } of pending) {
+    const response = await options.stager.uploadFile(
+      options.operationId,
+      multi ? files : files[0]!,
+      { input: declared.input, target: options.target },
+    );
+    const staged = "files" in response ? response.files : [response];
+    nextInput = writePanelUploadInput(
+      nextInput,
+      declared.input,
+      multi
+        ? staged.map(item => ({ kind: "upload", uploadId: item.uploadId }))
+        : { kind: "upload", uploadId: staged[0]!.uploadId },
+    );
+    receipts.push(...staged);
   }
   return { input: nextInput as Record<string, RuntimeJsonValue>, receipts };
 }

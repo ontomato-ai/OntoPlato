@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { entryDependencySchema } from "./entry-dependencies";
-import { objectPermissionGrantScopeSchema, objectPermissionKindSchema } from "./object-policy-access";
+import {
+  objectPermissionGrantScopeSchema,
+  objectPermissionKindSchema,
+  wildcardObjectGrantSchema,
+} from "./object-policy-access";
 
 const id = z.string().min(1);
 
@@ -67,10 +71,13 @@ export const policyEntryTreeSchema = z.object({
 
 /** Read fields in platform:PermissionPolicy/editForm, in addition to the retained object grant controls. */
 export const policyConfigurationValuesSchema = z.object({
+  fullData: z.boolean().optional(),
+  allManagementOperations: z.boolean().optional(),
   managementOperations: managementOperationsSchema.optional(),
   managementOperationCatalog: managementOperationCatalogSchema.optional(),
   objectCatalog: policyObjectCatalogSchema.optional(),
   entryTree: policyEntryTreeSchema.optional(),
+  wildcardObjectGrants: z.array(wildcardObjectGrantSchema).optional(),
 });
 
 export type ManagementOperationCatalog = z.infer<typeof managementOperationCatalogSchema>;

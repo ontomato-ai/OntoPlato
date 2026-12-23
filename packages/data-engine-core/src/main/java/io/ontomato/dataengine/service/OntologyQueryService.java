@@ -1,8 +1,11 @@
 package io.ontomato.dataengine.service;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup;
 
 import io.ontomato.dataengine.bean.action.ActionTarget;
+import io.ontomato.dataengine.dataAdapter.AdapterQueryContext;
+import io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException;
 import io.ontomato.dataengine.dataAdapter.DslContractViolationException;
 import io.ontomato.dataengine.dataAdapter.DslGrammarValidator;
 import static io.ontomato.dataengine.dataAdapter.DslContractViolationException.Code.INVALID_GRAMMAR;
@@ -37,6 +40,8 @@ public class OntologyQueryService {
   private ExecutedQueryTracker executedQueries;
   @org.springframework.beans.factory.annotation.Autowired
   private VectorResourceService vectorResources;
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private DataAdapterQueryContexts adapterQueryContexts;
   private final AdminService admin;
   private final DslService dsl;
   private final MetricViewService metrics;
@@ -60,7 +65,7 @@ public class OntologyQueryService {
 
   @SuppressWarnings("unchecked")
   private List<Map<String, Object>> classes(QueryAccessService.Access access) {
-    return (List<Map<String, Object>>) rule(access).get("classDef");
+    return OntologyInterfaceRegistry.readTypes(rule(access));
   }
 
   private String checkedClass(String name, QueryAccessService.Access access) {
@@ -68,10 +73,10 @@ public class OntologyQueryService {
     if (access.target().restricted()) access.target().requireClasses(List.of(normalized));
     if (!access.verifiedIdentity().limit().permits(
         new io.ontomato.dataengine.service.authorization.AuthorizationService.Data(List.of(normalized))))
-      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Class is outside this grant's scope");
+      throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "CREDENTIAL_SCOPE", "Class is outside this grant's scope");
     List<String> scope = access.classNames();
     if (scope != null && !scope.isEmpty() && !scope.contains(normalized))
-      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Class is outside this run's scope");
+      throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "QUERY_RUN_SCOPE", "Class is outside this run's scope");
     if (classes(access).stream().noneMatch(c -> normalized.equals(c.get("className"))))
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Ontology class not found in the current query scope: " + name);
     return normalized;
@@ -249,6 +254,9 @@ public class OntologyQueryService {
     Map<String, Object> result;
     try {
       result = executeQuery(query, access, predicate);
+    } catch (DataAdapterUpstreamAuthException error) {
+      if (access.grant() != null) grants.recordQueryError(access.grant(), error.getMessage());
+      throw error;
     } catch (ResponseStatusException error) {
       if (error.getStatusCode().value() != HttpStatus.FORBIDDEN.value()
           && error.getStatusCode().value() != HttpStatus.NOT_FOUND.value())
@@ -286,7 +294,14 @@ public class OntologyQueryService {
           .getJSONArray("patterns").getJSONObject(0).getJSONArray("objects").getJSONObject(0)
           .put("conditions", JSONObject.of("properties", predicate));
       var result = writes.query(query, access.target().sandboxId(), access.user().getDomainId(), access.permission());
-      return QueryPermissions.response(result, analysis, access.permission(), internal);
+      return QueryPermissions.response(result, analysis, access.permission(), internal, definitions);
+    }
+    if (adapterQueryContexts != null) {
+      AdapterQueryContext queryContext = adapterQueryContexts.fromAccess(access, null);
+      if (predicate != null) return dsl.executeGovernedRead(query, predicate, access.permission(), access.user(), queryContext);
+      return internal
+          ? dsl.executeInternal(query, access.permission(), access.user(), queryContext)
+          : dsl.executeV1(query, access.permission(), access.user(), queryContext);
     }
     if (predicate != null) return dsl.executeGovernedRead(query, predicate, access.permission(), access.user());
     return internal ? dsl.executeInternal(query, access.permission(), access.user()) : dsl.executeV1(query, access.permission(), access.user());
@@ -463,7 +478,7 @@ public class OntologyQueryService {
   public MetricView metric(String id, String revision, QueryAccessService.Access access) {
     if (id == null || id.isBlank() || revision == null || revision.isBlank())
       throw new IllegalArgumentException("Metric id and revision are required");
-    MetricView metric = metrics.requireExecutable(id, access.user());
+    MetricView metric = executableMetric(id, access);
     if (!revision(metric).equals(revision))
       throw new ResponseStatusException(
           HttpStatus.CONFLICT, "Metric specification changed; retrieve it again");
@@ -472,7 +487,7 @@ public class OntologyQueryService {
 
   public JSONObject describeMetric(String id, QueryAccessService.Access access) {
     if (id == null || id.isBlank()) throw new IllegalArgumentException("Metric id is required");
-    MetricView metric = metrics.requireExecutable(id, access.user());
+    MetricView metric = executableMetric(id, access);
     JSONObject analysis = metricAnalysis(metric);
     QueryPermissions.authorizeInputs(analysis, access.permission(), classes(access));
     var columns = analysis.getJSONArray("nodes").stream().map(JSONObject::from)
@@ -484,6 +499,11 @@ public class OntologyQueryService {
         "parameterDefs", metric.getFunction().getParameters(), "outputColumns", columns,
         "sourceObjectTypes", analysis.getJSONArray("nodes").stream().map(JSONObject::from)
             .map(node -> node.getString("className")).filter(Objects::nonNull).distinct().sorted().toList());
+  }
+
+  private MetricView executableMetric(String id, QueryAccessService.Access access) {
+    return access.credentialLimit() == null ? metrics.requireExecutable(id, access.user())
+        : metrics.requireExecutable(id, access.user(), access.credentialLimit());
   }
 
   private JSONObject metricAnalysis(MetricView metric) {

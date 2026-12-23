@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 @DependsOn("jdbcInitDb")
-class GovernedProductStorageSchema {
+public class GovernedProductStorageSchema {
     private final JdbcTemplate db;
 
     GovernedProductStorageSchema(JdbcTemplate db) {
@@ -26,6 +26,8 @@ class GovernedProductStorageSchema {
                     kind varchar(32) NOT NULL,
                     id text NOT NULL,
                     owner_id text,
+                    coauthor_ids jsonb NOT NULL DEFAULT '[]'::jsonb,
+                    owner_app_id text,
                     name text NOT NULL DEFAULT '',
                     status varchar(32) NOT NULL DEFAULT 'ACTIVE',
                     revision integer NOT NULL DEFAULT 1,
@@ -36,6 +38,12 @@ class GovernedProductStorageSchema {
                 )
                 """);
         db.execute("ALTER TABLE governed_product_object ALTER COLUMN owner_id DROP NOT NULL");
+        db.execute("ALTER TABLE governed_product_object ADD COLUMN IF NOT EXISTS coauthor_ids jsonb NOT NULL DEFAULT '[]'::jsonb");
+        db.execute("ALTER TABLE governed_product_object ADD COLUMN IF NOT EXISTS owner_app_id text");
+        db.execute("""
+                CREATE INDEX IF NOT EXISTS governed_product_object_domain_owner_app_idx
+                ON governed_product_object (domain_id, owner_app_id) WHERE owner_app_id IS NOT NULL
+                """);
         db.execute("""
                 CREATE UNIQUE INDEX IF NOT EXISTS governed_product_object_shared_id_uidx
                 ON governed_product_object (domain_id, id) WHERE kind IN ('PANEL', 'PROJECTION', 'COMPONENT')

@@ -1130,6 +1130,14 @@
     "value": "action不存在"
   },
   {
+    "key": "Action.fileTooLarge",
+    "value": "上傳檔案超過 {0} MB 上限"
+  },
+  {
+    "key": "Action.filesTotalTooLarge",
+    "value": "上傳檔案總大小超過 {0} MB 上限"
+  },
+  {
     "key": "Action.cannotModifySystem",
     "value": "不允許修改系統action"
   },
@@ -2094,6 +2102,10 @@
     "value": "刪除向量檔案"
   },
   {
+    "key": "ActionSegment.kind.CALL_INTERFACE",
+    "value": "呼叫介面動作"
+  },
+  {
     "key": "ActionSegment.kind.COMPUTE",
     "value": "計算"
   },
@@ -3001,5 +3013,325 @@
     "key": "panels.action.trial.technicalDetailToggle",
     "value": "查看原始技術細節"
   },
-  {"key": "Episteme.errors.EPISTEME_DOCUMENT_OFFLINE", "value": "文件已下線，請先確認重新上線，再發布或上傳新版本。"}
+  {"key": "Episteme.errors.EPISTEME_DOCUMENT_OFFLINE", "value": "文件已下線，請先確認重新上線，再發布或上傳新版本。"},
+  {
+    "key": "Admin.form.showNameRequired",
+    "value": "Display name is required"
+  },
+  {
+    "key": "Admin.interface.name",
+    "value": "Interface name"
+  },
+  {
+    "key": "Admin.interface.attributeName",
+    "value": "屬性名稱"
+  },
+  {
+    "key": "Admin.interface.desc",
+    "value": "Description"
+  },
+  {
+    "key": "Admin.interface.attributeCount",
+    "value": "Attributes"
+  },
+  {
+    "key": "Admin.interface.relationshipCount",
+    "value": "Relationships"
+  },
+  {
+    "key": "Admin.interface.implementationCount",
+    "value": "Implementations"
+  },
+  {
+    "key": "Admin.interface.attributeMappingCount",
+    "value": "Attribute mappings"
+  },
+  {
+    "key": "Admin.interface.relationshipMappingCount",
+    "value": "Relationship mappings"
+  },
+  {
+    "key": "Admin.interface.interface",
+    "value": "Interface"
+  },
+  {
+    "key": "Admin.interface.nameRequired",
+    "value": "Interface name is required"
+  },
+  {
+    "key": "Admin.interface.nameInvalid",
+    "value": "Use letters, digits and underscores; the name must not start with __ontomato_"
+  },
+  {
+    "key": "Admin.interface.exists",
+    "value": "Interface or object type {name} already exists"
+  },
+  {
+    "key": "Admin.interface.notFound",
+    "value": "Interface not found"
+  },
+  {
+    "key": "Admin.interface.referencedBy",
+    "value": "Interface is referenced by: {names}"
+  },
+  {
+    "key": "Admin.interface.firstAttributeName",
+    "value": "First attribute name"
+  },
+  {
+    "key": "Admin.interface.firstAttributeShowName",
+    "value": "First attribute display name"
+  },
+  {
+    "key": "Admin.interface.attributeNameRequired",
+    "value": "Attribute name is required"
+  },
+  {
+    "key": "Admin.interface.attributeTypeRequired",
+    "value": "Attribute type is required"
+  },
+  {
+    "key": "Admin.interface.attributeTypeInvalid",
+    "value": "Unsupported attribute type"
+  },
+  {
+    "key": "Admin.interface.attributeExists",
+    "value": "Attribute already exists"
+  },
+  {
+    "key": "Admin.interface.attributeNotFound",
+    "value": "Interface attribute not found"
+  },
+  {
+    "key": "Admin.interface.lastAttribute",
+    "value": "Interface requires at least one attribute"
+  },
+  {
+    "key": "Admin.interface.required",
+    "value": "Required"
+  },
+  {
+    "key": "Admin.interface.relationshipName",
+    "value": "Relationship name"
+  },
+  {
+    "key": "Admin.interface.relationshipNameRequired",
+    "value": "Relationship name is required"
+  },
+  {
+    "key": "Admin.interface.relationshipExists",
+    "value": "Relationship already exists"
+  },
+  {
+    "key": "Admin.interface.relationshipNotFound",
+    "value": "Interface relationship not found"
+  },
+  {
+    "key": "Admin.interface.targetKind",
+    "value": "Target type"
+  },
+  {
+    "key": "Admin.interface.targetClass",
+    "value": "Object type"
+  },
+  {
+    "key": "Admin.interface.targetInterface",
+    "value": "Interface"
+  },
+  {
+    "key": "Admin.interface.target",
+    "value": "Target"
+  },
+  {
+    "key": "Admin.interface.targetRequired",
+    "value": "Target is required"
+  },
+  {
+    "key": "Admin.interface.targetKindInvalid",
+    "value": "Target type must be class or interface"
+  },
+  {
+    "key": "Admin.interface.targetMissing",
+    "value": "Target does not exist"
+  },
+  {
+    "key": "Admin.interface.cardinality",
+    "value": "Cardinality"
+  },
+  {
+    "key": "Admin.interface.cardinalityRequired",
+    "value": "Cardinality is required"
+  },
+  {
+    "key": "Admin.interface.cardinalityInvalid",
+    "value": "Cardinality must be one or many"
+  },
+  {
+    "key": "Admin.interface.cardinalityOne",
+    "value": "One"
+  },
+  {
+    "key": "Admin.interface.cardinalityMany",
+    "value": "Many"
+  },
+  {
+    "key": "Admin.interface.classNameRequired",
+    "value": "Implementation class is required"
+  },
+  {
+    "key": "Admin.interface.implementationClass",
+    "value": "Implementation class"
+  },
+  {
+    "key": "Admin.interface.classMissing",
+    "value": "Object type does not exist"
+  },
+  {
+    "key": "Admin.interface.implementationExists",
+    "value": "This class already implements the Interface"
+  },
+  {
+    "key": "Admin.interface.implementationMissing",
+    "value": "Interface implementation not found"
+  },
+  {
+    "key": "Admin.interface.attributeMapping",
+    "value": "Map {name} ({type})"
+  },
+  {
+    "key": "Admin.interface.relationshipMapping",
+    "value": "Implementation relationship for {name}"
+  },
+  {
+    "key": "Admin.interface.relationshipDirection",
+    "value": "Direction"
+  },
+  {
+    "key": "Admin.interface.directionOutgoing",
+    "value": "Current Interface -> target"
+  },
+  {
+    "key": "Admin.interface.directionIncoming",
+    "value": "Target -> current Interface"
+  },
+  {
+    "key": "Admin.interface.directionInvalid",
+    "value": "Relationship direction must be outgoing or incoming"
+  },
+  {
+    "key": "Admin.interface.relationshipDirectionInUse",
+    "value": "Clear existing implementation mappings before changing the relationship direction"
+  },
+  {
+    "key": "Admin.interface.relationshipDirectionMismatch",
+    "value": "Concrete relationship direction does not match the Interface relationship"
+  },
+  {
+    "key": "Admin.interface.mappingRequired",
+    "value": "Select a mapping for {name}"
+  },
+  {
+    "key": "Admin.interface.classAttributeMissing",
+    "value": "Class attribute {name} does not exist"
+  },
+  {
+    "key": "Admin.interface.attributeTypeMismatch",
+    "value": "Attribute {name} has a different data type"
+  },
+  {
+    "key": "Admin.interface.relationshipMissing",
+    "value": "Relationship {name} does not exist"
+  },
+  {
+    "key": "Admin.interface.relationshipSourceMismatch",
+    "value": "Relationship source does not match the selected class"
+  },
+  {
+    "key": "Admin.interface.relationshipTargetMismatch",
+    "value": "Relationship target does not match the Interface relationship"
+  },
+  {
+    "key": "Admin.interface.requiredMappingFirst",
+    "value": "Add mappings to existing implementations before making this required"
+  },
+  {
+    "key": "Admin.interface.actionName",
+    "value": "Action"
+  },
+  {
+    "key": "Admin.interface.actionNameRequired",
+    "value": "Action name is required"
+  },
+  {
+    "key": "Admin.interface.actionExists",
+    "value": "This Interface already declares that action"
+  },
+  {
+    "key": "Admin.interface.actionNotFound",
+    "value": "Interface action not found"
+  },
+  {
+    "key": "Admin.interface.actionCount",
+    "value": "Actions"
+  },
+  {
+    "key": "Admin.interface.actionParameters",
+    "value": "Parameters"
+  },
+  {
+    "key": "Admin.interface.actionParametersRequired",
+    "value": "An Interface action must declare at least objectKey"
+  },
+  {
+    "key": "Admin.interface.actionParameterNameInvalid",
+    "value": "Action parameter names must be unique identifiers"
+  },
+  {
+    "key": "Admin.interface.actionParameterTypeInvalid",
+    "value": "Unsupported action parameter type"
+  },
+  {
+    "key": "Admin.interface.actionFirstParameterInvalid",
+    "value": "The first action parameter must be objectKey of type string"
+  },
+  {
+    "key": "Admin.interface.actionMapping",
+    "value": "Map action {name}"
+  },
+  {
+    "key": "Admin.interface.actionMappingCount",
+    "value": "Action mappings"
+  },
+  {
+    "key": "Admin.interface.actionMappingUnknown",
+    "value": "Unknown Interface action mapping: {name}"
+  },
+  {
+    "key": "Admin.interface.actionMissing",
+    "value": "Mapped Action was not found"
+  },
+  {
+    "key": "Admin.interface.actionNotWrite",
+    "value": "Interface actions must map to write Actions"
+  },
+  {
+    "key": "Admin.interface.actionFileUnsupported",
+    "value": "Interface actions cannot map Actions with file parameters"
+  },
+  {
+    "key": "Admin.interface.actionApprovalUnsupported",
+    "value": "Interface actions cannot map Actions that require approval"
+  },
+  {
+    "key": "Admin.interface.actionParametersMismatch",
+    "value": "Action parameters must match the Interface action contract"
+  },
+  {
+    "key": "Admin.interface.actionParametersIncompatible",
+    "value": "Action {name} is incompatible with its mapped Action parameters"
+  },
+  {
+    "key": "Admin.interface.invalidKey",
+    "value": "Invalid Interface key"
+  }
 ]

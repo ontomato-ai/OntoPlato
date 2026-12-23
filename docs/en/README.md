@@ -10,8 +10,11 @@ This directory is for Agents and implementation engineers using OntoPlato. If yo
 | Run a first read-only query on an existing instance and confirm an Agent can connect to the platform | [Quickstart](quickstart.md) |
 | Understand the platform's overall layering, service responsibilities, data flows, deployment topology, and extension points | [Architecture](architecture.md) |
 | Create a business model, connect a data source, adjust mappings, or import an ontology | [Model and data](capabilities/model-and-data.md) |
+| Define a shared contract for multiple object types, implementation mappings, Interface queries, or action dispatch | [Model Interfaces](capabilities/model-and-data.md#model-interfaces) |
 | Install or develop external data adapter plugins for additional data sources | [Data adapter plugins](capabilities/data-adapter-plugins.md) |
 | Install or develop identity plugins for external password auth, redirect SSO, or directory sync | [Identity plugin development and installation](identity-plugins/development-and-install.md) |
+| Connect a new coding Agent engine: develop and install an execution engine adapter and select it in an agent | [Execution engine adapter development and installation](capabilities/execution-engine-adapters.md) |
+| Pack an application, component package, skill, identity plugin, data adapter, or execution engine adapter as a market package and submit it to a public or private source | [Make and submit market packages](capabilities/market-packages.md) |
 | Inspect ontology structure, ask data questions in natural language, call a published metric, or deliver a dataset | [Query and metrics](capabilities/query-and-metrics.md) |
 | Run a business action, orchestrate a workflow, or schedule automatic task runs | [Actions and workflows](capabilities/actions-and-workflows.md) |
 | Look up members, roles, permission policies, and data permissions, or configure permissions with an Agent | [Identity and access](capabilities/identity-and-access.md) |

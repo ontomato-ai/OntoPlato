@@ -21,7 +21,6 @@ it("leaves out a skill whose declared callback the run cannot provide, and says 
   const loaded = published.skills.map(({ skill }) => skill.name);
   expect(loaded).not.toContain("ontoplato-data-retrieval");
   expect(loaded).toEqual(catalogue.map(ref => ref.name).filter(name => name !== "ontoplato-data-retrieval"));
-  expect(loaded).toHaveLength(22);
   expect(published.callbacks).not.toContain("retrieval-session");
   expect(mocks.info).toHaveBeenCalledWith(
     "Skill ontoplato-data-retrieval not loaded: the run cannot provide its callback retrieval-session");

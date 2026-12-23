@@ -4,19 +4,21 @@ import { bindCodeCallbacks, openCodeCallbackBridge } from "../code";
 
 const workerFetch = globalThis.fetch;
 const request = {
-  callbacks: { ontology: "https://ontology.example.org", praxis: "https://praxis.example.org" },
+  callbacks: { ontology: "https://ontology.example.org", praxis: "https://praxis.example.org", knowledge: "https://workbench.example.org/api/episteme" },
   environment: { values: {}, secrets: { ONTOMATO_TK: "host-grant", ONTOMATO_CALLER_TK: "praxis-token" } },
 };
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
 it("keeps upstream grants and login tokens outside the worker and binds each channel to this run", async () => {
-  const { environment, callbacks } = bindCodeCallbacks(request, "run-a");
-  const other = bindCodeCallbacks(request, "run-b");
+  const { environment, callbacks } = bindCodeCallbacks(request, "run-a", "domain-1");
+  const other = bindCodeCallbacks(request, "run-b", "domain-1");
   expect(environment.ONTOMATO_TK).toBeTruthy();
   expect(environment.ONTOMATO_CALLER_TK).toBeTruthy();
   expect(environment.ONTOMATO_CALLER_TK).not.toBe(environment.ONTOMATO_TK);
   expect(environment.ONTOMATO_CALLER_APIKEY).toBeUndefined();
+  expect(environment.ONTOMATO_KNOWLEDGE_URL).toBeUndefined();
+  expect(environment.ONTOMATO_KNOWLEDGE_CALLBACK_TOKEN).toBeTruthy();
   expect(Object.values(environment)).not.toContain("host-grant");
   expect(Object.values(environment)).not.toContain("praxis-token");
   const bridge = await openCodeCallbackBridge(callbacks, new AbortController().signal);
@@ -43,8 +45,24 @@ it("keeps upstream grants and login tokens outside the worker and binds each cha
     const headers = new Headers(upstream.mock.calls[0][1].headers);
     expect(headers.get("tk")).toBe("host-grant");
     expect(headers.get("x-ontomato-run-id")).toBe("run-a");
-    for (const name of ["authorization", "x-api-key", "x-ontomato-domain-id", "x-ontomato-session-id"])
+    for (const name of ["authorization", "x-api-key", "x-ontomato-domain-id", "x-ontomato-session-id",
+      "x-ontomato-caller-token", "x-ontomato-caller-apikey"])
       expect(headers.has(name)).toBe(false);
+
+    const interfaceCall = await workerFetch(bridge.baseUrl + "/ontology/writeFunctionOperation/callInterface", {
+      method: "POST",
+      body: "{}",
+      headers: {
+        tk: environment.ONTOMATO_TK,
+        "x-ontomato-caller-token": "forged",
+        "x-ontomato-caller-apikey": "forged-key",
+      },
+    });
+    expect(interfaceCall.status).toBe(200);
+    const interfaceHeaders = new Headers(upstream.mock.calls.at(-1)![1].headers);
+    expect(interfaceHeaders.get("tk")).toBe("host-grant");
+    expect(interfaceHeaders.get("x-ontomato-caller-token")).toBe("praxis-token");
+    expect(interfaceHeaders.has("x-ontomato-caller-apikey")).toBe(false);
 
     // Even a public browser URL reaches the ontology only with the execution grant.
     upstream.mockImplementationOnce(async (_url, init) =>
@@ -70,11 +88,37 @@ it("keeps upstream grants and login tokens outside the worker and binds each cha
       },
     });
     expect(praxisCall.status).toBe(200);
-    const praxisHeaders = new Headers(upstream.mock.calls[2][1].headers);
+    const praxisCallIndex = upstream.mock.calls.findIndex(([url]) =>
+      url.toString() === "https://praxis.example.org/runs");
+    const praxisHeaders = new Headers(upstream.mock.calls[praxisCallIndex][1].headers);
     expect(praxisHeaders.get("tk")).toBe("praxis-token");
     expect(praxisHeaders.get("authorization")).toBe("Bearer praxis-token");
     expect(praxisHeaders.has("x-api-key")).toBe(false);
     expect(praxisHeaders.get("x-ontomato-domain-id")).toBe("domain-1");
+
+    const knowledgeUrl = bridge.baseUrl + "/knowledge/upload?wait=false";
+    for (const [method, path] of [["GET", "/upload"], ["POST", "/search"]]) {
+      const rejected = await workerFetch(bridge.baseUrl + "/knowledge" + path, {
+        method, headers: { tk: environment.ONTOMATO_KNOWLEDGE_CALLBACK_TOKEN! },
+      });
+      expect(rejected.status).toBe(403);
+    }
+    const denied = await workerFetch(knowledgeUrl, { method: "POST", headers: { tk: "forged" } });
+    expect(denied.status).toBe(403);
+    const upload = await workerFetch(knowledgeUrl, {
+      method: "POST", body: "multipart-body",
+      headers: { tk: environment.ONTOMATO_KNOWLEDGE_CALLBACK_TOKEN!, "content-type": "multipart/form-data; boundary=test",
+        "idempotency-key": "upload-1", "x-ontomato-domain-id": "forged-domain", authorization: "Bearer forged" },
+    });
+    expect(upload.status).toBe(200);
+    const uploadCallIndex = upstream.mock.calls.findIndex(([url]) => url.toString() === "https://workbench.example.org/api/episteme/upload?wait=false");
+    const uploadCall = upstream.mock.calls[uploadCallIndex];
+    expect(await new Response(uploadCall[1].body as BodyInit).text()).toBe("multipart-body");
+    const uploadHeaders = new Headers(uploadCall[1].headers);
+    expect(uploadHeaders.get("authorization")).toBe("Bearer praxis-token");
+    expect(uploadHeaders.get("tk")).toBe("praxis-token");
+    expect(uploadHeaders.get("x-ontomato-domain-id")).toBe("domain-1");
+    expect(uploadHeaders.get("idempotency-key")).toBe("upload-1");
   } finally {
     await bridge.close();
   }
@@ -82,17 +126,37 @@ it("keeps upstream grants and login tokens outside the worker and binds each cha
 
 it("keeps API keys outside the worker and injects x-api-key on Praxis callbacks", async () => {
   const { environment, callbacks } = bindCodeCallbacks({
-    callbacks: { praxis: "https://praxis.example.org/api/praxis" },
-    environment: { values: {}, secrets: { ONTOMATO_CALLER_APIKEY: "praxis-api-key" } },
-  }, "run-apikey");
+    callbacks: { ontology: "https://ontology.example.org", praxis: "https://praxis.example.org/api/praxis", knowledge: "https://workbench.example.org/api/episteme" },
+    environment: { values: {}, secrets: { ONTOMATO_TK: "host-grant", ONTOMATO_CALLER_APIKEY: "praxis-api-key" } },
+  }, "run-apikey", "run-apikey-domain");
   expect(environment.ONTOMATO_CALLER_TK).toBeTruthy();
   expect(environment.ONTOMATO_CALLER_APIKEY).toBeUndefined();
+  expect(environment.ONTOMATO_KNOWLEDGE_CALLBACK_TOKEN).toBeTruthy();
   expect(Object.values(environment)).not.toContain("praxis-api-key");
   const bridge = await openCodeCallbackBridge(callbacks, new AbortController().signal);
   const upstream = vi.fn(async (_url: URL, _init: RequestInit) =>
     new Response("[]", { headers: { "Content-Type": "application/json" } }));
   vi.stubGlobal("fetch", upstream);
   try {
+    const interfaceCall = await workerFetch(bridge.baseUrl + "/ontology/writeFunctionOperation/callInterface", {
+      method: "POST",
+      body: "{}",
+      headers: {
+        tk: environment.ONTOMATO_TK,
+        "x-ontomato-caller-token": "forged",
+        "x-ontomato-caller-apikey": "forged-key",
+      },
+    });
+    expect(interfaceCall.status).toBe(200);
+    const interfaceCallArgs = upstream.mock.calls.at(-1)!;
+    expect(interfaceCallArgs[0].toString()).toBe(
+      "https://ontology.example.org/writeFunctionOperation/callInterface",
+    );
+    const interfaceHeaders = new Headers(interfaceCallArgs[1].headers);
+    expect(interfaceHeaders.get("tk")).toBe("host-grant");
+    expect(interfaceHeaders.get("x-ontomato-caller-apikey")).toBe("praxis-api-key");
+    expect(interfaceHeaders.has("x-ontomato-caller-token")).toBe(false);
+
     const response = await workerFetch(bridge.baseUrl + "/praxis/runs?status=waiting", {
       method: "GET",
       headers: {
@@ -103,13 +167,77 @@ it("keeps API keys outside the worker and injects x-api-key on Praxis callbacks"
       },
     });
     expect(response.status).toBe(200);
-    expect(upstream).toHaveBeenCalledTimes(1);
-    expect(upstream.mock.calls[0][0].toString()).toBe("https://praxis.example.org/api/praxis/runs?status=waiting");
-    const headers = new Headers(upstream.mock.calls[0][1].headers);
+    expect(upstream).toHaveBeenCalledTimes(2);
+    expect(upstream.mock.calls[1][0].toString()).toBe("https://praxis.example.org/api/praxis/runs?status=waiting");
+    const headers = new Headers(upstream.mock.calls[1][1].headers);
     expect(headers.get("x-api-key")).toBe("praxis-api-key");
     expect(headers.has("tk")).toBe(false);
     expect(headers.has("authorization")).toBe(false);
     expect(headers.get("x-ontomato-domain-id")).toBe("domain-1");
+    const upload = await workerFetch(bridge.baseUrl + "/knowledge/upload", {
+      method: "POST", body: "multipart-body",
+      headers: { tk: environment.ONTOMATO_KNOWLEDGE_CALLBACK_TOKEN!, "content-type": "multipart/form-data; boundary=test" },
+    });
+    expect(upload.status).toBe(200);
+    const uploadHeaders = new Headers(upstream.mock.calls.at(-1)![1].headers);
+    expect(uploadHeaders.get("x-api-key")).toBe("praxis-api-key");
+    expect(uploadHeaders.has("authorization")).toBe(false);
+    expect(uploadHeaders.get("x-ontomato-domain-id")).toBe("run-apikey-domain");
+  } finally {
+    await bridge.close();
+  }
+});
+
+it("returns a simulated knowledge receipt for Action trials without forwarding upload bytes", async () => {
+  const { environment, callbacks } = bindCodeCallbacks({
+    callbacks: {
+      ontology: "https://ontology.example.org",
+      knowledge: "https://workbench.example.org/api/episteme",
+      knowledgeTrial: true,
+    },
+    environment: { values: {}, secrets: { ONTOMATO_TK: "host-grant", ONTOMATO_CALLER_TK: "caller-token" } },
+  }, "run-trial", "domain-trial");
+  const bridge = await openCodeCallbackBridge(callbacks, new AbortController().signal);
+  const upstream = vi.fn();
+  vi.stubGlobal("fetch", upstream);
+  try {
+    const response = await workerFetch(bridge.baseUrl + "/knowledge/upload?wait=false", {
+      method: "POST",
+      body: "multipart-test-file-bytes",
+      headers: { tk: environment.ONTOMATO_KNOWLEDGE_CALLBACK_TOKEN!, "content-type": "multipart/form-data; boundary=test" },
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      success: true,
+      trial: true,
+      documents: [{ id: "action-trial-upload", status: "simulated" }],
+    });
+    expect(upstream).not.toHaveBeenCalled();
+  } finally {
+    await bridge.close();
+  }
+});
+
+it("preserves a token-only caller on Interface callbacks without exposing a Praxis token", async () => {
+  const { environment, callbacks } = bindCodeCallbacks({
+    callbacks: { ontology: "https://ontology.example.org" },
+    environment: { values: {}, secrets: { ONTOMATO_TK: "host-grant", ONTOMATO_CALLER_TK: "caller-token" } },
+  }, "run-token-only");
+  expect(environment.ONTOMATO_CALLER_TK).toBeUndefined();
+  expect(callbacks.praxis).toBeUndefined();
+  expect(Object.values(environment)).not.toContain("caller-token");
+  const bridge = await openCodeCallbackBridge(callbacks, new AbortController().signal);
+  const upstream = vi.fn(async (_url: URL, _init: RequestInit) => new Response("{}", { status: 200 }));
+  vi.stubGlobal("fetch", upstream);
+  try {
+    const interfaceCall = await workerFetch(bridge.baseUrl + "/ontology/writeFunctionOperation/callInterface", {
+      method: "POST",
+      headers: { tk: environment.ONTOMATO_TK, "x-ontomato-caller-token": "forged" },
+    });
+    expect(interfaceCall.status).toBe(200);
+    const headers = new Headers(upstream.mock.calls[0][1].headers);
+    expect(headers.get("x-ontomato-caller-token")).toBe("caller-token");
+    expect(headers.has("x-ontomato-caller-apikey")).toBe(false);
   } finally {
     await bridge.close();
   }

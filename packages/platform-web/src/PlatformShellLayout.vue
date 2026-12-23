@@ -299,6 +299,7 @@ const account = computed(
       userName: host.account.userName,
       signOut: host.account.signOut,
       openApiKeys: host.account.openApiKeys,
+      openShareLinks: host.account.openShareLinks,
     }
 );
 
@@ -326,6 +327,8 @@ const labels = computed(() => ({
   signOut: t("platform.signOut"),
   opensInNewTab: t("platform.openInNewTab"),
   openStandalone: t("platform.openStandalone"),
+  share: t("share.action"),
+  myShares: t("share.myShares"),
   pinToRail: t("platform.pinToRail"),
   unpinFromRail: t("platform.unpinFromRail"),
   pages: t("platform.pages"),

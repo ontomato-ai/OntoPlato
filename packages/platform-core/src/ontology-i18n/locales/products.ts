@@ -67,6 +67,7 @@ const rows:Record<Key,readonly [string,string,string,string,string,string,string
  productCapabilityUnavailable:['能力暂不可访问','能力暫不可存取','機能にアクセスできません','القدرة غير متاحة','Capacité inaccessible','Fähigkeit nicht zugänglich','Capacità non accessibile'],
  productLoadingCapabilityName:['正在读取能力名称…','正在讀取能力名稱…','機能名を読み込み中…','جارٍ تحميل اسم القدرة…','Chargement du nom de la capacité…','Fähigkeitsname wird geladen…','Caricamento del nome della capacità…'],
  productTargetObjectType:['对象类型','物件類型','オブジェクト型','نوع الكائن','Type d’objet','Objekttyp','Tipo di oggetto'],
+ productInterface:['接口','介面','インターフェース','واجهة','Interface','Schnittstelle','Interfaccia'],
  productTargetDefinition:['业务定义','業務定義','業務定義','تعريف الأعمال','Définition métier','Geschäftsdefinition','Definizione aziendale'],
  productTargetMetricView:['指标视图','指標檢視','指標ビュー','عرض المؤشر','Vue de mesure','Kennzahlenansicht','Vista metrica'],
  productTargetAction:['动作','動作','アクション','إجراء','Action','Aktion','Azione'],

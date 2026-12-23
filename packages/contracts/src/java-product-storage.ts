@@ -40,12 +40,15 @@ export const JAVA_PRODUCT_STORAGE_PATHS = {
   usedBy: `${JAVA_PRODUCT_STORAGE_BASE_PATH}/references/used-by`,
   policyCatalog: `${JAVA_PRODUCT_STORAGE_BASE_PATH}/policy-catalog`,
   productGraph: `${JAVA_PRODUCT_STORAGE_BASE_PATH}/product-graph`,
+  migrateOwnerApps: `${JAVA_PRODUCT_STORAGE_BASE_PATH}/migrate-owner-apps`,
 } as const;
 
 export const PRODUCT_STORAGE_ERROR_CODES = [
   "ID_CONFLICT",
   "REVISION_CONFLICT",
   "OBJECT_IN_USE",
+  "RESOURCE_OWNED_BY_ANOTHER_APP",
+  "RESOURCE_NOT_OWNED_BY_APP",
 ] as const;
 
 export const productStorageErrorCodeSchema = z.enum(PRODUCT_STORAGE_ERROR_CODES);
@@ -61,6 +64,9 @@ export const storedProductRevisionSchema = z.object({
   kind: governedProductKindSchema,
   id,
   ownerId: z.string().nullable(),
+  coauthorIds: z.array(z.string()).optional(),
+  effectiveCoauthorIds: z.array(z.string()).optional(),
+  ownerAppId: z.string().nullable().optional(),
   name: z.string(),
   status: z.string().min(1),
   revision: z.number().int().positive(),
@@ -227,6 +233,7 @@ export const productStorageUpsertRequestSchema = z.object({
   kind: governedProductKindSchema,
   id,
   ownerId: z.string().min(1).nullable(),
+  ownerAppId: id.nullable().optional(),
   name: z.string(),
   status: z.string().min(1).optional(),
   expectedRevision: z.number().int().nonnegative().nullable(),
@@ -394,6 +401,7 @@ export const productStorageProductGraphResponseSchema = z.object({
   applications: z.array(productStorageGraphApplicationSchema),
   authorization: productStorageGraphAuthorizationSchema.nullish(),
   objectTypes: z.record(z.string(), z.string()),
+  interfaces: z.record(z.string(), z.string()).optional(),
   actions: z.record(z.string(), z.string()),
   metrics: z.record(z.string(), z.string()),
 }).strict();
@@ -425,3 +433,35 @@ export const productStoragePolicyCatalogResponseSchema = z.object({
 }).strict();
 
 export type ProductStoragePolicyCatalogResponse = z.infer<typeof productStoragePolicyCatalogResponseSchema>;
+
+// 10. POST /internal/product-storage/migrate-owner-apps
+export const ownerAppMigrationStatusSchema = z.enum(["MIGRATED", "ALREADY_MATCHED", "ORPHANED", "CONFLICT"]);
+export type OwnerAppMigrationStatus = z.infer<typeof ownerAppMigrationStatusSchema>;
+
+export const productStorageMigrateOwnerAppsItemSchema = z.object({
+  kind: governedProductKindSchema,
+  id,
+  appId: id,
+}).strict();
+export type ProductStorageMigrateOwnerAppsItem = z.infer<typeof productStorageMigrateOwnerAppsItemSchema>;
+
+export const productStorageMigrateOwnerAppsRequestSchema = z.object({
+  domainId: id,
+  items: z.array(productStorageMigrateOwnerAppsItemSchema),
+}).strict();
+export type ProductStorageMigrateOwnerAppsRequest = z.infer<typeof productStorageMigrateOwnerAppsRequestSchema>;
+
+export const productStorageMigrateOwnerAppsOutcomeSchema = z.object({
+  kind: governedProductKindSchema,
+  id,
+  appId: id,
+  status: ownerAppMigrationStatusSchema,
+  existingOwnerAppId: z.string().nullable().optional(),
+  reason: z.string().nullable().optional(),
+}).strict();
+export type ProductStorageMigrateOwnerAppsOutcome = z.infer<typeof productStorageMigrateOwnerAppsOutcomeSchema>;
+
+export const productStorageMigrateOwnerAppsResponseSchema = z.object({
+  outcomes: z.array(productStorageMigrateOwnerAppsOutcomeSchema),
+}).strict();
+export type ProductStorageMigrateOwnerAppsResponse = z.infer<typeof productStorageMigrateOwnerAppsResponseSchema>;

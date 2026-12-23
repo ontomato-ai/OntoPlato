@@ -209,11 +209,19 @@ class LLMManager:
 
     async def _initialize_unlocked(self) -> None:
         """Initialize provider state; caller must hold ``self._lock``."""
+        from services.platform_model_runtime import is_platform_model_mode
+
         logger.info("Initializing LLM Manager...")
 
         # 每次初始化都从干净状态开始，避免旧 provider 残留
         self._providers.clear()
         self._clients.clear()
+
+        # In fusion mode, models are resolved per verified domain through
+        # agent-runtime instead of loading global datagov.llm_configs rows.
+        if is_platform_model_mode():
+            logger.info("LLM Manager running in platform domain-scoped model mode")
+            return
 
         # 只加载系统设置中的数据库配置。模型配置没有环境变量兜底、项目级覆盖或厂商 profile 分叉。
         await self._load_db_providers()
@@ -379,6 +387,63 @@ class LLMManager:
 
     async def chat(self, request: LLMRequest) -> LLMResult:
         """发送对话请求"""
+        from services.platform_model_runtime import (
+            PlatformModelError,
+            build_platform_model_client,
+            is_platform_model_mode,
+            resolve_verified_domain_id,
+        )
+
+        if is_platform_model_mode():
+            start_time = asyncio.get_event_loop().time()
+            self._stats["total_requests"] += 1
+            metadata = request.metadata if isinstance(request.metadata, dict) else {}
+            try:
+                domain_id = await resolve_verified_domain_id(
+                    project_id=metadata.get("project_id"),
+                )
+                client, cfg = await build_platform_model_client(
+                    domain_id,
+                    scene=str(metadata.get("scene") or "default"),
+                )
+                from utils.llm.base import Message
+
+                messages = []
+                if request.system_prompt:
+                    messages.append(Message(role="system", content=request.system_prompt))
+                if request.messages:
+                    messages.extend([Message(**msg) for msg in request.messages])
+                if request.prompt:
+                    messages.append(Message(role="user", content=request.prompt))
+                response = await client.chat(
+                    messages=messages,
+                    temperature=request.temperature,
+                    max_tokens=request.max_tokens,
+                    **_runtime_chat_params(request.metadata),
+                )
+                latency_ms = (asyncio.get_event_loop().time() - start_time) * 1000
+                self._stats["successful_requests"] += 1
+                return LLMResult(
+                    content=response.content,
+                    provider=f"platform:{domain_id}",
+                    model=response.model or cfg["model_name"],
+                    usage=response.usage,
+                    latency_ms=latency_ms,
+                    success=True,
+                    raw_response=response.raw_response,
+                )
+            except (PlatformModelError, Exception) as exc:
+                self._stats["failed_requests"] += 1
+                return LLMResult(
+                    content="",
+                    provider="platform",
+                    model="",
+                    usage={},
+                    latency_ms=(asyncio.get_event_loop().time() - start_time) * 1000,
+                    success=False,
+                    error=_format_llm_error(exc),
+                )
+
         # 懒初始化：如果未在启动时初始化，在此处补做
         await self._ensure_initialized()
 
@@ -511,6 +576,84 @@ class LLMManager:
 
         如果底层 client 不支持流式，直接返回失败；流式失败时暴露真实失败。
         """
+        from services.platform_model_runtime import (
+            PlatformModelError,
+            build_platform_model_client,
+            is_platform_model_mode,
+            resolve_verified_domain_id,
+        )
+
+        if is_platform_model_mode():
+            start_time = asyncio.get_event_loop().time()
+            self._stats["total_requests"] += 1
+            if not on_token:
+                return LLMResult(
+                    content="",
+                    provider="platform",
+                    model="",
+                    usage={},
+                    latency_ms=0,
+                    success=False,
+                    error="Streaming token callback is required",
+                )
+            metadata = request.metadata if isinstance(request.metadata, dict) else {}
+            content_parts: list[str] = []
+            model_name = ""
+            try:
+                domain_id = await resolve_verified_domain_id(
+                    project_id=metadata.get("project_id"),
+                )
+                client, cfg = await build_platform_model_client(
+                    domain_id,
+                    scene=str(metadata.get("scene") or "default"),
+                )
+                model_name = cfg["model_name"]
+                from utils.llm.base import Message
+
+                messages = []
+                if request.system_prompt:
+                    messages.append(Message(role="system", content=request.system_prompt))
+                if request.messages:
+                    messages.extend([Message(**msg) for msg in request.messages])
+                if request.prompt:
+                    messages.append(Message(role="user", content=request.prompt))
+                async for token in client.stream_chat(
+                    messages=messages,
+                    temperature=request.temperature,
+                    max_tokens=request.max_tokens,
+                ):
+                    if token:
+                        content_parts.append(token)
+                        try:
+                            result = on_token(token)
+                            if asyncio.iscoroutine(result):
+                                await result
+                        except Exception:
+                            pass
+                latency_ms = (asyncio.get_event_loop().time() - start_time) * 1000
+                self._stats["successful_requests"] += 1
+                return LLMResult(
+                    content="".join(content_parts),
+                    provider=f"platform:{domain_id}",
+                    model=model_name,
+                    usage={},
+                    latency_ms=latency_ms,
+                    success=True,
+                    raw_response={"streaming": True},
+                )
+            except (PlatformModelError, Exception) as exc:
+                self._stats["failed_requests"] += 1
+                return LLMResult(
+                    content="".join(content_parts),
+                    provider="platform",
+                    model=model_name,
+                    usage={},
+                    latency_ms=(asyncio.get_event_loop().time() - start_time) * 1000,
+                    success=False,
+                    error=_format_llm_error(exc),
+                    raw_response={"streaming": True, "partial": True},
+                )
+
         await self._ensure_initialized()
 
         start_time = asyncio.get_event_loop().time()
@@ -685,6 +828,16 @@ class LLMManager:
 
     async def embed(self, texts: List[str], provider_name: Optional[str] = None) -> List[List[float]]:
         """生成文本嵌入向量"""
+        from services.platform_model_runtime import (
+            embed_texts_for_domain,
+            is_platform_model_mode,
+            resolve_verified_domain_id,
+        )
+
+        if is_platform_model_mode():
+            domain_id = await resolve_verified_domain_id()
+            return await embed_texts_for_domain(domain_id, texts)
+
         # 懒初始化：如果未在启动时初始化，在此处补做
         await self._ensure_initialized()
 

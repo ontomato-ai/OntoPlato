@@ -573,12 +573,15 @@ describe("policy access", () => {
     expect(post).toHaveBeenCalledWith(expect.any(String), expect.stringMatching(/\/access:inspect$/), {
       subjectId: "subject", entryId, targetPolicyId: policyId, optionalActionTargets: actionTargets,
       items: expect.arrayContaining([
-        { kind: "AGENT", id: "custom-agent", verb: "USE", ownerFacts: { ownerId: "agent-owner", state: "PUBLISHED" } },
-        { kind: "PANEL", id: "orders-panel", verb: "USE", ownerFacts: { ownerId: "panel-owner", state: "PUBLISHED" } },
+        { kind: "AGENT", id: "custom-agent", verb: "USE" },
+        { kind: "PANEL", id: "orders-panel", verb: "USE" },
         { kind: "PANEL", id: "builtin-product-orders", verb: "USE" },
       ]),
     }, expect.anything());
-    const inspectBody = post.mock.calls.find(([, url]) => url.endsWith("/access:inspect"))?.[2] as { items: Array<{ kind: string; id: string }> };
+    const inspectBody = post.mock.calls.find(([, url]) => url.endsWith("/access:inspect"))?.[2] as {
+      items: Array<{ kind: string; id: string; ownerFacts?: unknown }>;
+    };
+    expect(inspectBody.items.every(item => item.ownerFacts === undefined)).toBe(true);
     expect(inspectBody.items.some(item => item.kind === "COMPONENT" && item.id === "@ontomato/sdk:ObjectList")).toBe(true);
     expect(inspectBody.items.some(item => ["approval", "m-def-only", "fn-def-only"].includes(item.id))).toBe(false);
     expect(structuredField(record, "entry")).toMatchObject({ id: entryId, label: "Orders", allowed: false });
@@ -773,5 +776,183 @@ describe("member access inspection", () => {
     expect(post).toHaveBeenCalledWith(expect.any(String), expect.stringMatching(/\/entries:grant$/), {
       policyId: ownPolicyId, entryIds: [entryId], acceptedObjects,
     }, expect.anything());
+  });
+});
+
+describe("wildcard entry and object gap analysis", () => {
+  it("reports missing PANEL:USE gaps for newly added entries covered by ENTRY:* or <appId>/* and clears them when PANEL:* is granted", async () => {
+    const newEntry = {
+      entryId: "Shop/new-page", appId: "Shop", appLabel: "Shop", useId: "new-page", label: "New page",
+      panelIds: ["new-panel"], agentIds: [], entryEntitlement: true,
+    };
+    const otherAppEntry = {
+      entryId: "Ops/monitor", appId: "Ops", appLabel: "Ops", useId: "monitor", label: "Monitor",
+      panelIds: ["ops-panel"], agentIds: [], entryEntitlement: true,
+    };
+    const deps = [
+      {
+        entryKey: newEntry.entryId,
+        dependencies: [
+          { objectType: "PANEL" as const, objectKey: "new-panel", verb: "USE" as const },
+          { objectType: "ACTION" as const, objectKey: "act-approve", verb: "EXECUTE" as const },
+        ],
+      },
+      {
+        entryKey: otherAppEntry.entryId,
+        dependencies: [
+          { objectType: "PANEL" as const, objectKey: "ops-panel", verb: "USE" as const },
+        ],
+      },
+    ];
+    const catalog = [
+      {
+        layer: "PRODUCT" as const, kind: "PANEL" as const, kindLabel: "Panel", id: "*", label: "All panels",
+        builtin: false, field: "/panelGrants", levels: [{ id: "none", label: "None" }, { id: "use", label: "Use" }, { id: "edit", label: "Edit" }],
+      },
+      {
+        layer: "PRODUCT" as const, kind: "PANEL" as const, kindLabel: "Panel", id: "new-panel", label: "New panel",
+        builtin: false, field: "/panelGrants", levels: [{ id: "none", label: "None" }, { id: "use", label: "Use" }, { id: "edit", label: "Edit" }],
+      },
+      {
+        layer: "PRODUCT" as const, kind: "PANEL" as const, kindLabel: "Panel", id: "ops-panel", label: "Ops panel",
+        builtin: false, field: "/panelGrants", levels: [{ id: "none", label: "None" }, { id: "use", label: "Use" }, { id: "edit", label: "Edit" }],
+      },
+      {
+        layer: "CAPABILITY" as const, kind: "ACTION" as const, kindLabel: "Action", id: "act-approve", label: "Approve",
+        builtin: false, field: "/actionGrants", editField: "/actionEditGrants", levels: [],
+      },
+    ];
+
+    const appWildcardOnly = policyFormEntryFacts(
+      {
+        ...rootFacts,
+        entries: [newEntry, otherAppEntry],
+        existingGrants: [{ policyId, kind: "ENTRY", id: "Shop/*", verb: "ENTER", scope: null }],
+      },
+      deps,
+      catalog,
+    );
+    const shopEntry = appWildcardOnly.entryAccess.entries.find(e => e.entryId === newEntry.entryId)!;
+    const opsEntry = appWildcardOnly.entryAccess.entries.find(e => e.entryId === otherAppEntry.entryId)!;
+    expect(shopEntry.granted).toBe(true);
+    expect(opsEntry.granted).toBe(false);
+    // Entry wildcard must NOT skip PANEL:USE or ACTION:EXECUTE gaps!
+    expect(shopEntry.missingObjects.map(o => `${o.kind}:${o.id}:${o.verb}`)).toEqual([
+      "PANEL:new-panel:USE",
+      "ACTION:act-approve:EXECUTE",
+    ]);
+
+    const withGlobalAndPanelWildcard = policyFormEntryFacts(
+      {
+        ...rootFacts,
+        entries: [newEntry, otherAppEntry],
+        existingGrants: [
+          { policyId, kind: "ENTRY", id: "*", verb: "ENTER", scope: null },
+          { policyId, kind: "PANEL", id: "*", verb: "USE", scope: null },
+          { policyId, kind: "ACTION", id: "*", verb: "EXECUTE", scope: { kind: "all" } },
+        ],
+      },
+      deps,
+      catalog,
+    );
+    expect(withGlobalAndPanelWildcard.entryAccess.entries.every(e => e.granted)).toBe(true);
+    expect(withGlobalAndPanelWildcard.entryAccess.entries.every(e => e.missingCount === 0)).toBe(true);
+    expect(withGlobalAndPanelWildcard.entryUsage).toEqual([]);
+  });
+
+  it("fills missing entry gaps when the entry is granted through <appId>/* and respects PANEL:*", async () => {
+    const { fillPolicyEntryGaps } = await import("../policy-access");
+    const newEntry = {
+      entryId: "Shop/new-page", appId: "Shop", appLabel: "Shop", useId: "new-page", label: "New page",
+      panelIds: ["new-panel"], agentIds: [], entryEntitlement: true,
+    };
+    const readEntryDeps = vi.mocked((await import("../../product-panels/entry-dependencies")).readRegisteredEntryDependencies);
+    readEntryDeps.mockResolvedValueOnce([
+      {
+        entryKey: newEntry.entryId,
+        dependencies: [
+          { objectType: "PANEL", objectKey: "new-panel", verb: "USE" },
+          { objectType: "PROJECTION", objectKey: "new-proj", verb: "USE" },
+        ],
+      },
+    ]);
+    post.mockReset().mockImplementation(async (_name, url) => {
+      if (url.endsWith("/entry-roots")) {
+        return json({
+          ...rootFacts,
+          entries: [newEntry],
+          existingGrants: [
+            { policyId, kind: "ENTRY", id: "Shop/*", verb: "ENTER", scope: null },
+            { policyId, kind: "PANEL", id: "*", verb: "USE", scope: null },
+          ],
+        });
+      }
+      if (url.endsWith("/entries:grant")) {
+        return json({ policyId, grantedEntryCount: 0, grantedObjectCount: 1 });
+      }
+      throw new Error("Unexpected policy request: " + url);
+    });
+
+    const filled = await fillPolicyEntryGaps(viewer, domainId, policyId, { entryId: newEntry.entryId });
+    expect(filled).toEqual({ policyId, entryId: newEntry.entryId, grantedObjectCount: 1 });
+    expect(post).toHaveBeenCalledWith(expect.any(String), expect.stringMatching(/\/entries:grant$/), {
+      policyId,
+      entryIds: [],
+      acceptedObjects: [{ kind: "PROJECTION", id: "new-proj", verb: "USE" }],
+      requireGrantedEntryId: newEntry.entryId,
+    }, expect.anything());
+  });
+
+  it("never pulls virtual object-detail entries into ENTRY:* or object-detail/* wildcards or companion grants", async () => {
+    const { computePolicyEntryCompanionChanges } = await import("../policy-access");
+    const appEntry = {
+      entryId: "Shop/orders", appId: "Shop", appLabel: "Shop", useId: "orders", label: "Orders",
+      panelIds: ["orders-panel"], agentIds: [], entryEntitlement: true,
+    };
+    const deps = [
+      {
+        entryKey: appEntry.entryId,
+        dependencies: [{ objectType: "PANEL" as const, objectKey: "orders-panel", verb: "USE" as const }],
+      },
+      {
+        entryKey: "object-detail:Order",
+        dependencies: [{ objectType: "PANEL" as const, objectKey: "order-detail-panel", verb: "USE" as const }],
+      },
+    ];
+    const catalog = [
+      {
+        layer: "PRODUCT" as const, kind: "PANEL" as const, kindLabel: "Panel", id: "orders-panel", label: "Orders panel",
+        builtin: false, field: "/panelGrants", levels: [{ id: "none", label: "None" }, { id: "use", label: "Use" }],
+      },
+      {
+        layer: "PRODUCT" as const, kind: "PANEL" as const, kindLabel: "Panel", id: "order-detail-panel", label: "Order detail panel",
+        builtin: false, field: "/panelGrants", levels: [{ id: "none", label: "None" }, { id: "use", label: "Use" }],
+      },
+    ];
+
+    const facts = policyFormEntryFacts(
+      {
+        ...rootFacts,
+        entries: [appEntry],
+        existingGrants: [
+          { policyId, kind: "ENTRY", id: "*", verb: "ENTER", scope: null },
+          { policyId, kind: "ENTRY", id: "object-detail/*", verb: "ENTER", scope: null },
+        ],
+      },
+      deps,
+      catalog,
+    );
+    const shopEntry = facts.entryAccess.entries.find(e => e.entryId === "Shop/orders")!;
+    const detailEntry = facts.entryAccess.entries.find(e => e.entryId === "object-detail:Order")!;
+    expect(shopEntry.granted).toBe(true);
+    expect(detailEntry.granted).toBe(false);
+
+    const readEntryDeps = vi.mocked((await import("../../product-panels/entry-dependencies")).readRegisteredEntryDependencies);
+    readEntryDeps.mockResolvedValueOnce(deps);
+    post.mockReset().mockResolvedValueOnce(json({ ...rootFacts, entries: [appEntry], existingGrants: [] }));
+
+    const companion = await computePolicyEntryCompanionChanges(viewer, domainId, policyId, ["*"]);
+    expect(companion.add).toEqual([{ kind: "PANEL", id: "orders-panel", verb: "USE" }]);
+    expect(companion.remove).toEqual([]);
   });
 });

@@ -134,18 +134,45 @@ export class Ledger {
     return this.domains;
   }
 
-  async withRunLock<T>(runId: string, work: () => Promise<T>): Promise<T> {
+  private async withAdvisoryLock<T>(key: string, work: () => Promise<T>): Promise<T> {
     const client = await this.db.connect();
     try {
-      await client.query("SELECT pg_advisory_lock(hashtextextended($1,2))", [runId]);
-      return await work();
-    } finally {
+      await client.query("SELECT pg_advisory_lock(hashtextextended($1,2))", [key]);
       try {
-        await client.query("SELECT pg_advisory_unlock(hashtextextended($1,2))", [runId]);
+        return await work();
       } finally {
-        client.release();
+        await client.query("SELECT pg_advisory_unlock(hashtextextended($1,2))", [key]);
       }
+    } finally {
+      client.release();
     }
+  }
+
+  async withRunLock<T>(runId: string, work: () => Promise<T>): Promise<T> {
+    return this.withAdvisoryLock(runId, work);
+  }
+
+  /**
+   * Serialise ordinary Run admission for one workflow target across Praxis instances.
+   *
+   * A request ID lets one business target have many independent starts. Callers without
+   * a request ID retain the existing target-based retry coordinate.
+   */
+  async withRunStartLock<T>(
+    domainId: string,
+    workflowId: string,
+    target: { targetClass: string; targetId: string; requestId?: string },
+    work: () => Promise<T>,
+  ): Promise<T> {
+    const key = JSON.stringify([
+      "run-start",
+      domainId,
+      workflowId,
+      target.targetClass,
+      target.targetId,
+      ...(target.requestId ? [target.requestId] : []),
+    ]);
+    return this.withAdvisoryLock(key, work);
   }
 
   /** A base table in one domain's schema. Never interpolates an unvalidated name. */
@@ -673,8 +700,9 @@ export class Ledger {
   async scheduleBackground(runId: string, credential: string): Promise<void> {
     const schema = await this.domains.schemaForRun(runId);
     await this.db.query(`UPDATE ${this.t(schema, "_workflow_run")}
-      SET background_state='queued', background_credential=$2
-      WHERE id=$1 AND background_state IS NULL AND status='pending'`, [runId, credential]);
+      SET background_state='queued', background_credential=$2,
+          background_lease=NULL, background_lease_until=NULL
+      WHERE id=$1 AND status NOT IN ('completed','failed','cancelled')`, [runId, credential]);
   }
 
   async claimBackground(domainId: string, lease: string): Promise<{ id: string; credential: string } | null> {
@@ -716,6 +744,7 @@ export class Ledger {
       requester?: string;
       targetClass?: string;
       targetId?: string;
+      requestId?: string;
       limit?: number;
     },
   ): Promise<
@@ -754,6 +783,14 @@ export class Ledger {
       where.push(
         `(r.acts_on_class = $${params.length - 1} AND r.acts_on_id = $${params.length})`,
       );
+    }
+    if (filter.requestId) {
+      params.push(filter.requestId);
+      // Use only inputs frozen at start. A legacy Case payload may have been edited after start.
+      where.push(`r.trigger_ref IS NULL AND r.trigger_key IS NULL AND
+        COALESCE(r.runtime_inputs->>'startRequestId',
+                 r.runtime_inputs->'nodeInputs'->(r.model->>'startNode')->>'request_id')
+          = $${params.length}`);
     }
     params.push(Math.min(Number(filter.limit ?? 50), 200));
     const sql = `SELECT r.id, r.template_ref, r.template_version, r.status, r.requester,
@@ -2078,15 +2115,17 @@ export class Ledger {
   async setRunStatus(runId: string, status: RunStatus): Promise<void> {
     const schema = await this.domains.schemaForRun(runId);
     await this.tx(async (client) => {
-      await client.query(
+      const updated = await client.query(
         `UPDATE ${this.t(schema, "_workflow_run")}
             SET status = $2,
                 started_at = CASE WHEN $2 = 'running' THEN COALESCE(started_at, now()) ELSE started_at END,
                 ended_at = CASE WHEN $2 IN ('completed','failed','cancelled') THEN now() ELSE ended_at END,
                 updated_at = now()
-          WHERE id = $1`,
+          WHERE id = $1
+            AND status NOT IN ('completed','failed','cancelled')`,
         [runId, status],
       );
+      if ((updated.rowCount ?? 0) === 0) return;
       await this.appendEvent(client, schema, runId, null, "run.status", { status });
     });
   }
@@ -2176,12 +2215,14 @@ export class Ledger {
   async failRun(runId: string, error: string): Promise<void> {
     const schema = await this.domains.schemaForRun(runId);
     await this.tx(async (client) => {
-      await client.query(
+      const updated = await client.query(
         `UPDATE ${this.t(schema, "_workflow_run")}
             SET status = 'failed', error = $2, ended_at = now(), updated_at = now()
-          WHERE id = $1`,
+          WHERE id = $1
+            AND status NOT IN ('completed','failed','cancelled')`,
         [runId, error],
       );
+      if ((updated.rowCount ?? 0) === 0) return;
       await this.appendEvent(client, schema, runId, null, "run.failed", { error });
     });
   }

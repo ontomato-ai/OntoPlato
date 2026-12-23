@@ -15,7 +15,7 @@ import { readPolicyWorkbenchObjects } from "../governance/policy-catalog";
 import { HttpError } from "../../utils/errors";
 import type { AssistantCredentials } from "../../utils/assistant-credentials";
 import type { AssistantOwner } from "../assistant/store";
-import { MARKET_MANIFEST_NAME, MarketPackageError, marketPayloadChecksum, marketPlatformCore, marketSlug, parseMarketManifest, type MarketManifest } from "../market/manifest";
+import { createMarketPackage, MarketPackageError, marketPayloadChecksum, marketPlatformCore, marketSlug, parseMarketManifest, type MarketManifest } from "../market/manifest";
 import { createApplicationPackage, inspectApplicationPayload } from "./application-package";
 import { applicationProvidedMembers, canDisableApplicationUsePoint, prepareApplicationExportInputs, validateApplicationInputs, validateApplicationProvides } from "./market-inputs";
 import { readApplicationExportDependencies } from "./market-owner";
@@ -143,7 +143,7 @@ export async function previewMarketApplicationExport(owner: AssistantOwner, cred
 
 export async function exportMarketApplication(owner: AssistantOwner, credentials: AssistantCredentials, appId: string,
   request: z.infer<typeof marketApplicationExportRequestSchema>) {
-  const { zip, payload, inspected, slots } = await prepareExport(owner, credentials, appId);
+  const { payload, inspected, slots } = await prepareExport(owner, credentials, appId);
   const { inputs: supplements = {}, ...release } = request;
   const known = new Set(slots.map(slot => slot.key));
   for (const key of Object.keys(supplements)) {
@@ -164,8 +164,7 @@ export async function exportMarketApplication(owner: AssistantOwner, credentials
     });
     validateApplicationProvides(inspected, manifest.provides);
     validateApplicationInputs(inspected, manifest.inputs);
-    zip.addFile(MARKET_MANIFEST_NAME, Buffer.from(JSON.stringify(manifest, null, 2)));
-    return zip.toBuffer();
+    return createMarketPackage(payload, manifest, manifest.sourceLevel);
   } catch (error) {
     if (error instanceof MarketPackageError) throw new HttpError(400, error.message, "MARKET_PACKAGE_INVALID");
     throw error;

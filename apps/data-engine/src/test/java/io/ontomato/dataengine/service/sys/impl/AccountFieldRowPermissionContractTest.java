@@ -1,6 +1,9 @@
 package io.ontomato.dataengine.service.sys.impl;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 import java.util.List;
 import java.util.Map;
@@ -61,6 +64,16 @@ class AccountFieldRowPermissionContractTest {
         for (String[] pair : expected) {
             assertEquals(java.util.Set.of(pair[1]), visible(subject, "p-" + pair[0], "owner", pair[1], "other-account"), pair[0]);
         }
+    }
+
+    @Test
+    void onePermissionResolutionReadsTheDomainModelOnlyOnce() throws Exception {
+        OrganizationWorld w = OrganizationWorld.staffed();
+        clearInvocations(w.admin);
+
+        w.view("emp1");
+
+        verify(w.admin, times(1)).getJSONRule("A");
     }
 
     @Test

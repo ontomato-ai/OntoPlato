@@ -4,9 +4,13 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.bean.function.Function;
 import io.ontomato.dataengine.bean.function.Parameter;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -16,41 +20,100 @@ import java.util.Set;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * Single owner of Action {@link Parameter#TYPE_FILE} upload limits, multipart mapping validation,
- * filename sanitization, and base64 workspace file injection under {@code _uploads/<param>/<name>}.
+ * Single owner of Action {@link Parameter#TYPE_FILE} upload validation, filename sanitization, and
+ * streamed workspace file binding under {@code _uploads/<param>/<name>}. Size limits come from
+ * {@link ActionFileLimits}.
  */
 public final class ActionExecutionFiles {
   private ActionExecutionFiles() {}
 
-  /** Single-file upload limit owned by Action execution and exposed to panel staging and SDK pickers. */
-  public static final long MAX_FILE_BYTES = 10L * 1024L * 1024L;
-
-  /** Total uploaded bytes allowed in one Action execution or trial request. */
-  public static final long MAX_TOTAL_UPLOAD_BYTES = 40L * 1024L * 1024L;
-
-  /** Stable reason surfaced to agents when an Action declares {@code TYPE_FILE} parameters. */
+  /** Compatibility text retained for older clients; file Actions are now available in Agent conversations. */
   public static final String AGENT_UNAVAILABLE_REASON =
-      "This action requires file upload parameters and must be run from an application panel by a user.";
+      "This action requires a file upload parameter.";
 
   private static final int MAX_FILENAME_LENGTH = 180;
 
-  /** One uploaded file encoded for the isolated runtime workspace under {@code _uploads/}. */
-  public record UploadedFile(String path, String base64Content) {}
+  @FunctionalInterface
+  public interface ContentOpener {
+    InputStream open() throws IOException;
+  }
 
-  /** Prepared business parameters and base64 runtime files for one execution or trial run. */
+  /** One incoming uploaded file backed by a temporary disk file or MultipartFile stream. */
+  public record InputFile(
+      String originalFilename,
+      String contentType,
+      long size,
+      ContentOpener opener) {
+    public static InputFile fromTempFile(String originalFilename, String contentType, long size, Path tempFile) {
+      return new InputFile(originalFilename, contentType, size, () -> Files.newInputStream(tempFile));
+    }
+
+    public static InputFile fromMultipart(MultipartFile part) {
+      if (part == null) return null;
+      return new InputFile(part.getOriginalFilename(), part.getContentType(), part.getSize(), part::getInputStream);
+    }
+  }
+
+  /** One uploaded file streamed to the isolated runtime workspace under {@code _uploads/}. */
+  public record UploadedFile(String path, long size, ContentOpener content) {
+    public static UploadedFile ofBytes(String path, byte[] bytes) {
+      byte[] copy = bytes == null ? new byte[0] : bytes;
+      return new UploadedFile(path, copy.length, () -> new ByteArrayInputStream(copy));
+    }
+
+    public InputStream openStream() {
+      try {
+        return content.open();
+      } catch (IOException error) {
+        throw new UncheckedIOException(error);
+      }
+    }
+  }
+
+  /** Prepared business parameters and streamed runtime files for one execution or trial run. */
   public record Prepared(JSONObject params, List<UploadedFile> files) {}
 
-  /**
-   * Validates multipart uploads against {@code function}'s declared {@code TYPE_FILE} parameters,
-   * rewrites uploaded parameter values to {@code { path, name, mime, size }}, refuses forged file
-   * objects when no file was uploaded, and produces base64-encoded workspace files under {@code _uploads/}.
-   */
+  public static long maxFileBytes() {
+    return ActionFileLimits.current().maxFileBytes();
+  }
+
+  public static long maxTotalUploadBytes() {
+    return ActionFileLimits.current().maxTotalBytes();
+  }
+
+  /** Convenience overload for MultipartFile callers (e.g. unit tests) using active process limits. */
   public static Prepared prepare(
       Function function,
       JSONObject rawParams,
       String fileMapJson,
       List<MultipartFile> uploads,
       String errorCode) {
+    List<InputFile> inputs = uploads == null
+        ? List.of()
+        : uploads.stream().map(InputFile::fromMultipart).toList();
+    return prepareInputs(
+        function,
+        rawParams,
+        fileMapJson,
+        inputs,
+        errorCode,
+        ActionFileLimits.current(),
+        ActionMultipartParser.localizedMessages(key -> null));
+  }
+
+  /**
+   * Validates streamed uploads against {@code function}'s declared {@code TYPE_FILE} parameters,
+   * rewrites uploaded parameter values to {@code { path, name, mime, size }}, refuses forged file
+   * objects when no file was uploaded, and produces streamed workspace files under {@code _uploads/}.
+   */
+  public static Prepared prepareInputs(
+      Function function,
+      JSONObject rawParams,
+      String fileMapJson,
+      List<InputFile> uploads,
+      String errorCode,
+      ActionFileLimits limits,
+      ActionMultipartParser.SizeMessages messages) {
     JSONObject params = rawParams == null ? new JSONObject() : new JSONObject(rawParams);
     Set<String> fileParamNames = new LinkedHashSet<>();
     if (function != null && function.getParameters() != null) {
@@ -62,7 +125,7 @@ public final class ActionExecutionFiles {
     }
 
     Map<String, Integer> fileMap = parseFileMap(fileMapJson, errorCode);
-    List<MultipartFile> uploadList = uploads == null ? List.of() : uploads;
+    List<InputFile> uploadList = uploads == null ? List.of() : uploads;
     if (!uploadList.isEmpty() && fileMap.isEmpty()) {
       throw new OwnerRefusal(errorCode, "Uploaded files require a fileMap mapping parameter names to file indexes");
     }
@@ -88,31 +151,19 @@ public final class ActionExecutionFiles {
       if (!usedIndexes.add(idx)) {
         throw new OwnerRefusal(errorCode, "Duplicate fileMap index: " + idx);
       }
-      MultipartFile part = uploadList.get(idx);
-      if (part == null || part.isEmpty()) {
+      InputFile part = uploadList.get(idx);
+      if (part == null || part.size() <= 0L) {
         throw new OwnerRefusal(errorCode, "Uploaded file for parameter '" + paramName + "' cannot be empty");
       }
-      if (part.getSize() > MAX_FILE_BYTES) {
-        throw new OwnerRefusal(errorCode, "Uploaded file for parameter '" + paramName + "' exceeds the 10MB limit");
+      if (part.size() > limits.maxFileBytes()) {
+        throw new OwnerRefusal(errorCode, messages.singleTooLarge(limits.maxFileMiB()));
       }
-      byte[] bytes;
-      try {
-        bytes = part.getBytes();
-      } catch (IOException error) {
-        throw new OwnerRefusal(errorCode, "Could not read uploaded file for parameter '" + paramName + "'");
-      }
-      if (bytes.length == 0) {
-        throw new OwnerRefusal(errorCode, "Uploaded file for parameter '" + paramName + "' cannot be empty");
-      }
-      if (bytes.length > MAX_FILE_BYTES) {
-        throw new OwnerRefusal(errorCode, "Uploaded file for parameter '" + paramName + "' exceeds the 10MB limit");
-      }
-      totalBytes += bytes.length;
-      if (totalBytes > MAX_TOTAL_UPLOAD_BYTES) {
-        throw new OwnerRefusal(errorCode, "Total uploaded file size exceeds the 40MB limit");
+      totalBytes += part.size();
+      if (totalBytes > limits.maxTotalBytes()) {
+        throw new OwnerRefusal(errorCode, messages.totalTooLarge(limits.maxTotalMiB()));
       }
 
-      String safeName = sanitizeFilename(part.getOriginalFilename());
+      String safeName = sanitizeFilename(part.originalFilename());
       String safeParam = sanitizeParamDir(paramName);
       String workspacePath = FunctionPackage.UPLOADS_PREFIX + safeParam + "/" + safeName;
       int collision = 2;
@@ -120,7 +171,7 @@ public final class ActionExecutionFiles {
         workspacePath = FunctionPackage.UPLOADS_PREFIX + safeParam + "_" + collision++ + "/" + safeName;
       }
 
-      String mime = part.getContentType();
+      String mime = part.contentType();
       if (mime == null || mime.isBlank()) {
         mime = "application/octet-stream";
       }
@@ -129,9 +180,9 @@ public final class ActionExecutionFiles {
       metadata.put("path", workspacePath);
       metadata.put("name", safeName);
       metadata.put("mime", mime);
-      metadata.put("size", (long) bytes.length);
+      metadata.put("size", part.size());
       params.put(paramName, metadata);
-      preparedFiles.add(new UploadedFile(workspacePath, Base64.getEncoder().encodeToString(bytes)));
+      preparedFiles.add(new UploadedFile(workspacePath, part.size(), part.opener()));
       uploadedParams.add(paramName);
     }
 

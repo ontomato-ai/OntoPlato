@@ -1,5 +1,7 @@
 package io.ontomato.dataengine.schedules;
 
+import io.ontomato.dataengine.service.authorization.DomainCoauthorValidator;
+import io.ontomato.dataengine.service.sys.impl.MemberPrincipalDirectory;
 import io.ontomato.dataengine.service.identity.ScheduleIdentity;
 
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
@@ -72,6 +74,7 @@ class PlatformScheduleTest extends PostgresTestDatabase {
   private UserCredentials credentials;
   private PlatformTasks tasks;
   private PlatformScheduler scheduler;
+  private final MemberPrincipalDirectory principals = mock(MemberPrincipalDirectory.class);
   private MockMvc http;
 
   @BeforeEach
@@ -125,8 +128,12 @@ class PlatformScheduleTest extends PostgresTestDatabase {
       TaskDefinition def = call.getArgument(0);
       return new ScheduleApplication.Validation(def.applicationValues(), def.formRevision(), def.timeZone(), array(), null);
     });
+    when(principals.activePrincipalIds(eq("sales"), anyCollection())).thenAnswer(call -> {
+      java.util.Collection<String> ids = call.getArgument(1);
+      return ids.contains("bob") ? Set.of("bob") : Set.of();
+    });
     auth(alice);
-    tasks = new PlatformTasks(store, identities, identity, credentials, applications, capabilities, definitions, transactions);
+    tasks = new PlatformTasks(store, identities, identity, credentials, applications, capabilities, definitions, transactions, new DomainCoauthorValidator(principals));
     ReflectionTestUtils.setField(tasks, "configuredZone", "Asia/Shanghai");
     scheduler = new PlatformScheduler(store, transactions, applications, capabilities, credentials, identity, mock(TaskMail.class));
     http = MockMvcBuilders.standaloneSetup(new PlatformTaskController(tasks, mock(io.ontomato.dataengine.service.LangService.class))).build();
@@ -409,26 +416,20 @@ class PlatformScheduleTest extends PostgresTestDatabase {
   void validatesOnlyNewCoauthorsAgainstActiveDomainMembership() {
     var key = UUID.randomUUID();
     String id = key.toString();
-    var overseas = user("overseas", "another-domain");
-    when(identity.creator("another-domain", "overseas")).thenReturn(overseas);
-    var disabled = user("disabled", "sales");
-    disabled.setEnable(false);
-    when(identity.creator("sales", "disabled")).thenReturn(disabled);
-
     var input = actionInput();
     for (String invalid : List.of("overseas", "disabled", "unknown")) {
       input.putArray("coauthorIds").add(invalid);
-      assertThrows(ScheduleException.class, () -> tasks.create(key, input, "en", false));
+      assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> tasks.create(key, input, "en", false));
       assertNull(store.get(id, false));
     }
 
     input.putArray("coauthorIds").add("bob");
     tasks.create(key, input, "en", false);
-    when(identity.creator("sales", "bob")).thenReturn(null);
+    when(principals.activePrincipalIds("sales", List.of("bob"))).thenReturn(Set.of());
     assertFalse(tasks.create(key, input, "en", false).created());
 
     input.put("revision", 1).putArray("coauthorIds").add("bob").add("overseas");
-    assertThrows(ScheduleException.class, () -> tasks.update(id, input, "en"));
+    assertThrows(org.springframework.web.server.ResponseStatusException.class, () -> tasks.update(id, input, "en"));
     assertEquals(1, store.get(id, false).revision());
 
     input.putArray("coauthorIds").add("bob");
@@ -818,14 +819,21 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     bobPermission.setFullData(true);
     when(permissions.getDataPermission("bob", "sales")).thenReturn(bobPermission);
     when(identity.dataPermission("sales", "bob")).thenReturn(bobPermission);
-    when(policy.managementOperations("sales", Set.of("schedule-management"))).thenReturn(Set.of("trigger.lifecycle.change", io.ontomato.dataengine.service.authorization.ObjectSave.TRIGGER));
+    var scheduleOperations = Set.of("trigger.lifecycle.change", io.ontomato.dataengine.service.authorization.ObjectSave.TRIGGER);
     var target = new ObjectTarget("sales", Kind.ACTION, "a");
+    jdbc.execute("CREATE TABLE action (id text PRIMARY KEY, domain_id text, status text, created_by text, coauthor_ids text)");
+    jdbc.update("INSERT INTO action VALUES (?, ?, ?, 'author', '[]')", target.id(), target.domainId(), Action.STATUS_PUBLISHED);
+    var scheduledPolicy = spy(new JdbcAuthorizationStore(jdbc, null));
+    doReturn(List.of(new PolicyRef("schedule-role", "schedule-management", PolicyKind.MANAGEMENT)))
+        .when(scheduledPolicy).policies("sales", Set.of("schedule-role"));
+    doReturn(scheduleOperations).when(scheduledPolicy).managementOperations("sales", Set.of("schedule-management"));
     when(subjects.resolveRoles("sales", "bob")).thenReturn(
         new RoleResolution(Set.of("poster"), Set.of("poster"), List.of(), Set.of(), Map.of(), false));
-    when(policy.policies("sales", Set.of("poster"))).thenReturn(List.of(new PolicyRef("poster", "posting", PolicyKind.OBJECT)));
-    when(policy.objectGrants(target, Verb.EXECUTE, Set.of("posting")))
-        .thenReturn(List.of(new ObjectGrant("posting", target, Verb.EXECUTE, GrantScope.ALL)));
-    var authorization = new AuthorizationService(subjects, policy,
+    doReturn(List.of(new PolicyRef("poster", "posting", PolicyKind.OBJECT)))
+        .when(scheduledPolicy).policies("sales", Set.of("poster"));
+    doReturn(List.of(new ObjectGrant("posting", target, Verb.EXECUTE, GrantScope.ALL)))
+        .when(scheduledPolicy).objectGrants(target, Verb.EXECUTE, Set.of("posting"));
+    var authorization = new AuthorizationService(subjects, scheduledPolicy,
         new ManagementOperations(List.of(new PlatformTasks.Operations(), new io.ontomato.dataengine.service.authorization.ObjectSave())), null, null);
     var definitions = new CapabilityDefinitions(authorization, identities);
     var actionAccess = new ActionAuthorization(authorization, mock(AdminService.class));
@@ -833,7 +841,7 @@ class PlatformScheduleTest extends PostgresTestDatabase {
     var realActions = scheduledActionService(actionAccess, programs);
     var capabilities = new TriggerCapabilities(realActions, actionAccess, mock(WorkflowService.class),
         mock(io.ontomato.dataengine.service.authorization.WorkflowStartAuthorization.class), "http://unused", "praxis-test-token");
-    var service = new PlatformTasks(store, identities, identity, credentials, applications, capabilities, definitions, transactions);
+    var service = new PlatformTasks(store, identities, identity, credentials, applications, capabilities, definitions, transactions, new DomainCoauthorValidator(principals));
     ReflectionTestUtils.setField(service, "configuredZone", "Asia/Shanghai");
     var key = UUID.randomUUID();
     var input = actionInput().put("executorId", "bob");
@@ -972,7 +980,7 @@ class PlatformScheduleTest extends PostgresTestDatabase {
          {"name":"dates","type":"TYPE_TIME_ARRAY"},{"name":"cutoff","type":"TYPE_TIME"}]
         """, Parameter.class));
     action.setFunction(function);
-    var service = spy(new ActionServiceImpl());
+    var service = spy(new ActionServiceImpl(mock(DomainCoauthorValidator.class)));
     doReturn(action).when(service).queryById("a");
     doReturn(List.of(action)).when(service).queryList(null, null, null, "sales");
     var queries = mock(OntologyQueryService.class);

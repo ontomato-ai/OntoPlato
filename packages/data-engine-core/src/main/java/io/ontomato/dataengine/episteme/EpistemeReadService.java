@@ -204,7 +204,7 @@ public class EpistemeReadService {
         var permission = scoped.permission();
         permission.getRequiredRowPermissions().put("episteme_passage", in("document_id", new ArrayList<>(documentIds)));
         var sourceAccess = new QueryAccessService.Access(scoped.user(), permission, scoped.grant(), scoped.credential(), scoped.expiresAt(),
-            scoped.classNames(), scoped.target(), scoped.executionUserId(), scoped.initiatorUserId());
+            scoped.classNames(), scoped.target(), scoped.executionUserId(), scoped.initiatorUserId(), scoped.originSessionToken());
         return readableRecordSourceIds(sourceAccess, "passage", passageIds);
     }
 

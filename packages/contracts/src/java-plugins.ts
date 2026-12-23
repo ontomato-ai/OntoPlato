@@ -3,30 +3,25 @@ import {
   marketIdSchema,
   marketPluginPendingStatusSchema,
   marketPluginRuntimeStatusSchema,
+  marketSourceLevelSchema,
 } from "./market";
 
 const identityRoot = "/internal/platform/identity-plugins/market";
 export const JAVA_IDENTITY_PLUGIN_MARKET_PATHS = {
   runtime: identityRoot + "/runtime",
-  adoptable: identityRoot + "/adoptable",
   preflight: identityRoot + "/preflight",
   save: identityRoot + "/save",
   uninstallPreflight: identityRoot + "/uninstall-preflight",
   delete: identityRoot + "/delete",
-  adoptPreflight: identityRoot + "/adopt-preflight",
-  adopt: identityRoot + "/adopt",
 } as const;
 
 const adapterRoot = "/internal/platform/data-adapters/market";
 export const JAVA_DATA_ADAPTER_MARKET_PATHS = {
   runtime: adapterRoot + "/runtime",
-  adoptable: adapterRoot + "/adoptable",
   preflight: adapterRoot + "/preflight",
   save: adapterRoot + "/save",
   uninstallPreflight: adapterRoot + "/uninstall-preflight",
   delete: adapterRoot + "/delete",
-  adoptPreflight: adapterRoot + "/adopt-preflight",
-  adopt: adapterRoot + "/adopt",
 } as const;
 
 const text = z.string().min(1);
@@ -53,11 +48,18 @@ export const javaPluginRuntimeStatusSchema = z.object({
   failureReason: text.nullish(),
   capabilities: z.array(text).nullish(),
   adapterTypes: z.array(text).nullish(),
-  pendingStatus: marketPluginPendingStatusSchema.nullable(),
+  pendingStatus: marketPluginPendingStatusSchema.nullish().transform(value => value ?? null),
   diskPresent: z.boolean(),
   diskMarketId: marketIdSchema.nullish(),
   diskVersion: text.nullish(),
   diskChecksum: text.nullish(),
+  diskDeclaredApiVersion: text.nullish(),
+  diskDeclaredApiVersions: z.array(text).nullish(),
+  diskMissingApiVersionHeader: z.boolean().nullish(),
+  diskTitle: text.nullish(),
+  diskPlatformRange: text.nullish(),
+  diskSourceLevel: marketSourceLevelSchema.nullish(),
+  diskProvides: z.array(text).nullish(),
   restartRequired: z.boolean(),
 });
 
@@ -70,23 +72,6 @@ export const javaDataAdapterRuntimeReportSchema = z.object({
   expectedApiVersion: z.number().int().positive(),
   builtInTypes: z.array(text),
   plugins: z.array(javaPluginRuntimeStatusSchema),
-});
-
-export const javaPluginAdoptableDirectorySchema = z.object({
-  assetId: text,
-  label: text,
-  version: text.nullish(),
-  digest: text.nullish(),
-  members: z.array(text).nullish(),
-  marketId: marketIdSchema.nullish(),
-  jarName: text.nullish(),
-  declaredApiVersion: text.nullish(),
-  expectedApiVersion: z.number().int().positive(),
-  spiCompatible: z.boolean(),
-});
-
-export const javaPluginAdoptableResponseSchema = z.object({
-  assets: z.array(javaPluginAdoptableDirectorySchema),
 });
 
 export const javaIdentityPluginPreflightResultSchema = z.object({
@@ -124,12 +109,5 @@ export const javaDataAdapterUninstallPreflightSchema = z.object({
   impacts: z.array(javaPluginIssueSchema),
 });
 
-export const javaPluginAdoptPreflightResultSchema = z.object({
-  asset: javaPluginAdoptableDirectorySchema,
-  issues: z.array(javaPluginIssueSchema),
-  impacts: z.array(javaPluginIssueSchema),
-});
-
 export type JavaPluginIssue = z.infer<typeof javaPluginIssueSchema>;
 export type JavaPluginRuntimeStatus = z.infer<typeof javaPluginRuntimeStatusSchema>;
-export type JavaPluginAdoptableDirectory = z.infer<typeof javaPluginAdoptableDirectorySchema>;

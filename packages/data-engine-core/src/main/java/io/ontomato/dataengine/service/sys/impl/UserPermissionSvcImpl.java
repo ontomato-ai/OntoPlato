@@ -339,12 +339,13 @@ public class UserPermissionSvcImpl implements UserPermissionSvc {
     }
 
     private DataPermissionResolution resolveDataPermissions(AuthorizationContext context) {
-        Set<String> classNames = parameterizedRowPermissionSvc.classNames(context.domainId());
+        Map<String, Object> jsonRule = parameterizedRowPermissionSvc.jsonRule(context.domainId());
+        Set<String> classNames = parameterizedRowPermissionSvc.classNames(jsonRule);
         // One computation reads each derived attribute once per batch of members, however many rules reference it.
         DerivedAttributeReads reads = new DerivedAttributeReads();
         List<String> dataPostIds = postIds(context.roles().effectiveRoleIds(), PolicyTypes.BUSINESS_DATA, context.domainId());
         UserDataPermission subject = assembleDataPermission(
-                dataPostIds, ignored -> Set.of(context.user().getId()), context.domainId(), classNames, true, reads);
+                dataPostIds, ignored -> Set.of(context.user().getId()), context.domainId(), classNames, true, reads, jsonRule);
 
         // The shared rows are the union of what each role of each share adds with that share's contributors; the
         // effective permission view shows these same parts.
@@ -359,7 +360,7 @@ public class UserPermissionSvcImpl implements UserPermissionSvc {
             Map<String, UserDataPermission> rowsByRole = new LinkedHashMap<>();
             coverage.contributorsByRole().forEach((roleId, contributors) -> {
                 UserDataPermission rows = assembleDataPermission(postIdsByRole.getOrDefault(roleId, Set.of()),
-                        ignored -> contributors, context.domainId(), classNames, false, reads);
+                        ignored -> contributors, context.domainId(), classNames, false, reads, jsonRule);
                 managed.mergeRows(rows);
                 rowsByRole.put(roleId, rows);
             });
@@ -377,7 +378,8 @@ public class UserPermissionSvcImpl implements UserPermissionSvc {
             String domainId,
             Set<String> classNames,
             boolean includeFields,
-            DerivedAttributeReads reads) {
+            DerivedAttributeReads reads,
+            Map<String, Object> jsonRule) {
         UserDataPermission result = new UserDataPermission();
         if (SystemUtils.isEmpty(postIds)) return result;
         Set<String> fullDataPostIds = postDao.getByIds(postIds).stream()
@@ -403,7 +405,7 @@ public class UserPermissionSvcImpl implements UserPermissionSvc {
             result.addRowPermission(permission.getPostId(), permission.getClassName(),
                     parameterizedRowPermissionSvc.resolve(
                             permission.getPostId(), permission.getClassName(), permission.getPermission(),
-                            subjectUserIds.apply(permission.getPostId()), domainId, reads));
+                            subjectUserIds.apply(permission.getPostId()), domainId, reads, jsonRule));
             rowPostsByClass.computeIfAbsent(permission.getClassName(), ignored -> new HashSet<>())
                     .add(permission.getPostId());
         }

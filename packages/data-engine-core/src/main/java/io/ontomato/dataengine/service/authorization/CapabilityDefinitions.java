@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service.authorization;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.*;
 
 import io.ontomato.dataengine.bean.function.Function;
@@ -12,7 +13,6 @@ import io.ontomato.dataengine.service.authorization.AuthorizationService.*;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 /**
  * The capability definitions' authorization entry: functions, metrics, triggers and workflows record Java users as
@@ -33,11 +33,25 @@ public class CapabilityDefinitions {
     }
 
     public SubjectContext subject(User user) {
-        return authorization.resolveSubject(new VerifiedIdentity(user.getDomainId(), user.getId(), CredentialLimit.UNRESTRICTED));
+        return subject(user, CredentialLimit.UNRESTRICTED);
+    }
+
+    public SubjectContext subject(User user, CredentialLimit limit) {
+        return authorization.resolveSubject(new VerifiedIdentity(user.getDomainId(), user.getId(), limit));
     }
 
     public boolean canRead(SubjectContext subject, ObjectAccess use) {
         return readDecision(subject, use).allowed();
+    }
+
+    public boolean canReadStored(SubjectContext subject, MetricView metric) {
+        return authorization.decideStoredDefinitionRead(subject.asJavaUser(), access(metric, Verb.VIEW)).allowed();
+    }
+
+    public boolean canReadStored(SubjectContext subject, Function function) {
+        String operation = function.getOperation();
+        return (Function.OPERATION_READ.equals(operation) || Function.OPERATION_WRITE.equals(operation))
+                && authorization.decideStoredDefinitionRead(subject.asJavaUser(), access(function, Verb.VIEW)).allowed();
     }
 
     public void requireRead(SubjectContext subject, ObjectAccess use) {
@@ -69,7 +83,7 @@ public class CapabilityDefinitions {
 
     public static ObjectAccess access(MetricView metric, Verb verb) {
         return access(metric.getDomainId(), Kind.METRIC, metric.getId(), metric.getCreatedBy(),
-                metric.getStatus(), MetricView.STATUS_PENDING_REVIEW, verb);
+                metric.getCoauthorIds(), metric.getStatus(), MetricView.STATUS_PENDING_REVIEW, verb);
     }
 
     public static Kind functionKind(String operation) {
@@ -78,7 +92,9 @@ public class CapabilityDefinitions {
 
     public static ObjectAccess access(Function function, Verb verb) {
         return new ObjectAccess(new ObjectTarget(function.getDomainId(), functionKind(function.getOperation()), function.getId()),
-                verb, new OwnerFacts(author(function.getCreatedBy()), function.isPublished() ? DefinitionState.PUBLISHED : DefinitionState.DRAFT));
+                verb, new OwnerFacts(author(function.getCreatedBy()),
+                        function.isPublished() ? DefinitionState.PUBLISHED : DefinitionState.DRAFT,
+                        function.getCoauthorIds()));
     }
 
     public static ObjectAccess access(Trigger trigger, Verb verb) {
@@ -97,25 +113,19 @@ public class CapabilityDefinitions {
                 new OwnerFacts(author(workflow.getCreatedBy()), state, workflow.getCoauthorIds()));
     }
 
-    private static ObjectAccess access(String domainId, Kind kind, String id, String owner, String status,
-                                       String draftStatus, Verb verb) {
+    private static ObjectAccess access(String domainId, Kind kind, String id, String owner, List<String> coauthors,
+                                       String status, String draftStatus, Verb verb) {
         return new ObjectAccess(new ObjectTarget(domainId, kind, id), verb,
-                new OwnerFacts(author(owner), status == null || draftStatus.equals(status) ? DefinitionState.DRAFT : DefinitionState.PUBLISHED));
+                new OwnerFacts(author(owner), status == null || draftStatus.equals(status) ? DefinitionState.DRAFT : DefinitionState.PUBLISHED, coauthors));
     }
 
     private static String author(String stored) {
         return stored == null || stored.isBlank() ? null : stored;
     }
 
-    public static final class Denied extends ResponseStatusException {
-        private final String code;
-
+    public static final class Denied extends PlatformRefusalException {
         public Denied(Decision decision) {
-            super(HttpStatus.FORBIDDEN, decision.reason());
-            this.code = decision.code();
-            getBody().setProperty("code", code);
+            super(HttpStatus.FORBIDDEN, decision.code(), decision.reason(), decision.params());
         }
-
-        public String code() { return code; }
     }
 }

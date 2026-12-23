@@ -1,3 +1,4 @@
+import { readJsonBody, responseError } from "./http-error.mjs";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -22,7 +23,7 @@ function explainActionError(message) {
   if (/frozen|publishedIsFrozen/i.test(text))
     return "A published action is frozen. Create a new action instead of editing this one.";
   if (/AGENT_UPLOAD_UNSUPPORTED|requires file upload|file upload/i.test(text))
-    return "This action requires a file upload and cannot be invoked directly by an agent; ask the user to run it from an application panel.";
+    return "This action requires a file upload. Attach the file and retry the Action.";
   return text;
 }
 
@@ -36,17 +37,15 @@ export async function executeStandaloneAction(baseUrl, headers, id, parameters, 
   const response = await fetch(`${baseUrl}/action/execute`, {
     method: "POST", headers: { "X-Requested-With": "XMLHttpRequest", ...headers }, body, redirect: "error",
   });
-  const text = await response.text();
-  let receipt;
-  try {
-    receipt = JSON.parse(text);
-  } catch {
-    throw new Error(`Action execution returned non-JSON (HTTP ${response.status}): ${text.slice(0, 300)}`);
-  }
-  if (!response.ok || receipt.success !== true || receipt.data?.error) {
-    const error = receipt.data?.error || receipt.message || receipt.msg || receipt.error?.message ||
-      (typeof receipt.error === "string" ? receipt.error : `HTTP ${response.status}`);
-    return { ok: false, message: explainActionError(error), raw: String(error) };
+  const receipt = await readJsonBody(response);
+  if (!response.ok || receipt?.success !== true || receipt.data?.error) {
+    const error = receipt?.data?.error || receipt?.message || receipt?.msg || receipt?.error?.message ||
+      (typeof receipt?.error === "string" ? receipt.error : `HTTP ${response.status}`);
+    const payload = receipt?.data?.error && !receipt.error ? { ...receipt, error: receipt.data.error } : receipt;
+    const problem = responseError(response, payload);
+    const message = explainActionError(error);
+    problem.message = message;
+    return { ok: false, message, raw: String(error), error: problem };
   }
 
   const data = receipt.data;

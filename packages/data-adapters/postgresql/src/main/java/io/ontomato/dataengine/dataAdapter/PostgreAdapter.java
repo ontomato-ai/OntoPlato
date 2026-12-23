@@ -22,6 +22,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -36,6 +37,7 @@ import io.ontomato.dataengine.config.DataRagConfig;
 import io.ontomato.dataengine.dao.VectorResourceDao;
 import io.ontomato.dataengine.util.ErrorText;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
+import io.ontomato.dataengine.service.OntologyInterfaceRegistry;
 import io.ontomato.dataengine.util.DslUtil;
 import io.ontomato.dataengine.util.HttpRequestUtil;
 
@@ -50,6 +52,11 @@ public class PostgreAdapter extends SandboxDataAdapter {
 	public PostgreAdapter(DataAdapterConnection connection, Map<String, Object> jsonRule) {
 		this.connection = connection;
 		this.jsonRule = jsonRule;
+	}
+
+	@Override
+	public boolean supportsInterfaceReads() {
+		return true;
 	}
 
 	@Override
@@ -107,6 +114,7 @@ public class PostgreAdapter extends SandboxDataAdapter {
 				classAttrTypeMap.put((String) classDef.get("className"), attrTypeMap);
 				classEnableAttrsMap.put((String) classDef.get("className"), enableAttrs);
 			}
+			SqlInterfaceReadCompiler.registerLogicalTypes(jsonRule, classAttrTypeMap);
 			@SuppressWarnings("unchecked")
 			Map<String, Object> relationship_rule = (Map<String, Object>) jsonRule.get("relationship_rule");
 
@@ -117,169 +125,22 @@ public class PostgreAdapter extends SandboxDataAdapter {
 					.getJSONArray("objects");
 			String subSelectWhere = "";
 			Map<Integer, String[]> idxMap = new HashMap<>();
+			Map<Integer, JSONObject> objectByIdx = new HashMap<>();
 			for (int i = 0; i < objects.size(); i++) {
 				JSONObject object = objects.getJSONObject(i);
 				String className = object.getString("class");
 				String alias = object.getString("variable");
 				idxMap.put(object.getInteger("idx"), new String[] { className, alias });
+				objectByIdx.put(object.getInteger("idx"), object);
 				Map<String, String> attrTypeMap = classAttrTypeMap.get(className);
 				String objWhere = "";
-				if (object.getJSONObject("conditions") != null) {
-					JSONObject conditions = object.getJSONObject("conditions");
-					if (conditions.getJSONObject("properties") != null) {
-						JSONObject properties = conditions.getJSONObject("properties");
-						List<Object[]> queue = new ArrayList<>();
-						queue.add(new Object[] { properties, null });
-						while (!queue.isEmpty()) {
-							Object[] objs = queue.removeFirst();
-							JSONObject cond = objs[0] == null ? null : (JSONObject) objs[0];
-							String and_or_end = objs[1] == null ? null : (String) objs[1];
-							if (cond == null && and_or_end != null) {
-								objWhere += and_or_end;
-							} else if (cond.getJSONArray("and") != null && cond.getJSONArray("and").size() > 0) {
-								objWhere += "(";
-								List<Object[]> newQueue = new ArrayList<>();
-								JSONArray ands = cond.getJSONArray("and");
-								for (int j = 0; j < ands.size(); j++) {
-									JSONObject and = ands.getJSONObject(j);
-									newQueue.add(new Object[] { and, null });
-									if (j < ands.size() - 1) {
-										newQueue.add(new Object[] { null, " and " });
-									}
-								}
-								newQueue.add(new Object[] { null, ")" });
-								newQueue.addAll(queue);
-								queue = newQueue;
-							} else if (cond.getJSONArray("or") != null && cond.getJSONArray("or").size() > 0) {
-								objWhere += "(";
-								List<Object[]> newQueue = new ArrayList<>();
-								JSONArray ors = cond.getJSONArray("or");
-								for (int j = 0; j < ors.size(); j++) {
-									JSONObject or = ors.getJSONObject(j);
-									newQueue.add(new Object[] { or, null });
-									if (j < ors.size() - 1) {
-										newQueue.add(new Object[] { null, " or " });
-									}
-								}
-								newQueue.add(new Object[] { null, ")" });
-								newQueue.addAll(queue);
-								queue = newQueue;
-							} else if (cond.getJSONArray("not") != null && cond.getJSONArray("not").size() > 0) {
-								objWhere += "(not (";
-								List<Object[]> newQueue = new ArrayList<>();
-								newQueue.add(new Object[] { DslGrammarValidator.negated(cond), null });
-								newQueue.add(new Object[] { null, "))" });
-								newQueue.addAll(queue);
-								queue = newQueue;
-							} else {
-								String attr = cond.getString("field");
-								String type = attrTypeMap.get(attr);
-								String column = columnReference(alias, physicalIdentifier(attr));
-								String sqlCond = null;
-								if ("=".equals(cond.getString("operator"))
-										|| "!=".equals(cond.getString("operator"))) {
-									if ("varchar".equals(type) || "text".equals(type)) {
-										sqlCond = column + " " + cond.getString("operator")
-												+ " '" + cond.getString("value").replace("'", "''") + "'";
-									} else if ("int".equals(type) || "long".equals(type) || "float".equals(type) || "double".equals(type)) {
-										sqlCond = column + " " + cond.getString("operator")
-												+ " " + cond.get("value");
-									} else if ("boolean".equals(type)) {
-										sqlCond = column + " " + cond.getString("operator")
-												+ " " + booleanLiteral(cond.get("value"));
-									} else if ("date".equals(type) || "timestamp".equals(type) || "datetime".equals(type)) {
-										sqlCond = column + " " + cond.getString("operator")
-												+ " " + timeLiteral(cond.get("value"));
-									}
-								} else if ("like".equals(cond.getString("operator")) && LikePattern.escaped(cond)) {
-									if ("varchar".equals(type) || "text".equals(type)) {
-										String pattern = LikePattern.of(cond, true).sql("").replace("'", "''");
-										sqlCond = column + " like '" + pattern + "' escape '!'";
-									}
-								} else if ("like".equals(cond.getString("operator"))
-										|| "not like".equals(cond.getString("operator"))) {
-									if ("varchar".equals(type) || "text".equals(type)) {
-										String value = cond.getString("value").replace("'", "''").trim();
-										if (!value.startsWith("%") && !value.endsWith("%")) {
-											value = "%" + value + "%";
-										}
-										sqlCond = column + " " + cond.getString("operator")
-												+ " '" + value + "'";
-									}
-								} else if (">".equals(cond.getString("operator"))
-										|| ">=".equals(cond.getString("operator"))
-										|| "<=".equals(cond.getString("operator"))
-										|| "<".equals(cond.getString("operator"))) {
-									if ("int".equals(type) || "long".equals(type) || "float".equals(type) || "double".equals(type)) {
-										sqlCond = column + " " + cond.getString("operator")
-												+ " " + cond.get("value");
-									} else if ("date".equals(type) || "timestamp".equals(type) || "datetime".equals(type)) {
-										sqlCond = column + " " + cond.getString("operator")
-												+ " " + timeLiteral(cond.get("value"));
-									} else if ("varchar".equals(type)) {
-										sqlCond = column + " " + cond.getString("operator")
-												+ " '" + cond.get("value").toString().replace("'", "''") + "'";
-									}
-								} else if ("between".equals(cond.getString("operator"))) {
-									JSONArray value = cond.getJSONArray("value");
-									if ("int".equals(type) || "long".equals(type) || "float".equals(type) || "double".equals(type)) {
-										sqlCond = "(" + column + " >= " + value.get(0)
-												+ " and " + column + " <= " + value.get(1) + ")";
-									} else if ("date".equals(type) || "timestamp".equals(type) || "datetime".equals(type)) {
-										sqlCond = "(" + column + " >= " + timeLiteral(value.get(0))
-												+ " and " + column
-												+ " <= " + timeLiteral(value.get(1)) + ")";
-									} else if ("varchar".equals(type)) {
-										sqlCond = "(" + column + " >= '" + value.get(0).toString().replace("'", "''")
-												+ "' and " + column + " <= '" + value.get(1).toString().replace("'", "''") + "')";
-									}
-								} else if ("in".equals(cond.getString("operator"))) {
-									JSONArray value = cond.getJSONArray("value");
-									if ("varchar".equals(type) || "text".equals(type)) {
-										String in = "";
-										for (int j = 0; j < value.size(); j++) {
-											in += "'" + value.getString(j).replace("'", "''") + "',";
-										}
-										in = "(" + in.substring(0, in.length() - 1) + ")";
-										sqlCond = column + " in " + in;
-									} else if ("int".equals(type) || "long".equals(type) || "float".equals(type) || "double".equals(type)) {
-										String in = "";
-										for (int j = 0; j < value.size(); j++) {
-											in += value.get(j) + ",";
-										}
-										in = "(" + in.substring(0, in.length() - 1) + ")";
-										sqlCond = column + " in " + in;
-									} else if ("boolean".equals(type)) {
-										String in = "";
-										for (int j = 0; j < value.size(); j++) {
-											in += booleanLiteral(value.get(j)) + ",";
-										}
-										in = "(" + in.substring(0, in.length() - 1) + ")";
-										sqlCond = column + " in " + in;
-									} else if ("date".equals(type) || "timestamp".equals(type) || "datetime".equals(type)) {
-										String in = "";
-										for (int j = 0; j < value.size(); j++) {
-											in += timeLiteral(value.get(j)) + ",";
-										}
-										in = "(" + in.substring(0, in.length() - 1) + ")";
-										sqlCond = column + " in " + in;
-									}
-								} else if ("is".equals(cond.getString("operator"))
-										|| "is not".equals(cond.getString("operator"))) {
-									sqlCond = column + " " + cond.getString("operator") + " null";
-								}
-								if (sqlCond == null) {
-									throw new DslContractViolationException(
-											DslContractViolationException.Code.UNSUPPORTED_OPERATOR_FOR_TYPE,
-											"conditions.properties",
-											"operator '" + cond.getString("operator") + "' on field '" + attr
-													+ "' of type '" + type + "' is not supported by "
-													+ getClass().getSimpleName());
-								}
-								objWhere += sqlCond;
-							}
-						}
-					}
+				if (object.getJSONObject("conditions") != null
+						&& object.getJSONObject("conditions").getJSONObject("properties") != null) {
+					objWhere = propertyConditionsSql(
+							object.getJSONObject("conditions").getJSONObject("properties"),
+							attrTypeMap,
+							alias,
+							OntologyInterfaceRegistry.isInterface(jsonRule, className));
 				}
 				if (!"".equals(objWhere)) {
 					subSelectWhere += objWhere + " and ";
@@ -296,6 +157,10 @@ public class PostgreAdapter extends SandboxDataAdapter {
 			// must fail loudly: returning the one-hop answer would look like the requested result.
 			KeyFieldGraphContract.requireSupported(relationships, "relationship");
 			if (relationships != null && relationships.size() > 0) {
+				if (SqlInterfaceReadCompiler.usesInterfaceRelationship(jsonRule, objects, relationships)) {
+					subSelectFrom = SqlInterfaceReadCompiler.interfaceRelationshipFrom(
+							jsonRule, objects, relationships, classAttrTypeMap, interfaceDialect());
+				} else {
 				Set<Integer> inJoinIdxs = new HashSet<>();
 				Set<Integer> inJoinRelIndexes = new HashSet<>();
 				List<String> innerJoinSqls = new ArrayList<>();
@@ -386,8 +251,20 @@ public class PostgreAdapter extends SandboxDataAdapter {
 								}
 								continue;
 							}
-							String fromTable = physicalIdentifier(fromClassAlias[0]) + " as " + quoteIdentifier(fromClassAlias[1]);
-							String toTable = physicalIdentifier(toClassAlias[0]) + " as " + quoteIdentifier(toClassAlias[1]);
+							String fromTable = SqlInterfaceReadCompiler.objectFrom(
+									jsonRule,
+									fromClassAlias[0],
+									fromClassAlias[1],
+									SqlInterfaceReadCompiler.rowPermissions(objectByIdx.get(fromIdx)),
+									classAttrTypeMap,
+									interfaceDialect());
+							String toTable = SqlInterfaceReadCompiler.objectFrom(
+									jsonRule,
+									toClassAlias[0],
+									toClassAlias[1],
+									SqlInterfaceReadCompiler.rowPermissions(objectByIdx.get(toIdx)),
+									classAttrTypeMap,
+									interfaceDialect());
 							String joinCondition = columnReference(fromClassAlias[1], physicalIdentifier(rel.fromField()))
 									+ " = " + columnReference(toClassAlias[1], physicalIdentifier(rel.toField()));
 							if (inJoinIdxs.isEmpty()) {
@@ -432,19 +309,53 @@ public class PostgreAdapter extends SandboxDataAdapter {
 				for (String innerJoinSql : innerJoinSqls) {
 					subSelectFrom += innerJoinSql + "\n";
 				}
+				}
 			} else {
-				subSelectFrom = physicalIdentifier(objects.getJSONObject(0).getString("class")) + " as "
-						+ quoteIdentifier(objects.getJSONObject(0).getString("variable"));
+				JSONObject object = objects.getJSONObject(0);
+				subSelectFrom = SqlInterfaceReadCompiler.objectFrom(
+						jsonRule,
+						object.getString("class"),
+						object.getString("variable"),
+						SqlInterfaceReadCompiler.rowPermissions(object),
+						classAttrTypeMap,
+						interfaceDialect());
 			}
 
 			String subSelectSelect = "";
 			JSONArray outputFields = firstStep.getJSONObject("output").getJSONArray("fields");
+			Map<String, String> classByVariable = new HashMap<>();
+			for (String[] classAndAlias : idxMap.values()) {
+				classByVariable.put(classAndAlias[1], classAndAlias[0]);
+			}
+			Set<String> interfaceVariables = classByVariable.entrySet().stream()
+					.filter(entry -> OntologyInterfaceRegistry.isInterface(jsonRule, entry.getValue()))
+					.map(Map.Entry::getKey)
+					.collect(Collectors.toSet());
+			Set<String> groupedFields = new HashSet<>();
+			JSONObject groupBy = firstStep.getJSONObject("output").getJSONObject("group_by");
+			if (groupBy != null && groupBy.getJSONArray("fields") != null) {
+				for (Object value : groupBy.getJSONArray("fields")) {
+					JSONObject grouped = (JSONObject) value;
+					groupedFields.add(grouped.getString("variable") + "\0" + grouped.getString("field"));
+				}
+			}
 			boolean hadDistinct = false;
 			for (int i = 0; i < outputFields.size(); i++) {
 				JSONObject field = outputFields.getJSONObject(i);
-				String column = columnReference(field.getString("variable"), physicalIdentifier(field.getString("field")));
+				String variable = field.getString("variable");
+				String fieldName = field.getString("field");
 				String function = field.getString("function");
 				boolean distinct = field.getBooleanValue("distinct");
+				String sourceClass = classByVariable.get(variable);
+				String columnName = fieldName;
+				if ((function == null || function.isBlank())
+						&& !groupedFields.contains(variable + "\0" + fieldName)
+						&& !fieldName.startsWith("__ontomato_")
+						&& SqlInterfaceReadCompiler.isInterfaceAttribute(jsonRule, sourceClass, fieldName)) {
+					columnName = OntologyInterfaceRegistry.INTERFACE_DETAIL_PREFIX + fieldName;
+				}
+				String column = columnReference(variable,
+						interfaceVariables.contains(variable) ? quoteIdentifier(columnName) : physicalIdentifier(columnName));
 				String colSql;
 				if (function != null && !function.isBlank()) {
 					colSql = function + "(" + (distinct ? "distinct " : "") + column + ")";
@@ -465,8 +376,8 @@ public class PostgreAdapter extends SandboxDataAdapter {
 					+ ("".equals(subSelectWhere) ? "" : "where\n    " + subSelectWhere);
 
 			if (steps.size() == 1) {
-				subSelectSql = appendGroupByHaving(firstStep, subSelectSql, null);
-				subSelectSql = appendOrderBy(firstStep, subSelectSql, null);
+				subSelectSql = appendGroupByHaving(firstStep, subSelectSql, null, interfaceVariables);
+				subSelectSql = appendOrderBy(firstStep, subSelectSql, null, interfaceVariables);
 				subSelectSql = appendLimit(firstStep, subSelectSql, rowLimit);
 				return subSelectSql;
 			} else {
@@ -505,8 +416,8 @@ public class PostgreAdapter extends SandboxDataAdapter {
 						+ subSelectSql + "\n"
 						+ ") as " + quoteIdentifier(tmpClassAs);
 
-				sql = appendGroupByHaving(secondStep, sql, tmpClassAs);
-				sql = appendOrderBy(secondStep, sql, tmpClassAs);
+				sql = appendGroupByHaving(secondStep, sql, tmpClassAs, interfaceVariables);
+				sql = appendOrderBy(secondStep, sql, tmpClassAs, interfaceVariables);
 				sql = appendLimit(secondStep, sql, rowLimit);
 				return sql;
 			}
@@ -520,7 +431,8 @@ public class PostgreAdapter extends SandboxDataAdapter {
 		}
 	}
 
-	private String appendGroupByHaving(JSONObject step, String sql, String tmpClassAs) {
+	private String appendGroupByHaving(JSONObject step, String sql, String tmpClassAs,
+			Set<String> interfaceVariables) {
 		if (step.getJSONObject("output").getJSONObject("group_by") == null) {
 			return sql;
 		}
@@ -532,7 +444,8 @@ public class PostgreAdapter extends SandboxDataAdapter {
 				if (tmpClassAs != null) {
 					sql += columnReference(tmpClassAs, quoteIdentifier(field.getString("field")));
 				} else {
-					sql += columnReference(field.getString("variable"), physicalIdentifier(field.getString("field")));
+					sql += columnReference(field.getString("variable"),
+							logicalIdentifier(field.getString("variable"), field.getString("field"), interfaceVariables));
 				}
 				sql += (i == groupBy.getJSONArray("fields").size() - 1 ? "" : ",");
 			}
@@ -545,7 +458,9 @@ public class PostgreAdapter extends SandboxDataAdapter {
 							: (havingCond.getBoolean("distinct") != null && havingCond.getBoolean("distinct")
 									? "distinct "
 									: "")
-									+ columnReference(havingCond.getString("variable"), physicalIdentifier(havingCond.getString("field")));
+									+ columnReference(havingCond.getString("variable"),
+											logicalIdentifier(havingCond.getString("variable"),
+													havingCond.getString("field"), interfaceVariables));
 					sql += havingCond.getString("function") + "(" + ref
 							+ ") " + havingCond.getString("operator") + " " + havingCond.get("value")
 							+ (i == groupBy.getJSONArray("having").size() - 1 ? "" : " and ");
@@ -555,7 +470,8 @@ public class PostgreAdapter extends SandboxDataAdapter {
 		return sql;
 	}
 
-	private String appendOrderBy(JSONObject step, String sql, String tmpClassAs) {
+	private String appendOrderBy(JSONObject step, String sql, String tmpClassAs,
+			Set<String> interfaceVariables) {
 		JSONObject output = step.getJSONObject("output");
 		JSONObject orderBy = output.getJSONObject("sort");
 		if (orderBy == null) {
@@ -570,7 +486,9 @@ public class PostgreAdapter extends SandboxDataAdapter {
 				String field = order.getString("field");
 				boolean outputAlias = fields.stream().anyMatch(projection -> field.equals(((JSONObject) projection).getString("as")));
 				sql += (variable == null || outputAlias ? quoteIdentifier(field)
-						: columnReference(variable, tmpClassAs == null ? physicalIdentifier(field) : quoteIdentifier(field))) + " "
+						: columnReference(variable, tmpClassAs == null
+								? logicalIdentifier(variable, field, interfaceVariables)
+								: quoteIdentifier(field))) + " "
 						+ ("desc".equals(order.getString("order")) ? "desc" : "")
 						+ (i == orderBy.getJSONArray("fields").size() - 1 ? "" : ",");
 			}
@@ -594,6 +512,170 @@ public class PostgreAdapter extends SandboxDataAdapter {
 		sql += "\nlimit " + limit.getInteger("count") + " offset " + offset;
 		rowLimit.terminalLimit(limit.getInteger("count"), false);
 		return sql;
+	}
+
+	private String propertyConditionsSql(
+			JSONObject condition, Map<String, String> attrTypeMap, String alias, boolean interfaceSource) {
+		StringBuilder sql = new StringBuilder();
+		appendPropertyCondition(condition, attrTypeMap, alias, interfaceSource, sql);
+		return sql.toString();
+	}
+
+	private void appendPropertyCondition(
+			JSONObject condition,
+			Map<String, String> attrTypeMap,
+			String alias,
+			boolean interfaceSource,
+			StringBuilder sql) {
+		if (condition == null) return;
+		if (condition.getJSONArray("and") != null && !condition.getJSONArray("and").isEmpty()) {
+			appendLogicalCondition(condition.getJSONArray("and"), " and ", attrTypeMap, alias, interfaceSource, sql);
+			return;
+		}
+		if (condition.getJSONArray("or") != null && !condition.getJSONArray("or").isEmpty()) {
+			appendLogicalCondition(condition.getJSONArray("or"), " or ", attrTypeMap, alias, interfaceSource, sql);
+			return;
+		}
+		if (condition.getJSONArray("not") != null && !condition.getJSONArray("not").isEmpty()) {
+			sql.append("(not (");
+			appendPropertyCondition(DslGrammarValidator.negated(condition), attrTypeMap, alias, interfaceSource, sql);
+			sql.append("))");
+			return;
+		}
+		String attr = condition.getString("field");
+		if (attr == null || attr.isBlank()) {
+			throw new DslContractViolationException(
+					DslContractViolationException.Code.INVALID_GRAMMAR,
+					"conditions.properties",
+					"property condition requires a non-empty field and operator");
+		}
+		String type = attrTypeMap.get(attr);
+		String column = columnReference(alias, interfaceSource ? quoteIdentifier(attr) : physicalIdentifier(attr));
+		String sqlCondition = null;
+		String operator = condition.getString("operator");
+		Object rawValue = condition.get("value");
+		if ("=".equals(operator) || "!=".equals(operator)) {
+			if ("varchar".equals(type) || "text".equals(type)) {
+				sqlCondition = column + " " + operator + " '" + Objects.toString(rawValue, "").replace("'", "''") + "'";
+			} else if ("int".equals(type) || "long".equals(type) || "float".equals(type) || "double".equals(type)) {
+				sqlCondition = column + " " + operator + " " + rawValue;
+			} else if ("boolean".equals(type)) {
+				sqlCondition = column + " " + operator + " " + booleanLiteral(rawValue);
+			} else if ("date".equals(type) || "timestamp".equals(type) || "datetime".equals(type)) {
+				sqlCondition = column + " " + operator + " " + timeLiteral(rawValue);
+			}
+		} else if ("like".equals(operator) && LikePattern.escaped(condition)) {
+			if ("varchar".equals(type) || "text".equals(type)) {
+				String pattern = LikePattern.of(condition, true).sql("").replace("'", "''");
+				sqlCondition = column + " like '" + pattern + "' escape '!'";
+			}
+		} else if ("like".equals(operator) || "not like".equals(operator)) {
+			if ("varchar".equals(type) || "text".equals(type)) {
+				String value = Objects.toString(rawValue, "").replace("'", "''").trim();
+				if (!value.startsWith("%") && !value.endsWith("%")) value = "%" + value + "%";
+				sqlCondition = column + " " + operator + " '" + value + "'";
+			}
+		} else if (">".equals(operator) || ">=".equals(operator) || "<=".equals(operator)
+				|| "<".equals(operator)) {
+			if ("int".equals(type) || "long".equals(type) || "float".equals(type) || "double".equals(type)) {
+				sqlCondition = column + " " + operator + " " + rawValue;
+			} else if ("date".equals(type) || "timestamp".equals(type) || "datetime".equals(type)) {
+				sqlCondition = column + " " + operator + " " + timeLiteral(rawValue);
+			} else if ("varchar".equals(type)) {
+				sqlCondition = column + " " + operator + " '"
+						+ Objects.toString(rawValue, "").replace("'", "''") + "'";
+			}
+		} else if ("between".equals(operator)) {
+			JSONArray value = condition.getJSONArray("value");
+			if ("int".equals(type) || "long".equals(type) || "float".equals(type) || "double".equals(type)) {
+				sqlCondition = "(" + column + " >= " + value.get(0)
+						+ " and " + column + " <= " + value.get(1) + ")";
+			} else if ("date".equals(type) || "timestamp".equals(type) || "datetime".equals(type)) {
+				sqlCondition = "(" + column + " >= " + timeLiteral(value.get(0))
+						+ " and " + column + " <= " + timeLiteral(value.get(1)) + ")";
+			} else if ("varchar".equals(type)) {
+				sqlCondition = "(" + column + " >= '" + value.get(0).toString().replace("'", "''")
+						+ "' and " + column + " <= '" + value.get(1).toString().replace("'", "''") + "')";
+			}
+		} else if ("in".equals(operator)) {
+			JSONArray value = condition.getJSONArray("value");
+			List<String> literals = new ArrayList<>();
+			if ("varchar".equals(type) || "text".equals(type)) {
+				for (Object item : value) literals.add("'" + Objects.toString(item, "").replace("'", "''") + "'");
+			} else if ("int".equals(type) || "long".equals(type) || "float".equals(type) || "double".equals(type)) {
+				for (Object item : value) literals.add(Objects.toString(item));
+			} else if ("boolean".equals(type)) {
+				for (Object item : value) literals.add(booleanLiteral(item));
+			} else if ("date".equals(type) || "timestamp".equals(type) || "datetime".equals(type)) {
+				for (Object item : value) literals.add(timeLiteral(item));
+			}
+			if (!literals.isEmpty()) sqlCondition = column + " in (" + String.join(", ", literals) + ")";
+		} else if ("is".equals(operator) || "is not".equals(operator)) {
+			sqlCondition = column + " " + operator + " null";
+		}
+		if (sqlCondition == null) {
+			throw new DslContractViolationException(
+					DslContractViolationException.Code.UNSUPPORTED_OPERATOR_FOR_TYPE,
+					"conditions.properties",
+					"operator '" + operator + "' on field '" + attr + "' of type '" + type
+							+ "' is not supported by " + getClass().getSimpleName());
+		}
+		sql.append(sqlCondition);
+	}
+
+	private void appendLogicalCondition(
+			JSONArray conditions,
+			String separator,
+			Map<String, String> attrTypeMap,
+			String alias,
+			boolean interfaceSource,
+			StringBuilder sql) {
+		sql.append("(");
+		for (int i = 0; i < conditions.size(); i++) {
+			if (i > 0) sql.append(separator);
+			JSONObject child = conditions.getJSONObject(i);
+			if (child == null) {
+				throw new DslContractViolationException(
+						DslContractViolationException.Code.INVALID_GRAMMAR,
+						"conditions.properties",
+						"Logical condition entries must be objects");
+			}
+			appendPropertyCondition(child, attrTypeMap, alias, interfaceSource, sql);
+		}
+		sql.append(")");
+	}
+
+	private static String logicalIdentifier(String variable, String field, Set<String> interfaceVariables) {
+		return interfaceVariables.contains(variable) ? quoteIdentifier(field) : physicalIdentifier(field);
+	}
+
+	private SqlInterfaceReadCompiler.Dialect interfaceDialect() {
+		return new SqlInterfaceReadCompiler.Dialect() {
+			@Override
+			public String quoteIdentifier(String identifier) {
+				return PostgreAdapter.quoteIdentifier(identifier);
+			}
+
+			@Override
+			public String physicalIdentifier(String identifier) {
+				return PostgreAdapter.physicalIdentifier(identifier);
+			}
+
+			@Override
+			public String stringLiteral(String value) {
+				return "'" + value.replace("'", "''") + "'";
+			}
+
+			@Override
+			public String booleanLiteral(Object value) {
+				return PostgreAdapter.booleanLiteral(value);
+			}
+
+			@Override
+			public String junctionTable(OntologyRelation relation) {
+				return junctionTableName(relation);
+			}
+		};
 	}
 
 	@Override
@@ -1490,10 +1572,16 @@ public class PostgreAdapter extends SandboxDataAdapter {
 	@Override
 	public Map<String, Object> query(JSONObject dsl, String sandboxId, String domainId, VectorResourceDao vectorResourceDao, DataRagConfig dataRagConfig, UserDataPermission permission) throws Exception {
 		boolean inSandbox = inSandbox(sandboxId);
+		if (inSandbox && referencesInterface(dsl, jsonRule)) {
+			throw new DslContractViolationException(
+					DslContractViolationException.Code.UNSUPPORTED_CONSTRUCT,
+					"class",
+					"Interface reads are not supported in a sandbox");
+		}
 
 		JSONArray dsls = new JSONArray();
     	dsls.add(dsl);
-    	List<Map<String, Object>> classDefs = (List<Map<String, Object>>)jsonRule.get("classDef");
+		List<Map<String, Object>> classDefs = OntologyInterfaceRegistry.readTypes(jsonRule);
 		String dslStr = DslUtil.normalizeClassNames(JSONArray.toJSONString(dsls, Feature.WriteMapNullValue), classDefs);
 		dslStr = DslUtil.setConditionTimeColumnToCorrectFormat(dslStr, dataRagConfig.getDslMightTimeFormats(), classDefs, timeConditionsAsEpochMillis(), timeConditionZone());
 
@@ -1521,6 +1609,23 @@ public class PostgreAdapter extends SandboxDataAdapter {
 			dataMap.put("error", ErrorText.queryError(result.failure().cause()));
 		}
 		return dataMap;
+	}
+
+	private static boolean referencesInterface(Object value, Map<String, Object> jsonRule) {
+		if (value instanceof Map<?, ?> map) {
+			Object className = map.get("class");
+			if (className instanceof String name && OntologyInterfaceRegistry.isInterface(jsonRule, name)) {
+				return true;
+			}
+			for (Object child : map.values()) {
+				if (referencesInterface(child, jsonRule)) return true;
+			}
+		} else if (value instanceof Iterable<?> items) {
+			for (Object child : items) {
+				if (referencesInterface(child, jsonRule)) return true;
+			}
+		}
+		return false;
 	}
 
 

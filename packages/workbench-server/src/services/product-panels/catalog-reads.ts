@@ -567,7 +567,6 @@ export function createProductPanelReadAdapter(
             kind: "PANEL" as const,
             id: item.id,
             name: item.name || item.id,
-            ownerFacts: { ownerId: item.ownerId, state: "PUBLISHED" as const },
           })),
           viewer,
         ),
@@ -1188,7 +1187,6 @@ export function createProductProjectionReadAdapter(
             kind: "PROJECTION" as const,
             id: item.id,
             name: item.name || item.id,
-            ownerFacts: { ownerId: item.ownerId, state: "PUBLISHED" as const },
           })),
           viewer,
         ),
@@ -1458,7 +1456,7 @@ function memberDirectoryCall(parameters: PrincipalDirectoryRequest): NonNullable
 
 function requireReadyCatalogueFact(result: JavaPanelReadResult) {
   if (result.status === "ready") return result;
-  if (result.status === "forbidden") throw new HttpError(403, result.error, result.code ?? undefined);
+  if (result.status === "forbidden") throw new HttpError(403, result.error, result.code ?? undefined, undefined, { source: "java", params: result.params });
   if (result.status === "error") throw new HttpError(502, result.error, result.code ?? undefined);
   throw new HttpError(502, "The catalogue owner did not return the requested facts", "PANEL_READ_OWNER_RESPONSE_INVALID");
 }
@@ -1489,7 +1487,6 @@ async function prepareProductPanelQuery(
           kind: "PANEL" as const,
           id: item.id,
           name: item.name || item.id,
-          ownerFacts: { ownerId: item.ownerId, state: "PUBLISHED" as const },
         })),
         viewer,
       );
@@ -1578,7 +1575,6 @@ async function prepareProductProjectionCatalogueQuery(
           kind: "PROJECTION" as const,
           id: item.id,
           name: item.name || item.id,
-          ownerFacts: { ownerId: item.ownerId, state: "PUBLISHED" as const },
         })),
         viewer,
       );

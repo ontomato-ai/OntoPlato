@@ -3,6 +3,7 @@ import type { DomainComponentRuntime } from "@ontomato/contracts/domain-componen
 import type { PanelTemplateComponents } from "@ontomato/contracts/domain-component-runtime";
 import { effectScope, h, onScopeDispose, ref, watch, type Component, type Ref, type VNode, type Slots } from "vue";
 import { createApplicationFilesClient } from "./application-files";
+import { createAgentSessionStateClient } from "./agent-session-state";
 import type { PanelManifest, PanelMemberPath } from "@ontomato/contracts/panel-manifest";
 import type { ProductPanelNestedReadRequest } from "@ontomato/contracts/panel-host";
 import type { DirectPanelMount as HostDirectPanelMount, DirectPanelRun } from "./direct-host";
@@ -15,6 +16,7 @@ import { type PanelMessages, type ProductProjectionRenderResponse } from "@ontom
 import type { PanelCandidateOperationSource } from "@ontomato/contracts/panel-host";
 import { panelHumanOperations, type PanelOperationUse } from "./human-operations";
 import type { PlatformRequests } from "./platform-objects";
+import type { ComponentPackageReader } from "./component-packages";
 import { componentPackageReader, readProjectionForRender } from "./platform-requests";
 import { createPanelText } from "./text";
 import { checkPanelValue, type PanelFieldValue } from "./state";
@@ -28,11 +30,13 @@ import PanelMember from "./PanelMember.vue";
  * member's data through the host's one read port.
  */
 
-export interface DirectPanelMountOptions extends Pick<DirectPanelInstanceOptions, "read" | "observe" | "confirmOperation" | "translate" | "expandPageComposer" | "navigate" | "canOpenEntry" | "currentUser" | "localDrafts" | "pageSkill"> {
+export interface DirectPanelMountOptions extends Pick<DirectPanelInstanceOptions, "readOnly" | "read" | "observe" | "confirmOperation" | "translate" | "expandPageComposer" | "navigate" | "canOpenEntry" | "currentUser" | "localDrafts" | "pageSkill"> {
   manifest: PanelManifest;
   run: DirectPanelRun;
   /** The platform's request path, as the reader: projection records and the coordinator's operations. */
   requests: PlatformRequests;
+  /** Optional host override for resolving installed component packages and their assets. */
+  componentPackageReader?: ComponentPackageReader;
   /**
    * Optional host hook for reading a projection's render payload (e.g. from bundled panel definitions or a
    * revision-checked client cache). Falls back to `readProjectionForRender(requests, id)` when omitted.
@@ -92,11 +96,16 @@ export function mountDirectPanel(options: DirectPanelMountOptions): DirectPanelM
   return scope.run(() => {
     const address = ref(run.url());
     const { requests } = options;
-    const applicationFiles = options.use && !options.operationSource ? createApplicationFilesClient(options.use, requests) : undefined;
+    // Only a registered placement reaches the reader's own data; shared read-only hosts and operation previews do not.
+    const personalUse = !options.readOnly && !options.operationSource ? options.use : undefined;
+    const applicationFiles = personalUse ? createApplicationFilesClient(personalUse, requests) : undefined;
     if (applicationFiles) onScopeDispose(() => applicationFiles.dispose());
+    const agentSessionState = personalUse ? createAgentSessionStateClient(personalUse, requests) : undefined;
     const domainSources = new WeakMap<object, DomainComponentRuntime>();
     const instance = createDirectPanelInstance(options.manifest, {
+      ...(options.readOnly ? { readOnly: true } : {}),
       applicationFiles,
+      agentSessionState,
       boundOutputs: run.boundOutputs,
       overlayRoot: run.overlayRoot,
       windowOverlayRoot: run.windowOverlayRoot,
@@ -133,7 +142,7 @@ export function mountDirectPanel(options: DirectPanelMountOptions): DirectPanelM
         if (!runtime || !options.loadDomainComponent) throw new Error(`Component '${projection.componentId}' has no runtime for this projection`);
         return options.loadDomainComponent(runtime);
       },
-      readComponentPackage: componentPackageReader(requests),
+      readComponentPackage: options.componentPackageReader ?? componentPackageReader(requests),
       pageKey: run.pageKey,
       url: () => address.value,
       label: run.label,

@@ -255,9 +255,14 @@ export class AgentChannel {
   }
   scope(ref: AgentSessionRef, domainId: string): Scope { return { hostId: this.provider(ref.providerId).hostId, domainId }; }
   private async post(port: { url: string; token: string }, path: string, body: unknown, domainId: string, credential?: AgentCredential, signal?: AbortSignal) {
+    const deadline = requestSignal(signal);
     const response = await fetch(port.url.replace(/\/$/, "") + path, {
-      method: "POST", redirect: "error", signal: requestSignal(signal), headers: { "Content-Type": "application/json", "X-Ontomato-Query-Service-Token": port.token, "X-Domain-Id": domainId, ...(credential?.token ? {tk:credential.token} : {}), ...(credential?.apiKey ? {"X-API-Key":credential.apiKey} : {}) },
+      method: "POST", redirect: "error", signal: deadline, headers: { "Content-Type": "application/json", "X-Ontomato-Query-Service-Token": port.token, "X-Domain-Id": domainId, ...(credential?.token ? {tk:credential.token} : {}), ...(credential?.apiKey ? {"X-API-Key":credential.apiKey} : {}) },
       body: JSON.stringify(body),
+    }).catch(error => {
+      if (deadline.aborted && !signal?.aborted)
+        throw new RuntimeError(504, "AGENT_PROVIDER_TIMEOUT", "The agent provider preparation or callback timed out");
+      throw error;
     });
     if (response.status === 401) throw new RuntimeError(401,"CALLER_CREDENTIAL_INVALID","The initiating credential is invalid or expired; please start again");
     const value = await response.json();
@@ -584,6 +589,7 @@ export class AgentChannel {
     const presentationBinding = this.resolvePresentationBinding(intent);
     let hostPrepared = false;
     try {
+      if ((await this.facts.intent(scope, intent.id)).cancelled) return;
       const input = (await this.facts.pending(scope, intent.session.sessionId)).find(row => row.id === intent.inputId)!.message as AgentInput;
       const parent = intent.channel.requestedBy;
       const preview = intent.channel.authority.executionKind === "preview";
@@ -598,8 +604,18 @@ export class AgentChannel {
       const offered = preview ? bound : account ?? null;
       const request: AgentPrepareRequest = { mode: "run",
         ...(offered!==undefined && { executionActor: offered===null ? null : { userId: offered, domainId: scope.domainId } }), language: intent.language, agent: intent.channel.agent, sessionId: intent.session.sessionId, runId: intent.id, actor: intent.channel.actor, inputId: intent.inputId, input, authority: intent.channel.authority, requestedBy: intent.channel.requestedBy, root: intent.channel.root, userRecipient: intent.channel.userRecipient ?? null, context: intent.context, presentationBinding, ...(intent.delegationGrant ? { delegationGrant: intent.delegationGrant } : {}) };
-      const { presentationCallback, ...prepared } = runtimeStartRunRequestSchema.parse(
-        await this.post(this.provider(intent.session.providerId), "/prepare", request, scope.domainId, this.credential(intent.channel)));
+      const queuedAt = performance.now();
+      let providerStarted: number | null = null;
+      const preparation = await this.runtime.preparations.run(async () => {
+        if ((await this.facts.intent(scope, intent.id)).cancelled) return null;
+        providerStarted = performance.now();
+        return { prepared: await this.post(this.provider(intent.session.providerId), "/prepare", request, scope.domainId, this.credential(intent.channel)) };
+      }).finally(() => runtimeLogger.info("RUN_ADMISSION_PREPARATION " + JSON.stringify({
+        runId: intent.id, queueWaitMs: Math.round((providerStarted ?? performance.now()) - queuedAt),
+        providerMs: providerStarted === null ? null : Math.round(performance.now() - providerStarted),
+      })));
+      if (preparation === null) return;
+      const { presentationCallback, ...prepared } = runtimeStartRunRequestSchema.parse(preparation.prepared);
       hostPrepared = true;
       if (bound!==undefined && (prepared.executionActor?.userId ?? null)!==bound)
         throw new RuntimeError(403,"EXECUTION_ACCOUNT_CHANGED","A provider cannot change the execution account the run is bound to");

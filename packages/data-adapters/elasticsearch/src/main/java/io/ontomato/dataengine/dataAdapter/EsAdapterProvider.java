@@ -30,6 +30,17 @@ public abstract class EsAdapterProvider implements DataAdapterProvider {
 		return true;
 	}
 
+	/**
+	 * Search indices own independent mappings. A generic Interface cannot alias differently named
+	 * implementation fields, or perform a global sort/group/page across those indices, in one
+	 * Elasticsearch/OpenSearch request without pre-materialized interface fields. Keep the
+	 * capability closed instead of merging per-index results in Java.
+	 */
+	@Override
+	public boolean supportsInterfaceReads() {
+		return false;
+	}
+
 	@Override
 	public List<String> connectionFields() {
 		return List.of("url", "user", "password");

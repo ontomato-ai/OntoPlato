@@ -3,6 +3,7 @@ package io.ontomato.dataengine.dao;
 import static io.ontomato.dataengine.service.OntologyNeighborFacts.ID_PADDING;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -193,6 +194,13 @@ public class WorkflowDao {
 				runContractJson(workflow), workflow.getTemporary(), caseFormSchemaJson(workflow),
 				System.currentTimeMillis(), workflow.getId(), workflow.getDomainId());
 		return queryById(workflow.getId());
+	}
+
+	public void updateCoauthors(String id, String domainId, List<String> coauthorIds) {
+		jdbcTemplate.update(
+				"UPDATE " + TABLE + " SET coauthor_ids = ?, modify_timestamp = ? WHERE id = ? AND domain_id = ?",
+				JSON.toJSONString(coauthorIds == null ? List.of() : coauthorIds),
+				System.currentTimeMillis(), id, domainId);
 	}
 
 	public void updateLifecycle(Workflow workflow) {
@@ -440,6 +448,25 @@ public class WorkflowDao {
 						+ "ORDER BY create_timestamp DESC LIMIT 1",
 				(rs, rowNum) -> rs.getString("principal_id"), workflowId, event);
 		return found.isEmpty() ? null : found.get(0);
+	}
+
+	/** The latest event principal for each named workflow, in one batched query. */
+	public Map<String, String> lastEventPrincipals(Collection<String> workflowIds, String event) {
+		if (workflowIds == null || workflowIds.isEmpty()) return Map.of();
+		Set<String> ids = workflowIds.stream().filter(id -> id != null && !id.isBlank())
+				.collect(java.util.stream.Collectors.toSet());
+		if (ids.isEmpty()) return Map.of();
+		String placeholders = String.join(",", java.util.Collections.nCopies(ids.size(), "?"));
+		List<Object> params = new ArrayList<>();
+		params.add(event);
+		params.addAll(ids);
+		Map<String, String> principals = new HashMap<>();
+		jdbcTemplate.query("SELECT workflow_id, principal_id FROM " + EVENT_TABLE
+				+ " WHERE event = ? AND workflow_id IN (" + placeholders + ") ORDER BY create_timestamp ASC",
+				rs -> {
+			principals.put(rs.getString(1), rs.getString(2));
+		}, params.toArray());
+		return principals;
 	}
 
 	private Workflow map(java.sql.ResultSet rs) throws java.sql.SQLException {

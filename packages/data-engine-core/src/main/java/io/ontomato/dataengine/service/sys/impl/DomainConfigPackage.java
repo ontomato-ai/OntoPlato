@@ -233,6 +233,7 @@ public record DomainConfigPackage(
                 row.parse("code_segments", INPUT_JSON.readerFor(List.class));
                 row.parse("business_meaning", INPUT_JSON.readerFor(BusinessMeaning.class));
                 row.parse("frozen_write_classes", INPUT_JSON.readerFor(STRINGS));
+                row.parse("coauthor_ids", INPUT_JSON.readerFor(STRINGS));
             }
             case ACTION -> {
                 row.parse("submission_criteria", INPUT_JSON.readerFor(JSONObject.class));
@@ -243,6 +244,7 @@ public record DomainConfigPackage(
                 row.parse("match_questions", INPUT_JSON.readerFor(STRINGS));
                 row.parse("origin_check_result", INPUT_JSON.readerFor(OriginCheckResult.class));
                 row.parse("workflow_source", INPUT_JSON.readerFor(MetricView.WorkflowSource.class));
+                row.parse("coauthor_ids", INPUT_JSON.readerFor(STRINGS));
             }
             case METRIC_VIEW_BINDING -> {
                 row.parse("parameters", INPUT_JSON.readerFor(JSONObject.class));

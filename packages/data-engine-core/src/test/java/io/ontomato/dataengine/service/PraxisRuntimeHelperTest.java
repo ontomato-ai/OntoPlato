@@ -24,6 +24,7 @@ class PraxisRuntimeHelperTest {
         import os
         import sys
         import types
+        from pathlib import Path
 
         sys.modules["requests"] = types.ModuleType("requests")
         import query_runtime as q
@@ -57,6 +58,34 @@ class PraxisRuntimeHelperTest {
             return Response()
 
         q.requests.request = request
+        upload_calls = []
+
+        def post(url, params=None, files=None, data=None, headers=None, **kwargs):
+            upload_calls.append({
+                "url": url,
+                "params": params,
+                "filename": files["files"][0],
+                "bytes": files["files"][1].read(),
+                "metadata": data["metadata"],
+                "headers": headers,
+            })
+            return Response()
+
+        q.requests.post = post
+        staged = Path("_uploads/document_file/requirements.pdf")
+        staged.parent.mkdir(parents=True)
+        staged.write_bytes(b"document-bytes")
+        q.knowledge_upload(
+            str(staged), {"space_id": "space-1", "title": "Requirements"},
+            "stable-upload-id", wait=True,
+        )
+        assert upload_calls[0]["url"] == "http://workbench:3000/api/episteme/upload"
+        assert upload_calls[0]["params"] == {"wait": "true"}
+        assert upload_calls[0]["filename"] == "requirements.pdf"
+        assert upload_calls[0]["bytes"] == b"document-bytes"
+        assert json.loads(upload_calls[0]["metadata"]) == {"space_id": "space-1", "title": "Requirements"}
+        assert upload_calls[0]["headers"]["tk"] == "local-callback-token"
+        assert upload_calls[0]["headers"]["Idempotency-Key"] == "stable-upload-id"
         run = q.praxis_start_run(
             "campus_midterm_check_v1",
             inputs={"s1": {"task_id": "task-1"}},
@@ -136,6 +165,8 @@ class PraxisRuntimeHelperTest {
     environment.put("ONTOMATO_TK", "query-token");
     environment.put("ONTOMATO_PRAXIS_URL", "http://workbench:3000/api/praxis");
     environment.put("ONTOMATO_CALLER_TK", "caller-token");
+    environment.put("ONTOMATO_KNOWLEDGE_URL", "http://workbench:3000/api/episteme");
+    environment.put("ONTOMATO_KNOWLEDGE_CALLBACK_TOKEN", "local-callback-token");
     Process process = builder.start();
     process.getOutputStream().close();
 

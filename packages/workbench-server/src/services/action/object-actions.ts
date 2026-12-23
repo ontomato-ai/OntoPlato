@@ -10,6 +10,7 @@ import {
   panelFileInputSchema, panelUploadInputTokens, panelUploadPointer, type PanelUploadDeclaration,
 } from "@ontomato/contracts/panel-upload";
 import { HttpError } from "../../utils/errors";
+import { normalizeErrorBody } from "../../utils/error-normalizer";
 import { cachedZodToRuntimeJsonSchema } from "../../utils/zod-json-schema";
 import { readCustomerRecord } from "../ontology-model/customer-reads";
 import {
@@ -18,7 +19,7 @@ import {
 import type {
   PanelOperationHost, PanelWriteServerOperation, SinglePanelOperationOutcome,
 } from "../product-panels/server-operations";
-import type { PanelUploadedFile } from "../product-panels/upload-store";
+import { panelUploadedBlob, type PanelUploadedFile } from "../product-panels/upload-store";
 
 /*
  * A published business Action executed on one customer object. Every Action shares the `actions.execute` handler; the
@@ -72,6 +73,7 @@ export const storedObjectActionSchema = z.object({
   codeHash: z.string().min(1),
   target: z.object({ className: z.string().min(1), keyParameter: z.string().min(1) }).passthrough().nullable(),
   maxFileBytes: z.number().int().positive().optional(),
+  maxTotalFileBytes: z.number().int().positive().optional(),
   definition: z.object({
     affects: z.array(z.string().min(1)).optional(),
   }).passthrough().nullish(),
@@ -247,7 +249,7 @@ export async function resolveObjectAction(host: Host, selection: ObjectActionSel
  * the code; the owner judges the values when they are submitted.
  */
 export function objectActionDeclaration(
-  action: Pick<StoredObjectAction, "id" | "function" | "target" | "maxFileBytes">,
+  action: Pick<StoredObjectAction, "id" | "function" | "target" | "maxFileBytes" | "maxTotalFileBytes">,
   fieldLabels: ReadonlyMap<string, string> = new Map(),
 ): PanelOperationDeclaration {
   const parameters = action.target === null
@@ -255,6 +257,7 @@ export function objectActionDeclaration(
     : action.function.parameters.filter(parameter => parameter.name !== action.target!.keyParameter);
   const fileParameters = parameters.filter(parameter => parameter.type === FILE_PARAMETER_TYPE);
   let uploads: [PanelUploadDeclaration, ...PanelUploadDeclaration[]] | undefined;
+  let uploadMaxTotalBytes: number | undefined;
   if (fileParameters.length > 0) {
     if (action.maxFileBytes === undefined) {
       throw new HttpError(502, "The action owner did not declare maxFileBytes for file parameters", "OWNER_RESPONSE_INVALID");
@@ -265,6 +268,9 @@ export function objectActionDeclaration(
       maxBytes,
     }));
     uploads = [list[0]!, ...list.slice(1)];
+    if (action.maxTotalFileBytes !== undefined) {
+      uploadMaxTotalBytes = action.maxTotalFileBytes;
+    }
   }
   return {
     id: action.id,
@@ -273,6 +279,7 @@ export function objectActionDeclaration(
     target: action.target === null ? { source: "none" } : { source: "input", input: OBJECT_ACTION_TARGET },
     batch: false,
     ...(uploads && { uploads }),
+    ...(uploadMaxTotalBytes !== undefined && { uploadMaxTotalBytes }),
     inputSchema: {
       type: "object",
       properties: {
@@ -312,7 +319,7 @@ function isUploadedFile(value: unknown): value is PanelUploadedFile {
     && typeof value.name === "string"
     && typeof value.mime === "string"
     && typeof value.size === "number"
-    && Buffer.isBuffer(value.bytes);
+    && (typeof value.path === "string" || Buffer.isBuffer(value.bytes));
 }
 
 async function execute(
@@ -349,15 +356,22 @@ async function execute(
   body.set("param", JSON.stringify(form.parameters));
   if (stagedFiles.length > 0) {
     const fileMap: Record<string, number> = {};
-    stagedFiles.forEach(({ name, file }, index) => {
+    for (let index = 0; index < stagedFiles.length; index++) {
+      const { name, file } = stagedFiles[index]!;
       fileMap[name] = index;
-      body.append("file", new Blob([new Uint8Array(file.bytes)], { type: file.mime }), file.name);
-    });
+      body.append("file", await panelUploadedBlob(file), file.name);
+    }
     body.set("fileMap", JSON.stringify(fileMap));
   }
   const response = await host.request(`${DATA_QUERY_GATEWAY}/action/execute`, { method: "POST", body });
-  // 403 and 422 (a preview's Action never runs) carry the owner's own refusal envelope, shown as it answered.
-  if (!response.ok && response.status !== 403 && response.status !== 422)
+  if (response.status === 403) {
+    const error = normalizeErrorBody(await response.json(), {
+      status: 403, source: "java", correlationId: response.headers.get("x-correlation-id") ?? undefined,
+    });
+    return { kind: "refusal", code: error.code, message: error.message ?? "The owner refused to execute the action", error };
+  }
+  // Preview refusals still use the execution receipt.
+  if (!response.ok && response.status !== 422)
     throw new HttpError(response.status, "Owner request failed: /action/execute", "OWNER_UNAVAILABLE");
   const envelope = ownerEnvelopeSchema.parse(await response.json());
   if (!envelope.success) return ownerWriteFailure(envelope, "ACTION_EXECUTE_FAILED", "The owner could not execute the action");

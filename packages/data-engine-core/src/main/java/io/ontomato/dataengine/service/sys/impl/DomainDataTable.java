@@ -25,12 +25,12 @@ public enum DomainDataTable {
     // --- Domain configuration package tables ---
     JSON_RULE("id content"),
     FUNCTION("id name origin description operation parameters return_def files code_segments business_meaning code_hash "
-            + "explanation_error frozen_write_classes logic class_names domain_id created_by", "explanation_version", "create_timestamp modify_timestamp", "published", "source_artifact"),
+            + "explanation_error frozen_write_classes logic class_names domain_id created_by coauthor_ids", "explanation_version", "create_timestamp modify_timestamp", "published", "source_artifact"),
     ACTION("id name description origin function_id status class_names submission_criteria target domain_id "
             + "created_by reviewed_by approval_mode coauthor_ids brief brief_vector",
             "", "create_timestamp modify_timestamp", "adopted", ""),
     METRIC_VIEW("id name origin type function_id description status match_questions class_names domain_id "
-            + "origin_check_result origin_question created_by reviewed_by brief brief_vector",
+            + "origin_check_result origin_question created_by coauthor_ids reviewed_by brief brief_vector",
             "", "create_timestamp modify_timestamp", "adopted previously_published", "workflow_source"),
     METRIC_VIEW_BINDING("id metric_view_id name description match_questions brief brief_vector", "", "", "", "parameters"),
     KNOWLEDGEINDEX("knowledge_id knowledge_title knowledge_text knowledge_tags domain_id knowledge_vector",
@@ -57,6 +57,7 @@ public enum DomainDataTable {
     SYS_DOMAIN_MEMBERSHIP,
     SYS_API_KEY,
     SYS_APPLICATION,
+    APPLICATION_SHARE_LINK,
     MARKET_INSTALLATION,
     DOMAIN_COMPONENT_PACKAGE_MEMBER,
     DOMAIN_COMPONENT_PACKAGE_FILE,
@@ -141,6 +142,7 @@ public enum DomainDataTable {
             // Applications and entry dependency publication state
             MARKET_INSTALLATION,
             ENTRY_DEPENDENCY_PUBLICATION_CURSOR,
+            APPLICATION_SHARE_LINK,
             SYS_APPLICATION,
             DOMAIN_COMPONENT_PACKAGE_MEMBER,
             DOMAIN_COMPONENT_PACKAGE_FILE,

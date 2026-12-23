@@ -29,6 +29,7 @@ export function runtimeEnvironment(
       providers: ["platform"],
       publishProviders: ["platform"],
       domainSkills: true,
+      enginePlugins: true,
     },
     {
       id: "ontology",
@@ -70,10 +71,15 @@ export function startDockerRuntime(root, publicRoot, env, stdio) {
     POSTGRES_USER: env.POSTGRES_USER,
     POSTGRES_PASSWORD: env.POSTGRES_PASSWORD,
     ONTOMATO_MODEL_RUNTIME_TOKEN: env.ONTOMATO_MODEL_RUNTIME_TOKEN,
+    AGENT_RUNTIME_MODEL_INFERENCE_TOKEN: env.AGENT_RUNTIME_MODEL_INFERENCE_TOKEN,
     LLM_BASE_URL: env.LLM_BASE_URL && dockerHostUrl(env.LLM_BASE_URL),
     LLM_API_KEY: env.LLM_API_KEY,
     LLM_MODEL: env.LLM_MODEL,
     AGENT_RUNTIME_EVENT_BUFFER_SIZE: env.AGENT_RUNTIME_EVENT_BUFFER_SIZE,
+    AGENT_RUNTIME_EXECUTION_CONCURRENCY: env.AGENT_RUNTIME_EXECUTION_CONCURRENCY,
+    AGENT_RUNTIME_PREPARATION_CONCURRENCY: env.AGENT_RUNTIME_PREPARATION_CONCURRENCY,
+    AGENT_RUNTIME_STARTUP_CONCURRENCY: env.AGENT_RUNTIME_STARTUP_CONCURRENCY,
+    AGENT_RUNTIME_STARTUP_QUEUE_CAPACITY: env.AGENT_RUNTIME_STARTUP_QUEUE_CAPACITY,
   };
   mkdirSync(env.AGENT_RUNTIME_ROOT, { recursive: true });
   // Native development previously used UID 0. Initialize its missing counter without replacing an existing one.

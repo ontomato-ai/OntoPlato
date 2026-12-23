@@ -60,7 +60,7 @@ export const metricAndDashboardTypes: Readonly<Record<string, OwnerObjectDeclara
       form: modelReads.form,
       objectPermissions: { source: "object", parameterMode: "fixed", params: {}, result: objectPermissionDetailShape },
       annotatedExplanation: { source: "object", parameterMode: "fixed", params: {}, result: actionAnnotatedCodeShape },
-      result: metricResultRead,
+      result: { ...metricResultRead, shareable: true },
     },
     operations: [`${METRIC_VIEW}.save`, SET_METRIC_VIEW_STATUS, DELETE_METRIC_VIEW, TEST_METRIC_VIEW, TEST_EXECUTE_METRIC_VIEW],
   },
@@ -110,8 +110,8 @@ export const metricAndDashboardTypes: Readonly<Record<string, OwnerObjectDeclara
     ...describeType("dashboardCard"),
     parentKeyType: DASHBOARD,
     reads: {
-      chartTemplate: { source: "object", parameterMode: "fixed", params: {}, result: dashboardCardChartTemplateShape },
-      result: metricResultRead,
+      chartTemplate: { shareable: true, source: "object", parameterMode: "fixed", params: {}, result: dashboardCardChartTemplateShape },
+      result: { ...metricResultRead, shareable: true },
       record: {
         source: "object", parameterMode: "fixed", params: {}, result: sdkResults.panelRecord,
         outputs: {

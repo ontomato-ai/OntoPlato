@@ -1,10 +1,12 @@
 import AdmZip from "adm-zip";
 import semver from "semver";
 import type { RuntimeJsonObject } from "@ontomato/contracts/agent-runtime-values";
-import type {
-  MarketApplyRequest, MarketApplyResponse, MarketApplySourceRequest, MarketCatalogCoordinate,
-  MarketCatalogPlanRequestBody, MarketDependencyConflictDetails, MarketInputTarget, MarketInstallation, MarketKind,
-  MarketPreflightResponse, MarketScope, MarketSourcePreflightRequest, MarketUpgradeCandidatesResponse,
+import {
+  MARKET_KIND_SCOPES, marketKindSchema, marketKindSupportsScope,
+  type MarketApplyRequest, type MarketApplyResponse, type MarketApplySourceRequest, type MarketCatalogCoordinate,
+  type MarketCatalogPlanRequestBody, type MarketDependencyConflictDetails, type MarketInputTarget, type MarketInstallation,
+  type MarketKind, type MarketPreflightResponse, type MarketScope, type MarketSourcePreflightRequest,
+  type MarketUpgradeCandidatesResponse,
 } from "@ontomato/contracts/market";
 import { PANEL_UPLOAD_MAX_FILES } from "@ontomato/contracts/panel-upload";
 import { readBuildInfo } from "../../content/build-info";
@@ -15,7 +17,6 @@ import { readFirstPublicationOptions } from "../product-governance/authorization
 import { marketBuiltinMap } from "./builtins";
 import { planMarketCatalog, type MarketCatalogPlanRequest } from "./catalog-plan";
 import { marketRequirementRefusal } from "./dependencies";
-import { javaMarketInstallations } from "./installation-store";
 import {
   compareMarketVersions, MARKET_PACKAGE_BYTE_LIMIT, MarketPackageError, MarketPlatformVersionError,
   marketKindOf, marketPlatformCore, supportsMarketPlatform,
@@ -28,8 +29,8 @@ import {
 import { fetchMarketArtifact, fetchMarketIndex, marketSourcesAvailability, type MarketSourceFetchDeps } from "./sources";
 import { marketText } from "./text";
 import {
-  formatMarketPlanProblem, getMarketOwner, hasMarketOwner, installerActor, marketInstaller, marketReaderAccess,
-  type MarketCaller,
+  formatMarketPlanProblem, getMarketOwner, hasMarketOwner, installerActor, marketInstallations, marketInstaller,
+  marketReaderAccess, mergeDeploymentInstallations, readDiskPluginInstallationsForKind, type MarketCaller,
 } from "./use-cases";
 
 export interface MarketCatalogBrowseQuery {
@@ -103,26 +104,37 @@ export interface MarketCatalogPlanResult {
   crossScopeSteps: Array<{ id: string; version: string; scope: MarketScope["kind"] }>;
 }
 
+let marketBundleByteLimitOverride: number | undefined;
+
+/** Single owner of the domain market panel upload ceiling (256 MiB); unaffected by Action file limit changes. */
+export const MARKET_DOMAIN_PANEL_UPLOAD_MAX_BYTES = 256 * 1024 * 1024;
+
+/** Upload ceiling enforced by the target scope's file-install entrypoint (256 MiB domain panel vs 512 MiB deployment). */
+export function marketUploadByteLimitForScope(scope: MarketScope["kind"]): number {
+  return scope === "domain"
+    ? MARKET_DOMAIN_PANEL_UPLOAD_MAX_BYTES
+    : MARKET_PACKAGE_BYTE_LIMIT;
+}
+
+/** Override the offline bundle outer-ZIP byte ceiling (intended for tests). */
+export function setMarketBundleByteLimitForTest(limit?: number): void {
+  marketBundleByteLimitOverride = limit;
+}
+
 export function currentPlatformCompatibility(range: string, buildVersion = readBuildInfo().version): boolean | null {
   return semver.parse(buildVersion) ? supportsMarketPlatform(range, buildVersion) : null;
 }
 
-export const DEPLOYMENT_MARKET_KINDS: ReadonlySet<MarketKind> = new Set([
-  "component-package",
-  "identity-plugin",
-  "data-adapter",
-  "execution-engine-adapter",
-]);
+export const DEPLOYMENT_MARKET_KINDS: ReadonlySet<MarketKind> = new Set(
+  marketKindSchema.options.filter(kind => marketKindSupportsScope(kind, "deployment")),
+);
 
 export function scopeSupportsMarketKind(kind: MarketKind, scope: MarketScope["kind"]): boolean {
-  if (scope === "deployment") return DEPLOYMENT_MARKET_KINDS.has(kind);
-  return kind === "application" || kind === "component-package" || kind === "skill";
+  return marketKindSupportsScope(kind, scope);
 }
 
 export function naturalMarketScope(kind: MarketKind, callerScope: MarketScope["kind"]): MarketScope["kind"] {
-  if (kind === "application" || kind === "skill") return "domain";
-  if (kind === "identity-plugin" || kind === "data-adapter" || kind === "execution-engine-adapter") return "deployment";
-  return callerScope;
+  return marketKindSupportsScope(kind, callerScope) ? callerScope : MARKET_KIND_SCOPES[kind][0];
 }
 
 function recommendedRelease(entry: MarketIndexEntry, buildVersion: string): MarketIndexVersion {
@@ -250,7 +262,7 @@ export async function browseMarketCatalog(
   items: MarketCatalogItemSummary[];
   diagnostics: string[];
 }> {
-  const access = await marketReaderAccess(credentials);
+  const access = await marketReaderAccess(credentials, { includeDiskPlugins: false });
   const availability = marketSourcesAvailability(deps.env);
   const requestedSources: MarketSource[] = [];
   if ((query.source === undefined || query.source === "all" || query.source === "public") && availability.publicConfigured) {
@@ -259,9 +271,16 @@ export async function browseMarketCatalog(
   if ((query.source === undefined || query.source === "all" || query.source === "private") && availability.privateConfigured) {
     requestedSources.push("private");
   }
-  const results = await Promise.all(
-    requestedSources.map(source => fetchMarketIndex(source, credentials.locale, deps)),
-  );
+  const diskKind = query.kind && query.kind !== "all" ? query.kind : undefined;
+  const [diskInstallations, results] = await Promise.all([
+    access.scope.kind === "deployment" && access.installations !== null
+      ? readDiskPluginInstallationsForKind(credentials, diskKind)
+      : Promise.resolve<MarketInstallation[] | null>(null),
+    Promise.all(requestedSources.map(source => fetchMarketIndex(source, credentials.locale, deps))),
+  ]);
+  const effectiveInstallations = diskInstallations !== null && access.installations !== null
+    ? mergeDeploymentInstallations(access.installations, diskInstallations)
+    : access.installations;
   const needle = query.search?.trim().toLowerCase() ?? "";
   const buildVersion = readBuildInfo().version;
   const items: MarketCatalogItemSummary[] = [];
@@ -287,7 +306,7 @@ export async function browseMarketCatalog(
         if (!haystack.includes(needle)) continue;
       }
       const unavailableReason = ownerUnavailableReason(entry.kind, access.scope.kind, credentials.locale);
-      const installed = installedFactsFor(access.installations, entry.id);
+      const installed = installedFactsFor(effectiveInstallations, entry.id);
       items.push({
         source: result.source,
         id: entry.id,
@@ -322,7 +341,7 @@ export async function readMarketCatalogEntry(
   ref: { source: MarketSource; id: string; version?: string },
   deps: MarketSourceFetchDeps = {},
 ) {
-  const access = await marketReaderAccess(credentials);
+  const access = await marketReaderAccess(credentials, { includeDiskPlugins: marketKindOf(ref.id) });
   if (marketBuiltinMap().has(ref.id)) {
     throw new HttpError(404, marketText(credentials.locale, "catalogEntryNotFound"), "MARKET_ENTRY_NOT_FOUND");
   }
@@ -356,7 +375,7 @@ export async function readMarketCatalogVersions(
   ref: { source: MarketSource; id: string },
   deps: MarketSourceFetchDeps = {},
 ) {
-  const access = await marketReaderAccess(credentials);
+  const access = await marketReaderAccess(credentials, { includeDiskPlugins: false });
   if (marketBuiltinMap().has(ref.id)) {
     throw new HttpError(404, marketText(credentials.locale, "catalogEntryNotFound"), "MARKET_ENTRY_NOT_FOUND");
   }
@@ -477,7 +496,7 @@ async function runPlanOnIndexes(
     steps,
     tooManyFiles: steps.length > PANEL_UPLOAD_MAX_FILES,
     maxFiles: PANEL_UPLOAD_MAX_FILES,
-    maxBytes: MARKET_PACKAGE_BYTE_LIMIT,
+    maxBytes: marketUploadByteLimitForScope(request.scope),
     crossScopeSteps,
   };
 }
@@ -497,7 +516,7 @@ export async function computeMarketCatalogPlan(
   request: MarketCatalogPlanRequestBody,
   deps: MarketSourceFetchDeps = {},
 ): Promise<MarketCatalogPlanResult> {
-  await marketReaderAccess(credentials);
+  await marketReaderAccess(credentials, { includeDiskPlugins: false });
   return (await resolvePlanWithIndexes(request, credentials.locale, deps)).plan;
 }
 
@@ -529,8 +548,9 @@ async function downloadVerifiedCoordinates(
   coordinates: readonly MarketCatalogCoordinate[],
   locale: string | undefined,
   deps: MarketSourceFetchDeps,
+  maxTotalBytes = MARKET_PACKAGE_BYTE_LIMIT,
 ): Promise<Array<{ coordinate: MarketCatalogCoordinate; package: MarketPackage; bytes: Buffer }>> {
-  let remaining = MARKET_PACKAGE_BYTE_LIMIT;
+  let remaining = maxTotalBytes;
   const results: Array<{ coordinate: MarketCatalogCoordinate; package: MarketPackage; bytes: Buffer }> = [];
   for (const coordinate of coordinates) {
     const found = releaseOf(indexes, coordinate);
@@ -538,7 +558,7 @@ async function downloadVerifiedCoordinates(
       throw new HttpError(409, marketText(locale, "sourceSnapshotChanged"), "MARKET_SOURCE_SNAPSHOT_CHANGED");
     }
     const fetched = await fetchMarketArtifact(coordinate.source, coordinate.id, found.release, {
-      locale, maxBytes: remaining, deps,
+      locale, maxBytes: remaining, reportedMaxBytes: maxTotalBytes, deps,
     });
     remaining -= fetched.bytes.byteLength;
     results.push({ coordinate, ...fetched });
@@ -551,17 +571,29 @@ export async function downloadMarketBundle(
   request: MarketCatalogPlanRequestBody,
   deps: MarketSourceFetchDeps = {},
 ): Promise<{ bytes: Buffer; mime: "application/zip"; suggestedName: string }> {
-  await marketReaderAccess(credentials);
+  await marketReaderAccess(credentials, { includeDiskPlugins: false });
   const { plan, indexes } = await resolvePlanWithIndexes(request, credentials.locale, deps);
   enforceBundleFileCount(plan.steps.length, plan.crossScopeSteps, credentials.locale);
-  const downloaded = await downloadVerifiedCoordinates(indexes, plan.steps, credentials.locale, deps);
+  const maxBundleBytes = marketBundleByteLimitOverride ?? marketUploadByteLimitForScope(request.scope);
+  const downloaded = await downloadVerifiedCoordinates(indexes, plan.steps, credentials.locale, deps, maxBundleBytes);
   const zip = new AdmZip();
   downloaded.forEach(({ coordinate, bytes }, position) => {
     const prefix = `${String(position + 1).padStart(2, "0")}-`;
     zip.addFile(safeArtifactFilename(coordinate.id, coordinate.version, prefix), bytes);
   });
+  const bundleBytes = zip.toBuffer();
+  if (bundleBytes.byteLength > maxBundleBytes) {
+    throw new HttpError(
+      413,
+      marketText(credentials.locale, "bundleTooLarge", {
+        limitMiB: String(Math.round(maxBundleBytes / (1024 * 1024))),
+      }),
+      "MARKET_BUNDLE_TOO_LARGE",
+      { maxBytes: maxBundleBytes },
+    );
+  }
   return {
-    bytes: zip.toBuffer(),
+    bytes: bundleBytes,
     mime: "application/zip",
     suggestedName: `${request.id.replaceAll(":", "-")}-${request.version}-bundle.zip`,
   };
@@ -635,7 +667,7 @@ export async function prepareMarketCatalogPlanForm(
   incoming: RuntimeJsonObject,
   deps: MarketSourceFetchDeps = {},
 ) {
-  const access = await marketReaderAccess(credentials);
+  const access = await marketReaderAccess(credentials, { includeDiskPlugins: false });
   const { locale } = credentials;
   if (marketBuiltinMap().has(ref.id)) {
     throw new HttpError(404, marketText(locale, "catalogEntryNotFound"), "MARKET_ENTRY_NOT_FOUND");
@@ -729,7 +761,7 @@ async function discoverUpgradeCandidates(
   deps: MarketSourceFetchDeps,
 ) {
   const { locale } = actor.credentials;
-  const installation = await javaMarketInstallations.get(actor.credentials, instanceId);
+  const installation = await marketInstallations.get(actor.credentials, instanceId);
   const availability = marketSourcesAvailability(deps.env);
   const configuredSources: MarketSource[] = [
     ...(availability.publicConfigured ? ["public" as const] : []),

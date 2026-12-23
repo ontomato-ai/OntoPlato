@@ -20,12 +20,9 @@ class OntologyApplicationSearchFactsTest {
         var subject = mock(SubjectContext.class);
         when(subject.identity()).thenReturn(new VerifiedIdentity("domain-a", "reader", CredentialLimit.UNRESTRICTED));
         when(store.domainPolicy("domain-a")).thenReturn(new PolicyRef(null, "domain-policy", PolicyKind.OBJECT));
-        when(store.objectKeysByVerb("domain-a", Kind.PANEL, Set.of(Verb.USE, Verb.EDIT), Set.of("domain-policy")))
-            .thenReturn(Map.of(Verb.USE, Set.of("panel-a")));
-        when(store.objectKeysByVerb("domain-a", Kind.AGENT, Set.of(Verb.USE, Verb.VIEW, Verb.EDIT), Set.of("domain-policy")))
-            .thenReturn(Map.of());
-        when(store.objectKeysByVerb("domain-a", Kind.PROJECTION, Set.of(Verb.USE, Verb.EDIT), Set.of("domain-policy")))
-            .thenReturn(Map.of(Verb.EDIT, Set.of("projection-a")));
+        when(store.policyUseKeys("domain-a", "domain-policy", Kind.PANEL, null)).thenReturn(Set.of("panel-a"));
+        when(store.policyUseKeys("domain-a", "domain-policy", Kind.AGENT, null)).thenReturn(Set.of());
+        when(store.policyUseKeys("domain-a", "domain-policy", Kind.PROJECTION, null)).thenReturn(Set.of("projection-a"));
         var controller = new AuthorizationPolicyGovernanceController(null, null, null, null, null,
             null, store, null, null, null);
         var read = controller.ontologyDomainSharedProducts().handler();

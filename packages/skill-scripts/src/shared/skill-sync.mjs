@@ -1,6 +1,7 @@
 // Keeps an external Agent's installed OntoPlato skills in step with the instance they connect to.
 // Built-in skills ship with the server, so the instance's copy is authoritative: an installed skill whose
 // copy differs is replaced as a whole. Only skills already installed beside the running one are updated.
+import { readJsonResponse } from "./http-error.mjs";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -28,11 +29,7 @@ function isInstalledCopy(skillDir) {
 async function getJson(url, headers, fetchImpl) {
   const response = await fetchImpl(url, { headers, redirect: "error" });
   if (response.status === 404) return null;
-  const text = await response.text();
-  if (!response.ok) {
-    throw new Error(`Checking OntoPlato skill updates failed: HTTP ${response.status} ${text.slice(0, 300)}`);
-  }
-  return JSON.parse(text);
+  return readJsonResponse(response);
 }
 
 function localFiles(dir, prefix = "") {

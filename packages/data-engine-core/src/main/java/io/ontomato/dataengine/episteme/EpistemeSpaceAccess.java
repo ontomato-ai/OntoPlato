@@ -206,7 +206,7 @@ public class EpistemeSpaceAccess {
         var permission = access.permission();
         permission.getRequiredRowPermissions().put("episteme_document", condition);
         return new QueryAccessService.Access(user, permission, access.grant(), access.credential(), access.expiresAt(),
-            access.classNames(), access.target(), access.executionUserId(), access.initiatorUserId());
+            access.classNames(), access.target(), access.executionUserId(), access.initiatorUserId(), access.originSessionToken());
     }
 
     /** A virtual space selects documents but cannot confer access to their original spaces. */

@@ -5,7 +5,7 @@ This panel combines the workspace Application Gallery with the simplified Market
 ## Gallery view members
 
 - `applications` (`ObjectList`, `platform:Application.available`): Preserved default gallery showing available applications and enabled agents with category filtering (`all`, `business`, `agents`, `build`, `admin`), search, favorites, and app-owned agents. Rendered while the "maintained by me" switch is off.
-- `maintainableApps` (`ObjectList`, `platform:Application.query` with `scope: "maintainable"` and the shared gallery `search` state): Rendered while the "maintained by me" switch is on; listing follows the maintenance permission, not runtime admission. Row actions: `export` (local, opens the export dialog) and `localMaintenance` (`market.localMaintenance` row operation, visible only for market-managed rows via `when managed=true`).
+- `maintainableApps` (`ObjectList`, `platform:Application.query` with `scope: "maintainable"` and the shared gallery `search` state): Rendered while the "maintained by me" switch is on; listing follows the maintenance permission, not runtime admission. Row actions: `export` (local, opens the export dialog, visible only for panel-managed rows with editable source via `when canEditEntries=true`) and `localMaintenance` (`market.localMaintenance` row operation, visible only for market-managed rows via `when managed=true`).
 - `exportForm` (`ObjectForm`, `platform:Application.marketExport` on the `exportApp` target) and `marketExport` (`OperationButton`, `market.exportApplication`, `draft: "exportForm"`, `parameters.fields.appId` from `exportAppId` state): Mounted inside the export dialog; the successful download discards the draft and closes the dialog.
 
 ## Shared market members

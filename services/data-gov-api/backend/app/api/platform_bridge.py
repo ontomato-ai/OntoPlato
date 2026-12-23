@@ -37,6 +37,7 @@ from app.models import ExternalIdentity, Project, ProjectMember, User
 from app.models.roles import Department, Role, UserRole
 from app.time_utils import utc_now
 from core.security import create_access_token, get_password_hash
+from services.platform_model_runtime import PLATFORM_MODEL_MANAGE_SETTING_KEY
 
 router = APIRouter()
 
@@ -244,16 +245,17 @@ async def platform_session(payload: PlatformSessionRequest, db: AsyncSession = D
     else:
         identity.last_login_at = utc_now()
 
+    current_domain = (domain_claim or claim_domain).strip()
     resolved_project: Project | None = None
     if not payload.project_id:
-        resolved_project = await _ensure_domain_project(db, domain_claim or claim_domain)
+        resolved_project = await _ensure_domain_project(db, current_domain)
     if payload.project_id:
         project = await db.get(Project, int(payload.project_id))
         if project is None:
-            # 平台项目先于治理项目存在：首次访问即开通，避免"项目不存在"把整条链路挡在门外。
-            # 平台 projectId 是唯一键，治理项目沿用同一个 id，页面里的 projectId 无需再做映射。
+            # Provision the governance project on first access when an explicit
+            # platform projectId is passed, bound to the verified current domain.
             bound_count = (await db.execute(
-                select(Project.id).where(Project.config.op("->>")("platform_domain_id") == (domain_claim or claim_domain))
+                select(Project.id).where(Project.config.op("->>")("platform_domain_id") == current_domain)
             )).scalars().all()
             project = Project(
                 id=int(payload.project_id),
@@ -262,7 +264,7 @@ async def platform_session(payload: PlatformSessionRequest, db: AsyncSession = D
                 work_dir=f"projects/{int(payload.project_id)}",
                 status="active",
                 config={
-                    "platform_domain_id": domain_claim or claim_domain,
+                    "platform_domain_id": current_domain,
                     "provisioned_by": "platform_session",
                     "platform_primary": not bound_count,
                 },
@@ -273,25 +275,54 @@ async def platform_session(payload: PlatformSessionRequest, db: AsyncSession = D
                 "select setval(pg_get_serial_sequence('projects','id'), "
                 "greatest((select coalesce(max(id), 0) from projects), :project_id))"
             ), {"project_id": int(payload.project_id)})
+        else:
+            # Explicit project requests must be proven to belong to the verified current domain.
+            owner_domain = str((project.config or {}).get("platform_domain_id") or "").strip()
+            if not current_domain or owner_domain != current_domain:
+                raise ForbiddenException("Project does not belong to the current platform domain")
+        resolved_project = project
+
+    if resolved_project is not None:
         member = (await db.execute(
             select(ProjectMember).where(
-                ProjectMember.project_id == project.id,
+                ProjectMember.project_id == resolved_project.id,
                 ProjectMember.user_id == user.id,
             )
         )).scalar_one_or_none()
         if member is None:
             # The project is reached through the domain the platform authorised;
             # membership only records that, it grants nothing beyond the role.
-            db.add(ProjectMember(project_id=project.id, user_id=user.id, default_identity=None))
-
-    if payload.project_id:
-        resolved_project = project
+            db.add(ProjectMember(project_id=resolved_project.id, user_id=user.id, default_identity=None))
     role = await _role_for(db, claims)
-    # The platform administrator is the backend administrator: role permissions
-    # alone are incomplete for accounts created here, so the flag that the
-    # product's own admin uses is applied as well.
-    if claims.get("platformAdmin") is True and not user.is_superuser:
-        user.is_superuser = True
+    # Reconcile platform administrator status on every exchange so revoking
+    # platform admin rights also revokes backend superuser access.
+    is_platform_admin = claims.get("platformAdmin") is True
+    if bool(user.is_superuser) != is_platform_admin:
+        user.is_superuser = is_platform_admin
+
+    # Persist authoritative model-config management capability from the platform
+    # assertion instead of deriving it from local role names.
+    can_manage_models = claims.get("canManageModels") is True
+    next_settings = dict(user.settings or {}) if isinstance(user.settings, dict) else {}
+    if next_settings.get(PLATFORM_MODEL_MANAGE_SETTING_KEY) is not can_manage_models:
+        next_settings[PLATFORM_MODEL_MANAGE_SETTING_KEY] = can_manage_models
+        user.settings = next_settings
+
+    # Reconcile system role binding when platformAdmin status changes.
+    opposite_code = DEFAULT_ROLE if role.code == ADMIN_ROLE else ADMIN_ROLE
+    opposite_role = (await db.execute(select(Role).where(Role.code == opposite_code))).scalar_one_or_none()
+    if opposite_role is not None:
+        stale_binding = (await db.execute(
+            select(UserRole).where(
+                UserRole.user_id == user.id,
+                UserRole.role_id == opposite_role.id,
+                UserRole.scope_type == "system",
+                UserRole.scope_id.is_(None),
+            )
+        )).scalar_one_or_none()
+        if stale_binding is not None:
+            await db.delete(stale_binding)
+
     binding = (await db.execute(
         select(UserRole).where(
             UserRole.user_id == user.id,

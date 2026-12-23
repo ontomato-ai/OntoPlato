@@ -1,5 +1,6 @@
 package io.ontomato.dataengine.service.identity;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
@@ -23,7 +24,7 @@ public class SaTokenIdentityService {
     public void requireQueryAccess(String userId, String domainId) {
         if (domainId == null || (!userPermissionSvc.hasResolvedDomainMember(userId, domainId)
                 && memberships.identity(userId, domainId) == null)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+            throw new PlatformRefusalException(HttpStatus.FORBIDDEN, "DOMAIN_MEMBER_REQUIRED",
                     GovernanceRefusals.currentCopy().get("auth.error.domainMemberRequired"));
         }
     }
@@ -75,6 +76,15 @@ public class SaTokenIdentityService {
 
     public boolean isInteractiveLogin() {
         return SaTokenSession.isInteractiveLogin();
+    }
+
+    /**
+     * Returns the interactive login session token authenticating the current servlet request when
+     * it belongs to the exact {@code (userId, domainId)}, or {@code null} for non-interactive,
+     * API-key, query-grant, service, or mismatched calls.
+     */
+    public String getCurrentInteractiveSessionToken(String userId, String domainId) {
+        return SaTokenSession.currentInteractiveTokenFor(userId, domainId);
     }
 
     public String getCurrentUserId() {

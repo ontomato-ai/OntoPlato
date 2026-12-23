@@ -6,12 +6,14 @@ import { matchesDirectPanelValue, panelObjectRefSchema, panelOperationId } from 
 import type { PanelFileInput } from "@ontomato/contracts/panel-upload";
 import type { PanelReadResultShape } from "@ontomato/contracts/panel-read-results";
 import {
-  authoredReadParameterSource, directReadDeclaration, panelReadParameterId, panelReadParameterSchemas, readParameterUsesStateField, stagedReadUploadSource,
+  authoredReadParameterSource, directOwnerRead, directReadDeclaration, panelReadParameterId, panelReadParameterSchemas,
+  projectionReadReference, readParameterUsesStateField, stagedReadUploadSource,
   type DirectProjectionData,
 } from "@ontomato/contracts/panel-projection";
+import { publicReadSignature } from "@ontomato/contracts/platform-read-declarations";
 import type { PlatformReadDeclaration } from "@ontomato/contracts/platform-object-types";
 import type { ProductPanel, ProductProjection } from "@ontomato/contracts/product-panels";
-import { tApp } from "../../i18n";
+import { tApp, tForLocale } from "../../i18n";
 import type { AssistantCredentials } from "../../platform/agent-runtime/runtime";
 import { BackendUnavailableError } from "../../utils/backend-client";
 import { HttpError } from "../../utils/errors";
@@ -22,7 +24,7 @@ import { readProjectionComponent } from "./component-catalogue";
 import { resolvePinnedInputs } from "./input-wiring";
 import { PanelReadBatchCache, requireRegisteredPanelRoot, resolvePanelMemberPath, type PanelUseCollector } from "./member-path";
 import { unwrapReadDirective } from "./read-directive";
-import { RegisteredDataReadFailure, type PanelReadSelection } from "./registered-data-read";
+import { forbiddenReadResponse, RegisteredDataReadFailure, type PanelReadSelection } from "./registered-data-read";
 import { currentDefinition } from "./access";
 import { declaredPanelUpload } from "./direct-operations";
 import { resolveStagedUploads } from "./upload-store";
@@ -159,7 +161,12 @@ async function readParameters(
 
 function readSelection({ source, read }: DirectProjectionData, inputs: ReadInputs): PanelReadSelection {
   if ("type" in source) return {
-    kind: source.type.kind === "PlatformObjectType" ? "platform" : "customer", typeId: source.type.id, method: read,
+    kind: source.type.kind === "PlatformObjectType"
+      ? "platform"
+      : source.type.kind === "Interface"
+        ? "interface"
+        : "customer",
+    typeId: source.type.id, method: read,
   };
   const value = "literal" in source.object ? source.object.literal : inputs[source.object.input];
   if (value == null) throw new HttpError(400, "Select an object before reading its data", "PANEL_SELECTION_REQUIRED");
@@ -176,6 +183,7 @@ export async function prepareProjectionDataRead(
   submittedInputs: ReadInputs,
   runtimeParams?: ProductPanelReadRequest["runtimeParams"],
   resolvedComponent?: Awaited<ReturnType<typeof readProjectionComponent>>,
+  shared = false,
 ) {
   const inputs = effectiveInputs(projection, member, submittedInputs);
   if (!Object.hasOwn(projection.data, dataName)) {
@@ -186,16 +194,22 @@ export async function prepareProjectionDataRead(
     );
   }
   const data = projection.data[dataName];
-  const declaration = directReadDeclaration(projection, data);
-  if (!declaration) {
+  const ownerRead = directOwnerRead(projection, data);
+  if (shared && ownerRead?.shareable !== true)
+    throw new RegisteredDataReadFailure({ status: "forbidden", reason: tForLocale(viewer.locale, "share.readUnavailable") });
+  if (!ownerRead) {
     throw new HttpError(422, `Read '${data.read}' is not registered for datum '${dataName}'`, "PANEL_READ_UNAVAILABLE");
   }
+  const selection = shared ? readSelection(data, inputs) : undefined;
+  if (selection && projectionReadReference(projection, data.source)?.id !== selection.typeId)
+    throw new RegisteredDataReadFailure({ status: "forbidden", reason: tForLocale(viewer.locale, "share.readUnavailable") });
+  const declaration = publicReadSignature(ownerRead);
   const params = await readParameters(projection, member, dataName, data, declaration, inputs, runtimeParams, viewer, resolvedComponent);
   if (declaration.parameterMode === "fixed") {
     for (const name of declaration.requiredParams ?? [])
       if (!Object.hasOwn(params, name)) throw new HttpError(400, `Missing read parameter: ${name}`, "PANEL_INPUT_REQUIRED");
   }
-  return { declaration, inputs, params, selection: readSelection(data, inputs) };
+  return { declaration, inputs, params, selection: selection ?? readSelection(data, inputs) };
 }
 
 /** Resolve the read parameter against the upload placement admitted by the operation owner. */
@@ -248,7 +262,7 @@ export function rowFallbackClassName(projection: ProductProjection, dataName: st
 export function panelMemberReadRefusal(error: unknown): ProductPanelReadResponse | undefined {
   if (error instanceof RegisteredDataReadFailure) return error.response;
   if (error instanceof HttpError && error.status === 403) {
-    return { status: "forbidden", reason: error.message || tApp("foundation.error.unauthorized") };
+    return forbiddenReadResponse(error, error.message || tApp("foundation.error.unauthorized"));
   }
   if (error instanceof HttpError && error.status === 401) {
     return {

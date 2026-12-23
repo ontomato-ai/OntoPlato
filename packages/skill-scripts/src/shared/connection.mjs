@@ -3,6 +3,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { readJsonBody, readJsonResponse, responseError } from "./http-error.mjs";
 import { syncInstalledSkills } from "./skill-sync.mjs";
 
 export const CHANNEL_CALLBACK_ENV = {
@@ -128,18 +129,10 @@ async function fetchSsoKey(
     headers: language ? { "Accept-Language": language } : {},
     redirect: "error",
   });
-  const keyText = await keyRes.text();
-  let keyJson = {};
-  if (keyText) {
-    try {
-      keyJson = JSON.parse(keyText);
-    } catch {
-      throw new Error(`/publicKey returned non-JSON (HTTP ${keyRes.status})`);
-    }
-  }
+  const keyJson = await readJsonResponse(keyRes);
   const rawKey = keyJson?.data?.publicKey;
   if (!keyRes.ok || keyJson.success === false || !rawKey) {
-    throw new Error(keyJson?.message ?? `Failed to fetch login public key (HTTP ${keyRes.status})`);
+    throw responseError(keyRes, keyJson);
   }
   return { publicKey: rawKey, challenge: typeof keyJson.data.challenge === "string" ? keyJson.data.challenge : null };
 }
@@ -181,20 +174,12 @@ export async function authenticateWithSso(
       body: JSON.stringify(body),
       redirect: "error",
     });
-    const loginText = await loginRes.text();
-    let loginJson = {};
-    if (loginText) {
-      try {
-        loginJson = JSON.parse(loginText);
-      } catch {
-        throw new Error(`/doLogin returned non-JSON (HTTP ${loginRes.status})`);
-      }
-    }
+    const loginJson = await readJsonBody(loginRes);
     if (loginJson.success === false && loginJson.data === "AUTH_KEY_EXPIRED" && attempt === 0) {
       continue;
     }
     if (!loginRes.ok || loginJson.success === false) {
-      throw new Error(loginJson?.message ?? `Login failed (HTTP ${loginRes.status})`);
+      throw responseError(loginRes, loginJson);
     }
     if (loginJson.data?.requiresDomainSelection) {
       if (allowDomainSelection) {

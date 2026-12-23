@@ -1,16 +1,13 @@
 package io.ontomato.dataengine.service.authorization;
 
+import io.ontomato.dataengine.config.PlatformRefusalException;
 import static io.ontomato.dataengine.service.authorization.AuthorizationTypes.*;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.bean.action.ActionTarget;
-import io.ontomato.dataengine.bean.metricView.MetricView;
 import io.ontomato.dataengine.bean.workflow.GrantScope;
 import io.ontomato.dataengine.dao.ActionDao;
-import io.ontomato.dataengine.dao.FunctionDao;
-import io.ontomato.dataengine.dao.MetricViewDao;
-import io.ontomato.dataengine.dao.WorkflowDao;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.Management;
@@ -73,10 +70,6 @@ public class AuthorizationPolicies {
     private final AuthorizationService authorization;
     private final ActionDao actions;
     private final AdminService admin;
-    private final FunctionDao functions;
-    private final MetricViewDao metrics;
-    private final WorkflowDao workflows;
-
     @Autowired
     @Lazy
     @Qualifier("requestMappingHandlerMapping")
@@ -84,15 +77,12 @@ public class AuthorizationPolicies {
 
     public AuthorizationPolicies(JdbcAuthorizationStore store,
             ManagementOperations operations, AuthorizationService authorization,
-            ActionDao actions, AdminService admin, FunctionDao functions, MetricViewDao metrics, WorkflowDao workflows) {
+            ActionDao actions, AdminService admin) {
         this.store = store;
         this.operations = operations;
         this.authorization = authorization;
         this.actions = actions;
         this.admin = admin;
-        this.functions = functions;
-        this.metrics = metrics;
-        this.workflows = workflows;
     }
 
     @org.springframework.stereotype.Component
@@ -109,7 +99,7 @@ public class AuthorizationPolicies {
         if (!ctx.identity().domainId().equals(grant.target().domainId()))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The policy and object must be in your domain.");
         requireObjectGrantShape(grant);
-        requireActionScope(grant, GovernancePanelCopy.of("en"));
+        validateTarget(grant, GovernancePanelCopy.of("en"));
         store.grantObject(grant);
     }
 
@@ -222,7 +212,7 @@ public class AuthorizationPolicies {
         requireObjectDecision(target.kind(), target.id(), Verb.EDIT);
         var readVerb = target.kind() == Kind.PANEL ? Verb.VIEW : Verb.USE;
         var read = authorization.decide(ctx, new ObjectAccess(target, readVerb, facts));
-        if (!read.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, read.reason());
+        if (!read.allowed()) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, read.code(), read.reason(), read.params());
         var edit = authorization.decide(ctx, new ObjectAccess(target, Verb.EDIT, facts));
         return new ProductRecordAccess(edit.allowed(), details && (edit.allowed() || canReadPolicies(ctx))
                 ? domainUseGranted(target, store.domainPolicy(target.domainId()).policyId()) : null);
@@ -239,7 +229,11 @@ public class AuthorizationPolicies {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The policy and object must be in your domain.");
         if (!ObjectPermissionVocabulary.isLadderKind(target.kind()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected a ladder object kind.");
-        if (level != null) requireGrant(target.kind(), target.id(), level, null, false);
+        if (level != null) {
+            var grant = new ObjectGrant(policyId, target, level, null);
+            requireObjectGrantShape(grant);
+            validateTarget(grant, GovernancePanelCopy.of("en"));
+        }
         store.replaceObjectLevel(policyId, target, level);
     }
 
@@ -249,6 +243,7 @@ public class AuthorizationPolicies {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The policy and object must be in your domain.");
         if (target.kind() != Kind.ACTION)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected an action target.");
+        if (edit) validateTarget(new ObjectGrant(policyId, target, Verb.EDIT, null), GovernancePanelCopy.of("en"));
         store.replaceActionEdit(policyId, target, edit);
     }
 
@@ -264,7 +259,7 @@ public class AuthorizationPolicies {
             for (var scope : scopes) {
                 var execGrant = new ObjectGrant(policyId, target, Verb.EXECUTE, scope);
                 requireObjectGrantShape(execGrant);
-                requireActionScope(execGrant, copy);
+                validateTarget(execGrant, copy);
                 validated.add(scope);
             }
         }
@@ -296,7 +291,7 @@ public class AuthorizationPolicies {
                 setActionExecute(ctx, domainPolicyId, target, List.of(), copy);
             }
         } else {
-            store.replaceObjectLevel(domainPolicyId, target, enabled ? Verb.USE : null);
+            setObjectLevel(ctx, domainPolicyId, target, enabled ? Verb.USE : null);
         }
     }
 
@@ -311,7 +306,7 @@ public class AuthorizationPolicies {
     private void requireEdit(SubjectContext ctx, ObjectTarget target, OwnerFacts facts) {
         requireGrant(target.kind(), target.id(), Verb.EDIT, null, false);
         var decision = authorization.decide(ctx, new ObjectAccess(target, Verb.EDIT, facts));
-        if (!decision.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, decision.reason());
+        if (!decision.allowed()) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, decision.code(), decision.reason(), decision.params());
     }
 
     public static void requireObjectDecision(Kind kind, String id, Verb verb) {
@@ -357,17 +352,19 @@ public class AuthorizationPolicies {
                                       List<ManagementOperationItem> operations) {}
     public record ManagementOperationCatalog(List<ManagementGroupItem> groups) {}
 
-    public record SubjectPolicyGrants(List<String> managementOperations, List<ObjectGrant> objectGrants) {}
+    public record SubjectPolicyGrants(List<String> managementOperations, List<ObjectGrant> objectGrants,
+                                      boolean allManagementOperations) {}
 
     public SubjectPolicyGrants subjectPolicyGrants(String domainId, String userId) {
         var context = authorization.resolveSubject(new AuthorizationService.VerifiedIdentity(
                 domainId, userId, AuthorizationService.CredentialLimit.UNRESTRICTED));
-        var granted = context.roles().administrator()
-                ? operations.list().stream().map(ManagementOperations.Operation::id).toList()
-                : store.managementOperations(domainId, context.managementPolicyIds()).stream().sorted().toList();
+        var selected = store.managementOperations(domainId, context.managementPolicyIds());
+        var granted = operations.list().stream().map(ManagementOperations.Operation::id)
+                .filter(id -> context.roles().administrator() || selected.contains(AuthorizationWildcards.ALL) || selected.contains(id))
+                .toList();
         var objects = context.objectPolicyIds().stream().sorted()
-                .flatMap(policy -> store.policyObjectGrants(domainId, policy).stream()).toList();
-        return new SubjectPolicyGrants(granted, objects);
+                .flatMap(policy -> store.effectivePolicyObjectGrants(domainId, policy).stream()).toList();
+        return new SubjectPolicyGrants(granted, objects, selected.contains(AuthorizationWildcards.ALL));
     }
 
     public SubjectAttribution subjectAttribution(String domainId, String userId) {
@@ -383,7 +380,7 @@ public class AuthorizationPolicies {
         }
         for (var policyId : context.objectPolicyIds().stream().sorted().toList()) {
             policies.add(new PolicyAttribution(policyId, List.copyOf(roleIdsByPolicy.get(policyId)), Set.of(),
-                    store.policyObjectGrants(domainId, policyId)));
+                    store.effectivePolicyObjectGrants(domainId, policyId)));
         }
         return new SubjectAttribution(context.roles().administrator(), policies);
     }
@@ -438,11 +435,15 @@ public class AuthorizationPolicies {
                         var paths = new LinkedHashSet<>(operation.endpoints());
                         paths.addAll(endpoints.getOrDefault(operation.id(), Set.of()));
                         return new ManagementOperationItem(operation.id(),
-                                copy.getOrDefault("policy.op." + operation.id(), operation.name()), operation.access(),
+                                managementOperationLabel(operation, copy), operation.access(),
                                 copy.get(operation.access() == ManagementOperations.Access.READ
                                         ? "policy.access.read" : "policy.access.change"), paths.stream().sorted().toList());
                     }).toList());
         }).toList());
+    }
+
+    static String managementOperationLabel(ManagementOperations.Operation operation, GovernancePanelCopy copy) {
+        return copy.getOrDefault("policy.op." + operation.id(), operation.name());
     }
 
     public int managementOperationCount() {
@@ -455,6 +456,7 @@ public class AuthorizationPolicies {
     }
 
     public void validateManagementOperation(String operationId) {
+        if (AuthorizationWildcards.isGlobalWildcard(operationId)) return;
         try {
             operations.require(operationId);
         } catch (IllegalArgumentException invalid) {
@@ -472,8 +474,6 @@ public class AuthorizationPolicies {
     public void restoreManagementOperations(String domainId, String policyId, List<String> operationIds) {
         store.requireManagementPolicy(domainId, policyId);
         var desired = new LinkedHashSet<>(operationIds);
-        if (desired.size() != operationIds.size())
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Duplicate management operation.");
         desired.forEach(this::validateManagementOperation);
         var current = store.managementOperations(domainId, Set.of(policyId));
         for (var operation : current) {
@@ -509,7 +509,7 @@ public class AuthorizationPolicies {
             if (!domainId.equals(grant.target().domainId()) || !policyId.equals(grant.policyId()))
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The policy and object must be in your domain.");
             requireObjectGrantShape(grant);
-            requireActionScope(grant, GovernancePanelCopy.of("en"));
+            validateTarget(grant, GovernancePanelCopy.of("en"));
             validatedAdds.add(grant);
         }
         var addedLadderTargets = new LinkedHashSet<ObjectTarget>();
@@ -538,12 +538,15 @@ public class AuthorizationPolicies {
     public void replaceObjectGrants(SubjectContext ctx, String policyId, List<ObjectGrant> desiredGrants) {
         requireManagement(ctx, CHANGE);
         var domainId = ctx.identity().domainId();
+        var current = new LinkedHashSet<>(store.policyObjectGrants(domainId, policyId));
         var validated = new ArrayList<ObjectGrant>();
         for (var grant : desiredGrants) {
             if (!domainId.equals(grant.target().domainId()) || !policyId.equals(grant.policyId()))
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The policy and object must be in your domain.");
-            requireObjectGrantShape(grant);
-            requireActionScope(grant, GovernancePanelCopy.of("en"));
+            if (!current.contains(grant)) {
+                requireObjectGrantShape(grant);
+                validateTarget(grant, GovernancePanelCopy.of("en"));
+            }
             validated.add(grant);
         }
         applyObjectGrants(domainId, policyId, normalizeLadderGrants(validated), store::revokeObject);
@@ -562,17 +565,34 @@ public class AuthorizationPolicies {
     }
 
     public void validateRestoredObjectTarget(ObjectGrant grant) {
-        requireActionScope(grant, GovernancePanelCopy.of("en"));
+        validateTarget(grant, GovernancePanelCopy.of("en"));
     }
 
-    /**
-     * Restores a policy's complete accepted grant set in the caller's transaction.
-     * The caller validates each input with validateRestoredObjectGrant and validates each accepted target before applying it.
-     */
-    public void restoreObjectGrants(String domainId, String policyId, List<ObjectGrant> grants) {
+    public static final class ValidatedRestoreGrant {
+        private final ObjectGrant grant;
+
+        private ValidatedRestoreGrant(ObjectGrant grant) {
+            this.grant = grant;
+        }
+    }
+
+    /** Validates after the package definitions are staged, with the incoming row still available to report refusals. */
+    public ValidatedRestoreGrant prepareObjectGrantRestore(ObjectGrant grant, boolean retained) {
+        requireObjectGrantShape(grant);
+        var target = grant.target();
+        // Same-domain backups can preserve an existing read grant on a retained product function.
+        if (!(retained && target.kind() == Kind.READ_FUNCTION && grant.verb() == Verb.USE
+                && store.registeredProductFunction(target))) {
+            validateRestoredObjectTarget(grant);
+        }
+        return new ValidatedRestoreGrant(grant);
+    }
+
+    public void restoreObjectGrants(String domainId, String policyId, List<ValidatedRestoreGrant> grants) {
         store.requireObjectPolicy(domainId, policyId);
         var desired = new LinkedHashSet<ObjectGrant>();
-        for (ObjectGrant grant : grants) {
+        for (var validated : grants) {
+            var grant = validated.grant;
             if (!domainId.equals(grant.target().domainId()) || !policyId.equals(grant.policyId()))
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid domain_id or policy_id in " + grant);
             if (!desired.add(grant))
@@ -618,8 +638,12 @@ public class AuthorizationPolicies {
         var domainId = ctx.identity().domainId();
         if (requireGrantedEntryId != null && !requireGrantedEntryId.isBlank()) {
             var expectedEntry = new ObjectTarget(domainId, Kind.ENTRY, requireGrantedEntryId);
+            if (!store.registeredTarget(expectedEntry)) {
+                throw new InvalidGrantTarget(expectedEntry, copy.format("policy.error.targetMissing",
+                        Map.of("kind", Kind.ENTRY.name(), "id", requireGrantedEntryId)));
+            }
             boolean granted = store.policyObjectGrants(domainId, policyId).stream()
-                    .anyMatch(g -> g.target().equals(expectedEntry) && g.verb() == Verb.ENTER);
+                    .anyMatch(g -> AuthorizationWildcards.matches(expectedEntry, g) && g.verb() == Verb.ENTER);
             if (!granted) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                         "Entry '" + requireGrantedEntryId + "' is not granted on this policy.");
@@ -631,6 +655,8 @@ public class AuthorizationPolicies {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, restrictions.get(objectGrant.verb()));
             }
         }
+        for (var entry : entries) validateTarget(new ObjectGrant(policyId, entry, Verb.ENTER, null), copy);
+        for (var grant : acceptedObjects) validateTarget(grant, copy);
         grantEntries(domainId, policyId, entries, acceptedObjects, copy);
     }
 
@@ -675,14 +701,13 @@ public class AuthorizationPolicies {
     public EntryOpeningResult grantInitialEntries(SubjectContext publisher, Set<String> entryIds,
             List<EntryContentCandidates> candidates) {
         if (entryIds.isEmpty()) return EntryOpeningResult.empty();
+        requireManagement(publisher, CHANGE);
         String domain = publisher.identity().domainId();
         String policyId = store.domainPolicy(domain).policyId();
-        boolean mayManage = authorization.decide(publisher, new Management(CHANGE)).allowed();
         var restrictions = store.objectGrantRestrictions(domain, policyId);
         var existing = new LinkedHashSet<>(store.policyObjectGrants(domain, policyId));
         var entries = entryIds.stream().map(id -> new ObjectTarget(domain, Kind.ENTRY, id)).toList();
         var granted = new LinkedHashMap<ObjectGrant, String>();
-        var notGranted = new LinkedHashMap<ObjectGrant, String>();
         for (var candidate : candidates) {
             if (!entryIds.contains(candidate.entryId()))
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Opening candidates must belong to the requested entries.");
@@ -690,46 +715,12 @@ public class AuthorizationPolicies {
                 if (restrictions.containsKey(object.verb())) continue;
                 var target = new ObjectTarget(domain, object.kind(), object.id());
                 var grant = new ObjectGrant(policyId, target, object.verb(), object.scope());
-                if (existing.stream().anyMatch(prior -> prior.target().equals(target) && prior.verb() == object.verb())) continue;
-                if (mayManage || ownsShareableDefinition(publisher, target, object.ownerId())) {
-                    granted.put(grant, object.label());
-                } else {
-                    notGranted.put(grant, object.label());
-                }
+                if (existing.stream().anyMatch(prior -> AuthorizationWildcards.matches(target, prior) && prior.verb() == object.verb())) continue;
+                granted.put(grant, object.label());
             }
         }
         grantEntries(domain, policyId, entries, List.copyOf(granted.keySet()), GovernancePanelCopy.of("en"));
-        return new EntryOpeningResult(List.copyOf(granted.values()), List.copyOf(notGranted.values()));
-    }
-
-    private boolean ownsShareableDefinition(SubjectContext publisher, ObjectTarget target, String workbenchOwner) {
-        var facts = switch (target.kind()) {
-            case PANEL, PROJECTION, COMPONENT, AGENT -> new OwnerFacts(workbenchOwner, DefinitionState.PUBLISHED);
-            case ACTION -> {
-                var row = actions.queryById(target.id());
-                var action = row == null ? null : (Action) row[0];
-                yield action != null && target.domainId().equals(action.getDomainId()) ? ActionAuthorization.ownership(action) : null;
-            }
-            case METRIC -> {
-                var row = metrics.queryById(target.id(), target.domainId());
-                yield row == null ? null : CapabilityDefinitions.access((MetricView) row[0], Verb.EDIT).ownerFacts();
-            }
-            case READ_FUNCTION -> {
-                var function = functions.queryById(target.id());
-                yield function != null && target.domainId().equals(function.getDomainId())
-                        && CapabilityDefinitions.functionKind(function.getOperation()) == target.kind()
-                        ? CapabilityDefinitions.access(function, Verb.EDIT).ownerFacts() : null;
-            }
-            case WORKFLOW -> {
-                var workflow = workflows.queryById(target.id());
-                yield workflow != null && target.domainId().equals(workflow.getDomainId())
-                        ? CapabilityDefinitions.access(workflow, Verb.EDIT).ownerFacts() : null;
-            }
-            default -> throw new IllegalArgumentException("Unsupported entry dependency kind " + target.kind());
-        };
-        return facts != null && facts.state() == DefinitionState.PUBLISHED
-                && OwnershipAdmission.decide(publisher.identity().userId(), target.kind(), Verb.EDIT, facts, false)
-                    == OwnershipAdmission.Result.ALLOWED;
+        return new EntryOpeningResult(List.copyOf(granted.values()), List.of());
     }
 
     public Set<String> policyRoleIds(SubjectContext ctx, String policyId) {
@@ -739,16 +730,58 @@ public class AuthorizationPolicies {
 
     private void requireManagement(SubjectContext ctx, String operation) {
         var decision = authorization.decide(ctx, new Management(operation));
-        if (!decision.allowed()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, decision.reason());
+        if (!decision.allowed()) throw new PlatformRefusalException(HttpStatus.FORBIDDEN, decision.code(), decision.reason(), decision.params());
     }
 
     private static void requireObjectGrantShape(ObjectGrant grant) {
         requireGrant(grant.target().kind(), grant.target().id(), grant.verb(), grant.scope(), false);
     }
 
+    public static final class InvalidGrantTarget extends ResponseStatusException {
+        private final ObjectTarget target;
+
+        InvalidGrantTarget(ObjectTarget target, String reason) {
+            super(HttpStatus.BAD_REQUEST, reason);
+            this.target = target;
+        }
+
+        public ObjectTarget target() {
+            return target;
+        }
+    }
+
+    public boolean registeredObjectTarget(ObjectTarget target) {
+        if (AuthorizationWildcards.isGlobalWildcard(target.id())) return true;
+        var registration = AuthorizationWildcards.isAppEntryWildcard(target.kind(), target.id())
+                ? new ObjectTarget(target.domainId(), Kind.APPLICATION, AuthorizationWildcards.appIdOfEntryWildcard(target.id()))
+                : target;
+        return store.registeredTarget(registration);
+    }
+
+    public static String functionOperation(Kind kind) {
+        return switch (kind) {
+            case READ_FUNCTION -> io.ontomato.dataengine.bean.function.Function.OPERATION_READ;
+            case WRITE_FUNCTION -> io.ontomato.dataengine.bean.function.Function.OPERATION_WRITE;
+            default -> throw new IllegalArgumentException("Not a function grant kind: " + kind);
+        };
+    }
+
+    private void validateTarget(ObjectGrant grant, GovernancePanelCopy copy) {
+        var target = grant.target();
+        if (AuthorizationWildcards.isGlobalWildcard(target.id())) return;
+        if (grant.verb() == Verb.EXECUTE) {
+            requireActionScope(grant, copy);
+            return;
+        }
+        if (!registeredObjectTarget(target))
+            throw new InvalidGrantTarget(target,
+                    copy.format("policy.error.targetMissing", Map.of("kind", target.kind().name(), "id", target.id())));
+    }
+
     private void requireActionScope(ObjectGrant grant, GovernancePanelCopy copy) {
         if (grant.verb() != Verb.EXECUTE) return;
         var target = grant.target();
+        if (AuthorizationWildcards.isGlobalWildcard(target.id())) return;
         var row = actions.queryById(target.id());
         if (row == null || !target.domainId().equals(((Action) row[0]).getDomainId()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -783,6 +816,8 @@ public class AuthorizationPolicies {
     static void requireGrant(Kind kind, String id, Verb verb, GrantScope scope, boolean candidate) {
         if (kind == null || verb == null || !validVerb(kind, verb)
                 || id == null || id.isBlank()
+                || (id.indexOf('*') >= 0 && !AuthorizationWildcards.isWildcardKey(kind, id))
+                || !AuthorizationWildcards.validScope(new ObjectTarget(null, kind, id), verb, scope)
                 || (verb == Verb.EXECUTE ? scope == null && !candidate : scope != null))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Invalid target_kind, target_key, verb or scope: " + kind + "/" + id + "/" + verb + "/" + scope);

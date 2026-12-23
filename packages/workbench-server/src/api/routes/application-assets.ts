@@ -12,7 +12,6 @@ import { workspaceCommitSchema, workspaceIdSchema } from "@ontomato/contracts/wo
 import { HttpError } from "../../utils/errors";
 import { context, wrap } from "../utils/agent-host";
 import { findCurrentProduct } from "../../infrastructure/product-current";
-import { appBuilderProjectStore } from "../../services/app-builder/project-store";
 import {
   panelReferencedAssetPaths,
   resolvePanelAssetContext,
@@ -72,7 +71,7 @@ async function requireAdmittedApplicationEntry(
   );
   if (decision.status === "ready") return decision.viewer;
   if (decision.status === "forbidden") {
-    throw new HttpError(403, decision.reason ?? "Application entry access denied", decision.code ?? "FORBIDDEN");
+    throw new HttpError(403, decision.reason ?? "Application entry access denied", decision.code ?? "FORBIDDEN", undefined, { source: "java", params: decision.params });
   }
   if (decision.status === "empty") {
     throw new HttpError(404, decision.reason ?? "Application entry not found", decision.code ?? "NOT_FOUND");
@@ -124,8 +123,8 @@ async function requireCrossHostPanelAssetAuthorization(
   targetAppId: string,
   assetPath?: string,
 ) {
-  const owners = await appBuilderProjectStore.findResourceOwners(domainId, "panel", [panel.id]);
-  if (owners.get(panel.id) !== targetAppId) {
+  const row = await findCurrentProduct(domainId, "panel", panel.id);
+  if (row?.ownerAppId !== targetAppId) {
     throw new HttpError(404, "Application asset not found", "NOT_FOUND");
   }
   if (assetPath !== undefined && !panelReferencedAssetPaths(panel.content).has(assetPath)) {

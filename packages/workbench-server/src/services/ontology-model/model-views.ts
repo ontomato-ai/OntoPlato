@@ -17,6 +17,13 @@ export const objectTypeViewSchema = z.object({
     showName: z.string().optional(),
   }).strict(),
   searchableAttributes: z.array(z.string()).optional(),
+  owner: z.string().optional(),
+  synonyms: z.string().optional(),
+  modelTier: z.string().optional(),
+  coreLocked: z.boolean().optional(),
+  capabilityTags: z.string().optional(),
+  lifecycleNotes: z.string().optional(),
+  designDecisions: z.string().optional(),
 }).strict();
 
 /** One declared option value: the value itself, the name shown for it, and its semantic tone when it has one. */

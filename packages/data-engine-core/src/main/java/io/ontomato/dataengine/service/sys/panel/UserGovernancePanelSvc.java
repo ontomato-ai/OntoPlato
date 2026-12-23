@@ -37,6 +37,7 @@ import io.ontomato.dataengine.dao.sys.SysDomainDao;
 import io.ontomato.dataengine.dao.sys.SysDomainMembership;
 import io.ontomato.dataengine.dao.sys.SysDomainMembershipDao;
 import io.ontomato.dataengine.dao.sys.SysRole;
+import io.ontomato.dataengine.service.authorization.AuthorizationWildcards;
 import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
 import io.ontomato.dataengine.dao.sys.SysRoleDao;
 import io.ontomato.dataengine.dao.sys.SysUser;
@@ -472,12 +473,13 @@ public class UserGovernancePanelSvc {
         EffectivePermissionView view = userPermissionSvc.getEffectivePermissionView(userId, domainId);
         var grants = authorizationPolicies.subjectPolicyGrants(domainId, userId);
         var entries = rolePanelSvc.effectiveEntryIds(domainId, userId, grants.objectGrants());
-        var objects = grants.objectGrants().stream().filter(grant -> grant.target().kind() != Kind.ENTRY)
-                .map(grant -> {
-                    String label = ObjectPermissionVocabulary.kindLabel(grant.target().kind(), copy)
-                            + " · " + ObjectPermissionVocabulary.verbLabel(grant.verb(), copy);
-                    if (!grant.target().id().isEmpty()) label += " · " + grant.target().id();
-                    if (grant.scope() != null) label += " · " + ObjectPermissionVocabulary.scopeLabel(grant.scope(), copy);
+        var objects = rolePanelSvc.effectiveObjectHits(domainId, userId, grants.objectGrants()).stream()
+                .map(hit -> {
+                    String label = ObjectPermissionVocabulary.kindLabel(hit.target().kind(), copy)
+                            + " · " + ObjectPermissionVocabulary.verbLabel(hit.verb(), copy) + " · " + hit.target().id();
+                    if (hit.source().scope() != null) {
+                        label += " · " + ObjectPermissionVocabulary.scopeLabel(hit.source().scope(), copy);
+                    }
                     return label;
                 })
                 .distinct().sorted().toList();
@@ -499,6 +501,8 @@ public class UserGovernancePanelSvc {
         fields.put("effectiveRoleCount", view.effectiveRoles().size());
         fields.put("entryPermissionCount", entries.size());
         fields.put("managementOperationCount", grants.managementOperations().size());
+        fields.put("allManagementOperations", grants.allManagementOperations());
+        fields.put("wildcardObjectGrants", jsonField(AuthorizationWildcards.summarize(grants.objectGrants())));
         fields.put("orgShareCount", view.organizationShares().size());
         fields.put("subjectDataFullAccess", view.subjectDataPermission().isFullData());
         fields.put("managedOrgDataFullAccess", view.managedOrganizationDataPermission().isFullData());
@@ -679,7 +683,11 @@ public class UserGovernancePanelSvc {
     private static JSONObject effectiveRecord(String key, String type, String label, String subtitle,
             JSONObject fields, GovernancePanelCopy copy) {
         Map<String, String> labels = new LinkedHashMap<>();
-        fields.keySet().forEach(field -> labels.put(field, copy.get("user.effective.field." + field)));
+        fields.keySet().forEach(field -> labels.put(field, copy.get(switch (field) {
+            case "allManagementOperations" -> "policy.wildcard.management";
+            case "wildcardObjectGrants" -> "policy.wildcard.source";
+            default -> "user.effective.field." + field;
+        })));
         return GovernancePanelFormHelper.record(key, type, label, subtitle, fields, labels, null, null);
     }
 

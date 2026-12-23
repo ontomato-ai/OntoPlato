@@ -8,11 +8,18 @@ import io.ontomato.dataengine.service.sys.UserPermissionSvc;
 import io.ontomato.dataengine.service.sys.UserSvc;
 import io.ontomato.dataengine.service.sys.impl.UserPermissionSvcImpl;
 
+import cn.dev33.satoken.exception.SaTokenException;
 import cn.dev33.satoken.session.SaSession;
 import cn.dev33.satoken.session.SaTerminalInfo;
 import cn.dev33.satoken.stp.StpUtil;
+import io.ontomato.dataengine.applications.ApplicationShareLinks;
+import io.ontomato.dataengine.service.QueryGrantService;
+import io.ontomato.dataengine.service.agent.OntologyAgentAccess;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 public class SaTokenSession {
 
@@ -48,6 +55,53 @@ public class SaTokenSession {
     /** Whether the current request rides an interactive login: a login token whose session no API Key opened. */
     public static boolean isInteractiveLogin() {
         return ApiKeyRequest.current() == null && StpUtil.isLogin() && isInteractiveToken(StpUtil.getTokenValue());
+    }
+
+    /**
+     * Returns the current HTTP request's interactive login token only when this request itself is
+     * authenticated by an interactive login for {@code (userId, domainId)} — allowing trusted
+     * proxied requests and same-user interactive agent callbacks that forward the user's {@code tk}
+     * alongside service/agent headers, while never returning a token for API keys, query grants,
+     * application share links, mismatched users/domains, or background threads.
+     */
+    public static String currentInteractiveTokenFor(String userId, String domainId) {
+        if (CommUtils.isEmpty(userId) || CommUtils.isEmpty(domainId)) return null;
+        var attributes = RequestContextHolder.getRequestAttributes();
+        if (!(attributes instanceof ServletRequestAttributes servlet)) return null;
+        HttpServletRequest request = servlet.getRequest();
+        if (request == null
+                || request.getAttribute(QueryGrantService.ATTRIBUTE) != null
+                || ApiKeyRequest.from(request) != null) {
+            return null;
+        }
+        String shareToken = request.getHeader(ApplicationShareLinks.HEADER);
+        if (shareToken != null && !shareToken.isBlank()) {
+            return null;
+        }
+        try {
+            if (!StpUtil.isLogin()) return null;
+            String token = StpUtil.getTokenValue();
+            if (!isInteractiveToken(token)) return null;
+            User current = getUserByToken(token);
+            if (current == null || !current.isEnable()
+                    || !Objects.equals(userId, current.getId())
+                    || !Objects.equals(domainId, current.getDomainId())) {
+                return null;
+            }
+            return token;
+        } catch (SaTokenException ignored) {
+            return null;
+        }
+    }
+
+    /** Whether the current HTTP request is a delegated agent callback carrying {@code X-Ontomato-Agent-Execution}. */
+    public static boolean isAgentExecutionRequest() {
+        var attributes = RequestContextHolder.getRequestAttributes();
+        if (!(attributes instanceof ServletRequestAttributes servlet)) return false;
+        HttpServletRequest request = servlet.getRequest();
+        if (request == null) return false;
+        String agentExecution = request.getHeader(OntologyAgentAccess.AGENT_EXECUTION_HEADER);
+        return agentExecution != null && !agentExecution.isBlank();
     }
 
     /** Whether the token belongs to a session that an API Key, external or internal, opened rather than a login. */

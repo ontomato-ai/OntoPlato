@@ -62,6 +62,7 @@ test("java-product-storage exposes the canonical internal endpoint paths", () =>
     usedBy: "/internal/product-storage/references/used-by",
     policyCatalog: "/internal/product-storage/policy-catalog",
     productGraph: "/internal/product-storage/product-graph",
+    migrateOwnerApps: "/internal/product-storage/migrate-owner-apps",
   });
 });
 
@@ -230,6 +231,7 @@ test("validates product-graph request/response contracts", () => {
       policyGrants: [{ policyId: "pol-1", targetKind: "PANEL", targetKey: "panel-1", verb: "USE", scope: null, levelLabel: "Use" }],
     },
     objectTypes: { Order: "Order" },
+    interfaces: { Facility: "Facility" },
     actions: { "order.approve": "Approve order" },
     metrics: { "metric-1": "Revenue" },
   };

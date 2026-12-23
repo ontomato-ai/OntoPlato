@@ -88,6 +88,9 @@ class ApplicationIconTest {
                 .thenReturn(List.of(new ObjectGrant("app-entry", target, Verb.USE, null)));
         }
 
+        when(store.registeredTarget(target)).thenReturn(true);
+        when(store.registeredTarget(new ObjectTarget("domain", Kind.ENTRY, "app-example/main"))).thenReturn(true);
+
         for (String id : List.of("author", "coauthor", "editor")) {
             var user = new QueryAccessService.GrantUser(id, "domain");
             var record = catalog.catalogueRecord("app-example", user);

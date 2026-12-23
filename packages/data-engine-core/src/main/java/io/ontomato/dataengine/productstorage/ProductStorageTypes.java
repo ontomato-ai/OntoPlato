@@ -19,8 +19,8 @@ public final class ProductStorageTypes {
     }
 
     public enum TargetKind {
-        PANEL, PROJECTION, COMPONENT, OBJECT_TYPE, ACTION, METRIC, READ_FUNCTION,
-        AGENT, SKILL, DASHBOARD_CARD
+        PANEL, PROJECTION, COMPONENT, OBJECT_TYPE, INTERFACE, ACTION, METRIC,
+        READ_FUNCTION, AGENT, SKILL, DASHBOARD_CARD
     }
 
     public record Reference(TargetKind targetKind, String targetId, String usage) {}
@@ -35,9 +35,23 @@ public final class ProductStorageTypes {
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record StoredRecord(String domainId, Kind kind, String id,
-            @JsonInclude(JsonInclude.Include.ALWAYS) String ownerId, String name, String status,
+            @JsonInclude(JsonInclude.Include.ALWAYS) String ownerId,
+            List<String> coauthorIds, List<String> effectiveCoauthorIds, String ownerAppId,
+            String name, String status,
             int revision, String storageVersion, String createdAt, String updatedAt,
             JsonNode definition, List<Reference> references) {
+        public StoredRecord {
+            coauthorIds = coauthorIds == null ? List.of() : List.copyOf(coauthorIds);
+            effectiveCoauthorIds = effectiveCoauthorIds == null ? List.of() : List.copyOf(effectiveCoauthorIds);
+        }
+
+        public StoredRecord(String domainId, Kind kind, String id, String ownerId, String name, String status,
+                int revision, String storageVersion, String createdAt, String updatedAt,
+                JsonNode definition, List<Reference> references) {
+            this(domainId, kind, id, ownerId, List.of(), List.of(), null, name, status,
+                    revision, storageVersion, createdAt, updatedAt, definition, references);
+        }
+
         Key key() { return new Key(domainId, kind, id); }
     }
 
@@ -54,12 +68,27 @@ public final class ProductStorageTypes {
 
 
     public record FirstPublication(String access, String policyId) {}
-    public record UpsertInput(String domainId, Kind kind, String id, String ownerId, String name, String status,
+    public record UpsertInput(String domainId, Kind kind, String id, String ownerId, String ownerAppId, String name, String status,
             Integer expectedRevision, JsonNode definition, List<Reference> references, FirstPublication firstPublication,
-            boolean enforceUserAuthorization) {}
+            boolean enforceUserAuthorization) {
+        public UpsertInput(String domainId, Kind kind, String id, String ownerId, String name, String status,
+                Integer expectedRevision, JsonNode definition, List<Reference> references, FirstPublication firstPublication,
+                boolean enforceUserAuthorization) {
+            this(domainId, kind, id, ownerId, null, name, status, expectedRevision, definition, references, firstPublication,
+                    enforceUserAuthorization);
+        }
+    }
     public record UpsertResult(StoredRecord record, boolean created) {}
     public record BatchInput(String domainId, List<UpsertInput> items, boolean enforceUserAuthorization) {}
     public record BatchResult(List<StoredRecord> records) {}
+
+    public enum OwnerAppMigrationStatus { MIGRATED, ALREADY_MATCHED, ORPHANED, CONFLICT }
+    public record OwnerAppMigrationItem(Kind kind, String id, String appId) {}
+    public record MigrateOwnerAppsInput(String domainId, List<OwnerAppMigrationItem> items) {}
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record OwnerAppMigrationOutcome(Kind kind, String id, String appId,
+            OwnerAppMigrationStatus status, String existingOwnerAppId) {}
+    public record MigrateOwnerAppsResult(List<OwnerAppMigrationOutcome> outcomes) {}
 
     public record DeleteInput(String domainId, Kind kind, String id, Integer expectedRevision,
             boolean cascadeExclusiveProjections, List<String> cascadeAllowedProjectionIds,

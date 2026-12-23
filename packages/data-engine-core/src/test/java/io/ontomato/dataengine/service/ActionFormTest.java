@@ -2,6 +2,7 @@ package io.ontomato.dataengine.service;
 
 import static io.ontomato.dataengine.service.authorization.CapabilityDefinitionTestSupport.subject;
 
+import io.ontomato.dataengine.service.authorization.DomainCoauthorValidator;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.SubjectContext;
 import io.ontomato.dataengine.service.authorization.ActionAuthorization;
 import static org.junit.jupiter.api.Assertions.*;
@@ -27,7 +28,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 /** The Action owner describes the target, the write Function, publication status and their read-only rules. */
 class ActionFormTest {
-  private final ActionServiceImpl service = new ActionServiceImpl();
+  private final ActionServiceImpl service = new ActionServiceImpl(mock(DomainCoauthorValidator.class));
   private final ActionDao actionDao = mock(ActionDao.class);
   private final FunctionDao functionDao = mock(FunctionDao.class);
   private final AdminService adminService = mock(AdminService.class);

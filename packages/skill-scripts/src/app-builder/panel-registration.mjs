@@ -1,3 +1,4 @@
+import { assertResponseOk, payloadError, readJsonResponse } from "./identity.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { currentSdkClient } from "./current-sdk.mjs";
 
@@ -22,19 +23,15 @@ function readValue(result, label) {
   if (result?.status === "ready") return result.value;
   if (result?.status === "empty") throw new Error(`Projection usage read '${label}' is empty`);
   if (result?.status === "forbidden") throw new Error(`Projection usage read '${label}' is forbidden${result.reason ? `: ${result.reason}` : ""}`);
-  if (result?.status === "error") throw new Error(`Projection usage read '${label}' failed${result.message ? `: ${result.message}` : ""}`);
+  if (result?.status === "error") throw payloadError(result.error);
   throw new Error(`Projection usage read '${label}' returned no result`);
 }
 
-async function readAnswer(response, method, path) {
-  const text = await response.text();
-  const answer = text && response.headers.get("content-type")?.includes("json") ? JSON.parse(text) : undefined;
-  if (!response.ok || answer?.success === false || answer?.error) {
-    const code = answer?.error?.code ?? answer?.code;
-    const reason = answer?.error?.message ?? answer?.message ?? (typeof answer?.error === "string" ? answer.error : text);
-    throw new Error(`${method} ${path} failed: ${response.status}${code === undefined ? "" : ` ${code}`} ${reason}`);
-  }
-  return answer;
+async function readAnswer(response) {
+  const isJson = response.headers.get("content-type")?.includes("json");
+  await assertResponseOk(response);
+  if (!isJson) return undefined;
+  return readJsonResponse(response, { allowEmpty: true });
 }
 
 export function requireApplicationId(id) {
@@ -210,11 +207,11 @@ export function panelRegistrationClient({ workbenchUrl, ontologyUrl = `${workben
     redirect: "error",
   });
   const call = async (base, method, path, body, requestHeaders) =>
-    readAnswer(await send(base, method, path, body, requestHeaders), method, path);
+    readAnswer(await send(base, method, path, body, requestHeaders));
   async function currentRecord(kind, id) {
     const path = productPath(kind, id);
     const response = await send(workbenchUrl, "GET", path);
-    return response.status === 404 ? null : (await readAnswer(response, "GET", path))[kind];
+    return response.status === 404 ? null : (await readAnswer(response))[kind];
   }
 
   async function currentRevision(kind, id) {
@@ -299,7 +296,7 @@ export function panelRegistrationClient({ workbenchUrl, ontologyUrl = `${workben
           // Reject an occupied ID before sending its creation body.
           const existing = await send(ontologyUrl, "GET", path);
           if (existing.status !== 404) {
-            await readAnswer(existing, "GET", path);
+            await readAnswer(existing);
             throw new Error("Application already exists");
           }
           await call(workbenchUrl, "PUT", writePath, input);

@@ -7,6 +7,7 @@ import {
   getProductStorageCacheSize,
   getStoredProduct,
   getStoredProducts,
+  postStorage,
   upsertStoredProduct,
 } from "../product-storage-client";
 
@@ -54,6 +55,37 @@ describe("product-storage-client revision & storageVersion read cache", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     clearProductStorageCache();
+  });
+
+  it("preserves a Java storage refusal and its full problem", async () => {
+    const problem = {
+      code: "MANAGEMENT_FORBIDDEN", message: "Permission required",
+      params: { operation: "authorization.policies.change", operationLabel: "Change policies" },
+      correlationId: "corr-storage", detail: "Policy operation denied",
+    };
+    mocks.backendPost.mockRejectedValueOnce(new BackendResponseError(403, JSON.stringify(problem)));
+
+    await expect(postStorage("save", "/internal/product-storage/test", {})).rejects.toMatchObject({
+      status: 403, code: problem.code, message: problem.message, source: "java", params: problem.params, problem,
+    });
+  });
+
+  it("keeps the default storage code for a legacy numeric 403 envelope", async () => {
+    const message = "Edit access denied";
+    const params = { objectKind: "PANEL", verb: "EDIT" };
+    mocks.backendPost.mockRejectedValueOnce(new BackendResponseError(403, JSON.stringify({ code: 403, message, params })));
+
+    await expect(postStorage("save", "/internal/product-storage/test", {})).rejects.toMatchObject({
+      status: 403, code: "OBJECT_FORBIDDEN", message, source: "java", params,
+      problem: { code: "OBJECT_FORBIDDEN", message, params },
+    });
+  });
+
+  it("keeps the default storage code for a refusal without a structured problem", async () => {
+    mocks.backendPost.mockRejectedValueOnce(new BackendResponseError(403, "Forbidden"));
+    await expect(postStorage("save", "/internal/product-storage/test", {})).rejects.toMatchObject({
+      status: 403, code: "OBJECT_FORBIDDEN", source: "java",
+    });
   });
 
   it("caches fetched records and sends knownRevisions on subsequent reads, serving unchangedIds from cache", async () => {

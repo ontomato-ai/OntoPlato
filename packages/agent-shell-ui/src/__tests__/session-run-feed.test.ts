@@ -279,7 +279,10 @@ describe("a page view's live frames", () => {
   it("hands an object an agent changed to the shell, never to the page's lifecycle notices, and tells it each ready", async () => {
     const host = port();
     const onNotice = vi.fn();
-    const shell: SessionStreamShell = { present: vi.fn(), objectChanged: vi.fn(), ready: vi.fn() };
+    const currentSession = ref<string | null>(a);
+    const resume = vi.fn(async () => {});
+    host.port.resumePresentation = resume;
+    const shell: SessionStreamShell = { sessionId: () => currentSession.value, present: vi.fn(), objectChanged: vi.fn(), ready: vi.fn() };
     const Shell = defineComponent({
       setup() {
         onBeforeUnmount(inject(pageSessionStream)!.attach(shell));
@@ -300,6 +303,10 @@ describe("a page view's live frames", () => {
 
     await dispatch(host, { type: "ready", connectionId: c });
     expect(shell.ready).toHaveBeenCalledTimes(1);
+    expect(resume).toHaveBeenCalledWith(a, host.handlers.value!.view!.id);
+    currentSession.value = b;
+    await settle();
+    expect(resume).toHaveBeenLastCalledWith(b, host.handlers.value!.view!.id);
     onNotice.mockClear();
     const changed = { type: "object-changed" as const, session: { providerId: "workbench", sessionId: a }, target: { objectType: "platform:Trigger", primaryKey: "task-1" } };
     host.handlers.value!.view!.frame(changed);

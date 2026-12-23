@@ -106,7 +106,10 @@ const DECLARED_DATA = {
   ObjectTree: { files: ["panelRecordList", "panelRecordQuery"], rows: ["panelRecordList", "panelRecordQuery"] },
   ObjectTextReader: { sources: ["panelRecordList"], page: ["panelRecordQuery"], record: ["panelRecord"] },
   AnnotatedCode: { content: ["platform:Action/AnnotatedCode"] },
-  ObjectPermissions: { detail: ["platform:PermissionPolicy/ObjectPermissions"] },
+  ObjectPermissions: {
+    detail: ["platform:PermissionPolicy/ObjectPermissions"],
+    members: ["panelOptionList"],
+  },
 };
 
 test("the built SDK's components.json is the catalogue its contract declares", (t) => {
@@ -451,6 +454,8 @@ test("the built SDK's components.json is the catalogue its contract declares", (
     const ontologyNode = { kind: "object-union", layers: ["fact", "capability", "governance", "product"], objectTypes: ["platform:OntologyType"] };
     assert.deepEqual(declared.get("ObjectRefCard").outputs, { navigate: ontologyNode });
     assert.ok(declared.get("ObjectForm").bindsElement.includes("ObjectType:*"), "ObjectForm applies to customer object types");
+    assert.ok(declared.get("ObjectList").bindsElement.includes("Interface:*"), "ObjectList can read Interface queries");
+    assert.ok(!declared.get("MetricTable").bindsElement.includes("InterfaceMethod:*"), "MetricTable binds MetricViews directly");
     // A placement hands a graph its running inputs from the panel's state, which an inline member binds by these names.
     const stringList = { kind: "list", items: { kind: "scalar", type: "string" } };
     const anyObject = { kind: "object", objectType: "@any" };
@@ -718,6 +723,15 @@ test("the built SDK's components.json is the catalogue its contract declares", (
     for (const removed of ["DashboardMetricPreview", "ScheduledTaskAppFilterBar", "ScheduledTaskRunDetail", "DataAdapterTestReport"]) {
       assert.equal(catalogue.components.find((c) => c.componentId === removed), undefined, `${removed} must be removed from the SDK catalogue`);
     }
+    const readOnlyOmitted = catalogue.components
+      .filter((c) => c.omitInReadOnlyHost === true)
+      .map((c) => c.componentId)
+      .sort();
+    assert.deepEqual(
+      readOnlyOmitted,
+      ["AgentChat", "ConversationEntry", "FileUploadControl", "OperationButton"],
+      "exactly the four action/conversation controls declare omitInReadOnlyHost: true",
+    );
     const chat = declared.get("AgentChat");
     assert.equal(chat.data.reply.delivery, "append");
     assert.equal(chat.data.taskSnapshot.delivery, "value");

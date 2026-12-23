@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readJsonResponse, reportError, responseError } from "../shared/http-error.mjs";
 import { access, readFile, writeFile } from 'node:fs/promises';
 import path, { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,12 +25,8 @@ export class Client {
       method: body === undefined ? 'GET' : 'POST', headers: this.headers,
       body: body === undefined ? undefined : JSON.stringify(body), redirect: 'error',
     });
-    const raw = await response.text();
-    let result;
-    try { result = JSON.parse(raw); } catch {
-      throw new Error(`${endpoint}: ${response.ok ? 'non-JSON response' : `HTTP ${response.status}`}`);
-    }
-    assert(response.ok && result.success === true, `${endpoint}: ${result.message || `HTTP ${response.status}`}`);
+    const result = await readJsonResponse(response);
+    if (result?.success !== true) throw responseError(response, result);
     return result.data;
   }
   async resolveDefaultConnection() {
@@ -194,5 +191,5 @@ async function main() {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main().catch(error => { console.error(error.message); process.exitCode = 1; });
+  main().catch(reportError);
 }

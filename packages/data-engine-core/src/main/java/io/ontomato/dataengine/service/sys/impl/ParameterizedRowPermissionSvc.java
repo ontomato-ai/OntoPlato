@@ -146,7 +146,23 @@ public class ParameterizedRowPermissionSvc {
             Collection<String> subjectUserIds,
             String domainId,
             DerivedAttributeReads reads) {
-        Template template = analyze(className, permission, domainId);
+        return resolve(postId, className, permission, subjectUserIds, domainId, reads,
+                adminService.getJSONRule(domainId));
+    }
+
+    /**
+     * Resolves a rule against the caller's request snapshot instead of rereading the
+     * domain model for every row permission.
+     */
+    public LogicQuery resolve(
+            String postId,
+            String className,
+            String permission,
+            Collection<String> subjectUserIds,
+            String domainId,
+            DerivedAttributeReads reads,
+            Map<String, Object> jsonRule) {
+        Template template = analyze(className, permission, jsonRule);
         if (template.references().isEmpty()) {
             return toQuery(template.root().truth(reference -> {
                 throw new IllegalStateException("A fixed condition has no reference");
@@ -229,6 +245,10 @@ public class ParameterizedRowPermissionSvc {
     }
 
     private Template analyze(String className, String permission, String domainId) {
+        return analyze(className, permission, adminService.getJSONRule(domainId));
+    }
+
+    private Template analyze(String className, String permission, Map<String, Object> jsonRule) {
         JSONObject root;
         try {
             root = JSON.parseObject(permission);
@@ -239,7 +259,7 @@ public class ParameterizedRowPermissionSvc {
         if (!"logic".equals(root.getString("operator"))) {
             throw failure("", null, "the top level must be a logic condition with and, or or not");
         }
-        Analysis analysis = new Analysis(fields(className, domainId));
+        Analysis analysis = new Analysis(fields(className, jsonRule));
         Node node = analysis.node(root, "");
         return new Template(node, analysis.references);
     }
@@ -596,12 +616,16 @@ public class ParameterizedRowPermissionSvc {
     }
 
     Set<String> classNames(String domainId) {
-        return classDefinitions(domainId).stream().map(classDef -> classDef.get("className"))
+        return classNames(adminService.getJSONRule(domainId));
+    }
+
+    Set<String> classNames(Map<String, Object> jsonRule) {
+        return classDefinitions(jsonRule).stream().map(classDef -> classDef.get("className"))
                 .filter(String.class::isInstance).map(String.class::cast).collect(Collectors.toSet());
     }
 
-    private List<Map<String, Object>> classDefinitions(String domainId) {
-        return classDefinitions(adminService.getJSONRule(domainId));
+    Map<String, Object> jsonRule(String domainId) {
+        return adminService.getJSONRule(domainId);
     }
 
     @SuppressWarnings("unchecked")
@@ -615,7 +639,11 @@ public class ParameterizedRowPermissionSvc {
     }
 
     private Map<String, Map<String, Object>> fields(String className, String domainId) {
-        return classFields(adminService.getJSONRule(domainId), className);
+        return fields(className, adminService.getJSONRule(domainId));
+    }
+
+    private Map<String, Map<String, Object>> fields(String className, Map<String, Object> jsonRule) {
+        return classFields(jsonRule, className);
     }
 
     /** The attribute definitions of one class of a domain's ontology rule, by name; fails for an unknown class. */

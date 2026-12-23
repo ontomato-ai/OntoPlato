@@ -7,10 +7,15 @@ import static org.mockito.Mockito.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.ontomato.dataengine.config.PlatformRefusalException;
+import io.ontomato.dataengine.productstorage.MarketInstallationStore.ExecutionEngineAgentUsage;
 import io.ontomato.dataengine.productstorage.MarketInstallationStore.Installation;
+import java.sql.ResultSet;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 
 class MarketInstallationStoreTest {
     @Test
@@ -40,5 +45,31 @@ class MarketInstallationStoreTest {
                 () -> store.requireInputDeclarationWrite(disabled, null, false)).code());
         assertDoesNotThrow(() -> store.requireInputDeclarationWrite(disabled, null, true));
         assertDoesNotThrow(() -> store.requireInputDeclarationWrite(disabled, disabled, false));
+    }
+
+    @Test
+    void findAgentsUsingExecutionEngineQueriesAgentsWithDomainNameFallback() throws Exception {
+        var db = mock(JdbcTemplate.class);
+        var store = new MarketInstallationStore(db, new ObjectMapper());
+        var sqlCaptor = ArgumentCaptor.forClass(String.class);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<RowMapper<ExecutionEngineAgentUsage>> mapperCaptor = ArgumentCaptor.forClass(RowMapper.class);
+        when(db.query(sqlCaptor.capture(), mapperCaptor.capture(), eq("custom-engine"))).thenReturn(List.of());
+
+        store.findAgentsUsingExecutionEngine("custom-engine");
+
+        var sql = sqlCaptor.getValue();
+        assertEquals(true, sql.contains("governed_product_object"));
+        assertEquals(true, sql.contains("LEFT JOIN sys_domain"));
+        assertEquals(true, sql.contains("o.kind = 'AGENT'"));
+        assertEquals(true, sql.contains("o.definition->>'engine' = ?"));
+
+        var rs = mock(ResultSet.class);
+        when(rs.getString("domain_id")).thenReturn("dom-1");
+        when(rs.getString("domain_name")).thenReturn("Operations");
+        when(rs.getString("agent_id")).thenReturn("agent-1");
+        when(rs.getString("agent_name")).thenReturn("Ops Copilot");
+        var mapped = mapperCaptor.getValue().mapRow(rs, 0);
+        assertEquals(new ExecutionEngineAgentUsage("dom-1", "Operations", "agent-1", "Ops Copilot"), mapped);
     }
 }

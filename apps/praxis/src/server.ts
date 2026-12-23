@@ -51,6 +51,7 @@ const createRunSchema = z.object({
   goalText: z.string().nullish(),
   triggerRef: z.string().nullish(),
   triggerKey: z.string().nullish(),
+  requestId: z.string().trim().min(1).max(128).optional(),
   schemaRef: z.string().nullish(),
   branchId: z.string().optional(),
   actsOn: z
@@ -318,6 +319,38 @@ export function createApp(
     return caller ? { credential: caller.credential, principal: caller.loginCode, userId: caller.id } : undefined;
   }
 
+  async function writeCaseAndContinue(
+    request: express.Request,
+    runtime: DomainRuntime,
+    mode: "submit" | "fill",
+    role: "requester" | "assignee",
+  ) {
+    const input = caseWriteSchema.parse(request.body);
+    const caller = await requireCaller(request, runtime.provider);
+    const actor = claimedSubject(caller, input.actor, role);
+    const runId = request.params.id;
+    if (!runId) throw new Error("Run not found");
+    const saved = await ledger.withRunLock(runId, async () => {
+      const result = await ledger.writeCase(
+        runId,
+        actor,
+        input.payload ?? {},
+        mode,
+      );
+      if (caller && options.backgroundSecret && runtime.backgroundWorker) {
+        await ledger.scheduleBackground(
+          runId,
+          sealJson(actorCredentialOf(caller), options.backgroundSecret),
+        );
+      }
+      return result;
+    });
+    if (caller && options.backgroundSecret && runtime.backgroundWorker) {
+      void runtime.backgroundWorker.drain().catch(() => undefined);
+    }
+    return saved;
+  }
+
   function triggerDispatchId(request: express.Request): string | undefined {
     const coordinate = request.header("x-ontopraxis-trigger-run");
     if (!coordinate) return undefined;
@@ -448,6 +481,9 @@ export function createApp(
       const runtime = await runtimeOf(request);
       const caller = requireMember(await requireCaller(request, runtime.provider));
       const triggerRunId = triggerDispatchId(request);
+      if (input.requestId && (triggerRunId || input.triggerRef || input.triggerKey)) {
+        throw new PlatformHttpError(400, "A start request ID may only be used for an ordinary Run");
+      }
       if (input.background && (!options.backgroundSecret || input.auto === false)) {
         response.status(422).json({ error: "Background execution requires configured encryption and a verified caller" });
         return;
@@ -455,17 +491,7 @@ export function createApp(
       // A verified trigger dispatch preserves its business requester separately from its executor.
       if (!triggerRunId) input.requester = claimedSubject(caller, input.requester, "requester");
       const runId = triggerRunId ?? crypto.randomUUID();
-      const admit = async () => {
-        if (triggerRunId) {
-          const existing = await ledger.getRun(runId, runtime.domainId);
-          if (existing) {
-            if (!existing.executor || existing.templateRef !== `workflow:${input.workflowId}`
-                || existing.triggerRef !== (input.triggerRef ?? null) || existing.triggerKey !== (input.triggerKey ?? null)) {
-              throw new PlatformHttpError(409, "Run coordinate already belongs to another execution");
-            }
-            return existing;
-          }
-        }
+      const prepare = async () => {
         const workflow = await runtime.provider.workflow(
           input.workflowId,
           caller.credential,
@@ -480,15 +506,56 @@ export function createApp(
           caller.id,
           acceptLanguage && acceptLanguage !== "*" ? acceptLanguage : undefined,
         );
+        const actsOn = input.actsOn?.length
+          ? input.actsOn
+          : inferRunTarget(workflow, input.inputs);
+        if (input.requestId && actsOn.length !== 1) {
+          throw new PlatformHttpError(400, "A start request ID requires exactly one business target");
+        }
+        return { workflow, actsOn };
+      };
+      const admit = async (prepared?: Awaited<ReturnType<typeof prepare>>) => {
+        if (triggerRunId) {
+          const existing = await ledger.getRun(runId, runtime.domainId);
+          if (existing) {
+            if (!existing.executor || existing.templateRef !== `workflow:${input.workflowId}`
+                || existing.triggerRef !== (input.triggerRef ?? null) || existing.triggerKey !== (input.triggerKey ?? null)) {
+              throw new PlatformHttpError(409, "Run coordinate already belongs to another execution");
+            }
+            return existing;
+          }
+        }
+        const { workflow, actsOn } = prepared ?? await prepare();
+        const target = actsOn[0];
+        if (!triggerRunId && target) {
+          const matches = await ledger.listRuns(runtime.domainId, {
+            workflowId: workflow.id,
+            targetClass: target.targetClass,
+            targetId: target.targetId,
+            ...(input.requestId ? { requestId: input.requestId } : {}),
+            limit: 2,
+          });
+          if (matches.length > 1) {
+            throw new PlatformHttpError(
+              409,
+              "Multiple runs already exist for this workflow and business target; resolve them before retrying",
+            );
+          }
+          if (matches[0]) {
+            const existing = await ledger.getRun(matches[0].id, runtime.domainId);
+            if (!existing) throw new Error(`Run not found: ${matches[0].id}`);
+            if (input.requestId && !samePrincipalLoose(existing.requester, input.requester)) {
+              throw new PlatformHttpError(409, "The start request already belongs to another requester");
+            }
+            return existing;
+          }
+        }
         const template = await compileWorkflow(workflow, runtime.provider, {
           schemaRef: input.schemaRef,
           credential: caller.credential,
         });
         applyInputs(template, input.inputs);
         await applyAssignments(input, template, runtime, caller);
-        const actsOn = input.actsOn?.length
-          ? input.actsOn
-          : inferRunTarget(workflow, input.inputs);
 
         if (!triggerRunId) await runtime.provider.registerCaller({ runId }, caller.credential);
         await ledger.createRun(
@@ -505,6 +572,7 @@ export function createApp(
             branchId: input.branchId ?? "main",
             actsOn,
             runtimeInputs: {
+              ...(input.requestId ? { startRequestId: input.requestId } : {}),
               variables: input.variables ?? {},
               nodeInputs: input.inputs ?? {},
               items: input.items ?? [],
@@ -518,7 +586,21 @@ export function createApp(
         return null;
       };
 
-      const existing = triggerRunId ? await ledger.withRunLock(runId, admit) : await admit();
+      let existing: RunRecord | null;
+      if (triggerRunId) {
+        existing = await ledger.withRunLock(runId, () => admit());
+      } else {
+        const prepared = await prepare();
+        const target = prepared.actsOn[0];
+        existing = target
+          ? await ledger.withRunStartLock(
+              runtime.domainId,
+              prepared.workflow.id,
+              input.requestId ? { ...target, requestId: input.requestId } : target,
+              () => admit(prepared),
+            )
+          : await admit(prepared);
+      }
       if (existing) {
         response.status(200).json(existing);
         return;
@@ -567,13 +649,7 @@ export function createApp(
   app.post("/runs/:id/case/submit", async (request, response) => {
     try {
       const runtime = await runtimeOf(request, { runId: request.params.id });
-      const input = caseWriteSchema.parse(request.body);
-      const actor = claimedSubject(
-        await requireCaller(request, runtime.provider),
-        input.actor,
-        "requester",
-      );
-      response.json(await ledger.writeCase(request.params.id, actor, input.payload ?? {}, "submit"));
+      response.json(await writeCaseAndContinue(request, runtime, "submit", "requester"));
     } catch (error) {
       sendError(response, error);
     }
@@ -582,13 +658,7 @@ export function createApp(
   app.post("/runs/:id/case/fill", async (request, response) => {
     try {
       const runtime = await runtimeOf(request, { runId: request.params.id });
-      const input = caseWriteSchema.parse(request.body);
-      const actor = claimedSubject(
-        await requireCaller(request, runtime.provider),
-        input.actor,
-        "assignee",
-      );
-      response.json(await ledger.writeCase(request.params.id, actor, input.payload ?? {}, "fill"));
+      response.json(await writeCaseAndContinue(request, runtime, "fill", "assignee"));
     } catch (error) {
       sendError(response, error);
     }

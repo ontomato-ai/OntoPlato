@@ -339,7 +339,7 @@ public class FunctionServiceImpl implements FunctionService {
 
     @SuppressWarnings("unchecked")
     private List<Map<String, Object>> domainClassDefs(Map<String, Object> rule) {
-        return rule == null ? List.of() : (List<Map<String, Object>>) rule.get("classDef");
+    return rule == null ? List.of() : io.ontomato.dataengine.service.OntologyInterfaceRegistry.readTypes(rule);
     }
 
     @SuppressWarnings("unchecked")
@@ -455,7 +455,7 @@ public class FunctionServiceImpl implements FunctionService {
 
   private Predicate<Function> visibleTo(SubjectContext subject) {
     return function -> Function.OPERATION_PRODUCT.equals(function.getOperation())
-        || definitions.canRead(subject, access(function, Verb.USE));
+        || definitions.canReadStored(subject, function);
   }
 
   @Override

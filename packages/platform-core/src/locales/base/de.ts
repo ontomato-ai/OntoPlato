@@ -154,6 +154,7 @@ export default {
   "platformOntology": {
     "types": {
       "serviceLog": "Dienstprotokoll",
+      "applicationShareLink": "Anwendungs-Freigabelink",
     },
   },
   "platform": {
@@ -584,6 +585,9 @@ export default {
     "detailFileAdded": "Datei hinzugefügt",
     "detailFileModified": "Datei geändert",
     "detailFileDeleted": "Datei gelöscht",
+    "detailPerformance": "Laufzeit",
+    "detailTools": "Werkzeuge",
+    "detailPageWait": "Warten auf Seite",
     "detailCompaction": "Kontextkomprimierung",
     "detailDiagnostic": "Diagnose",
     "detailAttachment": "Anhang",
@@ -1235,5 +1239,30 @@ export default {
       "add": "Hinzufügen",
       "remove": "Aus dem persönlichen Arbeitsbereich entfernen"
     }
+  },
+  "share": {
+    "action": "Teilen",
+    "myShares": "Meine Freigaben",
+    "dialogTitle": "Anwendung teilen",
+    "identityLabel": "Anzeigen als",
+    "identitySelf": "Ich selbst",
+    "identitySelfWithName": "Ich selbst ({name})",
+    "identityOther": "Anderes Mitglied",
+    "memberPlaceholder": "Domänenmitglieder suchen",
+    "memberFallback": "das ausgewählte Mitglied",
+    "noEligibleMembers": "Keine berechtigten Mitglieder",
+    "expirationLabel": "Ablauf",
+    "expiration7Days": "7 Tage",
+    "expiration30Days": "30 Tage",
+    "expirationCustom": "Benutzerdefiniertes Datum",
+    "expirationPermanent": "Läuft nie ab",
+    "customDatePlaceholder": "Ablaufdatum und -zeit auswählen",
+    "expirationFutureRequired": "Bitte wählen Sie ein Datum in der Zukunft",
+    "scopeNotice": "Jeder mit diesem Link kann alle Inhalte sehen, die {member} in dieser Anwendung sehen darf, einschließlich Seiten, die nicht über die Startseite erreichbar sind; Inhalte und Berechtigungen werden in Echtzeit aktualisiert.",
+    "create": "Link erstellen",
+    "shownOnce": "Dieser Link wird nur einmal angezeigt. Nach dem Schließen dieses Dialogs kann er nicht erneut eingesehen werden.",
+    "done": "Fertig",
+    "unavailable": "Dieser Freigabelink ist nicht verfügbar oder abgelaufen",
+    "rateLimited": "Zu viele Anfragen. Bitte versuchen Sie es später erneut."
   },
 };

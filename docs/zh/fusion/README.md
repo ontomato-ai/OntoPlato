@@ -2,14 +2,30 @@
 
 DataGov 作为平台应用提供治理工作台和数据同步入口。本文面向部署和运维人员，说明应用可见性、数据隔离和部署验证。
 
+- 进入数据同步页时会自动把当前平台数据源生成为数据库目标，不需要先点击「添加目标系统」；如需另加目标，PostgreSQL / MySQL 表单也会自动读取当前平台的 `business_config` 数据源配置（单适配器或多数据源），并自动带入密码。同步引擎通过 `PLATFORM_DATABASE_URL` 读取同一平台库，密码只在服务端使用。
+
 ## 应用与权限
 
 - 在工作台打开数据治理应用。应用入口和面板授权按平台域配置。
 - 应用可见不代表拥有治理项目访问权限。治理服务按平台域与治理项目的绑定隔离数据。
 - 数据同步引擎在宿主模式下运行，通过治理后端读取发布所需的运行时上下文。
 
+## 按域模型推理
+
+- 融合模式下，模型凭据与默认模型配置统一由平台在 **系统设置 → 模型配置** 按域维护，格物工作台不再单独保存或复制明文密钥。
+- `datagov-backend` 与 `datagov-worker` 按已验证的项目归属域，通过 `agent-runtime` 的按域只授推理接口（使用 `DATAGOV_MODEL_INFERENCE_TOKEN` 鉴权）调用本域的默认对话模型与默认向量嵌入模型，不同域之间互不串用；在平台修改或轮换本域默认模型后立即生效，无需重启服务。
+- 本域未配置平台默认模型时，拥有本域模型管理权限的成员可在格物输入框模型入口直接跳往平台 **系统设置 → 模型配置**；无权成员仅看到联系本域管理员的提示，不会出现无效跳转。
+
 ## 部署与验证
 
-1. 先按 [安装 OntoPlato](../deployment/install.md) 部署平台，再在 `.env` 的 `COMPOSE_FILE` 中叠加 `deploy/docker-compose.datagov.yml` 并配置共享密钥与数据库，启动治理后端、执行器、Redis 与同步引擎（`ontoplato-data-gov-api` 与 `ontoplato-sync-engine` 随主流水线构建发布，治理与同步前端静态资源打在 `ontoplato-data-gov-api` 镜像内）。
-2. 从 `applications/data-governance/` 源码向平台登记数据治理面板与应用，并通过平台权限管理为目标域配置入口与面板授权（不通过手工改库补丁注入权限）。用目标域实际成员打开工作台，确认能正常进入对应治理项目。
+1. 先按 [安装 OntoPlato](../deployment/install.md) 部署平台，再在 `.env` 的 `COMPOSE_FILE` 中叠加 `deploy/docker-compose.datagov.yml` 并配置共享密钥（含 `DATAGOV_MODEL_INFERENCE_TOKEN`）与数据库，启动治理后端、执行器、Redis 与同步引擎（`ontoplato-data-gov-api` 与 `ontoplato-sync-engine` 随主流水线构建发布，治理与同步前端静态资源打在 `ontoplato-data-gov-api` 镜像内）。
+2. 格物（`app-datagov-workbench`）是平台内置应用：应用声明与内置面板随镜像发布，数据引擎启动时自动对账注册并进入域默认侧栏，无需手工登记应用或改库补权限；用任一域成员打开「格物」，确认能正常进入本域的治理项目，并在本域配置默认模型后发起对话验证推理链路。
 3. 核对同步引擎健康状态与宿主模式（容器内网 `http://datagov-sync-api:19081/health` 与 `/runtime-mode`），确认同步页面可访问且发布 worker 正常处理批次；通过 `docker compose ps` 检查 `datagov-backend`、`datagov-worker`、`datagov-sync-api`、`datagov-sync-worker` 与 `datagov-redis` 均处于健康状态。
+
+## 存量 5.0 融合部署升级
+
+- **未启用 `deploy/docker-compose.datagov.yml` 的核心部署**：不受影响，无需改动 `.env` 或编排文件。
+- **已启用 `deploy/docker-compose.datagov.yml` 的存量 5.0 站点**：**仅替换镜像不会接通格物的平台模型**（界面会提示“格物尚未接入本域的平台模型”）。升级最小步骤如下：
+  1. 同步更新 `deploy/docker-compose.datagov.yml`。
+  2. 在站点 `.env` 中新增随机高熵密钥 `DATAGOV_MODEL_INFERENCE_TOKEN`（例如 `openssl rand -hex 32`）。
+  3. 重建并拉起受影响的三个服务：`docker compose up -d --wait agent-runtime datagov-backend datagov-worker`（同时更新 `workbench` 与 `data-engine` 镜像）。

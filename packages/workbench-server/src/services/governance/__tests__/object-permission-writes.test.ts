@@ -136,4 +136,93 @@ describe("governanceCompositeWriteOperations permissionPolicies.changeObjectPerm
       expect.any(Object),
     );
   });
+
+  it("forwards DRAFT state in resolved ownerFacts for draft domain panels", async () => {
+    vi.mocked(loadCurrentProduct).mockResolvedValueOnce({
+      domainId: "domain-a",
+      ownerId: "author-1",
+      status: "DRAFT",
+      definition: { name: "Draft Panel" },
+    } as never);
+    vi.mocked(backendPost).mockResolvedValueOnce({
+      text: JSON.stringify({
+        kind: "PANEL",
+        id: "panel-draft",
+        policyId: "pol-1",
+        action: "setPolicyGrant",
+        changed: true,
+      }),
+    } as never);
+
+    await operation.execute(host, null, {
+      kind: "PANEL",
+      id: "panel-draft",
+      action: "setPolicyGrant",
+      policyId: "pol-1",
+      level: "USE",
+    }, "intent-draft");
+
+    expect(backendPost).toHaveBeenCalledWith(
+      "permissionPolicies.changeObjectPermission",
+      expect.stringContaining("/authorization/objects/change"),
+      expect.objectContaining({
+        kind: "PANEL",
+        id: "panel-draft",
+        ownerFacts: { ownerId: "author-1", state: "DRAFT" },
+      }),
+      expect.any(Object),
+    );
+  });
+});
+
+describe("governanceCompositeWriteOperations objectCoauthors.update", () => {
+  const operation = governanceCompositeWriteOperations.find(op => op.handlerRef === "objectCoauthors.update")!;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("does not require authorization.policies.change and posts to /platform/object-coauthors", async () => {
+    expect(operation).toBeDefined();
+    expect(operation.managementPermissions).toBeUndefined();
+    vi.mocked(backendPost).mockResolvedValueOnce({
+      text: JSON.stringify({
+        kind: "APPLICATION",
+        id: "app-orders",
+        coauthorIds: ["u-2"],
+        authorRow: {
+          authors: [{ id: "u-1", name: "Alice" }, { id: "u-2", name: "Bob" }],
+          owner: { id: "u-1", name: "Alice" },
+          coauthors: [{ id: "u-2", name: "Bob" }],
+          canEditCoauthors: true,
+          levelLabel: "Edit",
+          userCount: 2,
+        },
+      }),
+    } as never);
+
+    const result = await operation.execute(host, null as never, {
+      kind: "APPLICATION",
+      id: "app-orders",
+      coauthorIds: ["u-2"],
+    }, "intent-co-1");
+
+    expect(result).toMatchObject({
+      kind: "success",
+      data: {
+        kind: "APPLICATION",
+        id: "app-orders",
+        coauthorIds: ["u-2"],
+      },
+      affected: {
+        objects: [{ objectType: "platform:Application", primaryKey: "app-orders" }],
+      },
+    });
+    expect(backendPost).toHaveBeenCalledWith(
+      "objectCoauthors.update",
+      expect.stringContaining("/platform/object-coauthors"),
+      { kind: "APPLICATION", id: "app-orders", coauthorIds: ["u-2"] },
+      expect.any(Object),
+    );
+  });
 });

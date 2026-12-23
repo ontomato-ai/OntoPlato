@@ -64,7 +64,7 @@ import {
   APPLICATION_PANEL_USE, DEFINITION, DELETE_PERMISSION_POLICY, FILL_POLICY_ENTRY_GAPS, INSPECT_POLICY_ACCESS,
   ONTOLOGY_RELATION_KIND, ONTOLOGY_TYPE, ORG_GRANT, ORG_MEMBERSHIP, ORG_POSITION, ORG_UNIT,
   PERMISSION_POLICY, PRODUCT_PROJECTION,
-  CHANGE_OBJECT_PERMISSION, ROLE, USER as ONTOLOGY_USER,
+  CHANGE_OBJECT_PERMISSION, ROLE, UPDATE_OBJECT_COAUTHORS, USER as ONTOLOGY_USER,
   platformObjectTypes, platformOntologyLayers, platformRelationGroups, platformRelationKinds,
 } from "./platform-object-types";
 import {
@@ -875,7 +875,7 @@ test("permission policy describes and saves all grants through its owner form", 
   ]);
   assert.deepEqual(policy.operations, [
     `${PERMISSION_POLICY}.save`, DELETE_PERMISSION_POLICY,
-    FILL_POLICY_ENTRY_GAPS, CHANGE_OBJECT_PERMISSION, INSPECT_POLICY_ACCESS,
+    FILL_POLICY_ENTRY_GAPS, CHANGE_OBJECT_PERMISSION, UPDATE_OBJECT_COAUTHORS, INSPECT_POLICY_ACCESS,
   ]);
 });
 
@@ -1402,6 +1402,29 @@ test("direct task reads use the registered source, parameters and result envelop
   const row = { primaryKey: "task-1", label: "Morning report", fields: { state: "on" } };
   assert.deepEqual(panelReadResultSchemas.panelRecordList.parse([row]), [row]);
   assert.deepEqual(productPanelReadResponseSchema.parse({ status: "ready", value: row }), { status: "ready", value: row });
+});
+
+test("Interface direct reads declare only the panel list query", async () => {
+  const { directProjectionDataSchema, directReadDeclaration } = await import("./panel-projection");
+  const projection = { inputs: {}, data: {} } as Parameters<typeof directReadDeclaration>[0];
+  const query = directProjectionDataSchema.parse({
+    source: { type: { kind: "Interface", id: "Facility" } },
+    read: "query",
+    params: {},
+  });
+  const method = directProjectionDataSchema.parse({
+    source: { type: { kind: "Interface", id: "Facility" } },
+    read: "listActive",
+    params: { region: { literal: "east" } },
+  });
+
+  assert.deepEqual(directReadDeclaration(projection, query), {
+    source: "type",
+    parameterMode: "fixed",
+    params: { search: "keyword", page: "page", size: "size", filters: "recordFilters", sort: "recordSort" },
+    result: "panelRecordQuery",
+  });
+  assert.equal(directReadDeclaration(projection, method), undefined);
 });
 
 test("the current projection response admits named direct reads through the frame's binding keys", () => {
@@ -2413,7 +2436,9 @@ test("an upload declaration names JSON Pointer file inputs whose values are stag
     locale: "en",
     files: [
       { path: "main.py", content: "# ontomato-python:2\nprint('ok')" },
-      { path: "_uploads/doc/sample.pdf", content: Buffer.from("%PDF-1.4").toString("base64"), encoding: "base64" as const },
+    ],
+    uploadedFiles: [
+      { path: "_uploads/doc/sample.pdf", size: 8 },
     ],
     entry: "main.py",
     arguments: [],
@@ -2425,7 +2450,19 @@ test("an upload declaration names JSON Pointer file inputs whose values are stag
   assert.equal(codeExecutionRequestSchema.safeParse(baseCodeExec).success, true);
   assert.equal(codeExecutionRequestSchema.safeParse({
     ...baseCodeExec,
-    files: [{ path: "main.py", content: Buffer.from("print(1)").toString("base64"), encoding: "base64" }],
+    files: [{ path: "_uploads/doc/sample.pdf", content: Buffer.from("%PDF-1.4").toString("base64"), encoding: "base64" }],
+    uploadedFiles: undefined,
+  }).success, false);
+  assert.equal(codeExecutionRequestSchema.safeParse({
+    ...baseCodeExec,
+    uploadedFiles: [{ path: "main.py", size: 8 }],
+  }).success, false);
+  assert.equal(codeExecutionRequestSchema.safeParse({
+    ...baseCodeExec,
+    files: [
+      { path: "main.py", content: "# ontomato-python:2\nprint('ok')" },
+      { path: "_uploads/doc/sample.pdf", content: "duplicate" },
+    ],
   }).success, false);
   for (const bad of ["_uploads", "_uploads/doc/file.pdf", "query_runtime.py"]) {
     assert.equal(functionFilePathSchema.safeParse(bad).success, false);

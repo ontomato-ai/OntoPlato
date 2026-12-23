@@ -678,6 +678,7 @@ test("all modified skill-scripts source files pass node --check syntax validatio
     "shared/connection.mjs",
     "shared/client.mjs",
     "shared/generation.mjs",
+    "shared/http-error.mjs",
     "app-builder/ontomato.mjs",
     "dashboard/cli.mjs",
     "entries/agent-builder.mjs",
@@ -687,12 +688,14 @@ test("all modified skill-scripts source files pass node --check syntax validatio
     "entries/capability-cli.mjs",
     "entries/data-retrieval-dataset.mjs",
     "entries/domain-config.mjs",
+    "entries/feedback.mjs",
     "entries/knowledge-governance.mjs",
     "entries/knowledge-submit.mjs",
     "entries/model-builder.mjs",
     "entries/ontology-query.mjs",
     "entries/ops-diagnosis.mjs",
     "entries/page-operator.mjs",
+    "entries/permission.mjs",
     "entries/workflow-admin.mjs",
     "entries/workflow-operator.mjs",
   ];
@@ -727,6 +730,36 @@ test("resolveExternalUrls derives ontologyUrl and praxisUrl consistently", () =>
   assert.equal(fromYmlWorkbench.workbenchUrl, "http://wb.example.com");
   assert.equal(fromYmlWorkbench.envUrl, "http://wb.example.com");
   assert.equal(fromYmlWorkbench.ontologyUrl, "http://front.example.com/api/data-query");
+});
+
+test("agent-builder create sends a UUID idempotency key and update passes engine through", async () => {
+  const stored = {
+    id: "a1", name: "A", description: "", icon: null, enabled: true, systemPrompt: "p",
+    engine: "codex", modelSelection: { modelId: null }, classNames: [], enabledMcpServiceIds: [],
+  };
+  await withServer((req, res) => {
+    if (req.method === "GET") jsonReply(res, 200, stored);
+    else jsonReply(res, req.method === "POST" ? 201 : 200, req.body);
+  }, async ({ base, requests }) => {
+    await withTempDir("skill-agent-builder-", async (cwd) => {
+      const run = (...args) => exec(process.execPath, [path.join(SRC_ROOT, "entries/agent-builder.mjs"), ...args], {
+        cwd,
+        env: { PATH: process.env.PATH ?? "", ONTOMATO_URL: base, ONTOMATO_TK: "tk" },
+      });
+
+      await run("create", JSON.stringify({ name: "A", engine: "echo", skills: [] }));
+      const create = requests.at(-1);
+      assert.equal(create.method, "POST");
+      assert.equal(create.url, "/api/assistant/agent-definitions");
+      assert.match(create.headers["idempotency-key"], /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+      assert.equal(create.body.engine, "echo");
+
+      await run("update", "a1", JSON.stringify({ engine: null }));
+      assert.equal(requests.at(-1).method, "PUT");
+      assert.equal(requests.at(-1).url, "/api/assistant/agent-definitions/a1");
+      assert.equal(requests.at(-1).body.engine, null);
+    });
+  });
 });
 
 test("workflow-admin and workflow-operator read @file.json payloads in dry-run", async () => {

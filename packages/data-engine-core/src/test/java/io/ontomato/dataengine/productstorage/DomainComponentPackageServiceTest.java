@@ -3,11 +3,17 @@ package io.ontomato.dataengine.productstorage;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.ontomato.dataengine.dao.AuditLogDao;
 import io.ontomato.dataengine.config.PlatformRefusalException;
+import io.ontomato.dataengine.config.BaseControllerAdvice;
+import io.ontomato.dataengine.core.bean.User;
+import io.ontomato.dataengine.service.WorkbenchServiceAuthentication;
+import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.productstorage.DomainComponentPackageService.*;
 import io.ontomato.dataengine.productstorage.DomainComponentPackageStore.MemberRecord;
 import io.ontomato.dataengine.productstorage.DomainComponentPackageStore.PackageRecord;
@@ -15,6 +21,7 @@ import io.ontomato.dataengine.productstorage.MarketInstallationStore.*;
 import io.ontomato.dataengine.productstorage.ProductStorageTypes.*;
 import io.ontomato.dataengine.service.authorization.AuthorizationPolicies;
 import io.ontomato.dataengine.service.authorization.AuthorizationService;
+import io.ontomato.dataengine.service.authorization.AuthorizationSubjects;
 import io.ontomato.dataengine.service.authorization.AuthorizationService.*;
 import io.ontomato.dataengine.service.authorization.AuthorizationTypes;
 import io.ontomato.dataengine.service.authorization.JdbcAuthorizationStore;
@@ -26,6 +33,8 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -83,11 +92,13 @@ class DomainComponentPackageServiceTest {
         var m2 = new MemberRecord(DOMAIN, "charts", "domain-package:charts:Bar", "charts:Bar", "owner2", 1, List.of("dist/bar.js"));
         when(packages.findPackage(DOMAIN, "charts")).thenReturn(existing);
         when(packages.findMembersByPackage(DOMAIN, "charts")).thenReturn(List.of(m1, m2));
-        when(authorization.decide(eq(subject), argThat(req -> req instanceof ObjectAccess oa
-                && oa.target().id().equals("domain-package:charts:Pie") && oa.verb() == AuthorizationTypes.Verb.EDIT)))
+        when(authorization.decidePackageMemberEdit(eq(subject),
+                eq(new AuthorizationTypes.ObjectTarget(DOMAIN, AuthorizationTypes.Kind.COMPONENT, "domain-package:charts:Pie")),
+                any(), isNull()))
                 .thenReturn(new Decision(true, null, null));
-        when(authorization.decide(eq(subject), argThat(req -> req instanceof ObjectAccess oa
-                && oa.target().id().equals("domain-package:charts:Bar") && oa.verb() == AuthorizationTypes.Verb.EDIT)))
+        when(authorization.decidePackageMemberEdit(eq(subject),
+                eq(new AuthorizationTypes.ObjectTarget(DOMAIN, AuthorizationTypes.Kind.COMPONENT, "domain-package:charts:Bar")),
+                any(), isNull()))
                 .thenReturn(new Decision(false, "OBJECT_FORBIDDEN", "No edit on Bar"));
 
         var partialInstall = assertThrows(Failure.class,
@@ -128,19 +139,28 @@ class DomainComponentPackageServiceTest {
         // Unauthorized policy publication rolls back transaction
         when(authorization.decide(subject, ObjectSave.request(AuthorizationTypes.Kind.COMPONENT)))
                 .thenReturn(new Decision(true, null, null));
-        doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Missing authorization.policies.change"))
-                .when(policies).validateFirstPublication(eq(subject), any());
-
-        var policyDenied = assertThrows(Failure.class, () -> service.save(
-                new SaveMetadata(DOMAIN, null, release,
-                        Map.of("domain-package:charts:Pie", List.of("dist/pie.js", "dist/style.css"),
-                                "domain-package:charts:Bar", List.of("dist/bar.js", "dist/style.css")),
-                        new PublicationAccess("policy", "pol-1")),
-                files, subject));
-        assertEquals(HttpStatus.FORBIDDEN, policyDenied.status);
-        assertEquals("MANAGEMENT_FORBIDDEN", policyDenied.code);
+        var metadata = new SaveMetadata(DOMAIN, null, release,
+            Map.of("domain-package:charts:Pie", List.of("dist/pie.js", "dist/style.css"),
+                   "domain-package:charts:Bar", List.of("dist/bar.js", "dist/style.css")),
+            new PublicationAccess("policy", "pol-1"));
+        var management = new PlatformRefusalException(HttpStatus.FORBIDDEN, "MANAGEMENT_FORBIDDEN",
+            "Missing authorization.policies.change", Map.of("operation", "authorization.policies.change", "operationLabel", "Change policies"));
+        doThrow(management).when(policies).validateFirstPublication(eq(subject), any());
+        assertSame(management, assertThrows(PlatformRefusalException.class, () -> service.save(metadata, files, subject)));
         verify(txManager).rollback(txStatus);
         verify(packages, never()).upsertPackage(any(), any(), any(), any(), any());
+
+        doThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid policy"))
+            .when(policies).validateFirstPublication(eq(subject), any());
+        var invalid = assertThrows(Failure.class, () -> service.save(metadata, files, subject));
+        assertEquals(HttpStatus.BAD_REQUEST, invalid.status);
+        assertEquals("INVALID_REQUEST", invalid.code);
+
+        doNothing().when(policies).validateFirstPublication(eq(subject), any());
+        var scope = new PlatformRefusalException(HttpStatus.FORBIDDEN, "CREDENTIAL_SCOPE", "Outside credential scope");
+        doThrow(scope).when(policies).grantUse(eq(subject), any(), any());
+        assertSame(scope, assertThrows(PlatformRefusalException.class, () -> service.save(metadata, files, subject)));
+        verify(txManager, times(3)).rollback(txStatus);
     }
 
     @Test
@@ -190,12 +210,38 @@ class DomainComponentPackageServiceTest {
         when(packages.findMember(DOMAIN, "domain-package:charts:Pie")).thenReturn(pie);
         when(packages.findPackage(DOMAIN, "charts")).thenReturn(pkg);
 
-        // Unauthorized -> 403 (even before digest/path checks)
-        when(authorization.decide(eq(subject), any(ObjectAccess.class)))
-                .thenReturn(new Decision(false, "OBJECT_FORBIDDEN", "No use"));
-        var denied = assertThrows(Failure.class, () -> service.asset(
-                new AssetInput(DOMAIN, "domain-package:charts:Pie", DIGEST_2, "dist/bar.js"), subject));
-        assertEquals(HttpStatus.FORBIDDEN, denied.status);
+        var subjects = mock(AuthorizationSubjects.class);
+        when(subjects.resolveRoles(DOMAIN, "editor")).thenReturn(
+                new AuthorizationTypes.RoleResolution(Set.of(), Set.of(), List.of(), Set.of(), Map.of(), false));
+        var access = new AuthorizationService(subjects, grants, null, null, null);
+        var realService = new DomainComponentPackageService(packages, products, storage, new TransactionTemplate(txManager),
+                access, policies, grants, installations, audit, json);
+        var identity = mock(SaTokenIdentityService.class);
+        var user = mock(User.class);
+        when(user.isEnable()).thenReturn(true);
+        when(user.getId()).thenReturn("editor");
+        when(user.getDomainId()).thenReturn(DOMAIN);
+        when(identity.getCurrentUser()).thenReturn(user);
+        when(identity.workbenchSubjectId(user)).thenReturn("editor");
+        var http = MockMvcBuilders.standaloneSetup(new DomainComponentPackageController(
+                new WorkbenchServiceAuthentication("test-service"), identity, access, realService, json, null))
+                .setControllerAdvice(new BaseControllerAdvice()).build();
+        var denied = http.perform(post("/internal/product-storage/component-packages/asset")
+                        .header(WorkbenchServiceAuthentication.HEADER, "test-service")
+                        .header("Accept-Language", "en")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"domainId":"dom-a","componentId":"domain-package:charts:Pie","digest":"%s","path":"dist/bar.js"}
+                                """.formatted(DIGEST_2)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("OBJECT_FORBIDDEN"))
+                .andExpect(jsonPath("$.message").isNotEmpty())
+                .andReturn().getResponse();
+        var body = json.readTree(denied.getContentAsByteArray());
+        assertEquals(json.valueToTree(Map.of("objectKind", "COMPONENT", "objectKindLabel", "Component",
+                "verb", "USE", "verbLabel", "Use")), body.get("params"));
+        assertFalse(body.toString().contains(pie.componentId()));
+        assertFalse(body.toString().contains("dist/bar.js"));
 
         // Authorized -> stale digest returns 409 REVISION_CONFLICT
         when(authorization.decide(eq(subject), any(ObjectAccess.class)))
@@ -220,7 +266,7 @@ class DomainComponentPackageServiceTest {
     }
 
     @Test
-    void marketSaveDeleteAdoptAndOrdinarySyncRunInOwnerTransactions() throws Exception {
+    void marketSaveDeleteAndOrdinarySyncRunInOwnerTransactions() throws Exception {
         var release = sampleRelease(DIGEST_1);
         var files = Map.of(
                 "dist/pie.js", "export const Pie = {};".getBytes(StandardCharsets.UTF_8),
@@ -259,16 +305,10 @@ class DomainComponentPackageServiceTest {
         var pie = new MemberRecord(DOMAIN, "charts", "domain-package:charts:Pie", "charts:Pie", "editor", 1, List.of("dist/pie.js"));
         when(packages.findPackage(DOMAIN, "charts")).thenReturn(existing);
         when(packages.findMembersByPackage(DOMAIN, "charts")).thenReturn(List.of(pie));
-        when(authorization.decide(eq(subject), any(ObjectAccess.class))).thenReturn(new Decision(true, null, null));
+        when(authorization.decidePackageMemberEdit(eq(subject), any(), any(), isNull()))
+                .thenReturn(new Decision(true, null, null));
         service.delete(new DomainComponentPackageService.DeleteInput(DOMAIN, "charts", DIGEST_1), subject);
         verify(installations).deleteByProduct(DOMAIN, DomainComponentPackageService.PRODUCT_KIND, "domain-package:charts");
-
-        // Adopt unmanaged existing domain package in-place
-        when(installations.findByProduct(DOMAIN, DomainComponentPackageService.PRODUCT_KIND, "domain-package:charts"))
-                .thenReturn(List.of());
-        var adopted = service.marketAdopt(new MarketAdoptInput(DOMAIN, "charts", DIGEST_1, artifact), subject);
-        assertEquals(instanceId, adopted.instanceId());
-        assertEquals(2, adopted.facts().products().size());
     }
 
     private JsonNode sampleRelease(String digest) throws Exception {
