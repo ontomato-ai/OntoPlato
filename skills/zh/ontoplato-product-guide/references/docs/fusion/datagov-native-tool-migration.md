@@ -33,7 +33,7 @@
 ## 快速导入专项（第一版，仍进行中）
 
 - 已补原生 Skill `ontoplato-gewu-import` 与命令 `import-layout`（Excel 表头建议）、`import-file`（从本轮可读工作区路径读取，当前支持 `.xlsx/.xls/.csv/.tsv/.sql`，上限 20MB；平台原生确认后上传、创建 file source、跑原生文件接入流水线并回读来源）。
-- 通用策略（按用户 2026-12-23 澄清）：格式不可预期时不逐个格式写平台解析器；Agent 在工作区自己写代码解析原件，统一生成规范 `.xlsx`（一表一 Sheet、单行表头），再用 `import-file` 确定性建表/写结构/物化行。AI 默认加载 `ontoplato-gewu-import` 使用这条路径。
+- 通用策略（再按用户纠偏，以旧 prepared-table 模式为准）：格式不可预期时不逐个格式写平台解析器，也**不强行转 Excel/CSV**。Agent 写代码解析原件为标准表格文件，优先 **Parquet**（类型稳定、列式快），CSV/TSV 兜底；用 JSON manifest（`tables` / `manifest_path`）描述表名、来源、字段说明等，再走旧 `import_prepared_tables`/`prepared_table_import` 的流式分批入库。原生需要暴露的是 `import-tables` prepared-table 桥接，不是新的格式解析器。旧 `manage_source_data.import_rows` 内联 JSON 行已于 2026-10-15 退役，仅剩 ≤500 行的手工修正。
 - 仍未迁：旧版模板导入弹框的完整表头角色 UI、SQL dump 专用 `inspect_sql_dump/import_sql_dump` 的 unsupported_constructs/缺主键预检、`import_prepared_tables` / `import_normalized_workbook` 的旧 Harness 工作区入口（原生已用 Agent 自写代码 + 标准 XLSX 统一入口替代，不再需要逐个格式桥接）。**这些属于快速导入 P0，尚未完成，不能把当前第一版宣称成全部旧能力已迁。**
 
 - API 来源草稿读取/创建/更新/探测/提交已通过原生 `api-drafts`、`api-draft`、`api-source-apply` 接入（复用现有 draft/probe/commit REST）；凭据卡仍走平台现有入口，未在 CLI 中暴露密钥。
