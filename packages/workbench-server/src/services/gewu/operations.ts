@@ -273,6 +273,11 @@ function operation(name: string, write: boolean): PanelServerOperation {
           || Object.keys(file).some(key => !["name", "base64", "template_layout"].includes(key))) rejectScope();
         return call;
       }
+      if (name === "applyApiSourceOnboarding") {
+        const args = argsSchema.parse(call.input).args;
+        if (args.length !== 1 || !args[0] || typeof args[0] !== "object" || Array.isArray(args[0])) rejectScope();
+        return call;
+      }
       if (name !== "writeOntology") {
         if (agentRun) rejectScope();
         return call;
@@ -282,7 +287,13 @@ function operation(name: string, write: boolean): PanelServerOperation {
       checkModelingContract(change);
       return call;
     },
-    describeConfirmation: name === "importLocalFile" ? async (_host, call) => {
+    describeConfirmation: name === "applyApiSourceOnboarding" ? async (_host, call) => {
+      const values = argsSchema.parse(call.input).args[0] as Record<string, unknown>;
+      const op = String(values.op ?? "");
+      const label = op === "commit" ? "提交 API 数据来源接入" : op === "probe" ? "探测 API 数据来源" : op === "create" ? "创建 API 接入草稿" : "更新 API 接入草稿";
+      return { target: label + (typeof values.datasource_name === "string" && values.datasource_name.trim() ? "「" + values.datasource_name.trim().slice(0, 180) + "」" : ""),
+        summary: "仅操作当前项目的 API 接入草稿；提交由用户授权确认，不在确认摘要里暴露候选配置或凭据。" };
+    } : name === "importLocalFile" ? async (_host, call) => {
       const args = argsSchema.parse(call.input).args;
       const file = args[0] as Record<string, unknown>;
       return { target: "导入文件「" + String(file.name).slice(0, 180) + "」为数据来源",

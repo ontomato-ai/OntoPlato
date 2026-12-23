@@ -35,6 +35,9 @@ Omit `template_layout` for simple single-row headers. Command: `import-file`. Af
 
 When the user supplies connection details and asks for a source, first validate read-only with `connection-test`, then submit `datasource` on stdin (only `name`, `type`, `description`, `tags`, `config`). Never repeat passwords or connection strings; `pending_confirmation` waits for native confirmation, and after `applied` read back the source name/ID with `overview`. Do not copy an entire database into the platform; only register the source and schema.
 
+## API source onboarding
+- `api-drafts` / `api-draft '{"draft_id":"..."}'` read the current project's API onboarding drafts.
+- `api-source-apply` reads `op` on stdin: `create` (label and candidate spec), `update` (draft_id and changed fields), `probe` (draft_id plus resource_id/resource_ids/select_all), or `commit` (draft_id and datasource_name etc.). Writes run after native confirmation and return a receipt. Only call `commit` after explicit user confirmation; it is submitted with the platform confirmed flag. Required credentials still use the existing platform credential flow; never print secrets in chat or CLI receipts.
 ## Boundaries
 
 - Document files (PDF/Word/Markdown etc.) are not data sources; archive/knowledge extraction belongs to `ontoplato-gewu-extraction` or the document library.

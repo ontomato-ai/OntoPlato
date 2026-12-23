@@ -19,6 +19,7 @@ const reads = {
   'quality-report': 'modeling.gewu_readQualityReport', 'quality-findings': 'modeling.gewu_readQualityFindings', 'quality-investigate': 'modeling.gewu_investigateDataQuality',
   documents: 'modeling.gewu_readKnowledgeDocuments', 'document-chunks': 'modeling.gewu_readKnowledgeDocumentChunks', extraction: 'modeling.gewu_readKnowledgeExtraction',
   'import-layout': 'modeling.gewu_suggestTemplateLayout',
+  'api-drafts': 'modeling.gewu_listApiSourceDrafts', 'api-draft': 'modeling.gewu_readApiSourceDraft',
 }
 const writer = 'modeling.gewu_writeOntology'
 const sourceWriter = 'sources.gewu_saveDatasource'
@@ -32,6 +33,7 @@ const qualityIdentityWriter = 'modeling.gewu_configureQualityIdentity'
 const qualityFindingWriter = 'modeling.gewu_updateQualityFindingStatus'
 const extractionWriter = 'modeling.gewu_applyKnowledgeExtraction'
 const importWriter = 'modeling.gewu_importLocalFile'
+const apiOnboardingWriter = 'modeling.gewu_applyApiSourceOnboarding'
 const EXTRACTION_READ_KINDS = { 'extraction-input': 'input', 'document-structure': 'structure', 'document-candidates': 'candidates', 'mining-ledger': 'ledger', 'structured-facts': 'facts' }
 const EXTRACTION_WRITE_KINDS = { 'mining-ledger-update': 'ledger', 'knowledge-save-candidates': 'candidates', 'knowledge-finalize': 'finalize' }
 const id = n => Number.isSafeInteger(n) && n > 0
@@ -272,6 +274,20 @@ function localImportPayload(input, layoutOnly = false) {
   return { name, base64: readFileSync(filePath).toString('base64'), ...(!layoutOnly && input.template_layout !== undefined ? { template_layout: input.template_layout } : {}) }
 }
 
+function apiDraftIdInput(input) {
+  shape(input, ['draft_id'])
+  ensure(typeof input.draft_id === 'string' && /^[A-Za-z0-9_-]{1,160}$/.test(input.draft_id.trim()), 'INVALID_API_DRAFT')
+  return { draft_id: input.draft_id.trim() }
+}
+function apiOnboardingInput(input) {
+  shape(input, ['op','draft_id','label','conversation_id','candidate_spec','source_materials','evidence','probe_summary','status','resource_id','resource_ids','select_all','datasource_name','allow_separate_source','probe_revision'])
+  ensure(['create','update','probe','commit'].includes(input.op), 'INVALID_API_ONBOARDING')
+  if (input.op !== 'create') ensure(typeof input.draft_id === 'string' && /^[A-Za-z0-9_-]{1,160}$/.test(input.draft_id.trim()), 'INVALID_API_DRAFT')
+  if (input.op === 'create') ensure(typeof input.label === 'string' && input.label.trim(), 'INVALID_API_ONBOARDING')
+  if (input.op === 'commit') ensure(typeof input.datasource_name === 'string' && input.datasource_name.trim(), 'INVALID_API_ONBOARDING')
+  return input
+}
+
 function validateChange({ action, payload, ontologyId }, sources) {
   const field = action === 'batch_write' ? 'objects' : action
   ensure(['batch_write','entities','attributes','relationships','domains'].includes(action)
@@ -311,7 +327,7 @@ export async function execute(verb, input = {}, env = process.env, request = fet
   const url = new URL(base)
   ensure(['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash
     && url.pathname.endsWith('/sessions/' + sessionId + '/business/workbench'), 'INVALID_CALLBACK')
-  ensure(verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate' || verb === 'semantic-save' || verb === 'semantic-delete' || verb === 'semantic-publish' || verb === 'quality-start' || verb === 'quality-identity' || verb === 'quality-finding' || verb === 'import-file' || Object.hasOwn(EXTRACTION_WRITE_KINDS, verb) || Object.hasOwn(EXTRACTION_READ_KINDS, verb) || Object.hasOwn(reads, verb), 'UNKNOWN_COMMAND')
+  ensure(verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate' || verb === 'semantic-save' || verb === 'semantic-delete' || verb === 'semantic-publish' || verb === 'quality-start' || verb === 'quality-identity' || verb === 'quality-finding' || verb === 'import-file' || verb === 'api-source-apply' || Object.hasOwn(EXTRACTION_WRITE_KINDS, verb) || Object.hasOwn(EXTRACTION_READ_KINDS, verb) || Object.hasOwn(reads, verb), 'UNKNOWN_COMMAND')
 
   // Preserve the run locale across the managed callback, including questions.
   const language = String(env.ONTOMATO_LANGUAGE || '').trim().replaceAll('_', '-')
@@ -332,7 +348,7 @@ export async function execute(verb, input = {}, env = process.env, request = fet
     return result
   }
   function operation(operationId, args) {
-    const call = { ...([writer, sourceWriter, knowledgeWriter, questionWriter, validationWriter, semanticWriter, semanticPublisher, qualityStartWriter, qualityIdentityWriter, qualityFindingWriter, extractionWriter, importWriter].includes(operationId) ? { target: null } : {}), input: { args } }
+    const call = { ...([writer, sourceWriter, knowledgeWriter, questionWriter, validationWriter, semanticWriter, semanticPublisher, qualityStartWriter, qualityIdentityWriter, qualityFindingWriter, extractionWriter, importWriter, apiOnboardingWriter].includes(operationId) ? { target: null } : {}), input: { args } }
     // The platform indexes persisted intents by owner + runId + toolCallId.
     // Include the original target (0=create), never infer an update on retry.
     const digest = createHash('sha256').update(JSON.stringify([operationId, call], canonical)).digest('hex')
@@ -580,6 +596,25 @@ export async function execute(verb, input = {}, env = process.env, request = fet
     return { ...receipt, status: 'applied', datasourceId: data.datasource.id, datasourceName: saved.name,
       sourceType: saved.sourceType || data.datasource.type || null, onboardingStatus: data.onboarding?.status || null }
   }
+  if (verb === 'api-drafts') {
+    shape(input, [])
+    return { ...context, apiDrafts: await read('api-drafts', []) }
+  }
+  if (verb === 'api-draft') {
+    return { ...context, apiDraft: await read('api-draft', [apiDraftIdInput(input).draft_id]) }
+  }
+  if (verb === 'api-source-apply') {
+    const values = apiOnboardingInput(input)
+    const intent = await post('intents', operation(apiOnboardingWriter, [values]))
+    ensure(intent.operationId === apiOnboardingWriter && key(intent.intentId), 'INVALID_INTENT')
+    const receipt = { kind: 'gewu.api-source.receipt', ...context, op: values.op, draftId: values.draft_id || null }
+    if (intent.autoMode === false && key(intent.questionId)) return { ...receipt, status: 'pending_confirmation' }
+    ensure(intent.autoMode === true && intent.questionId === undefined, 'CONFIRMATION_REQUIRED')
+    const dispatch = await post('intents/' + intent.intentId + '/dispatch', {})
+    const data = dispatch.outcome?.data?.result
+    ensure(dispatch.intentId === intent.intentId && dispatch.kind === 'dispatched' && dispatch.outcome?.kind === 'success' && object(data), 'API_SOURCE_ONBOARDING_UNVERIFIED')
+    return { ...receipt, status: 'applied', result: data }
+  }
   if (verb === 'write') {
     shape(input, ['ontologyId','action','payload'])
     ensure(input.ontologyId === ontologyId, 'TARGET_CHANGED')
@@ -636,7 +671,7 @@ export async function execute(verb, input = {}, env = process.env, request = fet
 async function main() {
   const [, , verb, inline] = process.argv
   try {
-    const stdinOnly = verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate' || verb === 'semantic-save' || verb === 'semantic-delete' || verb === 'quality-start' || verb === 'quality-identity' || verb === 'quality-finding' || verb === 'import-file' || Object.hasOwn(EXTRACTION_WRITE_KINDS, verb)
+    const stdinOnly = verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate' || verb === 'semantic-save' || verb === 'semantic-delete' || verb === 'quality-start' || verb === 'quality-identity' || verb === 'quality-finding' || verb === 'import-file' || verb === 'api-source-apply' || Object.hasOwn(EXTRACTION_WRITE_KINDS, verb)
     ensure(process.argv.length <= 4 && (!stdinOnly || !inline), 'USE_STDIN')
     let raw = inline
     if (stdinOnly || inline === '-') {
@@ -654,7 +689,7 @@ async function main() {
     const code = e instanceof SyntaxError ? 'INVALID_JSON' :
       /^[A-Z][A-Z0-9_]{1,90}$/.test(e.message) ? e.message : 'CALL_FAILED'
     console.log(JSON.stringify({ kind: 'gewu.modeling.error', code, status: 'unverified',
-      ...((verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate' || verb === 'semantic-save' || verb === 'semantic-delete' || verb === 'semantic-publish' || verb === 'quality-start' || verb === 'quality-identity' || verb === 'quality-finding' || verb === 'import-file' || Object.hasOwn(EXTRACTION_WRITE_KINDS, verb)) && { next: 'Read model and target assets. Do not retry a write.' }) }))
+      ...((verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate' || verb === 'semantic-save' || verb === 'semantic-delete' || verb === 'semantic-publish' || verb === 'quality-start' || verb === 'quality-identity' || verb === 'quality-finding' || verb === 'import-file' || verb === 'api-source-apply' || Object.hasOwn(EXTRACTION_WRITE_KINDS, verb)) && { next: 'Read model and target assets. Do not retry a write.' }) }))
     process.exitCode = 1
   }
 }

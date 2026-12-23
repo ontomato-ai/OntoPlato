@@ -335,6 +335,24 @@
             "kind": "PlatformOperation",
             "id": "gewu.importLocalFile"
           }
+        },
+        "gewu_listApiSourceDrafts": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.listApiSourceDrafts"
+          }
+        },
+        "gewu_readApiSourceDraft": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.readApiSourceDraft"
+          }
+        },
+        "gewu_applyApiSourceOnboarding": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.applyApiSourceOnboarding"
+          }
         }
       },
       "config": {}

@@ -35,6 +35,9 @@ node "<实际技能目录>/scripts/modeling.mjs" import-layout '{"path":"<本轮
 
 用户提供连接信息并要求新增数据来源时：先用 `connection-test` 只读验证数据库连接，再用 `datasource` 从标准输入提交（只接收 `name`、`type`、`description`、`tags`、`config`）。密码、连接串等只在标准输入/平台凭据中，不在回复中复述；`pending_confirmation` 时等待平台确认，`applied` 后再用 `overview` 回读数据来源名称和 ID。不要把数据库整库数据拉到平台，只登记来源与结构。
 
+## API 数据源接入
+- `api-drafts` / `api-draft '{"draft_id":"..."}'`：读取当前项目的 API 接入草稿。
+- `api-source-apply` 从标准输入接收 `op`：`create`（label 与候选 spec）、`update`（draft_id + 更新字段）、`probe`（draft_id + resource_id/resource_ids/select_all）、`commit`（draft_id + datasource_name 等）。写操作在原生确认后执行并返回回执；`commit` 由平台方法带 confirmed 标记提交，用户未明确确认不要调用。需要认证的凭据卡仍走现有平台凭据入口，不在对话或 CLI 回执里输出密钥。
 ## 边界
 
 - 不把文档型文件（PDF/Word/Markdown 等）登记成数据来源；它们的归档/知识提取走 `ontoplato-gewu-extraction` 或平台资料库入口。
