@@ -75,6 +75,7 @@ export function imageCacheArgs() {
 // Host-level package sources forwarded to image builds. Unset values keep the
 // Dockerfile defaults.
 export const BUILD_ARG_NAMES = [
+  "PYTHON_RUNTIME_IMAGE",
   "PIP_INDEX_URL",
   "DEBIAN_MIRROR",
   "DEBIAN_SECURITY_MIRROR",

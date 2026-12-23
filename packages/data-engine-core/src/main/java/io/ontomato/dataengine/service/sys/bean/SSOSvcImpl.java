@@ -70,7 +70,6 @@ public class SSOSvcImpl implements SSOSvc {
         this(userSvc, userPermissionSvc, props, IdentityPluginRegistry.empty(), null, null, null);
     }
 
-    @Autowired
     public SSOSvcImpl(
             UserSvc userSvc,
             UserPermissionSvc userPermissionSvc,

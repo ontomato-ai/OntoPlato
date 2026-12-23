@@ -64,6 +64,10 @@ x-datagov-sync-environment: &datagov-sync-environment
   REDIS_URL: redis://datagov-redis:6379/1
 
 services:
+  postgres:
+    volumes:
+      - ./initdb-datagov.sh:/docker-entrypoint-initdb.d/create-datagov-databases.sh:ro
+
   gateway:
     environment:
       DATAGOV_API_UPSTREAM: datagov-backend:8080
