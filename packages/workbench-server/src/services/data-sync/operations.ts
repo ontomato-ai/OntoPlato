@@ -248,7 +248,8 @@ export const publishNativeSemanticsOperation: PanelWriteServerOperation = {
   targetSchema: z.null(),
   inputSchema: nativeSemanticInput,
   resultSchema: looseObjectSchema,
-  async execute({ locale, executor }, _target, input, intentId) {
+  async execute(host: PanelOperationHost, _target: null, input: Record<string, unknown>, intentId: string) {
+    const { locale, executor } = host;
     const { project_id } = nativeSemanticInput.parse(input);
     const { projectId } = await import("./governance-session").then(({ governanceSession }) => governanceSession(executor.owner));
     if (project_id !== projectId) throw new HttpError(403, "问数语义发布项目与当前会话不一致", "SEMANTIC_PROJECT_SCOPE_INVALID");
@@ -257,7 +258,7 @@ export const publishNativeSemanticsOperation: PanelWriteServerOperation = {
     const data = receipt && typeof receipt === "object" && !Array.isArray(receipt)
       ? receipt as Record<string, RuntimeJsonValue> : {};
     return {
-      kind: "success",
+      kind: "success" as const,
       data,
       message: tForLocale(locale ?? executor.credentials.locale, "panels.dataSync.messages.semanticsPublished"),
     };
