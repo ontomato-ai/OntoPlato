@@ -1,0 +1,100 @@
+# Legacy DataGov Python Harness → OntoPlato native Agent migration inventory
+
+Date: 2026-12-23. Scope: the legacy `services/data-gov-api/backend` Harness Skills/Tool Registry, compared with the current OntoPlato native GeWu `skills/zh`, presets, Workbench `gewu` operations and DataGov REST APIs.
+
+## Inventory
+
+- **29** legacy Skills under `services/data-gov-api/backend/skills/`.
+- **142** Tool definitions after merging `tools/_meta/tool_registry.json` with per-tool asset metadata; **132** have `enabled_for_harness=true`.
+- Native surfaces: `applications/data-governance/component-package/modeling`, `packages/workbench-server/src/services/gewu`, `packages/builtin-panels/governance/datagov-workbench/projections.json`, `skills/zh/ontoplato-gewu-*`, and the general platform Skills.
+
+The question is which capabilities must become **native Agent-callable tools**. The native Agent Runtime remains the only execution runtime; do not restore the legacy Python Harness Agent/LLM/scheduling chain. Deterministic DataGov business logic still used by pages or services remains behind DataGov REST APIs.
+
+## Rules
+
+1. **Must migrate**: DataGov-specific reads/writes needed by a business loop that have no controlled native Agent entry. The native wrapper must resolve project, permissions, credentials and confirmation on the Workbench server; never expose arbitrary URLs, SQL, environment variables or old session IDs to the model.
+2. **Already native**: do not duplicate an existing native Skill, CLI, Workbench operation or page service. Fill only the gap, never copy the old Python implementation and old prompts.
+3. **Do not migrate**: generic tools already supplied by the platform runtime (ask, jobs, memory, attachments, MCP, artifacts), and general tools superseded by native Skills/services.
+4. **Low priority (P2)**: legacy batch generation, sample data, industry/model-library tools that are not needed by the current native GeWu core loop.
+
+## Migrated so far
+
+| Legacy capability | Native destination | Status |
+| --- | --- | --- |
+| `ontology-modeling`, `ontology-direct-mapping`, `ontology-incremental-modeling`, `ontology-modeling-report`, `mapping-rule-design` | `gewu-ontology-modeling`, `gewu-ontology-direct-mapping`, `gewu-ontology-incremental-modeling`, `gewu-ontology-modeling-report`, `gewu-mapping-rule-design`, plus `ontoplato-gewu-modeling` commands | Migrated in the earlier native fusion; old code was kept as backend reference and not deleted |
+| Core `business-requirements-interview` loop | Native preset `gewu-knowledge`, Skill `ontoplato-gewu-knowledge`, CLI `knowledge`, `knowledge-save`, `profile`; DataGov `/v1/knowledge/interview-notes` | First native version: 8 phases, objects/relations/terms/rules/flows/minutes save and readback, controlled field profile |
+| `business-question-generation` | Native Skill `ontoplato-gewu-questions`, commands `questions`, `question-save` | Migrated in this batch: the native Agent itself generates and saves business questions from business goals/knowledge; no legacy LLM-generation tool copy |
+| `ontology-question-validation` | `ontoplato-gewu-questions` with `question-paths`, `question-validate`; read-only DataGov `/v1/ontology/questions/support-paths`, existing `/v1/ontology/questions/validate` | Migrated in this batch: deterministic directed path search and answerability validation persistence, both through governed Workbench operations |
+
+New native operations in this batch: `readBusinessQuestions`, `saveBusinessQuestion`, `searchQuestionSupportPaths`, `saveQuestionValidation`. All are project-scoped. Agent writes still require native platform confirmation and readback.
+
+## Per-Skill disposition
+
+| Legacy Skill | Decision | Native destination / remaining work |
+| --- | --- | --- |
+| `business-requirements-interview` | **Migrated** | `gewu-knowledge` + `ontoplato-gewu-knowledge`; industry-pack browsing remains P2 |
+| `business-question-generation` | **Migrated in this batch** | `ontoplato-gewu-questions` + `questions`/`question-save` |
+| `ontology-question-validation` | **Migrated in this batch** | `ontoplato-gewu-questions` + `question-paths`/`question-validate` |
+| `ontology-modeling` | **Already native** | `gewu-ontology-modeling` + `ontoplato-gewu-modeling` CLI (`write`, `model`, `mappings`, …) |
+| `ontology-direct-mapping` | **Already native** | `gewu-ontology-direct-mapping` + native direct-mapping operations |
+| `ontology-incremental-modeling` | **Already native** | `gewu-ontology-incremental-modeling` + incremental workbench |
+| `mapping-rule-design` | **Already native** | `gewu-mapping-rule-design` + mapping canvas/trial/compile operations |
+| `ontology-modeling-report` | **Already native** | `gewu-ontology-modeling-report` + report projection |
+| `knowledge-extraction` | **Partially migrated, P1 remains** | First version supports object/relation/term/rule/flow/minutes save/readback and field profile. Still missing: document list/chunks/evidence, structured fact query, mining ledger, evidence-linked candidate batch save and finalize → see P1 list |
+| `analytics-semantic-extraction` | **Required, P1** | DataGov has `/v1/analytics-semantics` CRUD and `publish-native`, but no native GeWu Skill/commands yet. Migrate term/rule/metric maintenance and publishing, not the legacy LLM generator |
+| `data-quality-assessment` | **Required, P1** | Native only has `readLatestQualityReport` and `updateQualityFindingStatus`; missing start run, targeted investigation, full report read and finding resolution |
+| `api-source-onboarding` | **Partially replaced, P1/P2** | Native already has `saveDatasource`, `testApiSource`, `discoverApiSourceResources`, `fetchApiSourceSchema`, `previewApiSource`; legacy API draft/credential request/contract material tools are not migrated yet |
+| `ai-schema-recognition` | **Partly replaced; do not port whole** | Native source reads, structure recognition, prescan, table/profile and source monitoring exist. Legacy upload/SQL dump/batch-import adapters should not be duplicated; add only entry points with a real gap |
+| `structure-normalization` | **P2** | Native source onboarding/file upload covers part; legacy prepared-table import not migrated to avoid a second import chain |
+| `data-sync-flow-orchestration` | **Do not migrate (replaced)** | Native data-sync panel/service owns this; do not restore old Python sync-flow Agent scripts |
+| `data-sync-script-development` | **Do not migrate (replaced)** | Same as above |
+| `industry-knowledge-generation` | **P2** | Not required by the current native GeWu modeling loop |
+| `model-library-generation` | **P2** | Legacy industry template generator, not on the core loop |
+| `ontology-capability-design` | **P2** | Legacy DataGov ontology capability drafts are unmigrated; platform `ontoplato-capability-builder` is related but not the same draft model |
+| `ontology-knowledge-qa` | **Needs product decision / P2** | Native `ontoplato-query`/`ontoplato-data-retrieval` target the platform ontology; legacy DataGov knowledge QA is not directly equivalent and must not be presented as migrated |
+| `ontology-synthetic-data-generation` | **P2** | Sample data/contract validation, not core to the current loop |
+| `platform-ontology-sync` | **P2** | Legacy pull/align tool unmigrated; if needed, bridge through the platform ontology API instead of copying Python internals |
+| `project-fact-query` | **P2** | Legacy DataGov project-fact query; native query Skills are not yet the same domain bridge |
+| `harness-runtime-utilities` | **Do not migrate** | Native Agent Runtime provides file/artifact/run capabilities |
+| `mcp-connector-offline` | **Do not migrate** | Native MCP connection, discovery and call capability exists |
+| `platform-handbook` | **Do not migrate (replaced)** | Native `ontoplato-product-guide` and `ontoplato-page-operator` replace legacy UI navigation handbook |
+| `skill-creator` | **Do not migrate (replaced)** | Native `ontoplato-agent-builder`, `ontoplato-capability-builder` and Skill authoring replace legacy `create_skill`/`import_skill` |
+| `tool-creator` | **Do not migrate (replaced)** | Native capability/adapter builder Skills replace the legacy creator |
+| `system-log-triage` | **Do not migrate (replaced)** | Native `ontoplato-ops-diagnosis` replaces `inspect_runtime_logs` |
+
+## P1 tool keys still to migrate
+
+**Knowledge extraction depth** (legacy `knowledge-extraction` / `ai-schema-recognition`):
+
+- `inspect_uploaded_file`, `list_project_documents`: native attachments/document list;
+- `enumerate_document_candidates`, `inspect_document_structure`, `inspect_document_extraction_coverage`: document structure, chunks, coverage;
+- `load_knowledge_extraction_input`, `manage_mining_ledger`, `query_structured_facts`: long-document paging, mining ledger, structured facts;
+- `save_knowledge_candidates`, `finalize_knowledge_extraction`: evidence-linked batch candidate save and extraction finalization. Current `knowledge-save` handles basic assets but has no `evidence_refs`, candidate batch or extraction completion semantics. This is the largest remaining quality gap;
+- full `manage_business_flow` editing uses native `saveKnowledgeAsset(flow)` as the first version; richer canvas editing can follow demand.
+
+**Analytics semantics** (`analytics-semantic-extraction`):
+
+- `load_analytics_semantic_context`, `search_analytics_semantics`, `apply_analytics_semantic_operations`, `validate_question_semantics`; the DataGov REST write API is `/v1/analytics-semantics`, but a native Skill is still needed to manage term/rule/metric content, confirmation and publication to the OntoPlato query knowledge index.
+
+**Data quality** (`data-quality-assessment`):
+
+- `start_quality_run`, `investigate_data_quality`, `read_quality_report`, `configure_quality_identity`, `resolve_quality_findings`; reuse DataGov quality APIs with read-only investigation first and confirmed writes.
+
+## P2 (tracked, not blocking current chat)
+
+- Industry material/templates: `list_industry_knowledge_packs`, `read_industry_knowledge_context`, `apply_industry_knowledge_operations`, `generate_industry_knowledge_pack`, model library generation;
+- Sample data/capability design: `generate_sample_data`, `validate_synthetic_data`, `validate_ontology_generation_contract`, `draft_ontology_capability`, `read_ontology_capability_draft`, `save_ontology_capability_draft`, `validate_ontology_capability`;
+- Platform sync/project-fact QA: `pull_platform_ontology`, `project-fact-query` related;
+- API source drafts: `create_api_source_draft`, `update_api_source_draft`, `validate_api_source_draft`, `commit_api_source_draft`, `read_api_source_draft`, `probe_api_source`, `read_api_contract_material`, `request_api_credentials` (keep native `saveDatasource`/`sourceAction` first; add on real API-source demand).
+
+## Do not migrate (native runtime/service replaces them)
+
+Generic runtime keys: `ask`, `job`, `job_kill`, `job_list`, `job_output`, `skill`, `list_available_tools`, `invoke_tool`, `conversation_goal`, `manage_memory`, `recall`, `search_memory`, `retain`, `search_conversations`, `reflect`, `render_mermaid`, `resolve`, `refresh_workbench_view`, `read_execution_context`, `read_artifact`, `write_artifact`, `publish_workspace_artifact`, `resolve_ui_navigation`, `inspect_runtime_logs`, `create_skill`, `import_skill`, `call_mcp_tool`, `discover_mcp_server`. Native equivalents are the platform runtime, artifacts/files, MCP, product guide/page operator, agent/capability builders and ops diagnosis.
+
+Legacy sync orchestration keys (`run_sync_flow`, `dry_run_sync_flow`, `publish_sync_flow`, `publish_sync_script`, `schedule_sync_flow`, `set_sync_schedule_enabled`, `list_sync_schedules`, `read_sync_*`, `cancel_sync_run`, `retry_sync_run`, `run_sync_schedule_now`) are owned by the native sync service/panel and are not recreated as Python Harness Agent tools.
+
+## Order
+
+1. Done: interview + basic knowledge asset save/readback + field profile + business question save/validate.
+2. Next P1: knowledge-extraction depth (documents/evidence/candidates/ledger) → analytics semantics → data quality.
+3. P2 by real user entry points. Do not pour all 142 legacy tools into the Agent tool pool just to match a count.

@@ -84,6 +84,7 @@ export const presetAgentDefinitions = {
       platformSkillRef("gewu-ontology-incremental-modeling"),
       { ...platformSkillRef("gewu-ontology-modeling"), preload: true },
       platformSkillRef("gewu-ontology-modeling-report"),
+      platformSkillRef("ontoplato-gewu-questions"),
       DEFAULT_PAGE_OPERATOR_SKILL,
     ],
     supportedCallbacks: ["page-control"] as readonly OntoplatoSkillCallback[],
@@ -99,6 +100,7 @@ export const presetAgentDefinitions = {
     builtInSkills: [
       { ...platformSkillRef("ontoplato-gewu-modeling"), preload: true },
       { ...platformSkillRef("ontoplato-gewu-knowledge"), preload: true },
+      { ...platformSkillRef("ontoplato-gewu-questions"), preload: true },
       DEFAULT_PAGE_OPERATOR_SKILL,
     ],
     supportedCallbacks: ["page-control"] as readonly OntoplatoSkillCallback[],

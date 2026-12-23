@@ -66061,6 +66061,30 @@
               "kind": "PlatformOperation",
               "id": "gewu.saveKnowledgeAsset"
             }
+          },
+          "gewu_readBusinessQuestions": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readBusinessQuestions"
+            }
+          },
+          "gewu_saveBusinessQuestion": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.saveBusinessQuestion"
+            }
+          },
+          "gewu_searchQuestionSupportPaths": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.searchQuestionSupportPaths"
+            }
+          },
+          "gewu_saveQuestionValidation": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.saveQuestionValidation"
+            }
           }
         },
         "config": {},

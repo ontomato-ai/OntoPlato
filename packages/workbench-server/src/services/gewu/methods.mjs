@@ -2,8 +2,8 @@
 // Only these named methods cross the panel boundary. Transport and project identity
 // are supplied by the server, never by the panel or the agent.
 import { createHash } from "node:crypto"
-export const reads = ["reviewOntologyRemoval","modelingPrescan","sourceOverview","tableSchema","listProjectChanges", "composerOptions", "conversationAgentId", "readCanvasProject", "readModelingScope", "readCompositionDrafts", "validateCanvasIdentity", "previewCompoundMapping", "readMappingTrial", "compareMappingTrial", "validateMappingRuleCanvas", "readDataSources", "readPermissionSnapshot", "readMappings", "manualCanvasPreview", "listWizardSources", "readWizardDraft", "readExpectedMatch", "directMappingProposal", "manualModelingDraft", "mappingTransformAdvice", "fetchAttributeTypeOptions", "validateClassIdentity", "previewModelRelation", "readModelRelationValidation", "jointInspect", "jointStatus", "listModelingDrafts", "readModelingDraft", "previewModelingDraft", "readLayout", "readLocks", "validateRelation", "readOntologyModel", "readGovernanceTodos", "readWorkbenchCoverage", "readWorkbenchChecks", "readSourceChanges", "readLatestQualityReport", "readLifecycleSummary", "listReleaseCandidates", "getReleaseCandidate", "getNextReleaseVersion", "listValidationSnapshots", "getValidationSnapshot", "listValidationFindings", "getDestinationStatus", "previewIdentityRebuild", "readVersions", "getVersionDetail", "readRollbackRecords", "diffOntology", "getReleasePackage", "getWaiverDetail", "listInstanceExtractionVersions", "extractionDependencies", "previewCanvasCompositionDataset", "previewInstanceDataset", "previewData", "readConnectors", "previewSource", "testDatabaseConnection", "testApiSource", "discoverApiSourceResources", "fetchApiSourceSchema", "previewApiSource", "previewModelingScopeImpact", "getChange", "getChangeRows", "getSourceChangeRenameCandidates", "previewSourceChangeImpact","readKnowledge","fieldProfile"];
-export const writes = ["deleteOntologyModel","writeOntology","directMappingCommit", "manualCanvasCommit", "saveMapping", "deleteMapping", "createAttribute", "updateAttribute", "deleteAttribute", "createObjectType", "updateObjectType", "deleteObjectType", "createModelRelation", "updateModelRelation", "deleteModelRelation", "createDomain", "saveDomain", "deleteDomain", "jointStart", "jointRetry", "saveModelingDraft", "applyModelingDraft", "discardModelingDraft", "saveLayout", "lockTargets", "unlockTargets", "startWorkbenchCheck", "setWorkbenchIssueDisposition", "updateQualityFindingStatus", "createSqlDataset", "createReleaseCandidate", "startCandidateValidation", "confirmReleaseCandidate", "publishReleaseCandidate", "confirmAndPublishReleaseCandidate", "cancelReleaseCandidate", "publishCurrent", "publishOntology", "createReleaseWaiver", "revokeReleaseWaiver", "initializeDestination", "acceptIdentityRebuild", "rollbackOntology", "createCanvasCompositionDataset", "sourceAction", "saveDatasource", "uploadSourceFile", "updateRelationship", "deleteRelationship", "confirmRelationships", "updateModelingScope", "bindSourceChangeRename", "approveSourceChange", "applySourceChange", "createSourceChangeSync", "rejectSourceChange", "handleChange","saveKnowledgeAsset"];
+export const reads = ["reviewOntologyRemoval","modelingPrescan","sourceOverview","tableSchema","listProjectChanges", "composerOptions", "conversationAgentId", "readCanvasProject", "readModelingScope", "readCompositionDrafts", "validateCanvasIdentity", "previewCompoundMapping", "readMappingTrial", "compareMappingTrial", "validateMappingRuleCanvas", "readDataSources", "readPermissionSnapshot", "readMappings", "manualCanvasPreview", "listWizardSources", "readWizardDraft", "readExpectedMatch", "directMappingProposal", "manualModelingDraft", "mappingTransformAdvice", "fetchAttributeTypeOptions", "validateClassIdentity", "previewModelRelation", "readModelRelationValidation", "jointInspect", "jointStatus", "listModelingDrafts", "readModelingDraft", "previewModelingDraft", "readLayout", "readLocks", "validateRelation", "readOntologyModel", "readGovernanceTodos", "readWorkbenchCoverage", "readWorkbenchChecks", "readSourceChanges", "readLatestQualityReport", "readLifecycleSummary", "listReleaseCandidates", "getReleaseCandidate", "getNextReleaseVersion", "listValidationSnapshots", "getValidationSnapshot", "listValidationFindings", "getDestinationStatus", "previewIdentityRebuild", "readVersions", "getVersionDetail", "readRollbackRecords", "diffOntology", "getReleasePackage", "getWaiverDetail", "listInstanceExtractionVersions", "extractionDependencies", "previewCanvasCompositionDataset", "previewInstanceDataset", "previewData", "readConnectors", "previewSource", "testDatabaseConnection", "testApiSource", "discoverApiSourceResources", "fetchApiSourceSchema", "previewApiSource", "previewModelingScopeImpact", "getChange", "getChangeRows", "getSourceChangeRenameCandidates", "previewSourceChangeImpact","readKnowledge","fieldProfile","readBusinessQuestions","searchQuestionSupportPaths"];
+export const writes = ["deleteOntologyModel","writeOntology","directMappingCommit", "manualCanvasCommit", "saveMapping", "deleteMapping", "createAttribute", "updateAttribute", "deleteAttribute", "createObjectType", "updateObjectType", "deleteObjectType", "createModelRelation", "updateModelRelation", "deleteModelRelation", "createDomain", "saveDomain", "deleteDomain", "jointStart", "jointRetry", "saveModelingDraft", "applyModelingDraft", "discardModelingDraft", "saveLayout", "lockTargets", "unlockTargets", "startWorkbenchCheck", "setWorkbenchIssueDisposition", "updateQualityFindingStatus", "createSqlDataset", "createReleaseCandidate", "startCandidateValidation", "confirmReleaseCandidate", "publishReleaseCandidate", "confirmAndPublishReleaseCandidate", "cancelReleaseCandidate", "publishCurrent", "publishOntology", "createReleaseWaiver", "revokeReleaseWaiver", "initializeDestination", "acceptIdentityRebuild", "rollbackOntology", "createCanvasCompositionDataset", "sourceAction", "saveDatasource", "uploadSourceFile", "updateRelationship", "deleteRelationship", "confirmRelationships", "updateModelingScope", "bindSourceChangeRename", "approveSourceChange", "applySourceChange", "createSourceChangeSync", "rejectSourceChange", "handleChange","saveKnowledgeAsset","saveBusinessQuestion","saveQuestionValidation"];
 export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("Assistant unavailable") }) {
  const dgGet = path => dgRequest(path)
  const sourceId = id => {
@@ -287,6 +287,71 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
    const nameField=knowledgeTextFields[kind],expected=fields[nameField]
    if(!asset||(expected!==undefined&&String(asset[nameField]??'')!==String(expected).trim()))throw Error('KNOWLEDGE_READBACK_FAILED')
    return {id:savedId,kind,changed:updating?'updated':'created',asset}
+  }
+  const questionFilterFields=['question_set_id','question_set_ref','status','priority','scenario_type','complexity_level','offset','limit']
+  const questionTextFields=['question_set_id','question_set_ref','question_set_name','title','question_text','question_type','complexity_level','scenario_type','priority','notes','expected_entities','expected_relations','expected_attributes','expected_datasources']
+  const questionIdPattern=/^[A-Za-z0-9_-]{1,160}$/
+  async function readBusinessQuestions(filter={}){
+   if(!filter||typeof filter!=='object'||Array.isArray(filter))throw Error('INVALID_QUESTION_FILTER')
+   if(Object.keys(filter).some(key=>![...questionFilterFields,'question_id'].includes(key)))throw Error('INVALID_QUESTION_FILTER')
+   if(filter.question_id!==undefined){
+    const qid=String(filter.question_id).trim()
+    if(!questionIdPattern.test(qid))throw Error('INVALID_QUESTION_ID')
+    const detail=await apiRead('/v1/knowledge/questions/'+encodeURIComponent(qid))
+    if(!detail||typeof detail!=='object'||Array.isArray(detail)||!detail.question_id||Number(detail.project_id)!==Number(dg.projectId))throw Error('QUESTION_NOT_FOUND')
+    return {items:[detail],total:1}
+   }
+   const query=Object.fromEntries(questionFilterFields.filter(key=>filter[key]!==undefined).map(key=>[key,filter[key]]))
+   const payload=await apiRead('/v1/knowledge/questions',query)
+   return {items:Array.isArray(payload?.items)?payload.items:[],total:Number(payload?.total??0)}
+  }
+  async function saveBusinessQuestion(input){
+   if(!input||typeof input!=='object'||Array.isArray(input))throw Error('INVALID_QUESTION')
+   if(Object.keys(input).some(key=>!['question_id',...questionTextFields].includes(key)))throw Error('INVALID_QUESTION_FIELDS')
+   const questionId=input.question_id===undefined?'':String(input.question_id).trim()
+   const updating=!!questionId
+   if(questionId&&!questionIdPattern.test(questionId))throw Error('INVALID_QUESTION_ID')
+   if(!updating&&(typeof input.title!=='string'||!input.title.trim()||typeof input.question_text!=='string'||!input.question_text.trim()))throw Error('INVALID_QUESTION')
+   const payload=pickKnowledgeFields(input,questionTextFields)
+   const pid=Number(dg.projectId)
+   let saved
+   if(updating){
+    saved=await dgRequest('/v1/knowledge/questions/'+encodeURIComponent(questionId)+'?project_id='+pid,{method:'PUT',body:JSON.stringify({...payload,project_id:pid})})
+   }else{
+    saved=await apiPost('/v1/knowledge/questions',{...payload,project_id:pid,origin:'user_created'})
+   }
+   const savedId=String(saved?.question_id||'').trim()
+   if(!questionIdPattern.test(savedId)||(updating&&savedId!==questionId))throw Error('QUESTION_SAVE_UNVERIFIED')
+   const readback=await apiRead('/v1/knowledge/questions/'+encodeURIComponent(savedId))
+   if(!readback||readback.question_id!==savedId||Number(readback.project_id)!==pid)throw Error('QUESTION_READBACK_FAILED')
+   if(input.title!==undefined&&String(readback.title||'')!==String(input.title).trim())throw Error('QUESTION_READBACK_FAILED')
+   return {question_id:savedId,changed:updating?'updated':'created',question:readback}
+  }
+  async function searchQuestionSupportPaths(input){
+   if(!input||typeof input!=='object'||Array.isArray(input))throw Error('INVALID_QUESTION_PATH_INPUT')
+   if(Object.keys(input).some(key=>!['source_entity','target_entity','ontology_version_id','max_depth','max_paths'].includes(key)))throw Error('INVALID_QUESTION_PATH_INPUT')
+   if(typeof input.source_entity!=='string'||!input.source_entity.trim()||typeof input.target_entity!=='string'||!input.target_entity.trim())throw Error('INVALID_QUESTION_PATH_INPUT')
+   const query={source_entity:input.source_entity.trim(),target_entity:input.target_entity.trim()}
+   if(input.ontology_version_id!==undefined){const oid=Number(input.ontology_version_id);if(!Number.isSafeInteger(oid)||oid<=0)throw Error('INVALID_QUESTION_PATH_INPUT');query.ontology_version_id=oid}
+   for(const key of ['max_depth','max_paths']){
+    if(input[key]!==undefined){const n=Number(input[key]);if(!Number.isSafeInteger(n)||n<=0)throw Error('INVALID_QUESTION_PATH_INPUT');query[key]=n}
+   }
+   return apiRead('/v1/ontology/questions/support-paths',query)
+  }
+  async function saveQuestionValidation(input){
+   if(!input||typeof input!=='object'||Array.isArray(input))throw Error('INVALID_QUESTION_VALIDATION')
+   const allowed=['ontology_version_id','question_set_id','question_set_ref','target_question_ids','validation_items','relevance_only','relevance_threshold','limit']
+   if(Object.keys(input).some(key=>!allowed.includes(key)))throw Error('INVALID_QUESTION_VALIDATION')
+   const ontologyVersionId=Number(input.ontology_version_id)
+   if(!Number.isSafeInteger(ontologyVersionId)||ontologyVersionId<=0)throw Error('INVALID_QUESTION_VALIDATION')
+   const payload=pickKnowledgeFields(input,allowed)
+   payload.ontology_version_id=ontologyVersionId
+   if(payload.target_question_ids!==undefined&&(!Array.isArray(payload.target_question_ids)||payload.target_question_ids.some(id=>typeof id!=='string'||!id.trim())))throw Error('INVALID_QUESTION_VALIDATION')
+   if(payload.validation_items!==undefined&&(!Array.isArray(payload.validation_items)||payload.validation_items.some(item=>!item||typeof item!=='object'||Array.isArray(item))))throw Error('INVALID_QUESTION_VALIDATION')
+   const result=await apiPost('/v1/ontology/questions/validate',{...payload,project_id:Number(dg.projectId)})
+   if(result?.success===false)throw Error('QUESTION_VALIDATION_FAILED')
+   if(!result||typeof result.summary!=='object'||!Array.isArray(result.items))throw Error('QUESTION_VALIDATION_UNVERIFIED')
+   return result
   }
  async function uploadSourceFile(file) {
    const body = new FormData()
@@ -639,6 +704,10 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
    readKnowledge,
    fieldProfile,
    saveKnowledgeAsset,
+   readBusinessQuestions,
+   saveBusinessQuestion,
+   searchQuestionSupportPaths,
+   saveQuestionValidation,
    updateRelationship,
    deleteRelationship,
    confirmRelationships,

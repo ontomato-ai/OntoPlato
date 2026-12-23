@@ -29,14 +29,44 @@ function fixture(options={}) {
   const env={ONTOMATO_WORKBENCH_URL:base, ONTOMATO_EXECUTION_CALLBACK:'fixture', ONTOMATO_RUN_ID:runId, ONTOMATO_SESSION_ID:sessionId}
   if(options.language)env.ONTOMATO_LANGUAGE=options.language
   const log={calls:[],writes:0,keys:[],dispatch:0,languages:[],created:[],tests:[]}
-  let ontologyId=options.ontologyId??null, intent, result, intentMethod, sources=[{id:3,name:'test',config:'private'}]
+  let ontologyId=options.ontologyId??null, intent, intentMethod, sources=[{id:3,name:'test',config:'private'}]
+  const results=new Map()
   const knowledgeStore={objects:[],terms:[],rules:[],relations:[],flows:[],'interview-notes':[]}
   let knowledgeNext=200
+  const questionStore=[]
+  let questionNext=0
   const methods=modelingMethods({projectId:7},async (path,req)=>{
     if(path.includes('/sources/test-database-connection'))assert.equal(JSON.parse(req.body).project_id,7)
     else assert.match(path,/[?&]project_id=7\b/)
     if(path.startsWith('/v1/ontology/?'))return ontologyId?[{id:ontologyId}]:[]
     if(path.includes('/tables?'))return {tables:[{table_name:'orders',columns:[{name:'id',type:'integer',sample:'private'}]}]}
+    if(path.startsWith('/v1/knowledge/questions')){
+      const url=new URL(path,'http://fixture.invalid'), method=req?.method||'GET'
+      if(url.pathname==='/v1/knowledge/questions'){
+        if(method==='GET')return {items:questionStore,total:questionStore.length}
+        if(method==='POST'){
+          const data=JSON.parse(req.body);assert.equal(data.project_id,7)
+          const created={id:++questionNext,question_id:'q_'+questionNext,status:'candidate',...data}
+          questionStore.push(created);return created
+        }
+      }
+      const questionId=decodeURIComponent(url.pathname.slice('/v1/knowledge/questions/'.length))
+      const question=questionStore.find(row=>row.question_id===questionId)
+      if(method==='GET')return question||{}
+      if(method==='PUT'){
+        assert.ok(question,'question exists');const data=JSON.parse(req.body);assert.equal(data.project_id,7);Object.assign(question,data);return question
+      }
+      throw Error('Unexpected question request '+method+' '+path)
+    }
+    if(path.startsWith('/v1/ontology/questions/support-paths')){
+      const url=new URL(path,'http://fixture.invalid')
+      return {success:true,project_id:7,source_entity:url.searchParams.get('source_entity'),target_entity:url.searchParams.get('target_entity'),connected:true,path_count:1,paths:[{entities:['A','B'],relationships:['r']}]}
+    }
+    if(path.startsWith('/v1/ontology/questions/validate')&&req?.method==='POST'){
+      const data=JSON.parse(req.body);assert.equal(data.project_id,7)
+      const items=Array.isArray(data.validation_items)?data.validation_items:[]
+      return {summary:{total:items.length,answerable:items.filter(item=>item.validation_status==='answerable').length},items:items.map((item,index)=>({...item,validation_id:'v_'+index}))}
+    }
     if(path.startsWith('/v1/knowledge/')){
       const url=new URL(path,'http://fixture.invalid'), method=req?.method||'GET', collection=url.pathname.split('/').pop()
       const rows=knowledgeStore[collection]
@@ -97,10 +127,14 @@ function fixture(options={}) {
       dispatchPanelHumanOperationIntentRequestSchema.parse(body)
       assert.deepEqual(body,{})
       log.dispatch++
-      // Like the platform store, replay an existing receipt instead of executing again.
-      result??=await (intentMethod==='saveDatasource'?methods.saveDatasource(...intent.call.input.args)
+      // Like the platform store, replay a receipt for the same tool call instead of executing again.
+      const toolCallId=intent.agentRun.toolCallId
+      if(!results.has(toolCallId))results.set(toolCallId,await (intentMethod==='saveDatasource'?methods.saveDatasource(...intent.call.input.args)
         :intentMethod==='saveKnowledgeAsset'?methods.saveKnowledgeAsset(...intent.call.input.args)
-        :methods.writeOntology(...intent.call.input.args))
+        :intentMethod==='saveBusinessQuestion'?methods.saveBusinessQuestion(...intent.call.input.args)
+        :intentMethod==='saveQuestionValidation'?methods.saveQuestionValidation(...intent.call.input.args)
+        :methods.writeOntology(...intent.call.input.args)))
+      const result=results.get(toolCallId)
       if(options.lost)throw Error('SIMULATED_LOST_RECEIPT')
       return respond({kind:'dispatched',intentId,outcome:{kind:'success',data:{result}}})
     }
@@ -119,8 +153,8 @@ function fixture(options={}) {
     }
     assert.ok(url.endsWith('/intents'))
     createPanelHumanOperationIntentRequestSchema.parse(body)
-    if(method==='saveDatasource'||method==='saveKnowledgeAsset'){
-      assert.equal(body.operationId,method==='saveDatasource'?'sources.gewu_saveDatasource':'modeling.gewu_saveKnowledgeAsset')
+    if(method==='saveDatasource'||method==='saveKnowledgeAsset'||method==='saveBusinessQuestion'||method==='saveQuestionValidation'){
+      assert.equal(body.operationId,method==='saveDatasource'?'sources.gewu_saveDatasource':method==='saveKnowledgeAsset'?'modeling.gewu_saveKnowledgeAsset':method==='saveBusinessQuestion'?'modeling.gewu_saveBusinessQuestion':'modeling.gewu_saveQuestionValidation')
       assert.equal(body.call.target,null)
       assert.equal(body.call.input.args.length,1)
     }else{
@@ -511,6 +545,45 @@ test('knowledge-save waits for native confirmation and reports only the applied 
 
   const pending = fixture({ ask: true })
   const waiting = await pending.call('knowledge-save', { kind: 'flow', name: '线索转化流程' })
+  assert.equal(waiting.status, 'pending_confirmation')
+  assert.equal(pending.log.dispatch, 0)
+})
+
+test('business questions save/update, deterministic paths and validation receipts work through native managed commands', async () => {
+  const { call } = fixture()
+  const created = await call('question-save', { title: '工单责任方分布', question_text: '近半年各责任方的工单数量分布如何？', question_type: 'analysis', priority: 'high', expected_entities: ['服务工单', '责任方'], notes: '访谈第 7 阶段' })
+  assert.equal(created.kind, 'gewu.question.receipt')
+  assert.equal(created.status, 'applied')
+  assert.equal(created.questionId, 'q_1')
+  assert.equal(created.readback.title, '工单责任方分布')
+  assert.equal('question_text' in created, false)
+  const all = await call('questions')
+  assert.equal(all.questions.total, 1)
+  assert.equal(all.questions.items[0].question_id, 'q_1')
+  const updated = await call('question-save', { question_id: 'q_1', title: '近半年工单责任方分布', priority: 'medium' })
+  assert.equal(updated.status, 'applied')
+  assert.equal(updated.changed, 'updated')
+  assert.equal(updated.readback.title, '近半年工单责任方分布')
+  assert.equal((await call('questions', { question_id: 'q_1' })).questions.items[0].priority, 'medium')
+
+  const paths = await call('question-paths', { source_entity: '服务工单', target_entity: '责任方', max_depth: 3, max_paths: 2 })
+  assert.equal(paths.paths.connected, true)
+  assert.equal(paths.paths.path_count, 1)
+
+  const validated = await call('question-validate', { ontology_version_id: 12, target_question_ids: ['q_1'], validation_items: [{ question_id: 'q_1', validation_status: 'answerable', answerability_score: 1, evidence_path: [{ entity: 'ServiceTicket' }] }] })
+  assert.equal(validated.kind, 'gewu.question-validation.receipt')
+  assert.equal(validated.status, 'applied')
+  assert.equal(validated.validated, 1)
+  assert.equal(validated.summary.total, 1)
+
+  await assert.rejects(call('question-save', { title: '', question_text: '' }), /INVALID_QUESTION$/)
+  await assert.rejects(call('question-save', { question_id: 'bad id', title: 'x' }), /INVALID_QUESTION_ID/)
+  await assert.rejects(call('question-validate', { ontology_version_id: 0 }), /INVALID_QUESTION_VALIDATION/)
+  await assert.rejects(call('question-paths', { source_entity: '', target_entity: 'B' }), /INVALID_QUESTION_PATH_INPUT/)
+  await assert.rejects(call('questions', { unknown: true }), /INVALID_ARGUMENTS/)
+
+  const pending = fixture({ ask: true })
+  const waiting = await pending.call('question-save', { title: '待确认问题', question_text: '订单按时交付率是多少？' })
   assert.equal(waiting.status, 'pending_confirmation')
   assert.equal(pending.log.dispatch, 0)
 })

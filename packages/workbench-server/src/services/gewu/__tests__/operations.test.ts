@@ -336,4 +336,28 @@ describe("native GeWu product bindings", () => {
     if (blocked?.effect !== "write" || !blocked?.prepareCall) throw Error("missing write guard");
     await expect(blocked.prepareCall(host, { target: null, input: { args: [1, payload] } }, { agentRun })).rejects.toThrow();
   });
+  it("allows confirmed business question and validation writes through native operations", async () => {
+    const agentRun = { sessionId: "local", runId: "test", toolCallId: "fixture-questions" };
+    const questionOp = gewuOperations.find(o => o.handlerRef === "gewu.saveBusinessQuestion");
+    const validationOp = gewuOperations.find(o => o.handlerRef === "gewu.saveQuestionValidation");
+    if (!questionOp || questionOp.effect !== "write" || !questionOp.prepareCall || !questionOp.describeConfirmation) throw Error("missing question guard");
+    if (!validationOp || validationOp.effect !== "write" || !validationOp.prepareCall || !validationOp.describeConfirmation) throw Error("missing validation guard");
+    const question = { title: "Ticket distribution", question_text: "How are tickets distributed by responsible party?", notes: "Interview evidence" };
+    const prepared = await questionOp.prepareCall(host, { target: null, input: { args: [question] } }, { agentRun });
+    expect(prepared).toEqual({ target: null, input: { args: [question] } });
+    const described = await questionOp.describeConfirmation(host, prepared);
+    expect(described?.target).toContain("新增业务问题「Ticket distribution」");
+    expect(JSON.stringify(described)).not.toContain("Interview evidence");
+    const validation = { ontology_version_id: 12, validation_items: [{ question_id: "q_1", validation_status: "not_answerable", answerability_score: 0.2 }] };
+    const preparedValidation = await validationOp.prepareCall(host, { target: null, input: { args: [validation] } }, { agentRun });
+    const describedValidation = await validationOp.describeConfirmation(host, preparedValidation);
+    expect(describedValidation?.target).toContain("保存业务问题验证结果（1 条）");
+    expect(JSON.stringify(describedValidation)).not.toContain("q_1");
+    for (const op of [questionOp, validationOp]) {
+      for (const args of [[], [null], ["x"], [validation, validation]]) {
+        await expect(op.prepareCall!(host, { target: null, input: { args } }, { agentRun })).rejects.toMatchObject({ code: "GEWU_SCOPE_INVALID" });
+      }
+    }
+  });
+
 });

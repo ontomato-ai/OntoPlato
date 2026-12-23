@@ -229,6 +229,11 @@ function operation(name: string, write: boolean): PanelServerOperation {
         if (args.length !== 1 || !args[0] || typeof args[0] !== "object" || Array.isArray(args[0])) rejectScope();
         return call;
       }
+      if (name === "saveBusinessQuestion" || name === "saveQuestionValidation") {
+        const args = argsSchema.parse(call.input).args;
+        if (args.length !== 1 || !args[0] || typeof args[0] !== "object" || Array.isArray(args[0])) rejectScope();
+        return call;
+      }
       if (name !== "writeOntology") {
         if (agentRun) rejectScope();
         return call;
@@ -238,7 +243,19 @@ function operation(name: string, write: boolean): PanelServerOperation {
       checkModelingContract(change);
       return call;
     },
-    describeConfirmation: name === "saveKnowledgeAsset" ? async (_host, call) => {
+    describeConfirmation: name === "saveBusinessQuestion" ? async (_host, call) => {
+      const args = argsSchema.parse(call.input).args;
+      const values = args[0] && typeof args[0] === "object" && !Array.isArray(args[0]) ? args[0] as Record<string, unknown> : {};
+      const title = typeof values.title === "string" ? values.title.trim().slice(0, 255) : "";
+      return { target: (values.question_id !== undefined ? "更新" : "新增") + "业务问题" + (title ? "「" + title + "」" : ""),
+        summary: "保存到项目业务问题清单，并回读确认。" };
+    } : name === "saveQuestionValidation" ? async (_host, call) => {
+      const args = argsSchema.parse(call.input).args;
+      const values = args[0] && typeof args[0] === "object" && !Array.isArray(args[0]) ? args[0] as Record<string, unknown> : {};
+      const count = Array.isArray(values.validation_items) ? values.validation_items.length : 0;
+      return { target: "保存业务问题验证结果" + (count ? "（" + count + " 条）" : ""),
+        summary: "保存可回答性验证结果，平台会再次校验证据路径。" };
+    } : name === "saveKnowledgeAsset" ? async (_host, call) => {
       const args = argsSchema.parse(call.input).args;
       const values = args[0] && typeof args[0] === "object" && !Array.isArray(args[0]) ? args[0] as Record<string, unknown> : {};
       const labels: Record<string, string> = { object: "业务对象", term: "业务术语", rule: "业务规则", relation: "业务关系", flow: "业务流程", interview_note: "访谈纪要" };

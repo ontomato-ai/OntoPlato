@@ -12,10 +12,13 @@ const reads = {
   checks: 'checks.gewu_readWorkbenchChecks', todos: 'checks.gewu_readGovernanceTodos',
   'connection-test': 'sources.gewu_testDatabaseConnection',
   knowledge: 'modeling.gewu_readKnowledge', profile: 'modeling.gewu_fieldProfile',
+  questions: 'modeling.gewu_readBusinessQuestions', 'question-paths': 'modeling.gewu_searchQuestionSupportPaths',
 }
 const writer = 'modeling.gewu_writeOntology'
 const sourceWriter = 'sources.gewu_saveDatasource'
 const knowledgeWriter = 'modeling.gewu_saveKnowledgeAsset'
+const questionWriter = 'modeling.gewu_saveBusinessQuestion'
+const validationWriter = 'modeling.gewu_saveQuestionValidation'
 const id = n => Number.isSafeInteger(n) && n > 0
 const key = s => typeof s === 'string' && /^[a-zA-Z0-9_-]{1,160}$/.test(s)
 const object = x => !!x && typeof x === 'object' && !Array.isArray(x)
@@ -68,6 +71,47 @@ function profileArguments(input) {
   return [input.sourceId, input.tableName.trim(), input.schema || undefined, input.fields]
 }
 
+const QUESTION_FIELDS = ['question_id','question_set_id','question_set_ref','question_set_name','title','question_text','question_type','complexity_level','scenario_type','priority','notes','expected_entities','expected_relations','expected_attributes','expected_datasources']
+const QUESTION_FILTER_FIELDS = ['question_id','question_set_id','question_set_ref','status','priority','scenario_type','complexity_level','offset','limit']
+const QUESTION_ID = /^[A-Za-z0-9_-]{1,160}$/
+function businessQuestionInput(input) {
+  shape(input, QUESTION_FIELDS)
+  const questionId = input.question_id === undefined ? '' : String(input.question_id)
+  ensure(!questionId || QUESTION_ID.test(questionId), 'INVALID_QUESTION_ID')
+  if (!questionId) ensure(typeof input.title === 'string' && input.title.trim() && typeof input.question_text === 'string' && input.question_text.trim(), 'INVALID_QUESTION')
+  for (const key of ['expected_entities','expected_relations','expected_attributes','expected_datasources']) {
+    ensure(input[key] === undefined || Array.isArray(input[key]) && input[key].every(value => typeof value === 'string'), 'INVALID_QUESTION')
+  }
+  return input
+}
+function businessQuestionFilter(input) {
+  shape(input, QUESTION_FILTER_FIELDS)
+  ensure(input.question_id === undefined || typeof input.question_id === 'string' && QUESTION_ID.test(input.question_id), 'INVALID_QUESTION_FILTER')
+  ensure(input.offset === undefined || Number.isSafeInteger(input.offset) && input.offset >= 0, 'INVALID_QUESTION_FILTER')
+  ensure(input.limit === undefined || Number.isSafeInteger(input.limit) && input.limit > 0 && input.limit <= 200, 'INVALID_QUESTION_FILTER')
+  return input
+}
+function questionPathInput(input) {
+  shape(input, ['source_entity','target_entity','ontology_version_id','max_depth','max_paths'])
+  ensure(typeof input.source_entity === 'string' && input.source_entity.trim() && typeof input.target_entity === 'string' && input.target_entity.trim(), 'INVALID_QUESTION_PATH_INPUT')
+  ensure(input.ontology_version_id === undefined || id(input.ontology_version_id), 'INVALID_QUESTION_PATH_INPUT')
+  ensure(input.max_depth === undefined || Number.isSafeInteger(input.max_depth) && input.max_depth >= 1 && input.max_depth <= 6, 'INVALID_QUESTION_PATH_INPUT')
+  ensure(input.max_paths === undefined || Number.isSafeInteger(input.max_paths) && input.max_paths >= 1 && input.max_paths <= 20, 'INVALID_QUESTION_PATH_INPUT')
+  return input
+}
+function questionValidationInput(input) {
+  shape(input, ['ontology_version_id','question_set_id','question_set_ref','target_question_ids','validation_items','relevance_only','relevance_threshold','limit'])
+  ensure(id(input.ontology_version_id), 'INVALID_QUESTION_VALIDATION')
+  ensure(input.question_set_id === undefined || id(input.question_set_id), 'INVALID_QUESTION_VALIDATION')
+  ensure(input.question_set_ref === undefined || typeof input.question_set_ref === 'string', 'INVALID_QUESTION_VALIDATION')
+  ensure(input.target_question_ids === undefined || Array.isArray(input.target_question_ids) && input.target_question_ids.every(value => typeof value === 'string' && QUESTION_ID.test(value)), 'INVALID_QUESTION_VALIDATION')
+  ensure(input.validation_items === undefined || Array.isArray(input.validation_items) && input.validation_items.every(object), 'INVALID_QUESTION_VALIDATION')
+  ensure(input.relevance_only === undefined || typeof input.relevance_only === 'boolean', 'INVALID_QUESTION_VALIDATION')
+  ensure(input.relevance_threshold === undefined || typeof input.relevance_threshold === 'number', 'INVALID_QUESTION_VALIDATION')
+  ensure(input.limit === undefined || Number.isSafeInteger(input.limit) && input.limit >= 1 && input.limit <= 200, 'INVALID_QUESTION_VALIDATION')
+  return input
+}
+
 function validateChange({ action, payload, ontologyId }, sources) {
   const field = action === 'batch_write' ? 'objects' : action
   ensure(['batch_write','entities','attributes','relationships','domains'].includes(action)
@@ -107,7 +151,7 @@ export async function execute(verb, input = {}, env = process.env, request = fet
   const url = new URL(base)
   ensure(['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash
     && url.pathname.endsWith('/sessions/' + sessionId + '/business/workbench'), 'INVALID_CALLBACK')
-  ensure(verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || Object.hasOwn(reads, verb), 'UNKNOWN_COMMAND')
+  ensure(verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate' || Object.hasOwn(reads, verb), 'UNKNOWN_COMMAND')
 
   // Preserve the run locale across the managed callback, including questions.
   const language = String(env.ONTOMATO_LANGUAGE || '').trim().replaceAll('_', '-')
@@ -128,7 +172,7 @@ export async function execute(verb, input = {}, env = process.env, request = fet
     return result
   }
   function operation(operationId, args) {
-    const call = { ...(operationId === writer || operationId === sourceWriter || operationId === knowledgeWriter ? { target: null } : {}), input: { args } }
+    const call = { ...(operationId === writer || operationId === sourceWriter || operationId === knowledgeWriter || operationId === questionWriter || operationId === validationWriter ? { target: null } : {}), input: { args } }
     // The platform indexes persisted intents by owner + runId + toolCallId.
     // Include the original target (0=create), never infer an update on retry.
     const digest = createHash('sha256').update(JSON.stringify([operationId, call], canonical)).digest('hex')
@@ -194,6 +238,41 @@ export async function execute(verb, input = {}, env = process.env, request = fet
     ensure(saved && typeof savedName === 'string' && (!assetName || savedName === String(assetName).trim()), 'KNOWLEDGE_READBACK_FAILED')
     return { ...receipt, status: 'applied', assetId: data.id, changed: data.changed || null, readback: { id: data.id, kind: values.kind, name: savedName } }
   }
+  if (verb === 'questions') {
+    return { ...context, questions: await read('questions', [businessQuestionFilter(input)]) }
+  }
+  if (verb === 'question-paths') {
+    return { ...context, paths: await read('question-paths', [questionPathInput(input)]) }
+  }
+  if (verb === 'question-save') {
+    const values = businessQuestionInput(input)
+    const intent = await post('intents', operation(questionWriter, [values]))
+    ensure(intent.operationId === questionWriter && key(intent.intentId), 'INVALID_INTENT')
+    const receipt = { kind: 'gewu.question.receipt', ...context, mode: values.question_id ? 'update' : 'create', title: String(values.title || '').slice(0, 255) }
+    if (intent.autoMode === false && key(intent.questionId)) return { ...receipt, status: 'pending_confirmation' }
+    ensure(intent.autoMode === true && intent.questionId === undefined, 'CONFIRMATION_REQUIRED')
+    const dispatch = await post('intents/' + intent.intentId + '/dispatch', {})
+    const data = dispatch.outcome?.data?.result
+    ensure(dispatch.intentId === intent.intentId && dispatch.kind === 'dispatched' && dispatch.outcome?.kind === 'success'
+      && data && key(data.question_id) && object(data.question) && data.question.question_id === data.question_id, 'QUESTION_WRITE_UNVERIFIED')
+    const snapshot = await read('questions', [{ question_id: data.question_id }])
+    const saved = (snapshot.items || []).find(question => question.question_id === data.question_id)
+    ensure(saved && saved.project_id === projectId && (values.title === undefined || saved.title === String(values.title).trim()), 'QUESTION_READBACK_FAILED')
+    return { ...receipt, status: 'applied', questionId: data.question_id, changed: data.changed || null, readback: { question_id: saved.question_id, title: saved.title } }
+  }
+  if (verb === 'question-validate') {
+    const values = questionValidationInput(input)
+    const intent = await post('intents', operation(validationWriter, [values]))
+    ensure(intent.operationId === validationWriter && key(intent.intentId), 'INVALID_INTENT')
+    const receipt = { kind: 'gewu.question-validation.receipt', ...context }
+    if (intent.autoMode === false && key(intent.questionId)) return { ...receipt, status: 'pending_confirmation' }
+    ensure(intent.autoMode === true && intent.questionId === undefined, 'CONFIRMATION_REQUIRED')
+    const dispatch = await post('intents/' + intent.intentId + '/dispatch', {})
+    const data = dispatch.outcome?.data?.result
+    ensure(dispatch.intentId === intent.intentId && dispatch.kind === 'dispatched' && dispatch.outcome?.kind === 'success'
+      && object(data) && object(data.summary) && Array.isArray(data.items), 'QUESTION_VALIDATION_UNVERIFIED')
+    return { ...receipt, status: 'applied', validated: data.items.length, summary: data.summary }
+  }
   if (verb === 'write') {
     shape(input, ['ontologyId','action','payload'])
     ensure(input.ontologyId === ontologyId, 'TARGET_CHANGED')
@@ -250,7 +329,7 @@ export async function execute(verb, input = {}, env = process.env, request = fet
 async function main() {
   const [, , verb, inline] = process.argv
   try {
-    const stdinOnly = verb === 'write' || verb === 'datasource' || verb === 'knowledge-save'
+    const stdinOnly = verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate'
     ensure(process.argv.length <= 4 && (!stdinOnly || !inline), 'USE_STDIN')
     let raw = inline
     if (stdinOnly || inline === '-') {
@@ -268,7 +347,7 @@ async function main() {
     const code = e instanceof SyntaxError ? 'INVALID_JSON' :
       /^[A-Z][A-Z0-9_]{1,90}$/.test(e.message) ? e.message : 'CALL_FAILED'
     console.log(JSON.stringify({ kind: 'gewu.modeling.error', code, status: 'unverified',
-      ...((verb === 'write' || verb === 'datasource' || verb === 'knowledge-save') && { next: 'Read model and target assets. Do not retry a write.' }) }))
+      ...((verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate') && { next: 'Read model and target assets. Do not retry a write.' }) }))
     process.exitCode = 1
   }
 }

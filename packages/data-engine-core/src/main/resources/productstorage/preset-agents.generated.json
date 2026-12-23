@@ -376,6 +376,13 @@
             "kind": "provider",
             "provider": "platform"
           },
+          "name": "ontoplato-gewu-questions"
+        },
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
           "name": "ontoplato-page-operator"
         }
       ],
@@ -424,6 +431,14 @@
             "provider": "platform"
           },
           "name": "ontoplato-gewu-knowledge",
+          "preload": true
+        },
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
+          "name": "ontoplato-gewu-questions",
           "preload": true
         },
         {
