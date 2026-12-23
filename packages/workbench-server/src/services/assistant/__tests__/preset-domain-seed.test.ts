@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { platformSkillRef, runtimeSkillKey } from "@ontomato/contracts/agent-runtime-skills";
-import { defaultAssistantSkills } from "../../../config/assistant-defaults";
+import { regularAssistantSkills } from "../../../config/assistant-defaults";
 import { SkillScanner } from "../../../core/skills/discovery/scanner";
 import { RUN_SKILL_CALLBACKS } from "../execution-callback";
 import { presetAgents, presetAgentsForDomainSeed } from "../preset-definitions";
@@ -41,7 +41,7 @@ it("seeds only the new-domain regular preset with every public skill its host ca
   expect(seeds.filter(preset => preset.kind !== "regular"))
     .toEqual(presetAgents.filter(preset => preset.kind !== "regular"));
   expect(presetAgents.find(preset => preset.kind === "regular")?.skills)
-    .toEqual([...defaultAssistantSkills, platformSkillRef("ontoplato-workflow-operator")]);
+    .toEqual(regularAssistantSkills);
 });
 
 it("picks up a new public skill and excludes one with a callback the Workbench host cannot load", async () => {
