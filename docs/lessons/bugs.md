@@ -66,3 +66,11 @@
 - 症状：正确新建 PostgreSQL 来源 `123` 后来源树仍显示 0 张表；另一条 `crm` 连接测试无响应。根因：前端原生页面未挂载可选进度弹框，保存后不会轮询 `structure-recognition-status`，只在 8 秒后拉一次（识别被可选值域画像拖到 12.4 秒）；`crm` 是 AI 先传 `postgres` 被拒后误存成 `mysql` 连 5432，60 秒超时。
 - 修复：系统智能体连接测试/保存统一规范化 `postgres/pgsql→postgresql`、`mssql→sqlserver`；结构识别先写 `completed` 再跑 best-effort 画像；画像采样从每表最多 30 次主键 seek 改为一次 `first_n LIMIT 200`（PostgreSQL 并发 4）；原生数据源创建在真正执行的 `manual-canvas/ManualCanvasPage.vue`（以及常规工作台 actions）主动轮询状态，`completed/failed` 后调用 `load({keepView:true})` / `loadWorkbenchResources()` 自动刷新来源树。不要只改 `workbenchDatasourceActions.js` 就假设原生 GeWu 已生效。
 - 验证：目标机 PostgreSQL 源 id6 已落库 28 张表（287 列）；区分“接口返回200/来源为空”与“数据未落库”，用 `data_sources.status`、`structure_recognition_progress`、`table_schemas` 三处回执核对。
+
+## 2026-12-24 · 数据同步：语义发布 SDK 调用与权限代号错配
+
+- 症状：点击“发布到 OntoPlato”报 `Operation 'publishNativeSemantics' is not a single-object member write`。根因：该操作声明为无目标写操作，但组件用 `useMemberOperation` 调用；该 SDK 只接受 target 来自 input 的单对象成员写。
+- 修复：无目标操作必须用 `usePanelContext().instance.writeOperation(instance.operationIdOf(member.key, name), {call:{target:null,input}})`；`core/member` 需导出 `usePanelContext` 供原生组件使用。生成后的 SDK/域组件要实际搜索调用形态，不能只测源码。
+- 症状：非超管的管理员在数据同步页只看到“请联系项目管理员绑定此平台目标”，开始数据发布按钮禁用，后端自动绑定也可能拒绝。根因：真实权限种子/快照是 `release.target.manage`、`release.batch.view`、`release.batch.run`，同步代码却查不存在的 `data_sync.manage`/`data_sync.view`/`data_sync.execute`；`require_permission` 查不到权限定义还会 403。
+- 修复：在 authz 常量集中映射 `data_sync.manage→release.target.manage`、`data_sync.view→release.batch.view`、`data_sync.execute→release.batch.run`；`require_permission`/`require_any_permission`/`AuthorizationService.has_permission` 统一规范化；`SnapshotService` 只对已授予的 canonical 权限回填旧别名。Workbench `platformTargets` 同时接受两套名称。
+- 验证：用真实非超管 project_admin 调用 `SnapshotService.build_for_user` 与 `AuthorizationService.has_permission(...,"data_sync.manage")`；不能只看管理员超管或静态截图。避免“同时维护两套权限名”，新代码优先用已种子化 canonical release.*。
