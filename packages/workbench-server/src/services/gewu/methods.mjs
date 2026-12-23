@@ -336,20 +336,25 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
      const agents = await assistant('agents?applicationId=app-datagov-workbench&entryKey=datagov-workbench-main&pageKey=datagov-workbench-main')
      return agents.presetAgentIds?.['gewu-modeling'] || null
    },
-   async composerOptions(agentId){
+   async composerOptions(agentId,part='all'){
+    const mode=part||'all'
+    if(!['all','models','skills'].includes(mode))throw Error('未知的模型配置读取类型')
     const request = assistant
     const form=await request('agent-definitions/form',{target:{kind:'object',objectType:'platform:AgentDefinition',primaryKey:agentId},changedField:null})
     const selection=form.values?.modelSelection
     const options=form.fields?.find(f=>f.path==='/modelSelection')?.control?.options||[]
     const models=Array.from(new Set(options.filter(o=>!o.disabled&&o.value?.modelId).map(o=>o.value.modelId)))
     const domainDefault=options.find(o=>!o.disabled&&!o.value?.modelId&&!o.value?.reasoningLevel)?.label||''
+    const modelPart={models,domainDefault,selection:selection?.modelId||null,loaded:!!selection&&!!options.length}
+    if(mode==='models')return modelPart
     const catalog=await request('agent-skills?agentTarget='+encodeURIComponent(agentId)).catch(()=>null)
     const key=skill=>JSON.stringify([skill?.namespace,skill?.name])
     const enabled=new Set((form.values?.skills||[]).map(key))
     const skills=(catalog?.skills||[]).filter(x=>enabled.has(key(x.skill))).map(({skill,title,description})=>({
      type:'skill',key:'skill:'+key(skill),id:skill.name,label:title||skill.name,subtitle:description||'',metadata:{skill}
     }))
-    return {skills,skillError:!catalog,models,domainDefault,selection:selection?.modelId||null,loaded:!!selection&&!!options.length}
+    const skillPart={skills,skillError:!catalog}
+    return mode==='skills'?skillPart:{...modelPart,...skillPart}
    },
    readCanvasProject:async()=>{const r=await apiRead('/v1/projects/'+encodeURIComponent(dg.projectId));const p=r?.data||r;return {id:p.id,name:p.name||p.project_name}},
    readModelingScope:()=>apiRead('/v1/data-access/modeling-scope'),

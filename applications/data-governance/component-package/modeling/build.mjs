@@ -769,22 +769,54 @@ const {input,items,runs,notice,loading,busy,dispatching,send,stop,title,id,sessi
 const composerConfig=ref(null)
 const composerAgentId=computed(()=>{
  // A just-created session has no history page yet; keep its entry agent so the
- // model chip does not flash back to "读取模型中…" during the first send.
+ // model chip does not flash back while the composer configuration loads.
  if(id.value)return sessionAgentId.value||entryAgent.value||null
  const rows=candidates.value
  if(rows?.status!=='ready')return null
  return rows.value.find(r=>r.primaryKey===entryAgent.value)?.primaryKey||null
 })
+// Keep the last successful options per agent. A refresh must not blank the
+// composer while the platform answers, and the chip keeps its previous model
+// until a newer value arrives.
+const composerCache=new Map()
 let composerSequence=0
+function applyComposerOptions(agentId,patch){
+ const next={...(composerCache.get(agentId)||{}),...patch,agentId}
+ composerCache.set(agentId,next)
+ if(composerAgentId.value===agentId)composerConfig.value=next
+}
 async function loadComposerOptions(){
  const agentId=composerAgentId.value,stamp=++composerSequence
- if(!agentId){composerConfig.value=null;return}
+ if(!agentId)return
+ const cached=composerCache.get(agentId)
+ if(cached)composerConfig.value=cached
+ // The model name/options and skill catalog load separately: the chip only
+ // waits for the short agent-definition form, not for the skill catalog.
  try{
-  const value=await requireBridge().composerOptions(agentId)
-  if(stamp===composerSequence)composerConfig.value=value
- }catch(error){if(stamp===composerSequence)composerConfig.value={error:error.message,skills:[]}}
+  const model=await requireBridge().composerOptions(agentId,'models')
+  if(stamp!==composerSequence||composerAgentId.value!==agentId)return
+  applyComposerOptions(agentId,{...model,error:undefined})
+ }catch(error){
+  if(stamp===composerSequence&&composerAgentId.value===agentId)
+   applyComposerOptions(agentId,{error:error?.message||String(error)})
+  return
+ }
+ try{
+  const skills=await requireBridge().composerOptions(agentId,'skills')
+  if(stamp!==composerSequence||composerAgentId.value!==agentId)return
+  applyComposerOptions(agentId,skills)
+ }catch(error){
+  if(stamp===composerSequence&&composerAgentId.value===agentId)
+   applyComposerOptions(agentId,{skillError:error?.message||String(error),skills:composerCache.get(agentId)?.skills||[]})
+ }
 }
-watch(composerAgentId,()=>{composerConfig.value=null;void loadComposerOptions()},{immediate:true})
+watch(composerAgentId,()=>{
+ const agentId=composerAgentId.value,cached=composerCache.get(agentId)
+ if(cached)composerConfig.value=cached
+ else if(agentId&&composerConfig.value&&composerConfig.value.agentId!==agentId)
+  composerConfig.value={...composerConfig.value,agentId,skills:[],skillError:undefined}
+ void loadComposerOptions()
+},{immediate:true})
 provide('gewu.composer',{config:composerConfig,refresh:loadComposerOptions})
 const composerResources=computed(()=>[...resources.value,...(composerConfig.value?.skills||[])])
 function searchComposerResources({trigger}={}){
@@ -2771,7 +2803,7 @@ const activeName=computed(()=>config.value?.selection||defaultName.value)
 const candidates=computed(()=>(config.value?.models||[]).map(id=>({id,model_name:id,label:id,is_default:id===defaultName.value})))
 const showCandidateSearch=computed(()=>shouldShowLlmCandidateSearch(candidates.value))
 const visibleCandidates=computed(()=>filterLlmModelCandidates(candidates.value,candidateQuery.value))
-const chipLabel=computed(()=>activeName.value||(!config.value?'读取模型中…':config.value.error?'模型不可用':'未读取到默认模型'))
+const chipLabel=computed(()=>activeName.value||(!config.value?'读取模型配置…':config.value.error?'模型不可用':'未读取到默认模型'))
 const chipTitle=computed(()=>config.value?.error||activeName.value||config.value?.domainDefault||chipLabel.value)
 const readonlyHint=computed(()=>config.value?.loaded?chipTitle.value+' · 模型由智能体配置，本会话只读':chipTitle.value)
 const isCurrent=item=>item.id===activeName.value

@@ -249,3 +249,56 @@ test('connection-test is a read scoped by the server project and exposes only th
   for(const patch of [{type:''},{config:{}},{type:'postgresql',config:{},extra:true}])
     await assert.rejects(call('connection-test',{type:'postgresql',config:datasourceInput.config,...patch}),/INVALID_ARGUMENTS|INVALID_DATASOURCE/)
 })
+
+test('composer options load separately for model chip and skills catalog without changing the full default read', async () => {
+  const calls = []
+  const ns = { kind: 'provider', provider: 'platform' }
+  const form = {
+    values: { modelSelection: { modelId: 'model-a' }, skills: [{ namespace: ns, name: 'ontoplato-gewu-modeling' }] },
+    fields: [{ path: '/modelSelection', control: { options: [
+      { disabled: false, value: { modelId: 'model-a' }, label: 'Model A' },
+      { disabled: false, value: { modelId: 'model-b' }, label: 'Model B' },
+      { disabled: true, value: { modelId: 'hidden' }, label: 'Hidden' },
+      { disabled: false, value: {}, label: 'Domain default' },
+    ] } }],
+  }
+  const catalog = { skills: [
+    { skill: { namespace: ns, name: 'ontoplato-gewu-modeling' }, title: 'GeWu tools', description: 'Native GeWu tools' },
+    { skill: { namespace: ns, name: 'not-enabled' }, title: 'Not enabled', description: '' },
+  ] }
+  const assistant = async path => {
+    calls.push(path)
+    if (path === 'agent-definitions/form') return form
+    if (path === 'agent-skills?agentTarget=agent-1') return catalog
+    throw Error('Unexpected assistant read ' + path)
+  }
+  const methods = modelingMethods({ projectId: 7 }, async () => { throw Error('Unexpected governance request') }, assistant)
+  const models = await methods.composerOptions('agent-1', 'models')
+  assert.deepEqual(calls, ['agent-definitions/form'])
+  assert.deepEqual(models, { models: ['model-a', 'model-b'], domainDefault: 'Domain default', selection: 'model-a', loaded: true })
+  const skills = await methods.composerOptions('agent-1', 'skills')
+  assert.deepEqual(calls, ['agent-definitions/form', 'agent-definitions/form', 'agent-skills?agentTarget=agent-1'])
+  assert.deepEqual(skills, { skills: [{ type: 'skill', key: 'skill:' + JSON.stringify([ns, 'ontoplato-gewu-modeling']), id: 'ontoplato-gewu-modeling', label: 'GeWu tools', subtitle: 'Native GeWu tools', metadata: { skill: { namespace: ns, name: 'ontoplato-gewu-modeling' } } }], skillError: false })
+  const all = await methods.composerOptions('agent-1')
+  assert.deepEqual(Object.keys(all).sort(), ['domainDefault', 'loaded', 'models', 'selection', 'skillError', 'skills'])
+  assert.deepEqual(all.models, models.models)
+  assert.deepEqual(all.skills, skills.skills)
+  await assert.rejects(methods.composerOptions('agent-1', 'unknown'), /未知的模型配置读取类型/)
+  const unavailable = modelingMethods({ projectId: 7 }, async () => { throw Error('Unexpected governance request') }, async path => {
+    if (path === 'agent-definitions/form') return form
+    throw Error('skill catalog offline')
+  })
+  assert.deepEqual(await unavailable.composerOptions('agent-1', 'skills'), { skills: [], skillError: true })
+})
+test('native composer never clears its last model while refreshing and loads skills after the model', async () => {
+  const source = await file('applications/data-governance/component-package/modeling/build.mjs')
+  assert.match(source, /const chipLabel=computed\(\(\)=>activeName\.value\|\|\(!config\.value\?'读取模型配置…'/)
+  assert.doesNotMatch(source, /读取模型中…/)
+  assert.match(source, /const composerCache=new Map\(\)/)
+  assert.match(source, /const model=await requireBridge\(\)\.composerOptions\(agentId,'models'\)/)
+  assert.match(source, /const skills=await requireBridge\(\)\.composerOptions\(agentId,'skills'\)/)
+  assert.doesNotMatch(source, /composerConfig\.value=null/)
+  assert.match(source, /if\(cached\)composerConfig\.value=cached/)
+  assert.match(source, /applyComposerOptions\(agentId,\{error:error\?\.message\|\|String\(error\)\}\)/)
+})
+

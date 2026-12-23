@@ -37,3 +37,10 @@
 - 根因：原生会话技能 CLI 只暴露读取与 `writeOntology`，`gewu.saveDatasource` 虽已注册但 `prepareCall` 拒绝所有非 `writeOntology` 的 agentRun，模型因此没有可执行命令；原生 source browser 的 `refresh()` 用 `pending` 防重入，而 `handleModalCreate/Update`、`handleFileUpload`、`runSourceAction` 在 `pending=true` 内调用 `await refresh()` 所以直接返回；生成模板只绑定 `module-action`，漏绑 `tree-action` 与 `upload-file-datasource`。
 - 修复：`ontoplato-gewu-modeling` 增加 `connection-test` 与 `datasource`（stdin JSON，只允许 name/type/description/tags/config）；允许 agentRun 的 `saveDatasource` 经平台确认与回读，密码字段声明为 secretFields；移除 refresh 的错误重入短路，补齐空态事件，并让 `serviceReadbackKey`/`sourceReadbackKey` 驱动数据来源目录自动刷新。
 - 防再犯：新增原生写操作要同时打通 CLI、SKILL.md/references、operations.prepareCall allowlist、投影与测试；pending 状态不能作为刷新函数的全局互斥；原生转换模板监听的事件要与源 Vue 组件 emits 对齐。
+
+## 2026-12-23 · 原生格物模型标签误显示为“读取模型中…”
+
+- 现象：新建或切换格物会话时右下角反复出现“读取模型中…”，看起来像在读业务库或本体模型。
+- 根因：原生桥注入的 ComposerModelChip 在两个 composerOptions 请求返回前把 config 置空；且 composerOptions 串行等待智能体表单与技能目录，它实际读取的是平台模型配置，不是业务数据。
+- 修复：文案改为“读取模型配置…”；按 agentId 缓存上次成功结果、刷新不清空；composerOptions 增加 part=models|skills，分别加载模型与技能目录并各自更新。
+- 防再犯：UI 状态命名必须写清读取对象；慢的辅助数据不能阻塞主状态展示；切换会话不要清空缓存后等待全量返回。
