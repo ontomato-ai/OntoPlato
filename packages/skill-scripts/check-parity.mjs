@@ -58,6 +58,7 @@ export const EXPECTED_MANIFEST_SKILLS = new Set([
   "ontoplato-app-builder",
   "ontoplato-capability-builder",
   "ontoplato-data-retrieval",
+  "ontoplato-gewu-modeling",
   "ontoplato-knowledge-governance",
   "ontoplato-knowledge-submit",
   "ontoplato-ops-diagnosis",

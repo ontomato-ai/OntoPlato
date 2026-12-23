@@ -1,3 +1,4 @@
+/* global URLSearchParams, FormData, setTimeout */
 // Only these named methods cross the panel boundary. Transport and project identity
 // are supplied by the server, never by the panel or the agent.
 import { createHash } from "node:crypto"
@@ -9,7 +10,7 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
    if (!/^[1-9][0-9]*$/.test(String(id))) throw Error('无效的数据源标识')
    return String(id)
  }
- const asArray=value=>{try{if(Array.isArray(value))return value;if(typeof value==='string'){const parsed=JSON.parse(value);return Array.isArray(parsed)?parsed:[]}if(value&&typeof value==='object')return Object.values(value).flatMap(item=>Array.isArray(item)?item:[item]).filter(Boolean)}catch{}return []}
+  const asArray=value=>{try{if(Array.isArray(value))return value;if(typeof value==='string'){const parsed=JSON.parse(value);return Array.isArray(parsed)?parsed:[]}if(value&&typeof value==='object')return Object.values(value).flatMap(item=>Array.isArray(item)?item:[item]).filter(Boolean)}catch{/* ignore malformed JSON */}return []}
  const relationTableName=value=>String(value?.table_name||value?.tableName||value?.source_table||value?.sourceTable||value?.from_table||value?.fromTable||value?.table||'').trim()
  async function ontologyList(){
    const data=await dgGet('/v1/ontology/?project_id='+dg.projectId)
@@ -222,7 +223,8 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
   async function request({url,method,params,data}){
 
    if(!Number(params?.project_id)||Number(params.project_id)!==Number(dg.projectId)||!/^\/v1\/data-access\/changes\/(?!\.{1,2}(?:\/|$))[^/?#]+(?:\/[a-z-]+)?$/.test(url))throw Error('变更目标与当前项目不匹配')
-   const {project_id,...query}=params
+   const query={...params}
+   delete query.project_id
    if(method==='GET')return apiRead(url,query)
    if(method!=='POST')throw Error('不支持的变更操作')
    const q=new URLSearchParams({project_id:String(dg.projectId)})
