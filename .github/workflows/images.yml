@@ -87,7 +87,12 @@ jobs:
             echo "MAVEN_SETTINGS_EOF"
           } >> "$GITHUB_ENV"
 
-      # Workbench compiles the native GeWu SDK from the DataGov frontends on the runner.
+      - name: Install workspace dependencies
+        run: |
+          npm install --global pnpm@9.15.9
+          pnpm install --frozen-lockfile
+
+      # Workbench compiles the native GeWu SDK with the workspace toolchain and DataGov frontends.
       - name: Install native component build dependencies
         run: |
           npm ci --prefix services/sync-engine/frontend --no-audit --no-fund
