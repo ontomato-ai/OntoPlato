@@ -66169,6 +66169,18 @@
               "kind": "PlatformOperation",
               "id": "gewu.applyKnowledgeExtraction"
             }
+          },
+          "gewu_suggestTemplateLayout": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.suggestTemplateLayout"
+            }
+          },
+          "gewu_importLocalFile": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.importLocalFile"
+            }
           }
         },
         "config": {},

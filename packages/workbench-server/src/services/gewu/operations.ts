@@ -264,6 +264,15 @@ function operation(name: string, write: boolean): PanelServerOperation {
           || !payload || typeof payload !== "object" || Array.isArray(payload)) rejectScope();
         return call;
       }
+      if (name === "importLocalFile") {
+        const args = argsSchema.parse(call.input).args;
+        const file = args[0] as Record<string, unknown> | undefined;
+        if (args.length !== 1 || !file || typeof file !== "object" || Array.isArray(file)
+          || typeof file.name !== "string" || !file.name.trim()
+          || typeof file.base64 !== "string" || !file.base64
+          || Object.keys(file).some(key => !["name", "base64", "template_layout"].includes(key))) rejectScope();
+        return call;
+      }
       if (name !== "writeOntology") {
         if (agentRun) rejectScope();
         return call;
@@ -273,7 +282,12 @@ function operation(name: string, write: boolean): PanelServerOperation {
       checkModelingContract(change);
       return call;
     },
-    describeConfirmation: name === "applyKnowledgeExtraction" ? async (_host, call) => {
+    describeConfirmation: name === "importLocalFile" ? async (_host, call) => {
+      const args = argsSchema.parse(call.input).args;
+      const file = args[0] as Record<string, unknown>;
+      return { target: "导入文件「" + String(file.name).slice(0, 180) + "」为数据来源",
+        summary: "上传后由原生文件接入流水线解析结构并物化业务行，完成后回读数据来源；文件内容不会出现在确认摘要里。" };
+    } : name === "applyKnowledgeExtraction" ? async (_host, call) => {
       const args = argsSchema.parse(call.input).args;
       const kind = String(args[0] ?? "");
       const label = kind === "candidates" ? "保存知识候选与依据" : kind === "finalize" ? "完成知识提取并校验" : "更新文档深挖账本";

@@ -30,6 +30,12 @@
 
 本批新增的原生操作：`readBusinessQuestions`、`saveBusinessQuestion`、`searchQuestionSupportPaths`、`saveQuestionValidation`、`readAnalyticsSemantics`、`loadAnalyticsSemanticContext`、`validateQuestionSemantics`、`applyAnalyticsSemantics`、`publishAnalyticsSemantics`、`readQualityReport`、`readQualityFindings`、`investigateDataQuality`、`startQualityRun`、`configureQualityIdentity`、`updateQualityFindingStatus`、`readKnowledgeDocuments`、`readKnowledgeDocumentChunks`、`readKnowledgeExtraction`、`applyKnowledgeExtraction`。均为项目作用域，写操作在 agentRun 下仍需平台原生确认，完成后回读。
 
+## 快速导入专项（第一版，仍进行中）
+
+- 已补原生 Skill `ontoplato-gewu-import` 与命令 `import-layout`（Excel 表头建议）、`import-file`（从本轮可读工作区路径读取，当前支持 `.xlsx/.xls/.csv/.tsv/.sql`，上限 20MB；平台原生确认后上传、创建 file source、跑原生文件接入流水线并回读来源）。
+- 仍未迁：JSON/Parquet 的 AI 整理导入、旧版模板导入弹框的完整表头角色 UI、SQL dump 专用 `inspect_sql_dump/import_sql_dump` 的 unsupported_constructs/缺主键预检、`import_prepared_tables` / `import_normalized_workbook`、API 来源 onboarding 草稿→探测→提交闭环。**这些属于快速导入 P0，尚未完成，不能把当前第一版宣称成全部旧能力已迁。**
+- 原生现有手动入口仍可用；导入技能明确拒绝 JSON/Parquet，不会假装支持。
+
 ## 逐 Skill 结论
 
 | 旧 Skill | 判定 | 原生落点 / 说明 |

@@ -3,7 +3,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { readPanelOperationRequestSchema, createPanelHumanOperationIntentRequestSchema,
   dispatchPanelHumanOperationIntentRequestSchema } from '../../../../../packages/contracts/src/panel-agent.ts'
 import { modelingMethods } from '../../../../../packages/workbench-server/src/services/gewu/methods.mjs'
@@ -43,7 +46,23 @@ function fixture(options={}) {
   let extractionCandidates=0
   const methods=modelingMethods({projectId:7},async (path,req)=>{
     if(path.includes('/sources/test-database-connection'))assert.equal(JSON.parse(req.body).project_id,7)
+    else if(path==='/v1/data-access/sources/upload-file')assert.equal((req.method||'GET'),'POST')
+    else if(path.startsWith('/v1/file-onboarding/')){}
     else assert.match(path,/[?&]project_id=7\b/)
+    if(path.startsWith('/v1/data-access/sources/upload-file')){
+      assert.equal(req.method,'POST')
+      const file=req.body.get('file')
+      assert.ok(file&&typeof file.name==='string')
+      return {file_id:'file_1',filename:file.name,file_path:'uploads/'+file.name,size:file.size||1,detected_type:/\.sql$/i.test(file.name)?'sql':/\.csv$/i.test(file.name)?'csv':'excel'}
+    }
+    if(path.startsWith('/v1/file-onboarding/template-layout-suggestion')){
+      const file=req.body.get('file');assert.ok(file)
+      return {suggested_layout:{rows:[{row:1,role:'field_name'}],data_start_row:2},reason:'fixture suggestion',preview_rows:[['id','name']]}
+    }
+    if(path.startsWith('/v1/file-onboarding/template-ingest')){
+      const data=JSON.parse(req.body);assert.equal(data.project_id,7);assert.ok(data.datasource_id)
+      return {job:{job_id:'job_fixture',status:'completed',datasource_id:data.datasource_id,...(data.template_layout?{template_layout:data.template_layout}:{})}}
+    }
     if(path.startsWith('/v1/ontology/?'))return ontologyId?[{id:ontologyId}]:[]
     if(path.includes('/tables?'))return {tables:[{table_name:'orders',columns:[{name:'id',type:'integer',sample:'private'}]}]}
     if(path.startsWith('/v1/quality/')){
@@ -221,6 +240,7 @@ function fixture(options={}) {
         :intentMethod==='configureQualityIdentity'?methods.configureQualityIdentity(...intent.call.input.args)
         :intentMethod==='updateQualityFindingStatus'?methods.updateQualityFindingStatus(...intent.call.input.args)
         :intentMethod==='applyKnowledgeExtraction'?methods.applyKnowledgeExtraction(...intent.call.input.args)
+        :intentMethod==='importLocalFile'?methods.importLocalFile(...intent.call.input.args)
         :methods.writeOntology(...intent.call.input.args)))
       const result=results.get(toolCallId)
       if(options.lost)throw Error('SIMULATED_LOST_RECEIPT')
@@ -253,6 +273,12 @@ function fixture(options={}) {
       assert.equal(body.operationId,'modeling.gewu_applyKnowledgeExtraction')
       assert.equal(body.call.target,null)
       assert.equal(body.call.input.args.length,2)
+    }else if(method==='importLocalFile'){
+      assert.equal(body.operationId,'modeling.gewu_importLocalFile')
+      assert.equal(body.call.target,null)
+      assert.equal(body.call.input.args.length,1)
+      assert.equal(typeof body.call.input.args[0].base64,'string')
+      assert.equal('path' in body.call.input.args[0],false)
     }else{
       assert.equal(method,'writeOntology')
       assert.equal(body.call.input.args.length,3)
@@ -812,3 +838,30 @@ test('knowledge-extraction documents/context/candidates/ledger/facts reads and e
   assert.equal(pending.log.dispatch, 0)
 })
 
+test('native local file quick import reads workspace files for layout suggestion and validated source import, with explicit unsupported formats', async () => {
+  const dir=mkdtempSync(join(tmpdir(),'gewu-import-'))
+  try {
+    const csvPath=join(dir,'orders.csv'), excelPath=join(dir,'template.xlsx'), jsonPath=join(dir,'notes.json')
+    writeFileSync(csvPath,'id,name\n1,A\n');writeFileSync(excelPath,'fake-workbook');writeFileSync(jsonPath,'[]')
+    const { call } = fixture()
+    const layout=await call('import-layout',{path:excelPath})
+    assert.equal(layout.layout.suggested_layout.data_start_row,2)
+    assert.deepEqual(layout.layout.suggested_layout.rows,[{row:1,role:'field_name'}])
+    const imported=await call('import-file',{path:csvPath})
+    assert.equal(imported.kind,'gewu.file-import.receipt')
+    assert.equal(imported.status,'applied')
+    assert.equal(imported.fileName,'orders.csv')
+    assert.equal(imported.datasourceId,10)
+    assert.equal(imported.datasourceName,'orders')
+    assert.equal(imported.sourceType,'csv')
+    assert.equal(imported.onboardingStatus,'completed')
+    assert.equal(JSON.stringify(imported).includes('base64'),false)
+    await assert.rejects(call('import-layout',{path:csvPath}),/IMPORT_LAYOUT_FORMAT_UNSUPPORTED/)
+    await assert.rejects(call('import-file',{path:jsonPath}),/IMPORT_FORMAT_UNSUPPORTED/)
+    await assert.rejects(call('import-file',{path:join(dir,'missing.csv')}),/IMPORT_FILE_NOT_FOUND/)
+    const pending=fixture({ask:true})
+    const waiting=await pending.call('import-file',{path:csvPath})
+    assert.equal(waiting.status,'pending_confirmation')
+    assert.equal(pending.log.dispatch,0)
+  } finally { rmSync(dir,{recursive:true,force:true}) }
+})

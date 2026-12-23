@@ -13,6 +13,7 @@
 - semantics / semantic-context / semantic-validate / semantic-save / semantic-delete / semantic-publish：问数语义术语/规则/指标维护、问题覆盖校验、重复引用报告与发布。详见 ontoplato-gewu-semantics。
 - quality-report / quality-findings / quality-investigate / quality-start / quality-identity / quality-finding：读取质量报告与发现、有界定向调查、独立质量运行、业务键配置和发现处置标记。详见 ontoplato-gewu-quality。
 - documents / document-chunks / extraction-input / document-structure / document-candidates / structured-facts / mining-ledger：知识提取的文档/分片/结构/候选/结构化事实/深挖账本读取；knowledge-save-candidates 保存带 evidence_refs 的候选，knowledge-finalize 完成校验。详见 ontoplato-gewu-extraction。
+- import-layout / import-file：读取工作区文件（xlsx/xls/csv/tsv/sql），Excel 可先取表头建议，再经原生确认导入为数据来源并回读。当前不含 JSON/Parquet/复杂 AI 整理，详见 ontoplato-gewu-import。
 
 ```sh
 node "<目录>/scripts/modeling.mjs" datasource <<'GEWU_JSON'

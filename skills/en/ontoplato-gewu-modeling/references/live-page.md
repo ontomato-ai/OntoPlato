@@ -13,6 +13,7 @@ Run node "<actual directory of SKILL.md>/scripts/modeling.mjs" with one of:
 - semantics / semantic-context / semantic-validate / semantic-save / semantic-delete / semantic-publish: maintain analytics terms/rules/metrics, check question coverage, review overlap/reference reports and publish. See ontoplato-gewu-semantics.
 - quality-report / quality-findings / quality-investigate / quality-start / quality-identity / quality-finding: read reports/findings, run bounded investigations, start an independent quality run, configure business keys and mark finding disposition. See ontoplato-gewu-quality.
 - documents / document-chunks / extraction-input / document-structure / document-candidates / structured-facts / mining-ledger: read document/chunk/structure/candidate/structured facts and mining ledger; knowledge-save-candidates saves candidates with evidence_refs; knowledge-finalize runs completion checks. See ontoplato-gewu-extraction.
+- import-layout / import-file: read a workspace file (xlsx/xls/csv/tsv/sql); Excel may read a layout suggestion first, then import as a data source through native confirmation and readback. JSON/Parquet/complex AI normalization are not yet included; see ontoplato-gewu-import.
 
 ```sh
 node "<directory>/scripts/modeling.mjs" datasource <<'GEWU_JSON'

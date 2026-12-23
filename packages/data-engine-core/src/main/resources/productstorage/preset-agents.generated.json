@@ -404,6 +404,13 @@
             "kind": "provider",
             "provider": "platform"
           },
+          "name": "ontoplato-gewu-import"
+        },
+        {
+          "namespace": {
+            "kind": "provider",
+            "provider": "platform"
+          },
           "name": "ontoplato-page-operator"
         }
       ],

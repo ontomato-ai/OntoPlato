@@ -428,4 +428,22 @@ describe("native GeWu product bindings", () => {
     }
   });
 
+  it("allows confirmed native local-file onboarding without exposing file bytes in the confirmation", async () => {
+    const op = gewuOperations.find(o => o.handlerRef === "gewu.importLocalFile");
+    if (!op || op.effect !== "write" || !op.prepareCall || !op.describeConfirmation) throw Error("missing import guard");
+    const agentRun = { sessionId: "local", runId: "test", toolCallId: "fixture-import" };
+    const payload = { name: "orders.csv", base64: "aWQsbmFtZQoxLEEK" };
+    const prepared = await op.prepareCall(host, { target: null, input: { args: [payload] } }, { agentRun });
+    expect(prepared).toEqual({ target: null, input: { args: [payload] } });
+    const described = await op.describeConfirmation(host, prepared);
+    expect(described?.target).toContain("导入文件「orders.csv」为数据来源");
+    expect(described?.summary).toContain("原生文件接入流水线");
+    expect(JSON.stringify(described)).not.toContain(payload.base64);
+    for (const args of [[], [null], ["x"], [{ name: "orders.csv" }], [{ name: "orders.csv", base64: "x", path: "/tmp/orders.csv" }], [payload, payload]]) {
+      await expect(op.prepareCall(host, { target: null, input: { args } }, { agentRun })).rejects.toMatchObject({ code: "GEWU_SCOPE_INVALID" });
+    }
+    const suggestions = gewuOperations.find(o => o.handlerRef === "gewu.suggestTemplateLayout");
+    expect(suggestions?.effect).toBe("read");
+  });
+
 });

@@ -31,6 +31,12 @@ The question is which capabilities must become **native Agent-callable tools**. 
 
 New native operations in this batch: `readBusinessQuestions`, `saveBusinessQuestion`, `searchQuestionSupportPaths`, `saveQuestionValidation`, `readAnalyticsSemantics`, `loadAnalyticsSemanticContext`, `validateQuestionSemantics`, `applyAnalyticsSemantics`, `publishAnalyticsSemantics`, `readQualityReport`, `readQualityFindings`, `investigateDataQuality`, `startQualityRun`, `configureQualityIdentity`, `updateQualityFindingStatus`, `readKnowledgeDocuments`, `readKnowledgeDocumentChunks`, `readKnowledgeExtraction`, `applyKnowledgeExtraction`. All are project-scoped. Agent writes still require native platform confirmation and readback.
 
+## Quick-import follow-up (first version, still in progress)
+
+- Added native Skill `ontoplato-gewu-import` with `import-layout` (Excel header suggestion) and `import-file` (reads a readable workspace path; currently `.xlsx/.xls/.csv/.tsv/.sql`, 20 MB cap; native confirmation then upload, file-source creation, native file-onboarding pipeline and source readback).
+- Still not migrated: AI normalization/import for JSON/Parquet, the full legacy template-modal header-role UI, SQL-dump-specific `inspect_sql_dump/import_sql_dump` diagnostics (unsupported_constructs/missing primary keys), `import_prepared_tables` / `import_normalized_workbook`, and the API-source onboarding draft→probe→commit loop. **These are quick-import P0 work and are not complete; the first version must not be described as full parity.**
+- Existing native manual entry remains usable; the import Skill explicitly rejects JSON/Parquet rather than pretending support.
+
 ## Per-Skill disposition
 
 | Legacy Skill | Decision | Native destination / remaining work |

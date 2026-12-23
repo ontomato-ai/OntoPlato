@@ -1,9 +1,9 @@
-/* global URLSearchParams, FormData, setTimeout */
+/* global URLSearchParams, FormData, Blob, setTimeout */
 // Only these named methods cross the panel boundary. Transport and project identity
 // are supplied by the server, never by the panel or the agent.
 import { createHash } from "node:crypto"
-export const reads = ["reviewOntologyRemoval","modelingPrescan","sourceOverview","tableSchema","listProjectChanges", "composerOptions", "conversationAgentId", "readCanvasProject", "readModelingScope", "readCompositionDrafts", "validateCanvasIdentity", "previewCompoundMapping", "readMappingTrial", "compareMappingTrial", "validateMappingRuleCanvas", "readDataSources", "readPermissionSnapshot", "readMappings", "manualCanvasPreview", "listWizardSources", "readWizardDraft", "readExpectedMatch", "directMappingProposal", "manualModelingDraft", "mappingTransformAdvice", "fetchAttributeTypeOptions", "validateClassIdentity", "previewModelRelation", "readModelRelationValidation", "jointInspect", "jointStatus", "listModelingDrafts", "readModelingDraft", "previewModelingDraft", "readLayout", "readLocks", "validateRelation", "readOntologyModel", "readGovernanceTodos", "readWorkbenchCoverage", "readWorkbenchChecks", "readSourceChanges", "readLatestQualityReport", "readLifecycleSummary", "listReleaseCandidates", "getReleaseCandidate", "getNextReleaseVersion", "listValidationSnapshots", "getValidationSnapshot", "listValidationFindings", "getDestinationStatus", "previewIdentityRebuild", "readVersions", "getVersionDetail", "readRollbackRecords", "diffOntology", "getReleasePackage", "getWaiverDetail", "listInstanceExtractionVersions", "extractionDependencies", "previewCanvasCompositionDataset", "previewInstanceDataset", "previewData", "readConnectors", "previewSource", "testDatabaseConnection", "testApiSource", "discoverApiSourceResources", "fetchApiSourceSchema", "previewApiSource", "previewModelingScopeImpact", "getChange", "getChangeRows", "getSourceChangeRenameCandidates", "previewSourceChangeImpact","readKnowledge","fieldProfile","readBusinessQuestions","searchQuestionSupportPaths","readAnalyticsSemantics","loadAnalyticsSemanticContext","validateQuestionSemantics","readQualityReport","readQualityFindings","investigateDataQuality","readKnowledgeDocuments","readKnowledgeDocumentChunks","readKnowledgeExtraction"];
-export const writes = ["deleteOntologyModel","writeOntology","directMappingCommit", "manualCanvasCommit", "saveMapping", "deleteMapping", "createAttribute", "updateAttribute", "deleteAttribute", "createObjectType", "updateObjectType", "deleteObjectType", "createModelRelation", "updateModelRelation", "deleteModelRelation", "createDomain", "saveDomain", "deleteDomain", "jointStart", "jointRetry", "saveModelingDraft", "applyModelingDraft", "discardModelingDraft", "saveLayout", "lockTargets", "unlockTargets", "startWorkbenchCheck", "setWorkbenchIssueDisposition", "updateQualityFindingStatus", "createSqlDataset", "createReleaseCandidate", "startCandidateValidation", "confirmReleaseCandidate", "publishReleaseCandidate", "confirmAndPublishReleaseCandidate", "cancelReleaseCandidate", "publishCurrent", "publishOntology", "createReleaseWaiver", "revokeReleaseWaiver", "initializeDestination", "acceptIdentityRebuild", "rollbackOntology", "createCanvasCompositionDataset", "sourceAction", "saveDatasource", "uploadSourceFile", "updateRelationship", "deleteRelationship", "confirmRelationships", "updateModelingScope", "bindSourceChangeRename", "approveSourceChange", "applySourceChange", "createSourceChangeSync", "rejectSourceChange", "handleChange","saveKnowledgeAsset","saveBusinessQuestion","saveQuestionValidation","applyAnalyticsSemantics","publishAnalyticsSemantics","startQualityRun","configureQualityIdentity","applyKnowledgeExtraction"];
+export const reads = ["reviewOntologyRemoval","modelingPrescan","sourceOverview","tableSchema","listProjectChanges", "composerOptions", "conversationAgentId", "readCanvasProject", "readModelingScope", "readCompositionDrafts", "validateCanvasIdentity", "previewCompoundMapping", "readMappingTrial", "compareMappingTrial", "validateMappingRuleCanvas", "readDataSources", "readPermissionSnapshot", "readMappings", "manualCanvasPreview", "listWizardSources", "readWizardDraft", "readExpectedMatch", "directMappingProposal", "manualModelingDraft", "mappingTransformAdvice", "fetchAttributeTypeOptions", "validateClassIdentity", "previewModelRelation", "readModelRelationValidation", "jointInspect", "jointStatus", "listModelingDrafts", "readModelingDraft", "previewModelingDraft", "readLayout", "readLocks", "validateRelation", "readOntologyModel", "readGovernanceTodos", "readWorkbenchCoverage", "readWorkbenchChecks", "readSourceChanges", "readLatestQualityReport", "readLifecycleSummary", "listReleaseCandidates", "getReleaseCandidate", "getNextReleaseVersion", "listValidationSnapshots", "getValidationSnapshot", "listValidationFindings", "getDestinationStatus", "previewIdentityRebuild", "readVersions", "getVersionDetail", "readRollbackRecords", "diffOntology", "getReleasePackage", "getWaiverDetail", "listInstanceExtractionVersions", "extractionDependencies", "previewCanvasCompositionDataset", "previewInstanceDataset", "previewData", "readConnectors", "previewSource", "testDatabaseConnection", "testApiSource", "discoverApiSourceResources", "fetchApiSourceSchema", "previewApiSource", "previewModelingScopeImpact", "getChange", "getChangeRows", "getSourceChangeRenameCandidates", "previewSourceChangeImpact","readKnowledge","fieldProfile","readBusinessQuestions","searchQuestionSupportPaths","readAnalyticsSemantics","loadAnalyticsSemanticContext","validateQuestionSemantics","readQualityReport","readQualityFindings","investigateDataQuality","readKnowledgeDocuments","readKnowledgeDocumentChunks","readKnowledgeExtraction","suggestTemplateLayout"];
+export const writes = ["deleteOntologyModel","writeOntology","directMappingCommit", "manualCanvasCommit", "saveMapping", "deleteMapping", "createAttribute", "updateAttribute", "deleteAttribute", "createObjectType", "updateObjectType", "deleteObjectType", "createModelRelation", "updateModelRelation", "deleteModelRelation", "createDomain", "saveDomain", "deleteDomain", "jointStart", "jointRetry", "saveModelingDraft", "applyModelingDraft", "discardModelingDraft", "saveLayout", "lockTargets", "unlockTargets", "startWorkbenchCheck", "setWorkbenchIssueDisposition", "updateQualityFindingStatus", "createSqlDataset", "createReleaseCandidate", "startCandidateValidation", "confirmReleaseCandidate", "publishReleaseCandidate", "confirmAndPublishReleaseCandidate", "cancelReleaseCandidate", "publishCurrent", "publishOntology", "createReleaseWaiver", "revokeReleaseWaiver", "initializeDestination", "acceptIdentityRebuild", "rollbackOntology", "createCanvasCompositionDataset", "sourceAction", "saveDatasource", "uploadSourceFile", "updateRelationship", "deleteRelationship", "confirmRelationships", "updateModelingScope", "bindSourceChangeRename", "approveSourceChange", "applySourceChange", "createSourceChangeSync", "rejectSourceChange", "handleChange","saveKnowledgeAsset","saveBusinessQuestion","saveQuestionValidation","applyAnalyticsSemantics","publishAnalyticsSemantics","startQualityRun","configureQualityIdentity","applyKnowledgeExtraction","importLocalFile"];
 export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("Assistant unavailable") }) {
  const dgGet = path => dgRequest(path)
  const sourceId = id => {
@@ -514,7 +514,37 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
    if(result.success===false)throw Error('KNOWLEDGE_EXTRACTION_FAILED')
    return result
   }
-async function uploadSourceFile(file) {
+   const MAX_NATIVE_IMPORT_BYTES=20*1024*1024
+  function decodeNativeImport(payload,excelOnly=false){
+   if(!payload||typeof payload!=='object'||Array.isArray(payload))throw Error('INVALID_IMPORT_FILE')
+   const name=typeof payload.name==='string'?payload.name.trim():''
+   const base64=typeof payload.base64==='string'?payload.base64:''
+   if(!name||name.length>255||/[\\/]/.test(name)||name==='.'||name==='..'||!base64)throw Error('INVALID_IMPORT_FILE')
+   const lower=name.toLowerCase()
+   const supported=excelOnly?/\.(xlsx|xls)$/.test(lower):/\.(xlsx|xls|csv|tsv|sql)$/.test(lower)
+   if(!supported)throw Error(excelOnly?'IMPORT_LAYOUT_FORMAT_UNSUPPORTED':'IMPORT_FORMAT_UNSUPPORTED')
+   if(base64.length>Math.ceil(MAX_NATIVE_IMPORT_BYTES*4/3)+8||!/^[A-Za-z0-9+/]+={0,2}$/.test(base64))throw Error('INVALID_IMPORT_FILE')
+   const bytes=globalThis.Buffer.from(base64,'base64')
+   if(!bytes.length||bytes.length>MAX_NATIVE_IMPORT_BYTES)throw Error('INVALID_IMPORT_FILE')
+   return {name,lower,bytes,base64}
+  }
+  async function suggestTemplateLayout(payload){
+   const {name,lower,bytes}=decodeNativeImport(payload,true)
+   const body=new FormData()
+   body.append('file',new Blob([bytes],{type:lower.endsWith('.xls')?'application/vnd.ms-excel':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),name)
+   return dgRequest('/v1/file-onboarding/template-layout-suggestion?project_id='+String(dg.projectId),{method:'POST',body})
+  }
+  async function importLocalFile(payload){
+   const {name,lower,bytes}=decodeNativeImport(payload)
+   if(payload.template_layout!==undefined&&(!payload.template_layout||typeof payload.template_layout!=='object'||Array.isArray(payload.template_layout)))throw Error('INVALID_IMPORT_LAYOUT')
+   const mime=lower.endsWith('.csv')||lower.endsWith('.tsv')?'text/csv':lower.endsWith('.sql')?'application/sql':'application/octet-stream'
+   const imported=await uploadSourceFile({name,blob:new Blob([bytes],{type:mime})},{templateLayout:payload.template_layout})
+   const datasource=imported?.datasource
+   if(!datasource?.id)throw Error('IMPORT_SOURCE_UNVERIFIED')
+   return {name,detectedType:imported.detected_type||null,fileId:imported.file_id||null,datasource:{id:Number(datasource.id),name:datasource.name||name.replace(/\.[^.]+$/,''),type:datasource.type||imported.detected_type||null},
+    onboarding:imported.onboarding?{jobId:imported.onboarding.job_id||null,status:imported.onboarding.status||null,error:imported.onboarding.error||null}:null}
+  }
+ async function uploadSourceFile(file, options={}) {
    const body = new FormData()
    body.append('file', file.blob, file.name)
    const uploaded = await dgRequest('/v1/data-access/sources/upload-file',{method:'POST',body})
@@ -522,7 +552,7 @@ async function uploadSourceFile(file) {
    // Structured chat/page uploads must become real project data sources so the
    // modeling CLI can read their tables and bind source fields. Documents stay
    // on the existing conversation-attachment path.
-   if (!['excel', 'csv', 'json', 'parquet', 'sql'].includes(detected)) return uploaded
+    if (!['excel', 'csv', 'tsv', 'json', 'parquet', 'sql'].includes(detected)) return uploaded
    const filePath = String(uploaded?.file_path || uploaded?.object_key || '')
    if (!filePath) throw new Error('文件上传后缺少文件路径，未创建数据源')
    const fileName = String(file.name || uploaded?.filename || '上传文件')
@@ -539,7 +569,7 @@ async function uploadSourceFile(file) {
          file_type: file.blob?.type || '',
          upload_source: 'gewu.native.upload',
          ingestion_status: 'template_pending', parse_mode: 'template',
-         template_layout: null, file_parse_status: 'pending', file_parse_error: null,
+          template_layout: options.templateLayout ?? null, file_parse_status: 'pending', file_parse_error: null,
          manual_parse: true, sheet_names: [],
        },
      }),
@@ -548,7 +578,8 @@ async function uploadSourceFile(file) {
    if (!datasource?.id) throw new Error('文件已上传，但未收到数据源编号')
    const started = await dgRequest('/v1/file-onboarding/template-ingest', {
      method: 'POST',
-     body: JSON.stringify({ project_id: Number(dg.projectId), datasource_id: Number(datasource.id) }),
+      body: JSON.stringify({ project_id: Number(dg.projectId), datasource_id: Number(datasource.id),
+        ...(options.templateLayout !== undefined ? { template_layout: options.templateLayout } : {}) }),
    })
    let job = started?.job || started
    const jobId = String(job?.job_id || '')
@@ -883,6 +914,8 @@ async function uploadSourceFile(file) {
    readKnowledgeDocumentChunks,
    readKnowledgeExtraction,
    applyKnowledgeExtraction,
+   suggestTemplateLayout,
+   importLocalFile,
    updateRelationship,
    deleteRelationship,
    confirmRelationships,
