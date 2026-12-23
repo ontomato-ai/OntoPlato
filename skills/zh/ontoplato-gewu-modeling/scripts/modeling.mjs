@@ -39,6 +39,7 @@ const EXTRACTION_READ_KINDS = { 'extraction-input': 'input', 'document-structure
 const EXTRACTION_WRITE_KINDS = { 'mining-ledger-update': 'ledger', 'knowledge-save-candidates': 'candidates', 'knowledge-finalize': 'finalize' }
 const id = n => Number.isSafeInteger(n) && n > 0
 const key = s => typeof s === 'string' && /^[a-zA-Z0-9_-]{1,160}$/.test(s)
+const datasourceType = s => {const v=String(s||'').trim().toLowerCase();return ({postgres:'postgresql',pgsql:'postgresql',mssql:'sqlserver','sql_server':'sqlserver','sql-server':'sqlserver'})[v]||v}
 const object = x => !!x && typeof x === 'object' && !Array.isArray(x)
 const rows = a => Array.isArray(a) && a.length > 0 && a.every(object)
 const ensure = (valid, code) => { if (!valid) throw new Error(code) }
@@ -52,7 +53,7 @@ function datasourceValues(input) {
   ensure(input.description === undefined || typeof input.description === 'string', 'INVALID_DATASOURCE')
   ensure(input.tags === undefined || (Array.isArray(input.tags) && input.tags.length <= 100 && input.tags.every(tag => typeof tag === 'string')), 'INVALID_DATASOURCE')
   ensure(object(input.config) && Object.keys(input.config).length > 0, 'INVALID_DATASOURCE')
-  return { name: input.name.trim(), type: input.type.trim().toLowerCase(),
+ return { name: input.name.trim(), type: datasourceType(input.type),
     ...(input.description !== undefined && { description: input.description }),
     ...(input.tags !== undefined && { tags: [...input.tags] }), config: input.config }
 }
@@ -417,7 +418,7 @@ export async function execute(verb, input = {}, env = process.env, request = fet
   if (verb === 'connection-test') {
     shape(input, ['type','config'])
     ensure(typeof input.type === 'string' && /^[a-z0-9][a-z0-9_-]{0,63}$/i.test(input.type) && object(input.config) && Object.keys(input.config).length > 0, 'INVALID_DATASOURCE')
-    const tested = await read(verb, [{ project_id: projectId, connector_type: input.type.trim().toLowerCase(), config: input.config }])
+    const tested = await read(verb, [{ project_id: projectId, connector_type: datasourceType(input.type), config: input.config }])
     return { ...context, connection: tested }
   }
   if (verb === 'knowledge') {

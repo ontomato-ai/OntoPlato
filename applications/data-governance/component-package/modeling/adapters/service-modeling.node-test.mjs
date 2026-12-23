@@ -930,3 +930,11 @@ test('GeWu chat attachments accept arbitrary safe file types and never get impli
   assert.doesNotMatch(candidate,/txt\|csv\|tsv\|json\|md\|xml\|sql/)
   assert.match(candidate,/不能包含路径分隔符或控制字符/)
 })
+
+test('new datasource watches deterministic recognition and refreshes without relying on the optional modal', async () => {
+  const source=await file('applications/data-governance/ui/src/views/project-workbench/workbenchDatasourceActions.js')
+  assert.match(source,/getStructureRecognitionStatus/)
+  assert.match(source,/watchStructureRecognition\(sourceId\)/)
+  assert.match(source,/stage === 'completed' \|\| stage === 'failed'/)
+  assert.doesNotMatch(source,/setTimeout\(\(\) => \{\s*void loadWorkbenchResources\(\)\.catch\(\(\) => \{\}\)\s*\}, 8000\)/)
+})
