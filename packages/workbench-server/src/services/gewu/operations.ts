@@ -278,6 +278,14 @@ function operation(name: string, write: boolean): PanelServerOperation {
         if (args.length !== 1 || !args[0] || typeof args[0] !== "object" || Array.isArray(args[0])) rejectScope();
         return call;
       }
+      if (name === "importPreparedTables") {
+        const args = argsSchema.parse(call.input).args;
+        const payload = args[0] as Record<string, unknown> | undefined;
+        if (args.length !== 1 || !payload || typeof payload !== "object" || Array.isArray(payload)
+          || Object.keys(payload).some(key => key !== "tables")
+          || !Array.isArray(payload.tables) || payload.tables.length < 1 || payload.tables.length > 200) rejectScope();
+        return call;
+      }
       if (name !== "writeOntology") {
         if (agentRun) rejectScope();
         return call;
@@ -287,7 +295,11 @@ function operation(name: string, write: boolean): PanelServerOperation {
       checkModelingContract(change);
       return call;
     },
-    describeConfirmation: name === "applyApiSourceOnboarding" ? async (_host, call) => {
+    describeConfirmation: name === "importPreparedTables" ? async (_host, call) => {
+      const payload = argsSchema.parse(call.input).args[0] as { tables: unknown[] };
+      return { target: "导入 " + String(payload.tables.length) + " 张整理后的数据表（Parquet/CSV/TSV/XLSX）",
+        summary: "按 JSON 清单逐表校验字段、流式分批写入业务行并核对真实行数；成功/失败/已复用回执逐表返回，不在确认摘要里展示文件内容。" };
+    } : name === "applyApiSourceOnboarding" ? async (_host, call) => {
       const values = argsSchema.parse(call.input).args[0] as Record<string, unknown>;
       const op = String(values.op ?? "");
       const label = op === "commit" ? "提交 API 数据来源接入" : op === "probe" ? "探测 API 数据来源" : op === "create" ? "创建 API 接入草稿" : "更新 API 接入草稿";

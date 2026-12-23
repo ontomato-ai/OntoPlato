@@ -66199,6 +66199,12 @@
               "kind": "PlatformOperation",
               "id": "gewu.applyApiSourceOnboarding"
             }
+          },
+          "gewu_importPreparedTables": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.importPreparedTables"
+            }
           }
         },
         "config": {},

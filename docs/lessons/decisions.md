@@ -161,3 +161,4 @@
 - 2026-12-23（用户纠偏）：快速导入要极简、高效、性能好，且 AI 必须会用；不堆叠专用桥接。`ontoplato-gewu-import` 默认 preload，AI 用 `import-layout`/`import-file`（.sql 也可作为文件走此入口）；移除未提交的 SQL 专用 inspect/import 重复封装，复用现有 REST。
 - 2026-12-23（快速导入最终方向）：用户明确 Agent 应自己写代码解析不可预期的用户文件，再统一写入系统。原生不逐个格式写解析器；`ontoplato-gewu-import` 固化为“Agent 工作区写代码解析 → 生成标准单行表头 XLSX（一表一 Sheet）→ 自检 → import-file → 回读”。旧数据治理的 prepared-table/归一化经验保留在旧链路；原生最小入口复用现有流水线，不再增加格式化桥。
 - 2026-12-23（再次纠偏，重要）：不可把用户任意格式强转 XLSX。旧 DataGov 成熟分工是 Agent 写代码整理为 Parquet（优先）/CSV/TSV + JSON manifest，调用 `import_prepared_tables` 流式分批入库；旧 `manage_source_data.import_rows` 内联 JSON 行于 2026-10-15 退役（仅≤500行手工修正）。原生尚缺 `import-tables` 桥接，步骤是接旧 `prepared_table_import`，不要重写解析器。
+- 2026-12-23（完成）：原生已接旧 `import_prepared_tables` 思路：`import-tables` 接收旧 JSON manifest（`manifest_path`/内联 `tables`），Agent 代码整理 Parquet 优先/CSV/TSV/XLSX，Workbench 上传后调旧 `import_prepared_table` 流式分批入库并逐表回读；不新增格式解析器、不强转 XLSX。当前单文件≤20MB。

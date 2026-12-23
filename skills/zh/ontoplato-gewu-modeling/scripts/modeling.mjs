@@ -34,6 +34,7 @@ const qualityFindingWriter = 'modeling.gewu_updateQualityFindingStatus'
 const extractionWriter = 'modeling.gewu_applyKnowledgeExtraction'
 const importWriter = 'modeling.gewu_importLocalFile'
 const apiOnboardingWriter = 'modeling.gewu_applyApiSourceOnboarding'
+const preparedImportWriter = 'modeling.gewu_importPreparedTables'
 const EXTRACTION_READ_KINDS = { 'extraction-input': 'input', 'document-structure': 'structure', 'document-candidates': 'candidates', 'mining-ledger': 'ledger', 'structured-facts': 'facts' }
 const EXTRACTION_WRITE_KINDS = { 'mining-ledger-update': 'ledger', 'knowledge-save-candidates': 'candidates', 'knowledge-finalize': 'finalize' }
 const id = n => Number.isSafeInteger(n) && n > 0
@@ -288,6 +289,36 @@ function apiOnboardingInput(input) {
   return input
 }
 
+function preparedTablesInput(input) {
+  ensure(input && typeof input === 'object' && !Array.isArray(input), 'INVALID_PREPARED_IMPORT')
+  let document = input
+  if (Object.hasOwn(input, 'manifest_path')) {
+    shape(input, ['manifest_path'])
+    ensure(typeof input.manifest_path === 'string' && input.manifest_path.trim(), 'INVALID_PREPARED_IMPORT')
+    try { document = JSON.parse(readFileSync(resolve(process.cwd(), input.manifest_path), 'utf8').replace(/^\uFEFF/, '')) }
+    catch { throw Error('INVALID_PREPARED_MANIFEST') }
+  }
+  ensure(document && typeof document === 'object' && !Array.isArray(document) && Object.keys(document).length === 1 && Array.isArray(document.tables), 'INVALID_PREPARED_MANIFEST')
+  ensure(document.tables.length >= 1 && document.tables.length <= 200, 'INVALID_PREPARED_MANIFEST')
+  const allowed = ['table_name','table_comment','source_group','file_path','sheet_name','datasource_name','datasource_id','expected_rows','source_paths','column_metadata']
+  const tables = document.tables.map(raw => {
+    ensure(raw && typeof raw === 'object' && !Array.isArray(raw) && Object.keys(raw).every(key => allowed.includes(key)), 'INVALID_PREPARED_IMPORT')
+    ensure(typeof raw.table_name === 'string' && raw.table_name.trim() && typeof raw.file_path === 'string' && raw.file_path.trim(), 'INVALID_PREPARED_IMPORT')
+    let filePath, info
+    try { filePath = resolve(process.cwd(), raw.file_path); info = statSync(filePath) } catch { throw Error('PREPARED_FILE_NOT_FOUND') }
+    ensure(info.isFile() && info.size > 0 && info.size <= 20 * 1024 * 1024 && /\.(parquet|csv|tsv|xlsx)$/i.test(filePath), 'INVALID_PREPARED_IMPORT')
+    for (const key of ['table_comment','source_group','sheet_name','datasource_name']) ensure(raw[key] === undefined || typeof raw[key] === 'string' && raw[key].trim(), 'INVALID_PREPARED_IMPORT')
+    ensure(raw.datasource_id === undefined || Number.isSafeInteger(raw.datasource_id) && raw.datasource_id > 0, 'INVALID_PREPARED_IMPORT')
+    ensure(raw.expected_rows === undefined || Number.isSafeInteger(raw.expected_rows) && raw.expected_rows >= 0, 'INVALID_PREPARED_IMPORT')
+    ensure(raw.source_paths === undefined || Array.isArray(raw.source_paths) && raw.source_paths.every(value => typeof value === 'string' && value.trim()), 'INVALID_PREPARED_IMPORT')
+    ensure(raw.column_metadata === undefined || object(raw.column_metadata), 'INVALID_PREPARED_IMPORT')
+    const item = { ...raw, table_name: raw.table_name.trim(), fileName: basename(filePath), base64: readFileSync(filePath).toString('base64') }
+    delete item.file_path
+    return item
+  })
+  return { tables }
+}
+
 function validateChange({ action, payload, ontologyId }, sources) {
   const field = action === 'batch_write' ? 'objects' : action
   ensure(['batch_write','entities','attributes','relationships','domains'].includes(action)
@@ -327,7 +358,7 @@ export async function execute(verb, input = {}, env = process.env, request = fet
   const url = new URL(base)
   ensure(['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash
     && url.pathname.endsWith('/sessions/' + sessionId + '/business/workbench'), 'INVALID_CALLBACK')
-  ensure(verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate' || verb === 'semantic-save' || verb === 'semantic-delete' || verb === 'semantic-publish' || verb === 'quality-start' || verb === 'quality-identity' || verb === 'quality-finding' || verb === 'import-file' || verb === 'api-source-apply' || Object.hasOwn(EXTRACTION_WRITE_KINDS, verb) || Object.hasOwn(EXTRACTION_READ_KINDS, verb) || Object.hasOwn(reads, verb), 'UNKNOWN_COMMAND')
+  ensure(verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate' || verb === 'semantic-save' || verb === 'semantic-delete' || verb === 'semantic-publish' || verb === 'quality-start' || verb === 'quality-identity' || verb === 'quality-finding' || verb === 'import-file' || verb === 'import-tables' || verb === 'api-source-apply' || Object.hasOwn(EXTRACTION_WRITE_KINDS, verb) || Object.hasOwn(EXTRACTION_READ_KINDS, verb) || Object.hasOwn(reads, verb), 'UNKNOWN_COMMAND')
 
   // Preserve the run locale across the managed callback, including questions.
   const language = String(env.ONTOMATO_LANGUAGE || '').trim().replaceAll('_', '-')
@@ -348,7 +379,7 @@ export async function execute(verb, input = {}, env = process.env, request = fet
     return result
   }
   function operation(operationId, args) {
-    const call = { ...([writer, sourceWriter, knowledgeWriter, questionWriter, validationWriter, semanticWriter, semanticPublisher, qualityStartWriter, qualityIdentityWriter, qualityFindingWriter, extractionWriter, importWriter, apiOnboardingWriter].includes(operationId) ? { target: null } : {}), input: { args } }
+    const call = { ...([writer, sourceWriter, knowledgeWriter, questionWriter, validationWriter, semanticWriter, semanticPublisher, qualityStartWriter, qualityIdentityWriter, qualityFindingWriter, extractionWriter, importWriter, apiOnboardingWriter, preparedImportWriter].includes(operationId) ? { target: null } : {}), input: { args } }
     // The platform indexes persisted intents by owner + runId + toolCallId.
     // Include the original target (0=create), never infer an update on retry.
     const digest = createHash('sha256').update(JSON.stringify([operationId, call], canonical)).digest('hex')
@@ -615,6 +646,27 @@ export async function execute(verb, input = {}, env = process.env, request = fet
     ensure(dispatch.intentId === intent.intentId && dispatch.kind === 'dispatched' && dispatch.outcome?.kind === 'success' && object(data), 'API_SOURCE_ONBOARDING_UNVERIFIED')
     return { ...receipt, status: 'applied', result: data }
   }
+  if (verb === 'import-tables') {
+    const values = preparedTablesInput(input)
+    const intent = await post('intents', operation(preparedImportWriter, [values]))
+    ensure(intent.operationId === preparedImportWriter && key(intent.intentId), 'INVALID_INTENT')
+    const receipt = { kind: 'gewu.prepared-tables-import.receipt', ...context, tableCount: values.tables.length }
+    if (intent.autoMode === false && key(intent.questionId)) return { ...receipt, status: 'pending_confirmation' }
+    ensure(intent.autoMode === true && intent.questionId === undefined, 'CONFIRMATION_REQUIRED')
+    const dispatch = await post('intents/' + intent.intentId + '/dispatch', {})
+    const data = dispatch.outcome?.data?.result
+    ensure(dispatch.intentId === intent.intentId && dispatch.kind === 'dispatched' && dispatch.outcome?.kind === 'success'
+      && object(data) && Array.isArray(data.receipts), 'PREPARED_TABLES_IMPORT_UNVERIFIED')
+    const ok = data.receipts.filter(item => item?.success)
+    const failed = data.receipts.filter(item => !item?.success)
+    if (ok.length) {
+      const overview = await read('overview')
+      ensure(overview.projectId === projectId && Array.isArray(overview.sources), 'PREPARED_TABLES_IMPORT_UNVERIFIED')
+      for (const item of ok) ensure(overview.sources.some(source => source.sourceId === Number(item.datasource_id)), 'PREPARED_TABLES_IMPORT_UNVERIFIED')
+    }
+    return { ...receipt, status: ok.length && !failed.length && data.success === true ? 'applied' : ok.length ? 'partial' : 'failed',
+      verifiedRows: Number(data.verified_rows || 0), receipts: data.receipts, failedTables: data.failed_tables || [] }
+  }
   if (verb === 'write') {
     shape(input, ['ontologyId','action','payload'])
     ensure(input.ontologyId === ontologyId, 'TARGET_CHANGED')
@@ -671,7 +723,7 @@ export async function execute(verb, input = {}, env = process.env, request = fet
 async function main() {
   const [, , verb, inline] = process.argv
   try {
-    const stdinOnly = verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate' || verb === 'semantic-save' || verb === 'semantic-delete' || verb === 'quality-start' || verb === 'quality-identity' || verb === 'quality-finding' || verb === 'import-file' || verb === 'api-source-apply' || Object.hasOwn(EXTRACTION_WRITE_KINDS, verb)
+    const stdinOnly = verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate' || verb === 'semantic-save' || verb === 'semantic-delete' || verb === 'quality-start' || verb === 'quality-identity' || verb === 'quality-finding' || verb === 'import-file' || verb === 'import-tables' || verb === 'api-source-apply' || Object.hasOwn(EXTRACTION_WRITE_KINDS, verb)
     ensure(process.argv.length <= 4 && (!stdinOnly || !inline), 'USE_STDIN')
     let raw = inline
     if (stdinOnly || inline === '-') {
@@ -689,7 +741,7 @@ async function main() {
     const code = e instanceof SyntaxError ? 'INVALID_JSON' :
       /^[A-Z][A-Z0-9_]{1,90}$/.test(e.message) ? e.message : 'CALL_FAILED'
     console.log(JSON.stringify({ kind: 'gewu.modeling.error', code, status: 'unverified',
-      ...((verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate' || verb === 'semantic-save' || verb === 'semantic-delete' || verb === 'semantic-publish' || verb === 'quality-start' || verb === 'quality-identity' || verb === 'quality-finding' || verb === 'import-file' || verb === 'api-source-apply' || Object.hasOwn(EXTRACTION_WRITE_KINDS, verb)) && { next: 'Read model and target assets. Do not retry a write.' }) }))
+      ...((verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate' || verb === 'semantic-save' || verb === 'semantic-delete' || verb === 'semantic-publish' || verb === 'quality-start' || verb === 'quality-identity' || verb === 'quality-finding' || verb === 'import-file' || verb === 'import-tables' || verb === 'api-source-apply' || Object.hasOwn(EXTRACTION_WRITE_KINDS, verb)) && { next: 'Read model and target assets. Do not retry a write.' }) }))
     process.exitCode = 1
   }
 }

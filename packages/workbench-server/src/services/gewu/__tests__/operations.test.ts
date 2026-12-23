@@ -446,4 +446,20 @@ describe("native GeWu product bindings", () => {
     expect(suggestions?.effect).toBe("read");
   });
 
+  it("allows manifest-driven prepared-table imports only through the governed write contract", async () => {
+    const op = gewuOperations.find(o => o.handlerRef === "gewu.importPreparedTables");
+    if (!op || op.effect !== "write" || !op.prepareCall || !op.describeConfirmation) throw Error("missing prepared import guard");
+    const agentRun = { sessionId: "local", runId: "test", toolCallId: "fixture-prepared" };
+    const payload = { tables: [{ table_name: "orders", fileName: "orders.parquet", base64: "UEFSMS1maXh0dXJl" }] };
+    const prepared = await op.prepareCall(host, { target: null, input: { args: [payload] } }, { agentRun });
+    expect(prepared).toEqual({ target: null, input: { args: [payload] } });
+    const described = await op.describeConfirmation(host, prepared);
+    expect(described?.target).toContain("1 张整理后的数据表");
+    expect(described?.summary).toContain("流式分批");
+    expect(JSON.stringify(described)).not.toContain("UEFSMS1maXh0dXJl");
+    for (const args of [[], [null], ["x"], [{ tables: [] }], [{ tables: payload.tables, extra: true }], [payload, payload]]) {
+      await expect(op.prepareCall(host, { target: null, input: { args } }, { agentRun })).rejects.toMatchObject({ code: "GEWU_SCOPE_INVALID" });
+    }
+  });
+
 });

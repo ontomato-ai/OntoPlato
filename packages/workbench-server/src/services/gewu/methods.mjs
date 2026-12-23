@@ -3,7 +3,7 @@
 // are supplied by the server, never by the panel or the agent.
 import { createHash } from "node:crypto"
 export const reads = ["reviewOntologyRemoval","modelingPrescan","sourceOverview","tableSchema","listProjectChanges", "composerOptions", "conversationAgentId", "readCanvasProject", "readModelingScope", "readCompositionDrafts", "validateCanvasIdentity", "previewCompoundMapping", "readMappingTrial", "compareMappingTrial", "validateMappingRuleCanvas", "readDataSources", "readPermissionSnapshot", "readMappings", "manualCanvasPreview", "listWizardSources", "readWizardDraft", "readExpectedMatch", "directMappingProposal", "manualModelingDraft", "mappingTransformAdvice", "fetchAttributeTypeOptions", "validateClassIdentity", "previewModelRelation", "readModelRelationValidation", "jointInspect", "jointStatus", "listModelingDrafts", "readModelingDraft", "previewModelingDraft", "readLayout", "readLocks", "validateRelation", "readOntologyModel", "readGovernanceTodos", "readWorkbenchCoverage", "readWorkbenchChecks", "readSourceChanges", "readLatestQualityReport", "readLifecycleSummary", "listReleaseCandidates", "getReleaseCandidate", "getNextReleaseVersion", "listValidationSnapshots", "getValidationSnapshot", "listValidationFindings", "getDestinationStatus", "previewIdentityRebuild", "readVersions", "getVersionDetail", "readRollbackRecords", "diffOntology", "getReleasePackage", "getWaiverDetail", "listInstanceExtractionVersions", "extractionDependencies", "previewCanvasCompositionDataset", "previewInstanceDataset", "previewData", "readConnectors", "previewSource", "testDatabaseConnection", "testApiSource", "discoverApiSourceResources", "fetchApiSourceSchema", "previewApiSource", "previewModelingScopeImpact", "getChange", "getChangeRows", "getSourceChangeRenameCandidates", "previewSourceChangeImpact","readKnowledge","fieldProfile","readBusinessQuestions","searchQuestionSupportPaths","readAnalyticsSemantics","loadAnalyticsSemanticContext","validateQuestionSemantics","readQualityReport","readQualityFindings","investigateDataQuality","readKnowledgeDocuments","readKnowledgeDocumentChunks","readKnowledgeExtraction","suggestTemplateLayout","listApiSourceDrafts","readApiSourceDraft"];
-export const writes = ["deleteOntologyModel","writeOntology","directMappingCommit", "manualCanvasCommit", "saveMapping", "deleteMapping", "createAttribute", "updateAttribute", "deleteAttribute", "createObjectType", "updateObjectType", "deleteObjectType", "createModelRelation", "updateModelRelation", "deleteModelRelation", "createDomain", "saveDomain", "deleteDomain", "jointStart", "jointRetry", "saveModelingDraft", "applyModelingDraft", "discardModelingDraft", "saveLayout", "lockTargets", "unlockTargets", "startWorkbenchCheck", "setWorkbenchIssueDisposition", "updateQualityFindingStatus", "createSqlDataset", "createReleaseCandidate", "startCandidateValidation", "confirmReleaseCandidate", "publishReleaseCandidate", "confirmAndPublishReleaseCandidate", "cancelReleaseCandidate", "publishCurrent", "publishOntology", "createReleaseWaiver", "revokeReleaseWaiver", "initializeDestination", "acceptIdentityRebuild", "rollbackOntology", "createCanvasCompositionDataset", "sourceAction", "saveDatasource", "uploadSourceFile", "updateRelationship", "deleteRelationship", "confirmRelationships", "updateModelingScope", "bindSourceChangeRename", "approveSourceChange", "applySourceChange", "createSourceChangeSync", "rejectSourceChange", "handleChange","saveKnowledgeAsset","saveBusinessQuestion","saveQuestionValidation","applyAnalyticsSemantics","publishAnalyticsSemantics","startQualityRun","configureQualityIdentity","applyKnowledgeExtraction","importLocalFile","applyApiSourceOnboarding"];
+export const writes = ["deleteOntologyModel","writeOntology","directMappingCommit", "manualCanvasCommit", "saveMapping", "deleteMapping", "createAttribute", "updateAttribute", "deleteAttribute", "createObjectType", "updateObjectType", "deleteObjectType", "createModelRelation", "updateModelRelation", "deleteModelRelation", "createDomain", "saveDomain", "deleteDomain", "jointStart", "jointRetry", "saveModelingDraft", "applyModelingDraft", "discardModelingDraft", "saveLayout", "lockTargets", "unlockTargets", "startWorkbenchCheck", "setWorkbenchIssueDisposition", "updateQualityFindingStatus", "createSqlDataset", "createReleaseCandidate", "startCandidateValidation", "confirmReleaseCandidate", "publishReleaseCandidate", "confirmAndPublishReleaseCandidate", "cancelReleaseCandidate", "publishCurrent", "publishOntology", "createReleaseWaiver", "revokeReleaseWaiver", "initializeDestination", "acceptIdentityRebuild", "rollbackOntology", "createCanvasCompositionDataset", "sourceAction", "saveDatasource", "uploadSourceFile", "updateRelationship", "deleteRelationship", "confirmRelationships", "updateModelingScope", "bindSourceChangeRename", "approveSourceChange", "applySourceChange", "createSourceChangeSync", "rejectSourceChange", "handleChange","saveKnowledgeAsset","saveBusinessQuestion","saveQuestionValidation","applyAnalyticsSemantics","publishAnalyticsSemantics","startQualityRun","configureQualityIdentity","applyKnowledgeExtraction","importLocalFile","applyApiSourceOnboarding","importPreparedTables"];
 export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("Assistant unavailable") }) {
  const dgGet = path => dgRequest(path)
  const sourceId = id => {
@@ -573,6 +573,34 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
    if(typeof input.datasource_name!=='string'||!input.datasource_name.trim())throw Error('INVALID_API_ONBOARDING')
    return apiPost(base+'/'+encodeURIComponent(draftId)+'/commit',{project_id:pid,confirmed:true,...pickKnowledgeFields(input,['datasource_name','resource_ids','select_all','allow_separate_source','probe_revision'])})
   }
+  async function importPreparedTables(payload){
+   if(!payload||typeof payload!=='object'||Array.isArray(payload)||Object.keys(payload).some(key=>key!=='tables'))throw Error('INVALID_PREPARED_IMPORT')
+   const tables=payload.tables
+   if(!Array.isArray(tables)||!tables.length||tables.length>200)throw Error('INVALID_PREPARED_IMPORT')
+   const allowed=['table_name','fileName','base64','datasource_name','datasource_id','source_group','expected_rows','column_metadata','table_comment','sheet_name','source_paths']
+   const uploadedTables=[]
+   for(const raw of tables){
+    if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).some(key=>!allowed.includes(key)))throw Error('INVALID_PREPARED_IMPORT')
+    if(typeof raw.table_name!=='string'||!raw.table_name.trim())throw Error('INVALID_PREPARED_IMPORT')
+    const fileName=typeof raw.fileName==='string'?raw.fileName.trim():''
+    const base64=typeof raw.base64==='string'?raw.base64:''
+    if(!fileName||fileName.length>255||/[\\/]/.test(fileName)||!/\.(parquet|csv|tsv|xlsx)$/i.test(fileName)||!base64||base64.length>Math.ceil(20*1024*1024*4/3)+8||!/^[A-Za-z0-9+/]+={0,2}$/.test(base64))throw Error('INVALID_PREPARED_IMPORT')
+    const bytes=globalThis.Buffer.from(base64,'base64')
+    if(!bytes.length||bytes.length>20*1024*1024)throw Error('INVALID_PREPARED_IMPORT')
+    if(raw.datasource_id!==undefined&&(!Number.isSafeInteger(raw.datasource_id)||raw.datasource_id<=0))throw Error('INVALID_PREPARED_IMPORT')
+    if(raw.expected_rows!==undefined&&(!Number.isSafeInteger(raw.expected_rows)||raw.expected_rows<0))throw Error('INVALID_PREPARED_IMPORT')
+    if(raw.column_metadata!==undefined&&(!raw.column_metadata||typeof raw.column_metadata!=='object'||Array.isArray(raw.column_metadata)))throw Error('INVALID_PREPARED_IMPORT')
+    if(raw.source_paths!==undefined&&(!Array.isArray(raw.source_paths)||raw.source_paths.some(value=>typeof value!=='string'||!value.trim())))throw Error('INVALID_PREPARED_IMPORT')
+    const body=new FormData();body.append('file',new Blob([bytes],{type:'application/octet-stream'}),fileName)
+    const uploaded=await dgRequest('/v1/data-access/sources/upload-file',{method:'POST',body})
+    const storagePath=String(uploaded?.file_path||uploaded?.object_key||'')
+    if(!storagePath)throw Error('PREPARED_FILE_UPLOAD_FAILED')
+    const table={storage_path:storagePath}
+    for(const key of ['table_name','datasource_name','datasource_id','source_group','expected_rows','column_metadata','table_comment','sheet_name','source_paths'])if(raw[key]!==undefined)table[key]=raw[key]
+    uploadedTables.push(table)
+   }
+   return apiPost('/v1/data-access/prepared-tables/import',{tables:uploadedTables})
+  }
  async function uploadSourceFile(file, options={}) {
    const body = new FormData()
    body.append('file', file.blob, file.name)
@@ -948,6 +976,7 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
    listApiSourceDrafts,
    readApiSourceDraft,
    applyApiSourceOnboarding,
+   importPreparedTables,
    updateRelationship,
    deleteRelationship,
    confirmRelationships,

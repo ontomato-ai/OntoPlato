@@ -55,6 +55,16 @@ function fixture(options={}) {
       assert.ok(file&&typeof file.name==='string')
       return {file_id:'file_1',filename:file.name,file_path:'uploads/'+file.name,size:file.size||1,detected_type:/\.sql$/i.test(file.name)?'sql':/\.csv$/i.test(file.name)?'csv':'excel'}
     }
+    if(path.startsWith('/v1/data-access/prepared-tables/import')){
+      assert.equal(req.method,'POST')
+      const data=JSON.parse(req.body)
+      const receipts=data.tables.map(table=>{
+        const dsId=table.datasource_id||10
+        if(!sources.some(source=>source.id===dsId))sources=[...sources,{id:dsId,name:table.datasource_name||table.table_name,type:'staging'}]
+        return {success:true,reused:false,datasource_id:dsId,table_name:table.table_name,row_count:table.expected_rows??2,column_count:2}
+      })
+      return {success:true,receipts,failed_tables:[],verified_rows:receipts.reduce((n,item)=>n+item.row_count,0),datasource_ids:[...new Set(receipts.map(item=>item.datasource_id))]}
+    }
     if(path.startsWith('/v1/file-onboarding/template-layout-suggestion')){
       const file=req.body.get('file');assert.ok(file)
       return {suggested_layout:{rows:[{row:1,role:'field_name'}],data_start_row:2},reason:'fixture suggestion',preview_rows:[['id','name']]}
@@ -241,6 +251,7 @@ function fixture(options={}) {
         :intentMethod==='updateQualityFindingStatus'?methods.updateQualityFindingStatus(...intent.call.input.args)
         :intentMethod==='applyKnowledgeExtraction'?methods.applyKnowledgeExtraction(...intent.call.input.args)
         :intentMethod==='importLocalFile'?methods.importLocalFile(...intent.call.input.args)
+        :intentMethod==='importPreparedTables'?methods.importPreparedTables(...intent.call.input.args)
         :methods.writeOntology(...intent.call.input.args)))
       const result=results.get(toolCallId)
       if(options.lost)throw Error('SIMULATED_LOST_RECEIPT')
@@ -279,6 +290,12 @@ function fixture(options={}) {
       assert.equal(body.call.input.args.length,1)
       assert.equal(typeof body.call.input.args[0].base64,'string')
       assert.equal('path' in body.call.input.args[0],false)
+    }else if(method==='importPreparedTables'){
+      assert.equal(body.operationId,'modeling.gewu_importPreparedTables')
+      assert.equal(body.call.target,null)
+      assert.equal(body.call.input.args.length,1)
+      assert.ok(Array.isArray(body.call.input.args[0].tables)&&body.call.input.args[0].tables.length>0)
+      for(const table of body.call.input.args[0].tables){assert.equal(typeof table.base64,'string');assert.equal('file_path' in table,false);assert.equal(typeof table.fileName,'string')}
     }else{
       assert.equal(method,'writeOntology')
       assert.equal(body.call.input.args.length,3)
@@ -866,3 +883,36 @@ test('native local file quick import reads workspace files for layout suggestion
     assert.equal(pending.log.dispatch,0)
   } finally { rmSync(dir,{recursive:true,force:true}) }
 })
+
+test('native import-tables ingests Agent-prepared Parquet/CSV from a legacy JSON manifest with governed streaming receipts', async () => {
+  const dir=mkdtempSync(join(tmpdir(),'gewu-prepared-'))
+  try {
+    const parquetPath=join(dir,'orders.parquet'), csvPath=join(dir,'customers.csv'), manifestPath=join(dir,'import.json'), jsonPath=join(dir,'raw.json')
+    writeFileSync(parquetPath,Buffer.from('PAR1-fixture-parquet-bytes'));writeFileSync(csvPath,'id,name\n1,A\n');writeFileSync(jsonPath,'[]')
+    writeFileSync(manifestPath,JSON.stringify({tables:[
+      {table_name:'orders',file_path:parquetPath,datasource_name:'订单数据',source_group:'orders-extraction',expected_rows:3,column_metadata:{order_id:{display_name:'订单编号',description:'业务订单主键'}},source_paths:['/inputs/turn/orders.xlsx']},
+      {table_name:'customers',file_path:csvPath,datasource_name:'订单数据',source_group:'orders-extraction'},
+    ]}))
+    const pending=fixture({ask:true})
+    const waiting=await pending.call('import-tables',{manifest_path:manifestPath})
+    assert.equal(waiting.kind,'gewu.prepared-tables-import.receipt')
+    assert.equal(waiting.status,'pending_confirmation')
+    assert.equal(waiting.tableCount,2)
+    assert.equal(pending.log.dispatch,0)
+    const { call } = fixture()
+    const result=await call('import-tables',{manifest_path:manifestPath})
+    assert.equal(result.kind,'gewu.prepared-tables-import.receipt')
+    assert.equal(result.status,'applied')
+    assert.equal(result.tableCount,2)
+    assert.equal(result.verifiedRows,5)
+    assert.equal(result.receipts.length,2)
+    assert.deepEqual(result.failedTables,[])
+    assert.equal(result.receipts[0].datasource_id,10)
+    assert.equal(JSON.stringify(result).includes('base64'),false)
+    assert.equal(JSON.stringify(result).includes('PAR1-fixture'),false)
+    await assert.rejects(call('import-tables',{tables:[{table_name:'raw',file_path:jsonPath}]}),/INVALID_PREPARED_IMPORT/)
+    await assert.rejects(call('import-tables',{tables:[{table_name:'missing',file_path:join(dir,'missing.parquet')}]}),/PREPARED_FILE_NOT_FOUND/)
+    await assert.rejects(call('import-tables',{manifest_path:join(dir,'missing.json')}),/INVALID_PREPARED_MANIFEST/)
+  } finally { rmSync(dir,{recursive:true,force:true}) }
+})
+
