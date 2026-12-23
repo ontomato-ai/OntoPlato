@@ -18,7 +18,7 @@ DataGov 作为平台应用提供治理工作台和数据同步入口。本文面
 
 ## 部署与验证
 
-1. 先按 [安装 OntoPlato](../deployment/install.md) 部署平台，再在 `.env` 的 `COMPOSE_FILE` 中叠加 `deploy/docker-compose.datagov.yml` 并配置共享密钥（含 `DATAGOV_MODEL_INFERENCE_TOKEN`）与数据库，启动治理后端、执行器、Redis 与同步引擎（`ontoplato-data-gov-api` 与 `ontoplato-sync-engine` 随主流水线构建发布，治理与同步前端静态资源打在 `ontoplato-data-gov-api` 镜像内）。
+1. 先按 [安装 OntoPlato](../deployment/install.md) 部署平台，再在 `.env` 的 `COMPOSE_FILE` 中叠加 `deploy/docker-compose.datagov.yml`。然后执行 `python3 deploy/prepare-env.py .env`：缺失的 `DATAGOV_ASSERTION_SECRET`、`DATAGOV_SECRET_KEY`、`DATAGOV_ENCRYPTION_KEY`、`DATAGOV_SYNC_INTERNAL_TOKEN`、`DATAGOV_MODEL_INFERENCE_TOKEN` 会自动生成并保留已有值；治理后端与同步引擎的内部 URL、PostgreSQL 连接地址由 overlay 从现有配置自动推导，无需手写。启动治理后端、执行器、Redis 与同步引擎（`ontoplato-data-gov-api` 与 `ontoplato-sync-engine` 随主流水线构建发布，治理与同步前端静态资源打在 `ontoplato-data-gov-api` 镜像内）。
 2. 格物（`app-datagov-workbench`）是平台内置应用：应用声明与内置面板随镜像发布，数据引擎启动时自动对账注册并进入域默认侧栏，无需手工登记应用或改库补权限；用任一域成员打开「格物」，确认能正常进入本域的治理项目，并在本域配置默认模型后发起对话验证推理链路。
 3. 核对同步引擎健康状态与宿主模式（容器内网 `http://datagov-sync-api:19081/health` 与 `/runtime-mode`），确认同步页面可访问且发布 worker 正常处理批次；通过 `docker compose ps` 检查 `datagov-backend`、`datagov-worker`、`datagov-sync-api`、`datagov-sync-worker` 与 `datagov-redis` 均处于健康状态。
 
@@ -27,5 +27,5 @@ DataGov 作为平台应用提供治理工作台和数据同步入口。本文面
 - **未启用 `deploy/docker-compose.datagov.yml` 的核心部署**：不受影响，无需改动 `.env` 或编排文件。
 - **已启用 `deploy/docker-compose.datagov.yml` 的存量 5.0 站点**：**仅替换镜像不会接通格物的平台模型**（界面会提示“格物尚未接入本域的平台模型”）。升级最小步骤如下：
   1. 同步更新 `deploy/docker-compose.datagov.yml`。
-  2. 在站点 `.env` 中新增随机高熵密钥 `DATAGOV_MODEL_INFERENCE_TOKEN`（例如 `openssl rand -hex 32`）。
+  2. 执行 `python3 deploy/prepare-env.py .env` 补齐缺失的 DataGov 密钥（包括 `DATAGOV_MODEL_INFERENCE_TOKEN`，已有值保持不变）。
   3. 重建并拉起受影响的三个服务：`docker compose up -d --wait agent-runtime datagov-backend datagov-worker`（同时更新 `workbench` 与 `data-engine` 镜像）。

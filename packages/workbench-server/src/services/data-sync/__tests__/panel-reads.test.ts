@@ -274,6 +274,14 @@ describe("data-sync platform read registrations", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("requires an explicit governance backend URL instead of falling back to localhost", async () => {
+    delete process.env.DATAGOV_API_URL;
+    const ctx = context();
+    const plan = await registration(SYNC_BATCH, "list").plan(ctx);
+    await expect(plan.present([], ctx)).rejects.toMatchObject({ status: 503, code: "DATA_SYNC_SESSION_UNCONFIGURED" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("surfaces the governance backend's refusal status and message", async () => {
     mockSessions();
     fetchMock.mockResolvedValueOnce(jsonResponse({ code: 404, success: false, message: "Project with id 7 not found" }, 404));
