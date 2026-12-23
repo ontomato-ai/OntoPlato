@@ -569,13 +569,7 @@ export function expandPanelAuthoringMember(
     const opTargetPort = operation.target.source === "input" ? operation.target.input : "target";
     const opReadsDraft = operation.effect === "read" && operation.target.source === "draft";
     let target: ProjectionOperationBinding["target"];
-    if (operation.target.source === "none") {
-      if (normalized.target && typeof normalized.target === "object" && "none" in normalized.target) {
-        // Explicit authoring marker; the runtime binding omits the target.
-      } else if (normalized.target !== undefined) {
-        fail(`${opPath}.target`, `Operation '${operation.id}' takes no target`);
-      }
-    } else if (!opReadsDraft) {
+    if (operation.target.source !== "none" && !opReadsDraft) {
       if (normalized.target === "row") {
         target = { row: true };
       } else if (normalized.target !== undefined) {

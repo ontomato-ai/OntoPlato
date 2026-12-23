@@ -24,7 +24,6 @@ const authoringParameterSchema = z.union([
 ]);
 const authoringOperationTargetSchema = z.union([
   z.literal("row"),
-  z.object({ none: z.literal(true) }).strict(),
   z.object({ rowField: readName }).strict(),
   panelStateRefSchema,
   z.object({ literal: panelObjectRefSchema }).strict(),

@@ -92,12 +92,6 @@ export const syncTargetSmartqaStatusShape = {
   meaning: "Whether the reader's project binds a SmartQA (semantic) target, and that target's configuration summary.",
 } as const;
 
-export const syncNativeSemanticStatusShape = {
-  id: "platform:SyncTarget/NativeSemanticStatus",
-  schema: z.object({ destination: z.literal("ontoplato"), ready: z.boolean(), source_count: z.number().int().nonnegative() }).strict(),
-  meaning: "Whether OntoPlato's built-in semantic publication path is available and how many confirmed project terms/rules can be published.",
-} as const;
-
 function featureOwner(key: SyncFeature): OwnerObjectDeclaration {
   const type = syncFeatures[key].type.slice("platform:".length);
   const reads: NonNullable<OwnerObjectDeclaration["reads"]> = Object.fromEntries(
@@ -185,12 +179,6 @@ export const dataSyncTypes: Readonly<Record<string, OwnerObjectDeclaration>> = {
         parameterMode: "fixed",
         params: {},
         result: syncTargetSmartqaStatusShape,
-      },
-      nativeSemanticStatus: {
-        source: "type",
-        parameterMode: "fixed",
-        params: {},
-        result: syncNativeSemanticStatusShape,
       },
     },
   },

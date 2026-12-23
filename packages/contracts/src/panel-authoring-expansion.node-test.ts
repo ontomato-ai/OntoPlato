@@ -539,19 +539,20 @@ test("short list row operations, fromSlot nested projections, object-union targe
   }));
 });
 
-test("a projection explicitly binds an action that takes no object target", () => {
+test("a targetless operation can be declared on an OperationButton", () => {
   const noTarget = panelOperationDeclarationSchema.parse({
     id: "sync.tools.publishSemantics", kind: "action", effect: "write", batch: false,
     target: { source: "none" }, inputSchema: { type: "object" },
   });
   const table = { objectTypes: {}, operations: [noTarget] };
-  const result = expand("publish", {
-    component: "OperationButton",
-    operations: { publish: { operation: noTarget.id, target: { none: true } } },
-  }, table);
-  assert.deepEqual(result.projection.operations?.publish, {
-    operation: { kind: "Action", id: noTarget.id },
+  const member = panelAuthoringMemberSchema.parse({
+    component: "OperationButton", operations: { publish: { operation: noTarget.id } },
   });
+  assert("component" in member);
+  const expanded = expandPanelAuthoringMember("publish", member, {
+    typeTable: { objectTypes: {}, operations: [noTarget] }, components, state,
+  });
+  assert.deepEqual(expanded.projection.operations?.publish, { operation: { kind: "Action", id: noTarget.id } });
 });
 
 test("customer ObjectType expands standard form/createForm, cross-member operations.<name>.draft, and ObjectRefCard navigate output", async () => {

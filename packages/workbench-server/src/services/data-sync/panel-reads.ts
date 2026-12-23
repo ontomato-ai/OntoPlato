@@ -135,14 +135,6 @@ export const dataSyncDataReadRegistrations: readonly RegisteredDataReadRegistrat
     }),
   },
   {
-    typeId: SYNC_TARGET,
-    method: "nativeSemanticStatus",
-    plan: context => ({
-      reads: [],
-      present: async () => governanceApi(context.owner, "GET", "/analytics-semantics/native-status"),
-    }),
-  },
-  {
     typeId: SYNC_MODEL,
     method: "list",
     plan: context => ({

@@ -116,16 +116,6 @@
           "read": "structurePreflight",
           "params": {}
         },
-        "syncNativeSemanticStatus": {
-          "source": {
-            "type": {
-              "kind": "PlatformObjectType",
-              "id": "platform:SyncTarget"
-            }
-          },
-          "read": "nativeSemanticStatus",
-          "params": {}
-        },
         "platformTargets": {
           "source": { "type": { "kind": "PlatformObjectType", "id": "platform:SyncTarget" } },
           "read": "platformTargets",
@@ -206,8 +196,7 @@
           }
         },
         "publishNativeSemantics": {
-          "operation": { "kind": "PlatformOperation", "id": "sync.tools.publishSemantics" },
-          "target": { "none": true }
+          "operation": { "kind": "PlatformOperation", "id": "sync.tools.publishSemantics" }
         },
         "usePlatformTarget": {
           "operation": { "kind": "PlatformOperation", "id": "sync.targets.usePlatformTarget" },

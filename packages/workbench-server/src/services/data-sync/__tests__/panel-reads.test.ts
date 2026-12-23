@@ -244,19 +244,19 @@ describe("data-sync platform read registrations", () => {
     expect(platformObjectTypes[SYNC_MODEL]?.reads?.list.result).toBe("platform:SyncModel/List");
   });
 
-  it("reads a direct sync run execution and the native semantic status", async () => {
+  it("reads a direct sync run execution", async () => {
     mockSessions();
     fetchMock
       .mockResolvedValueOnce(jsonResponse({ code: 200, data: { id: 5, status: "running", steps: [] } }))
-      .mockResolvedValueOnce(jsonResponse({ code: 200, success: true, data: { destination: "ontoplato", ready: true, source_count: 0 } }));
+      .mockResolvedValueOnce(jsonResponse({ code: 200, data: { id: 6, status: "completed" } }));
     const executionCtx = context({ selection: { kind: "platform", typeId: SYNC_BATCH, method: "execution", primaryKey: "5" } });
     const execution = await registration(SYNC_BATCH, "execution").plan(executionCtx);
     expect(await execution.present([], executionCtx)).toEqual({ id: 5, status: "running", steps: [] });
     expect(String(fetchMock.mock.calls[2]![0])).toBe("http://governance.example/api/v1/application/onn-sync-runs/5?project_id=7");
-    const statusCtx = context({ selection: { kind: "platform", typeId: SYNC_TARGET, method: "nativeSemanticStatus" } });
-    const status = await registration(SYNC_TARGET, "nativeSemanticStatus").plan(statusCtx);
-    expect(await status.present([], statusCtx)).toEqual({ destination: "ontoplato", ready: true, source_count: 0 });
-    expect(String(fetchMock.mock.calls[3]![0])).toBe("http://governance.example/api/v1/analytics-semantics/native-status?project_id=7");
+    const secondRunCtx = context({ selection: { kind: "platform", typeId: SYNC_BATCH, method: "execution", primaryKey: "6" } });
+    const secondRun = await registration(SYNC_BATCH, "execution").plan(secondRunCtx);
+    expect(await secondRun.present([], secondRunCtx)).toEqual({ id: 6, status: "completed" });
+    expect(String(fetchMock.mock.calls[3]![0])).toBe("http://governance.example/api/v1/application/onn-sync-runs/6?project_id=7");
   });
 
   it("requires an authenticated reader before contacting the governance backend", async () => {

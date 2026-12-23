@@ -1384,7 +1384,6 @@ const components: readonly ComponentMetadata[] = [
       syncPreflight: {"results": ["platform:SyncBatch/Preflight"], "required": false, "runtimeParams": ["request"]},
       syncExecution: {"results": ["platform:SyncBatch/Execution"], "required": false},
       syncTargetPreflight: {"results": ["platform:SyncTarget/StructurePreflight"], "required": false, "runtimeParams": ["refresh"]},
-      syncSmartqaStatus: { results: ["platform:SyncTarget/SmartqaDomainStatus"], required: false },
       platformTargets: { results: ["platform:SyncTarget/platformTargets"], required: false, runtimeParams: ["request"] },
       syncContext: {"results":["platform:SyncBatch/syncContext"],"required":false},
       taskCounts: { results: ["platform:SyncBatch/TaskCounts"], required: false, runtimeParams: ["request"] },
