@@ -524,18 +524,20 @@ async function resolveEntryFrom(answer: (request: Sent) => Response | Promise<Re
   const use = uses.find((candidate) => useId ? candidate.id === useId : panelUsePath(candidate.path) === path);
   if (!use) return notFound(`No entry of ${applicationId} at ${path ?? useId}`);
   // A \`panels\` application's frame panel and theme, where the test declares them beside its uses.
-  const { framePanelId, theme, groups, names, singleEntry, allowStandalone } = (body.data ?? body) as {
+  const { framePanelId, theme, groups, names, singleEntry, allowStandalone, allowSharing } = (body.data ?? body) as {
     framePanelId?: string;
     theme?: unknown;
     groups?: unknown[];
     names?: Record<string, string>;
     singleEntry?: boolean;
     allowStandalone?: boolean;
+    allowSharing?: boolean;
   };
   const namedUses = uses.filter((one) => one.names);
   return Response.json({
     applicationId, use,
     allowStandalone: allowStandalone ?? true,
+    allowSharing: allowSharing ?? false,
     frame: null,
     content: null,
     menu: { singleEntry: singleEntry ?? namedUses.length <= 1, ...(names ? { names } : {}), groups: groups ?? [], panelUses: namedUses },

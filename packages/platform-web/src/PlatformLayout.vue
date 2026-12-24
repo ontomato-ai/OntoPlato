@@ -323,14 +323,14 @@ const shareDialogOpen = ref(false);
 const shareTarget = computed<{ applicationId: string; startAddress: string } | null>(() => {
   if (props.blocked) return null;
   const opened = currentOpenedEntry.value;
-  if (opened && !isApplicationPanelUse(opened.use)) return null;
+  if (opened && (!opened.allowSharing || !isApplicationPanelUse(opened.use))) return null;
   const app = activeApp.value;
   let applicationId: string;
   if (app) {
-    if (!app.built || !allowsStandalone(opened ?? app)) return null;
+    if (!app.built || !app.allowSharing || !allowsStandalone(opened ?? app)) return null;
     applicationId = app.id;
   } else if (opened) {
-    if (!opened.allowStandalone) return null;
+    if (!opened.allowStandalone || !opened.allowSharing) return null;
     const catalogApp = catalog.applicationById(opened.applicationId);
     const domainPanelApp = catalogApp
       ? catalogApp.kind === "product" && isPanelApplication(catalogApp)
@@ -379,8 +379,8 @@ const shareLabel = computed(() => props.labels.share || "Share");
       One page area for every application, so the page is mounted once even when the catalog arrives after initial
       render: ApplicationFrameHost keeps the page in place and moves it into `<current-entry>` once the frame attaches.
     -->
-    <div ref="appBody" class="platform-app-body" :class="{ 'has-frame-bar': Boolean(shareTarget) }">
-      <div v-if="shareTarget" class="platform-app-frame-bar">
+    <div ref="appBody" class="platform-app-body">
+      <div v-if="shareTarget" class="platform-share-float">
         <button
           type="button"
           class="platform-share-trigger"
@@ -467,22 +467,17 @@ const shareLabel = computed(() => props.labels.share || "Share");
   height: 100%;
 }
 .platform-app-body {
+  position: relative;
   display: flex;
   flex: 1;
   min-height: 0;
 }
-.platform-app-body.has-frame-bar {
-  flex-direction: column;
-}
-.platform-app-frame-bar {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: flex-end;
-  padding-block: var(--spacing-xs);
-  padding-inline: var(--spacing-md);
-  border-block-end: 1px solid var(--el-border-color-lighter);
-  background: var(--shell-workspace-bg, var(--el-bg-color));
+.platform-share-float {
+  position: absolute;
+  z-index: 20;
+  inset-block-start: var(--spacing-md);
+  inset-inline-end: var(--spacing-md);
+  pointer-events: none;
 }
 .platform-share-trigger {
   display: inline-flex;
@@ -493,10 +488,12 @@ const shareLabel = computed(() => props.labels.share || "Share");
   border: 1px solid var(--el-border-color);
   border-radius: var(--radius-sm);
   background: var(--el-fill-color-blank);
+  box-shadow: var(--el-box-shadow-light);
   color: var(--el-text-color-regular);
   font-size: var(--text-sm);
   line-height: 1;
   cursor: pointer;
+  pointer-events: auto;
 }
 .platform-share-trigger:hover,
 .platform-share-trigger:focus-visible {

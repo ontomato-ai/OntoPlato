@@ -31,6 +31,7 @@ export const builtinApplicationSchema = z.object({
   scheduleAdapter: z.string().nullable(), declaration: builtinApplicationDeclarationSchema,
   framePanelId: z.string().min(1).optional(),
   allowStandalone: z.boolean().optional(),
+  allowSharing: z.boolean().optional(),
   market: marketApplicationBuiltinSchema.optional(),
 });
 export type BuiltinApplication = z.infer<typeof builtinApplicationSchema>;
@@ -46,6 +47,7 @@ export const applicationCatalogSchema = z.array(z.object({
   panelUses: z.array(applicationMenuEntrySchema).optional(),
   framePanelId: z.string().min(1).optional(),
   allowStandalone: z.boolean().optional(),
+  allowSharing: z.boolean().optional(),
 }));
 export type CatalogApplication = z.infer<typeof applicationCatalogSchema>[number];
 export const navigationApplicationCatalogSchema = z.array(applicationCatalogSchema.element.required({ entryPaths: true, ownerService: true }));

@@ -34,6 +34,7 @@ const summary = applicationMetadataSchema.pick({ names: true, descriptions: true
   canCopy: z.boolean(),
   entryCount: z.number().int().nonnegative(),
   allowStandalone: z.boolean(),
+  allowSharing: z.boolean(),
   category: applicationCategorySchema.optional(),
   updatedAt: z.string().optional(),
   ownerName: z.string().optional(),
@@ -74,6 +75,7 @@ export type ApplicationCatalogueFormRequest = z.infer<typeof applicationCatalogu
 
 export const applicationIdentityUpdateSchema = applicationMetadataSchema.pick({ names: true, descriptions: true, icon: true }).extend({
   allowStandalone: z.boolean().optional(),
+  allowSharing: z.boolean().optional(),
 });
 export const applicationCatalogueCreateSchema = registerApplicationPanelUsesRequestSchema.required({
   declaration: true, initialOpenEntryIds: true,

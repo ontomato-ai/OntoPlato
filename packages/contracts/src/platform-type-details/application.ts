@@ -36,6 +36,11 @@ export const applicationTypeDetail = {
       description: "Whether this application can be opened standalone without the platform sidebar and expose an external link.",
     },
     {
+      name: "allowSharing",
+      type: "boolean",
+      description: "Whether users may create read-only share links for this product-layer application. Disabled by default.",
+    },
+    {
       name: "externalLink",
       type: "string",
       optional: true,
