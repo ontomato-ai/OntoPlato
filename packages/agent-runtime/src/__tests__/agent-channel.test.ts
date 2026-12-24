@@ -2293,6 +2293,32 @@ it("keeps the original human message when the background turn is still preparing
   expect(prepares[0]).toMatchObject({ runId: nextRunId, input: message, userRecipient: humanChannel.userRecipient });
 });
 
+it.each(["cancel", "cancel chain", "model stop"] as const)("starts queued input after stopping a preparing turn via %s", async cancellation => {
+  const { runtime, port, submit, prepares, starts, intents } = presentationAdmission();
+  const message = { ...userInput, content: "Run this after the background turn" };
+  const release = await runtime.preparations.acquire();
+  const preparing = submit(userInput, context);
+  try {
+    await vi.waitFor(() => expect(runtime.preparations.pending).toBe(true));
+    const channel = { ...humanChannel, root: { session: source.session, runId: nextRunId } };
+    const accepted = await port.request(scope, sessionId, nextRunId, channel, message, "en", undefined, initiatingCredential);
+    expect(accepted.delivery).toMatchObject({ runId: nextRunId, status: "starting" });
+    expect(prepares).toEqual([]);
+
+    if (cancellation === "model stop") await port.stopModel(scope, runId);
+    else if (cancellation === "cancel chain") await port.cancelChain(scope, sessionId, runId);
+    else await port.cancel(scope, intents.get(runId)!);
+  } finally {
+    release();
+    await preparing;
+  }
+  expect(intents.get(runId)?.status).toBe("cancelled");
+  await vi.waitFor(() => expect(starts).toHaveBeenCalledWith(
+    expect.objectContaining({ id: scope.hostId }), scope, sessionId, nextRunId, nextRunId,
+    expect.objectContaining({ input: message }), true,
+  ));
+});
+
 it("coalesces consecutive human messages at the queue tail across background preparation and execution in 1 -> 2 -> 3 order", async () => {
   const thirdId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
   const { runtime, port, send, finish, prepares, intents, receipts, starts } = currentRun(context, "starting");
