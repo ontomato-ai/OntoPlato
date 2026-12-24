@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.stereotype.Component;
@@ -61,6 +62,21 @@ public class MemberSubjectDirectory {
     public List<MemberIdentity> activeMemberIdentitiesInDomain(String domainId) {
         if (domainId == null || domainId.isBlank()) return List.of();
         return readMemberIdentities(CSysDomainMembership.builder().domainIdEqual(domainId).build(), true);
+    }
+
+    /** Resolve a frozen workflow principal reference without computing any member's roles. */
+    public Optional<MemberIdentity> activeMemberByReference(String domainId, String reference) {
+        if (domainId == null || domainId.isBlank() || reference == null || reference.isBlank()) {
+            return Optional.empty();
+        }
+        List<MemberIdentity> active = activeMemberIdentitiesInDomain(domainId);
+        return active.stream()
+                .filter(member -> reference.equals(member.id()))
+                .findFirst()
+                .or(() -> active.stream()
+                        .filter(member -> member.loginCode() != null
+                                && reference.equalsIgnoreCase(member.loginCode()))
+                        .findFirst());
     }
 
     public List<MemberIdentity> memberIdentitiesInDomain(String domainId, Set<String> memberIds) {
