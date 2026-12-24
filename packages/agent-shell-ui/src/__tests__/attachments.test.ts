@@ -7,6 +7,7 @@ import MessageAttachments from "../components/MessageAttachments.vue";
 import { admitAttachments, createAttachmentTray, fitImageSide } from "../composer-attachments";
 import { shellContextKey, type ShellContext } from "../context";
 import { createAgentHostClient } from "../host";
+import { getAttachmentThumbnail } from "../image-thumbnail";
 import type { AttachmentLabels, OpenArtifact } from "../types";
 import type { UserItem } from "../view";
 import { viewSnapshot } from "./registered-view";
@@ -323,6 +324,21 @@ describe("what goes up with the message", () => {
     expect(put).toHaveBeenCalledTimes(2);
   });
 
+  it("reuses the composer's thumbnail for a sent image", async () => {
+    stubImageCanvas({ width: 400, height: 200 });
+    const tray = createAttachmentTray(() => ({ files: true, images: false }));
+    await tray.add([new File(["png"], "shot.png", { type: "image/png" })]);
+    const stored: UserAttachment = { path: "inputs/shot.png", name: "shot.png", size: 3, mediaType: "image/png" };
+
+    await tray.upload(async () => stored, sessionId);
+    const thumbnail = getAttachmentThumbnail(sessionId, stored.path);
+    expect(thumbnail).toBeInstanceOf(Blob);
+    expect((await thumbnail!.arrayBuffer()).byteLength).toBeGreaterThan(0);
+
+    tray.clear();
+    expect(getAttachmentThumbnail(sessionId, stored.path)).toBe(thumbnail);
+  });
+
   it("ignores a late upload settlement from a previous session so a retry never sends stale file references", async () => {
     const tray = createAttachmentTray(() => ({ files: true, images: false }));
     await tray.add([
@@ -390,6 +406,7 @@ describe("a sent message's attachments", () => {
   });
 
   it("show as a card and a pixel-ratio thumbnail read from the conversation, and open in the file preview under their own name", async () => {
+    vi.stubGlobal("IntersectionObserver", undefined);
     const { canvases } = stubImageCanvas({ width: 400, height: 200 });
     const restorePixelRatio = useDevicePixelRatio(2);
     let app: ReturnType<typeof createApp> | null = null;
@@ -423,4 +440,5 @@ describe("a sent message's attachments", () => {
       restorePixelRatio();
     }
   });
+
 });

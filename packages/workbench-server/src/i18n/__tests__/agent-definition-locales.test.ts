@@ -15,6 +15,8 @@ it.each(Object.entries({ "zh-CN": zhCN, "zh-TW": zhTW, ja, ar, fr, de, it: itali
       "platformOntology.typeDetails.agentDefinition.properties.starterPrompts",
       "panels.agentForm.starterPrompts",
       "panels.agentForm.help.starterPrompts",
+      "panels.agentForm.showInAgentPicker",
+      "panels.agentForm.help.showInAgentPicker",
       "panels.agentForm.engineFollowDefault",
       "panels.agentForm.engineFollowDefaultNamed",
       "panels.agentForm.systemReadOnly",

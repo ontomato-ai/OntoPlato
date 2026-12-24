@@ -8,7 +8,7 @@ import { panelRecordListSchema } from "@ontomato/contracts/panel-read-values";
 import { panelMemberKey, useMemberData, useMemberOutput, useMemberParam } from "@ontomato/panel-runtime/core/member";
 import { stateObject, type PanelFieldValue, type PanelObjectRef } from "@ontomato/panel-runtime/core/state";
 
-type Choice = Pick<AgentHostAgent, "id" | "name" | "description" | "icon" | "kind">;
+type Choice = Pick<AgentHostAgent, "id" | "name" | "description" | "icon" | "kind" | "showInAgentPicker">;
 const props = defineProps<{
   agents?: readonly Choice[];
   agentId?: string | null;
@@ -33,6 +33,7 @@ function choices(value: unknown): Choice[] {
   return panelRecordListSchema.parse(value).map(row => ({
     id: row.primaryKey, name: row.label, description: row.subtitle ?? "",
     icon: typeof row.fields.icon === "string" ? row.fields.icon : null,
+    ...(row.outputs?.showInAgentPicker === false && { showInAgentPicker: false }),
     ...(typeof row.outputs?.kind === "string" && { kind: row.outputs.kind }),
   }));
 }

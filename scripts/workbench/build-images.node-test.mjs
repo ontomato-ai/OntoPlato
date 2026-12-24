@@ -222,6 +222,18 @@ test("the stamp reflects the repo revision and any dirty file dirties it", (t) =
   assert.match(stamp(), new RegExp(`^${VERSION}-\\d{8}-\\d{6}-g${head(root).slice(0, 12)}-dirty$`));
 });
 
+test("host-generated GeWu SDK sources do not dirty subsequent image stamps", () => {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+  for (const path of [
+    "packages/apps-sdk/src/generated/gewu-modeling.js",
+    "packages/apps-sdk/src/generated/gewu-data-sync.js",
+    "packages/apps-sdk/src/generated/GewuDataSync.vue",
+  ]) {
+    const ignored = spawnSync("git", ["-C", root, "check-ignore", "-q", path]);
+    assert.equal(ignored.status, 0, `${path} must stay ignored so later images in the same Images run keep a clean build stamp`);
+  }
+});
+
 test("buildWorkbenchImage builds the final image, writes build-info.json, and tags deploy alias", async (t) => {
   const root = repo(t, "@ontomato/workbench");
 
