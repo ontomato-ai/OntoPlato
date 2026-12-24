@@ -11,7 +11,7 @@ defineProps<{
 
 <template>
   <span class="attachment-thumbnail">
-    <img v-if="src" :src="src" :alt="alt" class="attachment-thumbnail-image">
+    <img v-if="src" :src="src" :alt="alt" class="attachment-thumbnail-image" loading="lazy" decoding="async">
     <slot />
   </span>
 </template>
