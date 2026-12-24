@@ -81,6 +81,7 @@ export function catalogPartition(applications: import("@ontomato/contracts/platf
       : (!applicationRoute && !hasLegacyLayout && firstPanelPath ? firstPanelPath : undefined);
     return { ...layout, entryHome, entries, id: app.id, label: localizedApplicationText(app.names, locale) ?? app.id, description: localizedApplicationText(app.descriptions, locale) ?? null, icon: app.icon, rail: app.rail, category: app.category,
       allowStandalone: app.allowStandalone,
+      allowSharing: app.allowSharing,
       framePanelId: app.framePanelId,
       ...(app.singleEntry !== undefined ? { singleEntry: app.singleEntry } : {}),
       built: app.kind === "product" && panels,

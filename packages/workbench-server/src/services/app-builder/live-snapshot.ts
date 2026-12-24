@@ -123,7 +123,8 @@ async function assembleLiveApplicationSnapshot(
   domainId: string, appId: string, record: ApplicationRecord,
   management: ApplicationPanelUsesManagement,
 ): Promise<LiveSnapshotResult> {
-  const { applicationId: _id, entry, ...settings } = management;
+  // Sharing is a setting of the installed application and does not travel with its source.
+  const { applicationId: _id, entry, allowSharing: _allowSharing, ...settings } = management;
   const manifest: ApplicationSourceManifest = {
     ...settings,
     entry: { path: entry.path, renderer: "panels" },

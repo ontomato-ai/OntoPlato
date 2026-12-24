@@ -147,6 +147,7 @@ it("propagates framePanelId and leaves panel application menus to their frame pa
   const application = {
     ...catalogFixture()[0]!, id: "app-panels-trial-b", kind: "product" as const,
     framePanelId: "builtin-product-platform-frame",
+    allowSharing: true,
     entry: { renderer: "panels", path: "/panels-trial-b" },
     panelUses: [
       use("/applications/app-panels-trial-b/tasks", { en: "Tasks", "zh-CN": "定时任务" }),
@@ -159,6 +160,7 @@ it("propagates framePanelId and leaves panel application menus to their frame pa
   )[0]!;
   const both = declare(application);
   expect(both.framePanelId).toBe("builtin-product-platform-frame");
+  expect(both.allowSharing).toBe(true);
   expect(both.groups).toEqual([]);
   const single = declare({ ...application, panelUses: application.panelUses.slice(0, 2) });
   expect(single.framePanelId).toBe("builtin-product-platform-frame");

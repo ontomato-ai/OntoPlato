@@ -433,6 +433,7 @@ export type ProductPanelResponse = z.infer<typeof productPanelResponseSchema>;
 export const APPLICATION_OPEN_PATH = "/product-panels/application-entry";
 export const applicationOpenResponseSchema = applicationEntryResolutionSchema.extend({
   allowStandalone: z.boolean(),
+  allowSharing: z.boolean().optional(),
   frame: productPanelResponseSchema.nullable(),
   content: productPanelResponseSchema.nullable(),
 });
@@ -651,6 +652,7 @@ export const registerApplicationPanelUsesRequestSchema = z.object({
   initialOpenEntryIds: z.array(applicationPanelUseSchema.shape.id).optional(),
   /** Whether the application allows standalone open (`standalone=1`) and exposes an external link; defaults to true. */
   allowStandalone: z.boolean().optional(),
+  allowSharing: z.boolean().optional(),
   /** Optional application gallery category (`business` when omitted). */
   category: applicationCategorySchema.optional(),
   ...applicationEntrySettings,

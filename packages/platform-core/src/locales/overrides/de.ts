@@ -631,6 +631,7 @@ export default {
           "managed": "Ob der Java-Installationsdatensatz diese Anwendung als vom Marktplatz verwaltet kennzeichnet. Das Feld erscheint in der Liste verwaltbarer Anwendungen.",
           "canEditEntries": "Ob der aktuelle Aufrufer die Bearbeitungsberechtigung zum Ändern der Einstiegstabelle dieser Domänen-Panel-Anwendung besitzt.",
           "canGrant": "Ob der aktuelle Aufrufer Freigaben und Berechtigungen der Anwendung mit Bearbeitungsberechtigung verwalten darf.",
+          "allowSharing": "Ob Benutzer schreibgeschützte Freigabelinks für diese Anwendung erstellen dürfen. Standardmäßig deaktiviert.",
           "allowStandalone": "Ob diese Anwendung eigenständig ohne Plattform-Seitenleiste geöffnet werden darf und einen externen Link bereitstellt.",
           "externalLink": "Der eigenständige Einstiegslink, wenn das eigenständige Öffnen aktiviert ist; bei Deaktivierung weggelassen.",
           "entry": "Der Startpfad der Anwendung mit optionalem Renderer und Startseitenpfad.",

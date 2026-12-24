@@ -16,6 +16,7 @@ This non-menu detail page inspects and maintains one `platform:Application` at `
 1. **Edit identity or toggle standalone opening (`allowStandalone`)**:
    - Open with `tab: "identity"` via `present`, fill fields in `save` via `fill_form`, and save via `page_action` when requested.
    - When `allowStandalone` is enabled, `runtimeSummary` / `summary` exposes the copyable `externalLink`; disabling `allowStandalone` hides `externalLink`.
+   - `allowSharing` is disabled for new applications. Enable it to expose the floating Share button and allow read-only share-link creation. Disabling it hides the button and prevents new share links.
 2. **Add, edit, or delete an entry**:
    - Open `tab: "entries"` (with `editingEntryId` for the single-entry `entryForm` dialog or `entriesView: "bulk"` for `entriesForm`) via `present`, fill via `fill_form`, and save via `page_action`, or run `deleteEntry` declared on `entriesList` via `page_action`.
 3. **Publish a committed version**:
