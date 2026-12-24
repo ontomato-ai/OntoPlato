@@ -41,6 +41,8 @@ export const agentHostAgentSchema = z
     description: z.string(),
     icon: z.string().nullable(),
     enabled: z.boolean(),
+    /** Controls the agent selector's options independently of whether the agent can run. */
+    showInAgentPicker: z.boolean().optional(),
     /** The application this agent belongs to; null is system-level and belongs to no application. */
     applicationId: z.string().nullable(),
     kind: runtimeKeySchema.optional(),

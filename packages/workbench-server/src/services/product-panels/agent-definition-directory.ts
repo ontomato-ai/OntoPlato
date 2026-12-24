@@ -149,6 +149,7 @@ export const agentDefinitionDataReadRegistrations: RegisteredDataReadRegistratio
             attachmentFiles: agent.attachments.files,
             attachmentImages: agent.attachments.images,
             ...(agent.reportSkill ? { reportSkill: true } : {}),
+            ...(agent.showInAgentPicker === false ? { showInAgentPicker: false } : {}),
           };
           const fields = agent.starterPrompts?.length
             ? { ...row.fields, starterPrompts: agent.starterPrompts }
