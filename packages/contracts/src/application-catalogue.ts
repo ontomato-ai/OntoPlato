@@ -81,7 +81,7 @@ export const applicationCatalogueCreateSchema = registerApplicationPanelUsesRequ
   declaration: true, initialOpenEntryIds: true,
 });
 export const applicationEntriesUpdateSchema = registerApplicationPanelUsesRequestSchema.omit({
-  declaration: true, initialOpenEntryIds: true, allowStandalone: true, category: true,
+  declaration: true, initialOpenEntryIds: true, allowStandalone: true, allowSharing: true, category: true,
 });
 
 const sourcePath = z.string().regex(/^\/(?!\/)/);
@@ -103,7 +103,7 @@ const sourceEntry = sourceEntryBase.passthrough().superRefine((entry, ctx) => {
   }
 }) as unknown as typeof sourceEntryBase;
 
-export const applicationSourceManifestSchema = registerApplicationPanelUsesRequestSchema.extend({
+export const applicationSourceManifestSchema = registerApplicationPanelUsesRequestSchema.omit({ allowSharing: true }).extend({
   declaration: applicationMetadataSchema,
   entry: sourceEntry,
 });

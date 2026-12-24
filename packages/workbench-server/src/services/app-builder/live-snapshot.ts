@@ -110,11 +110,11 @@ type ApplicationRecord = z.infer<typeof applicationCatalogueRecordSchema>;
 
 export async function readAdmittedLiveApplicationSnapshot(domainId: string, appId: string, payload: unknown) {
   const record = applicationCatalogueRecordSchema.parse(payload);
-  const { entry, panelUses, names, descriptions, icon, groups, includePlatformAgentsInChat, allowStandalone, allowSharing, category, framePanelId, theme, delivery } = record;
+  const { entry, panelUses, names, descriptions, icon, groups, includePlatformAgentsInChat, allowStandalone, category, framePanelId, theme, delivery } = record;
   const management = applicationPanelUsesManagementSchema.parse({
     applicationId: record.id, entry, panelUses,
     declaration: { names, descriptions, icon, groups, ...(includePlatformAgentsInChat !== undefined && { includePlatformAgentsInChat }) },
-    allowStandalone, allowSharing, ...(category !== undefined && { category }), framePanelId, theme, delivery,
+    allowStandalone, ...(category !== undefined && { category }), framePanelId, theme, delivery,
   });
   return assembleLiveApplicationSnapshot(domainId, appId, record, management);
 }
@@ -123,10 +123,10 @@ async function assembleLiveApplicationSnapshot(
   domainId: string, appId: string, record: ApplicationRecord,
   management: ApplicationPanelUsesManagement,
 ): Promise<LiveSnapshotResult> {
-  const { applicationId: _id, entry, allowSharing, ...settings } = management;
+  // Sharing is a setting of the installed application and does not travel with its source.
+  const { applicationId: _id, entry, allowSharing: _allowSharing, ...settings } = management;
   const manifest: ApplicationSourceManifest = {
     ...settings,
-    ...(allowSharing && { allowSharing }),
     entry: { path: entry.path, renderer: "panels" },
   };
 

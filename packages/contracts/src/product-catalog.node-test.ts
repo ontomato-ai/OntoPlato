@@ -631,6 +631,7 @@ test("application declaration and registration contracts accept optional gallery
   };
 
   assert.equal(applicationSourceManifestSchema.parse(base).category, undefined);
+  assert.equal(applicationSourceManifestSchema.safeParse({ ...base, allowSharing: true }).success, false);
   for (const category of ["business", "build", "admin"] as const) {
     assert.equal(applicationSourceManifestSchema.parse({ ...base, category }).category, category);
     assert.equal(applicationCatalogueCreateSchema.parse({ ...base, category }).category, category);
