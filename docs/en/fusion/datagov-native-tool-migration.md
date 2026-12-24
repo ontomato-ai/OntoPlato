@@ -1,18 +1,4 @@
 # Legacy DataGov Python Harness → OntoPlato native Agent migration inventory
-## Draft structure changes and explicit field mappings
-
-Native GeWu now supports `structure-preview`, `write action=apply_operations`, versioned `mapping-diagnose`, and `write action=field_mappings`. Both writers follow the native Skill, named platform operation and deterministic DataGov transaction. They do not revive the legacy Harness or call source services directly.
-
-- Stable-key plans support local object, attribute, relationship and domain additions, deletions and renames, domain moves, relationship rewiring, and same-source equivalent-identity attribute/direct-mapping migration. Previews separate explicit deletions, included cascades, additions, rewiring, migrations and net changes. The original five additive actions remain available.
-- Choosing a plan does not approve deletion. Trusted platform confirmation binds the complete plan, current draft, domain, project, ontology, session, run and current user. Execution rechecks permissions, versions and dependencies under the write lock. Changed plans require a new preview. Automatic mode, cancellation, model-supplied consent, cross-domain requests and replay cannot execute. Changes, identity retirement, mappings and audit commit atomically. Failures roll back, and unknown outcomes require readback without retry.
-- Distinct source identities, multiple writers, complex conversions, physical bindings, bridges and validation jobs remain blocked until a verifiable migration exists. This operation cannot force such a migration or rebuild the entire model. Only proven equivalent duplicate system identities can retire with audit history. Business mappings cannot silently disappear.
-- Diagnosis reads cached metadata and separately counts source references, definitions and executable rules. Subsequent pages require the first page's `expected_revision`. Explicit additions can fill attributes without automatic mapping rows while protecting manual mappings, identities, locks and existing dispositions. Missing lineage never permits forced mapping.
-- The mapping batch and its targeted compilation/sample validation share the same versioned parameter-bound human confirmation. Saved definitions, compiler output, rejections and validation are reported separately. Definition coverage does not establish synchronization readiness. Existing save, compile and validation services are reused without introducing a business stage.
-- After confirmation, the existing `writeOntology` receipt refreshes the DataGov model and mappings. Synthetic callbacks and SQLite transactions do not establish live conversation, browser refresh or PostgreSQL concurrency acceptance.
-- Structure refusals carry fixed categories and authorized stable keys. The CLI authors the next-step text and reports whole-batch zero writes without forwarding error bodies. Identity conflicts, physical relationships and mapping migration identify the required evidence. An invalid preview creates no confirmation or trial write.
-- Mapping reads and saves reuse the DataGov source list's project-access boundary and recheck the current user server-side. Unproven sources never enter diagnostic rows, counts, type evidence, proposals or trials. Missing access does not establish source nonexistence. Business modeling exclusions remain separate, and pages share one snapshot revision.
-- Mapping confirmation lists the entire batch with every source, target, conversion mode, safe option and complete parameter/evidence digest. Native questions and human dialogs share the same details while keeping sample values and conversion literals private. Any row or parameter change invalidates the old confirmation with zero writes and requires renewed diagnosis and confirmation.
-
 
 Date: 2026-12-23. Scope: the legacy `services/data-gov-api/backend` Harness Skills/Tool Registry, compared with the current OntoPlato native GeWu `skills/zh`, presets, Workbench `gewu` operations and DataGov REST APIs.
 
@@ -90,7 +76,7 @@ New native operations in this batch: `readBusinessQuestions`, `saveBusinessQuest
 
 ## P2 and migration boundaries
 
-## P2 (tracked, not blocking current chat)
+### P2 (tracked, not blocking current chat)
 
 > The knowledge-extraction core is migrated; items below are the remaining tail.
 
@@ -99,7 +85,7 @@ New native operations in this batch: `readBusinessQuestions`, `saveBusinessQuest
 - Platform sync/project-fact QA: `pull_platform_ontology`, `project-fact-query` related;
 - API source drafts: `create_api_source_draft`, `update_api_source_draft`, `validate_api_source_draft`, `commit_api_source_draft`, `read_api_source_draft`, `probe_api_source`, `read_api_contract_material`, `request_api_credentials` (keep native `saveDatasource`/`sourceAction` first; add on real API-source demand).
 
-## Do not migrate (native runtime/service replaces them)
+### Do not migrate (native runtime/service replaces them)
 
 Generic runtime keys: `ask`, `job`, `job_kill`, `job_list`, `job_output`, `skill`, `list_available_tools`, `invoke_tool`, `conversation_goal`, `manage_memory`, `recall`, `search_memory`, `retain`, `search_conversations`, `reflect`, `render_mermaid`, `resolve`, `refresh_workbench_view`, `read_execution_context`, `read_artifact`, `write_artifact`, `publish_workspace_artifact`, `resolve_ui_navigation`, `inspect_runtime_logs`, `create_skill`, `import_skill`, `call_mcp_tool`, `discover_mcp_server`. Native equivalents are the platform runtime, artifacts/files, MCP, product guide/page operator, agent/capability builders and ops diagnosis.
 
@@ -109,3 +95,17 @@ Legacy sync orchestration keys (`run_sync_flow`, `dry_run_sync_flow`, `publish_s
 
 1. Done: core modeling/mapping, interview and knowledge extraction (documents/chunks/evidence/candidates/ledger), field profiles, business question save/validate, analytics semantics maintenance/publish, and data-quality interpretation/targeted investigation.
 2. P2 by real user entry points. Do not pour all 142 legacy tools into the Agent tool pool just to match a count.
+
+## Draft structure changes and explicit field mappings
+
+Native GeWu now supports `structure-preview`, `write action=apply_operations`, versioned `mapping-diagnose`, and `write action=field_mappings`. Both writers follow the native Skill, named platform operation and deterministic DataGov transaction. They do not revive the legacy Harness or call source services directly.
+
+- Stable-key plans support local object, attribute, relationship and domain additions, deletions and renames, domain moves, relationship rewiring, and same-source equivalent-identity attribute/direct-mapping migration. Previews separate explicit deletions, included cascades, additions, rewiring, migrations and net changes. The original five additive actions remain available.
+- Choosing a plan does not approve deletion. Trusted platform confirmation binds the complete plan, current draft, domain, project, ontology, session, run and current user. Execution rechecks permissions, versions and dependencies under the write lock. Changed plans require a new preview. Automatic mode, cancellation, model-supplied consent, cross-domain requests and replay cannot execute. Changes, identity retirement, mappings and audit commit atomically. Failures roll back, and unknown outcomes require readback without retry.
+- Distinct source identities, multiple writers, complex conversions, physical bindings, bridges and validation jobs remain blocked until a verifiable migration exists. This operation cannot force such a migration or rebuild the entire model. Only proven equivalent duplicate system identities can retire with audit history. Business mappings cannot silently disappear.
+- Diagnosis reads cached metadata and separately counts source references, definitions and executable rules. Subsequent pages require the first page's `expected_revision`. Explicit additions can fill attributes without automatic mapping rows while protecting manual mappings, identities, locks and existing dispositions. Missing lineage never permits forced mapping.
+- The mapping batch and its targeted compilation/sample validation share the same versioned parameter-bound human confirmation. Saved definitions, compiler output, rejections and validation are reported separately. Definition coverage does not establish synchronization readiness. Existing save, compile and validation services are reused without introducing a business stage.
+- After confirmation, the existing `writeOntology` receipt refreshes the DataGov model and mappings. Synthetic callbacks and SQLite transactions do not establish live conversation, browser refresh or PostgreSQL concurrency acceptance.
+- Structure refusals carry fixed categories and authorized stable keys. The CLI authors the next-step text and reports whole-batch zero writes without forwarding error bodies. Identity conflicts, physical relationships and mapping migration identify the required evidence. An invalid preview creates no confirmation or trial write.
+- Mapping reads and saves reuse the DataGov source list's project-access boundary and recheck the current user server-side. Unproven sources never enter diagnostic rows, counts, type evidence, proposals or trials. Missing access does not establish source nonexistence. Business modeling exclusions remain separate, and pages share one snapshot revision.
+- Mapping confirmation lists the entire batch with every source, target, conversion mode, safe option and complete parameter/evidence digest. Native questions and human dialogs share the same details while keeping sample values and conversion literals private. Any row or parameter change invalidates the old confirmation with zero writes and requires renewed diagnosis and confirmation.

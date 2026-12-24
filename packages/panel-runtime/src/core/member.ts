@@ -73,9 +73,21 @@ export function useMemberHostHidden(hidden: Readonly<Ref<boolean>>): void {
 export function useMember(): PanelMemberContext {
   const found = inject(panelMemberKey, null);
   if (!found) throw new Error("A member's component is drawn by <Projection> or a panel member, which provide its member");
-  // Reuse the already-present panel context instead of adding a second SDK
-  // import in native components, which can duplicate vue-router in the bundle.
-  return { ...found(), instance: usePanelContext().instance };
+  // Expose the already-present panel instance on the same member object.
+  // Caches such as useAgentSessionReader key by this identity, so copying it
+  // would split their shared state. Avoid a second SDK import in native
+  // components as well, since that can duplicate vue-router in the bundle.
+  const member = found();
+  // Standalone/synthetic member tests may provide only the member itself,
+  // without a panel host context. In that case there is no instance to expose.
+  if (inject(panelContextKey, null) && !Object.hasOwn(member, "instance")) {
+    Object.defineProperty(member, "instance", {
+      value: usePanelContext().instance,
+      enumerable: true,
+      configurable: false,
+    });
+  }
+  return member;
 }
 
 const member = useMember;
