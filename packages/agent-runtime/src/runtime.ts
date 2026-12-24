@@ -46,6 +46,7 @@ import type {
 } from "@ontomato/contracts/agent-runtime-events";
 import type { RuntimeStopReason } from "@ontomato/contracts/agent-runtime-values";
 import { RuntimeStore, digest, canonical, type Scope } from "./store";
+import { sanitizeJsonb } from "./jsonb";
 import {
   domainSkillDirectory,
   preloadedSkillDocument,
@@ -574,7 +575,7 @@ export class AgentRuntime {
   async updateHostContext(scope: Scope,runId: string,context: string) {
     const active=this.active.get(key(scope,runId))!;
     active.run.definition.context=context;
-    await this.store.pool.query(`UPDATE ${this.store.table("runs")} SET run=jsonb_set(run,'{definition,context}',$4::jsonb) WHERE host_id=$1 AND domain_id=$2 AND id=$3`,[scope.hostId,scope.domainId,runId,JSON.stringify(context)]);
+    await this.store.pool.query(`UPDATE ${this.store.table("runs")} SET run=jsonb_set(run,'{definition,context}',$4::jsonb) WHERE host_id=$1 AND domain_id=$2 AND id=$3`,[scope.hostId,scope.domainId,runId,JSON.stringify(sanitizeJsonb(context))]);
   }
   acceptsInput(scope: Scope, runId: string) { const active=this.active.get(key(scope,runId));return !!active && !active.sealed; }
   /** Inputs already handed to the engine but not yet consumed by the model. */

@@ -144,7 +144,7 @@ import {resourceList, mentions, manualProjection} from './model-editor.mjs'
 import {rulesFromDefinitions,buildRuleIndex,fieldStatus,attributeStatus,tableStats,objectStats,ruleIssues,preferredInspectorRule,nextLocalRuleId,typeCompatibility,detectTextStructure} from '@/views/project-workbench/manual-canvas/canvasRules.js'
 const sourceFieldLabel=(source,fieldIndex)=>{const k=source?.key||'';const f=fieldIndex?.get?.(k)?.field;return String(f?.alias||f?.comment||f?.name||source?.fieldName||'').trim()}
 import {computed,ref,reactive,watch,nextTick,onBeforeUnmount,onMounted} from 'vue'
-import {inject} from 'vue'
+import {inject,getCurrentInstance} from 'vue'
 import {connectView} from '../modeling/builtin/view-state.mjs'
 import {useMember,useMemberParam} from '@ontomato/sdk/panel'
 import {t as $t} from '@/i18n'
@@ -182,6 +182,7 @@ import CanvasJointExtraction from '@/views/project-workbench/manual-canvas/Canva
 import {buildWorkbenchModelingReportPanelData} from '@/views/project-workbench/workbenchModelingReportBuilder.js'
 import {zeroSampleRelationshipKeys,relationshipSampleMatchedCount,relationshipValidationKeys,relationshipDiagnosticOutcome} from '@/views/project-workbench/workbenchRelationshipDiagnostics.js'
 import {graphSubset} from './graph-data.mjs'
+import {artifactLinkTarget,artifactPreviewFailure} from '${file('adapters/artifact-links.mjs')}'
 import {buildOntologyObjectTree,buildOntologyAttributeNodes} from '@/views/project-workbench/workbenchTreeBuilders.js'
 import WorkbenchDomainRail from '@/views/project-workbench/components/WorkbenchDomainRail.vue'
 import OntologyModelingToolbar from '@/views/ontology-modeling/components/OntologyModelingToolbar.vue'
@@ -789,7 +790,7 @@ onMounted(async()=>{
  void resolveEntryAgent('gewu-knowledge')
  void resolveEntryAgent('regular')
 })
-const {input,items,runs,notice,loading,busy,dispatching,send,stop,title,id,sessionAgentId,sessionRun,question,answerDecision,clear,refreshHistory,uploads,addFiles,removeUpload,archive,download,recovery}=conversation({
+const {input,items,runs,notice,loading,busy,dispatching,send,stop,title,id,sessionAgentId,sessionRun,question,answerDecision,clear,refreshHistory,uploads,addFiles,removeUpload,archive,download,recovery,runNotice}=conversation({
  member,host,agent,session,candidates,resources,current,onRunProgress,preferredId:preferredAgentId
 })
 const composerConfig=ref(null)
@@ -1030,6 +1031,7 @@ onBeforeUnmount(()=>{canvasEpoch++;confirmedSession.value='';detachCanvas?.()})
 // A completed operation is a hint only. Re-open the authorized active model,
 // including the transition from an empty project to its first ontology.
 const backgroundSessions=new Set()
+const artifactPreviewTarget=ref(null)
 let lastObservedRun='',lastServiceRead='',lastSourceRead='',pendingRead=false,readTimer
 function scheduleModelRead(){
  pendingRead=true
@@ -1046,7 +1048,7 @@ function scheduleModelRead(){
    void loadReleaseChainState()
  },200)
 }
-watch(id,()=>{clearTimeout(readTimer);lastObservedRun='';lastServiceRead='';lastSourceRead='';pendingRead=false},{flush:'sync'})
+watch(id,()=>{artifactPreviewTarget.value=null;clearTimeout(readTimer);lastObservedRun='';lastServiceRead='';lastSourceRead='';pendingRead=false},{flush:'sync'})
 watch([manualOpen,directMappingOpen,directPreview,switching],()=>{if(pendingRead)scheduleModelRead()})
 onBeforeUnmount(()=>clearTimeout(readTimer))
 function onRunProgress(snapshot){
@@ -1099,6 +1101,25 @@ const showFullRail=computed(()=>shellLayout.leftVisible)
 const SHELL_LEFT_COLLAPSED=60
 ${shell(382,387,'shellLeftStyle').replaceAll('shellLayout.value','shellLayout')}
 const rightActivePanel=ref('ontology.model'),fusionSinglePanel=false,SHELL_RIGHT_MIN=320
+const artifactPreviewComponent=getCurrentInstance()?.appContext.components?.AgentArtifactPreview||null
+function openArtifactLink({href,runId,title}={}){
+ const resolved=artifactLinkTarget({href,sessionId:id.value,runId,title})
+ if(!resolved)return false
+ if(resolved.error){notice.value=resolved.error;return true}
+ if(!artifactPreviewComponent){notice.value='当前访问方式不支持在本页预览或下载产物，请在平台会话中打开';return true}
+ artifactPreviewTarget.value=resolved.target
+ rightMaximized.value=false
+ shellLayout.rightVisible=true
+ if(!shellLayout.openPanels.includes('ontology.model'))shellLayout.openPanels.push('ontology.model')
+ rightActivePanel.value='ontology.model'
+ notice.value=''
+ return true
+}
+function handleArtifactPreviewLoaded(load){
+ if(load?.status==='error')notice.value=artifactPreviewFailure(load.error?.code)
+}
+function handleArtifactPreviewError(){notice.value='无法打开该产物，请返回会话核对后重试'}
+provide('gewu.artifact.open',openArtifactLink)
 const resolveShellCenterStyle=s=>({flex:'1 1 auto','--shell-chat-content-width':s.centerWidth+'px'})
 const layoutStore={toggleLeft(){shellLayout.leftVisible=!shellLayout.leftVisible},toggleRight(){rightMaximized.value=false;shellLayout.rightVisible=!shellLayout.rightVisible},toggleRightMaximized(){rightMaximized.value=!rightMaximized.value}}
 function handleNavClick(item){
@@ -2441,9 +2462,9 @@ ${head(90,90,'ai-head-actions')}
 ${shell(3007,3020,'PanelToggleIcon')}
 ${head(94,97,'</header>')}
 ${head(187,189,'ai-chat-body')}
-<ChatView :agent-state="interrupt?{interrupt,runtime_status:'waiting_user_input'}:undefined" :ask-submitting-id="askSubmittingId" :ask-error="askError" @resume="resumeDecision" @search-mention-resources="searchComposerResources" :key="id||'draft'" v-model:draft="input" :turns="turns" :sending="busy" :history-loading="loading" :conversation-id="id||''" :project-id="scopeId" :visible-count="graph.classes?.length||0" :context-refs="refs" :mention-resource-suggestions="resources" empty-variant="modeling" surface="side-panel" :surface-active="!rightMaximized" :execution-chain-enabled="false" :show-usage-stats="false" @modeling-action="manualAction" @advice-action-selected="handleAdviceActionSelected" @auto-send="autoSend" @send="submitChat" @stop="stop" @queue="notice='当前回复尚未结束，输入已保留'" :upload-items="uploads" @upload-files="!switching && addFiles($event)" @remove-upload="removeUpload" @clear-uploads="removeUpload(null)">
+<ChatView :agent-state="interrupt?{interrupt,runtime_status:'waiting_user_input'}:undefined" :ask-submitting-id="askSubmittingId" :ask-error="askError" @resume="resumeDecision" @search-mention-resources="searchComposerResources" :key="id||'draft'" v-model:draft="input" :turns="turns" :sending="busy" :pending-label="runNotice||'执行中'" :history-loading="loading" :conversation-id="id||''" :project-id="scopeId" :visible-count="graph.classes?.length||0" :context-refs="refs" :mention-resource-suggestions="resources" empty-variant="modeling" surface="side-panel" :surface-active="!rightMaximized" :execution-chain-enabled="false" :show-usage-stats="false" @modeling-action="manualAction" @advice-action-selected="handleAdviceActionSelected" @auto-send="autoSend" @send="submitChat" @stop="stop" @queue="notice='当前回复尚未结束，输入已保留'" :upload-items="uploads" @upload-files="!switching && addFiles($event)" @remove-upload="removeUpload" @clear-uploads="removeUpload(null)">
  <template #context>
-  <div v-if="notice" role="status" class="empty-hint">{{notice}}</div>
+  <div v-if="notice||(!busy&&runNotice)" role="status" class="empty-hint">{{notice||runNotice}}</div>
   <div v-if="current" class="composer-suggestions"><button class="next-question-chip" type="button" title="取消引用" @click="selected=null">{{current.label}} ×</button></div>
  </template>
 </ChatView>
@@ -2459,6 +2480,8 @@ ${shell(3075,3079,'shell-right-route').replace(/:key="[^"]+"/,'').replace('right
 ${sdkComponentOut?'<slot name="sources" :context="viewPorts.sources" />':'<GewuSourceBrowser :context="viewPorts.sources" />'}
 </div>
 <div ref="modelPane" class="gewu-source-panel-slot" style="flex-direction:column" v-show="rightActivePanel==='ontology.model'">
+ <component v-if="artifactPreviewTarget" :is="artifactPreviewComponent" :key="artifactPreviewTarget.sessionId+':'+artifactPreviewTarget.runId+':'+artifactPreviewTarget.path" :artifact="artifactPreviewTarget" :inline="true" :show-header="true" @update:artifact="artifactPreviewTarget=$event" @loaded="handleArtifactPreviewLoaded" @error="handleArtifactPreviewError" />
+ <template v-else>
  <div v-if="nativeModelContext.error" role="alert">{{nativeModelContext.error}}</div>
  <a-space v-if="directPreview" wrap role="status">
   <span>直映预览 · {{directPreview.sourceName}} · 未写入本体</span>
@@ -2473,7 +2496,7 @@ ${sdkComponentOut?'<slot name="publish" :context="viewPorts.publish" />':'<GewuR
 ${sdkComponentOut?'<slot name="waiver" :context="viewPorts.waiver" />':'<GewuReleaseWaiver :context="viewPorts.waiver" />'}
 ${sdkComponentOut?'<slot name="diff" :context="viewPorts.diff" />':'<GewuVersionDiff :context="viewPorts.diff" />'}
 ${sdkComponentOut?'<slot name="locks" :context="viewPorts.locks" />':'<GewuOntologyLocks :context="viewPorts.locks" />'}
-</div></div></WorkbenchWindowHost></section></div></div>
+</template></div></div></WorkbenchWindowHost></section></div></div>
 <ObjectModal v-if="showObjectModal" :open="showObjectModal" :is-editing="!!editingObject" :form-data="objectForm"
  :domains="graph.domains" :source-schema-tables="workTables" :loading="structureSaving" :can-edit="nativeModelContext.canEditStructure"
  :attribute-count="editingObject?editingObject.attributes?.length:-1" :nav-objects="objectNav" :nav-active-object-key="editingObject?.class_name||''"
@@ -2494,6 +2517,7 @@ ${sdkComponentOut?'<slot name="wizard" :context="viewPorts.wizard" />':'<GewuMap
 </AModal>
 </template>
 ${['shell','head','view','canvas','modeToolbar','detail','inspector'].map(styles).join('\n')}\n<style>${graphTabsStyle}</style><style>.gewu-domain-form{display:grid;gap:10px}.gewu-domain-form label{display:grid;gap:4px;font-size:12px;color:#475569}</style>
+<style>${read('../../ui/src/styles/ai-markdown.css')}</style>
 `;
 const bind={name:'original-sfc-sections',enforce:'pre',resolveId(id){if(id.replaceAll('\\','/').endsWith('/ModelingWorkspace.vue'))return moduleId},load(id){if(id===moduleId)return layout.replace("import ChatComposer from '@/components/ai/ChatComposer.vue'", "import ChatView from '@/components/ai/ChatView.vue'").replace("import ChatMessage from '@/components/ai/ChatMessage.vue'", "import ProjectConversationRail from '@/components/app-shell/ProjectConversationRail.vue'")},transform(code,id){
 if(id.includes('/ChatView.vue?')&&id.includes('type=script')){
@@ -2547,7 +2571,6 @@ if(id.endsWith('/modeling-session.mjs')){
  .replace('page.value=null;pending.value=null;attempt=0;', 'page.value=null;pending.value=unobservedRuns.get(key)||null;unobservedRuns.delete(key);attempt=0;')
  .replace('attempt=0;await refreshHistory();','attempt=0;void refreshHistory();')
  .replace('async function refreshHistory(){','let initialHistory;async function refreshHistory(){')
- .replace('if(++attempt<120)',"if(++attempt<120||run.value?.status==='running')")
  .replace('if(key)void refreshHistory()', 'initialHistory=key?refreshHistory():undefined')
  .replace('stamp=generation;untitled=created.sessionId;',`stamp=generation;untitled=created.sessionId;
         await initialHistory;await nextTick()
@@ -2555,14 +2578,14 @@ if(id.endsWith('/modeling-session.mjs')){
         if(!page.value||page.value.session.agentId!==row.primaryKey)throw Error('新会话未连接格物建模助手，未发送。请刷新后核对。')`)
  .replace('async function send(){','async function send(bindTurn){')
  .replace("const result=await write(reply?", "const binding=await bindTurn(key);if(disposed||stamp!==generation||key!==id.value)return;const result=await write(reply?")
- .replace('notice.value=last.errorMessage||', "notice.value=recovery.value?.notice||last.errorMessage||")
+ .replace('notice.value=runState.value.notice||', "notice.value=recovery.value?.notice||runState.value.notice||")
  .replace('if(sending.value||!active.value||!id.value)return;',
    "if(sending.value||!id.value)return;const runId=active.value||(question.value?.source?.session?.sessionId===id.value&&question.value.source.runId);if(!runId){notice.value='无法确认待取消的执行，请刷新会话。';return}")
  .replace("write('cancel',session.value.value,{runId:active.value})","write('cancel',session.value.value,{runId})")
  .replace('value,{message,...(reply?', 'value,{message,...binding,...(reply?')
  .replace('const at=content.lastIndexOf(marker);','const at=content.lastIndexOf(marker);const meta=content.lastIndexOf("\\n\\n【格物建模上下文】");if(meta>=0 && content.includes("当前应用已从 DataGov 读取授权范围内",meta))return {...splitFiles(at>meta?content.slice(0,meta)+content.slice(at):content.slice(0,meta)),sourceIds:historySources(content)};')
  .replace(/const chosen=current\.value, selectedRefs=[^\n]+/,`const chosen=current.value, selectedRefs=[...new Set([...mentions(text,resources.value),...(chosen?[chosen]:[])])].filter(r=>r.ref?.className?.startsWith('platform:'));`);
- assert(next.includes('unobservedRuns.set(previous,')&&next.includes('pending.value=unobservedRuns.get(key)')&&next.includes('attempt=0;void refreshHistory();'),'Session delivery binding changed')
+ assert(next.includes('unobservedRuns.set(previous,')&&next.includes('pending.value=unobservedRuns.get(key)')&&next.includes('attempt=0;void refreshHistory();')&&next.includes('runState.value.notice')&&next.includes('runNotice')&&next.includes('syncNotice.value'),'Session delivery binding changed')
  assert(!next.includes('const preferredId=')&&!next.includes('x.outputs?.kind')&&next.includes('sessionAgentId:computed'));assert(next.includes('await bindTurn(key)')&&next.includes('recovery.value?.notice')&&next.includes('return run.value?.id;')&&next.includes('answerDecision,input')&&next.includes('historySources(content)')&&next.includes('...binding,...(reply?')&&next.includes('onRunProgress(response.value.latestRun)'));return {code:`import {historySources} from '${chatContextPath}';import {interruptedModeling} from '${file('adapters/conversation-projection.mjs')}';import {mentions} from './model-editor.mjs';\n`+next,map:null};
 }
 if(id.endsWith('/WorkbenchRelationGraph.vue')){
@@ -2791,12 +2814,19 @@ if(id.endsWith('/ChatView.vue')){
   code=code.replace(new RegExp('import '+name+' from [^\\n]+'),'').replace(new RegExp('<'+name+'\\b[\\s\\S]*?/>','g'),name==='HarnessApiCredentialCard'?'<span v-else-if="false" />':'');
  }
  code=code.replace("import mermaid from 'mermaid'",'').replace(/mermaid\.initialize\(\{[\s\S]*?\n\}\)/,'').replace('await mermaid.parse(diagram, { suppressErrors: true })','false').replace(/await mermaid\.render\(`workbench-mermaid-.*?diagram\)/,"{ svg: '' }")
-  .replace(/import \{ downloadProtectedFile \} from [^\n]+/,"import {inject as injectDownload} from 'vue'; const downloadProtectedFile=injectDownload('gewu.files.download')")
-  .replace('turns: any[]','visibleCount?: number\n  turns: any[]').replace('<AiWorkspaceEmptyState','<AiWorkspaceEmptyState :visible-count="visibleCount"')
+  .replace(/import \{ downloadProtectedFile \} from [^\n]+/,"import {inject as injectDownload,inject as injectArtifactOpen,getCurrentInstance as getMarkdownInstance} from 'vue'; const downloadProtectedFile=injectDownload('gewu.files.download'); const openArtifactLink=injectArtifactOpen('gewu.artifact.open',null); const MarkdownViewComponent=getMarkdownInstance()?.appContext.components?.MarkdownView||null")
+  .replace('turns: any[]','visibleCount?: number\n  pendingLabel?: string\n  turns: any[]').replace('<AiWorkspaceEmptyState','<AiWorkspaceEmptyState :visible-count="visibleCount"')
   .replace("const input = ref('')", "const input = defineModel<string>('draft', {default:''})").replace(/\n\s*input\.value = ''/g,'')
   .replace("(e: 'removeUpload', id: string): void", "(e: 'clearUploads'): void\n  (e: 'removeUpload', id: string): void")
-  .replace('<ChatComposer',`<slot name="context" />\n<ChatComposer @clear-uploads="$emit('clearUploads')"`);
+  .replace('<ChatComposer',`<slot name="context" />\n<ChatComposer @clear-uploads="$emit('clearUploads')"`)
+  .replace(/const pendingLabel = computed\(\(\) => \(\s*props\.loading && !props\.turns\.length \? t\('正在加载会话\.\.\.'\) : t\('执行中'\)\s*\)\)/, "const pendingLabel = computed(() => (\n  props.loading && !props.turns.length ? t('正在加载会话...') : String(props.pendingLabel || '').trim() || t('执行中')\n))");
  assert(!code.includes('import ArtifactGroupCard')&&!code.includes('<ArtifactGroupCard')&&!code.includes('@/utils/protectedDownload'),'Legacy chat import found');
+ assert(code.includes('props.pendingLabel'),'ChatView pending label transform changed');
+ code=code.replace("function renderMarkdown(content: string) {\n  return renderWorkbenchMarkdown(content)\n}", "function renderMarkdown(content: string) {\n  return renderWorkbenchMarkdown(content)\n}\n\nfunction handleArtifactLinkClick(event: MouseEvent, item: any) {\n  const anchor = event?.target instanceof Element ? event.target.closest('a[href]') : null\n  if (!anchor || !openArtifactLink) return\n  const handled = openArtifactLink({\n    href: anchor.getAttribute('href') || '',\n    runId: item?.runId,\n    title: String(anchor.textContent || '').trim(),\n  })\n  if (handled) event.preventDefault()\n}");
+ code=code.replace('                      v-html="renderMarkdown(item.content || \'\')"\n                    />', '                      @click="handleArtifactLinkClick($event, item)"\n                    >\n                      <component v-if="MarkdownViewComponent" :is="MarkdownViewComponent" :content="item.content || \'\'" :final="item.status !== \'running\'" />\n                      <div v-else v-html="renderMarkdown(item.content || \'\')" />\n                    </div>');
+ code=code.replace('class="assistant-output markdown-body"', 'class="assistant-output markdown-body" @click="handleArtifactLinkClick($event, item)"').replace('<div v-html="renderMarkdown(item.content || item.summary || \'\')" />', '<component v-if="MarkdownViewComponent" :is="MarkdownViewComponent" :content="item.content || item.summary || \'\'" :final="item.status !== \'running\'" />\n                    <div v-else v-html="renderMarkdown(item.content || item.summary || \'\')" />');
+ assert(code.includes('MarkdownViewComponent')&&code.includes('<component v-if="MarkdownViewComponent"')&&code.includes('handleArtifactLinkClick'),'ChatView MarkdownView transform changed');
+
 }
  if(id.endsWith('/ChatComposer.vue')){
    code=code.replace('trigger="click"',":trigger=\"['click']\"")
@@ -3521,6 +3551,7 @@ const forbidden=mods.filter(x=>/\/src\/(api|stores)\//.test(x)&&!x.endsWith('/sr
 assert(!forbidden.length,forbidden.join(','));
 for(const x of ['WorkbenchManualModelingWorkbench','WorkbenchChangeTodoCenter','WorkbenchSourceChangeDetailDrawer','ComposerModelChip','ChatView','AiWorkspaceEmptyState','AiQuickActions','ProjectConversationRail','ConversationList','WorkbenchWindowHost','WorkbenchResourceSidebar','OntologyModelingToolbar','WorkbenchRelationGraph','WorkbenchProcessGraph','WorkbenchDomainRail','OntologyModelTree','WorkbenchModelingReportModal','WorkbenchModelingReportPanel','WorkbenchGovernanceTodoCenter','WorkbenchGovernanceModal','WorkbenchFirstPublishModal','WorkbenchReleaseWaiverModal','WorkbenchVersionDiffCanvas','WorkbenchSqlDatasetModal','ProjectionCanvas','CanvasInspector','CanvasCardGrip','CanvasSamplePanel','CanvasAttributeEditor','CanvasAttributeRows','CanvasInstanceDataset','CanvasCompositionDataset','RowUnionEditor','JoinEditor','CanvasJointExtraction','WorkbenchCanvasZoom','ChatComposer','ChatMessage','PanelToggleIcon'])assert(mods.some(m=>m.includes(x+'.vue')),x);
 for(const x of ['.mmw-steps','.mmw-source-grid','.composer-model-chip','.skill-menu','.shell-center','.shell-right','.ai-chat-body','.chat-panel','.window-tab','.workbench-ontology-graph','.wb-domain-rail','.ontology-domain-card','.modeling-report-panel','.resource-detail-panel','.inspector-info-list','.process-flow-canvas','.mcv-canvas','.mcv-card','.mcv-port','.mcv-wires','.mcv-card-grip','.sp-head','.ci','.mcv-stats','.mcv-zoom','.mcv-legend','.mcv-nav','.mcv-ctx-chip','.mcv-tools','.mcv-selbar','.mcv-pickbar','.mcv-op','.mcv-related'])assert(css.includes(x),x);
+assert(css.includes('.markdown-body table')&&css.includes('max-content')&&css.includes('.markdown-table-scroll'),'Original Markdown table styles missing');
 const esbuild=ui('esbuild');
 const packed=await esbuild.build({stdin:{contents:`import Original from 'gewu-sfc';export default {name:'GewuModeling',inheritAttrs:false,components:{Original},setup(){return {originalStyles:${JSON.stringify(css)}}}}`,resolveDir:root},plugins:[{name:'sfc',setup(ctx){ctx.onResolve({filter:/^gewu-sfc$/},()=>({path:'view',namespace:'sfc'}));ctx.onLoad({filter:/.*/,namespace:'sfc'},()=>({contents:chunk.code,resolveDir:root}))}}],write:false,bundle:true,format:'esm',minify:true,legalComments:'none',external:chunk.imports});
 const module=packed.outputFiles[0].text;
