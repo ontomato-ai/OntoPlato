@@ -1613,6 +1613,29 @@ it("releases the credential when explicit cancellation removes a queued root bef
   expect(() => port.credential(queuedRoot)).toThrow(expect.objectContaining({ code: "CALLER_CREDENTIAL_INVALID" }));
 });
 
+it.each(["cancel", "model stop"] as const)("starts the next queued intent after cancelling a preparing intent with %s", async cancellation => {
+  const { port } = presentationAdmission();
+  const preparing = agentRunIntentSchema.parse({
+    id: runId, session: source.session, channel: humanChannel, inputId, language: "en",
+    status: "starting", createdAt: new Date(0).toISOString(), error: null, cancelled: false,
+  });
+  const next = { ...preparing, id: randomUUID(), inputId: randomUUID() };
+  vi.spyOn(port.facts, "intent").mockResolvedValue(preparing);
+  vi.spyOn(port.facts, "claimNext").mockResolvedValue(next);
+  vi.spyOn(port.facts, "update").mockResolvedValue();
+  vi.spyOn(port.facts, "closePending").mockResolvedValue();
+  vi.spyOn(port.facts, "children").mockResolvedValue([]);
+  vi.spyOn(port as unknown as { notify: (...args: unknown[]) => Promise<void> }, "notify").mockResolvedValue();
+  vi.spyOn(port as unknown as { announce: (...args: unknown[]) => Promise<void> }, "announce").mockResolvedValue();
+  const prepare = vi.spyOn(port, "prepare").mockResolvedValue();
+
+  if (cancellation === "cancel") await port.cancel(scope, preparing);
+  else await port.stopModel(scope, preparing.id);
+
+  expect(preparing.status).toBe("cancelled");
+  expect(prepare).toHaveBeenCalledWith(next);
+});
+
 it.each(["sealing", "idle", "cancelled", "subtree", "model"] as const)("routes a cancelled delegate's result when the parent is %s", async phase => {
   const { runtime, port, intents, receipts, submit } = presentationAdmission();
   await submit();
