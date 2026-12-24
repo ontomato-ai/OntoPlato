@@ -17,10 +17,12 @@ import io.ontomato.dataengine.dao.sys.SysRoleDao;
 import io.ontomato.dataengine.service.PraxisServiceAuthentication;
 import io.ontomato.dataengine.service.WorkflowService;
 import io.ontomato.dataengine.service.authorization.DomainMemberPolicy;
+import io.ontomato.dataengine.service.authorization.ObjectPermissionService;
 import io.ontomato.dataengine.service.authorization.WorkflowStartAuthorization;
 import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory;
 import io.ontomato.dataengine.service.sys.panel.GovernanceRefusals;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,6 +35,7 @@ class PraxisWorkflowControllerTest {
   private WorkflowService workflowService;
   private MemberSubjectDirectory subjects;
   private SysRoleDao roleDao;
+  private ObjectPermissionService objectPermissions;
   private WorkflowStartAuthorization workflowStart;
   private MockMvc mvc;
 
@@ -41,12 +44,14 @@ class PraxisWorkflowControllerTest {
     workflowService = mock(WorkflowService.class);
     subjects = mock(MemberSubjectDirectory.class);
     roleDao = mock(SysRoleDao.class);
+    objectPermissions = mock(ObjectPermissionService.class);
     workflowStart = mock(WorkflowStartAuthorization.class);
     var controller = new PraxisWorkflowController(
         new PraxisServiceAuthentication("praxis-secret"),
         workflowService,
         subjects,
         roleDao,
+        objectPermissions,
         workflowStart);
     mvc = MockMvcBuilders.standaloneSetup(controller)
         .setMessageConverters(new MappingJackson2HttpMessageConverter())
@@ -71,20 +76,24 @@ class PraxisWorkflowControllerTest {
             .content("""
                 {"domainId":"d1","workflowId":"wf-1","version":2,"userId":"u1"}"""))
         .andExpect(status().isForbidden());
-    verifyNoInteractions(workflowService, subjects, roleDao, workflowStart);
+    verifyNoInteractions(workflowService, subjects, roleDao, objectPermissions, workflowStart);
   }
 
   @Test
   void resolvesPrincipalRoleDomainMemberAndAnyCandidatesThroughOneEndpoint() throws Exception {
     Workflow active = activeV2Workflow();
     when(workflowService.queryActiveById("wf-1", "d1")).thenReturn(active);
-    when(subjects.subjectsInDomain("d1")).thenReturn(List.of(
-        new MemberSubjectDirectory.Subject("u-emp", "emp1", "Employee One", Set.of("r-member")),
-        new MemberSubjectDirectory.Subject("u-lead", "leader1", "Dept Leader", Set.of("r-member", "r-lead")),
-        new MemberSubjectDirectory.Subject("u-owner", "owner1", "Feedback Owner", Set.of("r-member"))));
+    when(subjects.activeMemberIdentitiesInDomain("d1")).thenReturn(List.of(
+        new MemberSubjectDirectory.MemberIdentity("u-emp", "emp1", "Employee One"),
+        new MemberSubjectDirectory.MemberIdentity("u-lead", "leader1", "Dept Leader"),
+        new MemberSubjectDirectory.MemberIdentity("u-owner", "owner1", "Feedback Owner")));
     when(roleDao.queryList(any())).thenReturn(List.of(
         role("r-member", "d1", DomainMemberPolicy.ROLE_NAME, DomainMemberPolicy.ROLE_TYPE),
         role("r-lead", "d1", "dept_leader", 0)));
+    when(objectPermissions.effectiveUsersByRole("d1", Set.of("r-member")))
+        .thenReturn(Map.of("r-member", Set.of("u-emp", "u-lead", "u-owner")));
+    when(objectPermissions.effectiveUsersByRole("d1", Set.of("r-lead")))
+        .thenReturn(Map.of("r-lead", Set.of("u-lead")));
 
     // Step 1: eligible kind=role with domain_member matches all members via raw roleName.
     mvc.perform(post(PraxisWorkflowController.STEP_CANDIDATES_PATH)
@@ -221,12 +230,14 @@ class PraxisWorkflowControllerTest {
     wf.setDefinition(def);
     wf.setSteps(WorkflowDao.parseDefinitionSteps(def));
     when(workflowService.queryActiveById("wf-disambig", "d1")).thenReturn(wf);
-    when(subjects.subjectsInDomain("d1")).thenReturn(List.of(
-        new MemberSubjectDirectory.Subject("u-other", "owner1", "Login Collision", Set.of("r-fin-upper")),
-        new MemberSubjectDirectory.Subject("owner1", "real_owner", "Exact Id User", Set.of("r-fin-title"))));
+    when(subjects.activeMemberIdentitiesInDomain("d1")).thenReturn(List.of(
+        new MemberSubjectDirectory.MemberIdentity("u-other", "owner1", "Login Collision"),
+        new MemberSubjectDirectory.MemberIdentity("owner1", "real_owner", "Exact Id User")));
     when(roleDao.queryList(any())).thenReturn(List.of(
         role("r-fin-title", "d1", "Finance", 0),
         role("r-fin-upper", "d1", "FINANCE", 0)));
+    when(objectPermissions.effectiveUsersByRole("d1", Set.of("r-fin-title")))
+        .thenReturn(Map.of("r-fin-title", Set.of("owner1")));
 
     // Exact id "owner1" wins over another member whose loginCode happens to be "owner1".
     mvc.perform(post(PraxisWorkflowController.STEP_CANDIDATES_PATH)
@@ -257,6 +268,23 @@ class PraxisWorkflowControllerTest {
                 {"domainId":"d1","workflowId":"wf-disambig","version":1,"nodeId":"ambiguous-role"}"""))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.candidates.length()").value(0));
+  }
+
+  @Test
+  void emptyDirectoryDegradesWithoutResolvingRoles() throws Exception {
+    when(workflowService.queryActiveById("wf-1", "d1")).thenReturn(activeV2Workflow());
+    when(subjects.activeMemberIdentitiesInDomain("d1")).thenReturn(List.of());
+
+    mvc.perform(post(PraxisWorkflowController.STEP_CANDIDATES_PATH)
+            .header(PraxisServiceAuthentication.HEADER, "praxis-secret")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                {"domainId":"d1","workflowId":"wf-1","version":2,"nodeId":"submit"}"""))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.degraded").value(true))
+        .andExpect(jsonPath("$.candidates.length()").value(0));
+
+    verifyNoInteractions(roleDao, objectPermissions);
   }
 
   private static Workflow activeV2Workflow() {
