@@ -323,11 +323,11 @@ const shareDialogOpen = ref(false);
 const shareTarget = computed<{ applicationId: string; startAddress: string } | null>(() => {
   if (props.blocked) return null;
   const opened = currentOpenedEntry.value;
-  if (opened && (!opened.allowSharing || !isApplicationPanelUse(opened.use))) return null;
+  if (opened && !isApplicationPanelUse(opened.use)) return null;
   const app = activeApp.value;
   let applicationId: string;
   if (app) {
-    if (!app.built || !app.allowSharing || !allowsStandalone(opened ?? app)) return null;
+    if (!app.built || !(opened ?? app).allowSharing || !allowsStandalone(opened ?? app)) return null;
     applicationId = app.id;
   } else if (opened) {
     if (!opened.allowStandalone || !opened.allowSharing) return null;

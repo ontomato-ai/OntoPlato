@@ -644,6 +644,9 @@ test("application declaration and registration contracts accept optional gallery
       entry: base.entry, panelUses: [], groups: [],
     }).category, category);
   }
+  assert.equal(applicationPanelUsesManagementSchema.parse({
+    applicationId: "app-gov", entry: base.entry, panelUses: [], declaration: base.declaration, allowSharing: true,
+  }).allowSharing, true);
   assert.equal(applicationSourceManifestSchema.safeParse({ ...base, category: "agents" }).success, false);
   assert.equal(applicationEntriesUpdateSchema.safeParse({
     entry: base.entry, panelUses: [], category: "build",

@@ -172,6 +172,7 @@ export function toApplicationPanelRecord(
     descriptions: tForLocale(language, "panels.productCatalog.description"),
     icon: word("icon"),
     allowStandalone: word("allowStandalone"),
+    allowSharing: word("allowSharing"),
     source: word("source"),
     myPermission: tForLocale(language, "panels.productCatalog.myPermission"),
     entryCount: word("entryCount"),
