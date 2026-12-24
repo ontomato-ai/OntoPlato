@@ -50,6 +50,7 @@ export const agentDefinitionTypes: Readonly<Record<string, OwnerObjectDeclaratio
           kind: { kind: "scalar", type: "string" },
           attachmentFiles: { kind: "scalar", type: "boolean" },
           attachmentImages: { kind: "scalar", type: "boolean" },
+          showInAgentPicker: { kind: "scalar", type: "boolean" },
         },
       },
       record: {

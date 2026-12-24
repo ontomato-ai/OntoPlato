@@ -43,7 +43,7 @@ import {
 
 type CurrentValues = Omit<AssistantAgentDefinition, "id" | "sortOrder" | "applicationId">;
 const initialValues: CurrentValues = {
-  name: "", description: "", icon: null, enabled: true, systemPrompt: "",
+  name: "", description: "", icon: null, enabled: true, showInAgentPicker: true, systemPrompt: "",
   ...assistantAgentInputSchema.pick({ engine: true, modelSelection: true, classNames: true, knowledgeSpaceIds: true, enabledMcpServiceIds: true, starterPrompts: true }).parse({}),
   skills: [], executionUserId: null, delegationTargets: null,
 };
@@ -59,6 +59,7 @@ const fields = [
   { key: "icon", path: "/icon", schema: inputSchema.shape.icon, control: { kind: "avatar" }, section: "basics" },
   { key: "starterPrompts", path: "/starterPrompts", schema: inputSchema.shape.starterPrompts, control: { kind: "string-array" }, section: "basics", help: true },
   { key: "enabled", path: "/enabled", schema: inputSchema.shape.enabled, control: { kind: "switch" }, section: "basics", help: true },
+  { key: "showInAgentPicker", path: "/showInAgentPicker", schema: inputSchema.shape.showInAgentPicker, control: { kind: "switch" }, section: "basics", help: true },
   // The runtime's installed engine catalog replaces the options when the form is presented.
   { key: "engine", path: "/engine", schema: inputSchema.shape.engine,
     control: { kind: "select", options: [] }, section: "model" },

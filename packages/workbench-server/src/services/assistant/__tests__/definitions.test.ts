@@ -199,6 +199,7 @@ describe("agent definitions via thin product-storage-client stubs", () => {
     const created = await createAgentDefinition(id, input, owner, credentials);
     expect(created.id).toBe(id);
     expect(created.name).toBe("Ops Helper");
+    expect(created.showInAgentPicker).toBe(true);
     expect(mocks.upsertStoredProduct).toHaveBeenCalledWith(expect.objectContaining({
       domainId: owner.domainId,
       kind: "AGENT",
@@ -277,6 +278,26 @@ describe("agent definitions via thin product-storage-client stubs", () => {
 
     const saved = await saveAgentDefinitionSnapshot(id, { values: { name: "Renamed helper" }, submittedFields: ["/name"] }, owner, credentials);
     expect(saved.definition.knowledgeSpaceIds).toEqual(["selected"]);
+  });
+
+  it("saves picker visibility without changing availability and preserves it when omitted", async () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    stored.set(id, agentRecord(id, "Sales assistant"));
+    const hidden = await saveAgentDefinitionSnapshot(id, {
+      values: { showInAgentPicker: false }, submittedFields: ["/showInAgentPicker"],
+    }, owner, credentials);
+    expect(hidden.definition).toMatchObject({ showInAgentPicker: false, enabled: true });
+    expect(stored.get(id)).toMatchObject({ status: "ACTIVE", definition: { showInAgentPicker: false } });
+
+    const renamed = await saveAgentDefinitionSnapshot(id, {
+      values: { name: "Renamed assistant" }, submittedFields: ["/name"],
+    }, owner, credentials);
+    expect(renamed.definition).toMatchObject({ showInAgentPicker: false, enabled: true });
+
+    const shown = await saveAgentDefinitionSnapshot(id, {
+      values: { showInAgentPicker: true }, submittedFields: ["/showInAgentPicker"],
+    }, owner, credentials);
+    expect(shown.definition).toMatchObject({ showInAgentPicker: true, enabled: true });
   });
 
   it("persists, preserves on omitted update, clears, and rejects blank starterPrompts items", async () => {
