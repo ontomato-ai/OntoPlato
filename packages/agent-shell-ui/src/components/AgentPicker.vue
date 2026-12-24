@@ -5,13 +5,13 @@ import type { AgentHostAgent } from "@ontomato/contracts/agent-host";
 import AgentAvatar from "./AgentAvatar.vue";
 
 /**
- * Chooses one agent: a trigger naming the current agent, and a list of every agent (avatar, name, one
+ * Chooses one agent: a trigger naming the current agent, and a list of selectable agents (avatar, name, one
  * line of description, a check on the current one). The conversation shell's column heads with it; the platform home's
  * question box carries it as a borderless pill. The list floats above the page, so a clipping container does not cut it.
  */
 const props = withDefaults(
   defineProps<{
-    agents: readonly Pick<AgentHostAgent, "id" | "name" | "description" | "icon">[];
+    agents: readonly Pick<AgentHostAgent, "id" | "name" | "description" | "icon" | "showInAgentPicker">[];
     agentId: string | null;
     /** The current agent when it is outside `agents` (an active conversation whose agent is not a page candidate). */
     currentAgent?: Pick<AgentHostAgent, "id" | "name" | "icon"> | null;
@@ -34,6 +34,7 @@ const current = computed(
     props.agents.find((agent) => agent.id === props.agentId) ??
     (props.currentAgent?.id === props.agentId ? props.currentAgent : null),
 );
+const options = computed(() => props.agents.filter(agent => agent.showInAgentPicker !== false));
 /** The trigger's accessible name: what it switches, and the agent it currently shows. */
 const triggerLabel = computed(() => `${props.label}: ${current.value?.name ?? "—"}`);
 
@@ -105,7 +106,7 @@ onBeforeUnmount(() => close());
       :aria-expanded="open"
       :aria-label="triggerLabel"
       :title="variant === 'home' ? current?.name : undefined"
-      :disabled="agents.length === 0"
+      :disabled="options.length === 0"
       @click="open ? close() : show()"
       @keydown.escape.stop="close(true)"
     >
@@ -115,7 +116,7 @@ onBeforeUnmount(() => close());
     </button>
     <Transition name="home-agent-menu" :css="variant === 'home'">
       <ul v-if="open" ref="popup" popover="manual" :style="popupStyle" class="agent-menu" role="listbox" :aria-label="label" @keydown.escape.stop="close(true)">
-        <li v-for="agent in agents" :key="agent.id" role="option" :aria-selected="agent.id === agentId">
+        <li v-for="agent in options" :key="agent.id" role="option" :aria-selected="agent.id === agentId">
           <button type="button" class="agent-option" :class="{ current: agent.id === agentId }" @click="choose(agent.id)">
             <AgentAvatar :icon="agent.icon" :size="28" />
             <span class="option-text">

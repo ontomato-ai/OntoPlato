@@ -75,6 +75,7 @@ async function readAssistantAgents(
     return {
       id: agent.id, name: assistantName(agent, credentials.locale), description: assistantDescription(agent, credentials.locale),
       icon: agent.icon, enabled: agent.enabled, applicationId: agent.application_id,
+      ...(!page && applicationId === AGENTS_APPLICATION && agent.show_in_agent_picker === false && { showInAgentPicker: false }),
       ...(isPresetAgentKind(agent.kind) || isOpsDiagnosisKind(agent.kind) || isAppBuilderKind(agent.kind) ? { kind: agent.kind } : {}),
       ...(isAppBuilderKind(agent.kind) && { workspaceBound: true }),
       // Every workbench agent runs in a runtime session sandbox, so each has a workspace to receive files in.
