@@ -94,7 +94,7 @@ type AgentNameLookup = {
   delegationGrant?: AgentDelegationGrant;
 };
 type Listener = () => void;
-type SealedCancellation = { scope: Scope; intent: AgentRunIntent; cancelHost: boolean; wasStarting: boolean };
+type SealedCancellation = { scope: Scope; intent: AgentRunIntent; cancelHost: boolean; wasStarting: boolean; next?: AgentRunIntent };
 
 type RunInitialPage = { viewId: string; initialPage: NonNullable<PresentationBinding["initialPage"]> };
 
@@ -1216,13 +1216,19 @@ export class AgentChannel {
   }
   async stopModel(scope:Scope,runId:string) {
     const intent=await this.facts.intent(scope,runId);
-    const children=await this.runtime.locked(scope,intent.session.sessionId,async()=>{
-      const { intent: current } = await this.sealCancellation(scope, runId, "model");
-      return this.facts.children(scope.domainId,{session:current.session,runId});
+    const { children, next } = await this.runtime.locked(scope,intent.session.sessionId,async()=>{
+      const sealed = await this.sealCancellation(scope, runId, "model");
+      return {
+        children: await this.facts.children(scope.domainId,{session:sealed.intent.session,runId}),
+        next: sealed.next,
+      };
     });
     const stopped=await Promise.allSettled(children.map(child=>this.cancel(child.scope,child.intent)));
     try { if(await this.facts.hasRun(scope,runId)) await this.runtime.cancel(scope,runId,true); }
-    finally { await this.announce(await this.facts.intent(scope,runId)); }
+    finally {
+      try { await this.announce(await this.facts.intent(scope,runId)); }
+      finally { if (next) this.launch(next); }
+    }
     const failures=stopped.flatMap(result=>result.status==="rejected"?[result.reason]:[]);
     if(failures.length) throw new AggregateError(failures,"Delegated execution cancellation failed");
   }
@@ -1243,7 +1249,8 @@ export class AgentChannel {
       if (wasStarting) current.status = "cancelled";
     }
     await this.facts.update(scope, current);
-    return { scope, intent: current, cancelHost, wasStarting };
+    const next = wasStarting ? await this.facts.claimNext(scope, current.session.sessionId) : undefined;
+    return { scope, intent: current, cancelHost, wasStarting, next };
   }
   async cancel(scope: Scope, intent: AgentRunIntent) {
     const descendants: SealedCancellation[] = [];
@@ -1266,9 +1273,13 @@ export class AgentChannel {
       try { if (entry.intent.status === "running") await this.runtime.cancel(entry.scope, entry.intent.id, true); }
       catch (error) { failures.push(error); }
     }
-    for (const entry of descendants) {
-      if (entry.wasStarting) await this.notify(entry.scope, entry.intent.id);
-      else await this.announce(entry.intent);
+    try {
+      for (const entry of descendants) {
+        if (entry.wasStarting) await this.notify(entry.scope, entry.intent.id);
+        else await this.announce(entry.intent);
+      }
+    } finally {
+      for (const entry of descendants) if (entry.next) this.launch(entry.next);
     }
     if (failures.length) throw new AggregateError(failures,"One or more agent hosts rejected cancellation settlement");
   }
