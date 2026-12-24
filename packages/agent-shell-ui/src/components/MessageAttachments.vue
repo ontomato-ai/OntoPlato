@@ -1,11 +1,16 @@
 <script setup lang="ts">
-import { inject, onBeforeUnmount, reactive, watch } from "vue";
+import { inject, onBeforeUnmount, reactive } from "vue";
 import { isUserAttachmentImage } from "@ontomato/contracts/user-attachments";
 import { fileName, formatSize } from "../artifacts";
 import { artifactReferenceKey, openArtifactForReference } from "../artifact-trail";
 import { shellContextKey } from "../context";
 import { artifactIcon } from "../icons";
-import { ATTACHMENT_THUMBNAIL_SIZE, renderImageThumbnail } from "../image-thumbnail";
+import {
+  ATTACHMENT_THUMBNAIL_SIZE,
+  cacheAttachmentThumbnail,
+  getAttachmentThumbnail,
+  renderImageThumbnail,
+} from "../image-thumbnail";
 import type { SentAttachment } from "../view";
 import AttachmentThumbnail from "./AttachmentThumbnail.vue";
 
@@ -14,25 +19,61 @@ import AttachmentThumbnail from "./AttachmentThumbnail.vue";
  * its name and size. Each opens in the conversation's file preview, read from the conversation, so it is there after a
  * reload and on any device.
  */
-const props = defineProps<{ files: SentAttachment[] }>();
+defineProps<{ files: SentAttachment[] }>();
 const shell = inject(shellContextKey)!;
-/** Thumbnails by path, read once each and released with the message. */
+/** Object URLs by path; reusable thumbnail blobs live in the bounded page cache. */
 const thumbnails = reactive<Record<string, string>>({});
+const observed = new Map<Element, SentAttachment>();
+const loading = new Set<string>();
+let observer: IntersectionObserver | null = null;
+let mounted = true;
 
-watch(() => props.files, (files) => {
-  for (const { artifact } of files) {
-    if (!isUserAttachmentImage(artifact.mediaType) || artifact.path in thumbnails) continue;
-    thumbnails[artifact.path] = "";
-    void shell.readArtifact(artifact).then(async (blob) => {
-      try {
-        thumbnails[artifact.path] = URL.createObjectURL(await renderImageThumbnail(blob, ATTACHMENT_THUMBNAIL_SIZE));
-      } catch {
-        delete thumbnails[artifact.path];
-      }
-    });
+async function loadThumbnail(file: SentAttachment) {
+  const { artifact } = file;
+  if (artifact.path in thumbnails || loading.has(artifact.path)) return;
+  loading.add(artifact.path);
+
+  try {
+    let thumbnail = getAttachmentThumbnail(artifact.sessionId, artifact.path);
+    if (!thumbnail) {
+      thumbnail = await renderImageThumbnail(await shell.readArtifact(artifact), ATTACHMENT_THUMBNAIL_SIZE);
+      cacheAttachmentThumbnail(artifact.sessionId, artifact.path, thumbnail);
+    }
+    if (mounted) thumbnails[artifact.path] = URL.createObjectURL(thumbnail);
+  } catch {
+    // The user can still open the attachment even if the preview could not be decoded.
+  } finally {
+    loading.delete(artifact.path);
   }
-}, { immediate: true });
-onBeforeUnmount(() => Object.values(thumbnails).forEach((url) => url && URL.revokeObjectURL(url)));
+}
+
+function observeThumbnail(element: Element | null, file: SentAttachment) {
+  if (!element || !isUserAttachmentImage(file.artifact.mediaType) || file.artifact.path in thumbnails) return;
+  if (typeof IntersectionObserver === "undefined") {
+    void loadThumbnail(file);
+    return;
+  }
+
+  if (!observer) {
+    observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const visibleFile = observed.get(entry.target);
+        observer?.unobserve(entry.target);
+        observed.delete(entry.target);
+        if (visibleFile) void loadThumbnail(visibleFile);
+      }
+    }, { rootMargin: "400px 0px" });
+  }
+  observed.set(element, file);
+  observer.observe(element);
+}
+
+onBeforeUnmount(() => {
+  mounted = false;
+  observer?.disconnect();
+  Object.values(thumbnails).forEach((url) => URL.revokeObjectURL(url));
+});
 
 const key = (file: SentAttachment) => artifactReferenceKey(file.artifact.runId, file.artifact.path);
 function open(file: SentAttachment) {
@@ -42,7 +83,7 @@ function open(file: SentAttachment) {
 
 <template>
   <ul class="message-attachments">
-    <li v-for="file in files" :key="file.artifact.path">
+    <li v-for="file in files" :key="file.artifact.path" :ref="element => observeThumbnail(element as Element | null, file)">
       <button
         type="button"
         class="message-attachment"
