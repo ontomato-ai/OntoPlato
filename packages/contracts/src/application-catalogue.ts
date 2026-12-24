@@ -34,7 +34,7 @@ const summary = applicationMetadataSchema.pick({ names: true, descriptions: true
   canCopy: z.boolean(),
   entryCount: z.number().int().nonnegative(),
   allowStandalone: z.boolean(),
-  allowSharing: z.boolean(),
+  allowSharing: z.boolean().optional(),
   category: applicationCategorySchema.optional(),
   updatedAt: z.string().optional(),
   ownerName: z.string().optional(),

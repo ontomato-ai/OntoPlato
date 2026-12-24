@@ -1626,6 +1626,7 @@ export default {
           "canMaintain": "Whether the current caller may edit the identity or delete this domain application.",
           "managed": "Whether the Java installation record marks this application as market-managed. Returned in the maintainable application list.",
           "canEditEntries": "Whether the current caller has Edit permission to edit this domain panel application's entry table.",
+          "allowSharing": "Whether users may create read-only share links for this product-layer application. Disabled by default.",
           "allowStandalone": "Whether this application can be opened standalone without the platform sidebar and expose an external link.",
           "externalLink": "The standalone entry link exposed when standalone opening is enabled; omitted when disabled.",
           "entry": "The application's landing path with an optional renderer and home path.",

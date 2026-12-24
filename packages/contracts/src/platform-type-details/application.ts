@@ -38,6 +38,7 @@ export const applicationTypeDetail = {
     {
       name: "allowSharing",
       type: "boolean",
+      optional: true,
       description: "Whether users may create read-only share links for this product-layer application. Disabled by default.",
     },
     {
