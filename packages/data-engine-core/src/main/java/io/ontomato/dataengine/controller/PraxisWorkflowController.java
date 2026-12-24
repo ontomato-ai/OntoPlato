@@ -12,10 +12,10 @@ import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.PraxisServiceAuthentication;
 import io.ontomato.dataengine.service.WorkflowService;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
+import io.ontomato.dataengine.service.authorization.ObjectPermissionService;
 import io.ontomato.dataengine.service.authorization.WorkflowStartAuthorization;
 import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory;
 import jakarta.servlet.http.HttpServletRequest;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -78,6 +78,7 @@ public class PraxisWorkflowController {
   private final WorkflowService workflowService;
   private final MemberSubjectDirectory subjects;
   private final SysRoleDao roleDao;
+  private final ObjectPermissionService objectPermissions;
   private final WorkflowStartAuthorization workflowStart;
 
   public PraxisWorkflowController(
@@ -85,11 +86,13 @@ public class PraxisWorkflowController {
       WorkflowService workflowService,
       MemberSubjectDirectory subjects,
       SysRoleDao roleDao,
+      ObjectPermissionService objectPermissions,
       WorkflowStartAuthorization workflowStart) {
     this.authentication = authentication;
     this.workflowService = workflowService;
     this.subjects = subjects;
     this.roleDao = roleDao;
+    this.objectPermissions = objectPermissions;
     this.workflowStart = workflowStart;
   }
 
@@ -108,9 +111,9 @@ public class PraxisWorkflowController {
     Workflow active = requireActiveRevision(body.workflowId().trim(), domainId, body.version());
     ResolvedNode target = resolveNode(active, body.stepNo(), body.nodeId());
 
-    List<MemberSubjectDirectory.Subject> domainSubjects = subjects.subjectsInDomain(domainId);
-    boolean degraded = domainSubjects.isEmpty();
-    List<Candidate> candidates = degraded ? List.of() : resolveCandidates(domainId, target, domainSubjects);
+    List<MemberSubjectDirectory.MemberIdentity> activeMembers = subjects.activeMemberIdentitiesInDomain(domainId);
+    boolean degraded = activeMembers.isEmpty();
+    List<Candidate> candidates = degraded ? List.of() : resolveCandidates(domainId, target, activeMembers);
     return new StepCandidatesResponse(
         active.getId(),
         active.getVersion(),
@@ -223,18 +226,18 @@ public class PraxisWorkflowController {
   }
 
   private List<Candidate> resolveCandidates(
-      String domainId, ResolvedNode target, List<MemberSubjectDirectory.Subject> domainSubjects) {
+      String domainId, ResolvedNode target, List<MemberSubjectDirectory.MemberIdentity> activeMembers) {
     return switch (target.eligibleKind()) {
       case "principal" -> {
         String expected = target.principal();
         if (expected == null) yield List.of();
-        for (var subject : domainSubjects) {
-          if (expected.equals(subject.id())) {
-            yield List.of(toCandidate(subject));
+        for (var member : activeMembers) {
+          if (expected.equals(member.id())) {
+            yield List.of(toCandidate(member));
           }
         }
-        List<Candidate> byLogin = domainSubjects.stream()
-            .filter(subject -> subject.loginCode() != null && expected.equalsIgnoreCase(subject.loginCode()))
+        List<Candidate> byLogin = activeMembers.stream()
+            .filter(member -> member.loginCode() != null && expected.equalsIgnoreCase(member.loginCode()))
             .map(PraxisWorkflowController::toCandidate)
             .toList();
         yield byLogin.size() == 1 ? byLogin : List.of();
@@ -260,22 +263,22 @@ public class PraxisWorkflowController {
           }
         }
         if (matchingRoleIds.isEmpty()) yield List.of();
-        Set<String> finalRoleIds = matchingRoleIds;
-        List<Candidate> matched = new ArrayList<>();
-        for (var subject : domainSubjects) {
-          if (subject.roleIds().stream().anyMatch(finalRoleIds::contains)) {
-            matched.add(toCandidate(subject));
-          }
-        }
-        yield matched;
+        Set<String> effectiveMemberIds = objectPermissions.effectiveUsersByRole(domainId, matchingRoleIds)
+            .values().stream()
+            .flatMap(Set::stream)
+            .collect(Collectors.toSet());
+        yield activeMembers.stream()
+            .filter(member -> effectiveMemberIds.contains(member.id()))
+            .map(PraxisWorkflowController::toCandidate)
+            .toList();
       }
-      case "any" -> domainSubjects.stream().map(PraxisWorkflowController::toCandidate).toList();
+      case "any" -> activeMembers.stream().map(PraxisWorkflowController::toCandidate).toList();
       default -> List.of();
     };
   }
 
-  private static Candidate toCandidate(MemberSubjectDirectory.Subject subject) {
-    return new Candidate(subject.id(), subject.loginCode(), subject.displayName());
+  private static Candidate toCandidate(MemberSubjectDirectory.MemberIdentity member) {
+    return new Candidate(member.id(), member.loginCode(), member.displayName());
   }
 
   @ExceptionHandler(OwnerRefusal.class)

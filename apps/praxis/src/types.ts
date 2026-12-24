@@ -72,6 +72,8 @@ export interface RuleActorContext {
   stepRef: string;
   roleCode: string | null;
   businessRef: { className: string; targetId: string } | null;
+  /** Candidate set already loaded by the model path for this node. */
+  candidateResult?: Pick<StepCandidatesResult, "eligibleKind" | "degraded" | "candidates">;
 }
 
 export type StepStatus =
