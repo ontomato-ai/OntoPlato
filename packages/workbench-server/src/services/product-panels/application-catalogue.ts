@@ -157,7 +157,7 @@ export function toApplicationPanelRecord(
     canEditEntries: row.canEditEntries,
     canCopy: row.canCopy,
     allowStandalone: row.allowStandalone,
-    allowSharing: row.allowSharing,
+    allowSharing: row.allowSharing ?? false,
     sourceKind: row.source,
     source: word(row.source),
     myPermission: row.myPermissionLabel ?? "",
