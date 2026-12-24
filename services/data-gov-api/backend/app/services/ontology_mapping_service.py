@@ -2270,6 +2270,10 @@ class OntologyMappingService(OntologyMappingPublishingMixin):
             if isinstance(mapping_ir.get("target_ref"), dict)
             else {}
         )
+        # A moved attribute can retain its physical field and type but not its former owner.
+        if target and any(target.get(field) and target[field] != existing_target_ref.get(key)
+                          for field, key in (("class_name", "entity_key"), ("attribute_name", "attribute_key"))):
+            return True
         existing_target_type = canonical_type(
             existing_target_ref.get("canonical_type")
             or existing_target_ref.get("target_type")

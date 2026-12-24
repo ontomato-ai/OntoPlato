@@ -11462,6 +11462,7 @@ async def adapter_save_ontology_field_mappings(db, *, payload, conversation=None
                 await db.scalar(
                     select(_sa_func.count(OntologyFieldMapping.id)).where(
                         OntologyFieldMapping.project_id == int(project_id),
+                        OntologyFieldMapping.ontology_id == int(scoped_ontology_id),
                         OntologyFieldMapping.mapping_key.in_(requested_keys),
                     )
                 )
@@ -11553,6 +11554,8 @@ async def _auto_compile_mapping_rules_after_write(
     updated_by: str = "",
     run_dry_run: bool = True,
     attribute_ids: list[int] | None = None,
+    complete_results: bool = False,
+    raise_on_error: bool = False,
 ):
     """字段映射/属性写入后自动触发确定性规则编译 + 新增风险规则的定向样例试跑。
 
@@ -11617,13 +11620,18 @@ async def _auto_compile_mapping_rules_after_write(
             },
             conversation=conversation,
             session_id=session_id,
+            complete_results=complete_results,
         )
         cr = compile_result if isinstance(compile_result, dict) else {}
+        if raise_on_error and (not _success or cr.get("success") is False or cr.get("error")):
+            raise ValueError(str(cr.get("error") or "mapping compilation request failed"))
         summary = {
             "generated_count": int(cr.get("generated_count") or 0),
             "unchanged_count": int(cr.get("unchanged_count") or 0),
             "rejected_count": int(cr.get("rejected_count") or 0),
             "rejected_items": cr.get("rejected_items") or [],
+            "rejected_items_truncated": int(cr.get("rejected_items_truncated") or 0),
+            "rejected_reason_counts": cr.get("rejected_reason_counts") or {},
         }
         validation = cr.get("validation") if isinstance(cr.get("validation"), dict) else {}
         if validation:
@@ -11649,6 +11657,8 @@ async def _auto_compile_mapping_rules_after_write(
             }
         return summary
     except Exception as exc:
+        if raise_on_error:
+            raise
         logger.warning(
             "auto compile mapping rules after write failed: project=%s ontology=%s",
             project_id,
@@ -11707,10 +11717,12 @@ async def _apply_attribute_mapping_intents(
         if str(raw_intent["mapping_type"]).strip().lower() == "enum_map":
             error = validate_enum_map_targets_readable(raw_intent.get("enum_mappings"), output_kind=raw_intent.get("output_kind"))
             if error:
-                unmatched.append({"attr_key": item.get("attr_key"), "reason": "invalid_enum_mapping_intent", "message": error})
+                unmatched.append({"entity_key": item.get("entity_key") or item.get("class_name"),
+                                  "attr_key": item.get("attr_key"), "reason": "invalid_enum_mapping_intent", "message": error})
                 continue
         if not refs:
-            unmatched.append({"attr_key": item.get("attr_key"), "reason": "source_ref_incomplete"})
+            unmatched.append({"entity_key": item.get("entity_key") or item.get("class_name"),
+                              "attr_key": item.get("attr_key"), "reason": "source_ref_incomplete"})
             continue
         intents.append({
             "intent": raw_intent,
@@ -11719,7 +11731,7 @@ async def _apply_attribute_mapping_intents(
             "attr_key": str(item.get("attr_key") or "").strip(),
         })
     if not intents:
-        return {"applied_count": 0, "unmatched": unmatched[:50]}
+        return {"applied_count": 0, "unmatched_count": len(unmatched), "unmatched": unmatched}
     source_filters = []
     for entry in intents:
         for ref in entry["refs"]:
@@ -11728,12 +11740,15 @@ async def _apply_attribute_mapping_intents(
             if table_name and field_name:
                 source_filters.append((ref.get("datasource_id"), table_name, field_name))
     if not source_filters:
+        unmatched.extend(
+            {"entity_key": entry["entity_key"], "attr_key": entry["attr_key"],
+             "table_name": ref.get("table_name"), "field_name": ref.get("field_name"),
+             "reason": "source_ref_incomplete"}
+            for entry in intents for ref in entry["refs"]
+        )
         return {
             "applied_count": 0,
-            "unmatched": [
-                {"table_name": ref.get("table_name"), "field_name": ref.get("field_name"), "reason": "source_ref_incomplete"}
-                for entry in intents for ref in entry["refs"]
-            ][:50],
+            "unmatched_count": len(unmatched), "unmatched": unmatched,
         }
     rows = (
         await db.execute(
@@ -11776,20 +11791,23 @@ async def _apply_attribute_mapping_intents(
             ]
             if not matched:
                 unmatched.append({
+                    "entity_key": entry["entity_key"], "attr_key": entry["attr_key"],
                     "table_name": ref_key[1],
                     "field_name": ref_key[2],
                     "reason": "no_auto_mapping_row",
                 })
                 continue
             if len(matched) != 1:
-                unmatched.append({"table_name": ref_key[1], "field_name": ref_key[2], "reason": "ambiguous_mapping_row"})
+                unmatched.append({"entity_key": entry["entity_key"], "attr_key": entry["attr_key"],
+                                  "table_name": ref_key[1], "field_name": ref_key[2], "reason": "ambiguous_mapping_row"})
                 continue
             for row in matched:
                 raw = dict(_as_dict(getattr(row, "raw_payload", None)))
                 semantic = dict(_as_dict(raw.get("semantic_mapping")))
                 if (row.scope_suppressed or semantic.get("is_manual") or row.mapping_type == "identity"
                         or semantic.get("source_lineage_type") not in {"attribute_source_field_refs", "attribute_mapping_intent"}):
-                    unmatched.append({"table_name": ref_key[1], "field_name": ref_key[2],
+                    unmatched.append({"entity_key": entry["entity_key"], "attr_key": entry["attr_key"],
+                                      "table_name": ref_key[1], "field_name": ref_key[2],
                                       "mapping_key": row.mapping_key, "reason": "protected_mapping_row"})
                     continue
                 if any(semantic.get(key) != value for key, value in intent.items()):
@@ -11815,7 +11833,8 @@ async def _apply_attribute_mapping_intents(
         )
     if applied:
         await db.flush()
-    return {"applied_count": len(applied), "applied": applied[:50], "unmatched": unmatched[:50]}
+    return {"applied_count": len(applied), "applied": applied,
+            "unmatched_count": len(unmatched), "unmatched": unmatched}
 
 
 def _attach_compile_warning(result: dict[str, Any], compile_summary: dict[str, Any] | None) -> None:
@@ -11955,7 +11974,8 @@ async def _reconcile_identity_mappings_before_compile(db, *, project_id: int, on
     return target_mapping_definition_id
 
 
-async def adapter_batch_compile_mapping_rules(db, *, payload, conversation=None, session_id: str = ""):
+async def adapter_batch_compile_mapping_rules(db, *, payload, conversation=None, session_id: str = "",
+                                            complete_results: bool = False):
     """确定性编译缺失的可执行映射规则（覆盖 simple / 结构化复杂 / llm_structuring 全类型）。"""
     from app.services.ontology_mapping_service import (
         _SIMPLE_MAPPING_TYPES,
@@ -12500,14 +12520,14 @@ async def adapter_batch_compile_mapping_rules(db, *, payload, conversation=None,
         "unchanged_count": unchanged_count,
         "rejected_count": rejected_count,
         "auto_fixed_count": len(auto_fixed_items),
-        "auto_fixed_items": auto_fixed_items[:50],
+        "auto_fixed_items": auto_fixed_items if complete_results else auto_fixed_items[:50],
         "generated_items": generated_items,
         "unchanged_items": unchanged_items,
         "scope_mapping_definition_ids": scope_mapping_definition_ids,
         "scope_entity_ids": scope_entity_ids,
         "scope_entity_keys": scope_entity_keys,
-        "rejected_items": rejected_items[:50],
-        "rejected_items_truncated": max(0, len(rejected_items) - 50),
+        "rejected_items": rejected_items if complete_results else rejected_items[:50],
+        "rejected_items_truncated": 0 if complete_results else max(0, len(rejected_items) - 50),
         "rejected_reason_counts": rejected_reason_counts,
         "resolution_hints": resolution_hints,
         "suggested_next_tool": suggested_tool,

@@ -302,7 +302,10 @@ async def _sample_table_tags(
                 table_name=table_name,
                 limit=int(sample_rows),
                 purpose="value_profile_sampling",
-                strategy="spread",
+                # A single bounded LIMIT query per table is enough for optional
+                # value tags. "spread" performs up to 30 primary-key seeks per
+                # table and made a 28-table source spend ~12s before completion.
+                strategy="first_n",
             )
             sampled = list(getattr(read, "rows", None) or [])
     except Exception as exc:  # noqa: BLE001 - 单表采样失败按表隔离

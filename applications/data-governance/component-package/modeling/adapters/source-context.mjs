@@ -175,6 +175,21 @@ export function serviceReadbackKey(run,projectId,ontologyId){
   return null
 }
 
+// A completed GeWu datasource command is also a refresh hint for the native source browser.
+export function sourceReadbackKey(run){
+ if(!run?.id||!Array.isArray(run.process))return null
+ for(let i=run.process.length-1;i>=0;i--){
+  const t=run.process[i]
+  if(t?.kind!=='tool'||t.runId!==run.id||t.toolName!=='bash'||t.status!=='completed'||typeof t.output!=='string')continue
+  try{
+   const e=JSON.parse(t.output)
+   if(e?.kind!=='gewu.datasource.receipt'||e.status!=='applied'||!Number.isSafeInteger(e.sourceId)||e.sourceId<=0||typeof e.name!=='string'||!e.name.trim())continue
+   return run.id+':'+(t.toolCallId||i)
+  }catch{/* ordinary shell output */}
+ }
+ return null
+}
+
 // Only structural tool arguments cross the AI boundary. Identity and scope
 // are bound here and checked again by the platform and the DataGov writer.
 export function ontologyWriteArgs(session,ctx,args){

@@ -567,8 +567,6 @@ export default {
     "attachFailed": "تعذّر الرفع",
     "attachRefusedUnsupported": "لم تتم إضافة {name}: لا يستطيع هذا الوكيل استخدام الملفات أو الصور",
     "attachRefusedImagesOnly": "لم تتم إضافة {name}: يقبل هذا الوكيل الصور فقط",
-    "attachRefusedTooLarge": "لم تتم إضافة {name}: الحد الأقصى لحجم الملف {size}",
-    "attachRefusedTooMany": "لم تتم إضافة {name}: يمكن أن تحمل الرسالة {count} مرفقات على الأكثر",
     "attachRefusedUnreadable": "لم تتم إضافة {name}: تتعذر قراءته كصورة",
     "pageContext": "الصفحة الحالية: {page} ({url})",
     "selectionContext": "المحدد: {selection}",

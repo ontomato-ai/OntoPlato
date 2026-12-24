@@ -3,8 +3,6 @@ import { runtimeKeySchema } from "./agent-runtime-values";
 
 /** Files a user attaches to a message are written to this directory of the conversation's workspace. */
 export const USER_ATTACHMENT_DIRECTORY = "inputs";
-export const USER_ATTACHMENT_MAX_BYTES = 20 * 1024 * 1024;
-export const USER_ATTACHMENT_MAX_COUNT = 10;
 /** Image types a vision model is shown directly; every other file only lands in the workspace. */
 export const USER_ATTACHMENT_IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"] as const;
 /** The longest side, in pixels, the browser scales an image down to before uploading it. */
@@ -22,11 +20,11 @@ export const userAttachmentSchema = z
     ),
     /** The name the user's file had, shown on the card; the stored name may carry a de-duplicating suffix. */
     name: z.string().min(1),
-    size: z.number().int().nonnegative().max(USER_ATTACHMENT_MAX_BYTES),
+    size: z.number().int().nonnegative(),
     mediaType: runtimeKeySchema,
   })
   .strict();
-export const userAttachmentsSchema = z.array(userAttachmentSchema).min(1).max(USER_ATTACHMENT_MAX_COUNT);
+export const userAttachmentsSchema = z.array(userAttachmentSchema).min(1);
 export type UserAttachment = z.infer<typeof userAttachmentSchema>;
 
 /** What the current agent can use an attachment for; the composer offers only those. */

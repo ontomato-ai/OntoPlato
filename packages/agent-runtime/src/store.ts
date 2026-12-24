@@ -21,6 +21,7 @@ import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifact
 import type { RuntimeMessage, RuntimeRunInput, RuntimeToolDisplay } from "@ontomato/contracts/agent-runtime-messages";
 import type { RuntimeJsonObject, RuntimeStopReason } from "@ontomato/contracts/agent-runtime-values";
 import { RuntimeError, missing } from "./errors";
+import { sanitizeJsonb } from "./jsonb";
 import { answerMessageId } from "./answer";
 
 export interface Scope {
@@ -593,7 +594,7 @@ export class RuntimeStore {
       if (reserved) {
         const row = (await c.query(`SELECT deleted,intent FROM ${this.table("admissions")} WHERE host_id=$1 AND domain_id=$2 AND key=$3 FOR UPDATE`, [...values(scope), run.id])).rows[0];
         if (row.deleted || row.intent.status !== "starting") throw new RuntimeError(409, "RUN_CLOSED", "Execution intent is closed");
-        await c.query(`UPDATE ${this.table("admissions")} SET fingerprint=$4,intent=jsonb_set(jsonb_set(intent,'{status}','"running"'),'{channel}',$5::jsonb) WHERE host_id=$1 AND domain_id=$2 AND key=$3`, [...values(scope), run.id, fingerprint, JSON.stringify(run.channel)]);
+        await c.query(`UPDATE ${this.table("admissions")} SET fingerprint=$4,intent=jsonb_set(jsonb_set(intent,'{status}','"running"'),'{channel}',$5::jsonb) WHERE host_id=$1 AND domain_id=$2 AND key=$3`, [...values(scope), run.id, fingerprint, JSON.stringify(sanitizeJsonb(run.channel))]);
       }
       if (!reserved && (
         await this.admission(
@@ -645,7 +646,7 @@ export class RuntimeStore {
       const messageSeq = received ? Number(received.seq) : Number(session.message_seq) + 1;
       await c.query(
         `INSERT INTO ${this.table("runs")} (host_id,domain_id,id,session_id,run,stream_id,seq,log_context) VALUES ($1,$2,$3,$4,$5,$6,2,$7)`,
-        [...values(scope), run.id, run.sessionId, run, streamId, { userId: getServiceLogContext().userId ?? null }],
+        [...values(scope), run.id, run.sessionId, sanitizeJsonb(run), streamId, sanitizeJsonb({ userId: getServiceLogContext().userId ?? null })],
       );
       await c.query(
         `UPDATE ${this.table("sessions")} SET active_run_id=$4,latest_run_id=$4,preparing_run_id=NULL,message_seq=GREATEST(message_seq,$5),engine=COALESCE(engine,$6),updated_at=now() WHERE host_id=$1 AND domain_id=$2 AND id=$3`,
@@ -654,7 +655,7 @@ export class RuntimeStore {
       if (received) await c.query(`UPDATE ${this.table("messages")} SET run_id=$4 WHERE host_id=$1 AND domain_id=$2 AND id=$3`, [...values(scope), messageId, run.id]);
       else await c.query(
         `INSERT INTO ${this.table("messages")} (host_id,domain_id,id,session_id,run_id,seq,message) VALUES($1,$2,$3,$4,$5,$6,$7)`,
-        [...values(scope), messageId, run.sessionId, run.id, messageSeq, input],
+        [...values(scope), messageId, run.sessionId, run.id, messageSeq, sanitizeJsonb(input)],
       );
       const events: RuntimeAgentEvent[] = [
         { type: "agent_start" },
@@ -667,12 +668,12 @@ export class RuntimeStore {
             ...values(scope),
             run.id,
             index + 1,
-            {
+            sanitizeJsonb({
               sessionId: run.sessionId,
               cursor: { runId: run.id, seq: index + 1, streamId },
               timestamp: run.createdAt,
               event,
-            },
+            }),
           ],
         );
       return { run, replayed: false, inputId: messageId, seq: events.length, streamId };
@@ -692,7 +693,7 @@ export class RuntimeStore {
   async saveEngineRef(scope: Scope, id: string, engineRef: string) {
     await this.pool.query(
       `UPDATE ${this.table("sessions")} SET engine_ref=$4 WHERE host_id=$1 AND domain_id=$2 AND id=$3`,
-      [...values(scope), id, engineRef],
+      [...values(scope), id, sanitizeJsonb(engineRef)],
     );
   }
   async run(
@@ -1178,7 +1179,7 @@ export class RuntimeStore {
             run.sessionId,
             runId,
             event.messageSeq,
-            event.message,
+            sanitizeJsonb(event.message),
             Number(session.context_seq),
           ],
         );
@@ -1217,12 +1218,12 @@ export class RuntimeStore {
           runChanged = true;
         }
       }
-      const envelope: RuntimeEventEnvelope = {
+      const envelope: RuntimeEventEnvelope = sanitizeJsonb({
         sessionId: run.sessionId,
         cursor: { runId, seq, streamId: row.stream_id },
         timestamp: new Date().toISOString(),
         event,
-      };
+      });
       await c.query(
         `INSERT INTO ${this.table("events")} VALUES($1,$2,$3,$4,$5)`,
         [...values(scope), runId, seq, envelope],
@@ -1242,7 +1243,7 @@ export class RuntimeStore {
       if (runChanged) {
         await c.query(
           `UPDATE ${this.table("runs")} SET seq=$4,run=$5 WHERE host_id=$1 AND domain_id=$2 AND id=$3`,
-          [...values(scope), runId, seq, run],
+          [...values(scope), runId, seq, sanitizeJsonb(run)],
         );
       } else {
         await c.query(

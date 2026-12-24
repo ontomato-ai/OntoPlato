@@ -7799,7 +7799,7 @@
       "definition": {
         "content": {
           "html": "<div id=\"app\" class=\"gewu-builtin-workbench\">\n  <projection slot=\"modeling\">\n    <template #history=\"view\"><projection class=\"gewu-placement\" slot=\"history\" :values=\"{ context: view.context }\"></projection></template>\n    <template #sources=\"view\"><projection class=\"gewu-placement\" slot=\"sources\" :values=\"{ context: view.context }\"></projection></template>\n    <template #graph=\"view\"><projection class=\"gewu-placement\" slot=\"graph\" :values=\"{ context: view.context }\"></projection></template>\n    <template #report=\"view\"><projection class=\"gewu-placement\" slot=\"report\" :values=\"{ context: view.context }\"></projection></template>\n    <template #changes=\"view\"><projection class=\"gewu-placement\" slot=\"changes\" :values=\"{ context: view.context }\"></projection></template>\n    <template #checks=\"view\"><projection class=\"gewu-placement\" slot=\"checks\" :values=\"{ context: view.context }\">\n        <template #versions><projection class=\"gewu-placement\" slot=\"versions\" :values=\"{ context: view.versions }\"></projection></template>\n      </projection></template>\n    <template #publish=\"view\"><projection class=\"gewu-placement\" slot=\"publish\" :values=\"{ context: view.context }\"></projection></template>\n    <template #waiver=\"view\"><projection class=\"gewu-placement\" slot=\"waiver\" :values=\"{ context: view.context }\"></projection></template>\n    <template #diff=\"view\"><projection class=\"gewu-placement\" slot=\"diff\" :values=\"{ context: view.context }\"></projection></template>\n    <template #locks=\"view\"><projection class=\"gewu-placement\" slot=\"locks\" :values=\"{ context: view.context }\"></projection></template>\n    <template #canvas=\"view\"><projection class=\"gewu-placement\" slot=\"canvas\" :values=\"{ context: view.context }\"></projection></template>\n    <template #wizard=\"view\"><projection class=\"gewu-placement\" slot=\"wizard\" :values=\"{ context: view.context }\"></projection></template>\n    <template #sync><projection slot=\"syncPanel\"></projection></template>\n  </projection>\n</div>\n<style>\n  .gewu-builtin-workbench,\n  .gewu-builtin-workbench > .sdk-panel-member {\n    display: flex;\n    width: 100%;\n    height: 100%;\n    min-width: 0;\n    min-height: 0;\n    overflow: hidden;\n  }\n  /* Preserve the original rail, canvas and portal layout across projection hosts. */\n  .gewu-builtin-workbench .gewu-placement:not([hidden]) {\n    display: contents;\n  }\n</style>\n",
-          "module": "import {mountPanel,usePanelContext,usePanelOperation} from '@ontomato/sdk/panel';\nimport {provide,shallowRef} from 'vue';\nawait mountPanel({ setup(){\n const ctx=usePanelContext();\n const targets={createSession:'platform:AgentDefinition',send:'platform:AgentSession',answer:'platform:AgentSession',cancel:'platform:AgentSession',rename:'platform:AgentSession',stageFile:'platform:AgentSession',archiveTitle:'platform:AgentSession'};\n const inst=ctx.instance\n const op=(name,slot='modeling')=>inst.operationIdOf(slot,'gewu_'+name)\n const read=(name,slot)=>async(...args)=>{\n   const response=await inst.readOperation(op(name,slot),{input:{args}})\n   if(response.kind!=='json')throw Error('未收到格物数据')\n   return response.value\n }\n async function submit(name,input,slot){\n   const answer=await inst.writeOperation(op(name,slot),{call:{target:null,input}})\n   if(answer.decision==='cancel')throw Error('已取消操作')\n   const outcome=answer.response?.outcome\n   if(outcome?.kind!=='success')throw Error(answer.response?.message||outcome?.message||'格物操作未完成')\n   return outcome.data.result\n }\n const write=(name,slot)=>(...args)=>submit(name,{args},slot)\n // Keep the mounted agent surface distinct from the human form commands.\n // No manual draft, lock, mapping administration, delete or release commands.\n for(const name of ['sourceOverview','tableSchema','readModelingScope']){\n   usePanelOperation('modeling','gewu_'+name)\n }\n usePanelOperation('checks','gewu_readGovernanceTodos')\n usePanelOperation('checks','gewu_readWorkbenchChecks')\n usePanelOperation('wizard','gewu_readExpectedMatch')\n usePanelOperation('report','gewu_readWorkbenchCoverage')\n // Bind each callback to the originating session; refresh only from DataGov.\n const canvas=shallowRef(null)\n for(const name of ['reviewOntologyRemoval','readOntologyModel','readMappings','modelingPrescan','directMappingProposal','writeOntology']){\n   const receipts=new WeakMap()\n   usePanelOperation('modeling','gewu_'+name,{\n     available:()=>!!canvas.value?.ready(name),\n     prepareInput(input){\n       if(!canvas.value?.ready(name))throw Error('当前会话未连接建模画布')\n       const call=canvas.value.prepare(name,input.args)\n       receipts.set(call.args,call.receive)\n       return {args:call.args}\n     },\n     async onSettled(result,{input}){\n       const delivery=receipts.get(input.args)\n       if(!delivery)throw Error('无法确认建模操作所属的画布，请重新读取')\n       receipts.delete(input.args)\n       if(result.kind==='json')await delivery(result.value)\n       else if(result.response?.outcome?.kind==='success')await delivery(result.response.outcome.data.result)\n     }\n   })\n }\n const methods={\n   attachCanvas(target){\n     canvas.value=target\n     return ()=>{if(canvas.value===target)canvas.value=null}\n   },\n   // Output for observe_display only. Never resolve a project, source or\n   // write target from this public, non-addressable page state.\n   reportCanvasDisplay(target,summary){\n     if(canvas.value!==target)return\n     return inst.state.set('canvasDisplay',summary)\n   },\n   listProjectChanges:read('listProjectChanges','changes'),\n   composerOptions:read('composerOptions'),\n   conversationAgentId:read('conversationAgentId'),\n   readCanvasProject:read('readCanvasProject','canvas'),\n   readModelingScope:read('readModelingScope'),\n   readCompositionDrafts:read('readCompositionDrafts','canvas'),\n   validateCanvasIdentity:read('validateCanvasIdentity','canvas'),\n   previewCompoundMapping:read('previewCompoundMapping','canvas'),\n   readMappingTrial:read('readMappingTrial','canvas'),\n   compareMappingTrial:read('compareMappingTrial','canvas'),\n   validateMappingRuleCanvas:read('validateMappingRuleCanvas','canvas'),\n   readDataSources:read('readDataSources','sources'),\n   readPermissionSnapshot:read('readPermissionSnapshot'),\n   readMappings:read('readMappings'),\n   manualCanvasPreview:read('manualCanvasPreview','canvas'),\n   listWizardSources:read('listWizardSources','wizard'),\n   readWizardDraft:read('readWizardDraft','wizard'),\n   readExpectedMatch:read('readExpectedMatch','wizard'),\n   directMappingProposal:read('directMappingProposal'),\n   directMappingCommit:write('directMappingCommit','wizard'),\n   manualModelingDraft:read('manualModelingDraft','canvas'),\n   manualCanvasCommit:write('manualCanvasCommit','canvas'),\n   saveMapping:write('saveMapping','canvas'),\n   deleteMapping:write('deleteMapping','canvas'),\n   mappingTransformAdvice:read('mappingTransformAdvice','canvas'),\n   createAttribute:write('createAttribute','graph'),\n   updateAttribute:write('updateAttribute','graph'),\n   deleteAttribute:write('deleteAttribute','graph'),\n   fetchAttributeTypeOptions:read('fetchAttributeTypeOptions','graph'),\n   createObjectType:write('createObjectType','graph'),\n   updateObjectType:write('updateObjectType','graph'),\n   deleteObjectType:write('deleteObjectType','graph'),\n   validateClassIdentity:read('validateClassIdentity','graph'),\n   createModelRelation:write('createModelRelation','graph'),\n   updateModelRelation:write('updateModelRelation','graph'),\n   deleteModelRelation:write('deleteModelRelation','graph'),\n   previewModelRelation:read('previewModelRelation','graph'),\n   readModelRelationValidation:read('readModelRelationValidation','graph'),\n   createDomain:write('createDomain','graph'),\n   saveDomain:write('saveDomain','graph'),\n   deleteDomain:write('deleteDomain','graph'),\n   jointInspect:read('jointInspect','canvas'),\n   jointStart:write('jointStart','canvas'),\n   jointStatus:read('jointStatus','canvas'),\n   jointRetry:write('jointRetry','canvas'),\n   listModelingDrafts:read('listModelingDrafts','canvas'),\n   saveModelingDraft:write('saveModelingDraft','canvas'),\n   readModelingDraft:read('readModelingDraft','canvas'),\n   previewModelingDraft:read('previewModelingDraft','canvas'),\n   applyModelingDraft:write('applyModelingDraft','canvas'),\n   discardModelingDraft:write('discardModelingDraft','canvas'),\n   readLayout:read('readLayout','graph'),\n   saveLayout:write('saveLayout','graph'),\n   readLocks:read('readLocks','locks'),\n   lockTargets:write('lockTargets','locks'),\n   unlockTargets:write('unlockTargets','locks'),\n   validateRelation:read('validateRelation','graph'),\n   readOntologyModel:read('readOntologyModel'),\n   reviewOntologyRemoval:read('reviewOntologyRemoval'),\n   deleteOntologyModel:write('deleteOntologyModel'),\n   readGovernanceTodos:read('readGovernanceTodos','checks'),\n   readWorkbenchCoverage:read('readWorkbenchCoverage','report'),\n   readWorkbenchChecks:read('readWorkbenchChecks','checks'),\n   startWorkbenchCheck:write('startWorkbenchCheck','checks'),\n   setWorkbenchIssueDisposition:write('setWorkbenchIssueDisposition','checks'),\n   updateQualityFindingStatus:write('updateQualityFindingStatus','checks'),\n   readSourceChanges:read('readSourceChanges','changes'),\n   readLatestQualityReport:read('readLatestQualityReport','report'),\n   createSqlDataset:write('createSqlDataset','sources'),\n   readLifecycleSummary:read('readLifecycleSummary','versions'),\n   listReleaseCandidates:read('listReleaseCandidates','versions'),\n   getReleaseCandidate:read('getReleaseCandidate','versions'),\n   getNextReleaseVersion:read('getNextReleaseVersion','publish'),\n   listValidationSnapshots:read('listValidationSnapshots','versions'),\n   getValidationSnapshot:read('getValidationSnapshot','versions'),\n   listValidationFindings:read('listValidationFindings','versions'),\n   getDestinationStatus:read('getDestinationStatus','publish'),\n   previewIdentityRebuild:read('previewIdentityRebuild','versions'),\n   acceptIdentityRebuild:write('acceptIdentityRebuild','versions'),\n   readVersions:read('readVersions','versions'),\n   getVersionDetail:read('getVersionDetail','versions'),\n   readRollbackRecords:read('readRollbackRecords','versions'),\n   diffOntology:read('diffOntology','diff'),\n   getReleasePackage:read('getReleasePackage','versions'),\n   getWaiverDetail:read('getWaiverDetail','waiver'),\n   createReleaseCandidate:write('createReleaseCandidate','publish'),\n   startCandidateValidation:write('startCandidateValidation','versions'),\n   confirmReleaseCandidate:write('confirmReleaseCandidate','versions'),\n   publishReleaseCandidate:write('publishReleaseCandidate','versions'),\n   confirmAndPublishReleaseCandidate:write('confirmAndPublishReleaseCandidate','publish'),\n   cancelReleaseCandidate:write('cancelReleaseCandidate','versions'),\n   publishCurrent:write('publishCurrent','publish'),\n   publishOntology:write('publishOntology','publish'),\n   createReleaseWaiver:write('createReleaseWaiver','waiver'),\n   revokeReleaseWaiver:write('revokeReleaseWaiver','waiver'),\n   initializeDestination:write('initializeDestination','publish'),\n   rollbackOntology:write('rollbackOntology','versions'),\n   listInstanceExtractionVersions:read('listInstanceExtractionVersions','canvas'),\n   extractionDependencies:read('extractionDependencies','canvas'),\n   previewCanvasCompositionDataset:read('previewCanvasCompositionDataset','canvas'),\n   createCanvasCompositionDataset:write('createCanvasCompositionDataset','canvas'),\n   previewInstanceDataset:read('previewInstanceDataset','canvas'),\n   previewData:read('previewData','canvas'),\n   readConnectors:read('readConnectors','sources'),\n   previewSource:read('previewSource','sources'),\n   sourceAction:write('sourceAction','sources'),\n   saveDatasource:write('saveDatasource','sources'),\n   testDatabaseConnection:read('testDatabaseConnection','sources'),\n   testApiSource:read('testApiSource','sources'),\n   discoverApiSourceResources:read('discoverApiSourceResources','sources'),\n   fetchApiSourceSchema:read('fetchApiSourceSchema','sources'),\n   previewApiSource:read('previewApiSource','sources'),\n   updateRelationship:write('updateRelationship','sources'),\n   deleteRelationship:write('deleteRelationship','sources'),\n   confirmRelationships:write('confirmRelationships','sources'),\n   previewModelingScopeImpact:read('previewModelingScopeImpact','sources'),\n   updateModelingScope:write('updateModelingScope','sources'),\n   sourceChanges:{\n     getChange:read('getChange','changes'),\n     getChangeRows:read('getChangeRows','changes'),\n     getSourceChangeRenameCandidates:read('getSourceChangeRenameCandidates','changes'),\n     bindSourceChangeRename:write('bindSourceChangeRename','changes'),\n     previewSourceChangeImpact:read('previewSourceChangeImpact','changes'),\n     approveSourceChange:write('approveSourceChange','changes'),\n     applySourceChange:write('applySourceChange','changes'),\n     createSourceChangeSync:write('createSourceChangeSync','changes'),\n     rejectSourceChange:write('rejectSourceChange','changes'),\n     handleChange:write('handleChange','changes'),\n   },\n   async uploadSourceFile(file){\n     const {uploadId}=await inst.uploadFile(op('uploadSourceFile','sources'),file,{input:'/file'})\n     return submit('uploadSourceFile',{file:{kind:'upload',uploadId}},'sources')\n   },\n   currentPage:async()=>inst.pageSkill,\n   saveSource(values){return methods.saveDatasource(values)},\n   upload(key,file){\n     const inst=ctx.instance;\n     if(!key||!file?.size||file.size>52428800)throw new Error('附件或会话无效');\n     return inst.uploadFile(inst.operationIdOf('modeling','stageFile'),file,{input:'/file',target:{kind:'object',objectType:'platform:AgentSession',primaryKey:key}});\n   },\n   run(name,call){\n     if(!Object.hasOwn(targets,name)||call?.target?.kind!=='object'||call.target.objectType!==targets[name]||!call.target.primaryKey)throw new Error('无效的操作目标');\n     const inst=ctx.instance,slot='modeling',path=inst.memberPathOf(slot);\n     return inst.writeOperation(inst.operationIdOf(slot,name),{call},path.length>1||path[0]?.selection?{memberPath:path}:undefined);\n   }\n }\n provide('gewu.modeling.ops.v1',Object.freeze(methods))\n return {}\n}})\n",
+          "module": "import {mountPanel,usePanelContext,usePanelOperation} from '@ontomato/sdk/panel';\nimport {provide,shallowRef} from 'vue';\nawait mountPanel({ setup(){\n const ctx=usePanelContext();\n const targets={createSession:'platform:AgentDefinition',send:'platform:AgentSession',answer:'platform:AgentSession',cancel:'platform:AgentSession',rename:'platform:AgentSession',stageFile:'platform:AgentSession',archiveTitle:'platform:AgentSession'};\n const inst=ctx.instance\n const op=(name,slot='modeling')=>inst.operationIdOf(slot,'gewu_'+name)\n const read=(name,slot)=>async(...args)=>{\n   const response=await inst.readOperation(op(name,slot),{input:{args}})\n   if(response.kind!=='json')throw Error('未收到格物数据')\n   return response.value\n }\n async function submit(name,input,slot){\n   const answer=await inst.writeOperation(op(name,slot),{call:{target:null,input}})\n   if(answer.decision==='cancel')throw Error('已取消操作')\n   const outcome=answer.response?.outcome\n   if(outcome?.kind!=='success')throw Error(answer.response?.message||outcome?.message||'格物操作未完成')\n   return outcome.data.result\n }\n const write=(name,slot)=>(...args)=>submit(name,{args},slot)\n // Keep the mounted agent surface distinct from the human form commands.\n // Source deletion is exposed only through the fixed op=delete contract below; never expose sourceAction.\n for(const name of ['sourceOverview','tableSchema','readModelingScope','previewStructure']){\n   usePanelOperation('modeling','gewu_'+name)\n }\n usePanelOperation('sources','gewu_deleteDatasources',{\n   prepareInput(input){\n     const payload=input?.args?.[0]\n     if(input?.args?.length!==1||!payload||typeof payload!=='object'||Array.isArray(payload)||payload.op!=='delete'||payload.user_confirmed!==false)\n       throw Error('数据源删除必须先由平台发起影响面确认；初次调用仅允许 op=delete 且 user_confirmed=false')\n     return {args:[payload]}\n   }\n })\n usePanelOperation('checks','gewu_readGovernanceTodos')\n usePanelOperation('checks','gewu_readWorkbenchChecks')\n usePanelOperation('wizard','gewu_readExpectedMatch')\n usePanelOperation('report','gewu_readWorkbenchCoverage')\n // Bind each callback to the originating session; refresh only from DataGov.\n const canvas=shallowRef(null)\n for(const name of ['reviewOntologyRemoval','readOntologyModel','readMappings','modelingPrescan','directMappingProposal','writeOntology']){\n   const receipts=new WeakMap()\n   usePanelOperation('modeling','gewu_'+name,{\n     available:()=>!!canvas.value?.ready(name),\n     prepareInput(input){\n       if(!canvas.value?.ready(name))throw Error('当前会话未连接建模画布')\n       const call=canvas.value.prepare(name,input.args)\n       receipts.set(call.args,call.receive)\n       return {args:call.args}\n     },\n     async onSettled(result,{input}){\n       const delivery=receipts.get(input.args)\n       if(!delivery)throw Error('无法确认建模操作所属的画布，请重新读取')\n       receipts.delete(input.args)\n       if(result.kind==='json')await delivery(result.value)\n       else if(result.response?.outcome?.kind==='success')await delivery(result.response.outcome.data.result)\n     }\n   })\n }\n const methods={\n   attachCanvas(target){\n     canvas.value=target\n     return ()=>{if(canvas.value===target)canvas.value=null}\n   },\n   // Output for observe_display only. Never resolve a project, source or\n   // write target from this public, non-addressable page state.\n   reportCanvasDisplay(target,summary){\n     if(canvas.value!==target)return\n     return inst.state.set('canvasDisplay',summary)\n   },\n   listProjectChanges:read('listProjectChanges','changes'),\n   composerOptions:read('composerOptions'),\n   conversationAgentId:read('conversationAgentId'),\n   readCanvasProject:read('readCanvasProject','canvas'),\n   readModelingScope:read('readModelingScope'),\n   readCompositionDrafts:read('readCompositionDrafts','canvas'),\n   validateCanvasIdentity:read('validateCanvasIdentity','canvas'),\n   previewCompoundMapping:read('previewCompoundMapping','canvas'),\n   readMappingTrial:read('readMappingTrial','canvas'),\n   compareMappingTrial:read('compareMappingTrial','canvas'),\n   validateMappingRuleCanvas:read('validateMappingRuleCanvas','canvas'),\n   readDataSources:read('readDataSources','sources'),\n   readPermissionSnapshot:read('readPermissionSnapshot'),\n   readMappings:read('readMappings'),\n   manualCanvasPreview:read('manualCanvasPreview','canvas'),\n   listWizardSources:read('listWizardSources','wizard'),\n   readWizardDraft:read('readWizardDraft','wizard'),\n   readExpectedMatch:read('readExpectedMatch','wizard'),\n   directMappingProposal:read('directMappingProposal'),\n   directMappingCommit:write('directMappingCommit','wizard'),\n   manualModelingDraft:read('manualModelingDraft','canvas'),\n   manualCanvasCommit:write('manualCanvasCommit','canvas'),\n   saveMapping:write('saveMapping','canvas'),\n   deleteMapping:write('deleteMapping','canvas'),\n   mappingTransformAdvice:read('mappingTransformAdvice','canvas'),\n   createAttribute:write('createAttribute','graph'),\n   updateAttribute:write('updateAttribute','graph'),\n   deleteAttribute:write('deleteAttribute','graph'),\n   fetchAttributeTypeOptions:read('fetchAttributeTypeOptions','graph'),\n   createObjectType:write('createObjectType','graph'),\n   updateObjectType:write('updateObjectType','graph'),\n   deleteObjectType:write('deleteObjectType','graph'),\n   validateClassIdentity:read('validateClassIdentity','graph'),\n   createModelRelation:write('createModelRelation','graph'),\n   updateModelRelation:write('updateModelRelation','graph'),\n   deleteModelRelation:write('deleteModelRelation','graph'),\n   previewModelRelation:read('previewModelRelation','graph'),\n   readModelRelationValidation:read('readModelRelationValidation','graph'),\n   createDomain:write('createDomain','graph'),\n   saveDomain:write('saveDomain','graph'),\n   deleteDomain:write('deleteDomain','graph'),\n   jointInspect:read('jointInspect','canvas'),\n   jointStart:write('jointStart','canvas'),\n   jointStatus:read('jointStatus','canvas'),\n   jointRetry:write('jointRetry','canvas'),\n   listModelingDrafts:read('listModelingDrafts','canvas'),\n   saveModelingDraft:write('saveModelingDraft','canvas'),\n   readModelingDraft:read('readModelingDraft','canvas'),\n   previewModelingDraft:read('previewModelingDraft','canvas'),\n   applyModelingDraft:write('applyModelingDraft','canvas'),\n   discardModelingDraft:write('discardModelingDraft','canvas'),\n   readLayout:read('readLayout','graph'),\n   saveLayout:write('saveLayout','graph'),\n   readLocks:read('readLocks','locks'),\n   lockTargets:write('lockTargets','locks'),\n   unlockTargets:write('unlockTargets','locks'),\n   validateRelation:read('validateRelation','graph'),\n   readOntologyModel:read('readOntologyModel'),\n   reviewOntologyRemoval:read('reviewOntologyRemoval'),\n   deleteOntologyModel:write('deleteOntologyModel'),\n   readGovernanceTodos:read('readGovernanceTodos','checks'),\n   readWorkbenchCoverage:read('readWorkbenchCoverage','report'),\n   readWorkbenchChecks:read('readWorkbenchChecks','checks'),\n   startWorkbenchCheck:write('startWorkbenchCheck','checks'),\n   setWorkbenchIssueDisposition:write('setWorkbenchIssueDisposition','checks'),\n   updateQualityFindingStatus:write('updateQualityFindingStatus','checks'),\n   readSourceChanges:read('readSourceChanges','changes'),\n   readLatestQualityReport:read('readLatestQualityReport','report'),\n   createSqlDataset:write('createSqlDataset','sources'),\n   readLifecycleSummary:read('readLifecycleSummary','versions'),\n   listReleaseCandidates:read('listReleaseCandidates','versions'),\n   getReleaseCandidate:read('getReleaseCandidate','versions'),\n   getNextReleaseVersion:read('getNextReleaseVersion','publish'),\n   listValidationSnapshots:read('listValidationSnapshots','versions'),\n   getValidationSnapshot:read('getValidationSnapshot','versions'),\n   listValidationFindings:read('listValidationFindings','versions'),\n   getDestinationStatus:read('getDestinationStatus','publish'),\n   previewIdentityRebuild:read('previewIdentityRebuild','versions'),\n   acceptIdentityRebuild:write('acceptIdentityRebuild','versions'),\n   readVersions:read('readVersions','versions'),\n   getVersionDetail:read('getVersionDetail','versions'),\n   readRollbackRecords:read('readRollbackRecords','versions'),\n   diffOntology:read('diffOntology','diff'),\n   getReleasePackage:read('getReleasePackage','versions'),\n   getWaiverDetail:read('getWaiverDetail','waiver'),\n   createReleaseCandidate:write('createReleaseCandidate','publish'),\n   startCandidateValidation:write('startCandidateValidation','versions'),\n   confirmReleaseCandidate:write('confirmReleaseCandidate','versions'),\n   publishReleaseCandidate:write('publishReleaseCandidate','versions'),\n   confirmAndPublishReleaseCandidate:write('confirmAndPublishReleaseCandidate','publish'),\n   cancelReleaseCandidate:write('cancelReleaseCandidate','versions'),\n   publishCurrent:write('publishCurrent','publish'),\n   publishOntology:write('publishOntology','publish'),\n   createReleaseWaiver:write('createReleaseWaiver','waiver'),\n   revokeReleaseWaiver:write('revokeReleaseWaiver','waiver'),\n   initializeDestination:write('initializeDestination','publish'),\n   rollbackOntology:write('rollbackOntology','versions'),\n   listInstanceExtractionVersions:read('listInstanceExtractionVersions','canvas'),\n   extractionDependencies:read('extractionDependencies','canvas'),\n   previewCanvasCompositionDataset:read('previewCanvasCompositionDataset','canvas'),\n   createCanvasCompositionDataset:write('createCanvasCompositionDataset','canvas'),\n   previewInstanceDataset:read('previewInstanceDataset','canvas'),\n   previewData:read('previewData','canvas'),\n   readConnectors:read('readConnectors','sources'),\n   previewSource:read('previewSource','sources'),\n   getDatasourceDeletionImpact:read('getDatasourceDeletionImpact','sources'),\n   sourceAction:write('sourceAction','sources'),\n   deleteDatasources:write('deleteDatasources','sources'),\n   saveDatasource:write('saveDatasource','sources'),\n   testDatabaseConnection:read('testDatabaseConnection','sources'),\n   testApiSource:read('testApiSource','sources'),\n   discoverApiSourceResources:read('discoverApiSourceResources','sources'),\n   fetchApiSourceSchema:read('fetchApiSourceSchema','sources'),\n   previewApiSource:read('previewApiSource','sources'),\n   updateRelationship:write('updateRelationship','sources'),\n   deleteRelationship:write('deleteRelationship','sources'),\n   confirmRelationships:write('confirmRelationships','sources'),\n   previewModelingScopeImpact:read('previewModelingScopeImpact','sources'),\n   updateModelingScope:write('updateModelingScope','sources'),\n   sourceChanges:{\n     getChange:read('getChange','changes'),\n     getChangeRows:read('getChangeRows','changes'),\n     getSourceChangeRenameCandidates:read('getSourceChangeRenameCandidates','changes'),\n     bindSourceChangeRename:write('bindSourceChangeRename','changes'),\n     previewSourceChangeImpact:read('previewSourceChangeImpact','changes'),\n     approveSourceChange:write('approveSourceChange','changes'),\n     applySourceChange:write('applySourceChange','changes'),\n     createSourceChangeSync:write('createSourceChangeSync','changes'),\n     rejectSourceChange:write('rejectSourceChange','changes'),\n     handleChange:write('handleChange','changes'),\n   },\n   async uploadSourceFile(file){\n     const {uploadId}=await inst.uploadFile(op('uploadSourceFile','sources'),file,{input:'/file'})\n     return submit('uploadSourceFile',{file:{kind:'upload',uploadId}},'sources')\n   },\n   currentPage:async()=>inst.pageSkill,\n   saveSource(values){return methods.saveDatasource(values)},\n   upload(key,file){\n     const inst=ctx.instance;\n     if(!key||!file?.size||file.size>52428800)throw new Error('附件或会话无效');\n     return inst.uploadFile(inst.operationIdOf('modeling','stageFile'),file,{input:'/file',target:{kind:'object',objectType:'platform:AgentSession',primaryKey:key}});\n   },\n   run(name,call){\n     if(!Object.hasOwn(targets,name)||call?.target?.kind!=='object'||call.target.objectType!==targets[name]||!call.target.primaryKey)throw new Error('无效的操作目标');\n     const inst=ctx.instance,slot='modeling',path=inst.memberPathOf(slot);\n     return inst.writeOperation(inst.operationIdOf(slot,name),{call},path.length>1||path[0]?.selection?{memberPath:path}:undefined);\n   }\n }\n provide('gewu.modeling.ops.v1',Object.freeze(methods))\n return {}\n}})\n",
           "messages": {
             "zh-CN": {
               "panel.name": "格物工作台",
@@ -65411,6 +65411,12 @@
               "input": "target"
             }
           },
+          "publishNativeSemantics": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "sync.tools.publishSemantics"
+            }
+          },
           "usePlatformTarget": {
             "operation": {
               "kind": "PlatformOperation",
@@ -65998,6 +66004,12 @@
               "id": "gewu.readMappings"
             }
           },
+          "gewu_previewStructure": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.previewStructure"
+            }
+          },
           "gewu_writeOntology": {
             "operation": {
               "kind": "PlatformOperation",
@@ -66044,6 +66056,168 @@
             "operation": {
               "kind": "PlatformOperation",
               "id": "gewu.tableSchema"
+            }
+          },
+          "gewu_readKnowledge": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readKnowledge"
+            }
+          },
+          "gewu_fieldProfile": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.fieldProfile"
+            }
+          },
+          "gewu_saveKnowledgeAsset": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.saveKnowledgeAsset"
+            }
+          },
+          "gewu_readBusinessQuestions": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readBusinessQuestions"
+            }
+          },
+          "gewu_saveBusinessQuestion": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.saveBusinessQuestion"
+            }
+          },
+          "gewu_searchQuestionSupportPaths": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.searchQuestionSupportPaths"
+            }
+          },
+          "gewu_saveQuestionValidation": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.saveQuestionValidation"
+            }
+          },
+          "gewu_readAnalyticsSemantics": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readAnalyticsSemantics"
+            }
+          },
+          "gewu_loadAnalyticsSemanticContext": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.loadAnalyticsSemanticContext"
+            }
+          },
+          "gewu_validateQuestionSemantics": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.validateQuestionSemantics"
+            }
+          },
+          "gewu_applyAnalyticsSemantics": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.applyAnalyticsSemantics"
+            }
+          },
+          "gewu_publishAnalyticsSemantics": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.publishAnalyticsSemantics"
+            }
+          },
+          "gewu_readQualityReport": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readQualityReport"
+            }
+          },
+          "gewu_readQualityFindings": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readQualityFindings"
+            }
+          },
+          "gewu_investigateDataQuality": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.investigateDataQuality"
+            }
+          },
+          "gewu_startQualityRun": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.startQualityRun"
+            }
+          },
+          "gewu_configureQualityIdentity": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.configureQualityIdentity"
+            }
+          },
+          "gewu_readKnowledgeDocuments": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readKnowledgeDocuments"
+            }
+          },
+          "gewu_readKnowledgeDocumentChunks": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readKnowledgeDocumentChunks"
+            }
+          },
+          "gewu_readKnowledgeExtraction": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readKnowledgeExtraction"
+            }
+          },
+          "gewu_applyKnowledgeExtraction": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.applyKnowledgeExtraction"
+            }
+          },
+          "gewu_suggestTemplateLayout": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.suggestTemplateLayout"
+            }
+          },
+          "gewu_importLocalFile": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.importLocalFile"
+            }
+          },
+          "gewu_listApiSourceDrafts": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.listApiSourceDrafts"
+            }
+          },
+          "gewu_readApiSourceDraft": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.readApiSourceDraft"
+            }
+          },
+          "gewu_applyApiSourceOnboarding": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.applyApiSourceOnboarding"
+            }
+          },
+          "gewu_importPreparedTables": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.importPreparedTables"
             }
           }
         },
@@ -66573,10 +66747,22 @@
               "id": "gewu.previewSource"
             }
           },
+          "gewu_getDatasourceDeletionImpact": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.getDatasourceDeletionImpact"
+            }
+          },
           "gewu_sourceAction": {
             "operation": {
               "kind": "PlatformOperation",
               "id": "gewu.sourceAction"
+            }
+          },
+          "gewu_deleteDatasources": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.deleteDatasources"
             }
           },
           "gewu_saveDatasource": {

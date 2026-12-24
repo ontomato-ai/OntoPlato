@@ -930,8 +930,6 @@ export default {
     "attachFailed": "Upload failed",
     "attachRefusedUnsupported": "{name} wasn't added: this agent can't use files or images",
     "attachRefusedImagesOnly": "{name} wasn't added: this agent only takes images",
-    "attachRefusedTooLarge": "{name} wasn't added: a file can be at most {size}",
-    "attachRefusedTooMany": "{name} wasn't added: a message can carry at most {count} attachments",
     "attachRefusedUnreadable": "{name} wasn't added: it can't be read as an image",
     "pageAgentUnavailable": "This page's agent is unavailable: no enabled agent you can use carries the page operation skill, or the agent the page names has gone. Ask a domain administrator to check the page's configuration.",
     "pageContext": "Current page: {page} ({url})",

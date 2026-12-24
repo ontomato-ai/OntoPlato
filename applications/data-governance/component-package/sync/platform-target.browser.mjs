@@ -56,6 +56,15 @@ export function useMemberOperation(name) {
     }}}}
   } }
 }
+export function usePanelContext() {
+  return { instance: {
+    operationIdOf(member, name) { return member + ':' + name },
+    async writeOperation(id, invocation) {
+      window.actions.push({ name: 'publishNativeSemantics', id, invocation })
+      return { decision: 'confirm', response: { kind: 'dispatched', outcome: { kind: 'success', data: {} } } }
+    },
+  } }
+}
 `
 const modules = {
   '/vue.js': readFileSync(require.resolve('vue/dist/vue.esm-browser.prod.js'), 'utf8'),

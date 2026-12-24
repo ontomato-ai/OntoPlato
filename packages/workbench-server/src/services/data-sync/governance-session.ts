@@ -28,12 +28,26 @@ const TTL_SECONDS = 300;
 const sessions = new Map<string, GovernanceSession>();
 
 export function governanceApiBase(): string {
-  return (process.env.DATAGOV_API_URL || "http://127.0.0.1:18080").replace(/\/$/, "");
+  const configured = (process.env.DATAGOV_API_URL || "").trim();
+  if (!configured) {
+    throw new HttpError(
+      503,
+      "Data governance is not enabled for this deployment; enable deploy/docker-compose.datagov.yml and run deploy/prepare-env.py",
+      "DATA_SYNC_SESSION_UNCONFIGURED",
+    );
+  }
+  return configured.replace(/\/$/, "");
 }
 
 function assertionSecret(): string {
   const secret = (process.env.DATAGOV_ASSERTION_SECRET || "").trim();
-  if (!secret) throw new HttpError(503, "Governance session bridge is not configured", "DATA_SYNC_SESSION_UNCONFIGURED");
+  if (!secret) {
+    throw new HttpError(
+      503,
+      "Data governance is not configured for this deployment; enable deploy/docker-compose.datagov.yml and run deploy/prepare-env.py",
+      "DATA_SYNC_SESSION_UNCONFIGURED",
+    );
+  }
   return secret;
 }
 
@@ -85,9 +99,10 @@ export function platformAssertion(owner: ProductOwner, domainAdmin = false): str
 
 async function postPlatformSession(assertion: string, domainId: string, projectId: number | null):
   Promise<{ accessToken: string; projectId: number | null }> {
+  const base = governanceApiBase();
   let response: Response;
   try {
-    response = await fetch(`${governanceApiBase()}/api/v1/platform/session`, {
+    response = await fetch(`${base}/api/v1/platform/session`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ assertion, project_id: projectId, domain_id: domainId }),

@@ -30,8 +30,10 @@ import { isAppBuilderKind } from "../app-builder/definition";
 import { isOpsDiagnosisKind, OPS_DIAGNOSIS } from "../ops-diagnosis/definition";
 import {
   isRetrievalKind,
+  isSystemAgentKind,
   RETRIEVAL_BUILT_IN_SKILLS,
   supportedCallbacksForAgent,
+  systemAgentBuiltInSkills,
 } from "./system-agent-policy";
 import type { AssistantOwner } from "./store";
 import { RUN_SKILL_CALLBACKS } from "./execution-callback";
@@ -214,7 +216,7 @@ export function effectiveAssistantSkills(
   view?: Pick<AssistantSkillView, "hasSkill" | "isSkillSelectable">,
 ): RuntimeSkillRef[] {
   const extra = view ? agent.skills.filter(view.isSkillSelectable) : agent.skills;
-  const builtIn = agent.kind === "gewu-modeling"
+  const builtIn = (agent.kind === "gewu-modeling" || agent.kind === "gewu-knowledge")
     ? presetAgentDefinitions[agent.kind].builtInSkills
     : isOpsDiagnosisKind(agent.kind)
     ? OPS_DIAGNOSIS.skills
@@ -304,11 +306,14 @@ async function validateCurrentPage(owner: AssistantOwner, credentials: Assistant
 export async function prepareAssistantSkills(domainId: string, agent: { kind: string; skills: readonly RuntimeSkillRef[] },
   initiatorCredentials: AssistantCredentials, pageSkillContext?: CurrentPageContext, userId?: string,
 ) {
+  if (isSystemAgentKind(agent.kind)) {
+    const builtIn = await systemAgentBuiltInSkills(agent.kind, initiatorCredentials.locale);
+    return prepareSystemAgentSkills(domainId, builtIn, agent.skills, initiatorCredentials, pageSkillContext, userId);
+  }
   const owner = { domainId, userId: userId ?? "" };
   const currentPage = await validateCurrentPage(owner, initiatorCredentials, pageSkillContext);
   const view = await readAssistantSkillView(domainId, initiatorCredentials, userId);
   const chosen = effectiveAssistantSkills(agent, view);
-  checkSkillSelection(chosen, view);
   const selected = servedSkills(chosen, ref => ({ name: ref.name, config: view.registry.getSkillByRef(ref)!.config }));
   const skills: RuntimeSkillVersion[] = [];
   const entries: SkillEntry[] = [];
