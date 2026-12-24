@@ -187,6 +187,7 @@ export const platformOntologyEn = {
   "platformOntology.typeDetails.application.properties.managed": "Whether the Java installation record marks this application as market-managed. Returned in the maintainable application list.",
   "platformOntology.typeDetails.application.properties.canEditEntries": "Whether the current caller has Edit permission to edit this domain panel application's entry table.",
   "platformOntology.typeDetails.application.properties.allowStandalone": "Whether this application can be opened standalone without the platform sidebar and expose an external link.",
+  "platformOntology.typeDetails.application.properties.allowSharing": "Whether users may create read-only share links for this product-layer application.",
   "platformOntology.typeDetails.application.properties.externalLink": "The standalone entry link exposed when standalone opening is enabled; omitted when disabled.",
   "platformOntology.typeDetails.application.properties.entry": "The application's landing path with an optional renderer and home path.",
   "platformOntology.typeDetails.application.properties.panelUses": "Entries in their declared order, including localized entry names, paths, panel references, inputs, menu visibility, and default agents.",

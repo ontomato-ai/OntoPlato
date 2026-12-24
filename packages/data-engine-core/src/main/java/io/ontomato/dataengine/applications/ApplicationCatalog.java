@@ -109,25 +109,35 @@ public class ApplicationCatalog {
     }
     public record Builtin(String id, String kind, String rail, String category, int sort, JSONObject entry,
                           String scheduleAdapter, Declaration declaration,
-                          Boolean allowStandalone, String framePanelId) {
+                          Boolean allowStandalone, Boolean allowSharing, String framePanelId) {
         public Builtin(String id, String kind, String rail, String category, int sort, JSONObject entry,
                        String scheduleAdapter, Declaration declaration) {
-            this(id, kind, rail, category, sort, entry, scheduleAdapter, declaration, null, null);
+            this(id, kind, rail, category, sort, entry, scheduleAdapter, declaration, null, null, null);
         }
 
         public Builtin(String id, String kind, String rail, String category, int sort, JSONObject entry,
                        String scheduleAdapter, Declaration declaration,
                        Boolean allowStandalone) {
-            this(id, kind, rail, category, sort, entry, scheduleAdapter, declaration, allowStandalone, null);
+            this(id, kind, rail, category, sort, entry, scheduleAdapter, declaration, allowStandalone, null, null);
+        }
+
+        public Builtin(String id, String kind, String rail, String category, int sort, JSONObject entry,
+                       String scheduleAdapter, Declaration declaration, Boolean allowStandalone, String framePanelId) {
+            this(id, kind, rail, category, sort, entry, scheduleAdapter, declaration, allowStandalone, null, framePanelId);
         }
 
         public boolean allowsStandalone() {
             return !Boolean.FALSE.equals(allowStandalone);
         }
+        public boolean allowsSharing() { return Boolean.TRUE.equals(allowSharing); }
     }
 
     static boolean allowsStandalone(JSONObject app) {
         return app == null || !Boolean.FALSE.equals(app.get("allowStandalone"));
+    }
+
+    static boolean allowsSharing(JSONObject app) {
+        return app != null && Boolean.TRUE.equals(app.get("allowSharing"));
     }
 
     private static Boolean includePlatformAgentsInChat(JSONObject app) {
@@ -222,6 +232,7 @@ public class ApplicationCatalog {
                 "groups", JSON.parseArray(row.getString("groups"), Group.class),
                 "panelSettings", JSON.parseObject(row.getString("panel_settings")),
                 "allowStandalone", row.getObject("allow_standalone") instanceof Boolean flag ? flag : true,
+                "allowSharing", row.getObject("allow_sharing") instanceof Boolean flag && flag,
                 "includePlatformAgentsInChat", row.getObject("include_platform_agents_in_chat") instanceof Boolean flag ? flag : null);
             var updated = row.getObject("updated_at", OffsetDateTime.class);
             if (updated != null) app.put("updatedAt", updated.toInstant());
@@ -241,7 +252,7 @@ public class ApplicationCatalog {
     Optional<Set<String>> shareablePanelUses(String domainId, String applicationId) {
         return find(applicationId)
                 .filter(item -> domainId.equals(item.getString("domainId")) && panelManaged(item)
-                        && hasAssignedPanelPaths(item) && allowsStandalone(item))
+                        && hasAssignedPanelPaths(item) && allowsStandalone(item) && allowsSharing(item))
                 .map(app -> app.getList("panelUses", ApplicationPanelUse.class).stream()
                         .filter(ApplicationPanelUse::panelEntry).map(ApplicationPanelUse::id)
                         .collect(java.util.stream.Collectors.toUnmodifiableSet()));
@@ -905,7 +916,7 @@ public class ApplicationCatalog {
             "icon", app.getString("icon"), "source", builtin ? "builtin" : "domain", "canMaintain", maintain,
             "myPermissionLabel", myPermissionLabel,
             "canEditEntries", canEditEntries(app, maintain), "canCopy", canCopy(app), "entryCount", entryCount,
-            "allowStandalone", allowsStandalone(app), "category", app.getString("category"));
+            "allowStandalone", allowsStandalone(app), "allowSharing", allowsSharing(app), "category", app.getString("category"));
         if (domainWide != null) summary.put("domainWide", domainWide);
         if (app.get("updatedAt") instanceof Instant ts) summary.put("updatedAt", ts.toString());
         var ownerId = app.getString("ownerUserId");
@@ -1058,7 +1069,7 @@ public class ApplicationCatalog {
                 "descriptions", descriptions,
                 "icon", icon,
                 "groups", copiedGroups),
-            "allowStandalone", allowsStandalone(source),
+            "allowStandalone", allowsStandalone(source), "allowSharing", false,
             "entry", JSONObject.of("path", plan.entry().path(), "renderer", plan.entry().renderer()),
             "initialOpenEntryIds", plan.initialOpenEntryIds(),
             "panelUses", copiedUses);
@@ -1096,15 +1107,19 @@ public class ApplicationCatalog {
             var current = require(id);
             requireLocalWrite(current, user);
             new ApplicationSubject(user).requireSave();
+            if (Boolean.TRUE.equals(update.allowSharing()) && !panelManaged(current))
+                throw bad("Only panel applications can allow share links");
             var candidate = JSONObject.of("names", update.names(), "descriptions", update.descriptions(), "icon", update.icon());
             if (update.allowStandalone() != null) candidate.put("allowStandalone", update.allowStandalone());
+            if (update.allowSharing() != null) candidate.put("allowSharing", update.allowSharing());
             var errors = ApplicationCatalogueForm.identityErrors(candidate);
             if (!errors.isEmpty()) throw bad(errors.getFirst().get("message").asText());
             requireIconChange(current, update.icon());
             boolean allowStandalone = update.allowStandalone() != null ? update.allowStandalone() : allowsStandalone(current);
-            db.update("UPDATE sys_application SET names=?::jsonb,descriptions=?::jsonb,icon=?,allow_standalone=?,updated_at=now() WHERE id=? AND domain_id=?",
-                JSON.toJSONString(update.names()), JSON.toJSONString(update.descriptions()), update.icon(), allowStandalone, id, user.getDomainId());
-            return new ApplicationController.IdentityUpdate(update.names(), update.descriptions(), update.icon(), allowStandalone);
+            boolean allowSharing = update.allowSharing() != null ? update.allowSharing() : allowsSharing(current);
+            db.update("UPDATE sys_application SET names=?::jsonb,descriptions=?::jsonb,icon=?,allow_standalone=?,allow_sharing=?,updated_at=now() WHERE id=? AND domain_id=?",
+                JSON.toJSONString(update.names()), JSON.toJSONString(update.descriptions()), update.icon(), allowStandalone, allowSharing, id, user.getDomainId());
+            return new ApplicationController.IdentityUpdate(update.names(), update.descriptions(), update.icon(), allowStandalone, allowSharing);
         });
     }
 
@@ -1540,6 +1555,7 @@ public class ApplicationCatalog {
         result.put("entryPaths", admitted.stream().map(ApplicationPanelUse::path).toList());
         result.put("singleEntry", singleEntry(app, pageKeys));
         result.put("allowStandalone", allowsStandalone(app));
+        result.put("allowSharing", allowsSharing(app));
         var settings = app.getJSONObject("panelSettings");
         result.remove("panelSettings");
         result.remove("panelUses");
@@ -1633,7 +1649,8 @@ public class ApplicationCatalog {
                 validateUseGroups(declaration.panelUses(), declaration.groups());
                 validateMappings(d.id(), null, d.entry(), declaration.panelUses());
                 var panelSettings = d.framePanelId() != null ? JSONObject.of("framePanelId", d.framePanelId()) : new JSONObject();
-                save(d.id(), null, service, null, d.kind(), d.rail(), d.category(), d.sort(), d.entry(), d.scheduleAdapter(), null, declaration, panelSettings, d.allowsStandalone());
+                save(d.id(), null, service, null, d.kind(), d.rail(), d.category(), d.sort(), d.entry(), d.scheduleAdapter(), null,
+                    declaration, panelSettings, d.allowsStandalone(), d.allowsSharing());
             }
             var apps = all();
             new BuiltinPageKeys(apps).reportConflicts(apps,
@@ -1672,10 +1689,11 @@ public class ApplicationCatalog {
             requireIconChange(old.orElse(null), declaration.icon());
             String owner = old.isEmpty() ? user.getId() : old.get().getString("ownerUserId");
             boolean allowStandalone = old.map(ApplicationCatalog::allowsStandalone).orElse(true);
+            boolean allowSharing = old.map(ApplicationCatalog::allowsSharing).orElse(false);
             String path="/apps/"+id+"/";
             var entryKey = old.map(app -> app.getJSONObject("entry").getString("entryKey")).orElse(LEGACY_ENTRY_KEY);
             save(id, user.getDomainId(), "data-engine", owner, "connected", "apps", "business", 100,
-                JSONObject.of("path", path, "entryKey", entryKey), null, null, declaration, new JSONObject(), allowStandalone);
+                JSONObject.of("path", path, "entryKey", entryKey), null, null, declaration, new JSONObject(), allowStandalone, allowSharing);
             return JSONObject.of("applicationId", id, "entryPath", path);
         });
     }
@@ -1688,30 +1706,33 @@ public class ApplicationCatalog {
     }
 
     private void save(String id, String domain, String service, String owner, String kind, String rail, String category, int sort,
-                      JSONObject entry, String adapter, String releaseId, Declaration d, JSONObject panelSettings, boolean allowStandalone) {
-        save(id, domain, service, owner, List.of(), kind, rail, category, sort, entry, adapter, releaseId, d, panelSettings, allowStandalone);
+                      JSONObject entry, String adapter, String releaseId, Declaration d, JSONObject panelSettings,
+                      boolean allowStandalone, boolean allowSharing) {
+        save(id, domain, service, owner, List.of(), kind, rail, category, sort, entry, adapter, releaseId, d,
+            panelSettings, allowStandalone, allowSharing);
     }
 
     private void save(String id, String domain, String service, String owner, List<String> coauthorIds, String kind, String rail, String category, int sort,
-                      JSONObject entry, String adapter, String releaseId, Declaration d, JSONObject panelSettings, boolean allowStandalone) {
+                      JSONObject entry, String adapter, String releaseId, Declaration d, JSONObject panelSettings,
+                      boolean allowStandalone, boolean allowSharing) {
         db.update("""
-            INSERT INTO sys_application(id,domain_id,owner_service,owner_user_id,coauthor_ids,kind,names,descriptions,icon,rail,category,sort,entry,schedule_adapter,release_id,groups,entry_path,panel_uses,panel_settings,allow_standalone,include_platform_agents_in_chat,updated_at)
-            VALUES(?,?,?,?,?::jsonb,?,?::jsonb,?::jsonb,?,?,?,?,?::jsonb,?,?,?::jsonb,?,?::jsonb,?::jsonb,?,?,now()) ON CONFLICT(id) DO UPDATE SET
+            INSERT INTO sys_application(id,domain_id,owner_service,owner_user_id,coauthor_ids,kind,names,descriptions,icon,rail,category,sort,entry,schedule_adapter,release_id,groups,entry_path,panel_uses,panel_settings,allow_standalone,allow_sharing,include_platform_agents_in_chat,updated_at)
+            VALUES(?,?,?,?,?::jsonb,?,?::jsonb,?::jsonb,?,?,?,?,?::jsonb,?,?,?::jsonb,?,?::jsonb,?::jsonb,?,?,?,now()) ON CONFLICT(id) DO UPDATE SET
             names=excluded.names,descriptions=excluded.descriptions,icon=excluded.icon,rail=excluded.rail,category=excluded.category,sort=excluded.sort,
             entry=excluded.entry,schedule_adapter=excluded.schedule_adapter,
-            release_id=excluded.release_id,groups=excluded.groups,entry_path=excluded.entry_path,panel_uses=excluded.panel_uses,panel_settings=excluded.panel_settings,allow_standalone=excluded.allow_standalone,include_platform_agents_in_chat=excluded.include_platform_agents_in_chat,updated_at=now()
+            release_id=excluded.release_id,groups=excluded.groups,entry_path=excluded.entry_path,panel_uses=excluded.panel_uses,panel_settings=excluded.panel_settings,allow_standalone=excluded.allow_standalone,allow_sharing=excluded.allow_sharing,include_platform_agents_in_chat=excluded.include_platform_agents_in_chat,updated_at=now()
             WHERE sys_application.domain_id IS NOT NULL OR
                 (sys_application.names, sys_application.descriptions, sys_application.icon, sys_application.rail,
                  sys_application.category, sys_application.sort, sys_application.entry, sys_application.schedule_adapter,
                  sys_application.release_id, sys_application.groups, sys_application.entry_path, sys_application.panel_uses,
-                 sys_application.panel_settings, sys_application.allow_standalone, sys_application.include_platform_agents_in_chat)
+                 sys_application.panel_settings, sys_application.allow_standalone, sys_application.allow_sharing, sys_application.include_platform_agents_in_chat)
                 IS DISTINCT FROM
                 (excluded.names, excluded.descriptions, excluded.icon, excluded.rail,
                  excluded.category, excluded.sort, excluded.entry, excluded.schedule_adapter,
                  excluded.release_id, excluded.groups, excluded.entry_path, excluded.panel_uses,
-                 excluded.panel_settings, excluded.allow_standalone, excluded.include_platform_agents_in_chat)
+                 excluded.panel_settings, excluded.allow_standalone, excluded.allow_sharing, excluded.include_platform_agents_in_chat)
             """, id,domain,service,owner,JSON.toJSONString(coauthorIds == null ? List.of() : coauthorIds),kind,JSON.toJSONString(d.names()),JSON.toJSONString(d.descriptions()),d.icon(),rail,category,sort,
-            entry.toJSONString(),adapter,releaseId,JSON.toJSONString(d.groups()),entry.getString("path"),JSON.toJSONString(d.panelUses(), JSONWriter.Feature.WriteMapNullValue),panelSettings.toJSONString(),allowStandalone,d.includePlatformAgentsInChat());
+            entry.toJSONString(),adapter,releaseId,JSON.toJSONString(d.groups()),entry.getString("path"),JSON.toJSONString(d.panelUses(), JSONWriter.Feature.WriteMapNullValue),panelSettings.toJSONString(),allowStandalone,allowSharing,d.includePlatformAgentsInChat());
     }
 
     public void updateCoauthors(String id, String domainId, List<String> coauthorIds) {
@@ -2007,7 +2028,10 @@ public class ApplicationCatalog {
         var appNames = app.getObject("names", new TypeReference<Map<String, String>>() {});
         var result = JSONObject.of("applicationId", app.getString("id"), "use", use, "framePanelId", entryFramePanelId(app),
             "menu", new EntryMenu(appNames, groups, menuUses, singleEntry(app, pageKeys)));
-        if (opening) result.put("allowStandalone", allowsStandalone(app));
+        if (opening) {
+            result.put("allowStandalone", allowsStandalone(app));
+            result.put("allowSharing", allowsSharing(app));
+        }
         var settings = app.getJSONObject("panelSettings");
         if (panelManaged(app) && settings != null && settings.containsKey("theme"))
             result.put("theme", settings.getJSONObject("theme"));
@@ -2052,7 +2076,7 @@ public class ApplicationCatalog {
             declaration.put("includePlatformAgentsInChat", includePlatformAgentsInChat(app));
         var result = JSONObject.of("applicationId", id, "entry", app.getJSONObject("entry"),
             "panelUses", app.getList("panelUses", ApplicationPanelUse.class), "declaration", declaration,
-            "allowStandalone", allowsStandalone(app), "category", app.getString("category"));
+            "allowStandalone", allowsStandalone(app), "allowSharing", allowsSharing(app), "category", app.getString("category"));
         result.putAll(app.getJSONObject("panelSettings"));
         return result;
     }
@@ -2087,7 +2111,9 @@ public class ApplicationCatalog {
         var candidate = JSONObject.of("id", id, "domainId", user.getDomainId(), "kind", "product",
             "names", declaration.names(), "descriptions", declaration.descriptions(), "icon", declaration.icon(),
             "groups", declaration.groups(), "entry", JSONObject.of("path", ApplicationPanelUse.canonicalPath(body.entry().path()), "renderer", "panels"),
-            "panelUses", uses, "panelSettings", settings.json(), "allowStandalone", body.allowStandalone() == null || body.allowStandalone());
+            "panelUses", uses, "panelSettings", settings.json(),
+            "allowStandalone", body.allowStandalone() == null || body.allowStandalone(),
+            "allowSharing", Boolean.TRUE.equals(body.allowSharing()));
         var pageKeys = new BuiltinPageKeys(all());
         var entries = actualEntries(candidate, pageKeys);
         var use = (entryId == null ? entries.stream().findFirst()
@@ -2235,12 +2261,13 @@ public class ApplicationCatalog {
                 throw ApplicationRefusals.registrationChanged();
             lockEntryEventStream();
             boolean allowStandalone = body.allowStandalone() != null ? body.allowStandalone() : (old == null || allowsStandalone(old));
+            boolean allowSharing = body.allowSharing() != null ? body.allowSharing() : (old != null && allowsSharing(old));
             String category = body.category() != null ? body.category() : (old == null ? "business" : old.getString("category"));
             JSONObject stored;
             if (old != null && supplied == null) {
-                db.update("UPDATE sys_application SET entry=?::jsonb,entry_path=?,panel_uses=?::jsonb,panel_settings=?::jsonb,allow_standalone=?,category=?,updated_at=now() WHERE id=?",
+                db.update("UPDATE sys_application SET entry=?::jsonb,entry_path=?,panel_uses=?::jsonb,panel_settings=?::jsonb,allow_standalone=?,allow_sharing=?,category=?,updated_at=now() WHERE id=?",
                     entry.toJSONString(), entryPath, JSON.toJSONString(uses, JSONWriter.Feature.WriteMapNullValue),
-                    settings.json().toJSONString(), allowStandalone, category, id);
+                    settings.json().toJSONString(), allowStandalone, allowSharing, category, id);
                 stored = require(id);
             } else {
                 var declaration = new Declaration(supplied.names(), supplied.descriptions(), supplied.icon(), supplied.groups(),
@@ -2248,7 +2275,8 @@ public class ApplicationCatalog {
                 save(id, user.getDomainId(), "workbench", old == null ? firstPublishOwnerId : old.getString("ownerUserId"),
                     old == null ? firstPublishCoauthorIds : List.of(),
                     "product", old == null ? "apps" : old.getString("rail"), category,
-                    old == null ? 100 : old.getIntValue("sort"), entry, null, null, declaration, settings.json(), allowStandalone);
+                    old == null ? 100 : old.getIntValue("sort"), entry, null, null, declaration, settings.json(),
+                    allowStandalone, allowSharing);
                 stored = require(id);
             }
             if (writeOwnedProducts != null) {

@@ -87,6 +87,7 @@ const openReplySchema = z.object({
   viewer: viewerSchema,
   entry: applicationEntryResolutionSchema.omit({ pageSkillContext: true }).extend({
     allowStandalone: z.boolean(),
+    allowSharing: z.boolean().optional(),
   }),
   visibility: visibilitySchema,
 });

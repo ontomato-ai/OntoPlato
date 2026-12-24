@@ -32,7 +32,8 @@ public final class ApplicationCatalogueForm {
         objectSchema(JSONObject.of("kind", JSONObject.of("const", "id"), "id", STRING), List.of("kind", "id")),
         objectSchema(JSONObject.of("kind", JSONObject.of("const", "preset"), "agentKind", STRING), List.of("kind", "agentKind"))));
     private static final JSONObject IDENTITY_SCHEMA = objectSchema(JSONObject.of(
-        "names", STRING_MAP, "descriptions", STRING_MAP, "icon", ICON_STRING, "allowStandalone", BOOLEAN),
+        "names", STRING_MAP, "descriptions", STRING_MAP, "icon", ICON_STRING,
+        "allowStandalone", BOOLEAN, "allowSharing", BOOLEAN),
         List.of("names", "descriptions", "icon"));
     private static final JSONObject GROUPS_SCHEMA = PanelFormFields.arraySchema(objectSchema(
         JSONObject.of("key", STRING, "names", STRING_MAP, "sort", INTEGER), List.of("key", "names", "sort")));
@@ -65,9 +66,11 @@ public final class ApplicationCatalogueForm {
     public JSONObject identity(JSONObject app, JSONObject draft) {
         var values = draft == null ? JSONObject.of("names", app.getJSONObject("names"),
             "descriptions", app.getJSONObject("descriptions"), "icon", app.getString("icon"),
-            "allowStandalone", ApplicationCatalog.allowsStandalone(app)) : draft;
+            "allowStandalone", ApplicationCatalog.allowsStandalone(app),
+            "allowSharing", ApplicationCatalog.allowsSharing(app)) : draft;
         var fields = identityFields();
         fields.add(allowStandaloneField());
+        if (app.getJSONObject("entry") != null && ApplicationCatalog.panelManaged(app)) fields.add(allowSharingField());
         return describe(fields, values, draft == null ? List.of() : identityErrors(draft, copy),
             APPLICATIONS + app.getString("id") + "/identity", IDENTITY_SCHEMA);
     }
@@ -124,6 +127,7 @@ public final class ApplicationCatalogueForm {
             "declaration", JSONObject.of("names", new JSONObject(), "descriptions", new JSONObject(),
                 "icon", "pages", "groups", List.of()),
             "allowStandalone", true,
+            "allowSharing", false,
             "entry", JSONObject.of("path", ApplicationCatalog.assignedPanelRoot(id), "renderer", "panels"),
             "initialOpenEntryIds", List.of(), "panelUses", List.of()) : draft;
         var fields = entryFields(id);
@@ -132,6 +136,7 @@ public final class ApplicationCatalogueForm {
         fields.addFirst(field("/declaration", "identity", PanelFormFields.object(metadata, null), DECLARATION_SCHEMA, true));
         fields.add(field("/initialOpenEntryIds", "applicationAccess", PanelFormFields.stringArray(), STRING_ARRAY, true));
         fields.add(allowStandaloneField());
+        fields.add(allowSharingField());
         return describe(fields, values, draft == null ? List.of() : entryErrors(id, draft, null, conflicts),
             APPLICATIONS + id + "/panel-uses?create=true", registrationSchema(true));
     }
@@ -144,6 +149,10 @@ public final class ApplicationCatalogueForm {
 
     private JSONObject allowStandaloneField() {
         return field("/allowStandalone", "allowStandalone", PanelFormFields.switchControl(), BOOLEAN, false, "allowStandalone.help");
+    }
+
+    private JSONObject allowSharingField() {
+        return field("/allowSharing", "allowSharing", PanelFormFields.switchControl(), BOOLEAN, false, "allowSharing.help");
     }
 
     private JSONArray identityFields() {
@@ -222,7 +231,8 @@ public final class ApplicationCatalogueForm {
     private static JSONObject registrationSchema(boolean create) {
         var props = JSONObject.of("entry", ENTRY_SCHEMA, "panelUses", PanelFormFields.arraySchema(USE_SCHEMA),
             "declaration", DECLARATION_SCHEMA,
-            "framePanelId", STRING, "theme", OBJECT, "delivery", OBJECT, "allowStandalone", BOOLEAN,
+            "framePanelId", STRING, "theme", OBJECT, "delivery", OBJECT,
+            "allowStandalone", BOOLEAN, "allowSharing", BOOLEAN,
             "category", CATEGORY_SCHEMA);
         if (create) {
             props.put("initialOpenEntryIds", STRING_ARRAY);
@@ -256,6 +266,10 @@ public final class ApplicationCatalogueForm {
         if (values.containsKey("allowStandalone") && values.get("allowStandalone") != null
                 && !(values.get("allowStandalone") instanceof Boolean)) {
             errors.invalidOption("/allowStandalone", "Expected a boolean value");
+        }
+        if (values.containsKey("allowSharing") && values.get("allowSharing") != null
+                && !(values.get("allowSharing") instanceof Boolean)) {
+            errors.invalidOption("/allowSharing", "Expected a boolean value");
         }
     }
 
