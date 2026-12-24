@@ -75,6 +75,7 @@ export interface StoredAgentDefinition {
   description: string;
   icon: string | null;
   enabled: boolean;
+  showInAgentPicker?: boolean;
   systemPrompt: string | null;
   engine: AssistantAgentDefinition["engine"];
   modelSelection: ModelSelection;
@@ -101,6 +102,7 @@ export interface AgentRow {
   description: string;
   icon: string | null;
   enabled: boolean;
+  show_in_agent_picker?: boolean;
   system_prompt: string | null;
   engine?: AssistantAgentDefinition["engine"];
   model_selection: ModelSelection;
@@ -129,6 +131,7 @@ export function agentRowFromStoredRecord(record: StoredProductRecord): AgentRow 
     description: def.description ?? "",
     icon: def.icon ?? null,
     enabled: def.enabled ?? record.status !== "DISABLED",
+    show_in_agent_picker: def.showInAgentPicker,
     system_prompt: def.systemPrompt ?? null,
     engine: def.engine ?? null,
     model_selection: def.modelSelection ?? { modelId: null },
@@ -151,6 +154,7 @@ export function storedAgentDefinitionFromRow(row: AgentRow): StoredAgentDefiniti
     description: row.description,
     icon: row.icon,
     enabled: row.enabled,
+    showInAgentPicker: row.show_in_agent_picker,
     systemPrompt: row.system_prompt,
     engine: row.engine ?? null,
     modelSelection: row.model_selection,
