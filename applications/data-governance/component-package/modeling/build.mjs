@@ -3089,6 +3089,7 @@ import { message as antMessage } from 'ant-design-vue'
 import AModal from 'ant-design-vue/es/modal'
 import {parsePg,pgConnection} from './postgres-form.mjs'
 import {projectSourceTreeChanges} from '@/views/project-workbench/sourceTreeChanges.js'
+import {buildDatasourceDeletionImpactLines,DATASOURCE_DELETE_IMPACTS,confirmDatasourceDelete,formatImpactBytes} from '@/utils/ontologyDeleteConfirm.js'
 const props=defineProps(['member','bridge','resources','active','changes'])
 const emit=defineEmits(['model','locate','action','records','structure','reload-changes'])
 const activeRailTab='data'
@@ -3097,6 +3098,7 @@ const previewOpen=ref(false),previewTable=ref(null),modalOpen=ref(false),modalMo
 const previewTableIndex=ref(-1),sourceChangeFocus=ref(null)
 const datasourceProjectId=ref(0)
 const sourceTableSelectionKeys=ref([])
+const datasourceDeletePending=ref(false)
 const modelingScopePayload=ref({revision:0,scope_hash:'',items:[],can_edit:false,inline_preview:false,loaded:false})
 const modelingScopeQuickOpen=ref(false),modelingScopeQuickNode=ref(null),modelingScopeQuickAnchor=ref({x:0,y:0})
 const noop=()=>{}
@@ -3225,7 +3227,10 @@ function handleDatasourceAction(action,node){
  if(!action||!node)return
  if(action==='edit_datasource'){openEdit(node);return}
  if(action==='delete_datasource'){
-  AModal.confirm({title:'删除数据来源',content:'确认删除数据来源「'+node.title+'」？',okText:'确认删除',okType:'danger',cancelText:'取消',async onOk(){try{await props.bridge.sourceAction(action,node.rawSource||node);await refresh()}catch(error){message.error(error?.message||String(error))}}})
+  const id=Number(node.rawSource?.id??node.datasourceId??node.id)
+  const current=sources.value.find(source=>Number(source.rawSource?.id??source.id)===id)
+  if(!Number.isSafeInteger(id)||id<=0||!current){antMessage.error('数据来源已不在当前目录中，请刷新后重试');return}
+  void openDatasourceDeleteConfirm([current],false)
   return
  }
  if(action==='direct_mapping_quick_modeling'){emit('model',{source:node.datasourceId||node.id});return}
@@ -3233,6 +3238,72 @@ function handleDatasourceAction(action,node){
  if(['semantic_recognition','extract_knowledge'].includes(action)){emit('action',{key:action,sourceNode:node,sourceId:node.id});return}
  if(action==='assess_quality'){void showQualitySummary();return}
  void runSourceAction(action,node)
+}
+function handleSidebarBatchDelete({tab,keys}={}){
+ if(tab!=='data'){antMessage.warning('当前只支持批量删除数据来源');return}
+ const selectedKeys=[...new Set((Array.isArray(keys)?keys:[]).map(key=>String(key||'').trim()).filter(Boolean))]
+ if(!selectedKeys.length){antMessage.warning('请先勾选要删除的数据来源');return}
+ const byKey=new Map(sources.value.map(source=>[String(source.key),source]))
+ const selected=selectedKeys.map(key=>byKey.get(key))
+ if(selected.some(source=>!source)){antMessage.error('部分所选数据来源已不在当前目录中，请刷新后重试');return}
+ void openDatasourceDeleteConfirm(selected,true)
+}
+async function openDatasourceDeleteConfirm(selected,batch=false){
+ const items=Array.isArray(selected)?selected:[]
+ const ids=items.map(source=>Number(source.rawSource?.id??source.id))
+ if(!ids.length||ids.some(id=>!Number.isSafeInteger(id)||id<=0)||new Set(ids).size!==ids.length){antMessage.error('无法核实全部数据来源编号，未执行删除');return}
+ if(datasourceDeletePending.value){antMessage.info('数据来源删除正在处理，请勿重复提交');return}
+ const names=items.map(source=>String(source.name||source.title||('数据源 '+source.id)).trim())
+ let impact=null
+ try{const response=await props.bridge.getDatasourceDeletionImpact(ids);impact=response?.data||response||null}
+ catch(error){console.warn('Failed to load datasource deletion impact:',error);antMessage.error('无法读取数据源删除影响面，未执行删除；请刷新后重试');return}
+ const impactedIds=new Set((Array.isArray(impact?.datasources)?impact.datasources:[]).map(source=>Number(source?.id)).filter(id=>Number.isSafeInteger(id)&&id>0))
+ const missingIds=Array.isArray(impact?.missing_datasource_ids)?impact.missing_datasource_ids.map(Number):[]
+ if(missingIds.length||!Array.isArray(impact?.datasources)||ids.some(id=>!impactedIds.has(id))||impactedIds.size!==ids.length){
+  antMessage.error('删除影响面未能核实全部所选数据源，未执行删除；请刷新目录后重试');return
+ }
+ if(!/^[a-f0-9]{64}$/.test(String(impact?.impact_fingerprint||''))){
+  antMessage.error('删除影响指纹无法核实，未执行删除；请刷新目录后重试');return
+ }
+ const fileCount=Number(impact?.counts?.uploaded_files||0)
+ const subject=batch?'选中的 '+ids.length+' 个数据源':'数据来源「'+(names[0]||('数据源 '+ids[0]))+'」'
+ confirmDatasourceDelete({
+  subject,
+  impacts:[...buildDatasourceDeletionImpactLines(impact),...DATASOURCE_DELETE_IMPACTS],
+  purgeFilesOption:fileCount?{count:fileCount,sizeText:formatImpactBytes(impact?.total_file_size),defaultChecked:true}:null,
+  async onOk({purgeFiles}){
+   if(datasourceDeletePending.value)return
+   datasourceDeletePending.value=true
+   let writeAttempted=false
+   try{
+    const latestResponse=await props.bridge.getDatasourceDeletionImpact(ids,purgeFiles)
+    const latest=latestResponse?.data||latestResponse||null
+    if(latest?.impact_fingerprint!==impact.impact_fingerprint||!/^[a-f0-9]{64}$/.test(String(latest?.deletion_fingerprint||'')))
+     throw Error('数据源删除影响范围、项目或所选原件选项无法核实，请重新读取并确认；未执行删除')
+    const deletionFingerprint=latest.deletion_fingerprint
+    writeAttempted=true
+    await props.bridge.deleteDatasources({op:'delete',datasource_ids:ids,purge_files:purgeFiles,user_confirmed:true,...(deletionFingerprint?{deletion_fingerprint:deletionFingerprint}:{})})
+    await refresh()
+    if(String(status.value||'').startsWith('无法读取数据来源：'))
+     throw Error('删除请求已提交，但目录回读失败；请先手动刷新核对，不要重复删除')
+    const remaining=ids.filter(id=>sources.value.some(source=>Number(source.rawSource?.id??source.id)===id))
+    if(remaining.length)throw Error('删除请求已提交，但回读后仍有 '+remaining.length+' 个数据源；请先手动刷新核对，不要重复删除')
+    status.value=purgeFiles===false
+     ?'已核实删除 '+ids.length+' 个数据源（上传原件已保留在资料库）'
+     :'已核实删除 '+ids.length+' 个数据源'
+    antMessage.success(status.value)
+   }catch(error){
+    const text=String(error?.message||error||'数据源删除失败')
+    if(text==='已取消操作')antMessage.info('已取消删除，未执行删除')
+    else if(writeAttempted){
+     antMessage.error(text.includes('不要重复删除')?text:text+'；请求已提交或状态不确定，请先手动刷新核对，不要重复删除')
+     return
+    }else if(text.includes('影响范围已变化')){antMessage.error(text);return}
+    else antMessage.error(text)
+    throw error
+   }finally{datasourceDeletePending.value=false}
+  }
+ })
 }
 async function runSourceAction(action,node){pending.value=true;status.value='';try{await props.bridge.sourceAction(action,node.rawSource||node);status.value='操作完成，目录已刷新';await refresh(node.key)}catch(error){status.value=(error?.message||String(error));message.error(status.value)}finally{pending.value=false}}
 function handleTableAction(action,node){if(action==='preview-data'){openPreview(node);return}if(action==='map-to-ontology'||action==='quick-map-source-table'){
@@ -3344,6 +3415,7 @@ defineExpose({refresh,changeProjection,focusChange,selectedNode,sources,openMode
       @tree-expand="handleTreeExpand"
       @tree-title-click="handleTreeTitleClick"
       @datasource-row-action="handleDatasourceAction"
+      @batch-delete="handleSidebarBatchDelete"
       @table-row-action="handleTableAction"
       @open-table-data-preview="handlePreviewFromSidebar"
       @quick-map-source-tables="node => handleTableAction('map-to-ontology', node)"

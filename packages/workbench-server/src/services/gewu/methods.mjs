@@ -2,8 +2,16 @@
 // Only these named methods cross the panel boundary. Transport and project identity
 // are supplied by the server, never by the panel or the agent.
 import { createHash } from "node:crypto"
-export const reads = ["reviewOntologyRemoval","modelingPrescan","sourceOverview","tableSchema","listProjectChanges", "composerOptions", "conversationAgentId", "readCanvasProject", "readModelingScope", "readCompositionDrafts", "validateCanvasIdentity", "previewCompoundMapping", "readMappingTrial", "compareMappingTrial", "validateMappingRuleCanvas", "readDataSources", "readPermissionSnapshot", "readMappings", "manualCanvasPreview", "listWizardSources", "readWizardDraft", "readExpectedMatch", "directMappingProposal", "manualModelingDraft", "mappingTransformAdvice", "fetchAttributeTypeOptions", "validateClassIdentity", "previewModelRelation", "readModelRelationValidation", "jointInspect", "jointStatus", "listModelingDrafts", "readModelingDraft", "previewModelingDraft", "readLayout", "readLocks", "validateRelation", "readOntologyModel", "readGovernanceTodos", "readWorkbenchCoverage", "readWorkbenchChecks", "readSourceChanges", "readLatestQualityReport", "readLifecycleSummary", "listReleaseCandidates", "getReleaseCandidate", "getNextReleaseVersion", "listValidationSnapshots", "getValidationSnapshot", "listValidationFindings", "getDestinationStatus", "previewIdentityRebuild", "readVersions", "getVersionDetail", "readRollbackRecords", "diffOntology", "getReleasePackage", "getWaiverDetail", "listInstanceExtractionVersions", "extractionDependencies", "previewCanvasCompositionDataset", "previewInstanceDataset", "previewData", "readConnectors", "previewSource", "testDatabaseConnection", "testApiSource", "discoverApiSourceResources", "fetchApiSourceSchema", "previewApiSource", "previewModelingScopeImpact", "getChange", "getChangeRows", "getSourceChangeRenameCandidates", "previewSourceChangeImpact","readKnowledge","fieldProfile","readBusinessQuestions","searchQuestionSupportPaths","readAnalyticsSemantics","loadAnalyticsSemanticContext","validateQuestionSemantics","readQualityReport","readQualityFindings","investigateDataQuality","readKnowledgeDocuments","readKnowledgeDocumentChunks","readKnowledgeExtraction","suggestTemplateLayout","listApiSourceDrafts","readApiSourceDraft"];
-export const writes = ["deleteOntologyModel","writeOntology","directMappingCommit", "manualCanvasCommit", "saveMapping", "deleteMapping", "createAttribute", "updateAttribute", "deleteAttribute", "createObjectType", "updateObjectType", "deleteObjectType", "createModelRelation", "updateModelRelation", "deleteModelRelation", "createDomain", "saveDomain", "deleteDomain", "jointStart", "jointRetry", "saveModelingDraft", "applyModelingDraft", "discardModelingDraft", "saveLayout", "lockTargets", "unlockTargets", "startWorkbenchCheck", "setWorkbenchIssueDisposition", "updateQualityFindingStatus", "createSqlDataset", "createReleaseCandidate", "startCandidateValidation", "confirmReleaseCandidate", "publishReleaseCandidate", "confirmAndPublishReleaseCandidate", "cancelReleaseCandidate", "publishCurrent", "publishOntology", "createReleaseWaiver", "revokeReleaseWaiver", "initializeDestination", "acceptIdentityRebuild", "rollbackOntology", "createCanvasCompositionDataset", "sourceAction", "saveDatasource", "uploadSourceFile", "updateRelationship", "deleteRelationship", "confirmRelationships", "updateModelingScope", "bindSourceChangeRename", "approveSourceChange", "applySourceChange", "createSourceChangeSync", "rejectSourceChange", "handleChange","saveKnowledgeAsset","saveBusinessQuestion","saveQuestionValidation","applyAnalyticsSemantics","publishAnalyticsSemantics","startQualityRun","configureQualityIdentity","applyKnowledgeExtraction","importLocalFile","applyApiSourceOnboarding","importPreparedTables"];
+export const reads = ["reviewOntologyRemoval","modelingPrescan","sourceOverview","tableSchema","listProjectChanges", "composerOptions", "conversationAgentId", "readCanvasProject", "readModelingScope", "readCompositionDrafts", "validateCanvasIdentity", "previewCompoundMapping", "readMappingTrial", "compareMappingTrial", "validateMappingRuleCanvas", "readDataSources", "readPermissionSnapshot", "readMappings", "manualCanvasPreview", "listWizardSources", "readWizardDraft", "readExpectedMatch", "directMappingProposal", "manualModelingDraft", "mappingTransformAdvice", "fetchAttributeTypeOptions", "validateClassIdentity", "previewModelRelation", "readModelRelationValidation", "jointInspect", "jointStatus", "listModelingDrafts", "readModelingDraft", "previewModelingDraft", "readLayout", "readLocks", "validateRelation", "readOntologyModel", "readGovernanceTodos", "readWorkbenchCoverage", "readWorkbenchChecks", "readSourceChanges", "readLatestQualityReport", "readLifecycleSummary", "listReleaseCandidates", "getReleaseCandidate", "getNextReleaseVersion", "listValidationSnapshots", "getValidationSnapshot", "listValidationFindings", "getDestinationStatus", "previewIdentityRebuild", "readVersions", "getVersionDetail", "readRollbackRecords", "diffOntology", "getReleasePackage", "getWaiverDetail", "listInstanceExtractionVersions", "extractionDependencies", "previewCanvasCompositionDataset", "previewInstanceDataset", "previewData", "readConnectors", "previewSource", "getDatasourceDeletionImpact", "testDatabaseConnection", "testApiSource", "discoverApiSourceResources", "fetchApiSourceSchema", "previewApiSource", "previewModelingScopeImpact", "getChange", "getChangeRows", "getSourceChangeRenameCandidates", "previewSourceChangeImpact","readKnowledge","fieldProfile","readBusinessQuestions","searchQuestionSupportPaths","readAnalyticsSemantics","loadAnalyticsSemanticContext","validateQuestionSemantics","readQualityReport","readQualityFindings","investigateDataQuality","readKnowledgeDocuments","readKnowledgeDocumentChunks","readKnowledgeExtraction","suggestTemplateLayout","listApiSourceDrafts","readApiSourceDraft"];
+export const writes = ["deleteOntologyModel","writeOntology","directMappingCommit", "manualCanvasCommit", "saveMapping", "deleteMapping", "createAttribute", "updateAttribute", "deleteAttribute", "createObjectType", "updateObjectType", "deleteObjectType", "createModelRelation", "updateModelRelation", "deleteModelRelation", "createDomain", "saveDomain", "deleteDomain", "jointStart", "jointRetry", "saveModelingDraft", "applyModelingDraft", "discardModelingDraft", "saveLayout", "lockTargets", "unlockTargets", "startWorkbenchCheck", "setWorkbenchIssueDisposition", "updateQualityFindingStatus", "createSqlDataset", "createReleaseCandidate", "startCandidateValidation", "confirmReleaseCandidate", "publishReleaseCandidate", "confirmAndPublishReleaseCandidate", "cancelReleaseCandidate", "publishCurrent", "publishOntology", "createReleaseWaiver", "revokeReleaseWaiver", "initializeDestination", "acceptIdentityRebuild", "rollbackOntology", "createCanvasCompositionDataset", "sourceAction", "deleteDatasources", "saveDatasource", "uploadSourceFile", "updateRelationship", "deleteRelationship", "confirmRelationships", "updateModelingScope", "bindSourceChangeRename", "approveSourceChange", "applySourceChange", "createSourceChangeSync", "rejectSourceChange", "handleChange","saveKnowledgeAsset","saveBusinessQuestion","saveQuestionValidation","applyAnalyticsSemantics","publishAnalyticsSemantics","startQualityRun","configureQualityIdentity","applyKnowledgeExtraction","importLocalFile","applyApiSourceOnboarding","importPreparedTables"];
+function stableJson(value){
+ if(Array.isArray(value))return '['+value.map(stableJson).join(',')+']'
+ if(value&&typeof value==='object')return '{'+Object.keys(value).sort().map(key=>JSON.stringify(key)+':'+stableJson(value[key])).join(',')+'}'
+ return JSON.stringify(value)
+}
+function deletionImpactFingerprint(impact,projectId,datasourceIds,purgeFiles){
+ return createHash('sha256').update(stableJson({projectId,datasourceIds,purgeFiles,impact})).digest('hex')
+}
 export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("Assistant unavailable") }) {
  const dgGet = path => dgRequest(path)
  const sourceId = id => {
@@ -117,6 +125,37 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
  async function previewInstanceDataset(payload={}){return apiPost('/v1/data-access/sql-datasets',{...payload,preview:true})}
  async function previewData(sourceId,params={}){return apiRead('/v1/data-access/sources/'+encodeURIComponent(sourceId)+'/preview',params||{})}
  async function previewSource(table){const q=new URLSearchParams({project_id:String(dg.projectId),table_name:table.tableName,schema_name:table.schemaName||'public',limit:'8'});if(table.tableRef)q.set('table_ref',table.tableRef);return dgGet('/v1/data-access/sources/'+sourceId(table.sourceId)+'/preview?'+q.toString())}
+  function normalizeDatasourceIds(values){
+   if(!Array.isArray(values)||values.length<1)throw Error('请至少选择一个数据源')
+   const ids=values.map(value=>Number(sourceId(value)))
+   if(ids.some(id=>!Number.isSafeInteger(id)||id<=0)||new Set(ids).size!==ids.length)throw Error('数据源编号无效或重复')
+   return ids
+  }
+  async function getDatasourceDeletionImpact(values,purgeFiles=true){
+   const ids=normalizeDatasourceIds(values)
+   if(typeof purgeFiles!=='boolean')throw Error('请明确是否清理上传原件')
+   const query=new URLSearchParams({project_id:String(dg.projectId),datasource_ids:ids.join(',')})
+   const impact=await dgGet('/v1/data-access/sources/deletion-impact?'+query.toString())
+   if(!impact||typeof impact!=='object'||Array.isArray(impact))throw Error('删除影响面响应无法核实')
+   return {...impact,impact_fingerprint:deletionImpactFingerprint(impact,dg.projectId,ids,null),deletion_fingerprint:deletionImpactFingerprint(impact,dg.projectId,ids,purgeFiles)}
+  }
+  async function deleteDatasources(payload={}){
+   if(!payload||typeof payload!=='object'||Array.isArray(payload)||payload.op!=='delete'||payload.user_confirmed!==true||
+      typeof payload.purge_files!=='boolean'||(payload.deletion_fingerprint!==undefined&&!/^[a-f0-9]{64}$/.test(String(payload.deletion_fingerprint))))throw Error('数据源删除必须经过确认并明确原件处置方式')
+   const ids=normalizeDatasourceIds(payload.datasource_ids)
+   const purgeFiles=payload.purge_files
+   const pid=String(dg.projectId)
+   const result=await dgRequest('/v1/data-access/sources/batch-delete?project_id='+pid,{method:'POST',body:JSON.stringify({datasource_ids:ids,purge_files:purgeFiles})})
+   let catalog
+   try{catalog=await dgGet('/v1/data-access/sources?project_id='+pid)}catch(error){throw Error('删除请求已提交，但目录回读失败；请先手动刷新核对，不要重复删除',{cause:error})}
+   const rows=Array.isArray(catalog)?catalog:Array.isArray(catalog?.sources)?catalog.sources:Array.isArray(catalog?.data?.sources)?catalog.data.sources:null
+   if(!rows)throw Error('删除请求已提交，但目录回读结果无法核实；请先手动刷新核对，不要重复删除')
+   const remaining=ids.filter(id=>rows.some(row=>Number(row?.id??row?.datasource_id)===id))
+   if(remaining.length)throw Error('删除请求已提交，但回读后仍有 '+remaining.length+' 个数据源；请先手动刷新核对，不要重复删除')
+   const deleted=Number(result?.deleted)
+   if(Number.isFinite(deleted)&&deleted!==ids.length)throw Error('删除请求已提交，但服务端回执数量与回读不一致；请先手动刷新核对，不要重复删除')
+   return {...(result&&typeof result==='object'?result:{}),requested_datasource_ids:ids,verified_deleted_ids:ids,purge_files:purgeFiles}
+  }
  async function relationshipRequest(path,method='POST',body){return dgRequest(path+'?project_id='+String(dg.projectId),{method,body:body===undefined?undefined:JSON.stringify(body)})}
  async function updateRelationship(data){return relationshipRequest('/v1/data-access/relationships','PUT',data)}
  async function deleteRelationship(data){return relationshipRequest('/v1/data-access/relationships','DELETE',data)}
@@ -658,7 +697,29 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
    if (['failed','cancelled'].includes(status)) throw new Error('数据源已创建，但解析失败：' + (job?.error || '请到数据源页面重试'))
    return { ...uploaded, datasource, onboarding: job }
  }
- async function sourceAction(action,source={}){const pid=String(dg.projectId);const id=action==='batch_delete_datasource'?null:sourceId(source.id);switch(action){case'recognize_schema':return dgRequest('/v1/data-access/sources/'+id+'/recognize-structure?project_id='+pid,{method:'POST'});case'test_connection':return dgRequest('/v1/data-access/sources/'+id+'/test-connection?project_id='+pid,{method:'POST'});case'scan_source_changes':return dgRequest('/v1/data-access/schema-drift/scan?project_id='+pid+'&datasource_id='+id+'&force=true&trigger=manual',{method:'POST'});case'configure_source_change_policy':return dgGet('/v1/data-access/source-change-policy?project_id='+pid+'&source_id='+id);case'scan_source_identity':return dgGet('/v1/data-access/sources/'+id+'/identity-readiness?project_id='+pid+'&scan=true');case'scan_data_change':return dgRequest('/v1/data-access/sources/'+id+'/scan-data-change?project_id='+pid,{method:'POST'});case'start_source_cdc':return dgRequest('/v1/data-access/sources/'+id+'/cdc?project_id='+pid,{method:'POST',body:'{}'});case'pause_source_cdc':case'resume_source_cdc':case'stop_source_cdc':return dgRequest('/v1/data-access/sources/'+id+'/cdc/'+action.replace('_source_cdc','')+'?project_id='+pid,{method:'POST'});case'delete_datasource':return dgRequest('/v1/data-access/sources/'+id+'?project_id='+pid+'&purge_files=true',{method:'DELETE'});case'batch_delete_datasource':return dgRequest('/v1/data-access/sources/batch-delete?project_id='+pid,{method:'POST',body:JSON.stringify({datasource_ids:source.ids,purge_files:true})});default:throw Error('暂未接入该数据源操作') }}
+ async function sourceAction(action,source={}){
+  const pid=String(dg.projectId)
+  const id=action==='batch_delete_datasource'?null:sourceId(source.id)
+  switch(action){
+   case'recognize_schema':return dgRequest('/v1/data-access/sources/'+id+'/recognize-structure?project_id='+pid,{method:'POST'})
+   case'test_connection':return dgRequest('/v1/data-access/sources/'+id+'/test-connection?project_id='+pid,{method:'POST'})
+   case'scan_source_changes':return dgRequest('/v1/data-access/schema-drift/scan?project_id='+pid+'&datasource_id='+id+'&force=true&trigger=manual',{method:'POST'})
+   case'configure_source_change_policy':return dgGet('/v1/data-access/source-change-policy?project_id='+pid+'&source_id='+id)
+   case'scan_source_identity':return dgGet('/v1/data-access/sources/'+id+'/identity-readiness?project_id='+pid+'&scan=true')
+   case'scan_data_change':return dgRequest('/v1/data-access/sources/'+id+'/scan-data-change?project_id='+pid,{method:'POST'})
+   case'start_source_cdc':return dgRequest('/v1/data-access/sources/'+id+'/cdc?project_id='+pid,{method:'POST',body:'{}'})
+   case'pause_source_cdc':case'resume_source_cdc':case'stop_source_cdc':return dgRequest('/v1/data-access/sources/'+id+'/cdc/'+action.replace('_source_cdc','')+'?project_id='+pid,{method:'POST'})
+   case'delete_datasource':{
+    const query=new URLSearchParams({project_id:pid,purge_files:source.purge_files===false?'false':'true'})
+    return dgRequest('/v1/data-access/sources/'+id+'?'+query.toString(),{method:'DELETE'})
+   }
+   case'batch_delete_datasource':{
+    const ids=normalizeDatasourceIds(source.ids??source.datasource_ids)
+    return dgRequest('/v1/data-access/sources/batch-delete?project_id='+pid,{method:'POST',body:JSON.stringify({datasource_ids:ids,purge_files:source.purge_files!==false})})
+   }
+   default:throw Error('暂未接入该数据源操作')
+  }
+ }
 
  async function directMappingProposal(payload={}){const body={...(payload||{}),project_id:Number(payload?.project_id||dg.projectId)||Number(dg.projectId)};return apiPost('/v1/ontology/direct-mapping-proposal',body)}
  async function directMappingCommit(payload={}){const body={...payload,project_id:Number(dg.projectId)};return apiPost('/v1/ontology/direct-mapping-commit',body)}
@@ -950,6 +1011,8 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
    previewData,
    readConnectors,
    previewSource,
+   getDatasourceDeletionImpact,
+   deleteDatasources,
    sourceAction,
    saveDatasource,
    testDatabaseConnection,

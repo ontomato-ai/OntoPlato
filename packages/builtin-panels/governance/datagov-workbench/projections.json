@@ -430,10 +430,22 @@
             "id": "gewu.previewSource"
           }
         },
+        "gewu_getDatasourceDeletionImpact": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.getDatasourceDeletionImpact"
+          }
+        },
         "gewu_sourceAction": {
           "operation": {
             "kind": "PlatformOperation",
             "id": "gewu.sourceAction"
+          }
+        },
+        "gewu_deleteDatasources": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.deleteDatasources"
           }
         },
         "gewu_saveDatasource": {

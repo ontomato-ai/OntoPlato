@@ -21,9 +21,17 @@ describe("native GeWu product bindings", () => {
     const members = JSON.parse(source("projections.json"));
     const entries = members.flatMap(({ input }: { input: { operations: Record<string, unknown> } }) => Object.entries(input.operations));
     const operations = Object.fromEntries(entries);
+    const catalog = JSON.parse(readFileSync(new URL("../../../../../data-engine-core/src/main/resources/productstorage/builtin-product-catalog.generated.json", import.meta.url), "utf8"));
+    const builtinPanel = catalog.items.find((item: { id: string }) => item.id === "builtin-product-datagov-workbench");
+    const builtinProjection = catalog.items.find((item: { id: string }) => item.id === "builtin-product-gewu-source-browser");
     expect(Object.keys(operations)).toHaveLength(entries.length);
     expect(operations.testSource).toBeUndefined();
     expect(source("panel.mjs")).not.toMatch(/fetch\s*\(|localStorage|datagov-session/);
+    expect(source("panel.mjs")).toMatch(/usePanelOperation\('sources','gewu_deleteDatasources'/);
+    expect(source("panel.mjs")).not.toMatch(/usePanelOperation\([^)]*gewu_sourceAction/);
+    expect(builtinPanel?.definition?.content?.module).toContain("gewu_deleteDatasources");
+    expect(builtinProjection?.definition?.operations?.gewu_getDatasourceDeletionImpact?.operation?.id).toBe("gewu.getDatasourceDeletionImpact");
+    expect(builtinProjection?.definition?.operations?.gewu_deleteDatasources?.operation?.id).toBe("gewu.deleteDatasources");
     expect(source("panel.html")).not.toMatch(/iframe/i);
     const names = [...reads, ...writes];
     const methods = modelingMethods({ projectId: 7 }, vi.fn(), vi.fn());
@@ -133,6 +141,199 @@ describe("native GeWu product bindings", () => {
     expect(call).toHaveBeenCalledTimes(1);
     expect(call.mock.calls[0]![0]).toBe("/v1/ontology/modeling-prescan?project_id=7");
     expect(JSON.parse(String(call.mock.calls[0]![1]?.body))).toEqual({project_id:7,datasource_ids:[2,3]});
+  });
+
+  it("reads deletion impact, forwards purge_files, sends one batch request, and verifies the refreshed catalog", async () => {
+    const impact = {
+      datasources: [{ id: 2, name: "orders" }, { id: 3, name: "customers" }],
+      missing_datasource_ids: [], files: [], shared_file_ids: [], total_file_size: 0,
+      counts: { uploaded_files: 0, field_mappings: 2 },
+    };
+    const calls: Array<[string, RequestInit | undefined]> = [];
+    const request = vi.fn(async (path: string, options?: RequestInit) => {
+      calls.push([path, options]);
+      if (path.includes("/sources/deletion-impact?")) return impact;
+      if (options?.method === "POST") return { deleted: 2 };
+      if (path.includes("/sources?project_id=")) return [{ id: 4, name: "keep" }];
+      throw Error("unexpected bridge path: " + path);
+    });
+    const methods = modelingMethods({ projectId: 7 }, request);
+    const preview = await methods.getDatasourceDeletionImpact!([2, 3], false) as Record<string, unknown>;
+    const keepOriginalPreview = await methods.getDatasourceDeletionImpact!([2, 3], true) as Record<string, unknown>;
+    expect(preview.impact_fingerprint).toMatch(/^[a-f0-9]{64}$/);
+    expect(preview.deletion_fingerprint).toMatch(/^[a-f0-9]{64}$/);
+    expect(preview.deletion_fingerprint).not.toBe(keepOriginalPreview.deletion_fingerprint);
+    expect(calls[0]![0]).toBe("/v1/data-access/sources/deletion-impact?project_id=7&datasource_ids=2%2C3");
+    await expect(methods.deleteDatasources!({
+      op: "delete", datasource_ids: [2, 3], purge_files: false, user_confirmed: true,
+      deletion_fingerprint: preview.deletion_fingerprint,
+    })).resolves.toMatchObject({ requested_datasource_ids: [2, 3], verified_deleted_ids: [2, 3], purge_files: false });
+    const posts = calls.filter(([, options]) => options?.method === "POST");
+    expect(posts).toHaveLength(1);
+    expect(posts[0]![0]).toBe("/v1/data-access/sources/batch-delete?project_id=7");
+    expect(JSON.parse(String(posts[0]![1]?.body))).toEqual({ datasource_ids: [2, 3], purge_files: false });
+    expect(calls.filter(([path]) => path.includes("/sources?project_id=7"))).toHaveLength(1);
+  });
+
+  it("binds deletion fingerprints to the server project, exact IDs, and file option", async () => {
+    const calls: string[] = [];
+    const request = vi.fn(async (path: string) => { calls.push(path); return {
+      datasources: [{ id: 2, name: "orders" }, { id: 3, name: "customers" }],
+      missing_datasource_ids: [], files: [], shared_file_ids: [], total_file_size: 0, counts: {},
+    }; });
+    const projectSeven = modelingMethods({ projectId: 7 }, request);
+    const projectEight = modelingMethods({ projectId: 8 }, request);
+    const base = await projectSeven.getDatasourceDeletionImpact!([2, 3], false) as Record<string, unknown>;
+    const otherProject = await projectEight.getDatasourceDeletionImpact!([2, 3], false) as Record<string, unknown>;
+    const otherOrder = await projectSeven.getDatasourceDeletionImpact!([3, 2], false) as Record<string, unknown>;
+    const purge = await projectSeven.getDatasourceDeletionImpact!([2, 3], true) as Record<string, unknown>;
+    expect(new Set([base.deletion_fingerprint, otherProject.deletion_fingerprint, otherOrder.deletion_fingerprint, purge.deletion_fingerprint]).size).toBe(4);
+    expect(calls.some(path => path.includes("project_id=7"))).toBe(true);
+    expect(calls.some(path => path.includes("project_id=8"))).toBe(true);
+  });
+
+  it("keeps legacy sourceAction deletion compatible while honoring explicit purge_files values", async () => {
+    const calls: Array<[string, RequestInit | undefined]> = [];
+    const request = vi.fn(async (path: string, options?: RequestInit) => { calls.push([path, options]); return {}; });
+    const methods = modelingMethods({ projectId: 7 }, request);
+    await methods.sourceAction!("delete_datasource", { id: 9 });
+    await methods.sourceAction!("delete_datasource", { id: 9, purge_files: false });
+    await methods.sourceAction!("batch_delete_datasource", { ids: [9, 10], purge_files: false });
+    await methods.sourceAction!("batch_delete_datasource", { datasource_ids: [10, 11] });
+    expect(calls.map(([path, options]) => [path, options?.method, options?.body])).toEqual([
+      ["/v1/data-access/sources/9?project_id=7&purge_files=true", "DELETE", undefined],
+      ["/v1/data-access/sources/9?project_id=7&purge_files=false", "DELETE", undefined],
+      ["/v1/data-access/sources/batch-delete?project_id=7", "POST", JSON.stringify({ datasource_ids: [9, 10], purge_files: false })],
+      ["/v1/data-access/sources/batch-delete?project_id=7", "POST", JSON.stringify({ datasource_ids: [10, 11], purge_files: true })],
+    ]);
+  });
+
+  it("marks ambiguous post-delete readback failures and residual sources as non-retryable", async () => {
+    for (const readback of ["failure", "residual"] as const) {
+      const posts: unknown[] = [];
+      const request = vi.fn(async (path: string, options?: RequestInit) => {
+        if (path.includes("/sources/deletion-impact?")) return {
+          datasources: [{ id: 2, name: "orders" }], missing_datasource_ids: [], files: [], shared_file_ids: [],
+          total_file_size: 0, counts: { uploaded_files: 0 },
+        };
+        if (options?.method === "POST") { posts.push(JSON.parse(String(options.body))); return { deleted: 1 }; }
+        if (path.includes("/sources?project_id=")) {
+          if (readback === "failure") throw Error("fixture readback unavailable");
+          return [{ id: 2, name: "orders" }];
+        }
+        throw Error("unexpected bridge path: " + path);
+      });
+      const methods = modelingMethods({ projectId: 7 }, request);
+      const impact = await methods.getDatasourceDeletionImpact!([2]) as Record<string, unknown>;
+      await expect(methods.deleteDatasources!({
+        op: "delete", datasource_ids: [2], purge_files: true, user_confirmed: true,
+        deletion_fingerprint: impact.deletion_fingerprint,
+      })).rejects.toThrow("请先手动刷新核对，不要重复删除");
+      expect(posts).toHaveLength(1);
+    }
+  });
+
+  it("preserves a human deletion receipt and refuses a stale pre-confirmation fingerprint", async () => {
+    const { panelOperationStore } = await import("../../product-panels/operation-store");
+    vi.stubEnv("DATAGOV_ASSERTION_SECRET", "unit-test-only");
+    vi.stubEnv("DATAGOV_API_URL", "http://fixture.invalid");
+    const op = gewuOperations.find(item => item.handlerRef === "gewu.deleteDatasources");
+    if (!op || op.effect !== "write" || !op.prepareCall) throw Error("missing delete preparation guard");
+    let impact = {
+      datasources: [{ id: 9, name: "测试源" }], missing_datasource_ids: [], files: [], shared_file_ids: [],
+      total_file_size: 0, counts: { uploaded_files: 0, field_mappings: 1 },
+    };
+    const posts: unknown[] = [];
+    vi.stubGlobal("fetch", async (inputUrl: URL | string, options?: RequestInit) => {
+      const url = new URL(inputUrl);
+      if (url.pathname.endsWith("/platform/session")) return Response.json({ access_token: "mock", project_id: 7 });
+      if (url.pathname.endsWith("/sources/deletion-impact")) return Response.json({ data: impact });
+      if (options?.method === "POST") { posts.push(options.body); return Response.json({ data: { deleted: 1 } }); }
+      throw Error("unexpected fetch: " + url.pathname);
+    });
+    const receipt = await invokeGeWu(host, "getDatasourceDeletionImpact", { args: [[9], false] }) as Record<string, unknown>;
+    const call = { target: null, input: { args: [{ op: "delete", datasource_ids: [9], purge_files: false, user_confirmed: true,
+      deletion_fingerprint: receipt.deletion_fingerprint }] } };
+    await expect(op.prepareCall(host, call, {})).resolves.toEqual(call);
+    impact = { ...impact, counts: { ...impact.counts, field_mappings: 2 } };
+    await expect(op.prepareCall(host, call, {})).rejects.toMatchObject({ code: "GEWU_DATASOURCE_DELETE_IMPACT_CHANGED" });
+    await expect(op.prepareCall(host, { ...call, input: { args: [{ ...call.input.args[0], deletion_fingerprint: undefined }] } }, {}))
+      .rejects.toMatchObject({ code: "GEWU_DATASOURCE_DELETE_IMPACT_CHANGED" });
+
+    // Simulate the second race window: the human receipt passes prepareCall, then the
+    // impact changes before the platform dispatches the prepared operation.
+    const refreshedReceipt = await invokeGeWu(host, "getDatasourceDeletionImpact", { args: [[9], false] }) as Record<string, unknown>;
+    const refreshedCall = { target: null, input: { args: [{ op: "delete", datasource_ids: [9], purge_files: false,
+      user_confirmed: true, deletion_fingerprint: refreshedReceipt.deletion_fingerprint }] } };
+    const prepared = await op.prepareCall(host, refreshedCall, {});
+    impact = { ...impact, counts: { ...impact.counts, field_mappings: 3 } };
+    const intent = { operation: { handlerRef: "gewu.deleteDatasources" }, dispatched: true, invalidated: false,
+      initiator: { domainId: "fixture", userId: "reader" }, source: { kind: "human" } };
+    const get = vi.spyOn(panelOperationStore, "get").mockResolvedValue({ kind: "current", intent } as never);
+    try {
+      await expect(invokeGeWu(host, "deleteDatasources", prepared.input, "human-intent"))
+        .rejects.toMatchObject({ code: "GEWU_DATASOURCE_DELETE_IMPACT_CHANGED" });
+    } finally { get.mockRestore(); }
+    expect(posts).toEqual([]);
+  });
+
+  it("does not let the legacy sourceAction deletion operation run in an Agent Run", async () => {
+    const { panelOperationStore } = await import("../../product-panels/operation-store");
+    const op = gewuOperations.find(item => item.handlerRef === "gewu.sourceAction");
+    if (!op || op.effect !== "write" || !op.prepareCall) throw Error("missing legacy operation guard");
+    const agentRun = { sessionId: "local", runId: "test", toolCallId: "legacy-delete" };
+    await expect(op.prepareCall(host, { target: null, input: { args: ["batch_delete_datasource", { ids: [9, 10] }] } }, { agentRun }))
+      .rejects.toMatchObject({ code: "GEWU_SCOPE_INVALID" });
+    const get = vi.spyOn(panelOperationStore, "get").mockResolvedValue({ kind: "current", intent: {
+      source: { kind: "agent-page" },
+    } as never } as never);
+    try {
+      await expect(invokeGeWu(host, "sourceAction", { args: ["batch_delete_datasource", { ids: [9, 10] }] }, "legacy-intent"))
+        .rejects.toMatchObject({ code: "GEWU_SCOPE_INVALID" });
+    } finally { get.mockRestore(); }
+  });
+
+  it("accepts the page's single confirmed batch receipt once and dispatches one project-scoped write", async () => {
+    const { panelOperationStore } = await import("../../product-panels/operation-store");
+    vi.stubEnv("DATAGOV_ASSERTION_SECRET", "unit-test-only");
+    vi.stubEnv("DATAGOV_API_URL", "http://fixture.invalid");
+    const impact = {
+      datasources: [{ id: 2, name: "订单源" }, { id: 3, name: "客户源" }], missing_datasource_ids: [],
+      files: [], shared_file_ids: ["shared"], total_file_size: 2048,
+      counts: { uploaded_files: 2, field_mappings: 4, field_mapping_review_candidates: 1, knowledge_sources: 2 },
+    };
+    const posts: Array<{ url: string; body: unknown }> = [];
+    vi.stubGlobal("fetch", async (inputUrl: URL | string, options?: RequestInit) => {
+      const url = new URL(inputUrl);
+      if (url.pathname.endsWith("/platform/session")) return Response.json({ access_token: "mock", project_id: 7 });
+      if (url.pathname.endsWith("/sources/deletion-impact")) return Response.json({ data: impact });
+      if (url.pathname.endsWith("/sources/batch-delete") && options?.method === "POST") {
+        posts.push({ url: String(url), body: JSON.parse(String(options.body)) });
+        return Response.json({ data: { deleted: 2 } });
+      }
+      if (url.pathname.endsWith("/data-access/sources")) return Response.json({ data: [{ id: 4, name: "留存源" }] });
+      throw Error("unexpected fetch: " + url.pathname);
+    });
+    const op = gewuOperations.find(item => item.handlerRef === "gewu.deleteDatasources");
+    if (!op || op.effect !== "write" || !op.prepareCall) throw Error("missing delete preparation guard");
+    const receipt = await invokeGeWu(host, "getDatasourceDeletionImpact", { args: [[2, 3], false] }) as Record<string, unknown>;
+    const call = { target: null, input: { args: [{
+      op: "delete", datasource_ids: [2, 3], purge_files: false, user_confirmed: true,
+      deletion_fingerprint: receipt.deletion_fingerprint,
+    }] } };
+    const prepared = await op.prepareCall(host, call, {});
+    const intent = {
+      operation: { handlerRef: "gewu.deleteDatasources" }, dispatched: true, invalidated: false,
+      initiator: { domainId: "fixture", userId: "reader" }, source: { kind: "human" },
+    };
+    const get = vi.spyOn(panelOperationStore, "get").mockResolvedValue({ kind: "current", intent } as never);
+    try {
+      await expect(invokeGeWu(host, "deleteDatasources", prepared.input, "human-intent"))
+        .resolves.toMatchObject({ verified_deleted_ids: [2, 3], purge_files: false });
+      expect(posts).toHaveLength(1);
+      expect(new URL(posts[0]!.url).searchParams.get("project_id")).toBe("7");
+      expect(posts[0]!.body).toEqual({ datasource_ids: [2, 3], purge_files: false });
+    } finally { get.mockRestore(); }
   });
 
   it("uses one native write, honors platform confirmation and never touches draft or release endpoints", async () => {
@@ -316,6 +517,120 @@ describe("native GeWu product bindings", () => {
     const blocked = gewuOperations.find(o => o.handlerRef === "gewu.saveMapping");
     if (blocked?.effect !== "write" || !blocked?.prepareCall) throw Error("missing write guard");
     await expect(blocked.prepareCall(host, { target: null, input: { args: [1, payload] } }, { agentRun })).rejects.toThrow();
+  });
+
+  it("offers only controlled datasource deletion after an impact ask and rechecks its basis before the single write", async () => {
+    const { panelOperationStore } = await import("../../product-panels/operation-store");
+    vi.stubEnv("DATAGOV_ASSERTION_SECRET", "unit-test-only");
+    vi.stubEnv("DATAGOV_API_URL", "http://fixture.invalid");
+    const op = gewuOperations.find(o => o.handlerRef === "gewu.deleteDatasources");
+    if (!op || op.effect !== "write" || !op.prepareCall || !op.describeConfirmation) throw Error("missing controlled delete operation");
+    expect(op.inspectImpact).toBeUndefined();
+    expect(op.inputSchema.safeParse({ args: [{ op: "delete", datasource_ids: [2], purge_files: false, user_confirmed: false }] }).success).toBe(true);
+    expect(op.inputSchema.safeParse({ args: [{ op: "rename", datasource_ids: [2], purge_files: false, user_confirmed: false }] }).success).toBe(false);
+    const agentRun = { sessionId: "local", runId: "test", toolCallId: "fixture-delete" };
+    const input = { args: [{ op: "delete", datasource_ids: [2, 3], purge_files: false, user_confirmed: false }] };
+    let impact: {
+      datasources: Array<{ id: number; name: string }>;
+      missing_datasource_ids: number[];
+      files: unknown[];
+      shared_file_ids: string[];
+      total_file_size: number;
+      counts: Record<string, number>;
+    } = {
+      datasources: [{ id: 2, name: "订单源" }, { id: 3, name: "客户源" }],
+      missing_datasource_ids: [], files: [], shared_file_ids: ["shared"], total_file_size: 2048,
+      counts: { uploaded_files: 2, field_mappings: 4, field_mapping_review_candidates: 1, knowledge_sources: 2 },
+    };
+    const posts: Array<{ url: string; body: unknown }> = [];
+    vi.stubGlobal("fetch", async (inputUrl: URL | string, options?: RequestInit) => {
+      const url = new URL(inputUrl);
+      if (url.pathname.endsWith("/platform/session")) return Response.json({ access_token: "mock", project_id: 7 });
+      if (url.pathname.endsWith("/sources/deletion-impact")) return Response.json({ data: impact });
+      if (url.pathname.endsWith("/sources/batch-delete") && options?.method === "POST") {
+        posts.push({ url: String(url), body: JSON.parse(String(options.body)) });
+        return Response.json({ data: { deleted: 2 } });
+      }
+      if (url.pathname.endsWith("/data-access/sources")) return Response.json({ data: [{ id: 4, name: "留存源" }] });
+      throw Error("unexpected fetch: " + url.pathname);
+    });
+    const prepared = await op.prepareCall(host, { target: null, input }, { agentRun });
+    const preparedPayload = (prepared.input as { args: Array<Record<string, unknown>> }).args[0]!;
+    expect(preparedPayload.user_confirmed).toBe(false);
+    expect(preparedPayload.deletion_fingerprint).toMatch(/^[a-f0-9]{64}$/);
+    const summary = await op.describeConfirmation(host, prepared);
+    expect(summary?.target).toContain("订单源");
+    expect(summary?.target).toContain("客户源");
+    expect(summary?.summary).toContain("字段映射 4 条");
+    expect(summary?.summary).toContain("上传原件 2 个");
+    expect(summary?.summary).toContain("将保留上传原件");
+    expect(summary?.summary).toContain("共享原件也始终保留");
+    expect(posts).toEqual([]); // Showing the platform ask does not delete anything.
+    await expect(op.prepareCall(host, { target: null, input: { args: [{
+      op: "delete", datasource_ids: [2, 3], purge_files: false, user_confirmed: false,
+      deletion_fingerprint: preparedPayload.deletion_fingerprint,
+    }] } }, { agentRun })).rejects.toMatchObject({ code: "GEWU_SCOPE_INVALID" });
+
+    impact = { ...impact, datasources: [{ id: 2, name: "订单源" }], missing_datasource_ids: [3] };
+    await expect(op.prepareCall(host, { target: null, input }, { agentRun })).rejects.toMatchObject({
+      code: "GEWU_DATASOURCE_DELETE_SCOPE_CHANGED",
+    });
+    expect(posts).toEqual([]);
+    impact = {
+      datasources: [{ id: 2, name: "订单源" }, { id: 3, name: "客户源" }],
+      missing_datasource_ids: [], files: [], shared_file_ids: ["shared"], total_file_size: 2048,
+      counts: { uploaded_files: 2, field_mappings: 4, field_mapping_review_candidates: 1, knowledge_sources: 2 },
+    };
+
+    let currentIntent: {
+      operation: { handlerRef: string }; dispatched: boolean; invalidated: boolean;
+      initiator: { domainId: string; userId: string };
+      source: { kind: string; autoMode: boolean; sessionId: string; questionId: string | null; confirmedBy: string };
+    } = {
+      operation: { handlerRef: "gewu.deleteDatasources" }, dispatched: true, invalidated: false,
+      initiator: { domainId: "fixture", userId: "reader" },
+      source: { kind: "agent-page", autoMode: false, sessionId: "local", questionId: "ask-1", confirmedBy: "reader" },
+    };
+    const get = vi.spyOn(panelOperationStore, "get").mockImplementation(async () => ({ kind: "current", intent: currentIntent } as never));
+    try {
+      currentIntent.source.confirmedBy = "";
+      await expect(invokeGeWu(host, "deleteDatasources", prepared.input, "intent")).rejects.toMatchObject({ code: "GEWU_SCOPE_INVALID" });
+      expect(posts).toEqual([]); // A pending or cancelled platform ask cannot reach the delete bridge.
+      currentIntent.source.confirmedBy = "reader";
+      currentIntent.initiator.userId = "different-reader";
+      await expect(invokeGeWu(host, "deleteDatasources", prepared.input, "intent")).rejects.toMatchObject({ code: "GEWU_SCOPE_INVALID" });
+      expect(posts).toEqual([]);
+      currentIntent.initiator.userId = "reader";
+      const stale = { ...impact, counts: { ...impact.counts, field_mappings: 5 } };
+      impact = stale;
+      await expect(invokeGeWu(host, "deleteDatasources", prepared.input, "intent")).rejects.toMatchObject({
+        code: "GEWU_DATASOURCE_DELETE_IMPACT_CHANGED",
+      });
+      expect(posts).toEqual([]);
+
+      const refreshed = await op.prepareCall(host, { target: null, input }, { agentRun });
+      const refreshedSummary = await op.describeConfirmation(host, refreshed);
+      expect(refreshedSummary?.summary).toContain("字段映射 5 条");
+      const changedOption = { args: [{ ...(refreshed.input as { args: Array<Record<string, unknown>> }).args[0], purge_files: true }] };
+      await expect(invokeGeWu(host, "deleteDatasources", changedOption, "intent")).rejects.toMatchObject({
+        code: "GEWU_DATASOURCE_DELETE_IMPACT_CHANGED",
+      });
+      expect(posts).toEqual([]);
+      currentIntent = {
+        ...currentIntent,
+        source: { kind: "agent-page", autoMode: false, sessionId: "local", questionId: "ask-2", confirmedBy: "reader" },
+      };
+      await expect(invokeGeWu(host, "deleteDatasources", refreshed.input, "intent")).resolves.toMatchObject({
+        requested_datasource_ids: [2, 3], verified_deleted_ids: [2, 3], purge_files: false,
+      });
+      expect(posts).toHaveLength(1);
+      expect(new URL(posts[0]!.url).searchParams.get("project_id")).toBe("7");
+      expect(posts[0]!.body).toEqual({ datasource_ids: [2, 3], purge_files: false });
+
+      currentIntent = { ...currentIntent, source: { kind: "agent-page", autoMode: true, sessionId: "local", questionId: null, confirmedBy: "" } };
+      await expect(invokeGeWu(host, "deleteDatasources", refreshed.input, "intent")).rejects.toMatchObject({ code: "GEWU_DATASOURCE_DELETE_CONFIRMATION_REQUIRED" });
+      expect(posts).toHaveLength(1);
+    } finally { get.mockRestore() }
   });
 
   it("allows confirmed knowledge asset writes and keeps their confirmation free of unrelated secrets", async () => {

@@ -11,7 +11,7 @@ import { modelingMethods, reads, writes } from "./methods.mjs";
 const argsSchema = z.object({ args: z.array(runtimeJsonValueSchema).max(8) }).strict();
 const fileSchema = z.object({ file: panelFileInputSchema }).strict();
 const resultSchema = z.object({ result: z.unknown() }).strict();
-const withoutImpact = new Set(["saveLayout", "saveModelingDraft", "uploadSourceFile"]);
+const withoutImpact = new Set(["saveLayout", "saveModelingDraft", "uploadSourceFile", "deleteDatasources"]);
 const saveDatasourceSecretFields = [
   "/args/0/config/password", "/args/0/config/token", "/args/0/config/secret",
   "/args/0/config/api_key", "/args/0/config/access_token", "/args/0/config/auth_token",
@@ -39,6 +39,56 @@ const writeArgs = z.tuple([
 ]);
 
 const positiveId = z.number().int().safe().positive();
+const datasourceDeletePayload = z.object({
+  op: z.literal("delete").describe("唯一开放的 manage_datasource 操作；本 Action 不开放登记、改名或设置调整。"),
+  datasource_ids: z.array(positiveId).min(1).max(1000).refine(ids => new Set(ids).size === ids.length, "数据源 ID 不能重复")
+    .describe("待删除数据源 ID；一个为单删，多个为一次批量删除。仅使用当前可见目录中的 ID。"),
+  purge_files: z.boolean().default(true)
+    .describe("是否同时清理上传原件，默认 true；false 保留原件。其他未删除数据源共享的原件由后端始终保护。"),
+  user_confirmed: z.boolean().describe("首次由 Agent 调用必须为 false；平台展示影响面并等待用户明确同意后，服务端才受信设置为 true 并执行。"),
+  deletion_fingerprint: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+}).strict();
+const datasourceDeleteCall = z.object({ args: z.tuple([datasourceDeletePayload]) }).strict();
+
+async function datasourceDeletionImpact(host: PanelOperationHost, ids: number[], purgeFiles = true) {
+  const impact = await invokeGeWu(host, "getDatasourceDeletionImpact", { args: [ids, purgeFiles] }) as Record<string, unknown>;
+  const rows = Array.isArray(impact?.datasources) ? impact.datasources as Record<string, unknown>[] : [];
+  const found = new Set(rows.map(row => Number(row.id)).filter(id => Number.isSafeInteger(id) && id > 0));
+  const missing = Array.isArray(impact?.missing_datasource_ids) ? impact.missing_datasource_ids.map(Number) : [];
+  if (missing.length || ids.some(id => !found.has(id)) || found.size !== ids.length) {
+    throw new HttpError(409, "有数据源已不存在或当前不可见，请重新读取目录后再操作", "GEWU_DATASOURCE_DELETE_SCOPE_CHANGED");
+  }
+  const fingerprint = typeof impact?.deletion_fingerprint === "string" ? impact.deletion_fingerprint : "";
+  if (!/^[a-f0-9]{64}$/.test(fingerprint)) rejectScope();
+  return { impact, rows, fingerprint };
+}
+
+function datasourceDeletionSummary(payload: z.infer<typeof datasourceDeletePayload>, impact: Record<string, unknown>, rows: Record<string, unknown>[]) {
+  const counts = impact.counts && typeof impact.counts === "object" ? impact.counts as Record<string, unknown> : {};
+  const count = (key: string) => {
+    const value = Number(counts[key] ?? 0);
+    return Number.isSafeInteger(value) && value >= 0 ? value : 0;
+  };
+  const names = rows.map(row => "「" + String(row.name || "数据源").trim().slice(0, 160) + "」（ID " + String(row.id) + "）");
+  const files = count("uploaded_files");
+  const shared = Array.isArray(impact.shared_file_ids) ? impact.shared_file_ids.length : 0;
+  const size = Number(impact.total_file_size || 0);
+  const sizeText = !Number.isFinite(size) || size <= 0 ? "0 B" : size >= 1024 * 1024 * 1024
+    ? (size / 1024 / 1024 / 1024).toFixed(1) + " GB"
+    : size >= 1024 * 1024 ? (size / 1024 / 1024).toFixed(1) + " MB"
+      : size >= 1024 ? (size / 1024).toFixed(1) + " KB" : Math.trunc(size) + " B";
+  const fileEffect = files === 0 ? "没有待清理的上传原件。"
+    : payload.purge_files
+      ? "将清理上传原件 " + files + " 个（约 " + sizeText + "）；其中被其他未删除数据源共享的原件 " + shared + " 个由服务端保护并保留。"
+      : "将保留上传原件 " + files + " 个（约 " + sizeText + "）在资料库；共享原件也始终保留。";
+  return {
+    target: "删除数据源：" + names.join("、"),
+    summary: "将真删除以上数据源及其表结构、已落库行、质量报告、结构变更记录、来源修订和变更批次；" +
+      fileEffect + "字段映射 " + count("field_mappings") + " 条将标记为来源已删并停止生效，复核候选 " +
+      count("field_mapping_review_candidates") + " 条将失效，知识来源 " + count("knowledge_sources") +
+      " 条保留但标记来源已删。不撤销目标端已发布数据，也不取消在途同步批次。",
+  };
+}
 
 // Reject non-executable agent dialects before asking a human to approve them.
 // In particular a value_path on an attribute is silently lost by batch_write.
@@ -100,9 +150,15 @@ function rejectScope(): never {
 export async function invokeGeWu(host: PanelOperationHost, name: string, input: Record<string, unknown>,
   intentId?: string, basis?: unknown, option?: boolean) {
   const { executor } = host;
+  let confirmedDatasourceDelete: z.infer<typeof datasourceDeletePayload> | null = null;
   if (!reads.includes(name) && !writes.includes(name)) rejectScope();
   if (writes.includes(name) && executor.credentials.executionKind === "preview") {
     throw new HttpError(403, "预览模式不能写入格物", "GEWU_PREVIEW_READ_ONLY");
+  }
+  if (name === "sourceAction" && intentId) {
+    const { panelOperationStore } = await import("../product-panels/operation-store");
+    const record = await panelOperationStore.get(executor.owner, intentId);
+    if (record.kind !== "current" || record.intent.source.kind === "agent-page") rejectScope();
   }
   if (name === "reviewOntologyRemoval") removalReview.parse(argsSchema.parse(input).args);
   if (name === "deleteOntologyModel") {
@@ -114,6 +170,25 @@ export async function invokeGeWu(host: PanelOperationHost, name: string, input: 
     if (record.kind !== "current" || record.intent.source.kind !== "human" ||
         !record.intent.dispatched || record.intent.invalidated || record.intent.basis !== fingerprint ||
         record.intent.confirmation.kind !== "impact" || record.intent.confirmation.impact.option?.checked !== false) rejectScope();
+  }
+  if (name === "deleteDatasources") {
+    const [payload] = datasourceDeleteCall.parse(input).args;
+    if (!intentId) rejectScope();
+    const { panelOperationStore } = await import("../product-panels/operation-store");
+    const record = await panelOperationStore.get(executor.owner, intentId);
+    if (record.kind !== "current" || record.intent.operation.handlerRef !== "gewu.deleteDatasources" ||
+        !record.intent.dispatched || record.intent.invalidated) rejectScope();
+    const source = record.intent.source;
+      if (record.intent.initiator.domainId !== executor.owner.domainId ||
+          record.intent.initiator.userId !== executor.owner.userId) rejectScope();
+      if (source.kind === "agent-page") {
+        if (source.autoMode) {
+          throw new HttpError(403, "平台已关闭写操作确认；数据源删除必须先启用平台确认并重新发起，未执行删除", "GEWU_DATASOURCE_DELETE_CONFIRMATION_REQUIRED");
+        }
+      // Agent writes must be carried by the platform's explicit ask/answer, never by auto-dispatch.
+        if (!source.questionId || source.confirmedBy !== executor.owner.userId || payload.user_confirmed) rejectScope();
+    } else if (source.kind !== "human" || payload.user_confirmed !== true) rejectScope();
+    confirmedDatasourceDelete = payload;
   }
   const write = name === "writeOntology" ? writeArgs.parse(argsSchema.parse(input).args) : null;
   if (write) {
@@ -171,7 +246,16 @@ export async function invokeGeWu(host: PanelOperationHost, name: string, input: 
     if (write && (!session || write[0] < 0)) rejectScope();
     if (["saveModelingDraft", "applyModelingDraft"].includes(name)
         && String((args[1] as { draft_key?: unknown })?.draft_key).startsWith("gewu-session-")) rejectScope();
-    result = await method(...args);
+    if (name === "deleteDatasources" && confirmedDatasourceDelete) {
+      if (!confirmedDatasourceDelete.deletion_fingerprint)
+        throw new HttpError(409, "缺少本次人工/平台确认所绑定的删除影响指纹，请重新读取并确认；未执行删除", "GEWU_DATASOURCE_DELETE_IMPACT_CHANGED");
+      const live = await datasourceDeletionImpact(host, confirmedDatasourceDelete.datasource_ids, confirmedDatasourceDelete.purge_files);
+      if (confirmedDatasourceDelete.deletion_fingerprint !== live.fingerprint)
+        throw new HttpError(409, "数据源删除影响范围、项目、所选 ID 或原件选项已变化，请重新发起确认；未执行删除", "GEWU_DATASOURCE_DELETE_IMPACT_CHANGED");
+      result = await method({ ...confirmedDatasourceDelete, user_confirmed: true, deletion_fingerprint: live.fingerprint });
+    } else {
+      result = await method(...args);
+    }
     if (write) {
       const receipt = z.object({ success: z.literal(true), project_id: z.literal(session!.projectId),
         ontology_id: z.number().int().positive(), action: z.literal(write[2].action),
@@ -215,13 +299,28 @@ function operation(name: string, write: boolean): PanelServerOperation {
       : name === "publishCurrent" ? "panels.gewu.publishCurrent"
       : name === "startWorkbenchCheck" ? "panels.gewu.checkCurrent" : "panels.gewu.write",
     targetSchema: z.null(),
-    inputSchema: name === "uploadSourceFile" ? fileSchema : argsSchema, resultSchema,
+    inputSchema: name === "uploadSourceFile" ? fileSchema : name === "deleteDatasources" ? datasourceDeleteCall : argsSchema, resultSchema,
     ...(name === "saveDatasource" && { secretFields: saveDatasourceSecretFields }),
     async prepareCall(_host, call, { agentRun }) {
       if (name === "saveDatasource") {
         const [values, sourceId] = argsSchema.parse(call.input).args;
         if (!values || typeof values !== "object" || Array.isArray(values)
             || (sourceId !== undefined && !(Number.isSafeInteger(sourceId) && Number(sourceId) > 0))) rejectScope();
+        return call;
+      }
+      if (name === "deleteDatasources") {
+        const [payload] = datasourceDeleteCall.parse(call.input).args;
+        const { fingerprint } = await datasourceDeletionImpact(_host, payload.datasource_ids, payload.purge_files);
+        if (agentRun) {
+          // First agent invocation has not yet been confirmed. Bind its exact scope now; never accept an
+          // agent-supplied fingerprint or silently replace one already carried by a confirmed call.
+          if (payload.user_confirmed !== false || payload.deletion_fingerprint !== undefined) rejectScope();
+          return { ...call, input: { args: [{ ...payload, deletion_fingerprint: fingerprint }] } };
+        }
+        // A human-confirmed call must retain the fingerprint shown before the click. Fresh data is only
+        // compared with that receipt; it must not be substituted for it.
+        if (payload.user_confirmed !== true || !payload.deletion_fingerprint || payload.deletion_fingerprint !== fingerprint)
+          throw new HttpError(409, "数据源删除影响范围、项目、所选 ID 或原件选项已变化，请重新读取并确认；未执行删除", "GEWU_DATASOURCE_DELETE_IMPACT_CHANGED");
         return call;
       }
       if (name === "saveKnowledgeAsset") {
@@ -295,7 +394,13 @@ function operation(name: string, write: boolean): PanelServerOperation {
       checkModelingContract(change);
       return call;
     },
-    describeConfirmation: name === "importPreparedTables" ? async (_host, call) => {
+    describeConfirmation: name === "deleteDatasources" ? async (host, call) => {
+      const [payload] = datasourceDeleteCall.parse(call.input).args;
+      const { impact, rows, fingerprint } = await datasourceDeletionImpact(host, payload.datasource_ids, payload.purge_files);
+      if (payload.deletion_fingerprint !== fingerprint)
+        throw new HttpError(409, "数据源删除影响范围已变化，请重新读取后确认；未执行删除", "GEWU_DATASOURCE_DELETE_IMPACT_CHANGED");
+      return datasourceDeletionSummary(payload, impact, rows);
+    } : name === "importPreparedTables" ? async (_host, call) => {
       const payload = argsSchema.parse(call.input).args[0] as { tables: unknown[] };
       return { target: "导入 " + String(payload.tables.length) + " 张整理后的数据表（Parquet/CSV/TSV/XLSX）",
         summary: "按 JSON 清单逐表校验字段、流式分批写入业务行并核对真实行数；成功/失败/已复用回执逐表返回，不在确认摘要里展示文件内容。" };
