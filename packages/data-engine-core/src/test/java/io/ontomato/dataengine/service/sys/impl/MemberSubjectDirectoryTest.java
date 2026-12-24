@@ -12,6 +12,7 @@ import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory.MemberIden
 import io.ontomato.dataengine.service.sys.impl.MemberSubjectDirectory.Subject;
 import io.ontomato.dataengine.service.sys.UserPermissionSvc;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -63,5 +64,35 @@ class MemberSubjectDirectoryTest {
                 directory.subjectsInDomain("domain"));
         verify(permissions).getEffectiveRoleIds("alice", "domain");
         verifyNoMoreInteractions(permissions);
+    }
+
+    @Test
+    void resolvesAnActiveMemberByReferenceWithoutLoadingRoles() {
+        var memberships = mock(SysDomainMembershipDao.class);
+        var accounts = mock(SysUserDao.class);
+        var permissions = mock(UserPermissionSvc.class);
+        var directory = new MemberSubjectDirectory(memberships, accounts, permissions);
+        var condition = CSysDomainMembership.builder().domainIdEqual("domain").build();
+        when(memberships.queryList(condition)).thenReturn(List.of(
+                SysDomainMembership.builder().userId("alice").domainId("domain").build(),
+                SysDomainMembership.builder().userId("login-collision").domainId("domain").build()));
+        var alice = new SysUser();
+        alice.setId("alice");
+        alice.setLoginCode("alice-login");
+        alice.setActive(1);
+        alice.setEnable(1);
+        var collision = new SysUser();
+        collision.setId("login-collision");
+        collision.setLoginCode("alice");
+        collision.setActive(1);
+        collision.setEnable(1);
+        when(accounts.getByIds(Set.of("alice", "login-collision"))).thenReturn(List.of(alice, collision));
+
+        assertEquals(Optional.of(new MemberIdentity("alice", "alice-login", "alice-login")),
+                directory.activeMemberByReference("domain", "alice"));
+        assertEquals(Optional.of(new MemberIdentity("alice", "alice-login", "alice-login")),
+                directory.activeMemberByReference("domain", "ALICE-LOGIN"));
+        assertEquals(Optional.empty(), directory.activeMemberByReference("domain", "missing"));
+        verifyNoInteractions(permissions);
     }
 }

@@ -209,12 +209,9 @@ public class PraxisStepCredentialController {
   }
 
   private String resolveMemberId(String domainId, String reference) {
-    for (MemberSubjectDirectory.Subject subject : subjects.subjectsInDomain(domainId)) {
-      if (reference.equals(subject.id()) || reference.equalsIgnoreCase(subject.loginCode())) {
-        return subject.id();
-      }
-    }
-    return reference;
+        return subjects.activeMemberByReference(domainId, reference)
+                .map(MemberSubjectDirectory.MemberIdentity::id)
+                .orElse(reference);
   }
 
   private static boolean isBlank(String value) {
