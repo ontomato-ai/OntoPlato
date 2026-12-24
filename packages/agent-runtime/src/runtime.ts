@@ -201,9 +201,9 @@ export class AgentRuntime {
   constructor(readonly options: RuntimeOptions) {
     modelKeySealKey(options.modelRuntimeToken);
     this.store = options.store;
-    this.startups = new Semaphore(options.startupConcurrency, options.startupQueueCapacity);
-    this.preparations = new Semaphore(options.preparationConcurrency ?? 1, options.startupQueueCapacity);
-    this.rootExecutions = new Semaphore(options.executionConcurrency ?? 2, options.startupQueueCapacity);
+    this.startups = new Semaphore(options.startupConcurrency ?? 10, options.startupQueueCapacity);
+    this.preparations = new Semaphore(options.preparationConcurrency ?? 4, options.startupQueueCapacity);
+    this.rootExecutions = new Semaphore(options.executionConcurrency ?? 10, options.startupQueueCapacity);
     this.channel = new AgentChannel(this);
     this.logs = new ServiceLogStore("agent-runtime", this.store.connectionString, this.store.schema, runtimeLogging.warn);
     this.mcp = new RuntimeMcpServices(this.store);
