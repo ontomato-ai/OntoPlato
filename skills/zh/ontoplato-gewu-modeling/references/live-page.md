@@ -20,11 +20,12 @@ node "<目录>/scripts/modeling.mjs" datasource <<'GEWU_JSON'
 {"name":"sales_warehouse","type":"postgresql","description":"销售分析库","config":{"name":"sales_warehouse","host":"192.0.2.10","port":5432,"database":"sales","schema":"public","username":"readonly_user","user":"readonly_user","password":"<用户提供的密码>","charset":"utf8mb4","connect_timeout":30,"timeout":30}}
 GEWU_JSON
 ```
+- 局部合并/移除：先 structure-preview，再以同一 operations 和 expected_effect 发起 write 的 apply_operations，按 SKILL.md 等待平台本人确认。整模删除不是此操作。
 - write：只在用户要求且证据齐备时。下例仅说明格式，不可照抄；按实际范围、动作与业务事实填写。新建本体时 ontologyId 为 null。
 
 ```sh
 node "<目录>/scripts/modeling.mjs" write <<'GEWU_JSON'
-{"projectId":项目数字,"ontologyId":当前本体数字或null,"action":"batch_write","payload":{"objects":[有依据的完整对象],"object_decisions":[边界判断]}}
+{"ontologyId":当前本体数字或null,"action":"batch_write","payload":{"objects":[有依据的完整对象],"object_decisions":[边界判断]}}
 GEWU_JSON
 ```
 

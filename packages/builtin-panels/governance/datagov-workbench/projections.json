@@ -150,6 +150,12 @@
             "id": "gewu.readMappings"
           }
         },
+        "gewu_previewStructure": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.previewStructure"
+          }
+        },
         "gewu_writeOntology": {
           "operation": {
             "kind": "PlatformOperation",

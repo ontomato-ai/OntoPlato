@@ -20,11 +20,12 @@ node "<directory>/scripts/modeling.mjs" datasource <<'GEWU_JSON'
 {"name":"sales_warehouse","type":"postgresql","description":"Sales reporting database","config":{"name":"sales_warehouse","host":"192.0.2.10","port":5432,"database":"sales","schema":"public","username":"readonly_user","user":"readonly_user","password":"<user-supplied password>","charset":"utf8mb4","connect_timeout":30,"timeout":30}}
 GEWU_JSON
 ```
+- Local merges/removals: structure-preview first, then write with apply_operations, identical operations and expected_effect. Wait for platform confirmation as in SKILL.md. Never delete the whole model.
 - write only for authorized, evidence-backed modeling. Format only; substitute actual data. Use null to create.
 
 ```sh
 node "<directory>/scripts/modeling.mjs" write <<'GEWU_JSON'
-{"projectId":projectNumber,"ontologyId":currentNumberOrNull,"action":"batch_write","payload":{"objects":[completeObjects],"object_decisions":[decisions]}}
+{"ontologyId":currentNumberOrNull,"action":"batch_write","payload":{"objects":[completeObjects],"object_decisions":[decisions]}}
 GEWU_JSON
 ```
 

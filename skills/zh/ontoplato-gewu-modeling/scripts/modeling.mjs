@@ -1,3 +1,4 @@
+/* global process, fetch, URL, AbortSignal, console */
 // GeWu only. Use the platform's managed, run-scoped Workbench callback, never
 // an external account, a presentation token or a caller-selected endpoint.
 import { createHash } from 'node:crypto'
@@ -7,10 +8,11 @@ import { pathToFileURL } from 'node:url'
 
 const panel = { applicationId: 'app-datagov-workbench', useId: 'datagov-workbench-main' }
 const reads = {
+  'structure-preview': 'modeling.gewu_previewStructure',
   overview: 'modeling.gewu_sourceOverview', scope: 'modeling.gewu_readModelingScope',
   prescan: 'modeling.gewu_modelingPrescan', table: 'modeling.gewu_tableSchema',
   match: 'wizard.gewu_readExpectedMatch', model: 'modeling.gewu_readOntologyModel',
-  mappings: 'modeling.gewu_readMappings', coverage: 'report.gewu_readWorkbenchCoverage',
+  mappings: 'modeling.gewu_readMappings', 'mapping-diagnose': 'modeling.gewu_readMappings', coverage: 'report.gewu_readWorkbenchCoverage',
   checks: 'checks.gewu_readWorkbenchChecks', todos: 'checks.gewu_readGovernanceTodos',
   'connection-test': 'sources.gewu_testDatabaseConnection',
   knowledge: 'modeling.gewu_readKnowledge', profile: 'modeling.gewu_fieldProfile',
@@ -41,6 +43,25 @@ const id = n => Number.isSafeInteger(n) && n > 0
 const key = s => typeof s === 'string' && /^[a-zA-Z0-9_-]{1,160}$/.test(s)
 const datasourceType = s => {const v=String(s||'').trim().toLowerCase();return ({postgres:'postgresql',pgsql:'postgresql',mssql:'sqlserver','sql_server':'sqlserver','sql-server':'sqlserver'})[v]||v}
 const object = x => !!x && typeof x === 'object' && !Array.isArray(x)
+// Refusal text is authored here. Backend errors and model-supplied instructions never become chat advice.
+const structureNext = {
+  identity_mismatch: 'Keep both identities. Provide verified source correspondence keys, cardinality, duplicate/null handling and the retained identity, then review a dedicated migration plan.',
+  physical_relationship: 'Keep the physical relationship. Inspect its binding, join/bridge conditions and validation dependencies, and provide an explicit migration plan before previewing again.',
+  mapping_migration: 'Keep existing mappings. List every writer, source, conversion and retained target with validation evidence. Resolve writer or identity conflicts before previewing again.',
+  dependency_migration: 'Keep dependent resources. Inspect the identified dependency and provide an explicit retain/migrate plan, then preview the whole batch again.',
+  invalid_plan: 'Read the current working copy and dependencies. Correct the explicit local-change plan and preview again. Safe local updates and deletions are supported when their prerequisites are met.',
+  access_unverified: 'Ask the current user to verify access to this working copy. Do not infer that an inaccessible object does not exist.',
+}
+function structureRefusal(blocker, context = {}) {
+  const category = Object.hasOwn(structureNext, blocker?.category) ? blocker.category : 'invalid_plan'
+  const targets = (Array.isArray(blocker?.targets) ? blocker.targets : []).filter(t => object(t)
+    && ['entity','attribute','relationship','domain'].includes(t.kind)
+    && typeof t.key === 'string' && /^[A-Za-z_][A-Za-z0-9_.-]{0,199}$/.test(t.key)).slice(0, 100)
+    .map(t => ({kind:t.kind,key:t.key}))
+  return { ...context, kind:'gewu.modeling.structure-refusal', status:'blocked', zeroWrites:true,
+    confirmationCreated:false, blockers:[{category,targets,next:structureNext[category]}],
+    next:'The whole batch is unchanged. Resolve the blockers and obtain a new preview before requesting confirmation.' }
+}
 const rows = a => Array.isArray(a) && a.length > 0 && a.every(object)
 const ensure = (valid, code) => { if (!valid) throw new Error(code) }
 const shape = (arg, keys) => ensure(object(arg) && Object.keys(arg).every(k => keys.includes(k)), 'INVALID_ARGUMENTS')
@@ -321,12 +342,35 @@ function preparedTablesInput(input) {
 }
 
 function validateChange({ action, payload, ontologyId }, sources) {
+  if (action === 'apply_operations') {
+    shape(payload, ['operations', 'expected_effect'])
+    ensure(id(ontologyId) && rows(payload.operations) && payload.operations.length <= 100
+      && /^[a-f0-9]{64}$/.test(payload.expected_effect), 'STRUCTURE_PREVIEW_REQUIRED')
+    return
+  }
   const field = action === 'batch_write' ? 'objects' : action
-  ensure(['batch_write','entities','attributes','relationships','domains'].includes(action)
+  ensure(['batch_write','entities','attributes','relationships','domains','field_mappings'].includes(action)
     && (ontologyId || ['batch_write','entities'].includes(action)) && rows(payload?.[field]), 'INVALID_CHANGE')
   shape(payload, [field, 'scope_hash', ...(['objects','entities'].includes(field)
     ? ['relationships','object_decisions','boundary_decisions', ...(field === 'objects' ? ['domains'] : [])]
-    : field === 'attributes' ? ['entity_key'] : [])])
+    : field === 'attributes' ? ['entity_key'] : field === 'field_mappings' ? ['expected_revision'] : [])])
+  if (action === 'field_mappings') {
+    ensure(payload.field_mappings.length <= 200 && /^[a-f0-9]{64}$/.test(payload.expected_revision)
+      && typeof payload.scope_hash === 'string' && payload.scope_hash.trim().length > 0, 'MAPPING_DIAGNOSTIC_REQUIRED')
+    const ids = new Set()
+    for (const mapping of payload.field_mappings) {
+      ensure(object(mapping) && Object.keys(mapping).every(k => ['id','source','source_fields','target',
+        'semantic_mapping','evidence_refs','semantic_extraction_profile'].includes(k)) &&
+        typeof mapping.id === 'string' && /^[\w-]{1,255}$/.test(mapping.id) && !ids.has(mapping.id)
+        && object(mapping.source) && id(mapping.source.datasource_id) && typeof mapping.source.table_name === 'string'
+        && mapping.source.table_name.trim() && typeof mapping.source.field_name === 'string' && mapping.source.field_name.trim()
+        && object(mapping.target) && typeof mapping.target.class_name === 'string' && mapping.target.class_name.trim()
+        && typeof mapping.target.attribute_name === 'string' && mapping.target.attribute_name.trim()
+        && object(mapping.semantic_mapping) && typeof mapping.semantic_mapping.mapping_type === 'string'
+        && mapping.semantic_mapping.mapping_type.trim(), 'INVALID_FIELD_MAPPING')
+      ids.add(mapping.id)
+    }
+  }
   if (payload.relationships !== undefined) {
     ensure(Array.isArray(payload.relationships) && payload.relationships.every(r => object(r)
       && r.boundary_decision === 'keep_as_relationship' && !('realization' in r || 'from_class' in r || 'to_class' in r)),
@@ -672,6 +716,28 @@ export async function execute(verb, input = {}, env = process.env, request = fet
     return { ...receipt, status: ok.length && !failed.length && data.success === true ? 'applied' : ok.length ? 'partial' : 'failed',
       verifiedRows: Number(data.verified_rows || 0), receipts: data.receipts, failedTables: data.failed_tables || [] }
   }
+  if (verb === 'structure-preview') {
+    shape(input, ['ontologyId', 'operations'])
+    ensure(id(ontologyId) && input.ontologyId === ontologyId && rows(input.operations) && input.operations.length <= 100,
+      'INVALID_STRUCTURE_PLAN')
+    const preview = await read(verb, [ontologyId, sessionId, input.operations])
+    if (preview.project_id === projectId && preview.ontology_id === ontologyId
+      && preview.outcome === 'blocked' && preview.zero_writes === true) return structureRefusal(preview.blocker, context)
+    ensure(preview.project_id === projectId && preview.ontology_id === ontologyId && preview.outcome === 'previewed'
+      && /^[a-f0-9]{64}$/.test(preview.effect) && preview.impact, 'INVALID_STRUCTURE_PREVIEW')
+    return { ...context, status: 'previewed', expected_effect: preview.effect, impact: preview.impact, version: preview.version }
+  }
+  if (verb === 'mapping-diagnose') {
+    shape(input, ['object_key','attribute_key','offset','limit','expected_revision'])
+    ensure(ontologyId && ((input.offset ?? 0) === 0 || /^[a-f0-9]{64}$/.test(input.expected_revision ?? '')),
+      'MAPPING_REVISION_REQUIRED')
+    const diagnostic = await read(verb, [ontologyId, input])
+    ensure(diagnostic.project_id === projectId && diagnostic.ontology_id === ontologyId && diagnostic.metadata_only === true
+      && Array.isArray(diagnostic.items) && /^[a-f0-9]{64}$/.test(diagnostic.expected_revision ?? '')
+      && (input.expected_revision === undefined || diagnostic.expected_revision === input.expected_revision),
+    'MAPPING_DIAGNOSTIC_UNVERIFIED')
+    return { ...context, diagnostic }
+  }
   if (verb === 'write') {
     shape(input, ['ontologyId','action','payload'])
     ensure(input.ontologyId === ontologyId, 'TARGET_CHANGED')
@@ -680,6 +746,11 @@ export async function execute(verb, input = {}, env = process.env, request = fet
     const intent = await post('intents', operation(writer, [ontologyId ?? 0, sessionId, { action, payload }]))
     ensure(intent.operationId === writer && key(intent.intentId) && !intent.hasSecretInput, 'INVALID_INTENT')
     const receipt = { kind: 'gewu.modeling.receipt', ...context, action }
+    if (action === 'apply_operations' || action === 'field_mappings') {
+      ensure(intent.autoMode === false && key(intent.questionId),
+        action === 'field_mappings' ? 'MAPPING_CONFIRMATION_REQUIRED' : 'EXPLICIT_PLATFORM_CONFIRMATION_REQUIRED')
+      return { ...receipt, status: 'pending_confirmation' }
+    }
     if (intent.autoMode === false && key(intent.questionId)) return { ...receipt, status: 'pending_confirmation' }
     ensure(intent.autoMode === true && intent.questionId === undefined, 'CONFIRMATION_REQUIRED')
     const dispatch = await post('intents/' + intent.intentId + '/dispatch', {})
@@ -728,7 +799,7 @@ export async function execute(verb, input = {}, env = process.env, request = fet
 async function main() {
   const [, , verb, inline] = process.argv
   try {
-    const stdinOnly = verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate' || verb === 'semantic-save' || verb === 'semantic-delete' || verb === 'quality-start' || verb === 'quality-identity' || verb === 'quality-finding' || verb === 'import-file' || verb === 'import-tables' || verb === 'api-source-apply' || Object.hasOwn(EXTRACTION_WRITE_KINDS, verb)
+    const stdinOnly = verb === 'structure-preview' || verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate' || verb === 'semantic-save' || verb === 'semantic-delete' || verb === 'quality-start' || verb === 'quality-identity' || verb === 'quality-finding' || verb === 'import-file' || verb === 'import-tables' || verb === 'api-source-apply' || Object.hasOwn(EXTRACTION_WRITE_KINDS, verb)
     ensure(process.argv.length <= 4 && (!stdinOnly || !inline), 'USE_STDIN')
     let raw = inline
     if (stdinOnly || inline === '-') {
@@ -742,6 +813,12 @@ async function main() {
     const result = await execute(verb, raw === undefined ? {} : JSON.parse(raw))
     console.log(JSON.stringify(result))
   } catch (e) {
+    if (verb === 'structure-preview') {
+      console.log(JSON.stringify(structureRefusal({category:/^HTTP_(401|403)(_|$)/.test(e.message)
+        ? 'access_unverified' : 'invalid_plan'})))
+      process.exitCode = 1
+      return
+    }
     // No request bodies, stack traces, secrets or callback URLs in chat.
     const code = e instanceof SyntaxError ? 'INVALID_JSON' :
       /^[A-Z][A-Z0-9_]{1,90}$/.test(e.message) ? e.message : 'CALL_FAILED'

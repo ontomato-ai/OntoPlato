@@ -20,7 +20,7 @@ await mountPanel({ setup(){
  const write=(name,slot)=>(...args)=>submit(name,{args},slot)
  // Keep the mounted agent surface distinct from the human form commands.
  // Source deletion is exposed only through the fixed op=delete contract below; never expose sourceAction.
- for(const name of ['sourceOverview','tableSchema','readModelingScope']){
+ for(const name of ['sourceOverview','tableSchema','readModelingScope','previewStructure']){
    usePanelOperation('modeling','gewu_'+name)
  }
  usePanelOperation('sources','gewu_deleteDatasources',{

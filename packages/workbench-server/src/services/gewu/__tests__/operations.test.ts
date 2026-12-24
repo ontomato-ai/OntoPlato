@@ -5,6 +5,9 @@ import type { PanelOperationHost } from "../../product-panels/server-operations"
 import { gewuOperations, invokeGeWu } from "../operations";
 import { modelingMethods, reads, writes } from "../methods.mjs";
 
+// The GeWu suite must never consult a development database for fixture membership.
+vi.mock("../../../infrastructure/data-engine-postgres", () => ({ getDataEnginePool: () => ({ query: async () => ({ rows: [] }) }) }));
+
 const actor = { owner: { domainId: "fixture", userId: "reader" }, credentials: {} };
 const host = { initiator: actor, executor: actor } as PanelOperationHost;
 const folder = new URL("../../../../../builtin-panels/governance/datagov-workbench/", import.meta.url);
@@ -133,6 +136,22 @@ describe("native GeWu product bindings", () => {
     }
   });
 
+  it("prepares only bounded additive mappings with a frozen diagnostic revision", async () => {
+    const op = gewuOperations.find(value => value.handlerRef === "gewu.writeOntology")!;
+    if (op.effect !== "write" || !op.prepareCall) throw Error("missing native writer");
+    const agentRun = { sessionId: "local", runId: "mapping-test", toolCallId: "mapping-fixture" };
+    const definition = { id: "mapping_fixture", source: { datasource_id: 12, table_name: "orders", field_name: "status" },
+      target: { class_name: "Order", attribute_name: "status" }, semantic_mapping: { mapping_type: "direct" } };
+    const payload = { scope_hash: "fixture", expected_revision: "a".repeat(64), field_mappings: [definition] };
+    const call = { target: null, input: { args: [9, "local", { action: "field_mappings", payload }] } };
+    await expect(op.prepareCall(host, call, { agentRun })).resolves.toMatchObject(call);
+    for (const changed of [
+      { ...payload, expected_revision: "" }, { ...payload, user_confirmed: true },
+      { ...payload, remove_mapping_keys: ["manual"] }, { ...payload, field_mappings: [definition, definition] },
+    ]) await expect(op.prepareCall(host, { ...call, input: { args: [9, "local", { action: "field_mappings", payload: changed }] } },
+      { agentRun })).rejects.toThrow();
+  });
+
   it("prescans through native DataGov, and refuses ambiguous sources", async () => {
     const call = vi.fn(async (_path: string, _options?: {body?:string | FormData}) => ({success:true}));
     const methods = modelingMethods({projectId:7}, call);
@@ -141,6 +160,24 @@ describe("native GeWu product bindings", () => {
     expect(call).toHaveBeenCalledTimes(1);
     expect(call.mock.calls[0]![0]).toBe("/v1/ontology/modeling-prescan?project_id=7");
     expect(JSON.parse(String(call.mock.calls[0]![1]?.body))).toEqual({project_id:7,datasource_ids:[2,3]});
+  });
+
+  it("reads mapping diagnostics by safe ontology ID and requires one revision across pages", async () => {
+    const calls: string[] = [];
+    const methods = modelingMethods({ projectId: 7 }, async path => { calls.push(path); return {}; });
+    for (const id of [9, "9", "009"]) {
+      await methods.readMappings!(id);
+      expect(calls.pop()).toBe("/v1/ontology/9/mapping-definitions?project_id=7");
+    }
+    for (const id of [0, -1, 1.5, true, "9/other", "9?project_id=8", "1e2", "9007199254740992"])
+      await expect(methods.readMappings!(id)).rejects.toThrow();
+    const revision = "a".repeat(64);
+    await methods.readMappings!("9", { object_key: "Order", offset: 100, limit: 34, expected_revision: revision });
+    const url = new URL(calls.pop()!, "http://fixture.invalid");
+    expect(url.pathname).toBe("/v1/ontology/9/mapping-diagnostic");
+    expect(url.searchParams.get("expected_revision")).toBe(revision);
+    await expect(methods.readMappings!(9, { offset: 100 })).rejects.toThrow();
+    await expect(methods.readMappings!(9, { expected_revision: "stale" })).rejects.toThrow();
   });
 
   it("reads deletion impact, forwards purge_files, sends one batch request, and verifies the refreshed catalog", async () => {
