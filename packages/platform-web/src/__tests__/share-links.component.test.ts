@@ -282,6 +282,7 @@ describe("PlatformLayout share trigger", () => {
       openAddress: "/applications/app-canvas",
       built: true,
       allowStandalone: true,
+      allowSharing: false,
       ...overrides,
     };
   }
@@ -319,11 +320,14 @@ describe("PlatformLayout share trigger", () => {
   }
 
   it("shows Share button on shareable domain panel apps even without a page header, and hides it on built-in or non-standalone apps", async () => {
-    const shareable = await mountPlatform([appDecl({})], "/applications/app-canvas/list");
+    const shareable = await mountPlatform([appDecl({ allowSharing: true })], "/applications/app-canvas/list");
     expect(shareable.find("[data-share-trigger]").exists()).toBe(true);
 
     const nonStandalone = await mountPlatform([appDecl({ allowStandalone: false })], "/applications/app-canvas/list");
     expect(nonStandalone.find("[data-share-trigger]").exists()).toBe(false);
+
+    const sharingDisabled = await mountPlatform([appDecl({ allowSharing: false })], "/applications/app-canvas/list");
+    expect(sharingDisabled.find("[data-share-trigger]").exists()).toBe(false);
 
     const builtin = await mountPlatform(
       [appDecl({ id: "ontology", built: false, prefix: "/ontology", home: "/ontology/objects", openAddress: "/ontology/objects" })],

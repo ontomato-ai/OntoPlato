@@ -24,17 +24,19 @@ describe("application standalone link owner read and save routing", () => {
     canCopy: true,
     entryCount: 1,
     allowStandalone: true,
+    allowSharing: false,
     entry: { path: "/applications/app-sales", renderer: "panels" },
     panelUses: [],
     groups: [],
   };
 
-  it("emits the catalogue standalone flag and omits the link when the flag is false", () => {
+  it("emits standalone and sharing flags and keeps the standalone link tied to its own flag", () => {
     const enabled = toApplicationPanelRecord(baseRecord, "en");
     expect(enabled.fields.allowStandalone).toBe(true);
     expect(enabled.fieldLabels?.allowStandalone).toBe("Allow standalone open");
     expect(enabled.fields.externalLink).toBe("#/applications/app-sales?standalone=1");
     expect(enabled.fieldLabels?.externalLink).toBe("External link");
+    expect(enabled.fields.allowSharing).toBe(false);
 
     const disabled = toApplicationPanelRecord({ ...baseRecord, allowStandalone: false }, "en");
     expect(disabled.fields.allowStandalone).toBe(false);
@@ -72,7 +74,7 @@ describe("application standalone link owner read and save routing", () => {
       receipt: { kind: "success", data: { id: "app-sales" } },
     }));
     const target = { kind: "object" as const, objectType: APPLICATION, primaryKey: "app-sales" };
-    const input = { values: { allowStandalone: false }, submittedFields: ["/allowStandalone"] };
+    const input = { values: { allowStandalone: false, allowSharing: true }, submittedFields: ["/allowStandalone", "/allowSharing"] };
     const outcome = await save.execute({ request } as never, target, input, "intent-standalone-toggle");
     expect(outcome).toMatchObject({ kind: "success", data: { id: "app-sales" } });
     expect(request).toHaveBeenCalledWith(expect.stringContaining("/internal/platform/applications/panel-operation/save/prepare"),

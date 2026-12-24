@@ -41,6 +41,8 @@ export interface PlatformAppDeclaration {
   open?: () => void;
   /** Whether standalone open (`standalone=1`) is allowed for this application; defaults to true when omitted. */
   allowStandalone?: boolean;
+  /** Whether users may create read-only share links for this application. Disabled by default. */
+  allowSharing?: boolean;
   /** Pages of a page-only application, in display order. */
   groups?: readonly PlatformPanelGroup[];
   /** The application's own entry at the foot of its column (its models), when the account may open it. */
