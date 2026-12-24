@@ -1,11 +1,8 @@
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import type { AttachmentLabels, ShellLabels } from "@ontomato/agent-shell-ui";
-import { USER_ATTACHMENT_MAX_BYTES, USER_ATTACHMENT_MAX_COUNT } from "@ontomato/contracts/user-attachments";
-
-/** The words of the files and images a message carries, with the limits the contract sets. */
+/** The words of the files and images a message carries. */
 export function attachmentLabels(t: ReturnType<typeof useI18n>["t"]): AttachmentLabels {
-  const size = `${USER_ATTACHMENT_MAX_BYTES / 1024 / 1024} MB`;
   return {
     add: t("assistant.attach"),
     addImages: t("assistant.attachImages"),
@@ -18,8 +15,6 @@ export function attachmentLabels(t: ReturnType<typeof useI18n>["t"]): Attachment
     refused: {
       unsupported: (name) => t("assistant.attachRefusedUnsupported", { name }),
       "images-only": (name) => t("assistant.attachRefusedImagesOnly", { name }),
-      "too-large": (name) => t("assistant.attachRefusedTooLarge", { name, size }),
-      "too-many": (name) => t("assistant.attachRefusedTooMany", { name, count: USER_ATTACHMENT_MAX_COUNT }),
       unreadable: (name) => t("assistant.attachRefusedUnreadable", { name }),
     },
   };

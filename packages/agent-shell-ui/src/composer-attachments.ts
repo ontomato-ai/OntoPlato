@@ -1,8 +1,6 @@
 import { computed, shallowReactive, shallowRef, type ComputedRef } from "vue";
 import {
   USER_ATTACHMENT_IMAGE_MAX_SIDE,
-  USER_ATTACHMENT_MAX_BYTES,
-  USER_ATTACHMENT_MAX_COUNT,
   isUserAttachmentImage,
   type AgentAttachmentSupport,
   type UserAttachment,
@@ -17,7 +15,7 @@ import { ATTACHMENT_THUMBNAIL_SIZE, renderImageThumbnail } from "./image-thumbna
  */
 
 /** Why a picked file does not join the message; the composer says it at once and sends nothing. */
-export type AttachmentRefusalReason = "unsupported" | "images-only" | "too-large" | "too-many" | "unreadable";
+export type AttachmentRefusalReason = "unsupported" | "images-only" | "unreadable";
 export interface AttachmentRefusal { name: string; reason: AttachmentRefusalReason }
 
 export interface PendingAttachment {
@@ -38,17 +36,16 @@ export interface PendingAttachment {
 
 type Picked = Pick<File, "name" | "size" | "type">;
 
-/** Which picked files may join a message already holding `held`: what the agent can use, the size and the count. */
+/** Which picked files may join a message: there is no application-level size or count limit. */
 export function admitAttachments<T extends Picked>(files: readonly T[], held: number, support: AgentAttachmentSupport) {
+  void held;
   const accepted: T[] = [];
   const refused: AttachmentRefusal[] = [];
   for (const file of files) {
     const reason: AttachmentRefusalReason | null =
       !support.files && !support.images ? "unsupported"
         : !support.files && !isUserAttachmentImage(file.type) ? "images-only"
-          : file.size > USER_ATTACHMENT_MAX_BYTES ? "too-large"
-            : held + accepted.length >= USER_ATTACHMENT_MAX_COUNT ? "too-many"
-              : null;
+          : null;
     if (reason) refused.push({ name: file.name, reason });
     else accepted.push(file);
   }

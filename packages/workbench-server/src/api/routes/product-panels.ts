@@ -12,7 +12,7 @@ import {
   panelOperationDescriptorResponseSchema, panelOperationRefSchema, panelQuestionDispatchResponseSchema, panelUseRefSchema,
   panelUploadRequestSchema, readPanelOperationRequestSchema, readPanelOperationResponseSchema, updatePanelOperationSettingsRequestSchema,
 } from "@ontomato/contracts/panel-agent";
-import { PANEL_UPLOAD_MAX_BYTES, PANEL_UPLOAD_MAX_FILES, PANEL_UPLOADS_PATH, panelUploadAccepted, panelUploadExtensions, panelUploadResponseSchema, type PanelUploadDeclaration } from "@ontomato/contracts/panel-upload";
+import { PANEL_UPLOADS_PATH, panelUploadAccepted, panelUploadExtensions, panelUploadResponseSchema, type PanelUploadDeclaration } from "@ontomato/contracts/panel-upload";
 import { panelDownloadFileSchema } from "@ontomato/contracts/panel-download";
 import { agentSessionRefSchema } from "@ontomato/contracts/agent-channel";
 import { PREVIEW_WRITE_MESSAGE, PREVIEW_WRITE_FORBIDDEN } from "@ontomato/contracts/execution-context";
@@ -396,7 +396,7 @@ const stagedDiskStorage: multer.StorageEngine = {
         transform(chunk: Buffer, _encoding, next) {
           fileBytes += chunk.length;
           state.totalBytes += chunk.length;
-          if (state.totalBytes > declared.maxBytes) {
+      if (declared.maxBytes !== undefined && state.totalBytes > declared.maxBytes) {
             next(new HttpError(
               413,
               tForLocale(credentials.locale, "panels.upload.tooLarge", { megabytes: declared.maxBytes / 1024 / 1024 }),
@@ -434,8 +434,8 @@ const stagedDiskStorage: multer.StorageEngine = {
 const pickedFile = multer({
   storage: stagedDiskStorage,
   defParamCharset: "utf8",
-  limits: { fileSize: PANEL_UPLOAD_MAX_BYTES, files: PANEL_UPLOAD_MAX_FILES, fields: 3 },
-}).array("file", PANEL_UPLOAD_MAX_FILES);
+  limits: { fields: 3 },
+}).array("file", Number.MAX_SAFE_INTEGER);
 
 panelOperationsRouter.post(PANEL_UPLOADS_PATH, wrap(async (req, res) => {
   const { owner, credentials } = context(req);
@@ -446,10 +446,7 @@ panelOperationsRouter.post(PANEL_UPLOADS_PATH, wrap(async (req, res) => {
     pickedFile(req, res, error => {
       if (!error) return resolve();
       if (error instanceof multer.MulterError) {
-        reject(error.code === "LIMIT_FILE_SIZE"
-          ? new HttpError(413, tForLocale(credentials.locale, "panels.upload.tooLarge", { megabytes: PANEL_UPLOAD_MAX_BYTES / 1024 / 1024 }),
-            "UPLOAD_TOO_LARGE", { maxBytes: PANEL_UPLOAD_MAX_BYTES })
-          : new HttpError(400, error.message, "INVALID_REQUEST"));
+        reject(new HttpError(400, error.message, "INVALID_REQUEST"));
         return;
       }
       reject(error);

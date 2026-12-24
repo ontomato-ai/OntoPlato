@@ -567,8 +567,6 @@ export default {
     "attachFailed": "Échec de l’envoi",
     "attachRefusedUnsupported": "{name} n’a pas été ajouté : cet agent ne peut utiliser ni fichiers ni images",
     "attachRefusedImagesOnly": "{name} n’a pas été ajouté : cet agent n’accepte que des images",
-    "attachRefusedTooLarge": "{name} n’a pas été ajouté : un fichier ne peut dépasser {size}",
-    "attachRefusedTooMany": "{name} n’a pas été ajouté : un message peut contenir au plus {count} pièces jointes",
     "attachRefusedUnreadable": "{name} n’a pas été ajouté : impossible de le lire comme image",
     "pageContext": "Page actuelle : {page} ({url})",
     "selectionContext": "Sélection : {selection}",

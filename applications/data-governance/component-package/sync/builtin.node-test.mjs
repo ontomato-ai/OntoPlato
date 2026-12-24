@@ -136,7 +136,7 @@ test('overview remains the landing page except for task deep links', () => {
   assert.match(start, /发布到 OntoPlato/)
   assert.doesNotMatch(start, /getNativeSemanticStatus/)
   assert.match(api, /publishNativeSemantics: projectId => request/)
-  assert.match(entry, /panel\.instance\.writeOperation\(operationId, \{\s*call: \{ target: null, input: \{ project_id:/)
+  assert.match(entry, /member\.instance\.writeOperation\(operationId, \{\s*call: \{ target: null, input: \{ project_id:/)
   assert.match(entry, /operationIdOf\(member\.key, 'publishNativeSemantics'\)/)
   assert.doesNotMatch(entry, /useMemberOperation\('publishNativeSemantics'\)/)
   assert.match(start, /disabled title="[^"]+">添加目标<\/a-button>/)

@@ -3,7 +3,7 @@ import { bindFeature, sections } from './feature-members'
 export { GewuSyncApiSources, GewuSyncFlows, GewuSyncTools } from './feature-members'
 import { createPinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { useMember, useMemberOperation, useMemberParam, usePanelContext } from '@ontomato/sdk/panel'
+import { useMember, useMemberOperation, useMemberParam } from '@ontomato/sdk/panel'
 import {
   Alert, Button, Collapse, CollapsePanel, ConfigProvider, Drawer, Empty, Input, InputSearch, Modal,
   Checkbox, Form, FormItem, InputNumber, InputPassword, Radio, RadioButton, RadioGroup,
@@ -100,7 +100,6 @@ export default defineComponent({
     const runsWarning = ref('')
     const targetWarning = ref('')
     const member = useMember()
-    const panel = usePanelContext()
     const slots = useSlots()
     const placement = shallowRef(null)
     // Separate the projection lifetime from the router view. Two consecutive
@@ -234,8 +233,8 @@ export default defineComponent({
           // Targetless platform operations cannot use useMemberOperation: that
           // API only admits single-object member writes. Call the panel instance
           // with an explicit null target, as an OperationButton targetless action does.
-          const operationId = panel.instance.operationIdOf(member.key, 'publishNativeSemantics')
-          const result = await panel.instance.writeOperation(operationId, {
+          const operationId = member.instance.operationIdOf(member.key, 'publishNativeSemantics')
+          const result = await member.instance.writeOperation(operationId, {
             call: { target: null, input: { project_id: Number(body?.project_id || 0) } },
           })
           return writeResultData(result, '发布问数语义')

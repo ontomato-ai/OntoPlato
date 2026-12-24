@@ -18,7 +18,7 @@ await mountPanel({
         return inst.writeOperation(op(name), { call }, path.length > 1 || path[0]?.selection ? { memberPath: path } : undefined)
       },
       upload(key, file) {
-        if (!key || !file?.size || file.size > 52428800) throw new Error('附件或会话无效')
+        if (!key || !file) throw new Error('附件或会话无效')
         return inst.uploadFile(op('stageFile'), file, { input: '/file', target: {
           kind: 'object', objectType: 'platform:AgentSession', primaryKey: key,
         } })

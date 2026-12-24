@@ -9,12 +9,8 @@ import type { PanelStateChangeSource, PanelStateWriteResult } from "./state";
 import type { MemberData, MemberDataAppendConsume, MemberDataObserveOptions, MemberDataUseOptions, MemberInputs } from "./direct";
 import { withMemberReadRetry, type MemberDataState, type MemberReadyData } from "./member-data-state";
 import { panelContextKey, usePanelContext, useProjectionSlot } from "./context";
-
-// Native SDK components mounted through core/member use the same panel context
-// as components mounted through @ontomato/sdk/panel.
-export { usePanelContext };
 import { projectionElement } from "./projection-element";
-import type { PanelWriteResult } from "./instance";
+import type { PanelInstance, PanelWriteResult } from "./instance";
 import { memberOperationsForInputs, missingOperationDescriptorResult, type MemberOperationsState } from "./member-operations";
 
 /*
@@ -30,6 +26,8 @@ export interface PanelMemberContext {
   readonly data: MemberData;
   /** The operations its projection names, as the owners admit them for its inputs now, by local name. */
   readonly operations: ComputedRef<MemberOperationsState>;
+  /** The mounted panel instance, for targetless operations that are not member writes. */
+  readonly instance?: PanelInstance;
   /** Optional isolated parameter store for per-slot scoped projection instances (e.g. inside `#row-detail`). */
   readonly param?: (name: string) => MemberParam;
   /** True when mounted as a per-instance scoped projection inside a Vue slot (suppresses writing top-level member outputs). */
@@ -75,7 +73,9 @@ export function useMemberHostHidden(hidden: Readonly<Ref<boolean>>): void {
 export function useMember(): PanelMemberContext {
   const found = inject(panelMemberKey, null);
   if (!found) throw new Error("A member's component is drawn by <Projection> or a panel member, which provide its member");
-  return found();
+  // Reuse the already-present panel context instead of adding a second SDK
+  // import in native components, which can duplicate vue-router in the bundle.
+  return { ...found(), instance: usePanelContext().instance };
 }
 
 const member = useMember;

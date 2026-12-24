@@ -929,6 +929,10 @@ test('GeWu chat attachments accept arbitrary safe file types and never get impli
   assert.doesNotMatch(candidate,/请选择常用文档、表格、文本或图片文件/)
   assert.doesNotMatch(candidate,/txt\|csv\|tsv\|json\|md\|xml\|sql/)
   assert.match(candidate,/不能包含路径分隔符或控制字符/)
+  assert.doesNotMatch(candidate,/每次最多发送 12 个附件|请选用非空且不超过 50 MB 的文件|已跳过重复附件/)
+  const panel=await file('applications/data-governance/component-package/modeling/builtin/panel.mjs')
+  assert.doesNotMatch(panel,/52428800|file\.size/)
+  assert.match(panel,/if \(!key \|\| !file\) throw new Error\('附件或会话无效'\)/)
 })
 
 test('new datasource watches deterministic recognition and refreshes without relying on the optional modal', async () => {

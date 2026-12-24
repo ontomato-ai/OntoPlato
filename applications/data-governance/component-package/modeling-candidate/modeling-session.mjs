@@ -42,12 +42,9 @@ export function conversation({member,host,agent,session,candidates,resources,cur
     if(busy.value||loading.value)return notice.value='请等当前会话处理完毕再添加文件';
     notice.value='';
     for(const file of files){
-      if(uploads.value.length>=12){notice.value='每次最多发送 12 个附件';break}
-      if(!file.size||file.size>50*1024*1024){notice.value='请选用非空且不超过 50 MB 的文件';continue}
       if(!file.name||file.name.length>255||/[\x00-\x1f\\/\u202a-\u202e\u2066-\u2069]/.test(file.name)){
         notice.value='请选择文件名合法的文件（不能包含路径分隔符或控制字符）';continue;
       }
-      if(uploads.value.some(x=>x.fileName===file.name&&x.file.size===file.size&&x.file.lastModified===file.lastModified)){notice.value='已跳过重复附件';continue}
       uploads.value.push({file,fileName:file.name,id:String(++serial),uploadStatus:'queued'});
     }
   }
