@@ -46,11 +46,53 @@ class HttpRequestUtilGrammarTest {
 	}
 
 	private DslExecutionResult[] run(DataAdapter adapter, String dsl) {
+		return run(adapter, dsl, Map.of("classDef", List.of(SENSOR)));
+	}
+
+	private DslExecutionResult[] run(DataAdapter adapter, String dsl, Map<String, Object> jsonRule) {
 		DataRagConfig dataRagConfig = new DataRagConfig();
 		dataRagConfig.setCardBaseUrl("http://card");
-		Map<String, Object> jsonRule = Map.of("classDef", List.of(SENSOR));
 		return HttpRequestUtil.executeDsl(dataRagConfig, adapter, dsl, "s1", true, jsonRule,
 				mock(VectorResourceDao.class), mock(UserDataPermission.class), DslExecutionMode.OPTIMIZED, "d1");
+	}
+
+	@Test
+	void oneToManyParentAggregationIsRejectedBeforeTheAdapterRuns() throws Exception {
+		DataAdapter adapter = mock(DataAdapter.class);
+		List<Map<String, Object>> classes = List.of(
+				Map.of("className", "/Parent", "attrs", List.of(
+						Map.of("name", "id", "type", "varchar", "primaryKey", true),
+						Map.of("name", "amount", "type", "decimal"))),
+				Map.of("className", "/Child", "attrs", List.of(
+						Map.of("name", "id", "type", "varchar", "primaryKey", true),
+						Map.of("name", "parent_id", "type", "varchar"),
+						Map.of("name", "value", "type", "decimal"))));
+		Map<String, Object> jsonRule = Map.of("classDef", classes, "relationship_rule", Map.of(
+				"parent_has_child", Map.of("type", "fk", "fromclass", "/Parent", "toclass", "/Child",
+						"fromField", "id", "toField", "parent_id")));
+		String dsl = """
+				[{"answer":{"steps":[
+				  {"graph":{"patterns":[{"objects":[
+				    {"idx":0,"variable":"parent","class":"/Parent"},
+				    {"idx":1,"variable":"child","class":"/Child"}],
+				    "relationship":[{"from":0,"to":1,"type":["parent_has_child"],"min_hops":1,"max_hops":1}]}]},
+			   "output":{"to_user":false,"save_table":"joined","fields":[
+				     {"variable":"parent","field":"amount","as":"parent_amount"},
+				     {"variable":"child","field":"value","as":"child_value"}]}},
+			  {"graph":{"patterns":[{"objects":[{"idx":0,"variable":"joined","class":"joined"}]}]},
+			   "output":{"to_user":true,"fields":[{"variable":"joined","field":"parent_amount","function":"sum","as":"total"}]}}]}}]
+				""";
+
+		var result = run(adapter, dsl, jsonRule)[1];
+
+		assertTrue(result.failed());
+		var error = assertInstanceOf(DslContractViolationException.class, result.failure().cause());
+		assertEquals("steps[1].output.fields[0].function", error.getViolations().getFirst().getDslPath());
+		var nodeError = org.junit.jupiter.api.Assertions.assertThrows(DslContractViolationException.class,
+				() -> HttpRequestUtil.getNodeIds(adapter, dsl, jsonRule,
+						mock(VectorResourceDao.class), mock(UserDataPermission.class), "d1"));
+		assertEquals("steps[1].output.fields[0].function", nodeError.getViolations().getFirst().getDslPath());
+		verify(adapter, never()).executeDsl(anyString(), anyString(), any(), any());
 	}
 
 	@Test
