@@ -41,6 +41,13 @@ public final class DslGrammarValidator {
 	private DslGrammarValidator() {
 	}
 
+	private record Grain(String className, String keyField) {
+	}
+
+	private record FieldLineage(Set<Grain> repeatedAt, Set<Grain> identifies) {
+		private static final FieldLineage EMPTY = new FieldLineage(Set.of(), Set.of());
+	}
+
 	/**
 	 * The {@code topK} of a vector query item (a {@code conditions.vector} entry or an output field
 	 * with {@code query}), or the default when absent. {@link #validate} has already rejected any
@@ -72,6 +79,16 @@ public final class DslGrammarValidator {
 	 *         on a non-bucket attribute)
 	 */
 	public static void validate(JSONObject dsl, List<Map<String, Object>> classDefs) {
+		validate(dsl, classDefs, Map.of());
+	}
+
+	/**
+	 * Validate a normalized DSL against its classes and relationship rules. The relationship-aware
+	 * overload tracks fields projected from the unique end of a proven one-to-many foreign-key join,
+	 * so a later temporary-table aggregate cannot count one source row once per matching row.
+	 */
+	public static void validate(JSONObject dsl, List<Map<String, Object>> classDefs,
+			Map<String, ?> relationshipRules) {
 		if (dsl == null || dsl.getJSONObject("answer") == null) {
 			return;
 		}
@@ -80,13 +97,273 @@ public final class DslGrammarValidator {
 			return;
 		}
 		Map<String, Integer> temporaryTables = new HashMap<>();
+		Map<String, Map<String, FieldLineage>> temporaryLineage = new HashMap<>();
 		for (int s = 0; s < steps.size(); s++) {
 			JSONObject step = steps.getJSONObject(s);
 			checkOutputFields(step, s);
 			checkOutputTopK(step, "steps[" + s + "].output.fields");
 			checkStepObjects(step, s, classDefs, temporaryTables);
+			Map<String, Set<Grain>> expandedVariables = expandedVariables(step, classDefs, relationshipRules);
+			Map<String, FieldLineage> outputLineage = checkJoinGrain(step, s,
+					temporaryLineage, expandedVariables);
 			rememberTemporaryTable(step, s, temporaryTables);
+			rememberTemporaryLineage(step, outputLineage, temporaryLineage);
 		}
+	}
+
+	private static void rememberTemporaryLineage(JSONObject step, Map<String, FieldLineage> outputLineage,
+			Map<String, Map<String, FieldLineage>> temporaryLineage) {
+		JSONObject output = step == null ? null : step.getJSONObject("output");
+		String table = output == null ? null : output.getString("save_table");
+		if (table != null) temporaryLineage.put(table, outputLineage);
+	}
+
+	private static Map<String, FieldLineage> checkJoinGrain(JSONObject step, int stepIndex,
+			Map<String, Map<String, FieldLineage>> temporaryLineage,
+			Map<String, Set<Grain>> expandedVariables) {
+		JSONObject output = step == null ? null : step.getJSONObject("output");
+		if (output == null) return Map.of();
+		Map<String, String> variables = stepVariables(step);
+		Map<String, FieldLineage> result = new HashMap<>();
+		JSONArray fields = output.getJSONArray("fields");
+		if (fields == null) return result;
+		JSONObject groupBy = output.getJSONObject("group_by");
+		Set<Grain> groupGrains = groupingGrains(groupBy, variables,
+				temporaryLineage, expandedVariables);
+		Set<Grain> groupingIdentity = groupingIdentity(groupBy, variables,
+				temporaryLineage, expandedVariables);
+		for (int i = 0; i < fields.size(); i++) {
+			JSONObject field = fields.getJSONObject(i);
+			if (field == null) continue;
+			String path = "steps[" + stepIndex + "].output.fields[" + i + "]";
+			String function = field.getString("function");
+			boolean distinct = Boolean.TRUE.equals(field.getBoolean("distinct"));
+			FieldLineage source = fieldLineage(field, variables, temporaryLineage, expandedVariables);
+			if (hasText(function) && isDuplicateSensitiveAggregate(function) && !distinct) {
+				for (Grain grain : source.repeatedAt()) {
+					if (!groupGrains.contains(grain) || !groupingIdentity.contains(grain)) {
+						throw invalid(path + ".function", "Aggregate `" + function + "` reads a field from "
+								+ grain.className() + ", the unique end of a one-to-many foreign-key join. "
+								+ "The temporary table repeats that value for matching rows; aggregate it at its source grain "
+								+ "before joining, or group by that class's key before aggregating.");
+					}
+				}
+			}
+			if (hasText(function) || distinct) {
+				result.put(field.getString("as"), FieldLineage.EMPTY);
+			} else if (field.getString("expr") != null) {
+				FieldLineage expression = expressionLineage(field.getString("expr"), variables,
+						temporaryLineage, expandedVariables);
+				result.put(field.getString("as"), groupedLineage(expression, groupGrains, groupingIdentity));
+			} else {
+				result.put(field.getString("as"), groupedLineage(source, groupGrains, groupingIdentity));
+			}
+		}
+		checkHavingGrain(groupBy, stepIndex, variables, temporaryLineage, expandedVariables,
+				groupGrains, groupingIdentity);
+		return result;
+	}
+
+	private static void checkHavingGrain(JSONObject groupBy, int stepIndex, Map<String, String> variables,
+			Map<String, Map<String, FieldLineage>> temporaryLineage, Map<String, Set<Grain>> expandedVariables,
+			Set<Grain> groupGrains, Set<Grain> groupingIdentity) {
+		JSONArray having = groupBy == null ? null : groupBy.getJSONArray("having");
+		if (having == null) return;
+		for (int i = 0; i < having.size(); i++) {
+			JSONObject condition = having.getJSONObject(i);
+			if (condition == null) continue;
+			String function = condition.getString("function");
+			if (!hasText(function) || !isDuplicateSensitiveAggregate(function)
+					|| Boolean.TRUE.equals(condition.getBoolean("distinct"))) continue;
+			JSONObject field = JSONObject.of("variable", condition.getString("variable"),
+					"field", condition.getString("field"));
+			FieldLineage source = fieldLineage(field, variables, temporaryLineage, expandedVariables);
+			for (Grain grain : source.repeatedAt()) {
+				if (!groupGrains.contains(grain) || !groupingIdentity.contains(grain)) {
+					throw invalid("steps[" + stepIndex + "].output.group_by.having[" + i + "].function",
+							"Aggregate `" + function + "` in HAVING reads a field from " + grain.className()
+									+ ", the unique end of a one-to-many foreign-key join. Group by that class's key "
+									+ "before applying the aggregate.");
+				}
+			}
+		}
+	}
+
+	private static FieldLineage groupedLineage(FieldLineage source, Set<Grain> groupGrains,
+			Set<Grain> groupingIdentity) {
+		if (source.repeatedAt().isEmpty()) return source;
+		Set<Grain> repeated = new HashSet<>(source.repeatedAt());
+		repeated.removeIf(grain -> groupGrains.contains(grain) && groupingIdentity.contains(grain));
+		return new FieldLineage(Set.copyOf(repeated), source.identifies());
+	}
+
+	private static Set<Grain> groupingGrains(JSONObject groupBy, Map<String, String> variables,
+			Map<String, Map<String, FieldLineage>> temporaryLineage, Map<String, Set<Grain>> expandedVariables) {
+		Set<Grain> result = null;
+		JSONArray fields = groupBy == null ? null : groupBy.getJSONArray("fields");
+		if (fields == null || fields.isEmpty()) return Set.of();
+		for (Object value : fields) {
+			JSONObject field = JSONObject.from(value);
+			Set<Grain> grains = fieldLineage(field, variables, temporaryLineage, expandedVariables).repeatedAt();
+			if (result == null) result = new HashSet<>(grains);
+			else result.retainAll(grains);
+		}
+		return result == null ? Set.of() : result;
+	}
+
+	private static Set<Grain> groupingIdentity(JSONObject groupBy, Map<String, String> variables,
+			Map<String, Map<String, FieldLineage>> temporaryLineage, Map<String, Set<Grain>> expandedVariables) {
+		Set<Grain> result = new HashSet<>();
+		JSONArray fields = groupBy == null ? null : groupBy.getJSONArray("fields");
+		if (fields == null) return result;
+		for (Object value : fields) {
+			JSONObject field = JSONObject.from(value);
+			result.addAll(fieldLineage(field, variables, temporaryLineage, expandedVariables).identifies());
+		}
+		return result;
+	}
+
+	private static FieldLineage expressionLineage(String expression, Map<String, String> variables,
+			Map<String, Map<String, FieldLineage>> temporaryLineage, Map<String, Set<Grain>> expandedVariables) {
+		Set<Grain> repeated = new HashSet<>();
+		Matcher matcher = EXPR_REFERENCE.matcher(expression == null ? "" : expression);
+		while (matcher.find()) {
+			String reference = matcher.group();
+			int separator = reference.indexOf('.');
+			repeated.addAll(fieldLineage(JSONObject.of("variable", reference.substring(0, separator),
+					"field", reference.substring(separator + 1)), variables, temporaryLineage,
+					expandedVariables).repeatedAt());
+		}
+		return repeated.isEmpty() ? FieldLineage.EMPTY : new FieldLineage(Set.copyOf(repeated), Set.of());
+	}
+
+	private static FieldLineage fieldLineage(JSONObject field, Map<String, String> variables,
+			Map<String, Map<String, FieldLineage>> temporaryLineage, Map<String, Set<Grain>> expandedVariables) {
+		if (field == null) return FieldLineage.EMPTY;
+		String variable = field.getString("variable"), name = field.getString("field");
+		if (variable == null || name == null) return FieldLineage.EMPTY;
+		String className = variables.get(variable);
+		if (className != null && temporaryLineage.containsKey(className))
+			return temporaryLineage.get(className).getOrDefault(name, FieldLineage.EMPTY);
+		Set<Grain> repeated = expandedVariables.getOrDefault(variable, Set.of());
+		if (repeated.isEmpty()) return FieldLineage.EMPTY;
+		Set<Grain> identifies = new HashSet<>();
+		for (Grain grain : repeated) if (grain.keyField().equals(name)) identifies.add(grain);
+		return new FieldLineage(repeated, Set.copyOf(identifies));
+	}
+
+	private static Map<String, String> stepVariables(JSONObject step) {
+		Map<String, String> variables = new HashMap<>();
+		JSONObject graph = stepGraph(step);
+		JSONArray patterns = graph == null ? null : graph.getJSONArray("patterns");
+		if (patterns == null) return variables;
+		for (Object patternValue : patterns) {
+			JSONObject pattern = JSONObject.from(patternValue);
+			JSONArray objects = pattern.getJSONArray("objects");
+			if (objects == null) continue;
+			for (Object objectValue : objects) {
+				JSONObject object = JSONObject.from(objectValue);
+				if (object.getString("variable") != null && object.getString("class") != null)
+					variables.put(object.getString("variable"), object.getString("class"));
+			}
+		}
+		return variables;
+	}
+
+	private static boolean isDuplicateSensitiveAggregate(String function) {
+		return !Set.of("MIN", "MAX").contains(function.trim().toUpperCase(java.util.Locale.ROOT));
+	}
+
+	private static Map<String, Set<Grain>> expandedVariables(JSONObject step,
+			List<Map<String, Object>> classDefs, Map<String, ?> relationshipRules) {
+		Map<String, Set<Grain>> result = new HashMap<>();
+		if (relationshipRules == null || relationshipRules.isEmpty()) return result;
+		JSONObject graph = stepGraph(step);
+		JSONArray patterns = graph == null ? null : graph.getJSONArray("patterns");
+		if (patterns == null) return result;
+		for (Object patternValue : patterns) {
+			JSONObject pattern = JSONObject.from(patternValue);
+			JSONArray objects = pattern.getJSONArray("objects"), relations = pattern.getJSONArray("relationship");
+			if (objects == null || relations == null) continue;
+			Map<Integer, JSONObject> byIndex = new HashMap<>();
+			for (Object objectValue : objects) {
+				JSONObject object = JSONObject.from(objectValue);
+				Integer index = object.getInteger("idx");
+				if (index != null) byIndex.put(index, object);
+			}
+			for (Object relationValue : relations) {
+				JSONObject edge = JSONObject.from(relationValue);
+				if (!directRelationship(edge)) continue;
+				JSONObject from = byIndex.get(edge.getInteger("from")), to = byIndex.get(edge.getInteger("to"));
+				if (from == null || to == null) continue;
+				JSONArray types = edge.getJSONArray("type");
+				if (types == null) continue;
+				for (Object typeValue : types) {
+					String type = String.valueOf(typeValue);
+					if ("*".equals(type)) {
+						for (var entry : relationshipRules.entrySet())
+							addUniqueEndpoint(entry.getKey(), entry.getValue(), from, to, classDefs, result);
+					} else {
+						addUniqueEndpoint(type, relationshipRules.get(type), from, to, classDefs, result);
+					}
+				}
+			}
+		}
+		return result;
+	}
+
+	private static boolean directRelationship(JSONObject edge) {
+		// Multi-hop traversals do not expose enough endpoint grain here to prove which scalar is repeated.
+		Integer minHops = edge.getInteger("min_hops"), maxHops = edge.getInteger("max_hops");
+		return (minHops == null || minHops <= 1) && maxHops != null && maxHops == 1;
+	}
+
+	private static void addUniqueEndpoint(String name, Object definition, JSONObject from, JSONObject to,
+			List<Map<String, Object>> classDefs, Map<String, Set<Grain>> result) {
+		if (!(definition instanceof Map<?, ?>)) return;
+		OntologyRelation relation;
+		try {
+			relation = OntologyRelation.of(name, definition, "relationship_rule[" + name + "]");
+		} catch (DslContractViolationException ignored) {
+			return;
+		}
+		if (!OntologyRelation.KIND_FK.equals(relation.kind())) return;
+		boolean fromUnique = primaryKeyField(classDefs, relation.fromClass(), relation.fromField());
+		boolean toUnique = primaryKeyField(classDefs, relation.toClass(), relation.toField());
+		if (fromUnique == toUnique) return;
+		boolean forward = relation.fromClass().equals(from.getString("class"))
+				&& relation.toClass().equals(to.getString("class"));
+		boolean reverse = relation.fromClass().equals(to.getString("class"))
+				&& relation.toClass().equals(from.getString("class"));
+		if (!forward && !reverse) return;
+		JSONObject uniqueObject = (forward == fromUnique) ? from : to;
+		String uniqueClass = fromUnique ? relation.fromClass() : relation.toClass();
+		String keyField = fromUnique ? relation.fromField() : relation.toField();
+		String variable = uniqueObject.getString("variable");
+		if (variable != null)
+			result.computeIfAbsent(variable, ignored -> new HashSet<>()).add(new Grain(uniqueClass, keyField));
+	}
+
+	private static boolean primaryKeyField(List<Map<String, Object>> classDefs, String className, String fieldName) {
+		if (classDefs == null) return false;
+		for (Map<String, Object> definition : classDefs) {
+			if (!className.equals(definition.get("className")) || !(definition.get("attrs") instanceof List<?> attrs)) continue;
+			boolean hasDeclaredKey = false;
+			for (Object value : attrs) {
+				if (!(value instanceof Map<?, ?> attr)) continue;
+				Object enabled = attr.get("enable");
+				if (Boolean.FALSE.equals(enabled)) continue;
+				Object key = attr.get("primaryKey");
+				boolean primary = Boolean.TRUE.equals(key)
+						|| key instanceof String text && "true".equalsIgnoreCase(text.trim());
+				if (primary) {
+					hasDeclaredKey = true;
+					if (fieldName.equals(attr.get("name"))) return true;
+				}
+			}
+			return !hasDeclaredKey && "id".equals(fieldName);
+		}
+		return false;
 	}
 
 	private static void checkStepObjects(JSONObject step, int s, List<Map<String, Object>> classDefs,

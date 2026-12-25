@@ -186,7 +186,9 @@ public class OntologyQueryService {
     if (steps == null || steps.isEmpty())
       throw new DslContractViolationException(INVALID_GRAMMAR, "answer.steps", "DSL steps are required");
     // Run the shared grammar gate before source analysis so a malformed projection keeps its field path.
-    DslGrammarValidator.validate(query, classes(access));
+    var visibleRule = rule(access);
+    var classDefinitions = OntologyInterfaceRegistry.readTypes(visibleRule);
+    DslGrammarValidator.validate(query, classDefinitions, QuerySourceAnalysis.relationships(visibleRule));
     Set<String> temporary = new HashSet<>();
     for (Object step : steps) {
       checkGraph(step, access, temporary);
@@ -194,7 +196,7 @@ public class OntologyQueryService {
       if (output != null && output.getString("save_table") != null)
         temporary.add(output.getString("save_table"));
     }
-    QueryPermissions.restrictRelations(query, rule(access), access.permission());
+    QueryPermissions.restrictRelations(query, visibleRule, access.permission());
   }
 
   public Map<String, Object> execute(JSONObject query, QueryAccessService.Access access) {
