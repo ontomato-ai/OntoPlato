@@ -683,9 +683,13 @@ async function search() {
   const reviewedRequest = !searchObjectId.value && !searchType.value && !searchPredicate.value && !definition.value && !searchDocumentType.value && !searchFrom.value && !searchTo.value && searchVersionScope.value === "current" && searchState.value === "active"
     ? request("/reviewed-answers", { space_id: space.value, query: query.value.trim() }, controller.signal) : [];
   try {
-    const [hits, answers] = await Promise.all([searchRequest, reviewedRequest]);
+    const [hits, answers] = await Promise.allSettled([searchRequest, reviewedRequest]);
     if (generation !== searchGeneration) return;
-    results.value = hits; reviewedAnswers.value = answers; searched.value = true;
+    if (hits.status === "fulfilled") results.value = hits.value;
+    if (answers.status === "fulfilled") reviewedAnswers.value = answers.value;
+    searched.value = hits.status === "fulfilled" && answers.status === "fulfilled";
+    if (hits.status === "rejected") throw hits.reason;
+    if (answers.status === "rejected") throw answers.reason;
   } catch (error) { if (generation === searchGeneration) throw error; }
 }
 function reviewedCitations(row: Row): KnowledgeCitation[] {
@@ -861,7 +865,7 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
     <div class="knowledge-stage" :class="{ 'has-workspace': !embedded && panelVisible, 'is-embedded': embedded }">
     <button v-if="!embedded" class="knowledge-nav-toggle" :aria-label="text('展开导航', 'Open navigation')" @click="navOpen = !navOpen"><PanelLeft :size="18" /></button>
     <el-alert v-if="!embedded && error && !panelVisible && space" class="knowledge-home-error" :title="error" type="error" show-icon @close="error = ''" />
-    <KnowledgeConversation v-if="!embedded && space" v-show="!inlineCitation || !citationOpen || citationView === 'side'" ref="conversation" :floating="panelVisible" :space-id="space" :space-title="spaceTitle" :document-count="activeDocumentCount" :can-upload="canUpload" :request="request" @navigate="navigate" @upload="openUpload()" @cite="openConversationCitation" @completed="inquiryCompleted" @selected="selectedInquiry = $event" />
+    <KnowledgeConversation v-if="!embedded && space" v-show="!inlineCitation || !citationOpen || citationView === 'side'" ref="conversation" :floating="panelVisible" :space-id="space" :space-title="spaceTitle" :document-count="activeDocumentCount" :can-upload="canWrite('register')" :request="request" @navigate="navigate" @upload="openUpload()" @cite="openConversationCitation" @completed="inquiryCompleted" @selected="selectedInquiry = $event" />
     <section v-show="embedded || !space || panelVisible && !inlineCitation" v-loading="busy && !dialog" class="workspace" :aria-label="pageTitle">
       <div v-if="!embedded && panelVisible" class="knowledge-workspace-heading"><PlatformPageHeader :title="pageTitle" :description="pageDescription" :actions="actions" :more="more" :more-label="t('more')" :back-label="isReader ? (view === 'graph' ? t('backToGraph') : t('back')) : undefined" @back="navigate(view === 'graph' ? 'graph' : 'documents')" /><div class="workspace-window-controls"><button :title="text('返回问答', 'Return to inquiry')" :aria-label="text('返回问答', 'Return to inquiry')" @click="closeWorkspace"><X :size="17" /></button></div></div>
       <div v-if="error" class="error-banner platform-page-gutter"><el-alert :title="error" type="error" show-icon @close="error = ''" /></div>

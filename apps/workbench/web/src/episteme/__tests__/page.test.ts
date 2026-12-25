@@ -60,6 +60,7 @@ beforeEach(() => {
       : path.endsWith("/object-options") ? { items: [] }
       : path.endsWith("/object-types") ? [{ name: "Pump", label: "Pump", properties: [], predicates: [{ name: "model", label: "Model" }] }]
       : path.endsWith("/search") ? [{ id: "p1", document_id: "doc-1", text: "Inspect the pump weekly.", location: "{}" }]
+      : path.endsWith("/reviewed-answers") ? [{ id: "qa-1", question: "Inspection interval?", answer: "Inspect weekly.", context_json: '{"sentences":[]}' }]
       : [];
     return { ok: true, json: async () => value };
   }));
@@ -103,6 +104,16 @@ describe("Episteme user workflows", () => {
     expect(requests.some(item => item.path.endsWith("/episteme/images/video-frame-15"))).toBe(true);
   });
 
+  it.each(["/search", "/reviewed-answers"])("retains successful search sources when %s fails", async path => {
+    mockErrorResponse = { path, status: 503, body: { error: { message: "Source temporarily unavailable" } } };
+    await render("/episteme?view=search&spaceId=space-1");
+    await wrapper!.get('.search-form input').setValue("inspection");
+    await wrapper!.get('.search-form').trigger("submit");
+    await flushPromises();
+    expect(wrapper!.findAll('.search-result')).toHaveLength(1);
+    expect(wrapper!.text()).toContain(path === "/search" ? "Inspection interval?" : "Inspect the pump weekly.");
+    expect(wrapper!.find('[role="alert"]').exists()).toBe(true);
+  });
   it("hides write actions in a shared read-only space and document", async () => {
     mockSpaces = [{ id: "space-1", title: "Shared", scope_type: "personal", access_role: "reader" }];
     const router = await render("/episteme?view=documents&spaceId=space-1", "zh-CN");
