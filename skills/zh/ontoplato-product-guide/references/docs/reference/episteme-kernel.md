@@ -83,7 +83,7 @@ MCP 能力包括 `search_knowledge`、`get_passage`、`get_document`、`get_obje
 
 支持 PDF、DOC/DOCX、PPT/PPTX、XLS/XLSX、Markdown、HTML、图片和纯文本。扫描 PDF 与图片使用 OCR。Office XML 保留块、幻灯片、工作表行和单元格位置；LibreOffice 预览结合文本匹配提供页面坐标。匹配不到的块保留结构路径，不伪造坐标。
 
-音频支持 MP3、WAV 和 M4A，视频支持 MP4 和 WebM，单文件最长 30 分钟。音视频上传后在后台处理，不提供上传前切片预览。音轨按最长 60 秒分段转写，视频最多抽取 8 帧进行 OCR 和后续视觉描述。点击视频引用会在证据面板显示对应帧截图和时间；切换到原文可定位并播放原视频。浏览器不支持的编码仍可下载。
+音频支持 MP3、WAV 和 M4A，视频支持 MP4 和 WebM，单文件最长 30 分钟。音视频上传后在后台处理，不提供上传前切片预览。音轨按最长 60 秒分段转写，视频最多抽取 8 帧进行 OCR 和后续视觉描述。点击视频画面引用会在证据面板显示对应抽帧和时间；切换到原文可定位并播放原视频。音轨引用显示时间范围。浏览器不支持的编码仍可下载。
 
 WorkBench 使用 `ffmpeg` 和 `ffprobe` 处理媒体，生产镜像已包含它们；原生开发环境需安装，或通过 `EPISTEME_FFMPEG`、`EPISTEME_FFPROBE` 指定执行程序。用 `EPISTEME_TRANSCRIPTION_MODELS` 按域指定已保存的 OpenAI 兼容连接和上游模型，例如 `{"example-domain":{"connection":"speech-provider","model":"speech-to-text"}}`。上游须支持 multipart `POST /audio/transcriptions` 并返回 JSON `text`。只有文档标签允许外发才发送音轨；有音轨内容但缺少配置或转写失败时，入库任务明确失败。无音轨视频可走本地抽帧和 OCR。
 
