@@ -5,7 +5,7 @@ import { allowedAgents } from "../../services/assistant/authorization";
 import { listAgentDefinitions, saveAgentDefinitionSnapshot } from "../../services/assistant/definitions";
 import { listKnowledgeNotifications } from "../../services/episteme/subscriptions";
 import { connectorOptions, syncConnector } from "../../services/episteme/connectors";
-import { KNOWLEDGE_FILE_MAX_BYTES, KNOWLEDGE_UPLOAD_MAX_BYTES, knowledgeAnswerRequestSchema, knowledgeChunkingSchema, knowledgeRetrievalSchema } from "@ontomato/contracts/episteme";
+import { KNOWLEDGE_FILE_MAX_BYTES, KNOWLEDGE_UPLOAD_MAX_BYTES, knowledgeAnswerRequestSchema, knowledgeChunkingSchema, knowledgeRetrievalSchema, knowledgeMediaFormat } from "@ontomato/contracts/episteme";
 import { answerKnowledge, readKnowledgeDataset } from "../../services/episteme/answer";
 import { exportCapabilityProposal, generateKnowledgeProposals } from "../../services/episteme/proposals";
 import { editKnowledgeArticle, evaluateKnowledge, generateKnowledgeArticle } from "../../services/episteme/derived";
@@ -153,7 +153,11 @@ epistemeRouter.get("/versions/:id/source", wrap(async (req, res) => {
   } else {
     const response = await fetch(fileUrl, { headers });
     if (!response.ok) throw new HttpError(response.status, "Source unavailable");
-    res.attachment(readableFilename(String(versions[0].filename))).send(Buffer.from(await response.arrayBuffer()));
+    const filename = readableFilename(String(versions[0].filename));
+    const media = knowledgeMediaFormat(filename);
+    res.attachment(filename);
+    if (media) res.type(media.mime);
+    res.send(Buffer.from(await response.arrayBuffer()));
   }
 }));
 epistemeRouter.get("/terms", wrap(async (req, res) => {

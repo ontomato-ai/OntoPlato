@@ -14,6 +14,7 @@ import java.util.Base64;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 
 /** Parses an already-authorized immutable source inside the admitted workflow Action. */
 @Component
@@ -41,6 +42,15 @@ public class EpistemeParser {
             "id", version.getString("id"), "documentId", document.getString("id"), "spaceId", document.getString("space_id"),
             "domainId", user.getDomainId(), "fileHash", version.getString("file_hash"), "parseRevision", body.getIntValue("parse_revision"));
         if (version.getString("chunking_json") != null) input.put("chunking", JSONObject.parseObject(version.getString("chunking_json")));
+        if (version.getString("filename").matches("(?i).*\\.(mp3|wav|m4a|mp4|webm)$")) {
+            boolean allowTranscription = true;
+            try { reads.requireEgress(document, false); }
+            catch (ResponseStatusException denied) {
+                if (denied.getStatusCode().value() != 403) throw denied;
+                allowTranscription = false;
+            }
+            input.put("media", JSONObject.of("allowTranscription", allowTranscription, "userId", String.valueOf(user.getId())));
+        }
         var request = HttpRequest.newBuilder(URI.create(workbench.replaceAll("/$", "") + "/internal/episteme/parse"))
             .timeout(Duration.ofSeconds(660)).header("Content-Type", "application/json")
             .header("X-Episteme-Parser-Token", token).header("Accept-Language", lang)
@@ -60,10 +70,16 @@ public class EpistemeParser {
 
     /** Passes Node's localized PARSER_* refusal ({error:{code, message}}) through verbatim; any other response is an execution failure. */
     static RuntimeException parseFailure(HttpResponse<String> response) {
-        if (response.statusCode() >= 400 && response.statusCode() < 500
-                && JSONObject.parseObject(response.body()).get("error") instanceof JSONObject error
-                && error.getString("code") instanceof String code && code.startsWith("PARSER_"))
-            return new OwnerRefusal(code, error.getString("message"));
+        if (response.statusCode() >= 400 && (response.statusCode() < 500 || response.statusCode() == 503)) {
+            try {
+                var payload = JSONObject.parseObject(response.body());
+                if (payload != null && payload.get("error") instanceof JSONObject error
+                        && error.getString("code") instanceof String code && code.startsWith("PARSER_"))
+                    return new OwnerRefusal(code, error.getString("message"));
+            } catch (com.alibaba.fastjson2.JSONException ignored) {
+                // Non-JSON upstream failures remain execution errors.
+            }
+        }
         return new IllegalStateException("Document parsing failed (HTTP " + response.statusCode() + ")");
     }
 }

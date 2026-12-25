@@ -10,7 +10,7 @@ import { openSealedModelKey, sealModelKey } from "@ontomato/contracts/model-key-
 import { runtimeModelTestRequestSchema, runtimeModelDiscoveryRequestSchema } from "@ontomato/contracts/runtime-model-test";
 import { RuntimeStore } from "./store";
 import { RuntimeError } from "./errors";
-import { litellmEntry, resolvedModel, type ResolvedChatModel, type ResolvedEmbeddingModel, type ResolvedModel } from "./model";
+import { litellmEntry, resolvedModel, type LitellmEntry, type ResolvedChatModel, type ResolvedEmbeddingModel, type ResolvedModel } from "./model";
 import { emptyModelSettings, migrateLegacyModelSettings, importLegacyEmbedding, unavailableReferencePrefix } from "./model-migration";
 import { runtimeLogger } from "./logging";
 import { describeModelReasoning, MissingReasoningWire } from "./model-reasoning";
@@ -247,6 +247,15 @@ export class RuntimeModelSettings {
     if (!entry) throw new RuntimeError(422, "MODEL_NOT_CONFIGURED", "No rerank model is configured");
     const [name, model] = entry;
     return this.resolveConfigured(name, model.connection, data.connections[model.connection]!, model) as import("./model").ResolvedRerankModel;
+  }
+  async resolveTranscription(domain: string, connectionName: string, model: string): Promise<LitellmEntry> {
+    const { connections } = await this.read(domain);
+    const connection = Object.hasOwn(connections, connectionName) ? connections[connectionName] : undefined;
+    if (!connection || !["openai", "custom_openai"].includes(connection.provider))
+      throw new RuntimeError(422, "MODEL_NOT_CONFIGURED", "Transcription requires a saved OpenAI-compatible connection in this domain");
+    return { litellm_params: { model: `${connection.provider}/${model}`,
+      api_base: resolveApiBase(connection.provider, connection.apiBase), api_key: connection.apiKey,
+      timeout: 60, max_retries: 0 }, model_info: { mode: "transcription" } };
   }
   /**
    * Resolves a chat model for direct completion. When preferLowest is true and no explicit

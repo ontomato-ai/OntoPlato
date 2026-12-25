@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { knowledgeMediaFormat } from "@ontomato/contracts/episteme";
 import { config } from "../../config/application";
 import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
 import type { AssistantCredentials } from "../../utils/assistant-credentials";
@@ -74,7 +75,8 @@ export async function praxisRequest(caller: EpistemeCaller, path: string, body?:
 }
 
 export async function uploadKnowledge(caller: EpistemeCaller, bytes: Uint8Array, filename: string, metadata: Row, key: string, background = false) {
-  const registered = await knowledgeAction(caller, "register", { ...metadata, filename, bytes: Buffer.from(bytes).toString("base64") }, key);
+  const media = knowledgeMediaFormat(filename);
+  const registered = await knowledgeAction(caller, "register", { ...metadata, filename, ...(media && { mime: media.mime }), bytes: Buffer.from(bytes).toString("base64") }, key);
   const versions = await queryKnowledge(caller, "version", eq("id", registered.version_id));
   const docs = await queryKnowledge(caller, "document", eq("id", registered.document_id));
   const version = versions[0], document = docs[0];
