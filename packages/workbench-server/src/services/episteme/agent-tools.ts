@@ -28,6 +28,8 @@ export async function agentKnowledgeTools(caller: EpistemeCaller, selectedSpaces
       const source = `#/episteme?documentId=${encodeURIComponent(documentId)}${row.document_id ? `&passageId=${encodeURIComponent(String(row.id))}` : ""}`;
       const title = titles.get(documentId) ?? String(row.title ?? documentId);
       return { id: row.id, document_id: documentId, version_id: row.version_id, title, text: row.text,
+        ...(typeof row.kind === "string" ? { kind: row.kind } : {}),
+        ...(row.kind === "image" ? { frame_available: Boolean(row.image_ref) } : {}),
         version_no: row.version_no, historical: row.historical, location: row.location, heading_path: row.heading_path, state: row.state,
         source_url: source, citation: `[${title.replaceAll("[", "\\[").replaceAll("]", "\\]")}](${source})` };
     });

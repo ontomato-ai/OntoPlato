@@ -30,12 +30,13 @@ it("limits an agent to selected scopes and fails closed after access is revoked"
 it("returns source links with evidence and checks export permission using the scoped executor", async () => {
   mocks.post.mockResolvedValue({ search: true, passage: true, document: true, objectKnowledge: true, term: true });
   mocks.configuration.mockResolvedValue({ actions: {} });
-  mocks.search.mockResolvedValue([{ id: "passage/1", document_id: "doc 1", text: "Evidence" }]);
+  mocks.search.mockResolvedValue([{ id: "passage/1", document_id: "doc 1", text: "Evidence", kind: "image", image_ref: "frame/1" }]);
   mocks.query.mockResolvedValue([{ id: "doc 1", title: "Inspection guide" }]);
   const tools = await agentKnowledgeTools(caller);
   const search = tools.find(tool => tool.name === "search_knowledge")!;
   expect(await search.execute({ space_id: "space", query: "inspection" })).toEqual([
-    { id: "passage/1", document_id: "doc 1", title: "Inspection guide", text: "Evidence", source_url: "#/episteme?documentId=doc%201&passageId=passage%2F1",
+    { id: "passage/1", document_id: "doc 1", title: "Inspection guide", text: "Evidence", kind: "image", frame_available: true,
+      source_url: "#/episteme?documentId=doc%201&passageId=passage%2F1",
       citation: "[Inspection guide](#/episteme?documentId=doc%201&passageId=passage%2F1)" },
   ]);
   expect(mocks.search).toHaveBeenCalledWith(caller, expect.anything());
