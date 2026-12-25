@@ -1361,6 +1361,7 @@ export const ja = {
   "panels.confirmation.valuesChanged": "ページ上の値が変更されました。ページから送信するか、新しい値でエージェントにやり直しを依頼してください。",
   "panels.confirmation.cancelled": "キャンセルされました",
   "panels.confirmation.alreadyExecuted": "この操作はすでに実行されています。",
+  "panels.confirmation.unsettled": "この操作はすでに送信されましたが、結果はまだ確認されていません。現在の状態を読み取り専用で確認してから進め、再送信しないでください。",
   "panels.externalMcp.errors.nameRequired": "サービス名を入力してください。",
   "panels.externalMcp.errors.urlRequired": "サービスアドレスを入力してください。",
   "panels.externalMcp.errors.invalidUrl": "有効な http:// または https:// アドレスを入力してください。",

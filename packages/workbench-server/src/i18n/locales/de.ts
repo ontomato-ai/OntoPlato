@@ -1443,6 +1443,7 @@ export const de = {
   "panels.confirmation.valuesChanged": "Die Werte auf der Seite wurden geändert. Senden Sie sie auf der Seite ab oder lassen Sie den Agenten mit den neuen Werten neu starten.",
   "panels.confirmation.cancelled": "Abgebrochen",
   "panels.confirmation.alreadyExecuted": "Dieser Vorgang wurde bereits ausgeführt.",
+  "panels.confirmation.unsettled": "Dieser Vorgang wurde bereits übermittelt, sein Ergebnis ist aber noch nicht geklärt. Prüfen Sie den aktuellen Zustand schreibgeschützt, bevor Sie fortfahren, und senden Sie ihn nicht erneut.",
   "panels.externalMcp.errors.nameRequired": "Geben Sie einen Dienstnamen ein.",
   "panels.externalMcp.errors.urlRequired": "Geben Sie eine Dienstadresse ein.",
   "panels.externalMcp.errors.invalidUrl": "Geben Sie eine gültige http://- oder https://-Adresse ein.",

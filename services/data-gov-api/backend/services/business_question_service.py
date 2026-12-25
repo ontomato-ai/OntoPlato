@@ -429,6 +429,38 @@ async def list_questions(
     return list(result.scalars().all())
 
 
+async def count_questions(
+    db: AsyncSession,
+    *,
+    project_id: int,
+    question_set_id: Optional[int] = None,
+    question_set_ref: Optional[str] = None,
+    status: Optional[str] = None,
+    priority: Optional[str] = None,
+    scenario_type: Optional[str] = None,
+    complexity_level: Optional[str] = None,
+) -> int:
+    """Return the total matching business questions for pagination metadata."""
+    q = select(func.count()).select_from(BusinessQuestion).where(BusinessQuestion.project_id == project_id)
+    if question_set_id:
+        q = q.where(BusinessQuestion.question_set_id == question_set_id)
+    if question_set_ref:
+        s_result = await db.execute(
+            select(BusinessQuestionSet.id).where(BusinessQuestionSet.question_set_id == question_set_ref)
+        )
+        s_id = s_result.scalar_one_or_none()
+        if s_id:
+            q = q.where(BusinessQuestion.question_set_id == s_id)
+    if status:
+        q = q.where(BusinessQuestion.status == status)
+    if priority:
+        q = q.where(BusinessQuestion.priority == priority)
+    if scenario_type:
+        q = q.where(BusinessQuestion.scenario_type == scenario_type)
+    if complexity_level:
+        q = q.where(BusinessQuestion.complexity_level == complexity_level)
+    return int((await db.execute(q)).scalar_one() or 0)
+
 async def create_question(
     db: AsyncSession,
     *,
@@ -771,6 +803,68 @@ async def validate_ontology_against_questions(
     )
 
 
+def _validation_question_reference_groups(
+    question_by_public_id: dict[str, Any],
+    validation_items: Sequence[Any],
+) -> list[dict[str, Any]]:
+    """Collapse validation evidence by target while retaining every distinct source."""
+    groups: dict[tuple[int, str, str, str], dict[str, Any]] = {}
+    for item in validation_items:
+        question = question_by_public_id.get(getattr(item, "question_id", ""))
+        if not question or not getattr(question, "id", None):
+            continue
+        for evidence in getattr(item, "evidence_path", None) or []:
+            ref = _question_reference_from_evidence(evidence)
+            if not ref:
+                continue
+            key = (int(question.id), ref["target_type"], ref["target_key"], ref["support_role"])
+            group = groups.setdefault(key, {
+                "question_id": int(question.id),
+                "question_public_id": getattr(item, "question_id", ""),
+                "target_type": ref["target_type"],
+                "target_key": ref["target_key"],
+                "support_role": ref["support_role"],
+                "validation_statuses": set(),
+                "missing_reasons": [],
+                "evidence_refs": [],
+                "evidence_types": [],
+                "evidence_keys": set(),
+                "scores": [],
+                "ambiguity_notes": [],
+            })
+            group["validation_statuses"].add(ref["validation_status"])
+            missing_reason = ref.get("missing_reason")
+            if missing_reason and missing_reason not in group["missing_reasons"]:
+                group["missing_reasons"].append(missing_reason)
+            evidence_key = json.dumps(evidence, ensure_ascii=False, sort_keys=True, default=str)
+            if evidence_key not in group["evidence_keys"]:
+                group["evidence_keys"].add(evidence_key)
+                group["evidence_refs"].append(evidence)
+            evidence_type = str(evidence.get("type") or "").strip()
+            if evidence_type and evidence_type not in group["evidence_types"]:
+                group["evidence_types"].append(evidence_type)
+            score = float(getattr(item, "coverage_score", 0) or getattr(item, "answerability_score", 0) or 0)
+            group["scores"].append(score)
+            note = str(getattr(item, "ambiguity_notes", "") or "").strip()
+            if note and note not in group["ambiguity_notes"]:
+                group["ambiguity_notes"].append(note)
+    result: list[dict[str, Any]] = []
+    for group in groups.values():
+        statuses = group.pop("validation_statuses")
+        group.pop("evidence_keys", None)
+        missing_reasons = group.pop("missing_reasons", [])
+        scores = group.pop("scores", [])
+        notes = group.pop("ambiguity_notes", [])
+        result.append({
+            **group,
+            "validation_status": "missing" if statuses == {"missing"} else "supported",
+            "missing_reason": missing_reasons[0] if missing_reasons else None,
+            "confidence": max(scores or [0]),
+            "reason": "；".join(notes) or None,
+        })
+    return result
+
+
 async def _sync_question_references_from_validation_results(
     db: AsyncSession,
     *,
@@ -780,7 +874,7 @@ async def _sync_question_references_from_validation_results(
     validation_items: Sequence[ValidationResultItemDTO],
     current_user_id: int,
 ) -> None:
-    """将业务问题验证依据链路投影为本体问题引用事实源。"""
+    """将业务问题验证依据链路投影为本体问题引用事实源，同时保留全部证据来源。"""
     question_by_public_id = {q.question_id: q for q in questions}
     question_db_ids = [q.id for q in questions if getattr(q, "id", None)]
     if not question_db_ids:
@@ -795,54 +889,42 @@ async def _sync_question_references_from_validation_results(
         )
     )
 
-    seen: set[tuple[int, str, str, str]] = set()
-    for item in validation_items:
-        question = question_by_public_id.get(item.question_id)
-        if not question:
-            continue
-        for evidence in item.evidence_path or []:
-            ref = _question_reference_from_evidence(evidence)
-            if not ref:
-                continue
-            key = (int(question.id), ref["target_type"], ref["target_key"], ref["support_role"])
-            if key in seen:
-                continue
-            seen.add(key)
-            existing = (
-                await db.execute(
-                    select(OntologyQuestionReference).where(
-                        OntologyQuestionReference.project_id == project_id,
-                        OntologyQuestionReference.ontology_id == ontology_id,
-                        OntologyQuestionReference.question_id == question.id,
-                        OntologyQuestionReference.target_type == ref["target_type"],
-                        OntologyQuestionReference.target_key == ref["target_key"],
-                        OntologyQuestionReference.support_role == ref["support_role"],
-                    )
+    for group in _validation_question_reference_groups(question_by_public_id, validation_items):
+        existing = (
+            await db.execute(
+                select(OntologyQuestionReference).where(
+                    OntologyQuestionReference.project_id == project_id,
+                    OntologyQuestionReference.ontology_id == ontology_id,
+                    OntologyQuestionReference.question_id == group["question_id"],
+                    OntologyQuestionReference.target_type == group["target_type"],
+                    OntologyQuestionReference.target_key == group["target_key"],
+                    OntologyQuestionReference.support_role == group["support_role"],
                 )
-            ).scalar_one_or_none()
-            row = existing or OntologyQuestionReference(
-                    project_id=project_id,
-                    ontology_id=ontology_id,
-                    question_id=question.id,
-                    target_type=ref["target_type"],
-                    target_key=ref["target_key"],
-                    support_role=ref["support_role"],
-                    created_by=current_user_id,
-                )
-            row.validation_status = ref["validation_status"]
-            row.missing_reason = ref["missing_reason"]
-            row.evidence_refs = [evidence]
-            row.confidence = float(item.coverage_score or item.answerability_score or 0)
-            row.source = "validation"
-            row.reason = item.ambiguity_notes
-            row.metadata_json = {
-                "validation_status": item.validation_status,
-                "question_id": item.question_id,
-                "evidence_type": evidence.get("type"),
-            }
-            if not existing:
-                db.add(row)
-
+            )
+        ).scalar_one_or_none()
+        row = existing or OntologyQuestionReference(
+            project_id=project_id,
+            ontology_id=ontology_id,
+            question_id=group["question_id"],
+            target_type=group["target_type"],
+            target_key=group["target_key"],
+            support_role=group["support_role"],
+            created_by=current_user_id,
+        )
+        row.validation_status = group["validation_status"]
+        row.missing_reason = group["missing_reason"]
+        row.evidence_refs = group["evidence_refs"]
+        row.confidence = group["confidence"]
+        row.source = "validation"
+        row.reason = group["reason"]
+        row.metadata_json = {
+            "validation_status": group["validation_status"],
+            "question_id": group["question_public_id"],
+            "evidence_types": group["evidence_types"],
+            "evidence_count": len(group["evidence_refs"]),
+        }
+        if not existing:
+            db.add(row)
 
 def _question_reference_from_evidence(evidence: dict[str, Any]) -> dict[str, Any] | None:
     if not isinstance(evidence, dict):

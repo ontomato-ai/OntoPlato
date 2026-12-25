@@ -45,12 +45,13 @@ compatibility: 格物工作台受管会话；仅界面交互需要 page-control�
 - 不把多个独立业务域的全部字段拼成一个巨型参数。按有关联的业务对象簇分批，保持同一身份变更与受影响的关系在同一批；不要逐表机械拆单。只用已核实的字段和必要的契约键。参数 JSON 解析失败时，修正结构、缩小到完整的业务簇，仅使用下述随包 write 命令；不得靠临时文件或拼接占位符传参。
 - 页面中断后的继续请求：先核对本轮建模范围与当前本体；已有本体须回读并比对来源、身份和已完成对象。not_executed 只表示该次未执行，不能推断先前批次未写。只补原请求范围内未完成的部分，回执不明时先核实，禁止重发整批或代替用户确认。
 - 每个新对象的 object_decisions 项：source_table 必须是物理表名字符串，decision 只能是 core_object 或 event_or_fact_object，不是 new_object。附 target_object 与 reason。对象用 class_name、name_zh、domain_key、source_refs:[{datasource_id,table_name}]。有身份依据时 identity_rule:{datasource_id,primary_source_table,source_key_fields:[物理字段名]}，不可用 identity_fields，服务端计算唯一标识。
+- 无物理表的文档概念/纯语义对象不要伪造 source_table，也不要为凑 object_decisions 编造来源表。声明文档依据时必须可核验：用项目内真实 document_source 的 datasource_id（有分片时带真实 document_id/chunk 定位），或用已读取资料库的 {source_id, chunk_index, snippet}；无效或虚构文档证据会整批拒绝并指出对象与 evidence_refs/source_refs 路径。纯语义概念可省略来源与 object_decisions；混合批次中物理表的 object_decisions 校验照常生效。
 - 属性逐个给 attr_key、name_zh、data_type、description、source_field_refs:{datasource_id,table_name,field_name}。仅在明确单选且样本 maxItems=1、rowsWithKeys=populated 时，若 keyPath 为 [*].key，提取选项码用属性上的 mapping_intent:{"mapping_type":"json_extract","path":"$[0].key"}。不能只写 value_path，不能把 [*] 填进标量 json_extract。多选、混合或形态不明时不得擅取第一项；保留原结构或说明待确认。
 - 无可核验基数就省略 cardinality，不填猜测值。relationship_definition 里只允许 version、realization 和确有依据时的 match；无实例证据用 {"version":"object-relationship/v1","realization":"deferred"}，关系依据写到关系项外层 decision_reason。
 
 API 源逐资源查 tableSchema，先看 apiEvidence。区分资源声明的结构、受控样本和全量：reportedTotal 是来源报告值，sampleRows 是抽样量；identityFields 按身份来源使用，不凭 id、名称猜键，样本内唯一不代表全量唯一。observedFields 仅列样本实际返回的字段，present、populated、nulls、emptyArrays 分开，没返回不等于空值。优先为有取值证据的业务属性建映射；仅结构声明的列先说明待验证，不能当作有数据或已验证覆盖。引用用资源物理表名和列名，不能用显示名或跨表复用同名字段。嵌套项检查 keyPath，不把数组当标量。declaredLinks 表示源声明的关联目标，不证明基数和命中率；无端点值或匹配证据时保留语义关系或延迟实现，禁止虚构物化等值连接。按业务语义判断活动、状态与关系，记录未覆盖范围；取不到证据说明限制，不用旧模型反推样本。
 
-**write_ontology 使用 write 命令**。仅从标准输入接收单一 JSON 对象：ontologyId 必须与本轮 overview 一致（新建显式 null），另有 action、payload 两项。项目范围由 OntoPlato 当前用户会话在服务端解析，不作为 Agent 参数传递。使用带单引号的 heredoc 防止字段值被 shell 解释，勿传用户、会话、权限或确认标记。按平台原生策略执行。pending_confirmation 时结束本轮等原生确认，不再提问或派发；用户拒绝即停止。applied 后核对 readback 和 model。无回执或未知时只读核实，不转页面写，不自动重发。
+**write_ontology 使用 write 命令**。仅从标准输入接收单一 JSON 对象：ontologyId 必须与本轮 overview 一致（新建显式 null），另有 action、payload 两项。项目范围由 OntoPlato 当前用户会话在服务端解析，不作为 Agent 参数传递。使用带单引号的 heredoc 防止字段值被 shell 解释，勿传用户、会话、权限或确认标记。按平台原生策略执行。pending_confirmation 时结束本轮等原生确认，不再提问或派发；用户拒绝即停止。applied 后核对 readback 和 model。发布后追加只修改当前工作稿，不覆盖已发布版本。status=refused 表示明确未写入，按回执原因修正后重新读取；unverified/unknown 只读核实，禁止自动重发或转页面写。
 
 - 新建用 batch_write，按业务对象簇一次提交有依据的 objects、内嵌 attributes、domains、relationships 和 object_decisions（source_table、decision、target_object、reason）。来源用 datasource_id、table_name，属性用 source_field_refs（含 field_name）；文档概念不造来源。每批不超过 20 对象、500 属性、50 关系。已有对象按需用 entities、attributes、relationships、domains；payload 使用同名数组，属性指定 entity_key 和 attr_key。不要逐表机械建对象。
 - 直接执行用户授权范围内的建模，不以画布线稿、保存计划、编译草稿或逐批采纳作为前提。核对实际返回的 written、coverage、auto_validation、deterministic_completion 等，本体和来源映射以回读为准。单点修改回读即可，不追加阶段校验。发生失败或结果不明时先回读核实，禁止盲目重试。权限、锁定、身份变更和平台确认按原规则处理；写入本体不等于发布或同步。缺少所需工具时说明具体限制，不以预览或聊天文本代替建模。
@@ -58,6 +59,7 @@ API 源逐资源查 tableSchema，先看 apiEvidence。区分资源声明的结�
 ## 把原版建模判断落实到本次写入
 
 - 技能命令只负责传参，不能用一表一类、照抄全部列代替 gewu-ontology-modeling。建模前按本轮证据核对已有对象及同义词、核心/扩展、身份、跨表边界和部门叫法；有状态时核对生命周期、状态依据与可用历史。状态不当子类，真正分类可浅继承（≤2 层）。21–35 属性复核，超过 35 先判断拆分或记录保留依据。基于业务操作区分动作与管道。缺负责人、历史或业务依据就说明未知，不编造字段。
+- 对象、属性和关系写入按当前契约使用 `governance_spec`：只有操作契约明确支持时才传 `owner`、`synonyms`、`model_tier`、`core_locked`、`capability_tags`、`lifecycle`、`design_decisions`、`exposure_rule`、`retirement_condition`；不要改写成顶层驼峰字段。生命周期与状态轨迹/动作与流程、演进与治理、30 项检查/22 条决策/11 项季度指标分别以 `gewu-ontology-modeling` 的 `lifecycle-and-process.md`、`governance-and-evolution.md`、`acceptance.md` 为业务口径；平台当前契约不支持时如实列为存储或产品缺口，不伪造成功。
 - 只有新建对象簇才用 batch_write 且 objects 非空。只补关系用 action="relationships"，payload 内传 relationships 非空数组，不重写对象。
 - 新关系先判断关联记录是否本身为对象。只有普通关系才传 boundary_decision="keep_as_relationship"。用回读的 source_entity_key、target_entity_key，稳定 relationship_key、纯业务谓词 predicate_zh 和 predicate_en、有依据的 cardinality、decision_reason。定义放 relationship_definition，version="object-relationship/v1"，realization 取 deferred（实例依据待补）、semantic_only（明确只需语义）或 materialize（已核实匹配）；不把 realization 放在顶层。不得猜测端点、基数或匹配条件。
 - 确认后逐项回读对象、属性、域和关系；只写入对象不表示关系成功。若未提交，先看回执原因核对契约，不重放已写对象。报告按需核验路径、留出问题、子图一致性及变更影响，未测指标标为未测，不把字段覆盖率当成建模完成。

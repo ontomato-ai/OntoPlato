@@ -54,6 +54,7 @@ from .onn_jobs import enqueue as enqueue_onn_job, worker as onn_execution_worker
 from .execution_api import build_router as build_execution_router
 from .fact_snapshots import (
     build_router as build_lineage_router,
+    get_lineage_refresh_state,
     normalize_snapshot_context,
     refresh_worker as lineage_refresh_worker,
     save_snapshot,
@@ -3443,6 +3444,7 @@ async def overview(project_id: int, request: Request, namespace_id: int | None =
         else:
             tasks = []
             results = []
+        lineage_refresh_state = get_lineage_refresh_state(conn, project_id)
     publication_plan = None
     if not runtime_context_error:
         try:
@@ -3481,6 +3483,7 @@ async def overview(project_id: int, request: Request, namespace_id: int | None =
                 "updated_at": (plugin_context or {}).get("received_at"),
                 "contract": (plugin_context or {}).get("contract"),
                 "scope_type": (plugin_context or {}).get("scope_type"),
+                "lineage_refresh": lineage_refresh_state,
                 "ontology_class_count": ((plan_summary.get("ontology") or {}).get("class_count")),
                 "mapping_rule_count": ((plan_summary.get("mapping") or {}).get("rule_count")),
             },

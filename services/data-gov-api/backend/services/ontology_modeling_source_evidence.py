@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 # 用户 2026-11-02：这些引用混进数据源范围校验时，文档概念对象会被误判成
 # "来源无法唯一定位"而写不进本体 —— `collect_source_refs` 必须整棵子树跳过。
 DOCUMENT_EVIDENCE_SOURCE_TYPES = frozenset(
-    {"document", "file", "document_chunk", "knowledge_source"}
+    {"document", "document_source", "knowledge_document", "file", "document_chunk", "knowledge_source"}
 )
 
 

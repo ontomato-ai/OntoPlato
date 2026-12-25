@@ -134,10 +134,23 @@ async def list_questions(
         )
         loaded = {q.id: q for q in result.scalars().all()}
         questions = [loaded.get(q.id, q) for q in questions]
+    total = await bq_service.count_questions(
+        db=db,
+        project_id=project_id,
+        question_set_id=question_set_id,
+        question_set_ref=question_set_ref,
+        status=status,
+        priority=priority,
+        scenario_type=scenario_type,
+        complexity_level=complexity_level,
+    )
     dtos = [bq_service._question_to_dto(q) for q in questions]
     return BaseResponse.ok(
         message="问题列表已查询",
-        data={"items": [d.model_dump() for d in dtos], "total": len(dtos)},
+        data={"items": [d.model_dump() for d in dtos], "total": total,
+              "offset": offset, "limit": limit,
+              "truncated": offset + len(dtos) < total,
+              "next_offset": offset + len(dtos) if offset + len(dtos) < total else None},
     )
 
 

@@ -374,12 +374,17 @@ describe("self-contained agent page action confirmations", () => {
       publishRequest("app-other", { icon: "box" }, "tc-publish-other"),
       "Alice",
     );
-    const refused = await operationsModule.prepareHumanPanelOperation(owner, credentials, publishRequest("app-demo", { icon: "box" }));
+    const refused = await operationsModule.prepareHumanPanelOperation(owner, credentials, publishRequest("app-demo", { icon: "box" }, "tc-refused"));
     mocks.publishBuilderSource.mockRejectedValueOnce(new HttpError(403, "Application edit permission required", "PRODUCT_FORBIDDEN"));
     expect(await operationsModule.dispatchHumanPanelOperation(owner, credentials, refused.intentId)).toMatchObject({
       kind: "dispatched", outcome: { kind: "refusal", code: "PRODUCT_FORBIDDEN" },
     });
     expect(intents.get(pendingDemo.intentId)?.invalidated).toBeUndefined();
+    if (refused.questionId) {
+      const lateRefused = await operationsModule.dispatchPendingAgentPageQuestion(owner, credentials, refused.questionId);
+      expect(lateRefused).toMatchObject({ kind: "already-settled", status: "refused", code: "PRODUCT_FORBIDDEN" });
+      if (lateRefused.kind === "already-settled") expect(lateRefused.message).not.toContain("已经执行过");
+    }
     mocks.request.mockClear();
 
     // User manually completes publish for app-demo in the drawer.
@@ -429,6 +434,7 @@ describe("self-contained agent page action confirmations", () => {
     expect(lateDispatch).toEqual({
       kind: "already-settled",
       intentId: pendingDemo.intentId,
+      status: "executed",
       code: "COMPLETED_IN_DRAWER",
       message: "这次发布已经在抽屉里完成",
     });
@@ -438,6 +444,7 @@ describe("self-contained agent page action confirmations", () => {
       findSettledAgentPageQuestionMessage: (o: typeof owner, locale: string | undefined, qId: string) => Promise<unknown>;
     }).findSettledAgentPageQuestionMessage(owner, "zh-CN", pendingDemo.questionId!);
     expect(lateLookup).toEqual({
+      status: "executed",
       code: "COMPLETED_IN_DRAWER",
       message: "这次发布已经在抽屉里完成",
     });
@@ -647,6 +654,7 @@ describe("self-contained agent page action confirmations", () => {
     expect(result).toEqual({
       kind: "settled-notice",
       stale: true,
+      status: "changed",
       intentId: pending.intentId,
       code: "PAGE_VALUES_CHANGED",
       message: "页面上的值已改过，请在页面上提交，或者让智能体按新值重新发起",
@@ -686,6 +694,7 @@ describe("self-contained agent page action confirmations", () => {
     expect(cancelled).toEqual({
       kind: "cancelled",
       stale: true,
+      status: "cancelled",
       intentId: pending.intentId,
       code: "USER_CANCELLED",
       message: "已取消",
@@ -698,6 +707,7 @@ describe("self-contained agent page action confirmations", () => {
     }).dispatchPendingAgentPageQuestion(owner, credentials, pending.questionId!);
     expect(lateDispatch).toEqual({
       kind: "already-settled",
+      status: "cancelled",
       intentId: pending.intentId,
       code: "USER_CANCELLED",
       message: "已取消",
@@ -744,6 +754,29 @@ describe("self-contained agent page action confirmations", () => {
       status: 409,
       code: "CONFIRMATION_ALREADY_SETTLED",
       message: "这次发布已经在抽屉里完成",
+      details: expect.objectContaining({ status: "executed", code: "COMPLETED_IN_DRAWER" }),
     });
+
+    const refusedQuestion = await operationsModule.prepareHumanPanelOperation(
+      owner, credentials, publishRequest("app-demo", { icon: "box" }, "tc-send-refused"), "Alice",
+    );
+    mocks.publishBuilderSource.mockRejectedValueOnce(new HttpError(403, "Application edit permission required", "PRODUCT_FORBIDDEN"));
+    expect(await operationsModule.dispatchHumanPanelOperation(owner, credentials, refusedQuestion.intentId))
+      .toMatchObject({kind: "dispatched", outcome: {kind: "refusal", code: "PRODUCT_FORBIDDEN"}});
+    await expect(assistantService.send(root.sessionId, uuid(100),
+      {message: "执行这项操作", replyTo: refusedQuestion.questionId!, selectedOption: 1}, owner, credentials, "human"))
+      .rejects.toMatchObject({status: 409, code: "CONFIRMATION_ALREADY_SETTLED",
+        details: expect.objectContaining({status: "refused", code: "PRODUCT_FORBIDDEN"})});
+
+    const unknownQuestion = await operationsModule.prepareHumanPanelOperation(
+      owner, credentials, publishRequest("app-demo", { icon: "box" }, "tc-send-unknown"), "Alice",
+    );
+    mocks.publishBuilderSource.mockRejectedValueOnce(new Error("socket closed after owner accepted"));
+    expect(await operationsModule.dispatchHumanPanelOperation(owner, credentials, unknownQuestion.intentId))
+      .toMatchObject({kind: "dispatched", outcome: {kind: "unknown"}});
+    await expect(assistantService.send(root.sessionId, uuid(101),
+      {message: "执行这项操作", replyTo: unknownQuestion.questionId!, selectedOption: 1}, owner, credentials, "human"))
+      .rejects.toMatchObject({status: 409, code: "CONFIRMATION_ALREADY_SETTLED",
+        details: expect.objectContaining({status: "unknown", code: "ACTION_OUTCOME_UNKNOWN"})});
   });
 });

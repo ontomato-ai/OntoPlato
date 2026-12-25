@@ -1523,6 +1523,7 @@ export const zhTW = {
   "panels.confirmation.valuesChanged": "頁面上的值已變更，請在頁面上提交，或讓智慧體按新值重新發起。",
   "panels.confirmation.cancelled": "已取消",
   "panels.confirmation.alreadyExecuted": "此操作已執行過。",
+  "panels.confirmation.unsettled": "這項操作已經提交，但結果尚未核實。請先唯讀核對目前狀態，不要重複提交。",
   "panels.externalMcp.errors.nameRequired": "請填寫服務名稱。",
   "panels.externalMcp.errors.urlRequired": "請填寫服務位址。",
   "panels.externalMcp.errors.invalidUrl": "請填寫有效的 http:// 或 https:// 位址。",

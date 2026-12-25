@@ -1467,6 +1467,17 @@ const components: readonly ComponentMetadata[] = [
     configProps: [],
   }),
   defineComponentMeta({
+    componentId: "GewuBusinessQuestions",
+    module: "@ontomato/sdk/gewu-modeling",
+    exportName: "GewuBusinessQuestions",
+    role: "presentation",
+    group: "workbench",
+    meaning: "GeWu Business Questions. 格物 · 业务问题。列出、筛选、保存和编辑业务问题，支持需求卡批量导入与当前本体校验。",
+    bindsElement: ["platform:SyncModel"],
+    data: {},
+    configProps: [],
+  }),
+  defineComponentMeta({
     componentId: "GewuSourceBrowser",
     module: "@ontomato/sdk/gewu-modeling",
     exportName: "GewuSourceBrowser",

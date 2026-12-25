@@ -12,6 +12,7 @@ import { readPanelOperationRequestSchema, createPanelHumanOperationIntentRequest
 import { modelingMethods } from '../../../../../packages/workbench-server/src/services/gewu/methods.mjs'
 import { execute } from '../../../../../skills/zh/ontoplato-gewu-modeling/scripts/modeling.mjs'
 import { serviceReadbackKey, sourceReadbackKey } from './source-context.mjs'
+import { questionSaveReceiptOutcome } from './question-import.mjs'
 
 const file = p => readFile(new URL('../../../../../' + p, import.meta.url), 'utf8')
 test('reactive session dependencies initialize before eager watchers; no foreground requirement for service calls',async()=>{
@@ -245,6 +246,7 @@ function fixture(options={}) {
       if(!results.has(toolCallId))results.set(toolCallId,await (intentMethod==='saveDatasource'?methods.saveDatasource(...intent.call.input.args)
         :intentMethod==='saveKnowledgeAsset'?methods.saveKnowledgeAsset(...intent.call.input.args)
         :intentMethod==='saveBusinessQuestion'?methods.saveBusinessQuestion(...intent.call.input.args)
+        :intentMethod==='deleteBusinessQuestion'?methods.deleteBusinessQuestion(...intent.call.input.args)
         :intentMethod==='saveQuestionValidation'?methods.saveQuestionValidation(...intent.call.input.args)
         :intentMethod==='applyAnalyticsSemantics'?methods.applyAnalyticsSemantics(...intent.call.input.args)
         :intentMethod==='publishAnalyticsSemantics'?methods.publishAnalyticsSemantics(...intent.call.input.args)
@@ -255,6 +257,7 @@ function fixture(options={}) {
         :intentMethod==='importLocalFile'?methods.importLocalFile(...intent.call.input.args)
         :intentMethod==='importPreparedTables'?methods.importPreparedTables(...intent.call.input.args)
         :methods.writeOntology(...intent.call.input.args)))
+      if(options.dispatchRefusal)return respond({kind:'dispatched',intentId,outcome:{kind:'refusal',...options.dispatchRefusal}})
       const result=results.get(toolCallId)
       if(options.lost)throw Error('SIMULATED_LOST_RECEIPT')
       return respond({kind:'dispatched',intentId,outcome:{kind:'success',data:{result}}})
@@ -274,8 +277,8 @@ function fixture(options={}) {
     }
     assert.ok(url.endsWith('/intents'))
     createPanelHumanOperationIntentRequestSchema.parse(body)
-    if(method==='saveDatasource'||method==='saveKnowledgeAsset'||method==='saveBusinessQuestion'||method==='saveQuestionValidation'||method==='applyAnalyticsSemantics'||method==='publishAnalyticsSemantics'){
-      assert.equal(body.operationId,method==='saveDatasource'?'sources.gewu_saveDatasource':method==='saveKnowledgeAsset'?'modeling.gewu_saveKnowledgeAsset':method==='saveBusinessQuestion'?'modeling.gewu_saveBusinessQuestion':method==='saveQuestionValidation'?'modeling.gewu_saveQuestionValidation':method==='applyAnalyticsSemantics'?'modeling.gewu_applyAnalyticsSemantics':'modeling.gewu_publishAnalyticsSemantics')
+    if(method==='saveDatasource'||method==='saveKnowledgeAsset'||method==='saveBusinessQuestion'||method==='deleteBusinessQuestion'||method==='saveQuestionValidation'||method==='applyAnalyticsSemantics'||method==='publishAnalyticsSemantics'){
+      assert.equal(body.operationId,method==='saveDatasource'?'sources.gewu_saveDatasource':method==='saveKnowledgeAsset'?'modeling.gewu_saveKnowledgeAsset':method==='saveBusinessQuestion'?'modeling.gewu_saveBusinessQuestion':method==='deleteBusinessQuestion'?'modeling.gewu_deleteBusinessQuestion':method==='saveQuestionValidation'?'modeling.gewu_saveQuestionValidation':method==='applyAnalyticsSemantics'?'modeling.gewu_applyAnalyticsSemantics':'modeling.gewu_publishAnalyticsSemantics')
       assert.equal(body.call.target,null)
       assert.equal(body.call.input.args.length,method==='publishAnalyticsSemantics'?0:1)
     }else if(method==='startQualityRun'||method==='configureQualityIdentity'||method==='updateQualityFindingStatus'){
@@ -354,6 +357,17 @@ test('no view: verified first write reads the model, stale creation cannot becom
   assert.equal(detect(legacy),runId+':t')
   assert.equal(detect(legacy,8),null)
 })
+test('a definite native write refusal is returned as refused, never as an unverified write',async()=>{
+  const {call,log}=fixture({ontologyId:12,dispatchRefusal:{code:'ontology_not_editable',
+    message:'当前可编辑本体已变化，请刷新后核对'}})
+  const receipt=await call('write',{...create,ontologyId:12})
+  assert.equal(receipt.status,'refused')
+  assert.equal(receipt.code,'ontology_not_editable')
+  assert.match(receipt.message,/当前可编辑本体已变化/)
+  assert.doesNotMatch(JSON.stringify(receipt),/unverified|WRITE_UNVERIFIED/)
+  assert.equal(log.dispatch,1)
+})
+
 test('same run + same update in different key order resolves to one persisted intent',async()=>{
   const {call,log}=fixture({ontologyId:12})
   const payload={attributes:[{entity_key:'Order',attr_key:'id'}]}
@@ -730,6 +744,33 @@ test('business questions save/update, deterministic paths and validation receipt
   assert.equal(pending.log.dispatch, 0)
 })
 
+test('business question delete uses the named bridge method and verifies the list readback', async () => {
+  let store = [{ question_id: 'q_delete', title: '待删除问题', question_text: '删除后不应再出现在清单' }]
+  const calls = []
+  const methods = modelingMethods({ projectId: 7 }, async (path, options = {}) => {
+    const method = options.method || 'GET'
+    calls.push([path, method])
+    if (path.startsWith('/v1/knowledge/questions') && method === 'DELETE') {
+      const id = decodeURIComponent(new URL(path, 'http://fixture.invalid').pathname.split('/').pop())
+      if (id === 'q_sticky') return { question_id: id, deleted: 1 }
+      const existed = store.some(row => row.question_id === id)
+      store = store.filter(row => row.question_id !== id)
+      return existed ? { question_id: id, deleted: 1 } : { question_id: '' }
+    }
+    if (path.startsWith('/v1/knowledge/questions') && method === 'GET') {
+      return { items: store, total: store.length, offset: 0, limit: 200, truncated: false, next_offset: null }
+    }
+    throw new Error('Unexpected request ' + method + ' ' + path)
+  })
+  const deleted = await methods.deleteBusinessQuestion('q_delete')
+  assert.deepEqual(deleted, { question_id: 'q_delete', deleted: true })
+  assert.equal(store.length, 0)
+  assert.match(calls[0][0], /\/v1\/knowledge\/questions\/q_delete\?project_id=7/)
+  assert.equal(calls[0][1], 'DELETE')
+  await assert.rejects(methods.deleteBusinessQuestion('bad id'), /INVALID_QUESTION_ID/)
+  store = [{ question_id: 'q_sticky', title: '仍在', question_text: '回读仍存在' }]
+  await assert.rejects(methods.deleteBusinessQuestion('q_sticky'), /QUESTION_DELETE_UNVERIFIED/)
+})
 test('analytics semantics context, validation, save/update/delete and native publish receipts work in the native Agent bridge', async () => {
   const { call } = fixture()
   const context = await call('semantic-context', { limit: 20 })
@@ -858,6 +899,51 @@ test('knowledge-extraction documents/context/candidates/ledger/facts reads and e
   assert.equal(pending.log.dispatch, 0)
 })
 
+test('knowledge document catalog paginates to the final page and returns authorized full chunk text', async () => {
+  const documents = Array.from({ length: 3 }, (_, index) => ({ source_id: 12 + index, source_name: `资料${index + 1}.md` }))
+  const calls = []
+  const methods = modelingMethods({ projectId: 7 }, async (path, req) => {
+    calls.push(path)
+    const url = new URL(path, 'http://fixture.invalid')
+    if (url.pathname === '/v1/knowledge/documents') {
+      const limit = Number(url.searchParams.get('limit') || 100)
+      const offset = Number(url.searchParams.get('offset') || 0)
+      const page = documents.slice(offset, offset + limit)
+      return { documents: page, total: documents.length, offset, limit,
+        truncated: offset + page.length < documents.length,
+        next_offset: offset + page.length < documents.length ? offset + page.length : null }
+    }
+    if (url.pathname === '/v1/knowledge/documents/12/chunks') {
+      const content = '授权正文：' + '口径说明'.repeat(2000)
+      return { found: true, source_id: 12, chunk_total: 1, chunk_returned: 1, chunk_offset: 0, chunk_limit: 20,
+        truncated: false, next_offset: null, chunks: [{ chunk_index: 0, content, content_truncated: false }] }
+    }
+    if (url.pathname === '/v1/knowledge/documents/13/chunks') throw Error('FORBIDDEN')
+    if (url.pathname === '/v1/knowledge/documents/14/chunks') return { found: false, source_id: 14 }
+    if (url.pathname === '/v1/knowledge/documents/15/chunks') return { found: true, source_id: 15, chunks: [{ chunk_index: 0, content: '被截断正文', content_truncated: true }] }
+    throw Error('Unexpected document request ' + path)
+  })
+  const all = await methods.readKnowledgeDocuments()
+  assert.equal(all.total, 3)
+  assert.equal(all.documents.length, 3)
+  assert.equal(all.truncated, false)
+  const last = await methods.readKnowledgeDocuments({ limit: 2, offset: 2 })
+  assert.equal(last.documents.length, 1)
+  assert.equal(last.documents[0].source_id, 14)
+  assert.equal(last.truncated, false)
+  assert.equal(last.next_offset, null)
+  const chunks = await methods.readKnowledgeDocumentChunks(12, { chunk_offset: 0, chunk_limit: 20 })
+  assert.equal(chunks.chunks[0].content.startsWith('授权正文：'), true)
+  assert.equal(chunks.chunks[0].content.length, '授权正文：'.length + '口径说明'.length * 2000)
+  assert.equal(chunks.chunks[0].content_truncated, false)
+  await assert.rejects(methods.readKnowledgeDocumentChunks(13, {}), /FORBIDDEN/)
+  await assert.rejects(methods.readKnowledgeDocumentChunks(14, {}), /KNOWLEDGE_DOCUMENT_NOT_FOUND/)
+  await assert.rejects(methods.readKnowledgeDocumentChunks(15, {}), /KNOWLEDGE_CHUNK_TRUNCATED/)
+  const incomplete = modelingMethods({ projectId: 7 }, async () => ({ documents: [{ source_id: 1 }], total: 2, next_offset: null, truncated: true }))
+  await assert.rejects(incomplete.readKnowledgeDocuments(), /KNOWLEDGE_DOCUMENT_LIST_INCOMPLETE/)
+  await assert.rejects(methods.readKnowledgeDocuments({ limit: 501 }), /INVALID_DOCUMENT_FILTER/)
+  await assert.rejects(methods.readKnowledgeDocumentChunks(12, { chunk_limit: 201 }), /INVALID_DOCUMENT_FILTER/)
+})
 test('native local file quick import reads workspace files for layout suggestion and validated source import, with explicit unsupported formats', async () => {
   const dir=mkdtempSync(join(tmpdir(),'gewu-import-'))
   try {
@@ -945,4 +1031,108 @@ test('new datasource watches deterministic recognition and refreshes without rel
   assert.match(canvas,/getStructureRecognitionStatus/)
   assert.match(canvas,/watchStructureRecognition\(sourceId\)/)
   assert.match(canvas,/try \{ await load\(\{ keepView: true \}\) \} catch \{\}/)
+})
+
+test('business question list follows server pagination, deduplicates overlaps and reaches item 201', async () => {
+  const rows = Array.from({ length: 201 }, (_, index) => ({
+    question_id: `q_${String(index + 1).padStart(3, '0')}`,
+    title: `问题 ${index + 1}`,
+    question_text: `问题正文 ${index + 1}`,
+  }))
+  const calls = []
+  const methods = modelingMethods({ projectId: 7 }, async path => {
+    calls.push(path)
+    const url = new URL(path, 'http://fixture.invalid')
+    const offset = Number(url.searchParams.get('offset') || 0)
+    const limit = Number(url.searchParams.get('limit') || 50)
+    const items = rows.slice(offset, offset + limit)
+    if (offset === 0) items.push({ ...rows[0] })
+    const next = offset + limit < rows.length ? offset + limit : null
+    return { items, total: rows.length, offset, limit, truncated: next !== null, next_offset: next }
+  })
+  const all = await methods.readBusinessQuestions()
+  assert.equal(all.total, 201)
+  assert.equal(all.items.length, 201)
+  assert.equal(new Set(all.items.map(row => row.question_id)).size, 201)
+  assert.equal(all.items[0].question_id, 'q_001')
+  assert.equal(all.items.at(-1).question_id, 'q_201')
+  assert.ok(calls.length >= 2)
+  const last = await methods.readBusinessQuestions({ limit: 20, offset: 200 })
+  assert.equal(last.items.length, 1)
+  assert.equal(last.total, 201)
+  assert.equal(last.truncated, false)
+  assert.equal(last.next_offset, null)
+  await assert.rejects(methods.readBusinessQuestions({ limit: 201 }), /INVALID_QUESTION_FILTER/)
+  await assert.rejects(methods.readBusinessQuestions({ offset: -1 }), /INVALID_QUESTION_FILTER/)
+})
+test('business question bridge returns complete save receipts and rejects incomplete validation readback', async () => {
+  let readback = {
+    question_id: 'q_bridge', project_id: 7, title: '桥接问题', question_text: '桥接正文',
+    question_type: 'analysis', complexity_level: 'professional', scenario_type: '运营', priority: 'medium',
+    expected_entities: [], expected_relations: [], expected_attributes: [], expected_datasources: [],
+  }
+  const calls = []
+  const methods = modelingMethods({ projectId: 7 }, async (path, init = {}) => {
+    const method = String(init.method || 'GET').toUpperCase()
+    calls.push([path, method])
+    if (path.startsWith('/v1/knowledge/questions?') && method === 'POST') {
+      const body = JSON.parse(init.body)
+      assert.equal(body.project_id, 7)
+      assert.equal(body.origin, 'user_created')
+      return { ...readback }
+    }
+    if (path.startsWith('/v1/knowledge/questions/q_bridge?') && method === 'PUT') {
+      const body = JSON.parse(init.body)
+      assert.equal(body.project_id, 7)
+      readback = { ...readback, title: body.title, question_text: body.question_text }
+      return { ...readback }
+    }
+    if (path.startsWith('/v1/knowledge/questions/q_bridge?') && method === 'GET') return { ...readback }
+    throw new Error('Unexpected request ' + method + ' ' + path)
+  })
+  const createdInput = { title: '桥接问题', question_text: '桥接正文' }
+  const created = await methods.saveBusinessQuestion(createdInput)
+  assert.deepEqual(created, { question_id: 'q_bridge', changed: 'created', question: readback })
+  assert.equal(questionSaveReceiptOutcome(createdInput, created, { projectId: 7 }).state, 'saved')
+  assert.equal(questionSaveReceiptOutcome(createdInput, { question_id: 'q_bridge', changed: 'created' }, { projectId: 7 }).state, 'unknown')
+  const updatedInput = { question_id: 'q_bridge', title: '更新标题', question_text: '更新正文' }
+  const updated = await methods.saveBusinessQuestion(updatedInput)
+  assert.equal(updated.changed, 'updated')
+  assert.equal(updated.question.title, '更新标题')
+  assert.equal(questionSaveReceiptOutcome(updatedInput, updated, { projectId: 7 }).state, 'saved')
+  assert.ok(calls.some(([path, method]) => method === 'POST' && path.startsWith('/v1/knowledge/questions?')))
+  assert.ok(calls.some(([path, method]) => method === 'PUT' && path.startsWith('/v1/knowledge/questions/q_bridge?')))
+  assert.ok(calls.filter(([path, method]) => method === 'GET' && path.startsWith('/v1/knowledge/questions/q_bridge?')).length >= 2)
+
+  const emptyMethods = modelingMethods({ projectId: 7 }, async () => ({ items: [], total: 0, summary: { total: 0 } }))
+  const legalEmpty = await emptyMethods.readQuestionValidations({ ontology_version_id: 12 })
+  assert.deepEqual(legalEmpty.items, [])
+  assert.equal(legalEmpty.total, 0)
+  for (const [name, payload] of [['missing items', {}], ['null items', { items: null, total: 0 }], ['missing property', { total: 0 }]]) {
+    const incomplete = modelingMethods({ projectId: 7 }, async () => payload)
+    await assert.rejects(incomplete.readQuestionValidations({ ontology_version_id: 12 }), /QUESTION_VALIDATION_READBACK_INCOMPLETE/, name)
+  }
+})
+test('business question validation results read back by ontology for the UI', async () => {
+  const calls = []
+  const methods = modelingMethods({ projectId: 7 }, async (path) => {
+    calls.push(path)
+    if (path.startsWith('/v1/ontology/questions/validations?')) {
+      return {
+        items: [{ question_id: 'q_1', validation_status: 'answerable', answerability_score: 1 }],
+        total: 1,
+        summary: { total: 1, answerable: 1, partially_answerable: 0, not_answerable: 0, ambiguous: 0 },
+      }
+    }
+    throw new Error('Unexpected request ' + path)
+  })
+  const result = await methods.readQuestionValidations({ ontology_version_id: 12 })
+  assert.equal(calls.length, 1)
+  assert.match(calls[0], /project_id=7/)
+  assert.match(calls[0], /ontology_version_id=12/)
+  assert.equal(result.total, 1)
+  assert.equal(result.items[0].validation_status, 'answerable')
+  assert.equal(result.summary.answerable, 1)
+  await assert.rejects(methods.readQuestionValidations({ ontology_version_id: 0 }), /INVALID_QUESTION_VALIDATION_FILTER/)
+  await assert.rejects(methods.readQuestionValidations({ unknown: true }), /INVALID_QUESTION_VALIDATION_FILTER/)
 })

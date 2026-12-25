@@ -504,18 +504,15 @@ describe("native GeWu product bindings", () => {
     const post = vi.fn(async (_path: string, _options?: RequestInit) => ({}));
     const m = modelingMethods({projectId:7}, post, vi.fn());
     const body = {version:"v1.0",description:"fixture",request_id:"01945678-0000-4000-8000-000000000007"};
-    for (const [name,args,key,summary] of [
-      ["startWorkbenchCheck",[2,false],"panels.gewu.checkCurrent","不会发布"],
-      ["publishCurrent",[2,body],"panels.gewu.publishCurrent","v1.0"],
-    ] as const) {
-      const op = gewuOperations.find(o=>o.handlerRef==="gewu."+name);
-      if (op?.effect!=="write"||!op.inspectImpact) throw Error("missing impact");
-      expect(op.labelKey).toBe(key);
-      const input={args:[...args]};
-      const details=await op.inspectImpact.inspect(host,[{target:null,input}]);
-      expect(details?.summary).toContain(summary);
-      expect(details?.summary).toContain("本体 2");
-    }
+    const check = gewuOperations.find(o=>o.handlerRef==="gewu.startWorkbenchCheck");
+    expect(check?.labelKey).toBe("panels.gewu.checkCurrent");
+    expect(check?.effect === "write" ? check.inspectImpact : undefined).toBeUndefined();
+    const publish = gewuOperations.find(o=>o.handlerRef==="gewu.publishCurrent");
+    if (publish?.effect!=="write"||!publish.inspectImpact) throw Error("missing impact");
+    expect(publish.labelKey).toBe("panels.gewu.publishCurrent");
+    const publishDetails=await publish.inspectImpact.inspect(host,[{target:null,input:{args:[2,body]}}]);
+    expect(publishDetails?.summary).toContain("v1.0");
+    expect(publishDetails?.summary).toContain("本体 2");
     expect(post).not.toHaveBeenCalled();
     await m.startWorkbenchCheck(2,false);
     expect(post).toHaveBeenCalledTimes(1);
@@ -525,15 +522,50 @@ describe("native GeWu product bindings", () => {
     expect(JSON.parse(String(post.mock.calls[1][1]?.body))).toEqual(body);
   });
 
-  it("refuses preview writes and requires impact review for formal actions", async () => {
+  it("refuses preview writes and limits native impact confirmation to high-risk writes", async () => {
     const preview = { ...host, executor: { ...actor, credentials: { executionKind: "preview" } } } as PanelOperationHost;
     await expect(invokeGeWu(preview, "publishOntology", { args: [1] })).rejects.toMatchObject({
       code: "GEWU_PREVIEW_READ_ONLY",
     });
-    for (const name of ["publishOntology", "rollbackOntology", "saveMapping", "lockTargets", "createDomain", "acceptIdentityRebuild"]) {
+    for (const name of [
+      "applyAnalyticsSemantics", "applyApiSourceOnboarding", "applySourceChange", "approveSourceChange",
+      "confirmAndPublishReleaseCandidate", "createSourceChangeSync", "deleteDatasources",
+      "deleteOntologyModel", "publishAnalyticsSemantics", "publishCurrent", "publishOntology", "publishReleaseCandidate",
+      "rollbackOntology", "sourceAction", "writeOntology",
+    ]) {
       const op = gewuOperations.find(o => o.handlerRef === "gewu." + name);
-      expect(op?.effect === "write" && op.inspectImpact).toBeTruthy();
+      expect(op?.effect === "write" && op.inspectImpact, name).toBeTruthy();
     }
+    for (const name of [
+      "acceptIdentityRebuild", "applyKnowledgeExtraction",
+      "createAttribute", "createDomain", "createReleaseCandidate", "createSqlDataset",
+      "importLocalFile", "lockTargets", "saveBusinessQuestion",
+      "saveDatasource", "saveKnowledgeAsset", "saveLayout", "saveMapping", "saveModelingDraft",
+      "saveQuestionValidation", "startQualityRun", "startWorkbenchCheck", "updateAttribute",
+    ]) {
+      const op = gewuOperations.find(o => o.handlerRef === "gewu." + name);
+      expect(op?.effect === "write" && op.inspectImpact, name).toBeUndefined();
+      expect(op?.effect === "write" && op.confirmationPolicy, name).toBe("metadata");
+    }
+  });
+
+  it("keeps full knowledge definitions and evidence references for GeWu readback", async () => {
+    const longDefinition = "字典口径正文：".repeat(40);
+    const longSnippet = "原文依据：" + "口径说明".repeat(30);
+    const methods = modelingMethods({ projectId: 7 }, async (path: string) => {
+      expect(path).toContain("/v1/knowledge/terms?project_id=7");
+      return { items: [{
+        id: 12, term: "赢单金额", definition: longDefinition,
+        evidences: [{ id: 3, evidence_type: "document", source_id: 44, snippet: longSnippet,
+          artifact_uri: "document:44", locator: { chunk_index: 2 } }],
+      }] };
+    }, vi.fn());
+    const snapshot = await methods.readKnowledge!({ kind: "term" }) as {
+      terms: Array<{ definition: string; evidences: Array<{ snippet: string; locator: { chunk_index: number } }> }>
+    };
+    expect(snapshot.terms[0].definition).toBe(longDefinition);
+    expect(snapshot.terms[0].evidences[0].snippet).toBe(longSnippet);
+    expect(snapshot.terms[0].evidences[0].locator.chunk_index).toBe(2);
   });
 
   it("allows an agent-confirmed datasource registration without opening other native writes", async () => {
@@ -562,7 +594,7 @@ describe("native GeWu product bindings", () => {
     vi.stubEnv("DATAGOV_API_URL", "http://fixture.invalid");
     const op = gewuOperations.find(o => o.handlerRef === "gewu.deleteDatasources");
     if (!op || op.effect !== "write" || !op.prepareCall || !op.describeConfirmation) throw Error("missing controlled delete operation");
-    expect(op.inspectImpact).toBeUndefined();
+    expect(op.inspectImpact).toBeDefined();
     expect(op.inputSchema.safeParse({ args: [{ op: "delete", datasource_ids: [2], purge_files: false, user_confirmed: false }] }).success).toBe(true);
     expect(op.inputSchema.safeParse({ args: [{ op: "rename", datasource_ids: [2], purge_files: false, user_confirmed: false }] }).success).toBe(false);
     const agentRun = { sessionId: "local", runId: "test", toolCallId: "fixture-delete" };
@@ -692,8 +724,10 @@ describe("native GeWu product bindings", () => {
     const agentRun = { sessionId: "local", runId: "test", toolCallId: "fixture-questions" };
     const questionOp = gewuOperations.find(o => o.handlerRef === "gewu.saveBusinessQuestion");
     const validationOp = gewuOperations.find(o => o.handlerRef === "gewu.saveQuestionValidation");
+    const deleteOp = gewuOperations.find(o => o.handlerRef === "gewu.deleteBusinessQuestion");
     if (!questionOp || questionOp.effect !== "write" || !questionOp.prepareCall || !questionOp.describeConfirmation) throw Error("missing question guard");
     if (!validationOp || validationOp.effect !== "write" || !validationOp.prepareCall || !validationOp.describeConfirmation) throw Error("missing validation guard");
+    if (!deleteOp || deleteOp.effect !== "write" || !deleteOp.prepareCall) throw Error("missing delete guard");
     const question = { title: "Ticket distribution", question_text: "How are tickets distributed by responsible party?", notes: "Interview evidence" };
     const prepared = await questionOp.prepareCall(host, { target: null, input: { args: [question] } }, { agentRun });
     expect(prepared).toEqual({ target: null, input: { args: [question] } });
@@ -705,7 +739,11 @@ describe("native GeWu product bindings", () => {
     const describedValidation = await validationOp.describeConfirmation(host, preparedValidation);
     expect(describedValidation?.target).toContain("保存业务问题验证结果（1 条）");
     expect(JSON.stringify(describedValidation)).not.toContain("q_1");
-    for (const op of [questionOp, validationOp]) {
+    const deletePrepared = await deleteOp.prepareCall(host, { target: null, input: { args: ["q_1"] } }, { agentRun });
+    expect(deletePrepared).toEqual({ target: null, input: { args: ["q_1"] } });
+    for (const args of [[], [null], [123], ["bad id"], ["q_1", "q_2"]]) {
+      await expect(deleteOp.prepareCall(host, { target: null, input: { args } }, { agentRun })).rejects.toMatchObject({ code: "GEWU_SCOPE_INVALID" });
+    }    for (const op of [questionOp, validationOp]) {
       for (const args of [[], [null], ["x"], [validation, validation]]) {
         await expect(op.prepareCall!(host, { target: null, input: { args } }, { agentRun })).rejects.toMatchObject({ code: "GEWU_SCOPE_INVALID" });
       }
@@ -733,6 +771,26 @@ describe("native GeWu product bindings", () => {
       await expect(applyOp.prepareCall(host, { target: null, input: { args } }, { agentRun })).rejects.toMatchObject({ code: "GEWU_SCOPE_INVALID" });
     }
     await expect(publishOp.prepareCall(host, { target: null, input: { args: [payload] } }, { agentRun })).rejects.toMatchObject({ code: "GEWU_SCOPE_INVALID" });
+    const deletePrepared = await applyOp.prepareCall(host, { target: null, input: { args: [{ op: "delete_assets", asset_ids: [1, 2] }] } }, { agentRun });
+    const deleteImpact = await applyOp.inspectImpact!.inspect(host, [deletePrepared]);
+    expect(deleteImpact?.summary).toContain("删除 2 条问数语义");
+    expect(deleteImpact?.summary).toContain("不会在确认前产生副作用");
+    const upsertPrepared = await applyOp.prepareCall(host, prepared, { agentRun });
+    expect(await applyOp.inspectImpact!.inspect(host, [upsertPrepared])).toBeNull();
+    const publishImpact = await publishOp.inspectImpact!.inspect(host, [preparedPublish]);
+    expect(publishImpact?.summary).toContain("仅在本人在场确认后执行");
+    for (const invalid of [
+      { op: "delete_assets", asset_ids: [] },
+      { op: "delete_assets", asset_ids: ["x"] },
+      { op: "delete_assets", assets: [{ asset_type: "term", name: "wrong action" }] },
+      { op: "upsert_assets", assets: [{ asset_type: "term" }] },
+      { op: "upsert_assets", assets: [{ asset_type: "metric", name: "unsupported" }] },
+      { op: "upsert_assets", assets: [{ asset_type: "term", name: "Ok", nested: { hidden: true } }] },
+      { op: "remove_everything", asset_ids: [1] },
+    ]) {
+      await expect(applyOp.prepareCall(host, { target: null, input: { args: [invalid] } }, { agentRun }))
+        .rejects.toMatchObject({ code: "GEWU_SCOPE_INVALID" });
+    }
   });
 
   it("allows confirmed data-quality start, identity and finding-status actions without treating sample reads as writes", async () => {

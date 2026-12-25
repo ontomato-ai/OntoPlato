@@ -35,6 +35,77 @@ export function displayMessages(records){
     return content?[{id,runId:runId||null,role:m.role,...(m.role==='user'?splitFiles(content):{content}),timestamp:m.timestamp||''}]:[];
   });
 }
+function messageKey(record){return record&&record.id!==undefined&&record.id!==null?String(record.id):null}
+function mergeTailMessages(base,incoming){
+  const current=Array.isArray(base)?base:[];
+  const next=Array.isArray(incoming)?incoming:[];
+  const replacements=new Map();
+  for(const record of next){const key=messageKey(record);if(key)replacements.set(key,record)}
+  const result=[],placed=new Set();
+  for(const record of current){
+    const key=messageKey(record);
+    if(key&&placed.has(key))continue;
+    if(key&&replacements.has(key)){result.push(replacements.get(key));placed.add(key)}
+    else{result.push(record);if(key)placed.add(key)}
+  }
+  for(const record of next){
+    const key=messageKey(record);
+    if(key&&placed.has(key))continue;
+    result.push(record);if(key)placed.add(key);
+  }
+  return result;
+}
+function prependOlderMessages(base,incoming){
+  const current=Array.isArray(base)?base:[];
+  const seen=new Set(current.map(messageKey).filter(Boolean));
+  const older=[];
+  for(const record of Array.isArray(incoming)?incoming:[]){
+    const key=messageKey(record);
+    if(key&&seen.has(key))continue;
+    older.push(record);if(key)seen.add(key);
+  }
+  return [...older,...current];
+}
+function mergeTailRuns(base,incoming){
+  const result=[],positions=new Map();
+  for(const run of Array.isArray(base)?base:[]){
+    const key=run?.id!==undefined&&run?.id!==null?String(run.id):null;
+    if(!key)continue;
+    positions.set(key,result.length);result.push(run);
+  }
+  for(const run of Array.isArray(incoming)?incoming:[]){
+    const key=run?.id!==undefined&&run?.id!==null?String(run.id):null;
+    if(!key)continue;
+    if(positions.has(key))result[positions.get(key)]=run;
+    else{positions.set(key,result.length);result.push(run)}
+  }
+  return result;
+}
+function prependOlderRuns(base,incoming){
+  const current=Array.isArray(base)?base:[];
+  const seen=new Set(current.map(run=>run?.id!==undefined&&run?.id!==null?String(run.id):null).filter(Boolean));
+  const older=[];
+  for(const run of Array.isArray(incoming)?incoming:[]){
+    const key=run?.id!==undefined&&run?.id!==null?String(run.id):null;
+    if(!key||seen.has(key))continue;
+    seen.add(key);older.push(run);
+  }
+  return [...older,...current];
+}
+function mergeTailHistoryPage(previous,incoming,olderCursor,repair=null){
+  const same=!!previous&&previous.session?.id===incoming?.session?.id;
+  const repairedMessages=Array.isArray(repair?.messages)?repair.messages:[];
+  const repairedRuns=Array.isArray(repair?.runs)?repair.runs:[];
+  return {...incoming,
+    messages:mergeTailMessages(same?previous.messages:[],[...repairedMessages,...(incoming?.messages||[])]),
+    runs:mergeTailRuns(same?previous.runs:[],[...repairedRuns,...(incoming?.runs||[])]),
+    page:{...(incoming?.page||{}),olderCursor:same?olderCursor:(incoming?.page?.olderCursor??null)}};
+}
+function historyCursorSeq(cursor,key){
+  if(typeof cursor!=='string'||!cursor.startsWith(key+':'))return null;
+  const value=Number(cursor.slice(key.length+1));
+  return Number.isSafeInteger(value)&&value>=0?value:null;
+}
 const queuedRunTexts=new Set([
   'Waiting for runtime startup capacity.',
   '正在排队，等待运行时启动资源。',
@@ -149,6 +220,7 @@ export function conversation({member,host,agent,session,candidates,resources,cur
     return files;
   }
   const input=ref(''), notice=ref(''), syncNotice=ref(''), loading=ref(false), sending=ref(false), pending=ref(null), page=shallowRef(null);
+  const loadingEarlier=ref(false), earlierHistoryError=ref(false), olderCursor=ref(null);
   const pendingDraft=shallowRef(null);
   let initializingKey=null;
   const id=computed(()=>session.value.value?.primaryKey||null);
@@ -169,12 +241,43 @@ export function conversation({member,host,agent,session,candidates,resources,cur
  const run=computed(()=>page.value?.latestRun?.run);
   const runState=computed(()=>runPresentation(run.value,page.value?.latestRun));
   const question=computed(()=>run.value?.status==='running'?page.value?.pendingQuestions?.[0]:undefined);
+  const hasEarlierHistory=computed(()=>!!id.value&&!!olderCursor.value);
   const active=computed(()=>pending.value||(runState.value.busy?run.value.id:null));
   const busy=computed(()=>sending.value||!!active.value&&!question.value);
   const runNotice=computed(()=>question.value?'':syncNotice.value||(pending.value?'正在确认本轮运行状态，请稍候。':runState.value.notice));
-  let timer,generation=0,reading=0,disposed=false,attempt=0;
+  let timer,generation=0,reading=0,earlierReading=0,disposed=false,attempt=0,olderLoaded=false,tailThroughCursor=null;
   onScopeDispose(()=>{disposed=true;generation++;clearTimeout(timer)});
   function error(e){notice.value=userFacingError(e)}
+  async function repairHistoryGap(key, afterCursor, throughCursor, requestVersion){
+    let cursor=afterCursor, pages=0
+    const seen=new Set([cursor])
+    let messages=[], runs=[]
+    while(cursor!==throughCursor){
+      if(++pages>1000){const failure=new Error('history repair loop');failure.transient=true;throw failure}
+      const response=await member.data.read('history',{after:cursor,through:throughCursor},{sessionTarget:{className:'platform:AgentSession',primaryKey:key}})
+      if(disposed||key!==id.value||requestVersion!==reading)return null
+      if(response?.status==='ready'&&response.value?.session?.id===key){
+        const incoming=response.value
+        messages=mergeTailMessages(messages,incoming.messages||[])
+        runs=mergeTailRuns(runs,incoming.runs||[])
+        const next=incoming.page?.nextCursor??null
+        if(!next)break
+        const currentSeq=historyCursorSeq(cursor,key), nextSeq=historyCursorSeq(next,key)
+        if(currentSeq==null||nextSeq==null||nextSeq<=currentSeq||seen.has(next)){
+          const failure=new Error('history repair cursor did not advance');failure.transient=true;throw failure
+        }
+        seen.add(next);cursor=next;continue
+      }
+      if(response?.status==='forbidden'){
+        const failure=new Error('forbidden');failure.stopSync=true;failure.permission=true;throw failure
+      }
+      if(response?.status==='empty'||(response?.status==='ready'&&response.value?.session?.id!==key)){
+        const failure=new Error('missing');failure.stopSync=true;throw failure
+      }
+      const failure=new Error('transient');failure.transient=true;throw failure
+    }
+    return {messages,runs}
+  }
   async function refreshHistory(){
     const key=id.value,version=++reading;
     const bound=!!pending.value||run.value?.status==='running'||sending.value;
@@ -184,7 +287,24 @@ export function conversation({member,host,agent,session,candidates,resources,cur
       const response=await member.data.read('history',{}, {sessionTarget:{className:'platform:AgentSession',primaryKey:key}});
       if(disposed||key!==id.value||version!==reading)return;
       if(response?.status==='ready'&&response.value?.session?.id===key){
-        page.value=response.value;
+        const previous=page.value;
+        const same=!!previous&&previous.session?.id===key;
+        const incomingOlder=response.value.page?.olderCursor??null;
+        let repair=null;
+        if(same&&tailThroughCursor){
+          const previousSeq=historyCursorSeq(tailThroughCursor,key);
+          const incomingOlderSeq=historyCursorSeq(incomingOlder,key);
+          if(previousSeq!=null&&incomingOlderSeq!=null&&incomingOlderSeq>previousSeq){
+            repair=await repairHistoryGap(key,tailThroughCursor,incomingOlder,version);
+            if(repair===null)return;
+          }
+        }
+        const cursor=same&&(olderLoaded||olderCursor.value!=null)?olderCursor.value:incomingOlder;
+        const merged=mergeTailHistoryPage(previous,response.value,cursor,repair);
+        olderCursor.value=cursor;
+        const nextThrough=response.value.page?.throughCursor;
+        if(typeof nextThrough==='string')tailThroughCursor=nextThrough;
+        page.value=merged;
         syncNotice.value='';
         const optimistic=pendingDraft.value;
         if(optimistic&&displayMessages(response.value?.messages||[]).filter(item=>item.role==='user').length>optimistic.priorUserCount)pendingDraft.value=null;
@@ -223,7 +343,7 @@ export function conversation({member,host,agent,session,candidates,resources,cur
     }
     finally{if(version===reading&&!disposed)loading.value=false}
   }
-  watch(id,key=>{generation++;reading++;clearTimeout(timer);
+  watch(id,key=>{generation++;reading++;earlierReading++;clearTimeout(timer);
     // A session created by the first send must not flash "loading history":
     // the optimistic user turn is already on screen while its run is starting.
     const createdBySend=!!key&&key===initializingKey;
@@ -232,10 +352,55 @@ export function conversation({member,host,agent,session,candidates,resources,cur
       if(createdBySend)pendingDraft.value.sessionKey=key;
       else if(pendingDraft.value.sessionKey!==key)pendingDraft.value=null;
     }
-    page.value=null;pending.value=null;attempt=0;notice.value='';syncNotice.value='';
+    page.value=null;pending.value=null;attempt=0;olderLoaded=false;olderCursor.value=null;tailThroughCursor=null;loadingEarlier.value=false;earlierHistoryError.value=false;notice.value='';syncNotice.value='';
     loading.value=!!key&&!createdBySend;
     if(key)void refreshHistory();
   },{immediate:true,flush:'sync'});
+  async function loadEarlier(){
+    const key=id.value,cursor=olderCursor.value;
+    if(!key||!cursor||!page.value||loading.value||loadingEarlier.value||disposed)return false;
+    const stamp=generation,request=++earlierReading;
+    loadingEarlier.value=true;
+    earlierHistoryError.value=false;
+    if(notice.value==='更早的记录加载失败，请重试')notice.value='';
+    try{
+      const response=await member.data.read('history',{before:cursor},{sessionTarget:{className:'platform:AgentSession',primaryKey:key}});
+      if(disposed||stamp!==generation||key!==id.value||request!==earlierReading)return false;
+      if(response?.status==='ready'&&response.value?.session?.id===key){
+        const current=page.value;
+        if(!current||current.session?.id!==key)return false;
+        const incoming=response.value;
+        const incomingMessages=Array.isArray(incoming.messages)?incoming.messages:[];
+        const currentIds=new Set((current.messages||[]).map(messageKey).filter(Boolean));
+        const hasNew=incomingMessages.some(record=>{const key=messageKey(record);return !!key&&!currentIds.has(key)});
+        const nextCursor=incoming.page?.olderCursor??null;
+        const advanced=nextCursor!==cursor||hasNew;
+        olderLoaded=true;
+        earlierHistoryError.value=false;
+        olderCursor.value=advanced?nextCursor:null;
+        page.value={...current,
+          messages:prependOlderMessages(current.messages,incomingMessages),
+          runs:prependOlderRuns(current.runs,incoming.runs),
+          page:{...(current.page||{}),olderCursor:olderCursor.value}};
+        return true;
+      }
+      if(response?.status==='forbidden'){
+        const failure=new Error('forbidden');failure.stopSync=true;failure.permission=true;throw failure;
+      }
+      if(response?.status==='empty'||(response?.status==='ready'&&response.value?.session?.id!==key)){
+        const failure=new Error('missing');failure.stopSync=true;throw failure;
+      }
+      const failure=new Error('transient');failure.transient=true;throw failure;
+    }catch(e){
+      if(stamp===generation&&key===id.value&&request===earlierReading&&!disposed){
+        earlierHistoryError.value=true;
+        notice.value=e?.permission?'无权查看该会话，请刷新后核对权限':e?.stopSync?'会话不存在或已失效，请刷新后核对':'更早的记录加载失败，请重试';
+      }
+      return false;
+    }finally{
+      if(stamp===generation&&key===id.value&&request===earlierReading)loadingEarlier.value=false;
+    }
+  }
   async function write(name,target,params){
     const instance=host.instance;
     if(!member.projection.operations?.[name])throw new Error('尚未绑定操作：'+name);
@@ -327,5 +492,5 @@ export function conversation({member,host,agent,session,candidates,resources,cur
     try{const response=await write('cancel',session.value.value,{runId:active.value});if(response&&stamp===generation){pending.value=null;await refreshHistory()}}catch(e){if(stamp===generation)error(e)}finally{sending.value=false}
   }
   async function clear(){if(!busy.value&&await session.set(null))input.value=''}
- return {input,items,notice,runState,runNotice,loading,busy,send,stop,title:computed(()=>title.value.replace(/^【格物(?:归档)?】/,'')),id,question,clear,refreshHistory,uploads,addFiles,removeUpload,download,archive,runs};
+ return {input,items,notice,runState,runNotice,loading,busy,send,stop,title:computed(()=>title.value.replace(/^【格物(?:归档)?】/,'')),id,question,clear,refreshHistory,uploads,addFiles,removeUpload,download,archive,runs,loadingEarlier,earlierHistoryError,hasEarlierHistory,loadEarlier};
 }

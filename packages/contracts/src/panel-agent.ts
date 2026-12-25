@@ -123,6 +123,12 @@ export const cancelPanelOperationIntentRequestSchema = z.object({
 }).strict();
 export type CancelPanelOperationIntentRequest = z.infer<typeof cancelPanelOperationIntentRequestSchema>;
 
+/** Explicit human request to verify an unsettled write by trusted owner readback. */
+export const reconcilePanelOperationWriteRequestSchema = z.object({
+  confirm: z.literal(true),
+}).strict();
+export type ReconcilePanelOperationWriteRequest = z.infer<typeof reconcilePanelOperationWriteRequestSchema>;
+
 /** A multi-target batch names its targets. A single call confirms only when its owner inspects the impact. */
 export const panelHumanOperationConfirmationSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("none") }).strict(),
@@ -249,6 +255,85 @@ export const panelOperationOutcomeSchema = z.discriminatedUnion("kind", [
 });
 export type PanelOperationOutcome = z.infer<typeof panelOperationOutcomeSchema>;
 
+/** Structured late-answer state kept distinct from the transport's settled-confirmation error code. */
+export const panelQuestionSettlementStatusSchema = z.enum([
+  "executed", "unknown", "partial", "refused", "failed", "cancelled", "changed", "expired",
+]);
+export const panelQuestionSettlementSchema = z.object({
+  status: panelQuestionSettlementStatusSchema,
+  code: key,
+  message: z.string(),
+  outcome: panelOperationOutcomeSchema.nullable().optional(),
+}).strict();
+export type PanelQuestionSettlement = z.infer<typeof panelQuestionSettlementSchema>;
+
+/** Recorded only by an explicit owner readback reconciliation of a dispatched unknown GeWu write. */
+export const panelGewuWriteResolutionSchema = z.object({
+  code: z.literal("GEWU_WRITE_NOT_APPLIED_VERIFIED"),
+  method: z.literal("trusted-ontology-readback"),
+  verifiedAt: z.string().min(1),
+  verifiedBy: runtimeKeySchema,
+  effectDigest: z.string().regex(/^[a-f0-9]{64}$/u),
+  target: z.object({
+    projectId: z.number().int().positive(),
+    ontologyId: z.number().int().nonnegative(),
+    action: key,
+  }).strict(),
+  evidence: z.object({
+    status: z.string().nullable(),
+    version: z.string().nullable(),
+    objectCount: z.number().int().nonnegative(),
+    attributeCount: z.number().int().nonnegative(),
+    relationshipCount: z.number().int().nonnegative(),
+    expectedKeyCount: z.number().int().positive(),
+    matchedKeyCount: z.literal(0),
+  }).strict(),
+}).strict();
+export type PanelGewuWriteResolution = z.infer<typeof panelGewuWriteResolutionSchema>;
+
+export const reconcilePanelOperationWriteResponseSchema = z.object({
+  intentId: runtimeIdSchema,
+  resolution: panelGewuWriteResolutionSchema,
+  alreadyRecorded: z.boolean(),
+}).strict();
+export type ReconcilePanelOperationWriteResponse = z.infer<typeof reconcilePanelOperationWriteResponseSchema>;
+
+/**
+ * Owner-scoped structured state for one GeWu write that still blocks a same-effect
+ * retry. The client renders and targets these server records; it never derives an
+ * intent ID or write scope from chat text.
+ */
+export const panelUnsettledGewuWriteSchema = z.object({
+  intentId: runtimeIdSchema,
+  operationId: panelOperationIdSchema,
+  label: z.string().min(1).max(200),
+  state: z.enum(["in-flight", "unknown"]),
+  action: key,
+  ontologyId: z.number().int().nonnegative(),
+  expectedRevision: z.string().max(200),
+  scopeHash: z.string().max(200),
+  sessionId: runtimeIdSchema.nullable(),
+  rootSessionId: runtimeIdSchema.nullable(),
+  sourceKind: z.enum(["human", "agent-page"]),
+  counts: z.object({
+    objects: z.number().int().nonnegative(),
+    attributes: z.number().int().nonnegative(),
+    relationships: z.number().int().nonnegative(),
+    domains: z.number().int().nonnegative(),
+  }).strict(),
+  scopeValid: z.boolean(),
+  effectDigest: z.string().regex(/^[a-f0-9]{64}$/u).nullable(),
+  canReconcile: z.boolean(),
+  nextStep: z.enum(["wait-for-dispatch-outcome", "explicit-owner-reconcile", "manual-read-current-ontology"]),
+}).strict();
+export type PanelUnsettledGewuWrite = z.infer<typeof panelUnsettledGewuWriteSchema>;
+
+export const panelUnsettledGewuWritesResponseSchema = z.object({
+  items: z.array(panelUnsettledGewuWriteSchema),
+  complete: z.literal(true),
+}).strict();
+export type PanelUnsettledGewuWritesResponse = z.infer<typeof panelUnsettledGewuWritesResponseSchema>;
+
 /** The server resolves and freezes the owner description before confirmation. */
 export const panelObjectActionSnapshotSchema = z.object({
   actionId: key,
@@ -338,6 +423,12 @@ const humanIntentFactsSchema = commonIntentFactsSchema.extend({
   basis: runtimeJsonValueSchema.optional(),
   /** Set when an unexecuted confirmation is cancelled or invalidated because page/form state changed. */
   invalidated: z.object({ code: key, message: z.string() }).strict().optional(),
+  /**
+   * Recorded only by an explicit owner readback reconciliation of a dispatched
+   * unknown write. The original dispatched/outcome facts stay intact for audit.
+   */
+  writeResolution: panelGewuWriteResolutionSchema.optional(),
+
 });
 const candidateHumanIntentFactsSchema = humanIntentFactsSchema.omit({ use: true, root: true }).extend({
   panelId: key.nullable(),
@@ -404,6 +495,8 @@ export const panelQuestionDispatchResponseSchema = z.discriminatedUnion("kind", 
     intentId: runtimeIdSchema,
     code: key,
     message: z.string(),
+    status: panelQuestionSettlementStatusSchema,
+    outcome: panelOperationOutcomeSchema.nullable().optional(),
   }).strict(),
   z.object({
     kind: z.literal("dispatched"),

@@ -2,16 +2,16 @@ import { PREVIEW_WRITE_FORBIDDEN, PREVIEW_WRITE_MESSAGE } from "@ontomato/contra
 import { isLivePresentationEligibleRun } from "../agent-host/presentation";
 import { AGENT_EXECUTION_HEADER } from "@ontomato/contracts/agent-runtime-business-callbacks";
 import { z } from "zod";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { AgentSessionRef } from "@ontomato/contracts/agent-channel";
 import type { ProductProjection } from "@ontomato/contracts/product-panels";
 import {
-  PANEL_CONFIRMATION_EXPIRED, panelHumanOperationPreparationSchema, panelOperationOutcomeSchema, withoutPanelSecretDelivery,
+  PANEL_CONFIRMATION_EXPIRED, classifyPanelOperationOutcome, panelGewuWriteResolutionSchema, panelHumanOperationPreparationSchema, panelOperationOutcomeSchema, panelUnsettledGewuWritesResponseSchema, withoutPanelSecretDelivery,
   type inspectPanelOperationImpactRequestSchema,
   type CreatePanelHumanOperationIntentRequest,
   type PanelHumanOperationConfirmation, type PanelHumanOperationDispatchResponse, type PanelHumanOperationIntent,
-  type PanelHumanOperationPreparation, type PanelQuestionDispatchResponse,
+  type PanelHumanOperationPreparation, type PanelQuestionDispatchResponse, type PanelQuestionSettlement,
   type PanelAgentRunRef, type PanelOperationIntent, type PanelOperationRef, type ReadPanelOperationRequest,
   type PanelCandidateOperationRef, type PanelCandidateOperationSource, type RegisteredPanelOperationRef,
   type PanelUseRef, type BatchItemOperationOutcome, type PanelOperationOutcome, type StoredPanelOperationIntent,
@@ -51,17 +51,114 @@ import {
 import { tForLocale as builderOperationText } from "../../i18n";
 import { panelConfirmation } from "./confirmation";
 import { operationHost } from "./operation-host";
-import { panelOperationStore as store } from "./operation-store";
+import { isGewuUnsettledOutcome, panelOperationStore as store } from "./operation-store";
 import { resolveStagedUploads, validateTotalUploadSelection, validateUploadSelection, panelUploadStore as uploads, type StagedUploadSource } from "./upload-store";
 import { panelSecretStore } from "./secret-store";
 
 const logger = createLogger("panel-operations");
+function unsettledPanelOutcome(outcome: PanelOperationOutcome | null | undefined): boolean {
+  return isGewuUnsettledOutcome(outcome);
+}
+
 const SETTLED_CONFIRMATION_CODES = new Set([
   "COMPLETED_IN_DRAWER",
   "USER_CANCELLED",
   "PAGE_VALUES_CHANGED",
   "ALREADY_DISPATCHED",
 ]);
+
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    return `{${Object.keys(value as Record<string, unknown>).sort()
+      .map(key => `${JSON.stringify(key)}:${stableJson((value as Record<string, unknown>)[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+type GewuWriteFacets = {
+  readonly ontologyId: number;
+  readonly action: string;
+  readonly expectedRevision: string;
+  readonly scopeHash: string;
+  readonly effectPayload: Record<string, unknown>;
+  readonly effectDigest: string;
+};
+
+function gewuWriteFacets(input: unknown): GewuWriteFacets | null {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return null;
+  const args = (input as { args?: unknown }).args;
+  if (!Array.isArray(args) || args.length < 3) return null;
+  const ontologyId = Number(args[0]);
+  const change = args[2];
+  if (!Number.isSafeInteger(ontologyId) || ontologyId < 0 || !change || typeof change !== "object" || Array.isArray(change)) return null;
+  const row = change as { action?: unknown; payload?: unknown };
+  if (typeof row.action !== "string" || !row.payload || typeof row.payload !== "object" || Array.isArray(row.payload)) return null;
+  const effectPayload = { ...(row.payload as Record<string, unknown>) };
+  const expectedRevision = typeof effectPayload.expected_revision === "string" ? effectPayload.expected_revision
+    : typeof effectPayload.expected_effect === "string" ? effectPayload.expected_effect : "-";
+  const scopeHash = typeof effectPayload.scope_hash === "string" ? effectPayload.scope_hash : "-";
+  for (const key of ["scope_hash", "expected_revision", "expected_effect", "session_id"]) delete effectPayload[key];
+  return {
+    ontologyId, action: row.action, expectedRevision, scopeHash, effectPayload,
+    effectDigest: createHash("sha256").update(stableJson([ontologyId, row.action, effectPayload])).digest("hex"),
+  };
+}
+
+function gewuWriteLogFacts(facets: Pick<GewuWriteFacets, "ontologyId" | "action" | "expectedRevision" | "scopeHash">): string {
+  return `expectedOntology=${facets.ontologyId} action=${facets.action} expectedRevision=${facets.expectedRevision} scopeHash=${facets.scopeHash}`;
+}
+
+function settlementStatusForReason(code: string): PanelQuestionSettlement["status"] {
+  switch (code) {
+    case "COMPLETED_IN_DRAWER": return "executed";
+    case "USER_CANCELLED": return "cancelled";
+    case "PAGE_VALUES_CHANGED":
+    case "FORM_CONFIRMATION_STALE": return "changed";
+    case PANEL_CONFIRMATION_EXPIRED: return "expired";
+    case "CONFIRMATION_PUBLISH_FAILED": return "failed";
+    default: return "cancelled";
+  }
+}
+
+function settlementFromReason(locale: string | undefined, reason: { code: string; message: string }): PanelQuestionSettlement {
+  return { status: settlementStatusForReason(reason.code), code: reason.code, message: settledQuestionMessage(locale, reason) };
+}
+
+function settlementFromDispatched(
+  locale: string | undefined, intentId: string, outcome: PanelOperationOutcome | null,
+  writeResolution?: PanelHumanOperationIntent["writeResolution"],
+): PanelQuestionSettlement {
+  if (writeResolution?.code === "GEWU_WRITE_NOT_APPLIED_VERIFIED") {
+    return { status: "cancelled", code: "GEWU_WRITE_NOT_APPLIED_VERIFIED",
+      outcome: outcome ? withoutPanelSecretDelivery(outcome) : null,
+      message: "已由本人可信回读确认本批未写入；原确认不会执行，可另行发起所需写入，平台不会自动重试。" };
+  }
+  if (!outcome) {
+    return { status: "unknown", code: "ACTION_OUTCOME_UNKNOWN", outcome: null,
+      message: tForLocale(locale, "panels.confirmation.unsettled") };
+  }
+  const safeOutcome = withoutPanelSecretDelivery(outcome);
+  const classified = classifyPanelOperationOutcome(safeOutcome, intentId);
+  if (classified.kind === "executed") {
+    return { status: "executed", code: "ALREADY_DISPATCHED", outcome: safeOutcome,
+      message: tForLocale(locale, "panels.confirmation.alreadyExecuted") };
+  }
+  if (classified.kind === "unknown") {
+    return { status: "unknown", code: "ACTION_OUTCOME_UNKNOWN", outcome: safeOutcome,
+      message: tForLocale(locale, "panels.confirmation.unsettled") };
+  }
+  if (classified.kind === "partial") {
+    return { status: "partial", code: classified.code, message: classified.message, outcome: safeOutcome };
+  }
+  const firstProblem = safeOutcome.kind === "refusal" || safeOutcome.kind === "failure"
+    ? safeOutcome
+    : safeOutcome.kind === "batch"
+      ? safeOutcome.items.find(item => item.outcome.kind === "refusal" || item.outcome.kind === "failure")?.outcome
+      : undefined;
+  return { status: firstProblem?.kind === "refusal" ? "refused" : "failed",
+    code: classified.code, message: classified.message, outcome: safeOutcome };
+}
 
 function settledQuestionMessage(locale: string | undefined, reason: { code: string; message: string }): string {
   switch (reason.code) {
@@ -676,7 +773,15 @@ export async function prepareHumanPanelOperation(owner: AssistantOwner, credenti
     const prepared = confirmationInvocation(validateInvocation(current.handler, concrete, current.fixedTarget, credentials.locale), secrets.redacted);
     const { confirmation, basis } = await humanConfirmation(current.handler, host, prepared);
     const settings = await store.settings(owner, root);
-    const autoMode = !preview && !settings.confirmBeforeExecute;
+    // Operations whose owner declares metadata-authoritative confirmation skip the
+    // generic prompt when they report no impact. Other handlers keep the session toggle.
+    const metadataAuthoritative = confirmation.kind === "none" && current.handler.confirmationPolicy === "metadata";
+    // Analytics-semantics deletion and publishing are not ordinary draft saves:
+    // their server impact description requires an explicit current-person
+    // confirmation even if the session's generic draft-confirmation toggle is off.
+    const explicitGewuImpact = confirmation.kind === "impact"
+      && (current.handler.handlerRef === "gewu.applyAnalyticsSemantics" || current.handler.handlerRef === "gewu.publishAnalyticsSemantics");
+    const autoMode = !preview && !explicitGewuImpact && (metadataAuthoritative || !settings.confirmBeforeExecute);
     const questionId = autoMode ? null : randomUUID();
     let questionPrompt: Awaited<ReturnType<typeof panelConfirmation>> | null = null;
     if (!autoMode) {
@@ -735,7 +840,36 @@ export async function prepareHumanPanelOperation(owner: AssistantOwner, credenti
       outcome: null,
     };
     // Persist the intent BEFORE publishing the conversation question so answering immediately can never race ahead of intent registration.
-    await persistIntent(owner, intent, secrets);
+    // GeWu writes use one transaction-scoped advisory lock for the target write identity:
+    // this prevents two concurrent prepares from both passing a check-then-insert race.
+    let persisted: PanelHumanOperationIntent = intent;
+    if (current.handler.handlerRef === "gewu.writeOntology" && "call" in prepared) {
+      const facets = gewuWriteFacets(prepared.call.input);
+      if (!facets) throw new HttpError(400, "无法核对本次本体写入目标", "GEWU_WRITE_SCOPE_INVALID");
+      const guarded = await store.insertGuardedGewuWrite(owner, intent, {
+        ontologyId: facets.ontologyId,
+        action: facets.action,
+        effectPayload: facets.effectPayload,
+        supersedeReason: {
+          code: "GEWU_WRITE_SUPERSEDED",
+          message: "已有更新的同类写入确认，请使用最新确认；旧的确认不会执行。",
+        },
+      });
+      if (guarded.kind === "blocked") {
+        logger.warn(`gewu write blocked unsettledIntent=${guarded.intentId} proposedIntent=${intent.intentId} state=${guarded.state} ${gewuWriteLogFacts(facets)}`);
+        const message = guarded.state === "in-flight"
+          ? `相同写入仍在执行或尚无最终回执（原意图 ${guarded.intentId}）。请等待原请求结束并只读核对当前本体；不要重复提交，平台不会自动重试。`
+          : `相同写入尚未结算（原意图 ${guarded.intentId}）。请先只读核对当前本体；只有可信回读确认未写入后，才能由当前用户显式结清该记录并重新发起。平台不会自动重试，也不会因过期或切换会话放行。`;
+        throw new HttpError(409, message, "GEWU_WRITE_UNSETTLED",
+          { intentId: guarded.intentId, state: guarded.state,
+            nextStep: guarded.state === "in-flight" ? "wait-for-dispatch-outcome" : "reconcileUnsettledWrite" });
+      }
+      if (guarded.kind === "existing") return humanPreparation(guarded.intent);
+      if (secrets.paths.length) panelSecretStore.stage(owner, guarded.intent.intentId, secrets.secrets);
+      persisted = guarded.intent;
+    } else {
+      await persistIntent(owner, intent, secrets);
+    }
     if (questionPrompt && questionId) {
       try {
         await new RuntimeClient(owner.domainId, undefined, owner.userId).request("/v1/channel/user-questions", "POST", {
@@ -743,14 +877,14 @@ export async function prepareHumanPanelOperation(owner: AssistantOwner, credenti
           ...questionPrompt,
         }, questionId);
       } catch (error) {
-        await store.cancelIntent(owner, intent.intentId, {
+        await store.cancelIntent(owner, persisted.intentId, {
           code: "CONFIRMATION_PUBLISH_FAILED",
           message: error instanceof Error ? error.message : String(error),
         });
         throw error;
       }
     }
-    return humanPreparation(intent);
+    return humanPreparation(persisted);
   }
   const { current, location } = await resolveOperationForPreparation(owner, credentials, input);
   const preview = "candidate" in location || credentials.executionKind === "preview";
@@ -863,38 +997,246 @@ export async function cancelHumanPanelOperation(owner: AssistantOwner, id: strin
   return { intentId: id, cancelled };
 }
 
+type UnsettledGewuStoredView = {
+  readonly intentId: string;
+  readonly operationId: string;
+  readonly label: string;
+  readonly handlerRef: string;
+  readonly dispatched: boolean;
+  readonly outcome: unknown;
+  readonly writeResolution: unknown;
+  readonly callInput: unknown;
+  readonly facets: GewuWriteFacets | null;
+  readonly ownerMatches: boolean;
+  readonly sourceKind: "human" | "agent-page";
+  readonly sessionId: string | null;
+  readonly rootSessionId: string | null;
+  readonly state: "in-flight" | "unknown" | null;
+};
+
+function recordValue(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown> : null;
+}
+
+function stringValue(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+// Current intents and the older historical intent schema differ in ancillary
+// fields (source.kind, confirmation shape, rootSession, answer, etc.). This
+// view reads only the identity, owner, target and outcome facts common to both,
+// so list, block and explicit reconcile cannot disagree about eligibility.
+function storedGewuWriteView(value: unknown, fallbackId: string, owner: AssistantOwner): UnsettledGewuStoredView | null {
+  const raw = recordValue(value);
+  if (!raw) return null;
+  const operation = recordValue(raw.operation) || {};
+  const handlerRef = stringValue(operation.handlerRef);
+  if (handlerRef !== "gewu.writeOntology") return null;
+  const source = recordValue(raw.source) || {};
+  const initiator = recordValue(raw.initiator);
+  const ownerMatches = !!initiator
+    && stringValue(initiator.domainId) === owner.domainId
+    && stringValue(initiator.userId) === owner.userId;
+  const rawSourceKind = stringValue(source.kind);
+  const sourceKind: "human" | "agent-page" = rawSourceKind === "human" || rawSourceKind === "agent-page"
+    ? rawSourceKind
+    : (recordValue(source.session) || source.runId || raw.rootSession ? "agent-page" : "human");
+  const sourceSession = recordValue(source.session);
+  const rootSession = recordValue(raw.rootSession);
+  const call = recordValue(raw.call);
+  const callInput = call && Object.hasOwn(call, "input") ? call.input : null;
+  const unsettled = isGewuUnsettledOutcome(raw.outcome);
+  return {
+    intentId: stringValue(raw.intentId) || fallbackId,
+    operationId: stringValue(operation.id) || "modeling.gewu_writeOntology",
+    label: stringValue(operation.label) || "格物写入",
+    handlerRef,
+    dispatched: raw.dispatched === true,
+    outcome: raw.outcome,
+    writeResolution: raw.writeResolution ?? null,
+    callInput,
+    facets: callInput == null ? null : gewuWriteFacets(callInput),
+    ownerMatches,
+    sourceKind,
+    sessionId: stringValue(source.sessionId) || stringValue(sourceSession?.sessionId) || null,
+    rootSessionId: stringValue(recordValue(source.rootSession)?.sessionId) || stringValue(rootSession?.sessionId) || null,
+    state: unsettled ? (raw.outcome == null ? "in-flight" : "unknown") : null,
+  };
+}
+
+/**
+ * List only the authenticated owner's GeWu writes that are still in flight or
+ * terminally unknown without an explicit owner readback resolution. This is the
+ * structured state the native workbench renders; no chat text or caller-supplied
+ * intent ID is used to discover a record. Historical intent schemas are read
+ * through the same field contract and remain visible, or stay visibly blocked
+ * with a manual-readback instruction when their metadata is not trustworthy.
+ */
+export async function listUnsettledPanelWrites(
+  owner: AssistantOwner,
+  credentials: AssistantCredentials,
+) {
+  if (credentials.executionKind === "preview") {
+    throw new HttpError(403, "预览模式不能读取或核对未结算写入", "GEWU_PREVIEW_READ_ONLY");
+  }
+  if (credentials.headers?.[AGENT_EXECUTION_HEADER] !== undefined) {
+    throw new HttpError(403, "未结算写入只能由当前用户本人核对", "FORBIDDEN");
+  }
+  const rows = await store.listUnsettledGewuWrites(owner);
+  const { unsettledGewuWriteCounts } = await import("../gewu/operations");
+  const items = [];
+  for (const row of rows) {
+    const view = storedGewuWriteView(row.intent, row.id, owner);
+    if (!view || !view.dispatched || view.state == null || view.writeResolution != null) continue;
+    const facets = view.facets;
+    const scopeValid = view.ownerMatches && !!facets && facets.ontologyId > 0;
+    const canReconcile = view.state === "unknown" && scopeValid && facets?.action === "batch_write";
+    items.push({
+      intentId: view.intentId,
+      operationId: view.operationId,
+      label: view.label,
+      state: view.state,
+      action: scopeValid ? facets!.action : "invalid",
+      ontologyId: scopeValid ? facets!.ontologyId : 0,
+      expectedRevision: scopeValid ? facets!.expectedRevision : "-",
+      scopeHash: scopeValid ? facets!.scopeHash : "-",
+      sessionId: view.sessionId,
+      rootSessionId: view.rootSessionId,
+      sourceKind: view.sourceKind,
+      counts: view.callInput != null && typeof view.callInput === "object" && !Array.isArray(view.callInput)
+        ? unsettledGewuWriteCounts(view.callInput as Record<string, unknown>)
+        : { objects: 0, attributes: 0, relationships: 0, domains: 0 },
+      scopeValid,
+      effectDigest: scopeValid ? facets!.effectDigest : null,
+      canReconcile,
+      nextStep: view.state === "in-flight"
+        ? "wait-for-dispatch-outcome" as const
+        : canReconcile
+          ? "explicit-owner-reconcile" as const
+          : "manual-read-current-ontology" as const,
+    });
+  }
+  return panelUnsettledGewuWritesResponseSchema.parse({ items, complete: true as const });
+}
+export async function reconcileUnsettledPanelWrite(
+  owner: AssistantOwner,
+  credentials: AssistantCredentials,
+  id: string,
+) {
+  if (credentials.executionKind === "preview") {
+    throw new HttpError(403, "预览模式不能结清未结算写入", "GEWU_PREVIEW_READ_ONLY");
+  }
+  if (credentials.headers?.[AGENT_EXECUTION_HEADER] !== undefined) {
+    throw new HttpError(403, "未结算写入只能由当前用户显式核对结清", "FORBIDDEN");
+  }
+  const raw = await store.getRaw(owner, id);
+  const view = storedGewuWriteView(raw, id, owner);
+  if (!view) {
+    throw new HttpError(409, "该操作意图不是可核对的格物本体写入", "GEWU_WRITE_RECONCILIATION_UNAVAILABLE",
+      { intentId: id, nextStep: "manual-read-current-ontology" });
+  }
+  if (!view.ownerMatches) {
+    throw new HttpError(403, "该未结算写入不属于当前用户或数据域，不能由当前身份核对", "FORBIDDEN",
+      { intentId: id, nextStep: "manual-read-current-ontology" });
+  }
+  if (!view.dispatched) {
+    throw new HttpError(409, "该写入尚未派发，不能按已派发 unknown 结清", "GEWU_WRITE_RECONCILIATION_UNAVAILABLE");
+  }
+  if (view.writeResolution != null) {
+    const parsed = panelGewuWriteResolutionSchema.safeParse(view.writeResolution);
+    if (parsed.success && parsed.data.verifiedBy === owner.userId) {
+      return { intentId: id, resolution: parsed.data, alreadyRecorded: true as const };
+    }
+    throw new HttpError(409, "该记录已有无法核实的结清状态，仍未解除阻止；请人工只读核对当前本体。",
+      "GEWU_WRITE_RECONCILIATION_UNCERTAIN", { intentId: id, nextStep: "manual-read-current-ontology" });
+  }
+  if (view.outcome == null || view.state === "in-flight") {
+    throw new HttpError(409, "该写入仍在执行或尚无最终回执，不能按终态 unknown 结清。请等待原请求结束并只读核对当前本体，不要重复提交。",
+      "GEWU_WRITE_IN_FLIGHT", { intentId: id, nextStep: "wait-for-dispatch-outcome" });
+  }
+  if (view.state !== "unknown" || !unsettledPanelOutcome(view.outcome as PanelOperationOutcome)) {
+    throw new HttpError(409, "该写入已有终态结果，不能按未结算 unknown 结清", "GEWU_WRITE_RECONCILIATION_UNAVAILABLE");
+  }
+  const facets = view.facets;
+  if (!facets || facets.ontologyId <= 0 || view.callInput == null) {
+    throw new HttpError(409, "该历史记录缺少可核验的主体、本体或参数元数据，仍未解除阻止。请刷新并人工只读核对当前本体；平台不会自动重试。",
+      "GEWU_WRITE_RECONCILIATION_UNCERTAIN", { intentId: id, nextStep: "manual-read-current-ontology" });
+  }
+  if (facets.action !== "batch_write") {
+    throw new HttpError(409, "该动作尚不支持可信回读结清，请人工只读核对当前本体；不要重复提交。",
+      "GEWU_WRITE_RECONCILIATION_UNAVAILABLE", { intentId: id, nextStep: "manual-read-current-ontology" });
+  }
+  const host = operationHost({ owner, credentials });
+  let proof: Awaited<ReturnType<typeof import("../gewu/operations").verifyUnsettledGewuWrite>>;
+  try {
+    const { verifyUnsettledGewuWrite } = await import("../gewu/operations");
+    proof = await verifyUnsettledGewuWrite(host, view.callInput as Record<string, unknown>);
+  } catch (error) {
+    if (error instanceof HttpError && error.code === "GEWU_WRITE_RECONCILIATION_TARGET_CHANGED") {
+      logger.warn(`gewu write reconciliation target changed intent=${id} ${gewuWriteLogFacts(facets)}`);
+      throw new HttpError(409,
+        `${error.message} 仍未解除未结算阻止。请刷新目标与权限后人工只读核对当前本体；平台不会自动重试。`,
+        "GEWU_WRITE_RECONCILIATION_TARGET_CHANGED",
+        { intentId: id, nextStep: "refresh-target-and-manual-readback" });
+    }
+    const reason = error instanceof HttpError ? error.message : "可信回读未完成";
+    logger.warn(`gewu write reconciliation readback failed intent=${id} ${gewuWriteLogFacts(facets)}`);
+    throw new HttpError(409,
+      `${reason} 仍未解除未结算阻止。请人工只读核对当前本体；平台不会自动重试。`,
+      "GEWU_WRITE_RECONCILIATION_UNCERTAIN",
+      { intentId: id, nextStep: "read-current-ontology-then-retry-reconciliation" });
+  }
+  if (!proof.verifiedNotApplied) {
+    logger.warn(`gewu write reconciliation uncertain intent=${id} ${gewuWriteLogFacts(facets)} ${proof.summary}`);
+    throw new HttpError(409,
+      `可信回读未能证明本次写入未发生（${proof.reason}）。仍未解除阻止；请人工核对当前本体，不要重复提交。`,
+      "GEWU_WRITE_RECONCILIATION_UNCERTAIN",
+      { intentId: id, reason: proof.reason, evidence: proof.evidence });
+  }
+  const resolution = {
+    code: "GEWU_WRITE_NOT_APPLIED_VERIFIED" as const,
+    method: "trusted-ontology-readback" as const,
+    verifiedAt: new Date().toISOString(),
+    verifiedBy: owner.userId,
+    effectDigest: facets.effectDigest,
+    target: { projectId: proof.projectId, ontologyId: facets.ontologyId, action: facets.action },
+    evidence: { ...proof.evidence, matchedKeyCount: 0 as const },
+  };
+  const recorded = await store.recordWriteResolution(owner, id, resolution);
+  if (!recorded) {
+    const latestRaw = await store.getRaw(owner, id);
+    const latest = storedGewuWriteView(latestRaw, id, owner);
+    const parsed = latest?.writeResolution == null
+      ? null : panelGewuWriteResolutionSchema.safeParse(latest.writeResolution);
+    if (parsed?.success && parsed.data.verifiedBy === owner.userId) {
+      return { intentId: id, resolution: parsed.data, alreadyRecorded: true as const };
+    }
+    throw new HttpError(409, "未结算记录状态已变化，仍未解除阻止。请重新只读核对；平台不会自动重试。",
+      "GEWU_WRITE_RECONCILIATION_UNCERTAIN", { intentId: id });
+  }  logger.warn(`gewu write reconciled intent=${id} ${gewuWriteLogFacts(facets)} ${proof.summary}`);
+  return { intentId: id, resolution, alreadyRecorded: false as const };
+}
+
 export async function findSettledAgentPageQuestionMessage(
   owner: AssistantOwner,
   locale: string | undefined,
   questionId: string,
-): Promise<{ readonly code: string; readonly message: string } | null> {
+): Promise<PanelQuestionSettlement | null> {
   const record = await store.findAgentPageQuestion?.(owner, questionId);
   if (record?.kind === "current") {
-    if (record.intent.invalidated) {
-      return {
-        code: record.intent.invalidated.code,
-        message: settledQuestionMessage(locale, record.intent.invalidated),
-      };
-    }
-    if (record.intent.dispatched) {
-      return {
-        code: "ALREADY_DISPATCHED",
-        message: tForLocale(locale, "panels.confirmation.alreadyExecuted"),
-      };
-    }
+    if (record.intent.invalidated) return settlementFromReason(locale, record.intent.invalidated);
+    if (record.intent.dispatched) return settlementFromDispatched(locale, record.intent.intentId, record.intent.outcome, record.intent.writeResolution);
   }
   if (record?.kind === "confirmation-expired") {
-    return {
+    return settlementFromReason(locale, {
       code: PANEL_CONFIRMATION_EXPIRED,
       message: tForLocale(locale, "panels.confirmation.cancelled"),
-    };
+    });
   }
   const settledLocal = settledLocalConfirmations.get(questionId);
   if (settledLocal && settledLocal.domainId === owner.domainId && settledLocal.userId === owner.userId) {
-    return {
-      code: settledLocal.code,
-      message: settledQuestionMessage(locale, settledLocal),
-    };
+    return settlementFromReason(locale, settledLocal);
   }
   return null;
 }
@@ -908,42 +1250,29 @@ export async function dispatchPendingAgentPageQuestion(
   if (!record) {
     const settledLocal = settledLocalConfirmations.get(questionId);
     if (settledLocal && settledLocal.domainId === owner.domainId && settledLocal.userId === owner.userId) {
-      return {
-        kind: "already-settled",
-        intentId: settledLocal.intentId,
-        code: settledLocal.code,
-        message: settledQuestionMessage(credentials.locale, settledLocal),
-      };
+      return { kind: "already-settled", intentId: settledLocal.intentId,
+        ...settlementFromReason(credentials.locale, settledLocal) };
     }
     return { kind: "not-panel-operation" };
   }
   if (record.kind === "confirmation-expired") {
-    return {
-      kind: "already-settled",
-      intentId: record.intentId,
-      code: PANEL_CONFIRMATION_EXPIRED,
-      message: tForLocale(credentials.locale, "panels.confirmation.cancelled"),
-    };
+    return { kind: "already-settled", intentId: record.intentId,
+      ...settlementFromReason(credentials.locale, {
+        code: PANEL_CONFIRMATION_EXPIRED,
+        message: tForLocale(credentials.locale, "panels.confirmation.cancelled"),
+      }) };
   }
   if (record.kind !== "current") {
     return { kind: "not-panel-operation" };
   }
   const { intent } = record;
   if (intent.invalidated) {
-    return {
-      kind: "already-settled",
-      intentId: intent.intentId,
-      code: intent.invalidated.code,
-      message: settledQuestionMessage(credentials.locale, intent.invalidated),
-    };
+    return { kind: "already-settled", intentId: intent.intentId,
+      ...settlementFromReason(credentials.locale, intent.invalidated) };
   }
   if (intent.dispatched) {
-    return {
-      kind: "already-settled",
-      intentId: intent.intentId,
-      code: "ALREADY_DISPATCHED",
-      message: tForLocale(credentials.locale, "panels.confirmation.alreadyExecuted"),
-    };
+    return { kind: "already-settled", intentId: intent.intentId,
+      ...settlementFromDispatched(credentials.locale, intent.intentId, intent.outcome, intent.writeResolution) };
   }
   const response = await dispatchHumanPanelOperation(
     owner,
@@ -952,12 +1281,8 @@ export async function dispatchPendingAgentPageQuestion(
     "candidate" in intent ? intent.candidate.ref.source : undefined,
   );
   if (response.kind === "not-dispatched" && SETTLED_CONFIRMATION_CODES.has(response.code)) {
-    return {
-      kind: "already-settled",
-      intentId: response.intentId,
-      code: response.code,
-      message: settledQuestionMessage(credentials.locale, { code: response.code, message: response.message }),
-    };
+    return { kind: "already-settled", intentId: response.intentId,
+      ...settlementFromReason(credentials.locale, { code: response.code, message: response.message }) };
   }
   return { kind: "dispatched", response };
 }
@@ -983,6 +1308,7 @@ export async function cancelPendingAgentPageQuestion(
       return {
         kind: "settled-notice" as const,
         stale: true as const,
+        status: settlementStatusForReason(normalizedReason.code),
         intentId: cancelled.intentId,
         code: normalizedReason.code,
         message: normalizedReason.message,
@@ -992,6 +1318,7 @@ export async function cancelPendingAgentPageQuestion(
       return {
         kind: "cancelled" as const,
         stale: true as const,
+        status: settlementStatusForReason(normalizedReason.code),
         intentId: cancelled.intentId,
         code: normalizedReason.code,
         message: normalizedReason.message,
@@ -1010,6 +1337,7 @@ export async function cancelPendingAgentPageQuestion(
       return {
         kind: "settled-notice" as const,
         stale: true as const,
+        status: settlementStatusForReason(normalizedReason.code),
         intentId: local.intentId,
         code: normalizedReason.code,
         message: normalizedReason.message,
@@ -1019,6 +1347,7 @@ export async function cancelPendingAgentPageQuestion(
       return {
         kind: "cancelled" as const,
         stale: true as const,
+        status: settlementStatusForReason(normalizedReason.code),
         intentId: local.intentId,
         code: normalizedReason.code,
         message: normalizedReason.message,
@@ -1028,11 +1357,10 @@ export async function cancelPendingAgentPageQuestion(
   }
   const existing = await store.findAgentPageQuestion?.(owner, questionId);
   if (existing?.kind === "current" && (existing.intent.invalidated || existing.intent.dispatched)) {
-    const code = existing.intent.invalidated?.code ?? "ALREADY_DISPATCHED";
-    const message = existing.intent.invalidated
-      ? settledQuestionMessage(credentials.locale, existing.intent.invalidated)
-      : tForLocale(credentials.locale, "panels.confirmation.alreadyExecuted");
-    return { kind: "already-settled" as const, stale: true as const, intentId: existing.intent.intentId, code, message };
+    const settlement = existing.intent.invalidated
+      ? settlementFromReason(credentials.locale, existing.intent.invalidated)
+      : settlementFromDispatched(credentials.locale, existing.intent.intentId, existing.intent.outcome, existing.intent.writeResolution);
+    return { kind: "already-settled" as const, stale: true as const, intentId: existing.intent.intentId, ...settlement };
   }
   const settledLocal = settledLocalConfirmations.get(questionId);
   if (settledLocal && settledLocal.domainId === owner.domainId && settledLocal.userId === owner.userId) {
@@ -1040,8 +1368,7 @@ export async function cancelPendingAgentPageQuestion(
       kind: "already-settled" as const,
       stale: true as const,
       intentId: settledLocal.intentId,
-      code: settledLocal.code,
-      message: settledQuestionMessage(credentials.locale, settledLocal),
+      ...settlementFromReason(credentials.locale, settledLocal),
     };
   }
   return { stale: false as const };

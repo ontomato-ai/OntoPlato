@@ -2,7 +2,7 @@ import type { ConversationDisplay } from "./conversation-display";
 import type { ShellPanelOperationsPort } from "./types";
 import { inject, onBeforeUnmount, onMounted, reactive, type InjectionKey, type Ref, type Slot } from "vue";
 import type { AgentPendingQuestion } from "@ontomato/contracts/agent-channel";
-import { classifyPanelOperationDispatch, type PanelHumanOperationDispatchResponse } from "@ontomato/contracts/panel-agent";
+import { classifyPanelOperationDispatch, type PanelHumanOperationDispatchResponse, type PanelQuestionSettlement } from "@ontomato/contracts/panel-agent";
 import type { PageActionConfirmedDispatchResult } from "@ontomato/contracts/agent-presentation";
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
 import type {
@@ -173,8 +173,18 @@ export function displayQuestions(
   display: () => ConversationDisplay | null,
   sessionId: () => string | null,
   panelOperations?: ShellPanelOperationsPort,
-  hooks?: { readonly onSettled?: (message?: string) => void },
+  hooks?: { readonly onSettled?: (message?: string, settlement?: PanelQuestionSettlement) => void },
 ): ShellQuestions {
+  const notifySettled = (message?: string, settlement?: PanelQuestionSettlement) =>
+    settlement ? hooks?.onSettled?.(message, settlement) : hooks?.onSettled?.(message);
+  const fallbackSettlement = (code: string, message: string, outcome?: PanelQuestionSettlement["outcome"]): PanelQuestionSettlement => ({
+    status: code === "COMPLETED_IN_DRAWER" ? "executed"
+      : code === "USER_CANCELLED" ? "cancelled"
+        : code === "PAGE_VALUES_CHANGED" || code === "FORM_CONFIRMATION_STALE" ? "changed"
+          : code === "PANEL_CONFIRMATION_EXPIRED" ? "expired" : "unknown",
+    code, message,
+    ...(outcome !== undefined && { outcome }),
+  });
   return {
     ...base,
     async answer(requestId, answer, selectedOption) {
@@ -194,13 +204,16 @@ export function displayQuestions(
         // display-only notice, close the confirmation, and never wake the agent.
         if (bound && sameSession && bound.confirmation.hasLiveValueChanged?.()) {
           const reason = { code: "PAGE_VALUES_CHANGED", message: PAGE_VALUES_CHANGED_MESSAGE };
+          let settledMessage = PAGE_VALUES_CHANGED_MESSAGE;
           if (panelOperations?.cancelPendingQuestionIntent) {
-            await panelOperations.cancelPendingQuestionIntent(requestId, reason).catch(() => undefined);
+            const checked = await panelOperations.cancelPendingQuestionIntent(requestId, reason).catch(() => undefined);
+            if (checked && "message" in checked && typeof checked.message === "string" && checked.message)
+              settledMessage = checked.message;
           } else {
             await bound.confirmation.cancel(reason).catch(() => undefined);
           }
           bound.confirmation.release?.();
-          hooks?.onSettled?.();
+          notifySettled(settledMessage, { status: "changed", code: "PAGE_VALUES_CHANGED", message: settledMessage });
           return true;
         }
 
@@ -213,7 +226,7 @@ export function displayQuestions(
         ) {
           const dispatched = await bound.confirmation.dispatch();
           if (!dispatched.ok && dispatched.code && SETTLED_CONFIRMATION_CODES.has(dispatched.code)) {
-            hooks?.onSettled?.(dispatched.message);
+            notifySettled(dispatched.message, fallbackSettlement(dispatched.code, dispatched.message));
             return true;
           }
           return base.answer(requestId, `${answer} ${formatLocalDispatchReceipt(dispatched)}`, selectedOption);
@@ -227,7 +240,10 @@ export function displayQuestions(
           }
           bound?.confirmation.release?.();
           if (result.kind === "already-settled") {
-            hooks?.onSettled?.(result.message);
+            notifySettled(result.message, {
+              status: result.status, code: result.code, message: result.message,
+              ...(result.outcome !== undefined && { outcome: result.outcome }),
+            });
             return true;
           }
           if (
@@ -253,7 +269,7 @@ export function displayQuestions(
           }
           const dispatched = await bound.confirmation.dispatch();
           if (!dispatched.ok && dispatched.code && SETTLED_CONFIRMATION_CODES.has(dispatched.code)) {
-            hooks?.onSettled?.(dispatched.message);
+            notifySettled(dispatched.message, fallbackSettlement(dispatched.code, dispatched.message));
             return true;
           }
           return base.answer(requestId, `${answer} ${formatLocalDispatchReceipt(dispatched)}`, selectedOption);
@@ -269,7 +285,10 @@ export function displayQuestions(
           .catch(() => ({ stale: false as const }));
         if ("kind" in checked && checked.kind === "already-settled") {
           bound?.confirmation.release?.();
-          hooks?.onSettled?.(checked.message);
+          const settlement = checked.status && checked.code && checked.message
+            ? { status: checked.status, code: checked.code, message: checked.message, ...(checked.outcome !== undefined && { outcome: checked.outcome }) }
+            : checked.code && checked.message ? fallbackSettlement(checked.code, checked.message) : undefined;
+          notifySettled(checked.message, settlement);
           return true;
         }
         if (checked.stale) {

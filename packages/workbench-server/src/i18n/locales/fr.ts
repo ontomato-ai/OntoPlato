@@ -1451,6 +1451,7 @@ export const fr = {
   "panels.confirmation.valuesChanged": "Les valeurs de la page ont changé. Soumettez-les depuis la page ou demandez à l'agent de recommencer avec les nouvelles valeurs.",
   "panels.confirmation.cancelled": "Annulé",
   "panels.confirmation.alreadyExecuted": "Cette opération a déjà été exécutée.",
+  "panels.confirmation.unsettled": "Cette opération a déjà été soumise, mais son résultat n'est pas encore établi. Vérifiez l'état actuel en lecture seule avant de continuer, sans la soumettre à nouveau.",
   "panels.externalMcp.errors.nameRequired": "Saisissez un nom de service.",
   "panels.externalMcp.errors.urlRequired": "Saisissez une adresse de service.",
   "panels.externalMcp.errors.invalidUrl": "Saisissez une adresse http:// ou https:// valide.",

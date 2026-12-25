@@ -12,7 +12,7 @@ import type {
   AgentSessionUsage,
 } from "@ontomato/contracts/agent-session-read-values";
 import type { AgentSessionTaskSnapshot } from "@ontomato/contracts/agent-session-task-snapshot";
-import type { PanelQuestionDispatchResponse } from "@ontomato/contracts/panel-agent";
+import type { PanelQuestionDispatchResponse, PanelQuestionSettlement, PanelUnsettledGewuWritesResponse, ReconcilePanelOperationWriteResponse } from "@ontomato/contracts/panel-agent";
 import type { PageSkillContext } from "@ontomato/contracts/page-context";
 import type { InlineMarkdownNode } from "./artifacts";
 import type { UserAttachment } from "@ontomato/contracts/user-attachments";
@@ -262,6 +262,10 @@ export interface ShellPanelOperationsPort {
   write(sessionId: string, confirmBeforeExecute: boolean): Promise<boolean>;
   /** Dispatches the frozen server-side panel operation intent bound to an agent-page confirmation question. */
   dispatchPendingQuestionIntent?(questionId: string): Promise<PanelQuestionDispatchResponse>;
+  /** Reads the current owner's structured unsettled GeWu writes for explicit user review. */
+  readUnsettledWrites?(): Promise<PanelUnsettledGewuWritesResponse>;
+  /** Reconciles one server-listed unsettled write by explicit owner readback; never replays a write. */
+  reconcileUnsettledWrite?(intentId: string): Promise<ReconcilePanelOperationWriteResponse>;
   /** Cancels a pending agent-page intent bound to a question (e.g. user declined or live page values changed). */
   cancelPendingQuestionIntent?(
     questionId: string,
@@ -272,6 +276,8 @@ export interface ShellPanelOperationsPort {
     readonly kind?: "settled-notice" | "cancelled" | "already-settled";
     readonly code?: string;
     readonly message?: string;
+    readonly status?: PanelQuestionSettlement["status"];
+    readonly outcome?: PanelQuestionSettlement["outcome"];
   }>;
 }
 

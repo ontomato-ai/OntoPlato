@@ -1409,7 +1409,7 @@ def _build_auto_excel_layout_decisions(
 ) -> list[Dict[str, Any]]:
     """Build deterministic layout decisions from a real workbook."""
     return _build_auto_excel_layout_decisions_from_snapshots(
-        _load_excel_sheet_snapshots(file_path),
+        load_sheet_snapshots(file_path),
         header_layout=header_layout,
     )
 
@@ -1644,7 +1644,7 @@ def build_excel_source_schema_evidence(
     sheet/header labels therefore remain unchanged, while physical column refs,
     detected header rows and bounded type evidence are attached explicitly.
     """
-    snapshots = _load_excel_sheet_snapshots(file_path)
+    snapshots = load_sheet_snapshots(file_path)
     decisions = _build_auto_excel_layout_decisions_from_snapshots(snapshots)
     snapshots_by_sheet = {
         _first_scalar_text(item.get("sheet_name")): item
@@ -1771,7 +1771,7 @@ def _align_excel_layout_decisions_with_auto_detected_rows(
     if not layout_decisions:
         return []
     try:
-        snapshots = _load_excel_sheet_snapshots(file_path)
+        snapshots = load_sheet_snapshots(file_path)
         auto_decisions = _build_auto_excel_layout_decisions_from_snapshots(snapshots)
     except Exception as exc:
         logger.warning("[Activity] Excel 自动行号校验失败，沿用 Agent 布局: %s", exc)

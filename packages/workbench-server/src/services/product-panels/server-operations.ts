@@ -151,6 +151,11 @@ interface ServerOperation extends OperationInputDescription {
   candidatePreview?: true;
   inspectImpact?: PanelImpactInspector;
   /**
+   * The operation's own confirmation metadata is authoritative: when it reports no impact or
+   * confirmation, dispatch without the generic per-session confirmation prompt.
+   */
+  confirmationPolicy?: "metadata";
+  /**
    * Optional owner normalization when preparing an intent (e.g. freezing the latest committed
    * revision into the call so later confirmation executes the exact snapshot the user approved).
    */

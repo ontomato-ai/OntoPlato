@@ -1,4 +1,5 @@
 export { default as GewuModelingWorkbench } from "./GewuModelingWorkbench.vue";
+export { default as GewuBusinessQuestions } from "./gewu/GewuBusinessQuestions.vue";
 export { default as GewuGovernanceChecks } from "./gewu/GewuGovernanceChecks.vue";
 export { default as GewuManualCanvas } from "./gewu/GewuManualCanvas.vue";
 export { default as GewuMappingWizard } from "./gewu/GewuMappingWizard.vue";

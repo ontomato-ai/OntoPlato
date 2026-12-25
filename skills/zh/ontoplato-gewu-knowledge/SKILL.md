@@ -22,7 +22,9 @@ compatibility: 格物知识访谈受管会话；复用 ontoplato-gewu-modeling �
 
 ### 1. 先看已有资产和可访问来源
 
-- `knowledge`：读取本项目全部已保存知识资产，返回 `objects`、`terms`、`rules`、`relations`、`flows`、`interview_notes`。可按类型或关键字缩小：`knowledge '{"kind":"term","query":"订单"}'`；单条回读：`knowledge '{"kind":"object","id":12}'`。
+- `documents '{"limit":100}'`：先核对项目已有资料库与分片覆盖；再用 `document-chunks '{"sourceId":资料ID,"chunk_offset":0,"chunk_limit":20}'` 分页读取直到 `next_offset` 为空。分片以 `content` 为完整原文，`content_preview`/`summary` 只是摘要，不能用截断片段代替原文。
+- `knowledge`：读取本项目全部已保存知识资产，返回 `objects`、`terms`、`rules`、`relations`、`flows`、`interview_notes`。可按类型或关键字缩小：`knowledge '{"kind":"term","query":"订单"}'`；单条回读：`knowledge '{"kind":"object","id":12}'`。读取时保留完整 `definition`/`description` 与 `evidences`（`source_id`、`locator`、`snippet`）；当资产依据只有短 snippet 时，按 `source_id` 回读对应文档分片全文；不要在没有读取资料和分片前声称「没有可读文档/知识资产」。
+- `questions '{"limit":100}'`：读取项目已保存的业务问题全文；业务问题可作为口径和验收依据，不要只看列表标题或截断摘要。
 - `overview`：读取当前项目可访问的数据来源、表和行数。仅在需要引用来源证据或字段画像时使用。
 - `profile '{"sourceId":3,"tableName":"crm_lead","schema":"public","fields":["status","stage"]}'`：**只读**字段画像。`schema`、`fields` 可省；结果包含每列的 `basis`、`sampledRows`、`distinctCount`、`enumValues`、`topValues`、`range` 等（有则返回）。枚举值与最高频值只能按返回的样本口径引用；`profile: null` 表示目前没有画像证据，应如实说明并追问业务含义，不能编造状态值。
 

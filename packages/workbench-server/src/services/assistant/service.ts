@@ -413,7 +413,9 @@ export const assistantService = {
         const { findSettledAgentPageQuestionMessage } = await import("../product-panels/operations");
         const settled = await findSettledAgentPageQuestionMessage(owner, credentials.locale, input.replyTo);
         if (settled) {
-          throw new HttpError(409, settled.message, "CONFIRMATION_ALREADY_SETTLED");
+          // Keep the stable transport code for legacy callers, but retain the exact
+          // structured state (executed/unknown/refused/cancelled/...) for the UI.
+          throw new HttpError(409, settled.message, "CONFIRMATION_ALREADY_SETTLED", { ...settled });
         }
       }
       throw error;

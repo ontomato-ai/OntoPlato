@@ -564,6 +564,7 @@ export const zhCN = {
   "panels.confirmation.valuesChanged": "页面上的值已改过，请在页面上提交，或者让智能体按新值重新发起",
   "panels.confirmation.cancelled": "已取消",
   "panels.confirmation.alreadyExecuted": "这项操作已经执行过了",
+  "panels.confirmation.unsettled": "这项操作已经提交，但结果尚未核实。请先只读核对当前状态，不要重复提交。",
   "panels.secret.generated": "已生成",
   "panels.secret.humanInput": "请在页面上亲自填写秘密字段。",
   "panels.secret.expired": "秘密输入已过期，请重新填写并再次提交操作。",

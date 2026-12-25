@@ -12,12 +12,17 @@ await mountPanel({ setup(){
  }
  async function submit(name,input,slot){
    const answer=await inst.writeOperation(op(name,slot),{call:{target:null,input}})
-   if(answer.decision==='cancel')throw Error('已取消操作')
+   if(answer.decision==='cancel'){const failure=Error('已取消操作');failure.code='USER_CANCELLED';failure.outcomeKind='cancelled';throw failure}
    const outcome=answer.response?.outcome
-   if(outcome?.kind!=='success')throw Error(answer.response?.message||outcome?.message||'格物操作未完成')
+   if(outcome?.kind!=='success'){
+     const failure=Error(answer.response?.message||outcome?.message||'格物操作未完成')
+     failure.code=outcome?.code||answer.response?.code||''
+     failure.outcomeKind=outcome?.kind||answer.response?.kind||''
+     failure.outcome=outcome
+     throw failure
+   }
    return outcome.data.result
- }
- const write=(name,slot)=>(...args)=>submit(name,{args},slot)
+ } const write=(name,slot)=>(...args)=>submit(name,{args},slot)
  // Keep the mounted agent surface distinct from the human form commands.
  // Source deletion is exposed only through the fixed op=delete contract below; never expose sourceAction.
  for(const name of ['sourceOverview','tableSchema','readModelingScope','previewStructure']){
@@ -130,6 +135,12 @@ await mountPanel({ setup(){
    readGovernanceTodos:read('readGovernanceTodos','checks'),
    readWorkbenchCoverage:read('readWorkbenchCoverage','report'),
    readWorkbenchChecks:read('readWorkbenchChecks','checks'),
+   readBusinessQuestions:read('readBusinessQuestions'),
+   readQuestionValidations:read('readQuestionValidations'),
+   saveBusinessQuestion:write('saveBusinessQuestion'),
+   deleteBusinessQuestion:write('deleteBusinessQuestion'),
+   searchQuestionSupportPaths:read('searchQuestionSupportPaths'),
+   saveQuestionValidation:write('saveQuestionValidation'),
    startWorkbenchCheck:write('startWorkbenchCheck','checks'),
    setWorkbenchIssueDisposition:write('setWorkbenchIssueDisposition','checks'),
    updateQualityFindingStatus:write('updateQualityFindingStatus','checks'),

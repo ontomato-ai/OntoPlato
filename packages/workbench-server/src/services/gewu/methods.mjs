@@ -2,8 +2,8 @@
 // Only these named methods cross the panel boundary. Transport and project identity
 // are supplied by the server, never by the panel or the agent.
 import { createHash } from "node:crypto"
-export const reads = ["previewStructure","reviewOntologyRemoval","modelingPrescan","sourceOverview","tableSchema","listProjectChanges", "composerOptions", "conversationAgentId", "readCanvasProject", "readModelingScope", "readCompositionDrafts", "validateCanvasIdentity", "previewCompoundMapping", "readMappingTrial", "compareMappingTrial", "validateMappingRuleCanvas", "readDataSources", "readPermissionSnapshot", "readMappings", "manualCanvasPreview", "listWizardSources", "readWizardDraft", "readExpectedMatch", "directMappingProposal", "manualModelingDraft", "mappingTransformAdvice", "fetchAttributeTypeOptions", "validateClassIdentity", "previewModelRelation", "readModelRelationValidation", "jointInspect", "jointStatus", "listModelingDrafts", "readModelingDraft", "previewModelingDraft", "readLayout", "readLocks", "validateRelation", "readOntologyModel", "readGovernanceTodos", "readWorkbenchCoverage", "readWorkbenchChecks", "readSourceChanges", "readLatestQualityReport", "readLifecycleSummary", "listReleaseCandidates", "getReleaseCandidate", "getNextReleaseVersion", "listValidationSnapshots", "getValidationSnapshot", "listValidationFindings", "getDestinationStatus", "previewIdentityRebuild", "readVersions", "getVersionDetail", "readRollbackRecords", "diffOntology", "getReleasePackage", "getWaiverDetail", "listInstanceExtractionVersions", "extractionDependencies", "previewCanvasCompositionDataset", "previewInstanceDataset", "previewData", "readConnectors", "previewSource", "getDatasourceDeletionImpact", "testDatabaseConnection", "testApiSource", "discoverApiSourceResources", "fetchApiSourceSchema", "previewApiSource", "previewModelingScopeImpact", "getChange", "getChangeRows", "getSourceChangeRenameCandidates", "previewSourceChangeImpact","readKnowledge","fieldProfile","readBusinessQuestions","searchQuestionSupportPaths","readAnalyticsSemantics","loadAnalyticsSemanticContext","validateQuestionSemantics","readQualityReport","readQualityFindings","investigateDataQuality","readKnowledgeDocuments","readKnowledgeDocumentChunks","readKnowledgeExtraction","suggestTemplateLayout","listApiSourceDrafts","readApiSourceDraft"];
-export const writes = ["deleteOntologyModel","writeOntology","directMappingCommit", "manualCanvasCommit", "saveMapping", "deleteMapping", "createAttribute", "updateAttribute", "deleteAttribute", "createObjectType", "updateObjectType", "deleteObjectType", "createModelRelation", "updateModelRelation", "deleteModelRelation", "createDomain", "saveDomain", "deleteDomain", "jointStart", "jointRetry", "saveModelingDraft", "applyModelingDraft", "discardModelingDraft", "saveLayout", "lockTargets", "unlockTargets", "startWorkbenchCheck", "setWorkbenchIssueDisposition", "updateQualityFindingStatus", "createSqlDataset", "createReleaseCandidate", "startCandidateValidation", "confirmReleaseCandidate", "publishReleaseCandidate", "confirmAndPublishReleaseCandidate", "cancelReleaseCandidate", "publishCurrent", "publishOntology", "createReleaseWaiver", "revokeReleaseWaiver", "initializeDestination", "acceptIdentityRebuild", "rollbackOntology", "createCanvasCompositionDataset", "sourceAction", "deleteDatasources", "saveDatasource", "uploadSourceFile", "updateRelationship", "deleteRelationship", "confirmRelationships", "updateModelingScope", "bindSourceChangeRename", "approveSourceChange", "applySourceChange", "createSourceChangeSync", "rejectSourceChange", "handleChange","saveKnowledgeAsset","saveBusinessQuestion","saveQuestionValidation","applyAnalyticsSemantics","publishAnalyticsSemantics","startQualityRun","configureQualityIdentity","applyKnowledgeExtraction","importLocalFile","applyApiSourceOnboarding","importPreparedTables"];
+export const reads = ["previewStructure","reviewOntologyRemoval","modelingPrescan","sourceOverview","tableSchema","listProjectChanges", "composerOptions", "conversationAgentId", "readCanvasProject", "readModelingScope", "readCompositionDrafts", "validateCanvasIdentity", "previewCompoundMapping", "readMappingTrial", "compareMappingTrial", "validateMappingRuleCanvas", "readDataSources", "readPermissionSnapshot", "readMappings", "manualCanvasPreview", "listWizardSources", "readWizardDraft", "readExpectedMatch", "directMappingProposal", "manualModelingDraft", "mappingTransformAdvice", "fetchAttributeTypeOptions", "validateClassIdentity", "previewModelRelation", "readModelRelationValidation", "jointInspect", "jointStatus", "listModelingDrafts", "readModelingDraft", "previewModelingDraft", "readLayout", "readLocks", "validateRelation", "readOntologyModel", "readGovernanceTodos", "readWorkbenchCoverage", "readWorkbenchChecks", "readSourceChanges", "readLatestQualityReport", "readLifecycleSummary", "listReleaseCandidates", "getReleaseCandidate", "getNextReleaseVersion", "listValidationSnapshots", "getValidationSnapshot", "listValidationFindings", "getDestinationStatus", "previewIdentityRebuild", "readVersions", "getVersionDetail", "readRollbackRecords", "diffOntology", "getReleasePackage", "getWaiverDetail", "listInstanceExtractionVersions", "extractionDependencies", "previewCanvasCompositionDataset", "previewInstanceDataset", "previewData", "readConnectors", "previewSource", "getDatasourceDeletionImpact", "testDatabaseConnection", "testApiSource", "discoverApiSourceResources", "fetchApiSourceSchema", "previewApiSource", "previewModelingScopeImpact", "getChange", "getChangeRows", "getSourceChangeRenameCandidates", "previewSourceChangeImpact","readKnowledge","fieldProfile","readBusinessQuestions","readQuestionValidations","searchQuestionSupportPaths","readAnalyticsSemantics","loadAnalyticsSemanticContext","validateQuestionSemantics","readQualityReport","readQualityFindings","investigateDataQuality","readKnowledgeDocuments","readKnowledgeDocumentChunks","readKnowledgeExtraction","suggestTemplateLayout","listApiSourceDrafts","readApiSourceDraft"];
+export const writes = ["deleteOntologyModel","writeOntology","directMappingCommit", "manualCanvasCommit", "saveMapping", "deleteMapping", "createAttribute", "updateAttribute", "deleteAttribute", "createObjectType", "updateObjectType", "deleteObjectType", "createModelRelation", "updateModelRelation", "deleteModelRelation", "createDomain", "saveDomain", "deleteDomain", "jointStart", "jointRetry", "saveModelingDraft", "applyModelingDraft", "discardModelingDraft", "saveLayout", "lockTargets", "unlockTargets", "startWorkbenchCheck", "setWorkbenchIssueDisposition", "updateQualityFindingStatus", "createSqlDataset", "createReleaseCandidate", "startCandidateValidation", "confirmReleaseCandidate", "publishReleaseCandidate", "confirmAndPublishReleaseCandidate", "cancelReleaseCandidate", "publishCurrent", "publishOntology", "createReleaseWaiver", "revokeReleaseWaiver", "initializeDestination", "acceptIdentityRebuild", "rollbackOntology", "createCanvasCompositionDataset", "sourceAction", "deleteDatasources", "saveDatasource", "uploadSourceFile", "updateRelationship", "deleteRelationship", "confirmRelationships", "updateModelingScope", "bindSourceChangeRename", "approveSourceChange", "applySourceChange", "createSourceChangeSync", "rejectSourceChange", "handleChange","saveKnowledgeAsset","saveBusinessQuestion","deleteBusinessQuestion","saveQuestionValidation","applyAnalyticsSemantics","publishAnalyticsSemantics","startQualityRun","configureQualityIdentity","applyKnowledgeExtraction","importLocalFile","applyApiSourceOnboarding","importPreparedTables"];
 function stableJson(value){
  if(Array.isArray(value))return '['+value.map(stableJson).join(',')+']'
  if(value&&typeof value==='object')return '{'+Object.keys(value).sort().map(key=>JSON.stringify(key)+':'+stableJson(value[key])).join(',')+'}'
@@ -229,7 +229,7 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
     ...(wanted&&{requestedFields:[...wanted]}),columns}
   }
   function summarizeKnowledge(kind,item){
-   const omitted=new Set(['evidences','risk_reasons','source_summary','created_from_job_id','extraction_task_id'])
+   const omitted=new Set(['risk_reasons','created_from_job_id','extraction_task_id'])
    const row=Object.fromEntries(Object.entries(item||{}).filter(([key])=>!omitted.has(key)))
    row.kind=kind
    if(kind==='interview_note')row.name=item.title||item.name||''
@@ -356,9 +356,73 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
     if(!detail||typeof detail!=='object'||Array.isArray(detail)||!detail.question_id||Number(detail.project_id)!==Number(dg.projectId))throw Error('QUESTION_NOT_FOUND')
     return {items:[detail],total:1}
    }
-   const query=Object.fromEntries(questionFilterFields.filter(key=>filter[key]!==undefined).map(key=>[key,filter[key]]))
-   const payload=await apiRead('/v1/knowledge/questions',query)
-   return {items:Array.isArray(payload?.items)?payload.items:[],total:Number(payload?.total??0)}
+   const limit=filter.limit===undefined?200:Number(filter.limit)
+   const offset=filter.offset===undefined?0:Number(filter.offset)
+   if(!Number.isSafeInteger(limit)||limit<=0||limit>200||!Number.isSafeInteger(offset)||offset<0)throw Error('INVALID_QUESTION_FILTER')
+   const query=Object.fromEntries(questionFilterFields.filter(key=>key!=='offset'&&key!=='limit'&&filter[key]!==undefined).map(key=>[key,filter[key]]))
+   const explicitPage=filter.limit!==undefined||filter.offset!==undefined
+   if(explicitPage){
+    const payload=await apiRead('/v1/knowledge/questions',{...query,offset,limit})
+    const items=Array.isArray(payload?.items)?payload.items:[]
+    const total=Number(payload?.total??items.length)
+    const returned=Array.isArray(items)?items.length:0
+    return {items,total,offset,limit,truncated:payload?.truncated??(offset+returned<total),
+      next_offset:payload?.next_offset??(offset+returned<total?offset+returned:null)}
+   }
+   // The workbench list is not a preview: follow pages until the server's
+   // authoritative total or an exhausted cursor, deduplicating repeated rows
+   // while preserving first-seen order. Explicit offset/limit remains a single
+   // page for callers that intentionally page themselves.
+   const all=[],seen=new Set(); let startOffset=0,total=0,pages=0,exhausted=false
+   while(pages++<1000){
+    const payload=await apiRead('/v1/knowledge/questions',{...query,offset:startOffset,limit})
+    const items=Array.isArray(payload?.items)?payload.items:[]
+    let added=0
+    for(const item of items){
+      const key=String(item?.question_id??item?.questionId??item?.id??'').trim()
+      if(key){if(seen.has(key))continue;seen.add(key)}
+      all.push(item);added+=1
+    }
+    total=Math.max(total,Number(payload?.total??0))
+    const returned=items.length
+    const next=Number(payload?.next_offset)
+    if(!returned){exhausted=true;break}
+    if(total>0&&all.length>=total)break
+    const nextOffset=Number.isFinite(next)&&next>startOffset?next:(returned<limit?null:startOffset+limit)
+    if(nextOffset==null||nextOffset<=startOffset){exhausted=true;break}
+    if(added===0&&returned>=limit&&nextOffset>=total){exhausted=true;break}
+    startOffset=nextOffset
+   }
+   if(exhausted&&total>all.length)throw Error('QUESTION_LIST_INCOMPLETE')
+   return {items:all,total:Math.max(total,all.length)}
+  }
+  async function readQuestionValidations(filter={}){
+   if(!filter||typeof filter!=='object'||Array.isArray(filter))throw Error('INVALID_QUESTION_VALIDATION_FILTER')
+   const allowed=['ontology_version_id','question_set_id']
+   if(Object.keys(filter).some(key=>!allowed.includes(key)))throw Error('INVALID_QUESTION_VALIDATION_FILTER')
+   const query={}
+   for(const key of allowed){
+    if(filter[key]===undefined)continue
+    const value=Number(filter[key])
+    if(!Number.isSafeInteger(value)||value<=0)throw Error('INVALID_QUESTION_VALIDATION_FILTER')
+    query[key]=value
+   }
+   const payload=await apiRead('/v1/ontology/questions/validations',query)
+   // A legitimate empty result is {items:[],total:0}. A missing or non-array
+   // items field is an incomplete readback, never an empty validation baseline.
+   if(!payload||typeof payload!=='object'||Array.isArray(payload)||!Array.isArray(payload.items))throw Error('QUESTION_VALIDATION_READBACK_INCOMPLETE')
+   const total=Number(payload.total)
+   return {items:payload.items,total:Number.isSafeInteger(total)&&total>=payload.items.length?total:payload.items.length,summary:payload.summary&&typeof payload.summary==='object'&&!Array.isArray(payload.summary)?payload.summary:{}}
+  }
+  async function deleteBusinessQuestion(questionIdValue){
+    const qid=String(questionIdValue?.question_id??questionIdValue?.questionId??questionIdValue??'').trim()
+    if(!questionIdPattern.test(qid))throw Error('INVALID_QUESTION_ID')
+    const pid=Number(dg.projectId)
+    const result=await dgRequest('/v1/knowledge/questions/'+encodeURIComponent(qid)+'?project_id='+pid,{method:'DELETE'})
+    if(!result||String(result.question_id??'')!==qid)throw Error('QUESTION_DELETE_UNVERIFIED')
+    const remaining=await readBusinessQuestions()
+    if(remaining.items.some(row=>String(row.question_id??row.questionId??row.id??'')===qid))throw Error('QUESTION_DELETE_UNVERIFIED')
+    return {question_id:qid,deleted:true}
   }
   async function saveBusinessQuestion(input){
    if(!input||typeof input!=='object'||Array.isArray(input))throw Error('INVALID_QUESTION')
@@ -537,19 +601,51 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
   }
   async function readKnowledgeDocuments(filter={}){
    if(!filter||typeof filter!=='object'||Array.isArray(filter))throw Error('INVALID_DOCUMENT_FILTER')
-   if(Object.keys(filter).some(key=>key!=='limit'))throw Error('INVALID_DOCUMENT_FILTER')
-   if(filter.limit!==undefined&&(!Number.isSafeInteger(Number(filter.limit))||Number(filter.limit)<=0||Number(filter.limit)>500))throw Error('INVALID_DOCUMENT_FILTER')
-   return apiRead('/v1/knowledge/documents',pickKnowledgeFields(filter,['limit']))
+   if(Object.keys(filter).some(key=>!['limit','offset'].includes(key)))throw Error('INVALID_DOCUMENT_FILTER')
+   const limit=filter.limit===undefined?500:Number(filter.limit)
+   const offset=filter.offset===undefined?0:Number(filter.offset)
+   if(!Number.isSafeInteger(limit)||limit<=0||limit>500||!Number.isSafeInteger(offset)||offset<0)throw Error('INVALID_DOCUMENT_FILTER')
+   const explicitPage=filter.limit!==undefined||filter.offset!==undefined
+   if(explicitPage){
+    const payload=await apiRead('/v1/knowledge/documents',{limit,offset})
+    const documents=Array.isArray(payload?.documents)?payload.documents:(Array.isArray(payload?.items)?payload.items:[])
+    const total=Number(payload?.total??documents.length)
+    const returned=documents.length
+    return {...payload,documents,total,offset,limit,truncated:payload?.truncated??(offset+returned<total),
+      next_offset:payload?.next_offset??(offset+returned<total?offset+returned:null)}
+   }
+   const documents=[],seen=new Set();let startOffset=0,total=0,pages=0,exhausted=false
+   while(pages++<1000){
+    const payload=await apiRead('/v1/knowledge/documents',{limit,offset:startOffset})
+    const rows=Array.isArray(payload?.documents)?payload.documents:(Array.isArray(payload?.items)?payload.items:[])
+    for(const row of rows){
+      const key=String(row?.source_id??row?.id??'').trim()
+      if(key){if(seen.has(key))continue;seen.add(key)}
+      documents.push(row)
+    }
+    total=Math.max(total,Number(payload?.total??0))
+    if(!rows.length){exhausted=true;break}
+    if(total>0&&documents.length>=total)break
+    const next=Number(payload?.next_offset)
+    const nextOffset=Number.isFinite(next)&&next>startOffset?next:(rows.length<limit?null:startOffset+limit)
+    if(nextOffset==null||nextOffset<=startOffset){exhausted=true;break}
+    startOffset=nextOffset
+   }
+   if(exhausted&&total>documents.length)throw Error('KNOWLEDGE_DOCUMENT_LIST_INCOMPLETE')
+   return {documents,total:Math.max(total,documents.length),offset:0,limit,truncated:false,next_offset:null}
   }
   async function readKnowledgeDocumentChunks(sourceIdValue,options={}){
    const sid=sourceId(sourceIdValue)
    if(!options||typeof options!=='object'||Array.isArray(options))throw Error('INVALID_DOCUMENT_FILTER')
    if(Object.keys(options).some(key=>!['chunk_offset','chunk_limit'].includes(key)))throw Error('INVALID_DOCUMENT_FILTER')
    if(options.chunk_offset!==undefined&&(!Number.isSafeInteger(Number(options.chunk_offset))||Number(options.chunk_offset)<0))throw Error('INVALID_DOCUMENT_FILTER')
-   if(options.chunk_limit!==undefined&&(!Number.isSafeInteger(Number(options.chunk_limit))||Number(options.chunk_limit)<=0))throw Error('INVALID_DOCUMENT_FILTER')
-   return apiRead('/v1/knowledge/documents/'+sid+'/chunks',pickKnowledgeFields(options,['chunk_offset','chunk_limit']))
-  }
-  async function readKnowledgeExtraction(kind,payload={}){
+   if(options.chunk_limit!==undefined&&(!Number.isSafeInteger(Number(options.chunk_limit))||Number(options.chunk_limit)<=0||Number(options.chunk_limit)>200))throw Error('INVALID_DOCUMENT_FILTER')
+   const payload=await apiRead('/v1/knowledge/documents/'+sid+'/chunks',pickKnowledgeFields(options,['chunk_offset','chunk_limit']))
+   if(!payload||typeof payload!=='object'||Array.isArray(payload))throw Error('KNOWLEDGE_DOCUMENT_CHUNKS_UNVERIFIED')
+   if(payload.found===false)throw Error('KNOWLEDGE_DOCUMENT_NOT_FOUND')
+   if(Array.isArray(payload.chunks)&&payload.chunks.some(chunk=>chunk?.content_truncated===true))throw Error('KNOWLEDGE_CHUNK_TRUNCATED')
+   return payload
+  }  async function readKnowledgeExtraction(kind,payload={}){
    if(typeof kind!=='string'||!extractionReadKinds.has(kind))throw Error('UNKNOWN_EXTRACTION_READ')
    const body=extractionPayload(payload)
    const result=await apiPost('/v1/knowledge/extraction/read/'+kind,body)
@@ -1045,6 +1141,8 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
    fieldProfile,
    saveKnowledgeAsset,
    readBusinessQuestions,
+   readQuestionValidations,
+   deleteBusinessQuestion,
    saveBusinessQuestion,
    searchQuestionSupportPaths,
    saveQuestionValidation,

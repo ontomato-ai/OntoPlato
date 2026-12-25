@@ -228,10 +228,22 @@
             "id": "gewu.readBusinessQuestions"
           }
         },
+        "gewu_readQuestionValidations": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.readQuestionValidations"
+          }
+        },
         "gewu_saveBusinessQuestion": {
           "operation": {
             "kind": "PlatformOperation",
             "id": "gewu.saveBusinessQuestion"
+          }
+        },
+        "gewu_deleteBusinessQuestion": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.deleteBusinessQuestion"
           }
         },
         "gewu_searchQuestionSupportPaths": {
@@ -1341,6 +1353,20 @@
           }
         }
       },
+      "config": {}
+    }
+  },
+  {
+    "id": "builtin-product-gewu-business-questions",
+    "input": {
+      "name": "格物 · 业务问题",
+      "description": "业务问题清单、需求卡保存、编辑与当前本体校验。",
+      "visibility": "platform",
+      "componentId": "@ontomato/sdk:GewuBusinessQuestions",
+      "inputs": {},
+      "outputs": {},
+      "data": {},
+      "operations": {},
       "config": {}
     }
   }

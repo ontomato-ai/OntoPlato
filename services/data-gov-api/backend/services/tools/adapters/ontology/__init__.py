@@ -27,7 +27,9 @@ from app.models import (
     AnalyticsSemanticAsset,
     BusinessQuestion,
     DataSource,
+    DocumentChunk,
     KnowledgeEvidence,
+    KnowledgeSource,
     KnowledgeFlow,
     KnowledgeObjectAttribute,
     KnowledgeObject,
@@ -265,6 +267,295 @@ def _identity_rule_is_document_concept(value: Any) -> bool:
         value.get(key) not in (None, "", [], {})
         for key in _IDENTITY_PHYSICAL_SOURCE_KEYS
     )
+
+
+def _document_evidence_kind(ref: Any) -> str:
+    """Classify a verifiable document evidence reference without inventing a table."""
+
+    if not isinstance(ref, dict):
+        return ""
+    from services.ontology_modeling_source_evidence import DOCUMENT_EVIDENCE_SOURCE_TYPES
+
+    source_type = str(
+        ref.get("source_type") or ref.get("datasource_type") or ""
+    ).strip().casefold()
+    if source_type in DOCUMENT_EVIDENCE_SOURCE_TYPES:
+        return source_type
+    if str(ref.get("table_name") or ref.get("table") or "").strip():
+        return ""
+    if ref.get("document_chunk_id") is not None or str(
+        ref.get("chunk_key") or ref.get("chunk_id") or ""
+    ).strip():
+        return "document_chunk"
+    if ref.get("source_id") is not None or ref.get("knowledge_source_id") is not None:
+        return "knowledge_source"
+    if ref.get("datasource_id") is not None and (
+        ref.get("document_id") or ref.get("chunk_index") is not None
+    ):
+        return "document_source"
+    return ""
+
+
+def _entity_document_evidence_entries(item: dict[str, Any]) -> list[tuple[str, int, dict[str, Any], str]]:
+    entries: list[tuple[str, int, dict[str, Any], str]] = []
+    for field in ("evidence_refs", "source_refs"):
+        for index, ref in enumerate(_as_list(item.get(field))):
+            if not isinstance(ref, dict):
+                continue
+            kind = _document_evidence_kind(ref)
+            if kind:
+                entries.append((field, index, ref, kind))
+    return entries
+
+
+def _entity_is_document_concept(item: dict[str, Any]) -> bool:
+    if not isinstance(item, dict) or _batch_object_tables(item):
+        return False
+    rule = item.get("identity_rule") if isinstance(item.get("identity_rule"), dict) else {}
+    markers = {
+        str(rule.get(key) or "").strip().casefold()
+        for key in ("rule_type", "strategy", "evidence_mode")
+    }
+    return bool(markers & DOCUMENT_CONCEPT_MARKERS) or bool(_entity_document_evidence_entries(item))
+
+
+def _safe_positive_int(value: Any) -> int | None:
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number > 0 else None
+
+
+def _chunk_matches_ref(chunk: Any, ref: dict[str, Any]) -> bool:
+    raw_id = ref.get("document_chunk_id")
+    if raw_id is not None:
+        chunk_id = _safe_positive_int(raw_id)
+        if chunk_id is None or int(getattr(chunk, "id", 0) or 0) != chunk_id:
+            return False
+    document_id = str(ref.get("document_id") or "").strip()
+    if document_id and str(getattr(chunk, "document_id", "") or "") != document_id:
+        return False
+    key = str(ref.get("chunk_key") or ref.get("chunk_id") or "").strip()
+    if key and key not in {
+        str(getattr(chunk, "chunk_key", "") or ""),
+        str(getattr(chunk, "chunk_index", "") or ""),
+    }:
+        return False
+    raw_index = ref.get("chunk_index")
+    if raw_index is not None:
+        try:
+            expected = int(raw_index)
+        except (TypeError, ValueError):
+            return False
+        if expected != int(getattr(chunk, "chunk_index", -1) or 0):
+            return False
+    return True
+
+
+def _chunk_belongs_to_source(chunk: Any, source: Any) -> bool:
+    source_id = int(getattr(source, "id", 0) or 0)
+    if str(getattr(chunk, "document_id", "") or "") == f"knowledge-source-{source_id}":
+        return True
+    source_ref = getattr(chunk, "source_ref", None)
+    if isinstance(source_ref, dict) and _safe_positive_int(source_ref.get("knowledge_source_id")) == source_id:
+        return True
+    datasource_id = _safe_positive_int(getattr(source, "datasource_id", None))
+    if datasource_id and _safe_positive_int(getattr(chunk, "datasource_id", None)) == datasource_id:
+        return True
+    metadata = getattr(source, "metadata_json", None)
+    metadata = metadata if isinstance(metadata, dict) else {}
+    file_ids = {
+        str(value)
+        for value in (
+            metadata.get("file_id"),
+            (metadata.get("file") or {}).get("file_id") if isinstance(metadata.get("file"), dict) else None,
+        )
+        if str(value or "").strip()
+    }
+    return bool(str(getattr(chunk, "file_id", "") or "") in file_ids)
+
+
+def _legacy_source_chunk_matches(source: Any, ref: dict[str, Any]) -> bool:
+    metadata = getattr(source, "metadata_json", None)
+    metadata = metadata if isinstance(metadata, dict) else {}
+    raw_chunks = metadata.get("chunks") if isinstance(metadata.get("chunks"), list) else []
+    if not raw_chunks and str(getattr(source, "content", "") or "").strip():
+        raw_chunks = [{"chunk_index": 0}]
+    key = str(ref.get("chunk_key") or ref.get("chunk_id") or "").strip()
+    raw_index = ref.get("chunk_index")
+    for index, item in enumerate(raw_chunks):
+        if isinstance(item, dict):
+            current_index = item.get("chunk_index", index)
+            current_key = str(item.get("chunk_id") or item.get("id") or "").strip()
+        else:
+            current_index, current_key = index, ""
+        if raw_index is not None:
+            try:
+                if int(raw_index) != int(current_index):
+                    continue
+            except (TypeError, ValueError):
+                continue
+        if key and key not in {current_key, str(current_index)}:
+            continue
+        return True
+    return False
+
+
+async def _validate_document_concept_evidence(
+    db,
+    *,
+    project_id: int,
+    entities: Any,
+) -> list[dict[str, Any]]:
+    """Verify explicit document-concept evidence before any ontology write.
+
+    Pure semantic objects without a source claim remain valid. A document
+    concept that *claims* document evidence must point to a real project
+    document source, knowledge source or document chunk; fabricated table/field
+    origins are never converted into document evidence.
+    """
+
+    from services.ontology_modeling_source_evidence import DOCUMENT_EVIDENCE_SOURCE_TYPES
+    from services.datasource_types import DOCUMENT_SOURCE_TYPES
+
+    candidates: list[tuple[int, str, str, int, dict[str, Any], str]] = []
+    datasource_ids: set[int] = set()
+    source_ids: set[int] = set()
+    chunk_ids: set[int] = set()
+    chunk_keys: set[str] = set()
+    document_ids: set[str] = set()
+    for entity_index, entity in enumerate(entities if isinstance(entities, list) else []):
+        if not isinstance(entity, dict) or not _entity_is_document_concept(entity):
+            continue
+        entity_key = str(entity.get("entity_key") or entity.get("class_name") or f"entity[{entity_index}]")
+        for field, index, ref, kind in _entity_document_evidence_entries(entity):
+            candidates.append((entity_index, entity_key, field, index, ref, kind))
+            datasource_id = _safe_positive_int(ref.get("datasource_id"))
+            if datasource_id:
+                datasource_ids.add(datasource_id)
+            source_id = _safe_positive_int(ref.get("source_id") or ref.get("knowledge_source_id"))
+            if source_id:
+                source_ids.add(source_id)
+            document_chunk_id = _safe_positive_int(ref.get("document_chunk_id"))
+            if document_chunk_id:
+                chunk_ids.add(document_chunk_id)
+            for key_field in ("chunk_key", "chunk_id"):
+                chunk_key = str(ref.get(key_field) or "").strip()
+                if chunk_key:
+                    chunk_keys.add(chunk_key)
+            document_id = str(ref.get("document_id") or "").strip()
+            if document_id:
+                document_ids.add(document_id)
+    if not candidates:
+        return []
+
+    datasources: dict[int, Any] = {}
+    if datasource_ids:
+        rows = (await db.execute(
+            select(DataSource).where(
+                DataSource.project_id == int(project_id),
+                DataSource.id.in_(sorted(datasource_ids)),
+            )
+        )).scalars().all()
+        datasources = {int(row.id): row for row in rows}
+
+    sources: dict[int, Any] = {}
+    if source_ids:
+        rows = (await db.execute(
+            select(KnowledgeSource).where(
+                KnowledgeSource.project_id == int(project_id),
+                KnowledgeSource.id.in_(sorted(source_ids)),
+            )
+        )).scalars().all()
+        sources = {int(row.id): row for row in rows}
+
+    chunks: list[Any] = []
+    chunk_filters = []
+    if datasource_ids:
+        chunk_filters.append(DocumentChunk.datasource_id.in_(sorted(datasource_ids)))
+    if document_ids:
+        chunk_filters.append(DocumentChunk.document_id.in_(sorted(document_ids)))
+    if chunk_ids:
+        chunk_filters.append(DocumentChunk.id.in_(sorted(chunk_ids)))
+    if chunk_keys:
+        chunk_filters.append(DocumentChunk.chunk_key.in_(sorted(chunk_keys)))
+    if source_ids:
+        chunk_filters.append(DocumentChunk.document_id.in_([f"knowledge-source-{value}" for value in sorted(source_ids)]))
+    if chunk_filters:
+        chunks = (await db.execute(
+            select(DocumentChunk).where(
+                DocumentChunk.project_id == int(project_id),
+                or_(*chunk_filters),
+            )
+        )).scalars().all()
+
+    issues: list[dict[str, Any]] = []
+    source_doc_kinds = {"document", "document_source", "knowledge_document", "file", "document_chunk", "knowledge_source"}
+    for _entity_index, entity_key, field, index, ref, kind in candidates:
+        path = f"{field}[{index}]"
+        reason = ""
+        if kind in {"document_source", "document_chunk"}:
+            datasource_id = _safe_positive_int(ref.get("datasource_id"))
+            has_locator = bool(
+                ref.get("document_chunk_id") is not None
+                or str(ref.get("chunk_key") or ref.get("chunk_id") or "").strip()
+                or ref.get("chunk_index") is not None
+                or str(ref.get("document_id") or "").strip()
+            )
+            if datasource_id:
+                datasource = datasources.get(datasource_id)
+                if datasource is None:
+                    reason = f"datasource_id={datasource_id} 不在当前项目"
+                elif str(getattr(datasource, "type", "") or "").strip().casefold() not in DOCUMENT_SOURCE_TYPES:
+                    reason = f"datasource_id={datasource_id} 不是文档来源"
+                elif has_locator and not any(
+                    _safe_positive_int(getattr(chunk, "datasource_id", None)) == datasource_id
+                    and _chunk_matches_ref(chunk, ref)
+                    for chunk in chunks
+                ):
+                    reason = f"datasource_id={datasource_id} 下找不到对应文档分片"
+            elif kind == "document_chunk" and has_locator:
+                if not any(_chunk_matches_ref(chunk, ref) for chunk in chunks):
+                    reason = "找不到对应文档分片"
+            else:
+                reason = "缺少真实 datasource_id"
+        else:
+            source_id = _safe_positive_int(ref.get("source_id") or ref.get("knowledge_source_id"))
+            source = sources.get(source_id) if source_id else None
+            has_locator = bool(
+                str(ref.get("document_chunk_id") or "").strip()
+                or str(ref.get("chunk_key") or ref.get("chunk_id") or "").strip()
+                or ref.get("chunk_index") is not None
+            )
+            if source is None:
+                reason = f"source_id={source_id or '缺失'} 不在当前项目资料库"
+            elif str(getattr(source, "source_kind", "") or "").strip().casefold() not in source_doc_kinds:
+                reason = f"source_id={source_id} 不是文档类资料（source_kind={getattr(source, 'source_kind', '') or '未知'}）"
+            elif has_locator:
+                persisted = any(
+                    _chunk_belongs_to_source(chunk, source) and _chunk_matches_ref(chunk, ref)
+                    for chunk in chunks
+                )
+                if not persisted and not _legacy_source_chunk_matches(source, ref):
+                    reason = f"source_id={source_id} 下找不到对应文档分片"
+            else:
+                persisted = any(_chunk_belongs_to_source(chunk, source) for chunk in chunks)
+                content = str(getattr(source, "content", "") or "").strip()
+                metadata = getattr(source, "metadata_json", None)
+                legacy = isinstance(metadata, dict) and bool(metadata.get("chunks"))
+                if not (persisted or content or legacy):
+                    reason = f"source_id={source_id} 没有可核验的正文或分片"
+        if reason:
+            issues.append({
+                "code": "document_evidence_unverified",
+                "severity": "error",
+                "message": f"对象「{entity_key}」的 {path} 无法核验：{reason}。",
+                "target_type": "entity",
+                "target": entity_key,
+                "details": {"path": path, "reason": reason, "source_type": kind},
+            })
+    return issues
 
 
 def _looks_like_truncation_envelope(value: Any) -> bool:
@@ -4490,6 +4781,204 @@ async def adapter_export_ontology_snapshot(db, *, payload, conversation=None, se
     return result, "completed", True
 
 
+def _governance_spec_failure(issues: list[dict[str, Any]]) -> dict[str, Any]:
+    return {
+        "success": False,
+        "status": "validation_failed",
+        "error_code": "governance_spec_invalid",
+        "error": "治理元数据 governance_spec 不符合当前契约，未写入本体。",
+        "validation": {"passed": False, "issues": issues},
+    }
+
+
+def _normalize_governance_specs(items: list[Any], kind: str) -> tuple[list[Any], list[dict[str, Any]]]:
+    """Validate/normalize the documented governance_spec contract before writes."""
+    from app.schemas_base import _normalize_governance_spec
+
+    normalized_items: list[Any] = []
+    issues: list[dict[str, Any]] = []
+    for index, item in enumerate(items or []):
+        if not isinstance(item, Mapping):
+            normalized_items.append(item)
+            continue
+        copied = dict(item)
+        if "governance_spec" in copied:
+            try:
+                spec = _normalize_governance_spec(copied["governance_spec"])
+            except ValueError as exc:
+                issues.append({"code": "governance_spec_invalid", "path": f"{kind}[{index}].governance_spec", "message": str(exc)})
+                normalized_items.append(copied)
+                continue
+            lifecycle = spec.get("lifecycle")
+            if isinstance(lifecycle, dict):
+                state_attributes = lifecycle.get("state_attributes")
+                if state_attributes is not None and (
+                    not isinstance(state_attributes, list)
+                    or any(not isinstance(value, str) or not value.strip() for value in state_attributes)
+                ):
+                    issues.append({"code": "governance_lifecycle_invalid", "path": f"{kind}[{index}].governance_spec.lifecycle.state_attributes",
+                                   "message": "lifecycle.state_attributes 必须是字符串数组"})
+                for field in ("history_source", "history_start", "historical_since"):
+                    value = lifecycle.get(field)
+                    if value is not None and not isinstance(value, str):
+                        issues.append({"code": "governance_lifecycle_invalid", "path": f"{kind}[{index}].governance_spec.lifecycle.{field}",
+                                       "message": f"lifecycle.{field} 必须是字符串"})
+            for field in ("design_decisions",):
+                value = spec.get(field)
+                if value is not None and not isinstance(value, str) and not (
+                    isinstance(value, (list, tuple)) and all(isinstance(entry, str) for entry in value)
+                ):
+                    issues.append({"code": "governance_spec_invalid", "path": f"{kind}[{index}].governance_spec.{field}",
+                                   "message": f"governance_spec.{field} 必须是字符串或字符串数组"})
+            copied["governance_spec"] = spec
+        normalized_items.append(copied)
+    return normalized_items, issues
+
+
+def _is_core_locked_entity(entity: Any) -> bool:
+    spec = getattr(entity, "governance_spec", None)
+    if not isinstance(spec, Mapping):
+        spec = {}
+    return spec.get("core_locked") is True
+
+
+def _core_lock_failure(issues: list[dict[str, Any]]) -> dict[str, Any]:
+    return {
+        "success": False,
+        "status": "validation_failed",
+        "error_code": "governance_core_locked",
+        "error": "核心对象受 governance_spec.core_locked 保护，不能直接修改或删除核心结构；请走治理评审和显式解除流程。",
+        "validation": {"passed": False, "issues": issues},
+    }
+
+
+def _same_json_value(left: Any, right: Any) -> bool:
+    return json.dumps(left, ensure_ascii=False, sort_keys=True, default=str) == json.dumps(right, ensure_ascii=False, sort_keys=True, default=str)
+
+
+def _core_lock_entity_issues(existing_entities: Mapping[str, Any], incoming: list[Any]) -> list[dict[str, Any]]:
+    existing_by_key = {str(key or "").casefold(): entity for key, entity in (existing_entities or {}).items()}
+    issues: list[dict[str, Any]] = []
+    for item in incoming or []:
+        if not isinstance(item, Mapping):
+            continue
+        key = str(item.get("entity_key") or item.get("class_name") or item.get("class_key") or "").strip()
+        existing = existing_by_key.get(key.casefold())
+        if existing is None or not _is_core_locked_entity(existing):
+            continue
+        incoming_spec = item.get("governance_spec") if "governance_spec" in item else None
+        if isinstance(incoming_spec, Mapping):
+            if incoming_spec.get("core_locked") is not True:
+                issues.append({"code": "governance_core_locked", "target": key, "message": "锁定对象不能被静默解除锁定"})
+            if "model_tier" in incoming_spec and incoming_spec.get("model_tier") != (getattr(existing, "governance_spec", None) or {}).get("model_tier"):
+                issues.append({"code": "governance_core_locked", "target": key, "message": "锁定对象不能修改 model_tier"})
+        for field, old_value in (
+            ("entity_key", getattr(existing, "entity_key", None)),
+            ("class_name", getattr(existing, "entity_key", None)),
+            ("class_key", getattr(existing, "entity_key", None)),
+            ("entity_type", getattr(existing, "entity_type", None)),
+            ("name_en", getattr(existing, "name_en", None)),
+            ("name_zh", getattr(existing, "name_zh", None)),
+            ("source_refs", getattr(existing, "source_refs", None)),
+            ("identity_rule", None),
+        ):
+            if field not in item or (field == "identity_rule" and not item.get(field)):
+                continue
+            new_value = item.get(field)
+            if field == "identity_rule" and getattr(existing, "source_refs", None):
+                old_value = next((ref.get("identity_rule") for ref in existing.source_refs if isinstance(ref, Mapping) and isinstance(ref.get("identity_rule"), Mapping)), None)
+            if str(new_value or "") != str(old_value or "") and not _same_json_value(new_value, old_value):
+                issues.append({"code": "governance_core_locked", "target": key, "message": f"锁定对象不能直接修改核心字段 {field}"})
+    return issues
+
+
+async def _core_lock_attribute_issues(db, *, project_id: int, ontology_id: int, attributes: list[Any]) -> list[dict[str, Any]]:
+    entity_rows = (await db.execute(select(OntologyEntity).where(
+        OntologyEntity.project_id == int(project_id),
+        OntologyEntity.ontology_id == int(ontology_id),
+    ))).scalars().all()
+    entity_by_id = {int(row.id): row for row in entity_rows if getattr(row, "id", None) is not None}
+    entity_by_key = {str(row.entity_key or "").strip().casefold(): row for row in entity_rows if str(row.entity_key or "").strip()}
+    attribute_query = select(OntologyAttribute).where(
+        OntologyAttribute.ontology_id == int(ontology_id),
+    )
+    if entity_by_id:
+        attribute_query = attribute_query.where(OntologyAttribute.entity_id.in_(list(entity_by_id)))
+    attribute_rows = (await db.execute(attribute_query)).scalars().all()
+    existing_by_entity_and_key = {
+        (int(row.entity_id), str(row.attr_key or "").strip().casefold()): row
+        for row in attribute_rows
+    }
+    issues: list[dict[str, Any]] = []
+    for item in attributes or []:
+        if not isinstance(item, Mapping):
+            continue
+        entity = entity_by_id.get(int(item.get("entity_id") or 0)) or entity_by_key.get(
+            str(item.get("entity_key") or item.get("class_name") or "").strip().casefold()
+        )
+        if entity is None or not _is_core_locked_entity(entity):
+            continue
+        attr_key = str(item.get("attr_key") or item.get("attribute_key") or item.get("name_en") or "").strip()
+        existing = existing_by_entity_and_key.get((int(entity.id), attr_key.casefold()))
+        target = f"{entity.entity_key}.{attr_key}"
+        if existing is None:
+            issues.append({"code": "governance_core_locked", "target": target, "message": "锁定对象不能直接新增核心属性"})
+            continue
+        for field, old_value in (
+            ("attr_key", getattr(existing, "attr_key", None)),
+            ("data_type", getattr(existing, "data_type", None)),
+            ("required", getattr(existing, "required", None)),
+            ("source_field_refs", getattr(existing, "source_field_refs", None)),
+        ):
+            if field not in item:
+                continue
+            new_value = item.get(field)
+            if field == "attr_key":
+                new_value = str(new_value or "").strip()
+            if new_value != old_value and not _same_json_value(new_value, old_value):
+                issues.append({"code": "governance_core_locked", "target": target, "message": f"锁定对象属性不能直接修改 {field}"})
+    return issues
+
+
+def _core_lock_relationship_issues(
+    entity_by_key: Mapping[str, Any],
+    existing_relationships: list[Any],
+    incoming: list[Any],
+) -> list[dict[str, Any]]:
+    locked_keys = {str(key).casefold() for key, entity in entity_by_key.items() if _is_core_locked_entity(entity)}
+    id_to_key = {int(entity.id): key for key, entity in entity_by_key.items() if getattr(entity, "id", None) is not None}
+    existing_by_key = {str(row.relationship_key or "").strip(): row for row in existing_relationships or []}
+    issues: list[dict[str, Any]] = []
+    for item in incoming or []:
+        if not isinstance(item, Mapping):
+            continue
+        key = str(item.get("relationship_key") or "").strip()
+        source = str(item.get("source_entity_key") or item.get("from_entity_key") or item.get("source_class") or item.get("from") or "").strip()
+        target = str(item.get("target_entity_key") or item.get("to_entity_key") or item.get("target_class") or item.get("to") or "").strip()
+        existing = existing_by_key.get(key)
+        if existing is not None:
+            source = source or id_to_key.get(int(getattr(existing, "source_entity_id", 0) or 0), "")
+            target = target or id_to_key.get(int(getattr(existing, "target_entity_id", 0) or 0), "")
+        if source.casefold() not in locked_keys and target.casefold() not in locked_keys:
+            continue
+        if existing is None:
+            issues.append({"code": "governance_core_locked", "target": key or f"{source}->{target}", "message": "锁定对象不能直接新增核心关系"})
+            continue
+        old_source = id_to_key.get(int(getattr(existing, "source_entity_id", 0) or 0), "")
+        old_target = id_to_key.get(int(getattr(existing, "target_entity_id", 0) or 0), "")
+        if source and old_source and source.casefold() != old_source.casefold():
+            issues.append({"code": "governance_core_locked", "target": key, "message": "锁定对象关系不能直接更换源端点"})
+        if target and old_target and target.casefold() != old_target.casefold():
+            issues.append({"code": "governance_core_locked", "target": key, "message": "锁定对象关系不能直接更换目标端点"})
+        for field, old_value in (
+            ("predicate_zh", getattr(existing, "predicate_zh", None)),
+            ("predicate_en", getattr(existing, "predicate_en", None)),
+            ("relationship_definition", getattr(existing, "relationship_definition", None)),
+        ):
+            if field in item and item.get(field) is not None and not _same_json_value(item.get(field), old_value):
+                issues.append({"code": "governance_core_locked", "target": key, "message": f"锁定对象关系不能直接修改 {field}"})
+    return issues
+
 def _normalize_entity_write_inputs(
     entities: list[Any],
     existing_keys: set[str] | None = None,
@@ -4737,6 +5226,9 @@ async def adapter_upsert_ontology_entities(db, *, payload, conversation=None, se
         ontology_id=int(ontology_id),
     )
     entities = payload.get("entities") or []
+    entities, governance_issues = _normalize_governance_specs(entities, "entity")
+    if governance_issues:
+        return _governance_spec_failure(governance_issues), "validation_failed", False
     try:
         for item in entities:
             if isinstance(item, dict):
@@ -4784,13 +5276,38 @@ async def adapter_upsert_ontology_entities(db, *, payload, conversation=None, se
     )
     if scope_gate:
         return scope_gate
-    existing_entities, _ = await _existing_ontology_scope(
+    document_issues = await _validate_document_concept_evidence(
+        db,
+        project_id=int(project_id),
+        entities=entities,
+    )
+    if document_issues:
+        detail = " ".join(str(issue.get("message") or "") for issue in document_issues[:5])
+        return {
+            "success": False,
+            "status": "validation_failed",
+            "error": (
+                "文档概念对象的文档证据无法核验，未写入本体模型。"
+                + detail
+                + " 请回读 documents/document-chunks 后使用真实 source_id/datasource_id 与分片定位；"
+                "不要伪造 source_table，也不要为无物理表的文档概念编造来源。"
+            ),
+            "error_code": "document_evidence_unverified",
+            "validation": {"passed": False, "issues": document_issues},
+            "display": {
+                "title": "校验文档证据",
+                "summary": f"发现 {len(document_issues)} 条文档证据无法核验，未写入。",
+                "block_kind": "error",
+                "presentation_kind": "validation",
+            },
+        }, "validation_failed", False
+    existing_entity_rows, _ = await _existing_ontology_scope(
         db,
         project_id=int(project_id),
         ontology_id=int(ontology_id),
     )
     existing_entity_keys = {
-        str(key or "").strip().casefold() for key in existing_entities
+        str(key or "").strip().casefold() for key in existing_entity_rows
     }
     new_entities = [
         item
@@ -5042,6 +5559,9 @@ async def adapter_upsert_ontology_entities(db, *, payload, conversation=None, se
             },
         }, "failed", False
     normalized_entities, normalized_keys = _normalize_entity_write_inputs(entities, existing_keys)
+    core_lock_issues = _core_lock_entity_issues(existing_entity_rows, normalized_entities)
+    if core_lock_issues:
+        return _core_lock_failure(core_lock_issues), "validation_failed", False
     try:
         result = await repo.upsert_entities(project_id=project_id, ontology_id=ontology_id, entities=normalized_entities)
     except EntitySourceOriginError as exc:
@@ -5239,6 +5759,9 @@ async def adapter_upsert_ontology_attributes(db, *, payload, conversation=None, 
                 "source_field_expansion": expansion_summary,
             }, "validation_failed", False
     attributes = [*attributes, *expanded_attributes]
+    attributes, governance_issues = _normalize_governance_specs(attributes, "attribute")
+    if governance_issues:
+        return _governance_spec_failure(governance_issues), "validation_failed", False
     if not attributes:
         return {
             "success": False,
@@ -5282,6 +5805,11 @@ async def adapter_upsert_ontology_attributes(db, *, payload, conversation=None, 
         ontology_id=int(ontology_id),
     )
     normalized_attributes, normalized_attr_keys = _normalize_attribute_write_inputs(attributes, existing_keys)
+    core_lock_issues = await _core_lock_attribute_issues(
+        db, project_id=int(project_id), ontology_id=int(ontology_id), attributes=normalized_attributes,
+    )
+    if core_lock_issues:
+        return _core_lock_failure(core_lock_issues), "validation_failed", False
     try:
         result = await repo.upsert_attributes(
             project_id=project_id, ontology_id=ontology_id, attributes=normalized_attributes
@@ -6561,6 +7089,9 @@ async def adapter_upsert_ontology_relationships(db, *, payload, conversation=Non
         db, project_id=project_id, ontology_id=ontology_id,
         relationships=list(payload.get("relationships") or []),
     )
+    relationships, governance_issues = _normalize_governance_specs(relationships, "relationship")
+    if governance_issues:
+        return _governance_spec_failure(governance_issues), "validation_failed", False
     legacy = _normalize_relationship_source_field_refs(_legacy_relationships(relationships))
     if legacy:
         legacy = await _bind_relationship_source_ref_datasources(db, project_id, legacy)
@@ -6610,6 +7141,9 @@ async def adapter_upsert_ontology_relationships(db, *, payload, conversation=Non
         entity_keys=entity_keys,
         relationship_keys=existing_relationship_keys,
     )
+    core_lock_issues = _core_lock_relationship_issues(entity_by_key, existing_relationships, relationships)
+    if core_lock_issues:
+        return _core_lock_failure(core_lock_issues), "validation_failed", False
     # 2026-11-06：关系端点 ID 表达式是对象身份的派生值——AI 不需要手写。写入前按
     # 两端对象**当前**身份规则补齐/纠正（对象缺身份时保持缺失，由门禁报「缺唯一标识」）。
     relationship_identity_autofill = _fill_relationship_endpoint_expressions_from_entities(
@@ -9609,14 +10143,21 @@ def _validate_object_boundary_decisions(plan: dict[str, Any], issues: list[dict[
                 "来源已明确裁决为仅关系依据，不能在同批创建对象；纯桥表绑定到两端关系，业务关联实体需先修改业务边界裁决。",
                 target_type="modeling_plan", target={"datasource_id": datasource_id, "table_name": table},
             ))
-    if len(entities) < 3:
+    # Document concepts have no physical source table and do not need a fake
+    # object_boundary decision. They must not dilute the one-table-one-object
+    # guard for physical tables in the same batch either.
+    physical_entities = [
+        item for item in entities
+        if isinstance(item, dict) and _entity_source_tables(item)
+    ]
+    if len(physical_entities) < 3:
         return
-    entity_tables = [_entity_source_tables(item) for item in entities]
+    entity_tables = [_entity_source_tables(item) for item in physical_entities]
     primary_tables = [tables[0] for tables in entity_tables if len(tables) == 1]
     distinct_primary_tables = {table.lower() for table in primary_tables if table}
-    if len(primary_tables) < len(entities) or len(distinct_primary_tables) < 3:
+    if len(primary_tables) < len(physical_entities) or len(distinct_primary_tables) < 3:
         return
-    if len(distinct_primary_tables) / max(len(entities), 1) < 0.8:
+    if len(distinct_primary_tables) / max(len(physical_entities), 1) < 0.8:
         return
     decisions_by_table = _object_boundary_decisions_by_table(plan)
     missing_tables = sorted(
@@ -9632,7 +10173,7 @@ def _validate_object_boundary_decisions(plan: dict[str, Any], issues: list[dict[
                 target={
                     "source_tables": sorted(distinct_primary_tables),
                     "missing_source_tables": missing_tables,
-                    "entity_count": len(entities),
+                    "entity_count": len(physical_entities),
                 },
             )
         )
@@ -9655,7 +10196,7 @@ def _validate_object_boundary_decisions(plan: dict[str, Any], issues: list[dict[
                 target_type="modeling_plan",
                 target={
                     "source_table_decisions": conflicting_decisions,
-                    "entity_count": len(entities),
+                    "entity_count": len(physical_entities),
                 },
             )
         )
@@ -10457,6 +10998,38 @@ async def adapter_apply_ontology_operations(db, *, payload, conversation=None, s
         )
         return entity, result.scalar_one_or_none()
 
+    core_lock_issues: list[dict[str, Any]] = []
+    for raw_operation in operations:
+        if not isinstance(raw_operation, dict):
+            continue
+        operation = raw_operation
+        op = str(operation.get("op") or operation.get("operation") or "").strip()
+        targets: list[Any] = []
+        if op in {"rename_entity", "update_entity", "delete_entity", "move_entity_to_domain"}:
+            targets.append(await entity_by_key(operation.get("entity_key") or operation.get("class_name")))
+        elif op in {"rename_attribute", "update_attribute", "delete_attribute"}:
+            entity, _attribute = await attribute_by_key(operation)
+            targets.append(entity)
+        elif op in {"rename_relationship", "update_relationship", "delete_relationship"}:
+            relationship = await relationship_by_key(operation.get("relationship_key") or operation.get("relation_key"))
+            if relationship is not None:
+                targets.extend([
+                    await db.get(OntologyEntity, relationship.source_entity_id),
+                    await db.get(OntologyEntity, relationship.target_entity_id),
+                ])
+            for field in ("source_entity_key", "from_entity_key", "target_entity_key", "to_entity_key"):
+                if operation.get(field):
+                    targets.append(await entity_by_key(operation.get(field)))
+        for entity in targets:
+            if entity is not None and _is_core_locked_entity(entity):
+                core_lock_issues.append({
+                    "code": "governance_core_locked",
+                    "target": str(getattr(entity, "entity_key", "") or ""),
+                    "operation": op,
+                    "message": "核心对象受 governance_spec.core_locked 保护，不能通过 apply_operations 修改核心结构",
+                })
+    if core_lock_issues:
+        return _core_lock_failure(core_lock_issues), "validation_failed", False
     def record_skipped(index: int, item: Any, reason: str) -> None:
         skipped.append({"index": index, "operation": item, "reason": reason})
 
@@ -22376,6 +22949,38 @@ async def adapter_batch_write_ontology(db, *, payload, conversation=None, sessio
         normalized_objects.append(item)
     if not normalized_objects:
         return {"success": False, "error": "objects 里没有可写入的对象对象"}, "invalid_params", False
+    normalized_objects, governance_issues = _normalize_governance_specs(normalized_objects, "entity")
+    for item in normalized_objects:
+        if isinstance(item.get("attributes"), list):
+            item["attributes"], attribute_issues = _normalize_governance_specs(item["attributes"], "attribute")
+            governance_issues.extend(attribute_issues)
+    if governance_issues:
+        return _governance_spec_failure(governance_issues), "validation_failed", False
+    document_issues = await _validate_document_concept_evidence(
+        db,
+        project_id=int(project_id),
+        entities=normalized_objects,
+    )
+    if document_issues:
+        detail = " ".join(str(issue.get("message") or "") for issue in document_issues[:5])
+        return {
+            "success": False,
+            "status": "validation_failed",
+            "error": (
+                "文档概念对象的文档证据无法核验，未写入本体模型。"
+                + detail
+                + " 请回读 documents/document-chunks 后使用真实 source_id/datasource_id 与分片定位；"
+                "不要伪造 source_table，也不要为无物理表的文档概念编造来源。"
+            ),
+            "error_code": "document_evidence_unverified",
+            "validation": {"passed": False, "issues": document_issues},
+            "display": {
+                "title": "校验文档证据",
+                "summary": f"发现 {len(document_issues)} 条文档证据无法核验，未写入。",
+                "block_kind": "error",
+                "presentation_kind": "validation",
+            },
+        }, "validation_failed", False
 
     # 对象内嵌的 relationships / 边界决策先收回本批：模型真机会把关系挂在对象上
     # （objects[].relationships）或把 decision 写在对象里，而原实现只读顶层字段，
@@ -22383,6 +22988,9 @@ async def adapter_batch_write_ontology(db, *, payload, conversation=None, sessio
     payload_relationships, recovered_relationship_count = _merge_object_level_relationships(
         normalized_objects, payload.get("relationships")
     )
+    payload_relationships, relationship_governance_issues = _normalize_governance_specs(payload_relationships, "relationship")
+    if relationship_governance_issues:
+        return _governance_spec_failure(relationship_governance_issues), "validation_failed", False
     object_decisions = _collect_object_level_boundary_decisions(
         normalized_objects,
         payload.get("object_decisions") or payload.get("boundary_decisions"),
@@ -22447,6 +23055,7 @@ async def adapter_batch_write_ontology(db, *, payload, conversation=None, sessio
             "domain_key": str(item.get("domain_key") or item.get("domain") or "").strip(),
             "identity_rule": item.get("identity_rule") or {},
             "source_refs": item.get("source_refs") or [],
+            **({"evidence_refs": _as_list(item.get("evidence_refs"))} if "evidence_refs" in item else {}),
             **({"governance_spec": item["governance_spec"]} if "governance_spec" in item else {}),
         })
         for attr in item.get("attributes") or []:
@@ -22461,7 +23070,8 @@ async def adapter_batch_write_ontology(db, *, payload, conversation=None, sessio
                 "name_zh": str(attr.get("name_zh") or "").strip(),
                 "name_en": str(attr.get("name_en") or attr_key).strip(),
                 "data_type": str(attr.get("governance_type") or attr.get("data_type") or "varchar").strip(),
-                "source_field_refs": attr.get("source_field_refs") or {},
+                **({"source_field_refs": attr["source_field_refs"]}
+                   if attr.get("source_field_refs") not in (None, "", [], {}) else {}),
                 **{key: attr[key] for key in ("constraint_spec", "value_domain", "mapping_intent", "description") if key in attr},
                 **({"generation_spec": attr.get("generation_spec")} if isinstance(attr.get("generation_spec"), dict) else {}),
                 **({"governance_spec": attr["governance_spec"]} if "governance_spec" in attr else {}),
@@ -23102,7 +23712,10 @@ async def _adapter_write_ontology_impl(db, *, payload, conversation=None, sessio
                 # 旧字段名；否则自动映射认不到来源列，属性只落结构不落映射。
                 refs = normalized_item.get("source_field_refs")
                 if isinstance(refs, dict):
-                    refs = refs["fields"] if isinstance(refs.get("fields"), list) else [refs]
+                    # An omitted/empty physical source is valid for a document
+                    # concept attribute; do not turn {} into [{}] and trigger
+                    # the physical source-contract gate.
+                    refs = (refs["fields"] if isinstance(refs.get("fields"), list) else [refs]) if refs else []
                 if isinstance(refs, list):
                     normalized_refs = []
                     for ref in refs:

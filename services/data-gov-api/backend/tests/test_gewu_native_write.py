@@ -1,4 +1,5 @@
 """Run the GeWu structural writer in memory. No live project or LLM."""
+import asyncio
 import json
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
@@ -41,7 +42,7 @@ class GeWuNativeWrite(IsolatedAsyncioTestCase):
                           models.OntologyAction, models.OntologyFunction, models.OntologyGraphLayout,
                           models.OntologyModelingDraft, models.OntologyVersion, models.OntologyLock,
                           models.OntologyFieldMapping, models.OntologyModelingEvidenceAnalysis,
-                          models.DataSource, models.TableSchema, models.ConfirmedLogicalTable, models.OntologyQualityFinding,
+                          models.DataSource, models.DocumentChunk, models.TableSchema, models.ConfirmedLogicalTable, models.OntologyQualityFinding,
                           models.QualityReport,
                           OntologyModelingScopeRule, OntologyModelingScopeState, models.OntologyModelingReport,
                           OntologyKnowledgeReference, BusinessQuestion, OntologyQuestionValidation,
@@ -64,6 +65,128 @@ class GeWuNativeWrite(IsolatedAsyncioTestCase):
         request = core.OntologyWrite(action=action, payload=payload, session_id="fixture")
         async with self.session() as db:
             return await core.write_ontology(oid, 7, request, self.user, db)
+
+    async def seed_document_source(self, datasource_id=100):
+        async with self.session() as db:
+            db.add(models.DataSource(id=datasource_id, project_id=7, name="资料库",
+                                    type="document_source", config={}, status="connected"))
+            db.add(models.DocumentChunk(
+                project_id=7, datasource_id=datasource_id, document_id="doc-1",
+                chunk_index=0, chunk_key="chunk-0", content="文档原文证据",
+                summary="文档原文证据",
+            ))
+            await db.commit()
+
+    async def seed_published_model(self, *, existing_draft=False):
+        async with self.session() as db:
+            model = await db.get(models.OntologyModel, 9)
+            entities = []
+            for index in range(12):
+                entity = models.OntologyEntity(
+                    ontology_id=9, project_id=7,
+                    entity_key=f"SeedEntity{index}",
+                    name_zh=f"种子对象{index}", name_en=f"SeedEntity{index}",
+                    platform_identity_uid=f"seed_objtype_{index}",
+                    source_refs=[{"identity_rule": {"rule_type": "document_concept"}}],
+                )
+                db.add(entity)
+                entities.append(entity)
+            await db.flush()
+            attr_counts = [0] * len(entities)
+            for index in range(139):
+                entity = entities[index % len(entities)]
+                attr_index = attr_counts[index % len(entities)]
+                attr_counts[index % len(entities)] += 1
+                db.add(models.OntologyAttribute(
+                    ontology_id=9, entity_id=entity.id,
+                    attr_key=f"attr_{attr_index}",
+                    name_zh=f"种子属性{index}", name_en=f"attr_{index}",
+                    data_type="varchar",
+                ))
+            for index in range(15):
+                source = entities[index % len(entities)]
+                target = entities[(index + 1) % len(entities)]
+                db.add(models.OntologyRelationship(
+                    ontology_id=9, project_id=7,
+                    relationship_key=f"seed_rel_{index}",
+                    source_entity_id=source.id, target_entity_id=target.id,
+                    predicate_zh=f"种子关联{index}", predicate_en=f"seedrel{index}",
+                    relationship_definition={"version": "object-relationship/v1", "realization": "deferred", "match": {}},
+                    materialization_mode="semantic_only", materialization_status="ready",
+                    decision_reason="种子关系",
+                ))
+            model.status = "published"
+            model.version = "v1.0"
+            release = models.OntologyVersion(
+                ontology_id=9, version="v1.0",
+                model_snapshot={"classes": [], "release_sentinel": True},
+                change_summary="fixture release", change_details={},
+                content_hash="c" * 64, release_manifest={},
+                release_kind="published", compatibility={},
+            )
+            db.add(release)
+            if existing_draft:
+                db.add(models.OntologyModelingDraft(
+                    ontology_id=9, project_id=7, draft_key="manual_canvas",
+                    revision=2, title="已有草稿", status="draft",
+                    payload={"objects": [{"keep": True}]}, summary={},
+                ))
+            await db.commit()
+            return int(release.id) if release.id is not None else None
+
+    def document_concept_batch(self, datasource_id=100):
+        attribute_counts = [12, 11, 11, 11]
+        objects = []
+        for index, attr_count in enumerate(attribute_counts):
+            objects.append({
+                "class_name": f"DocConcept{index + 1}",
+                "name_zh": f"文档概念{index + 1}",
+                "name_en": f"DocConcept{index + 1}",
+                "identity_rule": {"rule_type": "document_concept"},
+                "evidence_refs": [{
+                    "source_type": "document_source",
+                    "datasource_id": datasource_id,
+                    "document_id": "doc-1",
+                    "chunk_id": "chunk-0",
+                    "chunk_index": 0,
+                    "snippet": "文档原文证据",
+                }],
+                "attributes": [{
+                    "attr_key": f"field_{attr_index}",
+                    "name_en": f"field_{attr_index}",
+                    "name_zh": f"文档属性{index + 1}-{attr_index}",
+                    "data_type": "varchar",
+                } for attr_index in range(attr_count)],
+            })
+        relationships = []
+        pairs = [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3), (0, 1)]
+        predicates = ["links", "relates", "references", "describes", "contains", "supports", "precedes"]
+        for index, (source, target) in enumerate(pairs):
+            relationships.append({
+                "relationship_key": f"doc_rel_{index}",
+                "source_entity_key": f"DocConcept{source + 1}",
+                "target_entity_key": f"DocConcept{target + 1}",
+                "predicate_en": predicates[index],
+                "predicate_zh": f"文档关联{index}",
+                "boundary_decision": "keep_as_relationship",
+                "relationship_definition": {
+                    "version": "object-relationship/v1",
+                    "realization": "deferred",
+                    "match": {},
+                },
+                "decision_reason": "文档依据",
+            })
+        return {"objects": objects, "relationships": relationships}
+
+    async def read_counts(self):
+        async with self.session() as db:
+            snapshot = await core.get_ontology(7, 9, self.user, db)
+            classes = snapshot.model_json.classes
+            return (
+                len(classes),
+                sum(len(item.attributes) for item in classes),
+                len(snapshot.model_json.relationships),
+            )
 
     async def test_scope_permission_and_actions(self):
         for action in ("commit_revision", "modeling_draft", "publish"):
@@ -201,3 +324,132 @@ class GeWuNativeWrite(IsolatedAsyncioTestCase):
             self.assertEqual((await db.scalar(select(models.OntologyAttribute))).name_zh, "订单号")
             self.assertEqual(await db.scalar(select(func.count()).select_from(models.OntologyModelingDraft)), 0)
             self.assertEqual(await db.scalar(select(func.count()).select_from(models.OntologyVersion)), 0)
+    async def test_published_working_copy_first_write_reads_back_16_184_22(self):
+        await self.seed_document_source()
+        release_id = await self.seed_published_model(existing_draft=False)
+        batch = self.document_concept_batch()
+        result = await self.execute("batch_write", batch)
+        self.assertEqual(result.code, 200, result.message)
+        self.assertEqual(result.data["written"]["entity_count"], 4)
+        self.assertEqual(result.data["written"]["attribute_count"], 45)
+        self.assertEqual(result.data["written"]["relationship_count"], 7)
+        self.assertEqual(await self.read_counts(), (16, 184, 22))
+        async with self.session() as db:
+            model = await db.get(models.OntologyModel, 9)
+            self.assertEqual(model.status, "draft")
+            document = await db.scalar(select(models.OntologyEntity).where(
+                models.OntologyEntity.name_zh == "文档概念1"))
+            self.assertEqual(document.evidence_refs[0]["datasource_id"], 100)
+            self.assertEqual(document.source_refs[0]["identity_rule"]["rule_type"], "document_concept")
+            self.assertFalse(any(ref.get("table_name") for ref in document.source_refs if isinstance(ref, dict)))
+            release = await db.get(models.OntologyVersion, release_id)
+            self.assertEqual(release.content_hash, "c" * 64)
+            self.assertEqual(release.model_snapshot, {"classes": [], "release_sentinel": True})
+            self.assertEqual(await db.scalar(select(func.count()).select_from(models.OntologyVersion)), 1)
+
+    async def test_published_working_copy_with_existing_draft_keeps_it_on_append(self):
+        await self.seed_document_source()
+        release_id = await self.seed_published_model(existing_draft=True)
+        result = await self.execute("batch_write", self.document_concept_batch())
+        self.assertEqual(result.code, 200, result.message)
+        self.assertEqual(await self.read_counts(), (16, 184, 22))
+        async with self.session() as db:
+            draft = await db.scalar(select(models.OntologyModelingDraft).where(
+                models.OntologyModelingDraft.draft_key == "manual_canvas"))
+            self.assertEqual(draft.revision, 2)
+            self.assertEqual(draft.payload, {"objects": [{"keep": True}]})
+            release = await db.get(models.OntologyVersion, release_id)
+            self.assertEqual(release.model_snapshot, {"classes": [], "release_sentinel": True})
+            self.assertEqual(release.content_hash, "c" * 64)
+
+    async def test_document_concept_rejects_unverifiable_evidence_with_specific_path(self):
+        await self.seed_published_model(existing_draft=False)
+        batch = {"objects": [{
+            "class_name": "GhostDocument",
+            "name_zh": "虚构文档概念",
+            "identity_rule": {"rule_type": "document_concept"},
+            "evidence_refs": [{
+                "source_type": "document_source",
+                "datasource_id": 999,
+                "document_id": "missing-doc",
+                "chunk_id": "missing-chunk",
+                "chunk_index": 0,
+            }],
+        }]}
+        result = await self.execute("batch_write", batch)
+        self.assertEqual(result.code, 409)
+        self.assertIn("文档证据无法核验", result.message)
+        self.assertIn("GhostDocument", result.message)
+        self.assertIn("evidence_refs[0]", result.message)
+        self.assertIn("datasource_id=999", result.message)
+        async with self.session() as db:
+            self.assertEqual(await db.scalar(select(func.count()).select_from(models.OntologyEntity)), 12)
+            model = await db.get(models.OntologyModel, 9)
+            self.assertEqual(model.status, "published")
+
+    async def test_mixed_batch_keeps_physical_table_object_decisions_guard(self):
+        await self.seed_document_source()
+        async with self.session() as db:
+            db.add(models.DataSource(id=200, project_id=7, name="physical", type="postgresql",
+                                     config={}, status="connected"))
+            for table_name in ("orders", "customers", "products"):
+                db.add(models.TableSchema(
+                    data_source_id=200, table_name=table_name,
+                    columns=[{"name": "id", "type": "varchar", "primary_key": True}],
+                    primary_key=["id"],
+                ))
+            await db.commit()
+        batch = self.document_concept_batch()
+        batch["objects"] = [
+            {"class_name": "Orders", "name_zh": "订单表", "datasource_id": 200,
+             "source_refs": [{"datasource_id": 200, "table_name": "orders"}]},
+            {"class_name": "Customers", "name_zh": "客户表", "datasource_id": 200,
+             "source_refs": [{"datasource_id": 200, "table_name": "customers"}]},
+            {"class_name": "Products", "name_zh": "产品表", "datasource_id": 200,
+             "source_refs": [{"datasource_id": 200, "table_name": "products"}]},
+            batch["objects"][0],
+        ]
+        batch["relationships"] = []
+        result = await self.execute("batch_write", batch)
+        self.assertEqual(result.code, 409)
+        self.assertIn("object_decisions", result.message)
+        self.assertIn("orders", result.message)
+        async with self.session() as db:
+            self.assertEqual(await db.scalar(select(func.count()).select_from(models.OntologyEntity)), 0)
+    async def test_concurrent_active_working_copy_change_does_not_write(self):
+        await self.seed_document_source()
+        await self.seed_published_model(existing_draft=False)
+        async with self.session() as db:
+            db.add(models.OntologyModel(id=10, project_id=7, namespace="other",
+                                        model_json={"classes": []}, status="draft"))
+            await db.commit()
+        from services.active_ontology import resolve_active_ontology
+        started, switched = asyncio.Event(), asyncio.Event()
+        calls = 0
+        async def racing_resolve(db, project_id):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                started.set()
+                await switched.wait()
+            return await resolve_active_ontology(db, project_id)
+        async def switch_active_working_copy():
+            await started.wait()
+            async with self.session() as db:
+                project = await db.get(models.Project, 7)
+                project.config = {**(project.config or {}), "active_ontology_id": 10}
+                await db.commit()
+            switched.set()
+        with patch("services.active_ontology.resolve_active_ontology", racing_resolve):
+            writer = asyncio.create_task(self.execute("batch_write", self.document_concept_batch()))
+            switcher = asyncio.create_task(switch_active_working_copy())
+            with self.assertRaisesRegex(BadRequestException, "当前可编辑本体已变化"):
+                await writer
+            await switcher
+        async with self.session() as db:
+            self.assertEqual(await db.scalar(select(func.count()).select_from(models.OntologyEntity)), 12)
+            self.assertEqual(await db.scalar(select(func.count()).select_from(models.OntologyAttribute)), 139)
+            self.assertEqual(await db.scalar(select(func.count()).select_from(models.OntologyRelationship)), 15)
+            model = await db.get(models.OntologyModel, 9)
+            self.assertEqual(model.status, "published")
+            self.assertIsNotNone(await db.get(models.OntologyModel, 10))

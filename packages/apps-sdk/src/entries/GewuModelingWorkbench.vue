@@ -3,6 +3,7 @@ import { GewuModelingWorkbench as BuiltinWorkbench } from "../generated/gewu-mod
 
 import { inject, onScopeDispose, provide, ref, watch } from "vue";
 import { displayQuestions, shellQuestions, type ShellQuestions } from "../../../agent-shell-ui/src/context";
+import type { PanelQuestionSettlement } from "@ontomato/contracts/panel-agent";
 import { pageSessionStream, sessionRunNotices, usePanelChatHost, useSessionRunFeed } from "@ontomato/agent-shell-ui";
 import { useDocumentVisible } from "@ontomato/foundation-ui/visibility";
 import { createAssistantClient } from "@ontomato/platform-core/assistant-host";
@@ -72,6 +73,23 @@ if (settings) provide("gewu.panelSettings", {
     return settings.write(key, confirm);
   },
 });
+// Reuse the platform's authenticated host operations. The workbench never
+// talks to governance APIs directly and never discovers records from chat text.
+if (settings?.readUnsettledWrites && settings.reconcileUnsettledWrite) {
+  const readUnsettledWrites = settings.readUnsettledWrites.bind(settings);
+  const reconcileUnsettledWrite = settings.reconcileUnsettledWrite.bind(settings);
+  provide("gewu.unsettledWrites", {
+    read: () => {
+      if (disposed) throw Error("工作台已关闭，未读取未结算写入。");
+      return readUnsettledWrites();
+    },
+    reconcile: (intentId: string) => {
+      if (disposed) throw Error("会话已关闭，未核对未结算写入。");
+      if (typeof intentId !== "string" || !intentId.trim()) throw Error("未结算记录无效。");
+      return reconcileUnsettledWrite(intentId);
+    },
+  });
+}
 watch(display, (current, _, cleanup) => {
   if (!current || !stream) return;
   const release = panel.instance.registerSessionStateKeys?.(["sessionTarget"]);
@@ -86,9 +104,11 @@ watch(display, (current, _, cleanup) => {
 
 // Keep platform confirmations on the native dispatch path. Only the index of an
 // actual user selection may authorize a prepared action; free text never does.
-provide("gewu.answer", (deliver: ShellQuestions["answer"], settled: (message?: string) => void) =>
-  displayQuestions(shellQuestions(ref([]), ref(false), deliver), display, viewedSession,
-    host?.panelOperations, { onSettled: settled }).answer);
+provide("gewu.answer", (
+  deliver: ShellQuestions["answer"],
+  settled: (message?: string, settlement?: PanelQuestionSettlement) => void,
+) => displayQuestions(shellQuestions(ref([]), ref(false), deliver), display, viewedSession,
+  host?.panelOperations, { onSettled: settled }).answer);
 
 function liveStream() {
   return localReady.value ? foreground.stream : sharedReady.value ? stream : null;

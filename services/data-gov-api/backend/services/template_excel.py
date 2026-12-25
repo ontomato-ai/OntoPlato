@@ -395,12 +395,14 @@ def build_template_layout_plan(
     """
     from services.data_access_schema_refresh import (
         _build_auto_excel_layout_decisions_from_snapshots,
-        _load_excel_sheet_snapshots,
+        load_sheet_snapshots,
         normalize_header_layout,
     )
 
     normalized_layout = normalize_header_layout(header_layout)
-    snapshots = _load_excel_sheet_snapshots(file_path)
+    # Template layout shares the same dispatch as regular file ingestion: CSV/TSV use delimited-text reads, .xls uses
+    # pandas/xlrd, and only .xlsx/.xlsm enter openpyxl, so CSV is never sent to openpyxl.
+    snapshots = load_sheet_snapshots(file_path)
     # 表中文名清单必须从**全量快照**（含说明类 Sheet）里读：若等说明类 Sheet 被过滤后
     # 再解析，把中文表名放进「说明」Sheet 的文件永远读不到——模板导入此前就是这样丢掉
     # 表级中文名的（Sheet 名里写不了中文注释，用户只能另开一个说明 Sheet）。

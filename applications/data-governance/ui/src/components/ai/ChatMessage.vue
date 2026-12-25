@@ -1,5 +1,5 @@
 <template>
-  <div v-if="!isEmptyReply" class="chat-msg" :class="[message.role, { streaming: isStreaming }]">
+  <div v-if="!isEmptyReply" class="chat-msg" :class="[message.role, { streaming: isStreaming }]" :data-chat-message-id="message.id">
     <div class="msg-body" :class="{ 'msg-self': message.role === 'user' }">
       <!-- 用户 2026-09-30：**去掉「我」/「AI」角色前缀**（对齐 deepseek-harness 的极简：
            谁说的话由气泡位置与底色区分，不额外挂一个角色标签）。 -->

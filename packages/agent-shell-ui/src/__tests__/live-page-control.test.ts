@@ -905,6 +905,34 @@ describe("live agent page control (requirement-64995244)", () => {
     unregister();
   });
 
+  it("keeps a blocked unsettled write as not_executed with its structured code instead of unknown", async () => {
+    const { display } = setup();
+    await display.present(frame({ kind: "page", address: "/actions" }));
+    const intentId = "44444444-4444-4444-8444-444444444444";
+    const unregister = display.registerPageController("/actions", {
+      applyState: vi.fn(),
+      executeAction: async (): Promise<PageActionOutcome> => ({
+        ok: false,
+        reason: "failed",
+        operation: "modeling.gewu_writeOntology",
+        intentId,
+        code: "GEWU_WRITE_UNSETTLED",
+        message: "相同写入尚未结算（原意图 44444444-4444-4444-8444-444444444444）",
+      }),
+    });
+    const result = await display.present(frame({ kind: "page_action", operation: "modeling.gewu_writeOntology" }));
+    expect(result).toMatchObject({
+      status: "not_executed",
+      reason: "failed",
+      operation: "modeling.gewu_writeOntology",
+      intentId,
+      error: { code: "GEWU_WRITE_UNSETTLED" },
+    });
+    expect(result.status).not.toBe("unknown");
+    expect(presentationResultSchema.safeParse(result).success).toBe(true);
+    unregister();
+  });
+
   it("blocks same-instance navigation when controller.blocksNavigation returns true without rewriting address or calling applyState", async () => {
     const { display, serialized } = setup();
     await display.present(frame({ kind: "page", address: "/dashboards?dashboardId=board-a" }));
@@ -1521,6 +1549,7 @@ describe("live agent page control (requirement-64995244)", () => {
         dispatchPendingQuestionIntent: vi.fn(async () => ({
           kind: "already-settled" as const,
           intentId: "intent-3",
+          status: "executed" as const,
           code: "COMPLETED_IN_DRAWER",
           message: "这次发布已经在抽屉里完成",
         })),
@@ -1529,8 +1558,41 @@ describe("live agent page control (requirement-64995244)", () => {
       { onSettled },
     );
     expect(await questions.answer("q-drawer-done", "执行这项操作", 1)).toBe(true);
-    expect(onSettled).toHaveBeenCalledWith("这次发布已经在抽屉里完成");
+    expect(onSettled).toHaveBeenCalledWith("这次发布已经在抽屉里完成", expect.objectContaining({
+      status: "executed", code: "COMPLETED_IN_DRAWER",
+    }));
     expect(baseAnswer).not.toHaveBeenCalled();
     unregister();
   });
+
+  it("keeps unknown, refused, and cancelled settled answers distinct through onSettled", async () => {
+    for (const settlement of [
+      { status: "unknown" as const, code: "ACTION_OUTCOME_UNKNOWN", message: "结果尚未核实，请只读核对" },
+      { status: "refused" as const, code: "ontology_not_editable", message: "当前本体已发布，未执行写入" },
+      { status: "cancelled" as const, code: "USER_CANCELLED", message: "已取消" },
+    ]) {
+      const baseAnswer = vi.fn(async () => true);
+      const onSettled = vi.fn();
+      const questions = displayQuestions(
+        shellQuestions(ref([]), ref(false), baseAnswer),
+        () => null,
+        () => SESSION,
+        {
+          read: vi.fn(async () => true),
+          write: vi.fn(async () => true),
+          dispatchPendingQuestionIntent: vi.fn(async () => ({
+            kind: "already-settled" as const, intentId: "intent-late", ...settlement,
+          })),
+          cancelPendingQuestionIntent: vi.fn(async () => ({ stale: false })),
+        },
+        { onSettled },
+      );
+      expect(await questions.answer("q-late", "执行这项操作", 1)).toBe(true);
+      expect(onSettled).toHaveBeenCalledWith(settlement.message, expect.objectContaining({
+        status: settlement.status, code: settlement.code, message: settlement.message,
+      }));
+      expect(baseAnswer).not.toHaveBeenCalled();
+    }
+  });
+
 });

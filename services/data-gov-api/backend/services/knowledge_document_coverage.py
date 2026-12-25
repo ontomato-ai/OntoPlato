@@ -58,8 +58,9 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_CHUNK_PAGE_SIZE = 50
 MAX_CHUNK_PAGE_SIZE = 200
-# 单块原文返回上限：分片本身按 ~1800 字切分，这里给足余量；超出时明确标 content_truncated
-MAX_CHUNK_CONTENT_CHARS = 4000
+# Return chunk content in full; chunking already enforces length limits, so do not truncate definitions or rules to a fixed character count.
+# content_preview is only a list summary; use content to read the original text.
+MAX_CHUNK_CONTENT_PREVIEW_CHARS = 600
 ONTOLOGY_TARGET_TYPES = ("object", "attribute", "relation")
 
 _KNOWLEDGE_TYPE_LABELS = {
@@ -301,7 +302,7 @@ def _positions_from_rows(
                 "chunk_index": position["chunk_index"],
                 "chunk_key": position["chunk_key"],
                 "link_source": position["link_source"],
-                "snippet": _text(getattr(evidence, "snippet", None))[:500],
+                "snippet": _text(getattr(evidence, "snippet", None)),
                 "evidence_type": _text(getattr(evidence, "evidence_type", None)),
                 "confidence": float(getattr(evidence, "confidence", 0.0) or 0.0),
             }
@@ -798,10 +799,11 @@ async def build_document_chunk_coverage(
                 "page_start": _as_int(source_ref.get("page_start")),
                 "page_end": _as_int(source_ref.get("page_end")),
                 "summary": _text(getattr(chunk, "summary", None)) or content[:160],
-                # 原文：下钻弹框要能直接读分片正文（返回体有上限，超出时用 content_truncated 标出来）
-                "content": content[:MAX_CHUNK_CONTENT_CHARS],
-                "content_truncated": len(content) > MAX_CHUNK_CONTENT_CHARS,
-                "content_preview": content[:600],
+                # Original text: return it in full so dictionary definitions and rule text are not cut into short fragments.
+                # content_preview is only a list summary and cannot replace content.
+                "content": content,
+                "content_truncated": False,
+                "content_preview": content[:MAX_CHUNK_CONTENT_PREVIEW_CHARS],
                 "cited": bool(knowledge_items),
                 "knowledge": knowledge_items,
                 "ontology_targets": ontology_flat,
@@ -947,6 +949,7 @@ async def list_document_coverage(
     project_id: int,
     source_ids: Optional[Iterable[int]] = None,
     limit: int = 100,
+    offset: int = 0,
     include_uncited_indexes: bool = False,
     include_parents: bool = False,
 ) -> list[dict[str, Any]]:
@@ -971,7 +974,9 @@ async def list_document_coverage(
         stmt = stmt.where(KnowledgeSource.id.in_(normalized))
     sources = (await db.execute(stmt.order_by(KnowledgeSource.id.asc()))).scalars().all()
     results: list[dict[str, Any]] = []
-    selected = list(sources[: max(1, int(limit or 100))])
+    page_size = max(1, int(limit or 100))
+    page_offset = max(0, int(offset or 0))
+    selected = list(sources[page_offset:page_offset + page_size])
     selected_ids = [int(source.id) for source in selected]
     if not selected_ids:
         return results

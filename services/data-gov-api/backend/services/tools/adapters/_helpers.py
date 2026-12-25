@@ -99,16 +99,18 @@ def _format_knowledge_context_block(knowledge_context: Any) -> str:
     knowledge_lines = []
     if knowledge_context.get("summary"):
         knowledge_lines.append(str(knowledge_context.get("summary"))[:1200])
-    for item in (knowledge_context.get("items") or [])[:8]:
+    # Semantic retrieval entries carry both content (full text) and summary; prefer the full text
+    # so dictionary definitions and rules are not truncated just because summary exists.
+    for item in (knowledge_context.get("items") or [])[:50]:
         if not isinstance(item, dict):
             continue
         title = item.get("title") or item.get("name") or ""
-        description = item.get("description") or item.get("summary") or item.get("content") or ""
+        description = item.get("content") or item.get("description") or item.get("summary") or ""
         if title or description:
             evidence = item.get("evidence")
             evidence_text = f"；依据: {evidence}" if evidence else ""
-            knowledge_lines.append(f"- {title}: {description}{evidence_text}".strip()[:320])
-    return "\n".join(knowledge_lines[:10]) or "无"
+            knowledge_lines.append(f"- {title}: {description}{evidence_text}".strip())
+    return "\n".join(knowledge_lines[:51]) or "无"
 
 
 
@@ -122,46 +124,46 @@ def _format_document_knowledge_items_block(document: Dict[str, Any]) -> List[str
     objects = knowledge_items.get("objects") or []
     if isinstance(objects, list) and objects:
         lines.append("  已抽取对象:")
-        for item in objects[:12]:
+        for item in objects[:80]:
             if not isinstance(item, dict):
                 continue
             name = item.get("display_name") or item.get("canonical_name") or item.get("english_name") or "对象"
             definition = str(item.get("definition") or "").strip()
             confidence = item.get("confidence")
             suffix = f"；置信度 {confidence:.2f}" if isinstance(confidence, (int, float)) else ""
-            lines.append(f"  · {name}: {definition[:120]}{suffix}".rstrip())
+            lines.append(f"  · {name}: {definition}{suffix}".rstrip())
 
     terms = knowledge_items.get("terms") or []
     if isinstance(terms, list) and terms:
         lines.append("  已抽取术语:")
-        for item in terms[:10]:
+        for item in terms[:120]:
             if not isinstance(item, dict):
                 continue
             term = item.get("term") or "术语"
             definition = str(item.get("definition") or "").strip()
-            lines.append(f"  · {term}: {definition[:120]}".rstrip())
+            lines.append(f"  · {term}: {definition}".rstrip())
 
     rules = knowledge_items.get("rules") or []
     if isinstance(rules, list) and rules:
         lines.append("  已抽取规则:")
-        for item in rules[:10]:
+        for item in rules[:80]:
             if not isinstance(item, dict):
                 continue
             name = item.get("name") or "规则"
             description = str(item.get("description") or "").strip()
-            lines.append(f"  · {name}: {description[:140]}".rstrip())
+            lines.append(f"  · {name}: {description}".rstrip())
 
     relations = knowledge_items.get("relations") or []
     if isinstance(relations, list) and relations:
         lines.append("  已抽取关系:")
-        for item in relations[:12]:
+        for item in relations[:80]:
             if not isinstance(item, dict):
                 continue
             subject = item.get("subject") or "对象"
             predicate = item.get("predicate") or item.get("relation_type") or "关联"
             obj = item.get("object") or "对象"
             description = str(item.get("description") or "").strip()
-            detail = f": {description[:120]}" if description else ""
+            detail = f": {description}" if description else ""
             lines.append(f"  · {subject} -{predicate}-> {obj}{detail}")
 
     return lines
@@ -179,17 +181,17 @@ def _format_ontology_evidence_block(ontology_evidence: Any) -> str:
         knowledge_items = knowledge.get("items") or []
         if isinstance(knowledge_items, list) and knowledge_items:
             lines.append("【知识依据】")
-            for item in knowledge_items[:8]:
+            for item in knowledge_items[:30]:
                 if not isinstance(item, dict):
                     continue
                 title = item.get("title") or item.get("term") or item.get("name") or "知识"
-                description = item.get("description") or item.get("summary") or item.get("content") or ""
+                description = item.get("content") or item.get("description") or item.get("summary") or ""
                 evidence = item.get("evidence") or item.get("snippet") or ""
                 parts = [str(title).strip()]
                 if description:
-                    parts.append(str(description).strip()[:120])
+                    parts.append(str(description).strip())
                 if evidence:
-                    parts.append(f"依据: {str(evidence).strip()[:120]}")
+                    parts.append(f"依据: {str(evidence).strip()}")
                 lines.append("- " + "；".join(part for part in parts if part))
 
     sources = ontology_evidence.get("sources") or []
@@ -217,7 +219,7 @@ def _format_ontology_evidence_block(ontology_evidence: Any) -> str:
         documents = documents.get("documents") or [documents]
     if isinstance(documents, list) and documents:
         lines.append("【文档依据】")
-        for document in documents[:6]:
+        for document in documents[:12]:
             if not isinstance(document, dict):
                 continue
             name = document.get("document_name") or document.get("datasource_name") or "文档"
@@ -226,14 +228,14 @@ def _format_ontology_evidence_block(ontology_evidence: Any) -> str:
             lines.append(f"- {name}，分块 {len(chunks) if isinstance(chunks, list) else 0} 个，文本长度 {len(text)}")
             lines.extend(_format_document_knowledge_items_block(document))
             if isinstance(chunks, list) and chunks:
-                for chunk in chunks[:3]:
+                for chunk in chunks[:10]:
                     if not isinstance(chunk, dict):
                         continue
                     snippet = str(chunk.get("text") or chunk.get("content") or "").strip()
                     if snippet:
-                        lines.append(f"  · {snippet[:180]}")
+                        lines.append(f"  · {snippet}")
             elif text:
-                lines.append(f"  · {text[:240]}")
+                lines.append(f"  · {text}")
 
     # 跨表值匹配发现的隐式 FK 候选
     value_based_fk_candidates = ontology_evidence.get("value_based_fk_candidates") or []
@@ -293,7 +295,7 @@ def _format_batch_ontology_evidence_block(ontology_evidence: Any, table_names: L
     scoped: Dict[str, Any] = {}
     knowledge = ontology_evidence.get("knowledge")
     if isinstance(knowledge, dict):
-        scoped["knowledge"] = {"items": (knowledge.get("items") or [])[:4]}
+        scoped["knowledge"] = {"items": (knowledge.get("items") or [])[:30]}
 
     sources = []
     for source in ontology_evidence.get("sources") or []:

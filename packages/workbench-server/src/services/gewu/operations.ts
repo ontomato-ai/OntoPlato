@@ -8,12 +8,62 @@ import { HttpError } from "../../utils/errors";
 import { governanceApiBase, governanceSession, governanceErrorMessage } from "../data-sync/governance-session";
 import type { PanelOperationHost, PanelServerOperation } from "../product-panels/server-operations";
 import { panelUploadedBlob, type PanelUploadedFile } from "../product-panels/upload-store";
+import { createLogger } from "../../logging/logger";
 import { modelingMethods, reads, writes } from "./methods.mjs";
+
+const logger = createLogger("gewu-operations");
+
+function backendErrorDetail(payload: unknown): Record<string, unknown> | undefined {
+  const error = payload && typeof payload === "object"
+    ? (payload as { error?: { detail?: unknown } }).error : undefined;
+  if (!error || typeof error.detail !== "string") return undefined;
+  try {
+    const parsed: unknown = JSON.parse(error.detail);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? parsed as Record<string, unknown> : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function writeLogFacts(input: Record<string, unknown>): string {
+  try {
+    const [ontology, , change] = argsSchema.parse(input).args as
+      [unknown, unknown, { action?: unknown; payload?: Record<string, unknown> }];
+    const payload = change?.payload ?? {};
+    const revision = payload.expected_revision ?? payload.expected_effect ?? "-";
+    const scope = payload.scope_hash ?? "-";
+    return `action=${String(change?.action ?? "unknown")} expectedOntology=${String(ontology ?? "-")} expectedRevision=${String(revision)} scopeHash=${String(scope)}`;
+  } catch {
+    return "action=unknown expectedOntology=- expectedRevision=- scopeHash=-";
+  }
+}
 
 const argsSchema = z.object({ args: z.array(runtimeJsonValueSchema).max(8) }).strict();
 const fileSchema = z.object({ file: panelFileInputSchema }).strict();
 const resultSchema = z.object({ result: z.unknown() }).strict();
-const withoutImpact = new Set(["saveLayout", "saveModelingDraft", "uploadSourceFile", "deleteDatasources"]);
+// Native GeWu writes that correspond to the original DataGov metadata
+// `requires_confirmation: true`, plus operations whose own execution guard
+// requires an explicit destructive/impact confirmation. Non-listed writes keep
+// confirmationPolicy "metadata" so ordinary draft, knowledge, question, layout
+// and quality writes do not open a generic prompt.
+const confirmationRequired = new Set([
+  "applyAnalyticsSemantics",
+  "publishAnalyticsSemantics",
+  "applyApiSourceOnboarding",
+  "applySourceChange",
+  "approveSourceChange",
+  "confirmAndPublishReleaseCandidate",
+  "createSourceChangeSync",
+  "deleteDatasources",
+  "deleteOntologyModel",
+  "publishCurrent",
+  "publishOntology",
+  "publishReleaseCandidate",
+  "rollbackOntology",
+  "sourceAction",
+  "writeOntology",
+]);
 const saveDatasourceSecretFields = [
   "/args/0/config/password", "/args/0/config/token", "/args/0/config/secret",
   "/args/0/config/api_key", "/args/0/config/access_token", "/args/0/config/auth_token",
@@ -460,8 +510,26 @@ export async function invokeGeWu(host: PanelOperationHost, name: string, input: 
     });
     const payload = response.status === 204 ? null : await response.json();
     if (!response.ok || payload?.success === false || Number(payload?.code) >= 400) {
-      throw new HttpError(response.ok ? 422 : response.status,
-        governanceErrorMessage(payload) ?? "数据治理服务未完成请求", "GEWU_BACKEND_REFUSED");
+      const backendCode = payload && typeof payload === "object"
+        ? (payload as { error?: { code?: unknown } }).error?.code : undefined;
+      const code = typeof backendCode === "string" && /^[A-Za-z0-9_.:-]{1,120}$/.test(backendCode)
+        ? backendCode : "GEWU_BACKEND_REFUSED";
+      const actual = backendErrorDetail(payload);
+      const actualFacts = actual
+        ? `actualOntology=${String(actual.actual_ontology_id ?? "-")} actualStatus=${String(actual.actual_status ?? "-")} actualVersion=${String(actual.actual_version ?? "-")} actualScopeRevision=${String(actual.scope_revision ?? "-")}`
+        : "actualOntology=- actualStatus=- actualVersion=- actualScopeRevision=-";
+      const envelopeCode = Number(payload?.code);
+      const effectiveStatus = response.ok
+        ? (Number.isInteger(envelopeCode) && envelopeCode >= 400 ? envelopeCode : 422)
+        : response.status;
+      if (write) {
+        logger.warn(
+          `gewu write refused intent=${intentId ?? "-"} ${writeLogFacts(input)} ${actualFacts} code=${code} httpStatus=${effectiveStatus}`
+        );
+      }
+      throw new HttpError(effectiveStatus,
+        governanceErrorMessage(payload) ?? "数据治理服务未完成请求", code,
+        actual ? { ...actual, backendStatus: response.status } : { backendStatus: response.status });
     }
     return payload?.data ?? payload;
   }, async (path, body) => {
@@ -519,6 +587,620 @@ export async function invokeGeWu(host: PanelOperationHost, name: string, input: 
   return runtimeJsonValueSchema.parse(result ?? null);
 }
 
+export interface UnsettledGewuWriteReadback {
+  readonly verifiedNotApplied: boolean;
+  readonly reason: string;
+  readonly projectId: number;
+  readonly ontologyId: number;
+  readonly summary: string;
+  readonly evidence: {
+    readonly status: string | null;
+    readonly version: string | null;
+    readonly objectCount: number;
+    readonly attributeCount: number;
+    readonly relationshipCount: number;
+    readonly expectedKeyCount: number;
+    readonly matchedKeyCount: number;
+  };
+}
+
+function readbackKey(value: unknown): string {
+  return typeof value === "string" ? value.trim().toLowerCase() : "";
+}
+
+function firstReadbackKey(...values: unknown[]): string {
+  for (const value of values) {
+    const key = readbackKey(value);
+    if (key) return key;
+  }
+  return "";
+}
+
+type RelationshipComparison = {
+  readonly keyForms: ReadonlySet<string>;
+  readonly sourceForms: ReadonlySet<string>;
+  readonly targetForms: ReadonlySet<string>;
+  readonly predicateForms: ReadonlySet<string>;
+};
+
+function readbackText(value: unknown): string {
+  if (typeof value === "string") return value.trim();
+  if (typeof value === "number" || typeof value === "bigint") return Number(value) === 0 ? "" : String(value).trim();
+  if (typeof value === "boolean") return value ? "true" : "";
+  return "";
+}
+
+function firstReadbackText(...values: unknown[]): string {
+  for (const value of values) {
+    const text = readbackText(value);
+    if (text) return text;
+  }
+  return "";
+}
+
+function firstRelationshipKey(...values: unknown[]): string {
+  return firstReadbackText(...values).toLowerCase();
+}
+
+function isReadbackRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+// Mirrors the write adapter's _as_list boundary: a single object is treated as a
+// one-item list and non-object entries are ignored on both the top level and inside
+// objects[].relationships / objects[].relations.
+function relationshipRecords(value: unknown): Record<string, unknown>[] {
+  if (value == null) return [];
+  const rows = Array.isArray(value) ? value : [value];
+  return rows.filter(isReadbackRecord);
+}
+
+const TECHNICAL_IDENTIFIER_MAX_LENGTH = 64;
+// Mirrors services/ontology_technical_identity.py:CROSS_DB_RESERVED_WORDS.
+const CROSS_DB_RESERVED_WORDS = new Set([
+  "all", "and", "any", "as", "asc", "at", "authorization", "begin",
+  "between", "both", "by", "case", "cast", "check", "collate", "column",
+  "commit", "constraint", "create", "cross", "current", "current_date",
+  "current_time", "current_timestamp", "current_user", "cursor", "database",
+  "declare", "default", "delete", "desc", "distinct", "drop", "else", "end",
+  "escape", "except", "exec", "execute", "exists", "false", "fetch", "first",
+  "for", "foreign", "from", "full", "function", "grant", "group", "having",
+  "if", "in", "index", "inner", "insert", "intersect", "into", "is", "join",
+  "key", "last", "left", "like", "limit", "natural", "not", "null", "offset",
+  "on", "only", "or", "order", "outer", "over", "primary", "procedure",
+  "references", "return", "returns", "revoke", "right", "rollback", "row",
+  "rows", "savepoint", "schema", "select", "set", "some", "table", "then",
+  "to", "transaction", "trigger", "true", "union", "unique", "update", "user",
+  "using", "values", "view", "when", "where", "while", "with",
+]);
+
+// Mirrors normalize_technical_identifier(force_fold=True): NFKD-to-ASCII,
+// camelCase splitting, snake_case folding, digit prefixing, deterministic hash
+// suffixing for non-ASCII/overlong input, and the 64-character limit.
+function normalizeTechnicalKey(value: unknown): string {
+  const source = readbackText(value);
+  if (!source) return "";
+  const asciiSource = [...source.normalize("NFKD")]
+    .filter(char => (char.codePointAt(0) ?? 0x80) <= 0x7F).join("");
+  const containsNonAscii = [...source].some(char => (char.codePointAt(0) ?? 0) > 127);
+  let folded = asciiSource
+    .replace(/([A-Z])(?=[A-Z][a-z])/g, "$1_")
+    .replace(/([a-z0-9])(?=[A-Z])/g, "$1_")
+    .replace(/[^0-9A-Za-z_]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .toLowerCase();
+  if (folded && /^[0-9]/.test(folded)) folded = `t_${folded}`;
+  const needsSuffix = containsNonAscii || folded.length > TECHNICAL_IDENTIFIER_MAX_LENGTH;
+  const digest = createHash("sha256").update(source, "utf8").digest("hex").slice(0, 10);
+  if (!folded) folded = `field_${digest}`;
+  else if (needsSuffix) {
+    const suffix = `_${digest}`;
+    folded = `${folded.slice(0, TECHNICAL_IDENTIFIER_MAX_LENGTH - suffix.length).replace(/_+$/g, "")}${suffix}`;
+  }
+  return folded.slice(0, TECHNICAL_IDENTIFIER_MAX_LENGTH);
+}
+
+// Include the legacy lower-case form for conservative compatibility, the
+// canonical write form, and (for attributes) the reserved-word f_ form.
+function technicalKeyForms(value: unknown, avoidReserved = false): Set<string> {
+  const source = readbackText(value);
+  const forms = new Set<string>();
+  if (!source) return forms;
+  forms.add(source.toLowerCase());
+  const folded = normalizeTechnicalKey(source);
+  if (folded) {
+    forms.add(folded);
+    if (avoidReserved && CROSS_DB_RESERVED_WORDS.has(folded.toLowerCase())) {
+      forms.add(`f_${folded}`.slice(0, TECHNICAL_IDENTIFIER_MAX_LENGTH));
+    }
+  }
+  return forms;
+}
+
+function technicalKeyIdentity(value: unknown, avoidReserved = false): string {
+  const forms = [...technicalKeyForms(value, avoidReserved)];
+  return forms[forms.length - 1] ?? "";
+}
+
+// The write adapter preserves an exact existing key, reuses an existing key
+// whose force-folded identity matches, otherwise stores the canonical key
+// (including the attribute-only reserved-word prefix). Tag raw and normalized
+// forms so expected inputs can include the canonical output without making a
+// readback key prove an unrelated canonical form.
+function writeContractKeyForms(value: unknown, side: "expected" | "readback", avoidReserved: boolean): Set<string> {
+  const source = readbackText(value);
+  const forms = new Set<string>();
+  if (!source) return forms;
+  forms.add(`raw\0${source}`);
+  const folded = normalizeTechnicalKey(source);
+  if (folded) {
+    forms.add(`norm\0${folded}`);
+    if (side === "expected") {
+      const canonical = avoidReserved && CROSS_DB_RESERVED_WORDS.has(folded.toLowerCase())
+        ? `f_${folded}`.slice(0, TECHNICAL_IDENTIFIER_MAX_LENGTH) : folded;
+      forms.add(`raw\0${canonical}`);
+    }
+  }
+  return forms;
+}
+
+function predicateSignalForms(value: unknown): Set<string> {
+  const source = readbackText(value);
+  if (!source) return new Set();
+  const lower = source.toLowerCase();
+  const technical = lower.replace(/[\s-]+/g, "_").replace(/^_+|_+$/g, "");
+  return new Set([lower, technical].filter(Boolean));
+}
+
+function addSignalForms(target: Set<string>, values: Iterable<string>): void {
+  for (const value of values) target.add(value);
+}
+
+function setsIntersect(left: ReadonlySet<string>, right: ReadonlySet<string>): boolean {
+  for (const value of left) if (right.has(value)) return true;
+  return false;
+}
+
+type TechnicalKeySignal = {
+  readonly identity: string;
+  readonly forms: ReadonlySet<string>;
+};
+
+type ExpectedObjectSignals = {
+  readonly forms: Set<string>;
+  readonly attributes: Map<string, Set<string>>;
+};
+
+function consistentTechnicalKeySignal(
+  item: Record<string, unknown>,
+  keys: readonly string[],
+  label: string,
+  avoidReserved: boolean,
+): TechnicalKeySignal | null {
+  const values = keys.map(key => readbackText(item[key])).filter(Boolean);
+  if (!values.length) return null;
+  const identities = new Set(values.map(value => technicalKeyIdentity(value, avoidReserved)).filter(Boolean));
+  if (identities.size !== 1) {
+    throw new HttpError(409, `${label}别名互相矛盾，无法可靠比对，未解除阻止。`,
+      "GEWU_WRITE_RECONCILIATION_UNCERTAIN");
+  }
+  const forms = new Set<string>();
+  for (const value of values) addSignalForms(forms, writeContractKeyForms(value, "readback", avoidReserved));
+  return { identity: [...identities][0]!, forms };
+}
+
+// OntologyRepository._class_snapshot_payload exports entity_key and class_name
+// as the same technical identity; class_key is accepted as a legacy alias.
+function readbackObjectKeySignal(item: Record<string, unknown>): TechnicalKeySignal {
+  const signal = consistentTechnicalKeySignal(item,
+    ["entity_key", "class_name", "class_key"], "可信回读对象键", false);
+  if (!signal) {
+    throw new HttpError(409, "可信回读存在不可识别的对象条目，无法证明完整，未解除阻止。",
+      "GEWU_WRITE_RECONCILIATION_UNCERTAIN");
+  }
+  return signal;
+}
+
+// _attribute_payload exports attr_key as authoritative. name/name_en/name_zh
+// are presentation labels, so they must not contradict a reserved import key
+// such as attr_key=f_order/name_en=order. If attr_key is absent, structured
+// aliases are accepted only when they identify one unambiguous canonical key.
+function readbackAttributeKeySignal(item: Record<string, unknown>): TechnicalKeySignal {
+  const technical = consistentTechnicalKeySignal(item,
+    ["attr_key", "attribute_key", "key"], "可信回读属性键", true);
+  if (technical) return technical;
+  const fallback = consistentTechnicalKeySignal(item,
+    ["name_en", "name", "name_zh"], "可信回读属性名称别名", true);
+  if (!fallback) {
+    throw new HttpError(409, "可信回读存在不可识别的属性条目，无法证明完整，未解除阻止。",
+      "GEWU_WRITE_RECONCILIATION_UNCERTAIN");
+  }
+  return fallback;
+}
+
+// Batch-write input priority is class_name > entity_key > class_key, and the
+// selected key is then passed through canonical_technical_key.
+function expectedObjectKeySignal(item: Record<string, unknown>): TechnicalKeySignal {
+  const raw = firstReadbackText(item.class_name, item.entity_key, item.class_key);
+  if (!raw) {
+    throw new HttpError(409, "本批新增对象缺少稳定标识，无法证明未写入，未解除阻止。",
+      "GEWU_WRITE_RECONCILIATION_UNCERTAIN");
+  }
+  return { identity: technicalKeyIdentity(raw, false), forms: writeContractKeyForms(raw, "expected", false) };
+}
+
+// adapter_batch_write_ontology selects existing_attr_key > attr_key > name_en;
+// it skips an attribute with none of those fields. Attribute normalization then
+// runs canonical_technical_key(..., avoid_reserved=True).
+function expectedAttributeKeySignal(item: Record<string, unknown>): TechnicalKeySignal {
+  const raw = firstReadbackText(item.existing_attr_key, item.attr_key, item.name_en);
+  if (!raw) {
+    throw new HttpError(409, "本批新增对象属性缺少可写入的技术标识，无法证明未写入，未解除阻止。",
+      "GEWU_WRITE_RECONCILIATION_UNCERTAIN");
+  }
+  return { identity: technicalKeyIdentity(raw, true), forms: writeContractKeyForms(raw, "expected", true) };
+}
+function consistentTechnicalAlias(item: Record<string, unknown>, keys: readonly string[], label: string): string {
+  const values = keys.map(key => readbackText(item[key])).filter(Boolean);
+  if (!values.length) return "";
+  const identities = new Set(values.map(value => technicalKeyIdentity(value)).filter(Boolean));
+  if (identities.size > 1) {
+    throw new HttpError(409, `${label}别名互相矛盾，无法可靠比对，未解除阻止。`,
+      "GEWU_WRITE_RECONCILIATION_UNCERTAIN");
+  }
+  return values[0]!;
+}
+
+function consistentTextAlias(item: Record<string, unknown>, keys: readonly string[], label: string): string {
+  const values = keys.map(key => readbackText(item[key])).filter(Boolean);
+  if (!values.length) return "";
+  if (new Set(values.map(value => value.toLowerCase())).size > 1) {
+    throw new HttpError(409, `${label}别名互相矛盾，无法可靠比对，未解除阻止。`,
+      "GEWU_WRITE_RECONCILIATION_UNCERTAIN");
+  }
+  return values[0]!;
+}
+
+function consistentPredicateAlias(item: Record<string, unknown>, keys: readonly string[], label: string): string {
+  const values = keys.map(key => readbackText(item[key])).filter(Boolean);
+  if (!values.length) return "";
+  let common = predicateSignalForms(values[0]);
+  for (const value of values.slice(1)) {
+    const next = predicateSignalForms(value);
+    common = new Set([...common].filter(form => next.has(form)));
+  }
+  if (!common.size) {
+    throw new HttpError(409, `${label}别名互相矛盾，无法可靠比对，未解除阻止。`,
+      "GEWU_WRITE_RECONCILIATION_UNCERTAIN");
+  }
+  return values[0]!;
+}
+
+function relationshipSignature(item: Record<string, unknown>) {
+  const source = firstRelationshipKey(item.source_entity_key, item.from_entity_key, item.source_class, item.from);
+  const target = firstRelationshipKey(item.target_entity_key, item.to_entity_key, item.target_class, item.to);
+  const predicate = firstRelationshipKey(item.predicate_zh, item.predicate, item.display_name, item.name);
+  return { relationKey: firstRelationshipKey(item.relationship_key), source, target, predicate,
+    summary: `${source}\0${target}\0${predicate}` };
+}
+
+// Mirrors _merge_object_level_relationships in the DataGov ontology adapter:
+// top-level relationships come first, nested relationships (or the relations alias)
+// inherit the owning object as source when omitted, and nested duplicates are
+// skipped by relationship key or by the write-side semantic signature.
+function mergeObjectLevelRelationships(
+  objects: readonly Record<string, unknown>[],
+  relationships: unknown,
+): Record<string, unknown>[] {
+  const merged = relationshipRecords(relationships).map(item => ({ ...item }));
+  const existingKeys = new Set(merged.map(item => firstRelationshipKey(item.relationship_key)).filter(Boolean));
+  const existingSignatures = new Set(merged.map(item => relationshipSignature(item).summary));
+  for (const object of objects) {
+    if (!isReadbackRecord(object)) continue;
+    const objectKey = firstReadbackText(object.class_name, object.entity_key, object.class_key);
+    const nested = object.relationships == null ? object.relations : object.relationships;
+    for (const raw of relationshipRecords(nested)) {
+      const relation = { ...raw };
+      if (!firstReadbackText(relation.source_entity_key, relation.from_entity_key, relation.source_class, relation.from)) {
+        relation.source_entity_key = objectKey;
+      }
+      const signature = relationshipSignature(relation);
+      if (signature.relationKey && existingKeys.has(signature.relationKey)) continue;
+      if (signature.source && signature.target && signature.predicate && existingSignatures.has(signature.summary)) continue;
+      merged.push(relation);
+      existingSignatures.add(signature.summary);
+      if (signature.relationKey) existingKeys.add(signature.relationKey);
+    }
+  }
+  return merged;
+}
+
+// Shared count contract for the workbench unsettled-write view and the trusted
+// batch_write reconciliation. Relationships include both top-level
+// payload.relationships and objects[].relationships / objects[].relations, with
+// the same source inheritance and key/semantic deduplication used by
+// mergeObjectLevelRelationships.
+export function unsettledGewuWriteCounts(input: Record<string, unknown>) {
+  const args = (input as { args?: unknown }).args;
+  const change = Array.isArray(args) ? args[2] : undefined;
+  const payload = change && typeof change === "object" && !Array.isArray(change)
+    ? (change as { payload?: unknown }).payload : undefined;
+  const body = payload && typeof payload === "object" && !Array.isArray(payload)
+    ? payload as Record<string, unknown> : {};
+  const rows = (value: unknown) => value == null ? []
+    : (Array.isArray(value) ? value : [value]).filter(item => item && typeof item === "object" && !Array.isArray(item)) as Record<string, unknown>[];
+  // batch_write only writes attributes nested under payload.objects; R2 reconciliation uses the same scope.
+  const objects = rows(body.objects);
+  const attributes = objects.reduce((count, item) => count + rows(item.attributes).length, 0);
+  const relationships = mergeObjectLevelRelationships(objects, body.relationships);
+  return { objects: objects.length, attributes, relationships: relationships.length, domains: rows(body.domains).length };
+}
+function relationshipComparison(
+  sourceRaw: string,
+  targetRaw: string,
+  predicateZh: string,
+  predicateEn: string,
+  keyValue: unknown,
+): RelationshipComparison {
+  const sourceForms = technicalKeyForms(sourceRaw);
+  const targetForms = technicalKeyForms(targetRaw);
+  const predicateForms = new Set<string>();
+  addSignalForms(predicateForms, predicateSignalForms(predicateZh));
+  addSignalForms(predicateForms, predicateSignalForms(predicateEn));
+  if (!sourceForms.size || !targetForms.size || !predicateForms.size) {
+    throw new HttpError(409, "关系缺少可可靠比对的端点或中英文谓词，未解除阻止。",
+      "GEWU_WRITE_RECONCILIATION_UNCERTAIN");
+  }
+  return { keyForms: technicalKeyForms(keyValue), sourceForms, targetForms, predicateForms };
+}
+
+function readbackRelationshipComparison(item: Record<string, unknown>): RelationshipComparison {
+  const sourceRaw = consistentTechnicalAlias(item,
+    ["from_class", "source_entity_key", "from_entity_key", "source_class", "from"], "可信回读关系源端点");
+  const targetRaw = consistentTechnicalAlias(item,
+    ["to_class", "target_entity_key", "to_entity_key", "target_class", "to"], "可信回读关系目标端点");
+  const predicateZh = consistentTextAlias(item,
+    ["predicate_zh", "edge_alias", "display_name", "name", "predicate"], "可信回读关系中英文谓词");
+  const predicateEn = consistentPredicateAlias(item,
+    ["predicate_en", "edge_name"], "可信回读关系英文谓词");
+  if (!sourceRaw || !targetRaw || !predicateZh || !predicateEn) {
+    throw new HttpError(409, "可信回读关系缺少完整端点或中英文谓词，无法可靠比对，未解除阻止。",
+      "GEWU_WRITE_RECONCILIATION_UNCERTAIN");
+  }
+  return relationshipComparison(sourceRaw, targetRaw, predicateZh, predicateEn, item.relationship_key);
+}
+
+function expectedRelationshipComparisons(merged: readonly Record<string, unknown>[]): RelationshipComparison[] {
+  const expectations: RelationshipComparison[] = [];
+  const keyed = new Map<string, { tripleIdentity: string; comparison: RelationshipComparison }>();
+  for (const item of merged) {
+    const sourceRaw = consistentTechnicalAlias(item,
+      ["source_entity_key", "from_entity_key", "source_class", "from"], "本批关系源端点");
+    const targetRaw = consistentTechnicalAlias(item,
+      ["target_entity_key", "to_entity_key", "target_class", "to"], "本批关系目标端点");
+    const predicateZh = consistentTextAlias(item,
+      ["predicate_zh", "display_name", "name", "predicate", "edge_alias"], "本批关系中英文谓词");
+    const predicateEn = consistentPredicateAlias(item,
+      ["predicate_en", "edge_name"], "本批关系英文谓词");
+    if (!sourceRaw || !targetRaw || !predicateZh || !predicateEn) {
+      throw new HttpError(409, "本批关系缺少完整端点或中英文谓词，无法可靠比对，未解除阻止。",
+        "GEWU_WRITE_RECONCILIATION_UNCERTAIN");
+    }
+    const comparison = relationshipComparison(sourceRaw, targetRaw, predicateZh, predicateEn, item.relationship_key);
+    const keyIdentity = technicalKeyIdentity(item.relationship_key);
+    if (keyIdentity) {
+      const tripleIdentity = [
+        technicalKeyIdentity(sourceRaw),
+        technicalKeyIdentity(targetRaw),
+        [...predicateSignalForms(predicateZh)].sort().join("|"),
+        [...predicateSignalForms(predicateEn)].sort().join("|"),
+      ].join("\0");
+      const prior = keyed.get(keyIdentity);
+      if (prior) {
+        if (prior.tripleIdentity !== tripleIdentity) {
+          throw new HttpError(409, "本批关系键对应不一致的语义三元组，无法可靠比对，未解除阻止。",
+            "GEWU_WRITE_RECONCILIATION_UNCERTAIN");
+        }
+        continue;
+      }
+      keyed.set(keyIdentity, { tripleIdentity, comparison });
+    }
+    expectations.push(comparison);
+  }
+  return expectations;
+}
+
+function relationshipComparisonHit(
+  expected: RelationshipComparison,
+  readbackRelationships: readonly RelationshipComparison[],
+): boolean {
+  if ([...expected.keyForms].some(form => readbackRelationships.some(item => item.keyForms.has(form)))) return true;
+  return readbackRelationships.some(item =>
+    setsIntersect(expected.sourceForms, item.sourceForms)
+    && setsIntersect(expected.targetForms, item.targetForms)
+    && setsIntersect(expected.predicateForms, item.predicateForms));
+}
+
+function hasIncompleteReadbackMarker(value: unknown): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const row = value as Record<string, unknown>;
+  if (row.truncated === true || row.partial === true || row.complete === false || row.filtered === true
+      || row.permissionFiltered === true || row.omitted === true) return true;
+  for (const key of ["omittedCount", "truncatedCount"]) {
+    const count = Number(row[key]);
+    if (Number.isFinite(count) && count > 0) return true;
+  }
+  return false;
+}
+
+/**
+ * Prove a dispatched unknown GeWu batch_write did not apply, using the owner's
+ * authorized readback of the exact ontology. This deliberately fails closed for
+ * updates, malformed reads, a different project/ontology, or any expected key
+ * still present in the readback. It never retries or mutates the ontology.
+ */
+export async function verifyUnsettledGewuWrite(
+  host: PanelOperationHost,
+  input: Record<string, unknown>,
+): Promise<UnsettledGewuWriteReadback> {
+  const outer = argsSchema.safeParse(input);
+  const parsed = outer.success ? writeArgs.safeParse(outer.data.args) : null;
+  if (!parsed?.success || parsed.data[2].action !== "batch_write") {
+    throw new HttpError(409,
+      "只有可核验的 batch_write 新增批次支持可信回读结清；其他动作仍需人工只读核对，未解除阻止。",
+      "GEWU_WRITE_RECONCILIATION_UNCERTAIN");
+  }
+  const [ontologyId, , change] = parsed.data;
+  const payload = change.payload as Record<string, unknown>;
+  if (!Number.isSafeInteger(ontologyId) || ontologyId < 1) {
+    throw new HttpError(409, "未结算写入缺少可回读的本体标识，未解除阻止。",
+      "GEWU_WRITE_RECONCILIATION_UNCERTAIN");
+  }
+  const session = await governanceSession(host.executor.owner);
+  const model = await invokeGeWu(host, "readOntologyModel", { args: [ontologyId] });
+  // The owner GET /v1/ontology/:id contract is OntologyResponse(model_json=export_snapshot)
+  // with full classes/relationships/domains arrays; it has no pagination parameters.
+  const row = model && typeof model === "object" && !Array.isArray(model) ? model as Record<string, unknown> : null;
+  const rowNamespace = typeof row?.namespace === "string" ? row.namespace.trim() : "";
+  const rowVersion = typeof row?.version === "string" ? row.version.trim() : "";
+  const rowStatus = typeof row?.status === "string" ? row.status.trim() : "";
+  if (!row || Number(row.project_id) !== session.projectId || Number(row.id) !== ontologyId) {
+    throw new HttpError(409, "可信回读的项目或本体与目标不一致，未解除阻止。",
+      "GEWU_WRITE_RECONCILIATION_TARGET_CHANGED");
+  }
+  if (!rowNamespace || !rowVersion || !rowStatus || row.created_at == null || row.updated_at == null) {
+    throw new HttpError(409, "可信回读缺少完整本体标识或响应契约字段，未解除阻止。",
+      "GEWU_WRITE_RECONCILIATION_UNCERTAIN");
+  }
+  let graph: Record<string, unknown>;
+  try {
+    const raw = row.model_json;
+    const parsedGraph = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (!parsedGraph || typeof parsedGraph !== "object" || Array.isArray(parsedGraph))
+      throw new Error("model shape");
+    graph = parsedGraph as Record<string, unknown>;
+  } catch {
+    throw new HttpError(409, "可信回读没有返回可用于核验的完整本体结构，未解除阻止。",
+      "GEWU_WRITE_RECONCILIATION_UNCERTAIN");
+  }
+  if (hasIncompleteReadbackMarker(row) || hasIncompleteReadbackMarker(graph)
+      || hasIncompleteReadbackMarker(graph.metadata)
+      || graph.namespace !== rowNamespace || graph.version !== rowVersion || graph.status !== rowStatus
+      || !Object.hasOwn(graph, "classes") || !Object.hasOwn(graph, "relationships") || !Object.hasOwn(graph, "domains")
+      || !Array.isArray(graph.classes) || !Array.isArray(graph.relationships) || !Array.isArray(graph.domains)
+      || !Array.isArray(graph.actions) || !Array.isArray(graph.functions)
+      || !graph.layout || typeof graph.layout !== "object" || Array.isArray(graph.layout)
+      || !graph.metadata || typeof graph.metadata !== "object" || Array.isArray(graph.metadata)) {
+    throw new HttpError(409, "可信回读缺少完整对象、域、关系数组或存在截断/过滤标记，未解除阻止。",
+      "GEWU_WRITE_RECONCILIATION_UNCERTAIN");
+  }
+  const classes = graph.classes as Record<string, unknown>[];
+  const domains = graph.domains as Record<string, unknown>[];
+  const relationships = graph.relationships as Record<string, unknown>[];
+  const readbackClasses: Array<{ readonly forms: ReadonlySet<string>; readonly attributes: ReadonlySet<string>[] }> = [];
+  for (const item of classes) {
+    if (!item || typeof item !== "object" || Array.isArray(item) || !Array.isArray(item.attributes)) {
+      throw new HttpError(409, "可信回读存在不可识别的对象条目，无法证明完整，未解除阻止。",
+        "GEWU_WRITE_RECONCILIATION_UNCERTAIN");
+    }
+    const classSignal = readbackObjectKeySignal(item);
+    const attributeSignals: ReadonlySet<string>[] = [];
+    for (const rawAttribute of item.attributes) {
+      if (!rawAttribute || typeof rawAttribute !== "object" || Array.isArray(rawAttribute)) {
+        throw new HttpError(409, "可信回读存在不可识别的属性条目，无法证明完整，未解除阻止。",
+          "GEWU_WRITE_RECONCILIATION_UNCERTAIN");
+      }
+      attributeSignals.push(readbackAttributeKeySignal(rawAttribute as Record<string, unknown>).forms);
+    }
+    readbackClasses.push({ forms: classSignal.forms, attributes: attributeSignals });
+  }
+  if (domains.some(item => !item || typeof item !== "object" || Array.isArray(item)
+      || !firstReadbackKey(item.domain_key, item.domain, item.key, item.name_zh, item.name))) {
+    throw new HttpError(409, "可信回读存在不可识别的业务域条目，无法证明完整，未解除阻止。",
+      "GEWU_WRITE_RECONCILIATION_UNCERTAIN");
+  }
+  const readbackRelationships = relationships.map(item => readbackRelationshipComparison(item));
+  const objects = Array.isArray(payload.objects) ? payload.objects as Record<string, unknown>[] : [];
+  if (!objects.length) throw new HttpError(409, "未结算写入缺少可核验的新增对象，未解除阻止。",
+    "GEWU_WRITE_RECONCILIATION_UNCERTAIN");
+
+  const expectedObjects = new Map<string, ExpectedObjectSignals>();
+  for (const item of objects) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
+      throw new HttpError(409, "本批新增对象格式不可识别，无法证明未写入，未解除阻止。",
+        "GEWU_WRITE_RECONCILIATION_UNCERTAIN");
+    }
+    const objectSignal = expectedObjectKeySignal(item);
+    let expectedObject = expectedObjects.get(objectSignal.identity);
+    if (!expectedObject) {
+      expectedObject = { forms: new Set<string>(), attributes: new Map<string, Set<string>>() };
+      expectedObjects.set(objectSignal.identity, expectedObject);
+    }
+    addSignalForms(expectedObject.forms, objectSignal.forms);
+    if (Object.hasOwn(item, "attributes") && !Array.isArray(item.attributes)) {
+      throw new HttpError(409, "本批新增对象属性列表不可识别，无法证明未写入，未解除阻止。",
+        "GEWU_WRITE_RECONCILIATION_UNCERTAIN");
+    }
+    for (const rawAttribute of Array.isArray(item.attributes) ? item.attributes : []) {
+      if (!rawAttribute || typeof rawAttribute !== "object" || Array.isArray(rawAttribute)) {
+        throw new HttpError(409, "本批新增对象包含不可识别的属性条目，无法证明未写入，未解除阻止。",
+          "GEWU_WRITE_RECONCILIATION_UNCERTAIN");
+      }
+      const attributeSignal = expectedAttributeKeySignal(rawAttribute as Record<string, unknown>);
+      let attributeForms = expectedObject.attributes.get(attributeSignal.identity);
+      if (!attributeForms) {
+        attributeForms = new Set<string>();
+        expectedObject.attributes.set(attributeSignal.identity, attributeForms);
+      }
+      addSignalForms(attributeForms, attributeSignal.forms);
+    }
+  }
+  const payloadDomains = Array.isArray(payload.domains) ? payload.domains as Record<string, unknown>[] : [];
+  const domainKeys = payloadDomains.map(item => firstReadbackKey(item.domain_key, item.domain, item.key, item.name_zh, item.name));
+  if (domainKeys.some(key => !key)) throw new HttpError(409, "本批业务域存在不可识别键，无法证明未写入，未解除阻止。",
+    "GEWU_WRITE_RECONCILIATION_UNCERTAIN");
+  const expectedDomainKeys = new Set(domainKeys);
+  const expectedRelationships = expectedRelationshipComparisons(
+    mergeObjectLevelRelationships(objects, payload.relationships),
+  );
+
+  const domainNames = new Set(domains.flatMap(item => [
+    firstReadbackKey(item.domain_key), firstReadbackKey(item.domain), firstReadbackKey(item.key), firstReadbackKey(item.name_zh), firstReadbackKey(item.name),
+  ]).filter(Boolean));
+  let matchedKeyCount = 0;
+  for (const expectedObject of expectedObjects.values()) {
+    const matchedClasses = readbackClasses.filter(item => setsIntersect(expectedObject.forms, item.forms));
+    if (!matchedClasses.length) continue;
+    matchedKeyCount += 1;
+    for (const attributeForms of expectedObject.attributes.values()) {
+      if (matchedClasses.some(item => item.attributes.some(forms => setsIntersect(attributeForms, forms)))) {
+        matchedKeyCount += 1;
+      }
+    }
+  }
+  matchedKeyCount += [...expectedDomainKeys].filter(key => key !== null && domainNames.has(key)).length
+    + expectedRelationships.filter(expected => relationshipComparisonHit(expected, readbackRelationships)).length;
+  const expectedAttributeCount = [...expectedObjects.values()]
+    .reduce((count, item) => count + item.attributes.size, 0);
+  const expectedKeyCount = expectedObjects.size + expectedAttributeCount
+    + expectedDomainKeys.size + expectedRelationships.length;
+  const status = typeof row.status === "string" ? row.status : null;
+  const version = typeof row.version === "string" ? row.version : null;
+  const attributeCount = classes.reduce((count, item) => count + (Array.isArray(item.attributes) ? item.attributes.length : 0), 0);
+  const evidence = {
+    status, version, objectCount: classes.length, attributeCount,
+    relationshipCount: relationships.length, expectedKeyCount, matchedKeyCount,
+  };
+  const summary = `project=${session.projectId} expectedOntology=${ontologyId} action=batch_write status=${status ?? "-"} ` +
+    `actualOntology=${ontologyId} actualVersion=${version ?? "-"} objects=${classes.length} attributes=${attributeCount} ` +
+    `relationships=${relationships.length} expectedKeys=${expectedKeyCount} matchedKeys=${matchedKeyCount}`;
+  return {
+    verifiedNotApplied: matchedKeyCount === 0,
+    reason: matchedKeyCount === 0 ? "可信回读未发现本批目标对象、属性、业务域或关系" : "可信回读仍包含本批目标对象、属性、业务域或关系",
+    projectId: session.projectId, ontologyId, summary, evidence,
+  };
+}
+
 // The platform resumes the agent with outcome.message, not the full browser receipt.
 // Report only checked counts and status flags; user-provided model text is not an instruction.
 function writeSummary(result: unknown) {
@@ -555,6 +1237,28 @@ function writeSummary(result: unknown) {
   return "已写入本体 " + ontology_id + (counts.length ? "：" + counts.join("、") : "") + "。请回读核对，未发布版本。";
 }
 
+function analyticsSemanticsAction(value: unknown): "upsert_assets" | "delete_assets" {
+  const row = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+  if (!row || Object.keys(row).some(key => !["op", "assets", "asset_ids"].includes(key))) rejectScope();
+  const action = row.op === undefined || row.op === "" ? "upsert_assets" : row.op;
+  if (action === "delete_assets") {
+    if (!Array.isArray(row.asset_ids) || row.asset_ids.length === 0
+        || row.asset_ids.some(id => !Number.isSafeInteger(Number(id)) || Number(id) <= 0)) rejectScope();
+    return action;
+  }
+  if (action !== "upsert_assets") rejectScope();
+  if (!Array.isArray(row.assets) || row.assets.length === 0 || row.assets.length > 50) rejectScope();
+  for (const raw of row.assets) {
+    const asset = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : null;
+    if (!asset || Object.keys(asset).some(key => !["id", "asset_type", "name", "term", "title", "description", "definition",
+      "aliases", "expression", "conditions", "ontology_refs", "field_refs", "question_refs", "evidence_refs", "confidence",
+      "metadata", "metadata_json"].includes(key))) rejectScope();
+    const assetType = String(asset.asset_type || "");
+    if (!["term", "rule"].includes(assetType) || !String(asset.name ?? asset.term ?? asset.title ?? "").trim()) rejectScope();
+    if (asset.id !== undefined && (!Number.isSafeInteger(Number(asset.id)) || Number(asset.id) <= 0)) rejectScope();
+  }
+  return action;
+}
 function operation(name: string, write: boolean): PanelServerOperation {
   const id = "gewu." + name;
   const common = {
@@ -568,7 +1272,7 @@ function operation(name: string, write: boolean): PanelServerOperation {
     },
   };
   return {
-    ...common, effect: "write",
+    ...common, effect: "write", confirmationPolicy: "metadata",
     labelKey: name === "deleteOntologyModel" ? "panels.gewu.removeModel"
       : name === "publishCurrent" ? "panels.gewu.publishCurrent"
       : name === "startWorkbenchCheck" ? "panels.gewu.checkCurrent" : "panels.gewu.write",
@@ -602,6 +1306,11 @@ function operation(name: string, write: boolean): PanelServerOperation {
         if (args.length !== 1 || !args[0] || typeof args[0] !== "object" || Array.isArray(args[0])) rejectScope();
         return call;
       }
+      if (name === "deleteBusinessQuestion") {
+        const args = argsSchema.parse(call.input).args;
+        if (args.length !== 1 || typeof args[0] !== "string" || !/^[A-Za-z0-9_-]{1,160}$/.test(args[0].trim())) rejectScope();
+        return call;
+      }
       if (name === "saveBusinessQuestion" || name === "saveQuestionValidation") {
         const args = argsSchema.parse(call.input).args;
         if (args.length !== 1 || !args[0] || typeof args[0] !== "object" || Array.isArray(args[0])) rejectScope();
@@ -609,7 +1318,8 @@ function operation(name: string, write: boolean): PanelServerOperation {
       }
       if (name === "applyAnalyticsSemantics") {
         const args = argsSchema.parse(call.input).args;
-        if (args.length !== 1 || !args[0] || typeof args[0] !== "object" || Array.isArray(args[0])) rejectScope();
+        if (args.length !== 1) rejectScope();
+        analyticsSemanticsAction(args[0]);
         return call;
       }
       if (name === "publishAnalyticsSemantics") {
@@ -764,7 +1474,7 @@ function operation(name: string, write: boolean): PanelServerOperation {
         ).join("、") + "（共 " + items.length + " 项）。可能同时更新关联的属性、来源映射、业务域及关系，不发布版本。" };
     } : undefined,
     uploads: name === "uploadSourceFile" ? [{ input: "/file", accept: "any", maxBytes: 52428800 }] : undefined,
-    inspectImpact: withoutImpact.has(name) ? undefined : {
+    inspectImpact: !confirmationRequired.has(name) ? undefined : {
       handlerRef: id + ".inspect-impact",
       async inspect(host, calls) {
         if (name === "writeOntology") {
@@ -772,6 +1482,49 @@ function operation(name: string, write: boolean): PanelServerOperation {
           const args = writeArgs.parse(argsSchema.parse(calls[0]!.input).args);
           if (args[2].action === "apply_operations") return inspectStructure(host, args);
           if (args[2].action === "field_mappings") return inspectMappingWrite(host, args);
+          // Ordinary ontology writes are committed as drafts (metadata
+          // write_ontology requires no confirmation); only the two guarded
+          // structure/mapping actions above need the native impact UI.
+          return null;
+        }
+        if (name === "deleteDatasources") {
+          if (calls.length !== 1) rejectScope();
+          const [payload] = datasourceDeleteCall.parse(calls[0]!.input).args;
+          const { impact, rows, fingerprint } = await datasourceDeletionImpact(
+            host, payload.datasource_ids, payload.purge_files,
+          );
+          if (payload.deletion_fingerprint !== fingerprint) {
+            throw new HttpError(409, "数据源删除影响范围已变化，请重新读取后确认；未执行删除",
+              "GEWU_DATASOURCE_DELETE_IMPACT_CHANGED");
+          }
+          const described = datasourceDeletionSummary(payload, impact, rows);
+          return { summary: described.summary, total: 1, objects: [] };
+        }
+        if (name === "applyAnalyticsSemantics") {
+          if (calls.length !== 1) rejectScope();
+          const args = argsSchema.parse(calls[0]!.input).args;
+          if (args.length !== 1) rejectScope();
+          const action = analyticsSemanticsAction(args[0]);
+          if (action === "upsert_assets") return null;
+          const row = args[0] as Record<string, unknown>;
+          return { summary: "将删除 " + String((row.asset_ids as unknown[]).length) + " 条问数语义；仅在本人在场确认后执行，不会在确认前产生副作用。",
+            total: 1, objects: [] };
+        }
+        if (name === "publishAnalyticsSemantics") {
+          if (calls.length !== 1) rejectScope();
+          if (argsSchema.parse(calls[0]!.input).args.length !== 0) rejectScope();
+          return { summary: "将已确认的问数术语与规则发布到 OntoPlato 问数知识索引；仅在本人在场确认后执行并核对发布结果。",
+            total: 1, objects: [] };
+        }
+        if (name === "applyApiSourceOnboarding") {
+          if (calls.length !== 1) rejectScope();
+          const [values] = argsSchema.parse(calls[0]!.input).args;
+          if (String((values as Record<string, unknown> | undefined)?.op ?? "") !== "commit") return null;
+        }
+        if (name === "sourceAction") {
+          if (calls.length !== 1) rejectScope();
+          const [action] = argsSchema.parse(calls[0]!.input).args;
+          if (["configure_source_change_policy", "scan_source_identity"].includes(String(action || ""))) return null;
         }
         if (name === "deleteOntologyModel") {
           if (calls.length !== 1) rejectScope();
@@ -816,6 +1569,16 @@ function operation(name: string, write: boolean): PanelServerOperation {
         const message = name === "writeOntology" ? writeSummary(result) : undefined;
         return { kind: "success" as const, ...(message && { message }), data: { result }, affected: { objects: [], objectTypes: [] } };
       } catch (error) {
+        // A 4xx response from the trusted owner is a definite no-write refusal
+        // unless post-write verification failed (that remains an unknown outcome).
+        if (name === "writeOntology" && error instanceof HttpError && typeof error.status === "number" &&
+            error.status >= 400 && error.status < 500 && error.code !== "GEWU_WRITE_UNVERIFIED")
+          return { kind: "refusal" as const, code: error.code ?? "GEWU_WRITE_REFUSED", message: error.message };
+        if (name === "writeOntology") {
+          logger.warn(
+            `gewu write outcome unknown intent=${intentId ?? "-"} ${writeLogFacts(input)} code=${error instanceof HttpError ? error.code ?? "-" : error instanceof Error ? error.name : "unknown"}`
+          );
+        }
         // These refusals occur before any DataGov write request and have a definite no-write result.
         if (error instanceof HttpError && typeof error.code === "string" &&
             ["GEWU_MAPPING_CONFIRMATION_REQUIRED", "GEWU_STRUCTURE_CONFIRMATION_REQUIRED",

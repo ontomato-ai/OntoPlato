@@ -1362,6 +1362,7 @@ export const ar = {
   "panels.confirmation.valuesChanged": "تغيّرت القيم في الصفحة. أرسلها من الصفحة أو اطلب من الوكيل البدء من جديد بالقيم الجديدة.",
   "panels.confirmation.cancelled": "تم الإلغاء",
   "panels.confirmation.alreadyExecuted": "تم تنفيذ هذه العملية بالفعل.",
+  "panels.confirmation.unsettled": "تم إرسال هذا الإجراء بالفعل، لكن نتيجته لم تُحسم بعد. تحقق من الحالة الحالية للقراءة فقط قبل المتابعة، ولا تعد الإرسال.",
   "panels.externalMcp.errors.nameRequired": "أدخل اسم الخدمة.",
   "panels.externalMcp.errors.urlRequired": "أدخل عنوان الخدمة.",
   "panels.externalMcp.errors.invalidUrl": "أدخل عنوان http:// أو https:// صالحًا.",

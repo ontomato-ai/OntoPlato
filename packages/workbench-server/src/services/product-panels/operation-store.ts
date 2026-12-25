@@ -1,18 +1,94 @@
-import { readStoredPanelOperationIntent, type PanelOperationIntent, type PanelOperationOutcome } from "@ontomato/contracts/panel-agent";
+import { createHash } from "node:crypto";
+import { readStoredPanelOperationIntent, type PanelHumanOperationIntent, type PanelOperationIntent, type PanelOperationOutcome } from "@ontomato/contracts/panel-agent";
 import type { PanelObjectIdentity } from "@ontomato/contracts/panel-manifest";
 import type { AgentSessionRef } from "@ontomato/contracts/agent-channel";
 import { getPostgresPool, qualifiedTable as t } from "../../infrastructure/postgres";
+import { transaction } from "../../infrastructure/postgres-transaction";
 import { HttpError } from "../../utils/errors";
 import type { AssistantOwner } from "../assistant/store";
 
 import { panelSecretStore } from "./secret-store";
 
 const db = () => getPostgresPool();
+
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    return `{${Object.keys(value as Record<string, unknown>).sort()
+      .map(key => `${JSON.stringify(key)}:${stableJson((value as Record<string, unknown>)[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+export function isGewuTerminalUnknownOutcome(outcome: unknown): boolean {
+  if (!outcome || typeof outcome !== "object") return false;
+  const row = outcome as { kind?: unknown; items?: unknown };
+  if (row.kind === "unknown") return true;
+  return row.kind === "batch" && Array.isArray(row.items)
+    && row.items.some(item => (item as { outcome?: { kind?: unknown } } | null)?.outcome?.kind === "unknown");
+}
+
+export function isGewuUnsettledOutcome(outcome: unknown): boolean {
+  return outcome == null || isGewuTerminalUnknownOutcome(outcome);
+}
+
+const unknownOutcome = isGewuTerminalUnknownOutcome;
+
+/** Only a recorded terminal unknown can be reconciled; null means the dispatch may still be running. */
+export const GEWU_TERMINAL_UNKNOWN_SQL = `(
+  intent->'outcome'->>'kind'='unknown'
+  OR (intent->'outcome'->>'kind'='batch' AND intent->'outcome'->'items' @> '[{"outcome":{"kind":"unknown"}}]'::jsonb)
+)`;
+
+const unsettledSql = `(
+  intent->'outcome' IS NULL
+  OR intent->>'outcome' IS NULL
+  OR ${GEWU_TERMINAL_UNKNOWN_SQL}
+)`;
+
+// The JSONB args value is an array: index 0 and 2 are integers, not text keys.
+// Keep the extracted payload parenthesized before subtracting concurrency/session
+// tokens so PostgreSQL never parses the subtraction against the path expression.
+export const GEWU_WRITE_MATCH_SQL = `intent->'call'->'input'->'args'->>0=$3
+  AND (intent->'call'->'input'->'args'->2->>'action')=$4
+  AND ((intent->'call'->'input'->'args'->2->'payload')
+    - 'scope_hash' - 'expected_revision' - 'expected_effect' - 'session_id')=$5::jsonb`;
+
+export interface GewuWriteGuard {
+  readonly ontologyId: number;
+  readonly action: string;
+  /** Intended effect with session and optimistic-concurrency tokens removed. */
+  readonly effectPayload: Readonly<Record<string, unknown>>;
+  readonly supersedeReason: { readonly code: string; readonly message: string };
+}
+
 export const panelOperationStore = {
+  async getRaw(owner: AssistantOwner, id: string): Promise<unknown> {
+    const row = (await db().query(`SELECT intent FROM ${t("panel_operation_intents")} WHERE domain_id=$1 AND owner_id=$2 AND id=$3`, [owner.domainId,owner.userId,id])).rows[0];
+    if (!row) throw new HttpError(404,"Operation intent not found","NOT_FOUND");
+    return row.intent;
+  },
   async get(owner: AssistantOwner, id: string) {
     const row = (await db().query(`SELECT intent FROM ${t("panel_operation_intents")} WHERE domain_id=$1 AND owner_id=$2 AND id=$3`, [owner.domainId,owner.userId,id])).rows[0];
     if (!row) throw new HttpError(404,"Operation intent not found","NOT_FOUND");
     return readStoredPanelOperationIntent(row.intent);
+  },
+  async listUnsettledGewuWrites(owner: AssistantOwner) {
+    const { rows } = await db().query<{ id: string; intent: unknown }>(
+      `SELECT id,intent FROM ${t("panel_operation_intents")}
+       WHERE domain_id=$1 AND owner_id=$2
+         AND intent->'operation'->>'handlerRef'='gewu.writeOntology'
+         AND intent->>'dispatched'='true'
+         AND intent->'invalidated' IS NULL
+         AND intent->'writeResolution' IS NULL
+         AND ${unsettledSql}
+       ORDER BY id`,
+      [owner.domainId, owner.userId],
+    );
+    // Keep raw rows for the owner-scoped view: historical intents cannot always
+    // satisfy the current intent schema, but still block the same write and must
+    // remain visible to an explicit owner reconciliation.
+    return rows.map(row => ({ id: String(row.id), intent: row.intent }));
   },
   async find(owner: AssistantOwner, id: string) {
     const row = (await db().query(`SELECT intent,owner_id FROM ${t("panel_operation_intents")} WHERE domain_id=$1 AND id=$2`, [owner.domainId,id])).rows[0];
@@ -24,6 +100,111 @@ export const panelOperationStore = {
     const questionId = intent.source.kind === "agent-page" ? intent.source.questionId : null;
     await db().query(`INSERT INTO ${t("panel_operation_intents")} (domain_id,id,owner_id,question_id,intent) VALUES($1,$2,$3,$4,$5) ON CONFLICT(domain_id,id) DO NOTHING`, [owner.domainId,intent.intentId,owner.userId,questionId,intent]);
     return this.get(owner,intent.intentId);
+  },
+  /**
+   * Persist a GeWu write only while no dispatched write with the same target and
+   * intended effect is still unsettled. The advisory lock and insert share one
+   * database transaction, so two Node workers cannot both pass a check-then-insert
+   * race. Undispatched intents are safe to supersede because dispatch claims them
+   * atomically before any owner call; settled refusals/failures are not blockers.
+   */
+  async insertGuardedGewuWrite(
+    owner: AssistantOwner,
+    intent: PanelHumanOperationIntent,
+    guard: GewuWriteGuard,
+  ): Promise<
+    | { readonly kind: "inserted"; readonly intent: PanelHumanOperationIntent; readonly supersededIds: readonly string[] }
+    | { readonly kind: "existing"; readonly intent: PanelHumanOperationIntent; readonly supersededIds: readonly string[] }
+    | { readonly kind: "blocked"; readonly intentId: string; readonly state: "in-flight" | "unknown" }
+  > {
+    const effect = JSON.stringify(guard.effectPayload);
+    const lockKey = createHash("sha256").update(stableJson([
+      owner.domainId, owner.userId, "gewu.writeOntology", guard.ontologyId, guard.action, guard.effectPayload,
+    ])).digest("hex");
+    const reason = JSON.stringify(guard.supersedeReason);
+    const result = await transaction(async client => {
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [lockKey]);
+      const { rows } = await client.query<{ id: string; intent: unknown }>(
+        `SELECT id,intent FROM ${t("panel_operation_intents")}
+         WHERE domain_id=$1 AND owner_id=$2
+           AND intent->'operation'->>'handlerRef'='gewu.writeOntology'
+           AND intent->'invalidated' IS NULL
+           AND (
+             intent->>'dispatched'='false'
+             OR (${unsettledSql} AND intent->'writeResolution' IS NULL)
+           )
+           AND ${GEWU_WRITE_MATCH_SQL}
+         ORDER BY id
+         FOR UPDATE`,
+        [owner.domainId, owner.userId, String(guard.ontologyId), guard.action, effect],
+      );
+      for (const row of rows) {
+        const raw = row.intent && typeof row.intent === "object" ? row.intent as Record<string, unknown> : {};
+        if (raw.invalidated) continue;
+        if (raw.dispatched === true && raw.writeResolution === undefined) {
+          if (raw.outcome === null || raw.outcome === undefined)
+            return { kind: "blocked" as const, intentId: row.id, state: "in-flight" as const };
+          if (unknownOutcome(raw.outcome))
+            return { kind: "blocked" as const, intentId: row.id, state: "unknown" as const };
+        }
+      }
+      const source = intent.source.kind === "agent-page" ? intent.source : null;
+      const existing = rows.find(row => {
+        const raw = row.intent && typeof row.intent === "object" ? row.intent as Record<string, unknown> : {};
+        if (raw.dispatched !== false || raw.invalidated) return false;
+        const candidate = raw.source && typeof raw.source === "object" ? raw.source as Record<string, unknown> : null;
+        if (!source || !candidate || candidate.kind !== "agent-page") return false;
+        return candidate.sessionId === source.sessionId && candidate.runId === source.runId;
+      });
+      let reused: PanelHumanOperationIntent | null = null;
+      if (existing) {
+        try {
+          const parsed = readStoredPanelOperationIntent(existing.intent);
+          if (parsed.kind === "current") reused = parsed.intent;
+        } catch {
+          // A malformed legacy pending row is still undispatched, so it is safe to
+          // supersede below rather than silently reuse an unreadable intent.
+        }
+      }
+      const invalidateIds = rows.map(row => row.id).filter(id => id !== reused?.intentId);
+      if (invalidateIds.length) {
+        await client.query(
+          `UPDATE ${t("panel_operation_intents")}
+           SET intent=jsonb_set(intent,'{invalidated}',$4::jsonb)
+           WHERE domain_id=$1 AND owner_id=$2 AND id=ANY($3::uuid[])
+             AND intent->>'dispatched'='false' AND intent->'invalidated' IS NULL`,
+          [owner.domainId, owner.userId, invalidateIds, reason],
+        );
+      }
+      if (reused) return { kind: "existing" as const, intent: reused, supersededIds: invalidateIds };
+      await client.query(
+        `INSERT INTO ${t("panel_operation_intents")} (domain_id,id,owner_id,question_id,intent)
+         VALUES($1,$2,$3,$4,$5) ON CONFLICT(domain_id,id) DO NOTHING`,
+        [owner.domainId, intent.intentId, owner.userId,
+          intent.source.kind === "agent-page" ? intent.source.questionId : null, intent],
+      );
+      return { kind: "inserted" as const, intent, supersededIds: invalidateIds };
+    });
+    for (const id of result.kind === "blocked" ? [] : result.supersededIds) panelSecretStore.remove(owner, id);
+    return result;
+  },
+  async recordWriteResolution(
+    owner: AssistantOwner,
+    id: string,
+    resolution: NonNullable<PanelHumanOperationIntent["writeResolution"]>,
+  ): Promise<boolean> {
+    const result = await db().query(
+      `UPDATE ${t("panel_operation_intents")}
+       SET intent=jsonb_set(intent,'{writeResolution}',$4::jsonb)
+       WHERE domain_id=$1 AND owner_id=$2 AND id=$3
+         AND intent->'operation'->>'handlerRef'='gewu.writeOntology'
+         AND intent->>'dispatched'='true'
+         AND intent->'writeResolution' IS NULL
+         AND ${GEWU_TERMINAL_UNKNOWN_SQL}
+       RETURNING id`,
+      [owner.domainId, owner.userId, id, JSON.stringify(resolution)],
+    );
+    return (result.rowCount ?? 0) > 0;
   },
   async findByAgentToolCall(owner: AssistantOwner, runId: string, toolCallId: string) {
     const row = (await db().query(

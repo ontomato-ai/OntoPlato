@@ -754,8 +754,17 @@ export async function execute(verb, input = {}, env = process.env, request = fet
     if (intent.autoMode === false && key(intent.questionId)) return { ...receipt, status: 'pending_confirmation' }
     ensure(intent.autoMode === true && intent.questionId === undefined, 'CONFIRMATION_REQUIRED')
     const dispatch = await post('intents/' + intent.intentId + '/dispatch', {})
-    const data = dispatch.outcome?.data?.result
-    ensure(dispatch.intentId === intent.intentId && dispatch.kind === 'dispatched' && dispatch.outcome?.kind === 'success'
+    if (dispatch?.kind === 'not-dispatched') {
+      return { ...receipt, status: 'refused', code: key(dispatch.code) ? dispatch.code : 'WRITE_NOT_DISPATCHED',
+        message: String(dispatch.message || '写入未执行').slice(0, 1500) }
+    }
+    const outcome = dispatch?.outcome
+    if (outcome?.kind === 'refusal' || outcome?.kind === 'failure') {
+      return { ...receipt, status: 'refused', code: key(outcome.code) ? outcome.code : 'WRITE_REFUSED',
+        message: String(outcome.message || '写入未执行').slice(0, 1500) }
+    }
+    const data = outcome?.data?.result
+    ensure(dispatch.intentId === intent.intentId && dispatch.kind === 'dispatched' && outcome?.kind === 'success'
       && data?.success === true && data.outcome !== 'not_applied' && data.action === action
       && data.project_id === projectId && id(data.ontology_id) && (!ontologyId || ontologyId === data.ontology_id),
     'WRITE_UNVERIFIED')

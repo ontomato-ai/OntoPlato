@@ -1,4 +1,5 @@
 """本体建模核心路由"""
+import json
 import logging
 import re
 from typing import Any, Dict, List, Literal, Optional
@@ -24,7 +25,7 @@ from app.schemas import (
 )
 from app.deps import get_current_user, require_permission
 from app.schemas_base import BaseResponse
-from app.exceptions import NotFoundException, BadRequestException
+from app.exceptions import NotFoundException, BadRequestException, ForbiddenException
 from services.ontology_service import ontology_service
 from services.ontology_repository import OntologyRepository
 from services.ontology_snapshot_service import OntologySnapshotService
@@ -366,6 +367,8 @@ async def write_ontology(
         if not current_user.is_superuser and not await _has_project_permission(db, current_user, project_id, 'ontology.edit'):
             raise ForbiddenException('缺少字段映射编辑权限')
         await db.get(Project, project_id, populate_existing=True)
+    actor = current_user.id
+    thread = session_key(actor, request.session_id)
     active = await resolve_active_ontology(db, project_id)
     if action == "field_mappings" and active is not None:
         await db.refresh(active)
@@ -373,10 +376,32 @@ async def write_ontology(
     if active is None:
         if ontology_id != 0 or action not in {"entities", "batch_write"}:
             raise BadRequestException("当前项目没有对应的本体，请重新读取")
-    elif ontology_id != active.id or active.status != "draft":
+    elif ontology_id != active.id:
+        logger.warning(
+            "gewu write target mismatch session=%s expected_ontology_id=%s "
+            "actual_ontology_id=%s actual_status=%s actual_version=%s",
+            thread, ontology_id, active.id, active.status, active.version,
+        )
         raise BadRequestException("当前可编辑本体已变化，请刷新后核对")
-    actor = current_user.id
-    thread = session_key(actor, request.session_id)
+    if active is not None and active.status != "draft":
+        previous_status = active.status
+        try:
+            # Published releases remain immutable OntologyVersion rows. Editing
+            # again only moves the active working copy back to draft, matching
+            # the other ontology edit routes.
+            _ensure_draft_or_downgrade(active)
+        except ForbiddenException:
+            logger.warning(
+                "gewu write status refused session=%s ontology_id=%s "
+                "actual_status=%s actual_version=%s",
+                thread, active.id, active.status, active.version,
+            )
+            raise
+        logger.info(
+            "gewu write opened working copy session=%s ontology_id=%s "
+            "previous_status=%s actual_version=%s",
+            thread, active.id, previous_status, active.version,
+        )
     context = SimpleNamespace(project_id=project_id, owner_user_id=actor,
                               conversation_id=thread, module="ontology_modeling")
     args = {**changes, "project_id": project_id}
@@ -418,6 +443,11 @@ async def write_ontology(
         raise
     if not applied:
         await db.rollback()
+        if active is not None:
+            try:
+                await db.refresh(active)
+            except Exception:
+                pass
         detail = result.get("detail") if isinstance(result.get("detail"), dict) else result
         validation = detail.get("validation") or {}
         issues = validation.get("issues", []) if isinstance(validation, dict) else []
@@ -427,8 +457,23 @@ async def write_ontology(
         ):
             message = ("关系谓词不能包含端点名称或其名词后缀。请只使用业务动词，"
                        "如「跟进 / follows」，不要拼接对象名；未经核实的基数请省略。")
+        actual = {
+            "expected_ontology_id": ontology_id,
+            "actual_ontology_id": active.id if active is not None else None,
+            "actual_status": active.status if active is not None else None,
+            "actual_version": active.version if active is not None else None,
+            "expected_revision": changes.get("expected_revision") or changes.get("expected_effect"),
+            "scope_hash": changes.get("scope_hash"),
+        }
+        logger.warning(
+            "gewu write not applied session=%s ontology_id=%s action=%s status=%s "
+            "expected_revision=%s actual_version=%s",
+            thread, ontology_id, action, status,
+            actual["expected_revision"], actual["actual_version"],
+        )
         return BaseResponse.fail(code=409, message="本次变更已整体回滚。" + message,
-                                 error_code="not_applied" if ok else status)
+                                 error_code="not_applied" if ok else status,
+                                 error_detail=json.dumps(actual, ensure_ascii=False))
     if not ontology_id:
         await db.get(Project, project_id, populate_existing=True)
         created = await resolve_active_ontology(db, project_id)
