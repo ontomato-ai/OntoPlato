@@ -27,6 +27,8 @@ node scripts/agent-runtime/load-baseline.mjs --base-url http://127.0.0.1:8080 --
 
 运行时默认最多同时执行 10 个根运行，可通过 `AGENT_RUNTIME_EXECUTION_CONCURRENCY` 调整。委派运行沿原调用链启动，父运行等待子任务时继续占用根槽位，子任务可继续执行。排队期间，已结束运行会释放原生引擎进程，避免闲置进程与下一批运行叠加占用内存。宿主准备默认同时执行 4 个，通过 `AGENT_RUNTIME_PREPARATION_CONCURRENCY` 调整，回调超时从获得准备槽位后开始计算。引擎启动默认同时执行 10 个，通过 `AGENT_RUNTIME_STARTUP_CONCURRENCY` 调整。根运行、宿主准备与引擎启动队列各最多等待 64 个操作，通过 `AGENT_RUNTIME_STARTUP_QUEUE_CAPACITY` 调整并重建服务。准备与启动槽位在模型执行前释放，父任务等待取数子任务期间可以继续启动子任务。已受理运行等待引擎启动时显示排队提示，耗时记录中的 `queueWaitMs` 为引擎启动前的排队时间，`preparationMs` 包含该等待。宿主准备阶段的排队和回调耗时写入 `RUN_ADMISSION_PREPARATION` 日志。准备回调超时返回 `AGENT_PROVIDER_TIMEOUT`。Workbench 对读取链路的网络故障或 HTTP 502／503／504 最多重试两次。
 
+实时页面工具（`observe_display`、`present`、`fill_form` 和 `page_action`）遇到页面连接不可用时，会每两秒重试，最多等待 180 秒，让当前浏览器或重新打开的同一会话有机会接回调用。超时后会返回 `PRESENTATION_WAIT_TIMEOUT`，提示重新打开会话后再试；写操作只在收到明确的页面不可用结果后重试，等待超时本身不会自动重发写操作。
+
 开发者可用本地确定性模型端点运行协调回归，覆盖真实 PI 进程在等待页面时的 1、5、15 并发恢复。
 
 ```bash
