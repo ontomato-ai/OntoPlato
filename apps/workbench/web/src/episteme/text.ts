@@ -43,7 +43,7 @@ const messages = {
   askPlaceholder: ["例如：校园巡检有哪些要求？", "For example: What are the campus inspection requirements?"],
   answerEmpty: ["输入问题，查看回答和对应的原文或事实依据", "Ask a question to see an answer and its document or fact sources"],
   auto: ["自动判断", "Automatic"], narrative: ["文档依据", "Document evidence"], fact: ["业务事实", "Business facts"], mixed: ["文档和事实", "Documents and facts"],
-  partialAnswer: ["仅找到部分依据。请核对下方引用。", "Only partial evidence was found. Review the cited sources below."],
+  partialAnswer: ["回答仅包含部分结果，请结合说明和引用核对。", "Only part of the answer is shown. Review the notes and cited sources."],
   insufficientAnswer: ["当前证据不足，无法回答。", "There is insufficient evidence to answer."],
   evidenceDetail: ["查看依据", "View evidence"],
 
