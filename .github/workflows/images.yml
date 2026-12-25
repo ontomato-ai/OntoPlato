@@ -1,6 +1,7 @@
 name: Images
 
 # develop pushes (and manual runs on develop) publish the moving dev tag (linux/amd64 only);
+# feat/taxis pushes publish the independent taxis tag (linux/amd64 only);
 # v<major>.<minor>.<patch>-rc.<N> tags (on a release/* branch) publish <version> and rc (amd64 + arm64);
 # v<major>.<minor>.<patch> tags on main promote the final RC indexes to <version> and latest;
 # other v* tag shapes do not build or publish images.
@@ -18,7 +19,7 @@ name: Images
 on:
   workflow_dispatch:
   push:
-    branches: ["develop", "ci/**"]
+    branches: ["develop", "feat/taxis", "ci/**"]
     tags: ["v*"]
 
 concurrency:
@@ -55,7 +56,7 @@ jobs:
     if: ${{ !cancelled() && ((needs.tag-guard.result == 'success' && needs.tag-guard.outputs.kind == 'rc') || (github.ref_type == 'branch' && (github.event_name != 'push' || github.ref != 'refs/heads/develop' || vars.IMAGES_AUTO_BUILD != 'false'))) }}
     strategy:
       fail-fast: false
-      matrix: ${{ fromJson(github.ref == 'refs/heads/develop' && '{"include":[{"arch":"amd64","runner":"ubuntu-24.04"}]}' || '{"include":[{"arch":"amd64","runner":"ubuntu-24.04"},{"arch":"arm64","runner":"ubuntu-24.04-arm"}]}') }}
+      matrix: ${{ fromJson((github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/feat/taxis') && '{"include":[{"arch":"amd64","runner":"ubuntu-24.04"}]}' || '{"include":[{"arch":"amd64","runner":"ubuntu-24.04"},{"arch":"arm64","runner":"ubuntu-24.04-arm"}]}') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     outputs:
@@ -115,7 +116,7 @@ jobs:
 
       - name: Push the images of this architecture
         id: push
-        if: github.ref == 'refs/heads/develop' || github.ref_type == 'tag' || startsWith(github.ref, 'refs/heads/ci/')
+        if: github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/feat/taxis' || github.ref_type == 'tag' || startsWith(github.ref, 'refs/heads/ci/')
         run: |
           builds=$(bash scripts/registry.sh push "$ARCH")
           printf '%s\n' "$builds"
@@ -131,7 +132,7 @@ jobs:
       ${{ !cancelled() && (
         (needs.tag-guard.result == 'success' && needs.tag-guard.outputs.kind == 'release') ||
         (needs.build.result == 'success' && (github.ref == 'refs/heads/develop' ||
-          startsWith(github.ref, 'refs/heads/ci/') || needs.tag-guard.outputs.kind == 'rc'))
+          github.ref == 'refs/heads/feat/taxis' || startsWith(github.ref, 'refs/heads/ci/') || needs.tag-guard.outputs.kind == 'rc'))
       ) }}
     runs-on: ubuntu-24.04
     steps:

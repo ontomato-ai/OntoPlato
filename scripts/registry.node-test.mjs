@@ -148,7 +148,7 @@ test("Images publishes the Data Governance DAG image and Compose keeps it in Wat
   assert.match(dockerfile, /COPY --from=node \/usr\/local\/bin\/node/);
 });
 
-test("develop pushes publish amd64-only dev (never edge) and ci/** rehearsals publish dual-arch build tags", (t) => {
+test("develop and feat/taxis publish independent amd64-only channels and ci/** rehearsals publish dual-arch build tags", (t) => {
   const { developSha, runScript } = createFixtureRepo(t);
   const build = "5.0.0-dev-ci100.1-gabcdef123456";
 
@@ -170,6 +170,20 @@ test("develop pushes publish amd64-only dev (never edge) and ci/** rehearsals pu
   ]);
   assert.ok(!dev.createdTags.some((tag) => tag.endsWith(":edge")), "develop must not publish :edge");
   assert.match(dev.stdout, new RegExp(`CI_PUBLISH_RESULT=published image=ontoplato-workbench tags=dev,${build}`));
+
+  const taxis = runScript("index", {
+    refType: "branch",
+    refName: "feat/taxis",
+    checkout: developSha,
+    builds: [`ontoplato-workbench=${build}`],
+  });
+  assert.deepEqual(taxis.invocations, [
+    dev.invocations[0],
+    {
+      target: "ghcr.io/ontomato-ai/ontoplato-workbench:taxis",
+      sources: [`ghcr.io/ontomato-ai/ontoplato-workbench:${build}`],
+    },
+  ]);
 
   const rehearsal = runScript("index", {
     refType: "branch",

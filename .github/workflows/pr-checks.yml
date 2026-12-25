@@ -4,7 +4,7 @@ on:
   push:
     branches: ["develop"]
   pull_request:
-    branches: ["develop", "release/*", "main"]
+    branches: ["develop", "release/*", "main", "feat/taxis"]
   workflow_call:
   workflow_dispatch:
     inputs:

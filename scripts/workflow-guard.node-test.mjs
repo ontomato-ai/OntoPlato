@@ -126,9 +126,9 @@ test("images workflow builds amd64-only for develop without waiting on checks an
   const buildJob = jobs.get("build") ?? "";
   assert.match(buildJob, /^\s*needs:\s*\[tag-guard\]/m);
   const matrixMatch = buildJob.match(
-    /^\s*matrix:\s*\$\{\{\s*fromJson\(github\.ref == 'refs\/heads\/develop' && '([^']+)' \|\| '([^']+)'\)\s*\}\}\s*$/m,
+    /^\s*matrix:\s*\$\{\{\s*fromJson\(\(github\.ref == 'refs\/heads\/develop' \|\| github\.ref == 'refs\/heads\/feat\/taxis'\) && '([^']+)' \|\| '([^']+)'\)\s*\}\}\s*$/m,
   );
-  assert.ok(matrixMatch, "build job matrix must branch on refs/heads/develop via fromJson");
+  assert.ok(matrixMatch, "build job matrix must select amd64 for develop and feat/taxis via fromJson");
   assert.deepEqual(JSON.parse(matrixMatch[1]), {
     include: [{ arch: "amd64", runner: "ubuntu-24.04" }],
   });
@@ -151,7 +151,7 @@ test("images workflow builds amd64-only for develop without waiting on checks an
 
 test("pr-checks workflow covers required branches and exposes the aggregate checks gate", () => {
   const workflow = readFileSync(join(github, "workflows", "pr-checks.yml"), "utf8");
-  assert.match(workflow, /pull_request:\s*\n\s*branches:\s*\["develop",\s*"release\/\*",\s*"main"\]/);
+  assert.match(workflow, /pull_request:\s*\n\s*branches:\s*\["develop",\s*"release\/\*",\s*"main",\s*"feat\/taxis"\]/);
   assert.match(workflow, /push:\s*\n\s*branches:\s*\["develop"\]/);
 
   const jobs = parseWorkflowJobs(workflow);

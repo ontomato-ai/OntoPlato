@@ -13,6 +13,7 @@
 #   develop push / manual run      -> dev (linux/amd64 only)
 #   v<major>.<minor>.<patch>-rc.<N> on release/* -> <version>, rc (amd64 + arm64)
 #   v<major>.<minor>.<patch>        on main      -> <version>, latest from the final RC
+#   feat/taxis push / manual run   -> taxis (linux/amd64 only)
 #   ci/** rehearsal                -> immutable <build> only (amd64 + arm64)
 # Other v* tag shapes do not publish images.
 # Runs from the repository root: the public quick-start files are in deploy/.
@@ -272,6 +273,7 @@ index() {
   local -a arches=("${ARCHES[@]}") tags=() images=() sources=() inputs=()
   case "$GITHUB_REF_TYPE:$name" in
     branch:develop) arches=(amd64); tags=(dev) ;;
+    branch:feat/taxis) arches=(amd64); tags=(taxis) ;;
     branch:ci/*) ;;
     tag:*)
       kind=$(tag_kind "$name")
