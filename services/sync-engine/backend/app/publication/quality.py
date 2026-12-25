@@ -244,6 +244,16 @@ def data_sync_skip_receipts(plan: dict[str, Any], *, dispatch_only: bool = True,
         if isinstance(item, dict)
         and (key := _issue_text(item.get('relationship_key') or item.get('edge_name')))
     }
+
+    def _non_data_relationship(relation: dict[str, Any]) -> bool:
+        """Semantic/deferred relations have no instance plan to skip or repair."""
+        mode = _issue_text(relation.get('materialization_mode')).lower()
+        if mode in {'semantic_only', 'deferred'}:
+            return True
+        definition = relation.get('relationship_definition')
+        return isinstance(definition, dict) and _issue_text(definition.get('realization')).lower() in {'semantic_only', 'deferred'}
+
+    semantic_relationships = {key for key, item in relationships.items() if _non_data_relationship(item)}
     receipts: dict[tuple[str, str, str, str], dict[str, Any]] = {}
     skipped_classes = set()
 
@@ -256,6 +266,10 @@ def data_sync_skip_receipts(plan: dict[str, Any], *, dispatch_only: bool = True,
             # 已由生产方移出映射包的规则可能只保留规则 ID，仍需出具回执。
             name, field = '', ''
         if level == 'relationship' and not relationship:
+            return
+        # Frozen legacy plans may still carry semantic skip receipts. They are
+        # declarations, not execution gaps; pending materialized relations stay.
+        if level == 'relationship' and relationship in semantic_relationships:
             return
         if level == 'class':
             skipped_classes.add(name)
@@ -325,7 +339,8 @@ def data_sync_skip_receipts(plan: dict[str, Any], *, dispatch_only: bool = True,
         if skipped:
             add('relationship_endpoint_skipped', 'relationship', relationship=key, skipped_classes=skipped,
                 message=f'关系 {key} 的端点对象 {"、".join(skipped)} 已跳过，本次跳过关系实例写入。')
-    items = list(receipts.values())
+    items = [item for item in receipts.values()
+             if not (item.get('level') == 'relationship' and item.get('relationship_key') in semantic_relationships)]
     return dispatch_scope_skips(plan, items, sync_scope) if dispatch_only else items
 
 

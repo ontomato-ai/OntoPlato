@@ -83,13 +83,23 @@ def test_source_free_three_intents_retain_many_to_many_structure(realization, bu
     rel["evidence_refs"] = []
     rel["materialization_status"] = "pending"
     jsonrule, summary = builder(plan["ontology"])
-    assert summary["class_count"] == 2 and summary["relationship_count"] == 1
-    assert len(jsonrule["classDefs"]) == (3 if builder is build_relational_jsonrule else 2)
-    assert summary["relationship_cardinalities"] == {"student_takes_course": "many_to_many"}
-    # 结构可输出不等于数据可执行；materialize 缺证据仍必须被拒绝。
-    if realization == "materialize":
-        with pytest.raises(ValueError, match="物化依赖未就绪"):
-            MappingIRExecutor(plan)
+    assert summary["class_count"] == 2
+    if builder is build_relational_jsonrule and realization != "materialize":
+        # 非物化意图只输出无语义字段的 ontomap 边；不生成物理列或联接视图。
+        assert summary["relationship_count"] == 0
+        assert summary["semantic_relationship_count"] == 1
+        assert summary["query_relationship_count"] == 1
+        assert len(jsonrule["classDefs"]) == 2
+        assert summary["relationship_cardinalities"] == {}
+        assert jsonrule["relationshipDefs"]["student_takes_course"].keys() >= {"fromClass", "toClass", "desc"}
+        assert not {"fromField", "toField"} & jsonrule["relationshipDefs"]["student_takes_course"].keys()
+    else:
+        assert summary["relationship_count"] == 1
+        assert len(jsonrule["classDefs"]) == (3 if builder is build_relational_jsonrule else 2)
+        assert summary["relationship_cardinalities"] == {"student_takes_course": "many_to_many"}
+    # 结构可输出不等于数据可执行；缺少验证证据的 materialize 关系不得进入执行器。
+    executor = MappingIRExecutor(plan)
+    assert executor.relation_context_specs_for_scan("association_row") == ()
 
 
 @pytest.mark.parametrize("family", ["postgresql", "mysql", "dm"])

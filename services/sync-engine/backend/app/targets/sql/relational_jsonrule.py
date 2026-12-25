@@ -166,6 +166,7 @@ def build_relational_jsonrule(ontology_dict: dict[str, Any]) -> tuple[dict[str, 
     business_attribute_count = sum(len(item.get("attrs") or []) for item in class_defs)
     query_tables: dict[str, dict[str, Any]] = {}
     relationship_defs: dict[str, dict[str, Any]] = {}
+    semantic_relationship_keys: list[str] = []
     for index, rel in enumerate(relationships):
         from_raw = str(rel.get("from_class") or rel.get("source_entity_key") or "").strip()
         to_raw = str(rel.get("to_class") or rel.get("target_entity_key") or "").strip()
@@ -181,6 +182,17 @@ def build_relational_jsonrule(ontology_dict: dict[str, Any]) -> tuple[dict[str, 
         desc = _relation_desc(str(rel.get("relation_alias") or rel.get("edge_alias") or rel.get("description") or ""))
         projection = model.relations.get(key)
         if projection is None:
+            if not _relation_is_materialized(rel):
+                # Semantic/deferred relations have no physical FK or link view,
+                # but their fieldless semantic ontomap edge must remain visible.
+                if key in relationship_defs:
+                    raise ValueError(f"sql_query_relationship_key_collision: {key}")
+                relationship_defs[key] = {
+                    "fromClass": from_class,
+                    "toClass": to_class,
+                    "desc": desc,
+                }
+                semantic_relationship_keys.append(key)
             continue
         if projection.kind == "link":
             view = relation_query_view_name(key)
@@ -231,6 +243,7 @@ def build_relational_jsonrule(ontology_dict: dict[str, Any]) -> tuple[dict[str, 
         "attribute_count": business_attribute_count,
         "query_attribute_count": sum(len(item.get("attrs") or []) for item in class_defs),
         "relationship_count": len(model.relations),
+        "semantic_relationship_count": len(semantic_relationship_keys),
         "query_relationship_count": len(relationship_defs),
         # 基数保留为治理摘要，不擅自扩展问数直连关系字段。
         "relationship_cardinalities": {
