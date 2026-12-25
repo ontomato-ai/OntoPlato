@@ -40,3 +40,11 @@ it("never substitutes another passage for a missing historical citation", async 
   await view.get("button").trigger("click");
   expect(view.emitted("source")).toHaveLength(1);
 });
+
+it("shows the cited video frame and its timestamp above the source excerpt", () => {
+  wrapper = mount(CitationExcerpt, { props: { passages, selectedId: "p", markdown: true, image: "blob:frame", frameLocation: "0:15" }, global: {
+    plugins: [createI18n({ legacy: false, locale: "en", messages: {} })],
+  } });
+  expect(wrapper.get(".excerpt-frame img").attributes("src")).toBe("blob:frame");
+  expect(wrapper.get(".excerpt-frame figcaption").text()).toBe("Video frame · 0:15");
+});
