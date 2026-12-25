@@ -422,6 +422,202 @@ class EpistemeStorePostgresTest extends PostgresTestDatabase {
         }
     }
 
+    @Test void opportunityArchiveRequiresTheBusinessWriteAndCanPublishRecoverAndReplay() {
+        String domain = "episteme-opportunity-" + UUID.randomUUID();
+        var actor = new QueryAccessService.GrantUser("seller", domain);
+        var ontology = mock(AdminService.class);
+        var configs = mock(BusinessConfigService.class);
+        when(configs.get(domain)).thenReturn(new BusinessConfig());
+        var opportunityAttributes = new ArrayList<JSONObject>();
+        for (String field : EpistemeActions.OPPORTUNITY_ARCHIVE_ATTRIBUTES) {
+            opportunityAttributes.add(JSONObject.of("name", field, "showName", field, "type", "text", "enable", true));
+        }
+        opportunityAttributes.add(JSONObject.of("name", "id", "showName", "ID", "type", "varchar", "enable", true, "primaryKey", true));
+        opportunityAttributes.add(JSONObject.of("name", "name", "showName", "Name", "type", "text", "enable", true));
+        opportunityAttributes.add(JSONObject.of("name", "opportunity_code", "showName", "Code", "type", "varchar", "enable", true));
+        opportunityAttributes.add(JSONObject.of("name", "notes", "showName", "Notes", "type", "text", "enable", true));
+        var opportunityDefinition = JSONObject.of("className", "opportunity", "classDesc", "Opportunity", "attrs", opportunityAttributes);
+        var rule = JSONObject.of("classDefs", JSONArray.of(JSONObject.of("name", "opportunity", "attrs", opportunityAttributes)), "classList", List.of("opportunity"),
+            "relationshipDefs", new JSONObject(), "relationship_rule", new JSONObject());
+        when(ontology.getPrettyJSONRule(domain)).thenReturn(rule);
+        when(ontology.getJSONRule(domain)).thenReturn(Map.of("classDef", List.of(opportunityDefinition)));
+        var schema = new EpistemeSchema(jdbc, ontology, configs);
+        var authority = mock(EpistemeAuthority.class);
+        var reads = mock(EpistemeReadService.class);
+        var parser = mock(EpistemeParser.class);
+        var actions = new EpistemeActions(jdbc, new DataSourceTransactionManager(dataSource), mock(ActionDao.class),
+            mock(FunctionDao.class), ontology, authority, reads, mock(EpistemeExtraction.class));
+        actions.setParser(parser);
+        actions.setLangService((lang, key) -> key);
+        String docs = EpistemeSchema.table(domain, "episteme_document");
+        String versions = EpistemeSchema.table(domain, "episteme_version");
+        String media = EpistemeSchema.table(domain, "episteme_media");
+        String bindings = EpistemeSchema.table(domain, "episteme_attribute_document_binding");
+        String mentions = EpistemeSchema.table(domain, "episteme_mention");
+        String outbox = EpistemeSchema.table(domain, "episteme_opportunity_history_outbox");
+        var parserOffline = new java.util.concurrent.atomic.AtomicBoolean(false);
+        doAnswer(call -> {
+            if (parserOffline.get()) throw new IllegalStateException("fixture parser outage");
+            JSONObject body = call.getArgument(1);
+            String version = body.getString("version_id");
+            byte[] bytes = jdbc.queryForObject("SELECT bytes FROM " + media + " WHERE id=?", byte[].class, version);
+            body.put("parser_version", "fixture");
+            body.put("passages", JSONArray.of(JSONObject.of("id", "passage-" + version, "text",
+                new String(bytes, java.nio.charset.StandardCharsets.UTF_8))));
+            return null;
+        }).when(parser).populate(any(), any(), any());
+        thenReturnOpportunity(reads, authority, "old-pain", "");
+        try {
+            schema.install(domain);
+            jdbc.update("INSERT INTO " + EpistemeSchema.table(domain, "episteme_space")
+                + " (id,title,owner_id,labels,state) VALUES (?,?,?,?,?)", "space-test", "Archive", actor.getId(), "[]", "active");
+            String creationMarker = "【商机创建回执】" + JSONObject.of("request_hash", "a".repeat(64)).toJSONString();
+            var init = JSONObject.of("phase", "prepare", "origin_action_id", "create-action", "request_id", "create-1",
+                "mutation_marker", creationMarker,
+                "class_name", "opportunity", "object_id", "opp-for-archive", "space_id", "space-test",
+                "document_title", EpistemeActions.opportunityArchiveTitle("EX-1", "opp-for-archive"), "attribute_names", EpistemeActions.OPPORTUNITY_ARCHIVE_ATTRIBUTES,
+                "changes", new JSONArray(), "ensure_only", true);
+            var prepared = JSONObject.from(actions.appendAttributeHistory(actor, init, "zh-CN"));
+            assertEquals("pending", prepared.getString("status"));
+            init.put("phase", "commit");
+            assertThrows(IllegalStateException.class, () -> actions.appendAttributeHistory(actor, init, "zh-CN"));
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM " + docs, Integer.class));
+            thenReturnOpportunity(reads, authority, "old-pain", creationMarker);
+            var initial = JSONObject.from(actions.appendAttributeHistory(actor, init, "zh-CN"));
+            String document = initial.getString("document_id");
+            assertEquals("archive_ready", initial.getString("status"));
+            assertEquals(EpistemeActions.opportunityArchiveTitle("EX-1", "opp-for-archive"),
+                jdbc.queryForObject("SELECT title FROM " + docs + " WHERE id=?", String.class, initial.getString("document_id")));
+            assertEquals(EpistemeActions.opportunityArchiveTitle("EX-1", "opp-for-archive"),
+                jdbc.queryForObject("SELECT filename FROM " + versions + " WHERE id=?", String.class, initial.getString("version_id")));
+            assertEquals(45, jdbc.queryForObject("SELECT COUNT(*) FROM " + bindings + " WHERE document_id=?", Integer.class, document));
+            assertEquals(initial, JSONObject.from(actions.appendAttributeHistory(actor, init, "zh-CN")));
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM " + docs, Integer.class));
+            var update = new JSONObject(init);
+            String marker = "【普通信息修改 #0123456789abcdef0123456789abcdef】";
+            update.put("phase", "prepare"); update.put("request_id", "page-edit-1"); update.put("origin_action_id", "edit-action");
+            update.put("ensure_only", false); update.put("mutation_marker", marker);
+            update.put("changes", JSONArray.of(JSONObject.of("attribute_name", "pain_points", "old_value", "old-pain",
+                "new_value", null, "changed_at", "2026-12-25 12:00:00", "section_title", "Clear pain points", "source", "page")));
+            actions.appendAttributeHistory(actor, update, "zh-CN");
+            update.put("phase", "commit");
+            assertThrows(IllegalStateException.class, () -> actions.appendAttributeHistory(actor, update, "zh-CN"));
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM " + versions, Integer.class));
+            thenReturnOpportunity(reads, authority, null, marker + "\n" +
+                JSONObject.of("archive_request_id", "page-edit-1", "fields", List.of("pain_points")).toJSONString());
+            parserOffline.set(true);
+            assertThrows(IllegalStateException.class, () -> actions.appendAttributeHistory(actor, update, "zh-CN"));
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM " + outbox + " WHERE state='pending'", Integer.class));
+            assertEquals(initial.getString("version_id"), jdbc.queryForObject("SELECT current_version_id FROM " + docs + " WHERE id=?", String.class, document));
+            parserOffline.set(false);
+            // Advance only the test queue's retry clock; do not submit the business edit again.
+            jdbc.update("UPDATE " + outbox + " SET updated_at=now() - interval '1 hour' WHERE state='pending'");
+            var members = mock(io.ontomato.dataengine.service.agent.AgentExecutionAccess.class);
+            when(members.requireMember(domain, "seller")).thenReturn(actor);
+            var definitions = mock(io.ontomato.dataengine.service.ActionService.class);
+            var editAction = new Action();
+            editAction.setId("edit-action"); editAction.setDomainId(domain); editAction.setStatus(Action.STATUS_PUBLISHED);
+            editAction.setTarget(new io.ontomato.dataengine.bean.action.ActionTarget("opportunity", "opp_id"));
+            when(definitions.queryById("edit-action")).thenReturn(editAction);
+            var actionAuth = mock(ActionAuthorization.class);
+            when(actionAuth.requireExecution(any(), eq(editAction), any(), eq(ExecutionTarget.LIVE)))
+                .thenReturn(new io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup.Admission(true, List.of()));
+            var recovery = new OpportunityArchiveRecovery(jdbc, actions, authority, schema, members, definitions, actionAuth,
+                mock(io.ontomato.dataengine.service.OntologyQueryService.class), "");
+            recovery.recoverDomain(domain, JSONObject.of("spaceId", "space-test", "createActionId", "create-action", "updateActionId", "edit-action"));
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM " + outbox + " WHERE state='pending'", Integer.class));
+            verify(members).requireMember(domain, "seller");
+            var committed = JSONObject.from(actions.appendAttributeHistory(actor, update, "zh-CN"));
+            assertEquals("history_appended", committed.getString("status"));
+            assertEquals(document, committed.getString("document_id"));
+            assertEquals(committed, JSONObject.from(actions.appendAttributeHistory(actor, update, "zh-CN")));
+            assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM " + versions + " WHERE document_id=?", Integer.class, document));
+            byte[] bytes = jdbc.queryForObject("SELECT bytes FROM " + media + " WHERE id=?", byte[].class, committed.getString("version_id"));
+            String markdown = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
+            assertTrue(markdown.contains("old-pain"));
+            assertTrue(markdown.contains("新值：（未填写）"));
+            assertTrue(markdown.contains("操作人：seller"));
+            assertEquals(1, markdown.split("archive-event:", -1).length - 1);
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM " + outbox + " WHERE state='pending'", Integer.class));
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM " + mentions + " m JOIN "
+                + EpistemeSchema.table(domain, "episteme_passage") + " p ON p.id=m.passage_id"
+                + " WHERE m.document_id=? AND m.state='confirmed' AND p.version_id=?", Integer.class, document, committed.getString("version_id")));
+            // A different existing opportunity has no document. Its first confirmed edit must not reuse this archive.
+            String secondOpportunity = "opp-without-archive";
+            var second = new JSONObject(update);
+            second.put("object_id", secondOpportunity);
+            second.put("document_title", EpistemeActions.opportunityArchiveTitle("EX-1", secondOpportunity));
+            second.put("phase", "prepare"); second.put("request_id", "dialogue-edit-2");
+            second.put("changes", JSONArray.of(
+                JSONObject.of("attribute_name", "summary", "old_value", null, "new_value", "New summary",
+                    "changed_at", "2026-12-25 12:01:00", "section_title", "Set summary", "source", "销售对话"),
+                JSONObject.of("attribute_name", "pain_points", "old_value", null, "new_value", "New detail",
+                    "changed_at", "2026-12-25 12:01:00", "section_title", "Set pain points", "source", "销售对话")));
+            var noArchiveAccess = mock(QueryAccessService.Access.class);
+            when(authority.access(any())).thenReturn(noArchiveAccess);
+            when(reads.liveObject(noArchiveAccess, "opportunity", secondOpportunity))
+                .thenReturn(JSONObject.of("properties", new JSONArray()));
+            actions.appendAttributeHistory(actor, second, "zh-CN");
+            when(reads.liveObject(noArchiveAccess, "opportunity", secondOpportunity)).thenReturn(JSONObject.of("properties", JSONArray.of(
+                JSONObject.of("name", "opportunity_code", "value", "EX-1"),
+                JSONObject.of("name", "notes", "value", marker + "\n" + JSONObject.of("archive_request_id", "dialogue-edit-2",
+                    "fields", List.of("summary", "pain_points")).toJSONString()))));
+            second.put("phase", "commit");
+            var firstEdit = JSONObject.from(actions.appendAttributeHistory(actor, second, "zh-CN"));
+            String secondDoc = firstEdit.getString("document_id");
+            assertNotEquals(document, secondDoc);
+            assertEquals(45, jdbc.queryForObject("SELECT COUNT(*) FROM " + bindings + " WHERE document_id=?", Integer.class, secondDoc));
+            assertEquals(2, firstEdit.getIntValue("changes"));
+            assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM " + docs, Integer.class));
+            byte[] secondBytes = jdbc.queryForObject("SELECT bytes FROM " + media + " WHERE id=?", byte[].class, firstEdit.getString("version_id"));
+            String firstEditMarkdown = new String(secondBytes, java.nio.charset.StandardCharsets.UTF_8);
+            assertTrue(firstEditMarkdown.contains("New summary"));
+            assertTrue(firstEditMarkdown.contains("New detail"));
+            assertEquals(1, firstEditMarkdown.split("archive-event:", -1).length - 1);
+
+            // Simulate a pre-existing confirmed Markdown document with no attribute bindings.
+            jdbc.update("DELETE FROM " + bindings + " WHERE document_id=?", secondDoc);
+            jdbc.update("DELETE FROM " + EpistemeSchema.table(domain, "episteme_opportunity_archive") + " WHERE document_id=?", secondDoc);
+            jdbc.update("UPDATE " + docs + " SET title=? WHERE id=?", "Legacy.md", secondDoc);
+            var adoption = new JSONObject(second);
+            adoption.put("phase", "prepare"); adoption.put("request_id", "legacy-edit");
+            adoption.put("changes", JSONArray.of(JSONObject.of("attribute_name", "summary", "old_value", "New summary", "new_value", "After adoption",
+                "changed_at", "2026-12-25 12:02:00", "section_title", "Adopt archive", "source", "page")));
+            when(reads.liveObject(noArchiveAccess, "opportunity", secondOpportunity)).thenReturn(JSONObject.of("properties", JSONArray.of(
+                JSONObject.of("name", "opportunity_code", "value", "EX-1"),
+                JSONObject.of("name", "summary", "value", "New summary"),
+                JSONObject.of("name", "notes", "value", ""))));
+            actions.appendAttributeHistory(actor, adoption, "zh-CN");
+            when(reads.liveObject(noArchiveAccess, "opportunity", secondOpportunity)).thenReturn(JSONObject.of("properties", JSONArray.of(
+                JSONObject.of("name", "opportunity_code", "value", "EX-1"),
+                JSONObject.of("name", "notes", "value", marker + "\n" + JSONObject.of("archive_request_id", "legacy-edit",
+                    "fields", List.of("summary")).toJSONString()))));
+            adoption.put("phase", "commit");
+            var adopted = JSONObject.from(actions.appendAttributeHistory(actor, adoption, "zh-CN"));
+            assertEquals(secondDoc, adopted.getString("document_id"));
+            assertEquals(EpistemeActions.opportunityArchiveTitle("EX-1", secondOpportunity),
+                jdbc.queryForObject("SELECT title FROM " + docs + " WHERE id=?", String.class, secondDoc));
+            assertEquals(45, jdbc.queryForObject("SELECT COUNT(*) FROM " + bindings + " WHERE document_id=?", Integer.class, secondDoc));
+            assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM " + docs, Integer.class));
+
+        } finally {
+            jdbc.execute("DROP SCHEMA IF EXISTS \"" + EpistemeSchema.schema(domain) + "\" CASCADE");
+        }
+    }
+
+    private static void thenReturnOpportunity(EpistemeReadService reads, EpistemeAuthority authority, String pain, String notes) {
+        var access = mock(QueryAccessService.Access.class);
+        when(authority.access(any())).thenReturn(access);
+        var properties = new JSONArray();
+        properties.add(JSONObject.of("name", "id", "value", "opp-for-archive"));
+        properties.add(JSONObject.of("name", "name", "value", "Example"));
+        properties.add(JSONObject.of("name", "opportunity_code", "value", "EX-1"));
+        properties.add(JSONObject.of("name", "owner_emp_no", "value", "SELLER-1"));
+        if (pain != null) properties.add(JSONObject.of("name", "pain_points", "value", pain));
+        properties.add(JSONObject.of("name", "notes", "value", notes));
+        when(reads.liveObject(access, "opportunity", "opp-for-archive")).thenReturn(JSONObject.of("properties", properties));
+    }
+
     private static JSONObject write(EpistemeActions actions, Map<String, Action> definitions, QueryAccessService.GrantUser user,
             String operation, JSONObject payload, String key) {
         var action = definitions.get(EpistemeActions.actionId(user.getDomainId(), operation));

@@ -68,6 +68,68 @@ class EpistemeHttpBoundaryTest {
             eq("Equipment"), eq("pump-1"), eq("maintenance"));
     }
 
+    private static JSONObject archiveGrant(String actionId, String target, String space) {
+        return JSONObject.of("purpose", "action-execution", "writeClassNames", List.of("opportunity"),
+            "classScopeMode", "caller", "knowledgeSpaceIds", List.of(space),
+            "actionExecution", JSONObject.of("actionId", actionId, "target",
+                JSONObject.of("className", "opportunity", "key", target)));
+    }
+
+    private static String archiveRequest(String id, String space) {
+        return JSONObject.of("class_name", "opportunity", "object_id", id, "space_id", space,
+            "document_title", "Opportunity.md", "request_id", "request-1", "phase", "commit").toJSONString();
+    }
+
+    @Test void appendAttributeHistoryAdmitsOnlyTheConfiguredActionTargetAndSpace() throws Exception {
+        var accessService = mock(QueryAccessService.class);
+        var access = mock(QueryAccessService.Access.class); var actions = mock(EpistemeActions.class);
+        when(access.user()).thenReturn(new QueryAccessService.GrantUser("writer", "test-domain"));
+        when(access.target()).thenReturn(io.ontomato.dataengine.service.ExecutionTarget.LIVE);
+        when(accessService.access(any())).thenReturn(access);
+        when(actions.appendAttributeHistory(any(), any(), any())).thenReturn(JSONObject.of("status", "history_appended"));
+        var controller = new EpistemeController(null, actions, null, null, null, null, accessService, null, null, null, null);
+        var mvc = MockMvcBuilders.standaloneSetup(controller).setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
+        when(access.grant()).thenReturn(archiveGrant("update-1", "opp-1", "space-1"));
+        mvc.perform(post("/episteme/append-attribute-history").contentType(MediaType.APPLICATION_JSON)
+            .content(archiveRequest("opp-1", "space-1"))).andExpect(status().isForbidden());
+        org.springframework.test.util.ReflectionTestUtils.setField(controller, "opportunityArchiveConfig", JSONObject.of("test-domain",
+            JSONObject.of("spaceId", "space-1", "createActionId", "create-1", "updateActionId", "update-1")).toJSONString());
+        mvc.perform(post("/episteme/append-attribute-history").contentType(MediaType.APPLICATION_JSON)
+            .content(archiveRequest("opp-2", "space-1"))).andExpect(status().isForbidden());
+        mvc.perform(post("/episteme/append-attribute-history").contentType(MediaType.APPLICATION_JSON)
+            .content(archiveRequest("opp-1", "space-2"))).andExpect(status().isForbidden());
+        when(access.grant()).thenReturn(archiveGrant("other-action", "opp-1", "space-1"));
+        mvc.perform(post("/episteme/append-attribute-history").contentType(MediaType.APPLICATION_JSON)
+            .content(archiveRequest("opp-1", "space-1"))).andExpect(status().isForbidden());
+        verifyNoInteractions(actions);
+        when(access.grant()).thenReturn(archiveGrant("update-1", "opp-1", "space-1"));
+        var response = mvc.perform(post("/episteme/append-attribute-history").contentType(MediaType.APPLICATION_JSON)
+            .content(archiveRequest("opp-1", "space-1"))).andExpect(status().isOk()).andReturn();
+        assertEquals("history_appended", JSONObject.parseObject(response.getResponse().getContentAsString()).getString("status"));
+        verify(actions).appendAttributeHistory(eq(access.user()), argThat(input -> "opp-1".equals(input.getString("object_id"))), any());
+    }
+
+    @Test void appendAttributeHistoryTrialDoesNotCallTheLiveArchiveWriter() throws Exception {
+        var accessService = mock(QueryAccessService.class);
+        var access = mock(QueryAccessService.Access.class); var actions = mock(EpistemeActions.class);
+        var trial = io.ontomato.dataengine.service.ExecutionTarget.actionTrial("sandbox-1", List.of("opportunity"), Long.MAX_VALUE);
+        when(access.target()).thenReturn(trial);
+        var grant = archiveGrant("draft-1", "sandbox-opp", "space-1");
+        grant.put("classNames", List.of("opportunity"));
+        grant.put("classScopeMode", "restricted");
+        grant.put("executionKind", "action-trial");
+        grant.put("contextId", "sandbox-1");
+        grant.put("sandboxId", "sandbox-1");
+        when(access.grant()).thenReturn(grant);
+        when(accessService.access(any())).thenReturn(access);
+        var controller = new EpistemeController(null, actions, null, null, null, null, accessService, null, null, null, null);
+        var mvc = MockMvcBuilders.standaloneSetup(controller).setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
+        var response = mvc.perform(post("/episteme/append-attribute-history").contentType(MediaType.APPLICATION_JSON)
+            .content(archiveRequest("sandbox-opp", "space-1"))).andExpect(status().isOk()).andReturn();
+        assertEquals("simulated", JSONObject.parseObject(response.getResponse().getContentAsString()).getString("status"));
+        verifyNoInteractions(actions);
+    }
+
     @Test void linkedAttributeWriterCanReadOnlyTheLatestWritableTextSource() throws Exception {
         var reads = mock(EpistemeReadService.class); var accessService = mock(QueryAccessService.class);
         var access = mock(QueryAccessService.Access.class); var jdbc = mock(JdbcTemplate.class);

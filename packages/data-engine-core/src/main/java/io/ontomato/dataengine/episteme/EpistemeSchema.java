@@ -26,7 +26,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class EpistemeSchema {
     public static final Map<String, Map<String, String>> TABLES = tables();
-    private static final List<String> AUXILIARY_TABLES = List.of("episteme_media", "episteme_receipt", "episteme_attribute_document_binding");
+    private static final List<String> AUXILIARY_TABLES = List.of("episteme_media", "episteme_receipt",
+        "episteme_attribute_document_binding", "episteme_opportunity_history_outbox", "episteme_opportunity_archive");
     private static final Set<String> ATTRIBUTE_BINDING_COLUMNS = Set.of(
         "class_name", "object_id", "attribute_name", "document_id", "space_id", "created_by", "created_at", "updated_at");
     private static final String[][] INTERNAL_RELATIONSHIPS = {
@@ -100,7 +101,7 @@ public class EpistemeSchema {
     }
 
     public static String table(String domain, String name) {
-        if (!TABLES.containsKey(name) && !List.of("episteme_media", "episteme_receipt", "episteme_attribute_document_binding", "episteme_index").contains(name))
+        if (!TABLES.containsKey(name) && !AUXILIARY_TABLES.contains(name) && !"episteme_index".equals(name))
             throw new IllegalArgumentException("Unknown knowledge table");
         return '"' + schema(domain) + "\".\"" + name + '"';
     }
@@ -327,6 +328,13 @@ public class EpistemeSchema {
         }
         jdbc.execute("CREATE TABLE IF NOT EXISTS " + table(domain, "episteme_media") + " (id text PRIMARY KEY, bytes bytea NOT NULL)");
         jdbc.execute("CREATE TABLE IF NOT EXISTS " + table(domain, "episteme_receipt") + " (id text PRIMARY KEY, request_hash text NOT NULL, result text NOT NULL)");
+        jdbc.execute("CREATE TABLE IF NOT EXISTS " + table(domain, "episteme_opportunity_archive") +
+            " (document_id text PRIMARY KEY, object_id text NOT NULL UNIQUE, created_at timestamp NOT NULL DEFAULT now())");
+        jdbc.execute("CREATE TABLE IF NOT EXISTS " + table(domain, "episteme_opportunity_history_outbox") +
+            " (id text PRIMARY KEY, request_hash text NOT NULL, user_id text NOT NULL, object_id text NOT NULL, payload text NOT NULL, " +
+            "state text NOT NULL DEFAULT 'pending', attempts integer NOT NULL DEFAULT 0, last_error text, created_at timestamp NOT NULL DEFAULT now(), updated_at timestamp NOT NULL DEFAULT now(), completed_at timestamp)");
+        jdbc.execute("CREATE INDEX IF NOT EXISTS episteme_opportunity_history_pending ON " + table(domain, "episteme_opportunity_history_outbox") +
+            " (state,created_at)");
         jdbc.execute("CREATE TABLE IF NOT EXISTS " + table(domain, "episteme_attribute_document_binding")
             + " (class_name text NOT NULL, object_id text NOT NULL, attribute_name text NOT NULL, document_id text NOT NULL, space_id text NOT NULL, created_by text NOT NULL, created_at timestamp NOT NULL DEFAULT now(), updated_at timestamp NOT NULL DEFAULT now(), PRIMARY KEY (class_name, object_id, attribute_name))");
         // Pre-instance bindings migrate to the empty object key and are intentionally never treated as a customer's binding.

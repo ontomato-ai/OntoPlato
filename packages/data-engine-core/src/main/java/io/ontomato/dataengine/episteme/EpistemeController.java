@@ -252,6 +252,54 @@ public class EpistemeController {
         return result;
     }
 
+    @org.springframework.beans.factory.annotation.Value("${ONTOMATO_OPPORTUNITY_ARCHIVE_CONFIG:}")
+    private String opportunityArchiveConfig = "{}";
+
+    /** Appends business-field history from the configured create and update Actions only. */
+    @PostMapping("/episteme/append-attribute-history")
+    public Object appendAttributeHistory(@RequestBody Map<String, Object> input, HttpServletRequest request) {
+        var access = queryAccess.access(request);
+        var body = JSONObject.from(input);
+        var grant = access.grant();
+        if (grant == null || !io.ontomato.dataengine.service.QueryGrantService.isActionExecution(grant)
+                || !"opportunity".equals(body.getString("class_name")))
+            throw archiveScopeDenied();
+        io.ontomato.dataengine.service.QueryGrantService.requireWriteClasses(grant, "opportunity");
+        var action = grant.getJSONObject("actionExecution");
+        if (action == null || action.getString("actionId") == null) throw archiveScopeDenied();
+        var target = action.getJSONObject("target");
+        if (target != null && (!"opportunity".equals(target.getString("className"))
+                || !java.util.Objects.equals(target.getString("key"), body.getString("object_id"))))
+            throw archiveScopeDenied();
+        String phase = body.getString("phase");
+        if (!"prepare".equals(phase) && !"commit".equals(phase))
+            throw new IllegalArgumentException("Invalid archive history phase");
+        if (access.target().testing()) {
+            if (!access.target().actionTrial()) throw archiveScopeDenied();
+            var changes = body.getJSONArray("changes");
+            return Map.of("status", "simulated", "changes", changes == null ? 0 : changes.size());
+        }
+        var config = opportunityArchiveConfig.isBlank() ? null
+            : JSONObject.parseObject(opportunityArchiveConfig).getJSONObject(access.user().getDomainId());
+        if (config == null || config.getString("spaceId") == null
+                || !config.getString("spaceId").equals(body.getString("space_id")))
+            throw archiveScopeDenied();
+        var spaces = grant.getList("knowledgeSpaceIds", String.class);
+        if (spaces != null && !spaces.contains(config.getString("spaceId"))) throw archiveScopeDenied();
+        String actionId = action.getString("actionId");
+        boolean create = target == null && actionId.equals(config.getString("createActionId"));
+        boolean update = target != null && actionId.equals(config.getString("updateActionId"));
+        if (!(create || update)) throw archiveScopeDenied();
+        if (create && !body.getBooleanValue("ensure_only")) throw archiveScopeDenied();
+        if (action.getJSONObject("workflowStep") != null) throw archiveScopeDenied();
+        body.put("origin_action_id", actionId);
+        return actions.appendAttributeHistory(access.user(), body, request.getHeader(ControllerConst.LANG_HEADER_KEY));
+    }
+
+    private static ResponseStatusException archiveScopeDenied() {
+        return new ResponseStatusException(HttpStatus.FORBIDDEN, "Opportunity archive history is outside the configured Action or destination scope");
+    }
+
     @PostMapping("/episteme/document-deletion-preview")
     public Object documentDeletionPreview(@RequestBody Map<String, Object> input, HttpServletRequest request) {
         return documentLifecycle.preview(queryAccess.access(request), JSONObject.from(input).getString("document_id"), request.getHeader(ControllerConst.LANG_HEADER_KEY));

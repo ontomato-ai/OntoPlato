@@ -67,6 +67,42 @@ def _praxis_call(method, path, body=None, query=None):
     return result
 
 
+def append_attribute_history(class_name, object_id, attribute_names, changes, space_id, document_title, request_id, ensure_only=False, phase="commit", mutation_marker=None):
+    """Append confirmed field changes to the bound opportunity archive.
+
+    Uses the active execution callback and never stores or forwards credentials.
+    Each change contains attribute_name, old_value, new_value, section_title,
+    changed_at, and source.
+    """
+    if not isinstance(class_name, str) or not class_name.strip():
+        raise ValueError("class_name must be a nonempty string")
+    if not isinstance(object_id, str) or not object_id.strip():
+        raise ValueError("object_id must be a nonempty string")
+    if not isinstance(attribute_names, list) or not attribute_names:
+        raise ValueError("attribute_names must be a nonempty list")
+    if not isinstance(changes, list):
+        raise ValueError("changes must be a list")
+    if not isinstance(ensure_only, bool):
+        raise ValueError("ensure_only must be a boolean")
+    if phase not in ("prepare", "commit"):
+        raise ValueError("phase must be prepare or commit")
+    if not ensure_only and not changes:
+        raise ValueError("at least one field change is required")
+    if not isinstance(space_id, str) or not space_id.strip():
+        raise ValueError("space_id must be a nonempty string")
+    if not isinstance(document_title, str) or not document_title.strip():
+        raise ValueError("document_title must be a nonempty string")
+    if not isinstance(request_id, str) or not request_id.strip():
+        raise ValueError("request_id must be a nonempty string")
+    return _call("/episteme/append-attribute-history", {
+        "class_name": class_name.strip(), "object_id": object_id.strip(),
+        "attribute_names": attribute_names, "changes": changes,
+        "space_id": space_id.strip(), "document_title": document_title.strip(),
+        "request_id": request_id.strip(), "ensure_only": ensure_only, "phase": phase,
+        "mutation_marker": mutation_marker,
+    })
+
+
 def knowledge_upload(file_path, metadata, idempotency_key, wait=False):
     """Upload one Action file to the current caller's knowledge space.
 

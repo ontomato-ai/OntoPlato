@@ -35,6 +35,7 @@ public enum QueryGrantOperation {
   GENERATION_QUERY("/ontology/ai/generation/{runId}/query"),
   GENERATION_CLOSE("/ontology/ai/generation/{runId}/close"),
   GOVERNANCE_ACTION("/ontology/ai/knowledge-governance/{recordId}/runs/{runId}/actions/{action}"),
+  OPPORTUNITY_ARCHIVE_HISTORY("/episteme/append-attribute-history"),
   WRITE_INSERT("/writeFunctionOperation/insert"),
   WRITE_UPDATE("/writeFunctionOperation/update"),
   WRITE_DELETE("/writeFunctionOperation/delete"),
@@ -66,11 +67,11 @@ public enum QueryGrantOperation {
       RETRIEVAL_CONTEXT, GENERATION_CONTEXT, GENERATION_SOURCE, GENERATION_HELPERS,
       WRITE_INSERT, WRITE_UPDATE, WRITE_DELETE, WRITE_EDGE_CREATE, WRITE_EDGE_DELETE,
       WRITE_VECTOR_APPEND, WRITE_VECTOR_UPDATE, WRITE_VECTOR_DELETE,
-      WRITE_CALL_INTERFACE,
+      WRITE_CALL_INTERFACE, OPPORTUNITY_ARCHIVE_HISTORY,
       ATTACH_VECTOR_RESOURCE, DETACH_VECTOR_RESOURCE);
 
   public boolean isWrite() {
-    return WRITE.contains(this) || VECTOR_WRITE.contains(this);
+    return WRITE.contains(this) || VECTOR_WRITE.contains(this) || this == OPPORTUNITY_ARCHIVE_HISTORY;
   }
 
   private final String method;
@@ -92,7 +93,7 @@ public enum QueryGrantOperation {
     }
 
     public boolean requiresGrant() {
-      return WRITE.contains(operation);
+      return WRITE.contains(operation) || operation == OPPORTUNITY_ARCHIVE_HISTORY;
     }
   }
 

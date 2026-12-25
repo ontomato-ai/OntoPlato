@@ -501,6 +501,7 @@ public class QueryGrantService {
       }
       case ACTION_EXECUTION -> {
         operations.addAll(QueryGrantOperation.WRITE);
+        operations.add(QueryGrantOperation.OPPORTUNITY_ARCHIVE_HISTORY);
         operations.add(QueryGrantOperation.ATTACH_VECTOR_RESOURCE);
         operations.add(QueryGrantOperation.DETACH_VECTOR_RESOURCE);
         operations.add(QueryGrantOperation.DATA_QUERY);

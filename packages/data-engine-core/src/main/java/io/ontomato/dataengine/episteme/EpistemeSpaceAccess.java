@@ -29,6 +29,8 @@ import org.springframework.web.server.ResponseStatusException;
 public class EpistemeSpaceAccess {
     public static final Set<String> TYPES = Set.of("personal", "department", "enterprise", "scenario");
     private final JdbcTemplate jdbc;
+    @org.springframework.beans.factory.annotation.Autowired private org.springframework.beans.factory.ObjectProvider<OpportunityArchiveVisibility> archiveVisibility;
+    @org.springframework.beans.factory.annotation.Autowired private org.springframework.beans.factory.ObjectProvider<io.ontomato.dataengine.service.sys.UserPermissionSvc> userPermissions;
 
     public EpistemeSpaceAccess(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
@@ -113,6 +115,12 @@ public class EpistemeSpaceAccess {
         var rows = jdbc.queryForList("SELECT space_id FROM " + table(user.getDomainId(), "document") + " WHERE id=? AND state IS DISTINCT FROM 'deleted'", document);
         if (rows.size() != 1) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Knowledge document unavailable");
         require(user, Objects.toString(rows.getFirst().get("space_id")), 2);
+        var archives = archiveVisibility == null ? null : archiveVisibility.getIfAvailable();
+        if (archives != null && archives.protectedDocument(user.getDomainId(), document)) {
+            var permission = userPermissions.getObject().getDataPermission(user.getId(), user.getDomainId());
+            if (archives.visible(permission, user.getId(), user.getDomainId(), List.of(document)).isEmpty())
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Opportunity archive is outside the caller’s business data scope");
+        }
     }
 
     public static JSONArray array(JSONObject row, String field) {
@@ -128,6 +136,7 @@ public class EpistemeSpaceAccess {
         List<String> all = visible.stream().map(space -> space.getString("id")).toList();
         List<String> physical = visible.stream().filter(space -> !"scenario".equals(space.getString("scope_type"))).map(space -> space.getString("id")).toList();
         List<String> documents = physical.isEmpty() ? List.of() : jdbc.queryForList("SELECT id FROM " + table(domain, "document") + " WHERE space_id=ANY(?) AND state IS DISTINCT FROM 'deleted'", String.class, new SqlArrayValue("text", physical.toArray()));
+        documents = visibleArchiveDocuments(permission, user, domain, documents);
         Map<String, JSONObject> required = new LinkedHashMap<>();
         for (var entry : EpistemeSchema.TABLES.entrySet()) {
             String type = entry.getKey();
@@ -142,7 +151,12 @@ public class EpistemeSpaceAccess {
             }
             if (condition != null) required.put(type, condition);
         }
-        permission.setRequiredRowPermissions(required);
+        required.forEach((type, condition) -> permission.getRequiredRowPermissions().merge(type, condition, EpistemeSpaceAccess::and));
+    }
+
+    private List<String> visibleArchiveDocuments(UserDataPermission permission, String user, String domain, List<String> documents) {
+        var archives = archiveVisibility == null ? null : archiveVisibility.getIfAvailable();
+        return archives == null ? documents : archives.visible(permission, user, domain, documents);
     }
 
     private static JSONObject in(String field, List<String> values) {
@@ -167,13 +181,14 @@ public class EpistemeSpaceAccess {
             String id = Objects.toString(row.get("id")), source = Objects.toString(row.get("space_id"));
             if (physical.contains(source) || references.contains(id)) { ids.add(id); sourceIds.add(source); }
         }
+        var visibleIds = visibleArchiveDocuments(permission, user, domain, ids);
         List<String> metadataScopes = new ArrayList<>(sourceIds);
         readable.stream().map(space -> space.getString("id")).filter(selected::contains).forEach(metadataScopes::add);
         for (var entry : EpistemeSchema.TABLES.entrySet()) {
             var fields = entry.getValue();
             JSONObject required = "episteme_space".equals(entry.getKey()) ? in("id", metadataScopes)
-                : "episteme_document".equals(entry.getKey()) ? in("id", ids)
-                : fields.containsKey("document_id") ? in("document_id", ids)
+                : "episteme_document".equals(entry.getKey()) ? in("id", visibleIds)
+                : fields.containsKey("document_id") ? in("document_id", visibleIds)
                 : fields.containsKey("space_id") ? in("space_id", metadataScopes) : null;
             if (required != null) permission.getRequiredRowPermissions().put(entry.getKey(), and(permission.getRequiredRowPermissions().get(entry.getKey()), required));
         }
@@ -204,7 +219,10 @@ public class EpistemeSpaceAccess {
                 and(in("space_id", writable), EpistemeReadService.eq("owner_id", user.getId())))));
         }
         var permission = access.permission();
-        permission.getRequiredRowPermissions().put("episteme_document", condition);
+        var deletedIds = all.isEmpty() ? List.<String>of() : jdbc.queryForList("SELECT id FROM " + table(user.getDomainId(), "document")
+            + " WHERE state='deleted' AND space_id=ANY(?)", String.class, new SqlArrayValue("text", all.toArray()));
+        var allowedDeletedIds = visibleArchiveDocuments(permission, user.getId(), user.getDomainId(), deletedIds);
+        permission.getRequiredRowPermissions().put("episteme_document", and(condition, in("id", allowedDeletedIds)));
         return new QueryAccessService.Access(user, permission, access.grant(), access.credential(), access.expiresAt(),
             access.classNames(), access.target(), access.executionUserId(), access.initiatorUserId(), access.originSessionToken());
     }
