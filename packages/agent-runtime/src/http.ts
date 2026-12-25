@@ -578,6 +578,22 @@ export function createRuntimeHttp(runtime: AgentRuntime) {
     res.on("close", () => controller.abort());
     res.json(await runtime.gateway.discover(draft, controller.signal));
   }));
+  app.post("/v1/models/transcribe", route(async (req, res) => {
+    const ctx = scope(req);
+    if (ctx.host.id !== "workbench") throw new RuntimeError(403, "FORBIDDEN", "Transcription requires the Workbench service");
+    const { connection, model, wav } = z.object({
+      connection: z.string().min(1).max(200), model: z.string().min(1).max(200),
+      wav: z.string().min(60).max(2_570_000).regex(/^[A-Za-z0-9+/]+={0,2}$/),
+    }).strict().parse(req.body);
+    const controller = new AbortController();
+    res.on("close", () => controller.abort());
+    const entry = await runtime.models.resolveTranscription(ctx.scope.domainId, connection, model);
+    const lease = await runtime.gateway.lease({ [model]: entry });
+    try {
+      const result = await runtime.gateway.transcribe(lease, model, wav, ctx.correlationId, controller.signal);
+      if (!controller.signal.aborted) res.json(result);
+    } finally { await runtime.gateway.release(lease); }
+  }));
   /** One direct tool-less chat completion using a configured domain model (e.g., fast column lineage). */
   app.post("/v1/models/chat", route(async (req, res) => {
     const ctx = scope(req);

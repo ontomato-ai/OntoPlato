@@ -1451,6 +1451,7 @@ export const de = {
   "episteme.errors.INGESTION_INCOMPLETE": "Die Dokumentenaufnahme ist noch nicht abgeschlossen",
   "episteme.errors.PARSER_FILE_LIMIT": "Das Dokument überschreitet das Größenlimit des Parsers",
   "episteme.errors.PARSER_FORMAT_UNSUPPORTED": "Nicht unterstütztes Dokumentformat",
+  "episteme.errors.PARSER_MEDIA_DURATION_LIMIT": "Audio und Video dürfen höchstens 30 Minuten lang sein",
   "episteme.errors.PARSER_EMPTY_DOCUMENT": "Im Dokument wurde kein lesbarer Text gefunden",
   "episteme.errors.PARSER_DEPENDENCY_MISSING": "Eine Abhängigkeit des Dokumentparsers fehlt",
   "episteme.errors.PARSER_FAILED": "Das Parsen des Dokuments ist fehlgeschlagen",

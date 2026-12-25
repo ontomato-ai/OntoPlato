@@ -1370,6 +1370,7 @@ export const ar = {
   "episteme.errors.INGESTION_INCOMPLETE": "لم يكتمل استيعاب المستند بعد",
   "episteme.errors.PARSER_FILE_LIMIT": "يتجاوز حجم المستند الحد المسموح به في خدمة التحليل",
   "episteme.errors.PARSER_FORMAT_UNSUPPORTED": "تنسيق المستند غير مدعوم",
+  "episteme.errors.PARSER_MEDIA_DURATION_LIMIT": "يجب ألا يتجاوز طول الصوت أو الفيديو 30 دقيقة",
   "episteme.errors.PARSER_EMPTY_DOCUMENT": "لم يتم العثور على نص قابل للقراءة في المستند",
   "episteme.errors.PARSER_DEPENDENCY_MISSING": "توجد تبعيات مفقودة في خدمة تحليل المستندات",
   "episteme.errors.PARSER_FAILED": "فشل تحليل المستند",
