@@ -164,7 +164,11 @@ const mediaSource = computed(() => knowledgeMediaFormat(currentVersion.value?.fi
 const originalPassages = computed(() => sourcePassages(visiblePassages.value.filter(row => row.kind !== "parent")));
 const activePassage = computed(() => visiblePassages.value.find(row => row.id === selectedPassage.value));
 const citationFrame = computed(() => videoCitationFrame(activePassage.value, visiblePassages.value));
-const citationFrameLocation = computed(() => citationFrame.value ? locationLabel(citationFrame.value.location) : "");
+const citationFrameLocation = computed(() => {
+  if (mediaSource.value?.kind !== "video" || !citationFrame.value) return "";
+  const position = knowledgeMediaLocationSchema.safeParse(sourceLocation(citationFrame.value.location));
+  return position.success && position.data.track === "video" ? locationLabel(position.data) : "";
+});
 const passageImage = ref("");
 watch(() => citationFrame.value?.image_ref ? citationFrame.value.id : "", async (id, _, onCleanup) => {
   passageImage.value = "";
