@@ -698,7 +698,8 @@ public class EpistemeReadService {
     }
 
     private static boolean searchable(JSONObject passage) {
-        return !"false".equals(passage.getString("retrieval_enabled")) && !"parent".equals(passage.getString("kind"));
+        return !"false".equals(passage.getString("retrieval_enabled")) && !"parent".equals(passage.getString("kind"))
+            && !"".equals(passage.getString("retrieval_text"));
     }
 
     private Map<String, Object> index(QueryAccessService.Access access, String space, List<JSONObject> source, Set<String> modelDocuments) {
