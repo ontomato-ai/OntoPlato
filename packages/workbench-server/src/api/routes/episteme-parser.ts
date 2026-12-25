@@ -21,8 +21,9 @@ epistemeParserRouter.post("/", express.json({ limit: "350mb" }), wrap(async (req
   const locale = req.header("accept-language");
   const input = z.object({ bytes: z.string().max(4 * Math.ceil(KNOWLEDGE_FILE_MAX_BYTES / 3)), filename: z.string().min(1),
     id: z.string().min(1), documentId: z.string().min(1), spaceId: z.string().min(1), domainId: z.string().min(1),
-    chunking: knowledgeChunkingSchema.optional(), fileHash: z.string(), parseRevision: z.number().int().positive() }).strict().parse(req.body);
+    chunking: knowledgeChunkingSchema.optional(), fileHash: z.string(), parseRevision: z.number().int().positive(),
+    media: z.object({ allowTranscription: z.boolean(), userId: z.string().min(1) }).strict().optional() }).strict().parse(req.body);
   const bytes = Buffer.from(input.bytes, "base64");
   if (bytes.length > KNOWLEDGE_FILE_MAX_BYTES) throw epistemeError(413, "PARSER_FILE_LIMIT", locale);
-  res.json(await parseEvidence(bytes, input.filename, input, locale));
+  res.json(await parseEvidence(bytes, input.filename, input, locale, input.media));
 }));

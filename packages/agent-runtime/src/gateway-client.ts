@@ -111,6 +111,12 @@ export class ModelGatewayClient {
     return { order: ranked.map(row => row.index!), relevance: Object.fromEntries(ranked.map(row => [row.index!, row.relevance_score ?? 0])) };
   }
 
+  /** Transcribe one bounded WAV chunk using a transcription-only lease. */
+  async transcribe(lease: ModelLease, model: string, wav: string, correlationId: string, signal: AbortSignal) {
+    return this.reply(await this.call(lease, "/v1/audio/transcriptions", { model, wav }, correlationId, signal),
+      "MODEL_TRANSCRIPTION_FAILED");
+  }
+
   /** The connection's own model list, for the administrator to pick from. */
   async discover(draft: RuntimeModelDiscoveryRequest, signal: AbortSignal): Promise<RuntimeModelDiscoveryResponse> {
     return await this.reply(await fetch(`${this.controlUrl}/discover`, {

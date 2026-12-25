@@ -1439,6 +1439,7 @@ export const it = {
   "episteme.errors.INGESTION_INCOMPLETE": "L'acquisizione del documento non è ancora completata",
   "episteme.errors.PARSER_FILE_LIMIT": "Il documento supera il limite di dimensione del parser",
   "episteme.errors.PARSER_FORMAT_UNSUPPORTED": "Formato del documento non supportato",
+  "episteme.errors.PARSER_MEDIA_DURATION_LIMIT": "Audio e video non devono superare i 30 minuti",
   "episteme.errors.PARSER_EMPTY_DOCUMENT": "Nessun testo leggibile trovato nel documento",
   "episteme.errors.PARSER_DEPENDENCY_MISSING": "Dipendenza del parser dei documenti mancante",
   "episteme.errors.PARSER_FAILED": "Analisi del documento non riuscita",

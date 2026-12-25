@@ -1,17 +1,21 @@
 import { parseKnowledgeDocument } from "./document-parser";
 import { knowledgeHash, parseKnowledgeText } from "./passages";
-import { knowledgeChunkingSchema, type KnowledgeChunking } from "@ontomato/contracts/episteme";
+import { knowledgeChunkingSchema, knowledgeMediaFormat, type KnowledgeChunking } from "@ontomato/contracts/episteme";
 import { ingestionQuality } from "./ingestion-quality";
 import { chunkEnd } from "./chunk-boundaries";
 import { epistemeError } from "./errors";
 import { mergeOcrBlocks } from "./ocr-blocks";
+import { parseKnowledgeMedia, type MediaParseContext } from "./media-parser";
 
 export async function parseEvidence(bytes: Uint8Array, filename: string, version: {
   id: string; documentId: string; spaceId: string; domainId: string; fileHash: string; parseRevision: number; chunking?: KnowledgeChunking;
-}, locale?: string) {
+}, locale?: string, media?: Omit<MediaParseContext, "domainId">) {
   if (knowledgeHash(bytes) !== version.fileHash) throw new Error("KNOWLEDGE_FILE_HASH_MISMATCH");
   const chunking = knowledgeChunkingSchema.parse(version.chunking ?? {});
-  const parsed = await parseKnowledgeDocument(bytes, filename, locale, { domainId: version.domainId, versionId: version.id, fileHash: version.fileHash });
+  const isMedia = knowledgeMediaFormat(filename);
+  if (isMedia && !media) throw epistemeError(422, "PARSER_MEDIA_PREVIEW_UNAVAILABLE", locale);
+  const parsed = isMedia ? await parseKnowledgeMedia(bytes, filename, { ...media!, domainId: version.domainId }, locale)
+    : await parseKnowledgeDocument(bytes, filename, locale, { domainId: version.domainId, versionId: version.id, fileHash: version.fileHash });
   const blocks = /\.(txt|md|markdown)$/i.test(filename) ? parseKnowledgeText({ bytes,
     version: { id: version.id, documentId: version.documentId, spaceId: version.spaceId, domainId: version.domainId,
       fileHash: version.fileHash, mediaRef: version.id, versionNo: 1 },
@@ -95,7 +99,8 @@ export async function parseEvidence(bytes: Uint8Array, filename: string, version
       const title = filename.replace(/\.[^.]+$/, "");
       retrievalText = `${title}\n${retrievalText}`;
     }
-    const row = { ...passage, parent_id: "", retrieval_text: retrievalText,
+    const pendingVisual = isMedia && passage.kind === "image" && passage.text === "[Image]" && !correction?.text;
+    const row = { ...passage, parent_id: "", retrieval_text: pendingVisual ? "" : retrievalText,
       retrieval_enabled: correction?.exclude || repeated ? "false" : "true" };
     if (chunking.strategy === "parent-child" && row.kind === "text") {
       const children = childrenByBlock.get(sourceBlock) ?? [];

@@ -88,6 +88,7 @@ RUN --mount=type=bind,source=tools/apt-install.sh,target=/tmp/apt-install.sh \
       fonts-wqy-microhei \
       poppler-utils \
       tesseract-ocr \
+      ffmpeg \
       tesseract-ocr-eng \
       tesseract-ocr-chi-sim \
       libreoffice-writer \

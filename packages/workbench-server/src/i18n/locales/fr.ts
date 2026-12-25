@@ -1443,6 +1443,7 @@ export const fr = {
   "episteme.errors.INGESTION_INCOMPLETE": "L'ingestion du document n'est pas terminée",
   "episteme.errors.PARSER_FILE_LIMIT": "Le document dépasse la taille maximale prise en charge par l'analyseur",
   "episteme.errors.PARSER_FORMAT_UNSUPPORTED": "Format de document non pris en charge",
+  "episteme.errors.PARSER_MEDIA_DURATION_LIMIT": "L’audio et la vidéo ne doivent pas dépasser 30 minutes",
   "episteme.errors.PARSER_EMPTY_DOCUMENT": "Aucun texte lisible n'a été trouvé dans le document",
   "episteme.errors.PARSER_DEPENDENCY_MISSING": "Une dépendance de l'analyseur de documents est manquante",
   "episteme.errors.PARSER_FAILED": "L'analyse du document a échoué",

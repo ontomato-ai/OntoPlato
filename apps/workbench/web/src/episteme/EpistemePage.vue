@@ -12,7 +12,7 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import { Search, Upload, RefreshCw, Download, Pencil, FilePenLine, Plus, X, FileText, ArrowUpRight, ChevronRight, PanelLeft, ListChecks, Trash2, RotateCcw, Database, Network, FolderInput, Scissors, Sparkles, FilePlus2, CircleMinus } from "lucide-vue-next";
 import { ObjectKnowledge, ObjectBacklinks, KnowledgeEvidence } from "./knowledge";
 import type { BusinessDefinition } from "@ontomato/contracts/business-definitions";
-import { KNOWLEDGE_FILE_MAX_BYTES, KNOWLEDGE_UPLOAD_MAX_BYTES, knowledgeAnswerSchema, knowledgeChunkingSchema, knowledgeRetrievalSchema, type KnowledgeCitation, type KnowledgeBacklink } from "@ontomato/contracts/episteme";
+import { KNOWLEDGE_FILE_ACCEPT, KNOWLEDGE_FILE_MAX_BYTES, KNOWLEDGE_UPLOAD_MAX_BYTES, isKnowledgeFile, knowledgeAnswerSchema, knowledgeChunkingSchema, knowledgeMediaFormat, knowledgeMediaLocationSchema, knowledgeRetrievalSchema, type KnowledgeCitation, type KnowledgeBacklink } from "@ontomato/contracts/episteme";
 import KnowledgeSpaceFields, { type KnowledgeSpaceDraft } from "./KnowledgeSpaceFields.vue";
 import DocumentLinks from "./DocumentLinks.vue";
 import DocumentReviewList from "./DocumentReviewList.vue";
@@ -159,6 +159,7 @@ const currentVersion = computed(() => selected.value?.versions.find((row: Row) =
 const versions = computed<Row[]>(() => [...(selected.value?.versions ?? [])].sort((a, b) => b.version_no - a.version_no));
 const visiblePassages = computed<(Row & { id: string; text: string })[]>(() => (selected.value?.passages ?? []).filter((row: Row) => row.version_id === version.value && row.parse_revision === currentVersion.value?.parse_revision).sort((a: Row, b: Row) => a.ordinal - b.ordinal));
 const isSpreadsheetSource = computed(() => /\.xlsx?$/i.test(currentVersion.value?.filename ?? ""));
+const mediaSource = computed(() => knowledgeMediaFormat(currentVersion.value?.filename ?? ""));
 const originalPassages = computed(() => sourcePassages(visiblePassages.value.filter(row => row.kind !== "parent")));
 const activePassage = computed(() => visiblePassages.value.find(row => row.id === selectedPassage.value));
 const passageImage = ref("");
@@ -624,7 +625,7 @@ watch(version, () => { if (!visiblePassages.value.some(row => row.id === selecte
 async function install() { await request("/install", {}); await refresh(); if (!spaces.value.length) { const initial = await request("/actions/save-space", { title: t("space") }); space.value = initial.id; await refresh(); } }
 function addFiles(incoming: File[]) {
   const next = [...files.value, ...incoming].filter((file, index, all) => all.findIndex(other => other.name === file.name && other.size === file.size && other.lastModified === file.lastModified) === index);
-  if (next.length > (uploadTarget.value ? 1 : 10) || next.some(file => file.size > KNOWLEDGE_FILE_MAX_BYTES || !/\.(pdf|docx?|pptx?|xlsx?|md|markdown|txt|html?|png|jpe?g|tiff?|bmp|webp)$/i.test(file.name)) || next.reduce((sum, file) => sum + file.size, 0) > KNOWLEDGE_UPLOAD_MAX_BYTES) { ElMessage.warning(t("invalidFiles")); return; }
+  if (next.length > (uploadTarget.value ? 1 : 10) || next.some(file => file.size > KNOWLEDGE_FILE_MAX_BYTES || !isKnowledgeFile(file.name)) || next.reduce((sum, file) => sum + file.size, 0) > KNOWLEDGE_UPLOAD_MAX_BYTES) { ElMessage.warning(t("invalidFiles")); return; }
   files.value = next;
 }
 function pick(event: Event) { const input = event.target as HTMLInputElement; addFiles(Array.from(input.files ?? [])); input.value = ""; }
@@ -713,17 +714,24 @@ async function lifecycle(operation: string) {
 async function compareVersions() { differences.value = await request(`/documents/${selected.value!.document.id}/diff?from=${encodeURIComponent(diffFrom.value)}&to=${encodeURIComponent(version.value)}`); compared.value = true; }
 async function downloadSource() { const response = await fetch(`${api}/episteme/versions/${encodeURIComponent(version.value)}/source`, { headers: headers() }); if (!response.ok) throw new Error(t("requestFailed")); const url = URL.createObjectURL(await response.blob()), link = document.createElement("a"); link.href = url; link.download = currentVersion.value?.filename ?? "document"; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
 const sourceUrl = ref(""), sourceLoading = ref(false), sourceError = ref(""), sourceWidth = ref(1), sourceHeight = ref(1);
+const mediaPlayer = ref<HTMLMediaElement>();
 let previewGeneration = 0;
 function sourceLocation(value: unknown): Row { if (typeof value === "object" && value) return value as Row; try { return JSON.parse(String(value)); } catch { return {}; } }
 const location = computed(() => sourceLocation(activePassage.value?.location));
+function seekMedia() {
+  const player = mediaPlayer.value, position = knowledgeMediaLocationSchema.safeParse(location.value);
+  if (player && player.readyState > 0 && position.success)
+    player.currentTime = Math.min(position.data.startMs / 1000, player.duration || Infinity);
+}
+watch(() => location.value.startMs, seekMedia, { flush: "post" });
 const sourceStyle = computed(() => { if (!Array.isArray(location.value.bbox)) return {}; const [x1, y1, x2, y2] = location.value.bbox, scale = location.value.unit === "point" ? 150 / 72 : 1; return { left: `${100 * x1 * scale / sourceWidth.value}%`, top: `${100 * y1 * scale / sourceHeight.value}%`, width: `${100 * (x2 - x1) * scale / sourceWidth.value}%`, height: `${100 * (y2 - y1) * scale / sourceHeight.value}%` }; });
-watch([version, isSpreadsheetSource, () => location.value.page, () => !props.embedded || citationTab.value === "source"], async (_values, _oldValues, onCleanup) => {
+watch([version, mediaSource, isSpreadsheetSource, () => location.value.page, () => !props.embedded || citationTab.value === "source"], async (_values, _oldValues, onCleanup) => {
   const controller = new AbortController();
   onCleanup(() => controller.abort());
   const generation = ++previewGeneration; if (sourceUrl.value) URL.revokeObjectURL(sourceUrl.value); sourceUrl.value = ""; sourceError.value = ""; sourceLoading.value = false;
-  if (isSpreadsheetSource.value || props.embedded && citationTab.value !== "source" || !version.value || !/\.(pdf|docx?|pptx?|xlsx?|png|jpe?g|tiff?|bmp|webp)$/i.test(currentVersion.value?.filename ?? "")) return;
+  if (isSpreadsheetSource.value || props.embedded && citationTab.value !== "source" || !version.value || !mediaSource.value && !/\.(pdf|docx?|pptx?|xlsx?|png|jpe?g|tiff?|bmp|webp)$/i.test(currentVersion.value?.filename ?? "")) return;
   sourceLoading.value = true;
-  try { const response = await fetch(`${api}/episteme/versions/${encodeURIComponent(version.value)}/source?page=${location.value.page ?? 1}`, { headers: headers(), signal: controller.signal }); if (!response.ok) throw new Error(t("requestFailed")); const blob = await response.blob(); if (generation === previewGeneration) sourceUrl.value = URL.createObjectURL(blob); }
+  try { const response = await fetch(`${api}/episteme/versions/${encodeURIComponent(version.value)}/source${mediaSource.value ? "" : `?page=${location.value.page ?? 1}`}`, { headers: headers(), signal: controller.signal }); if (!response.ok) throw new Error(t("requestFailed")); const blob = await response.blob(); if (generation === previewGeneration) sourceUrl.value = URL.createObjectURL(blob); }
   catch (reason) { if (!controller.signal.aborted && generation === previewGeneration) sourceError.value = String(reason); }
   finally { if (generation === previewGeneration) sourceLoading.value = false; }
 });
@@ -740,7 +748,15 @@ function heading(value: string) {
   try { const data = JSON.parse(value); return Array.isArray(data) ? data.map(display).join(" › ") : display(data); }
   catch { return value ? display(value) : ""; }
 }
-function locationLabel(value: unknown) { const data = sourceLocation(value); return data.page ? `${t("page")} ${data.page}` : data.startLine ? `${t("lines")} ${data.startLine}–${data.endLine ?? data.startLine}` : t("sourceLocation"); }
+function locationLabel(value: unknown) {
+  const data = sourceLocation(value), media = knowledgeMediaLocationSchema.safeParse(data);
+  if (media.success) {
+    const { startMs, endMs, track } = media.data;
+    const time = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
+    return track === "video" ? time(startMs) : `${time(startMs)}–${time(endMs)}`;
+  }
+  return data.page ? `${t("page")} ${data.page}` : data.startLine ? `${t("lines")} ${data.startLine}–${data.endLine ?? data.startLine}` : t("sourceLocation");
+}
 function clearDocumentFilters() { documentQuery.value = ""; documentState.value = ""; documentType.value = ""; onlyReview.value = false; }
 function showDueDocuments() { clearDocumentFilters(); onlyReview.value = true; }
 const editorAvailable = ref(false);
@@ -894,7 +910,7 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
           </el-popover><span v-if="embedded && activePassage" class="citation-location">{{ locationLabel(activePassage.location) }}</span></div>
           <div v-if="currentVersionState === 'failed' && currentVersionError" class="error-banner platform-page-gutter"><el-alert :title="currentVersionError" type="error" show-icon :closable="false" /></div>
           <div class="reader-columns" :class="{ 'connections-view': !embedded && readerTab === 'links' }">
-            <section v-show="embedded ? citationTab === 'source' : readerTab !== 'links'" class="original-pane" :aria-label="t('source')"><div class="pane-heading"><h2>{{ t('source') }}</h2><span v-if="location.page" class="muted">{{ locationLabel(activePassage?.location) }}</span></div><div v-loading="sourceLoading" class="original-scroll"><el-alert v-if="sourceError" :title="sourceError" type="warning" :closable="false" /><SpreadsheetSource v-if="isSpreadsheetSource" :passages="visiblePassages" :active-id="selectedPassage" /><div v-else-if="sourceUrl" class="source-preview"><img :src="sourceUrl" :alt="t('source')" @load="event => { sourceWidth = (event.target as HTMLImageElement).naturalWidth; sourceHeight = (event.target as HTMLImageElement).naturalHeight; }" /><div v-if="location.bbox" class="source-highlight" :style="sourceStyle" /></div><div v-else-if="!sourceLoading" class="text-document"><div v-if="!embedded" class="text-document-title"><FileText :size="20" /><h2>{{ currentVersion?.filename }}</h2></div><article v-for="passage in originalPassages" :id="`source-${passage.id}`" :key="passage.id" class="text-source-passage" :class="{ selected: passage.id === selectedPassage, 'section-heading': isMarkdownSource && /^#{1,6}\s/.test(passage.text) }"><MarkdownView v-if="isMarkdownSource" :content="passage.text" /><p v-else class="reading-text">{{ passage.text }}</p></article><KnowledgeEmptyState v-if="!visiblePassages.length" :description="currentVersionState === 'failed' ? t('processingFailed') : currentVersionState !== 'indexed' ? t('processing') : t('noPassages')" /></div></div></section>
+            <section v-show="embedded ? citationTab === 'source' : readerTab !== 'links'" class="original-pane" :aria-label="t('source')"><div class="pane-heading"><h2>{{ t('source') }}</h2><span v-if="location.page || location.kind === 'media'" class="muted">{{ locationLabel(activePassage?.location) }}</span></div><div v-loading="sourceLoading" class="original-scroll"><el-alert v-if="sourceError" :title="sourceError" type="warning" :closable="false" /><SpreadsheetSource v-if="isSpreadsheetSource" :passages="visiblePassages" :active-id="selectedPassage" /><template v-else-if="mediaSource"><video v-if="sourceUrl && mediaSource.kind === 'video'" ref="mediaPlayer" class="media-player" :src="sourceUrl" controls preload="metadata" :aria-label="t('source')" @loadedmetadata="seekMedia" @error="sourceError = t('mediaPlaybackFailed')" /><audio v-else-if="sourceUrl" ref="mediaPlayer" class="media-player" :src="sourceUrl" controls preload="metadata" :aria-label="t('source')" @loadedmetadata="seekMedia" @error="sourceError = t('mediaPlaybackFailed')" /></template><div v-else-if="sourceUrl" class="source-preview"><img :src="sourceUrl" :alt="t('source')" @load="event => { sourceWidth = (event.target as HTMLImageElement).naturalWidth; sourceHeight = (event.target as HTMLImageElement).naturalHeight; }" /><div v-if="location.bbox" class="source-highlight" :style="sourceStyle" /></div><div v-else-if="!sourceLoading" class="text-document"><div v-if="!embedded" class="text-document-title"><FileText :size="20" /><h2>{{ currentVersion?.filename }}</h2></div><article v-for="passage in originalPassages" :id="`source-${passage.id}`" :key="passage.id" class="text-source-passage" :class="{ selected: passage.id === selectedPassage, 'section-heading': isMarkdownSource && /^#{1,6}\s/.test(passage.text) }"><MarkdownView v-if="isMarkdownSource" :content="passage.text" /><p v-else class="reading-text">{{ passage.text }}</p></article><KnowledgeEmptyState v-if="!visiblePassages.length" :description="currentVersionState === 'failed' ? t('processingFailed') : currentVersionState !== 'indexed' ? t('processing') : t('noPassages')" /></div></div></section>
             <section v-show="!embedded || citationTab === 'passages'" class="evidence-pane"><el-tabs v-if="!embedded" v-model="readerTab" class="reader-tabs"><el-tab-pane :label="`${t('passages')} (${visiblePassages.length})`" name="passages" /><el-tab-pane :label="`${t('review')} (${visibleReview.length})`" name="review" /><el-tab-pane :label="t('compare')" name="compare" /><el-tab-pane :label="t('localGraph')" name="links" /></el-tabs>
               <div class="evidence-scroll" :aria-label="embedded ? t('citedPassages') : undefined">
                 <CitationExcerpt v-if="embedded" :passages="visiblePassages" :selected-id="selectedPassage" :markdown="isMarkdownSource" :image="passageImage" @source="citationTab = 'source'" /><DocumentLinks v-else-if="readerTab === 'links'" :document-id="selected!.document.id" :document-title="selected!.document.title" :version-id="version" :space-id="space" :editable="canWrite('save-document-relation')" :request="request" @open-document="openDocument" @open="value => showPassageCitation(value.documentId, value.passageId, undefined, value.versionId)" /><template v-else-if="readerTab === 'passages'"><KnowledgeEmptyState v-if="!visiblePassages.length" :description="currentVersionState === 'failed' ? t('processingFailed') : currentVersionState !== 'indexed' ? t('processing') : t('noPassages')" /><article v-for="(passage, index) in visiblePassages.filter(row => row.kind !== 'parent' || row.id === selectedPassage)" :id="`passage-${passage.id}`" :key="passage.id" class="passage" :class="{ highlighted: passage.id === selectedPassage }" :data-selected="passage.id === selectedPassage"><button type="button" class="text-link passage-heading" :aria-pressed="passage.id === selectedPassage" @click="selectPassage(passage.id)"><span class="passage-number">{{ String(index + 1).padStart(2, '0') }}</span>{{ heading(passage.heading_path) || t('passages') }}</button><img v-if="passage.id === selectedPassage && passageImage" class="passage-image" :src="passageImage" :alt="t('source')" /><el-tag v-if="passage.description_state === 'generated'" size="small" effect="light">{{ t('visualDescription') }}</el-tag><StructuredTable v-if="passage.kind === 'table' && passage.structure_json && passage.structure_json !== 'null'" :value="passage.structure_json" /><span v-else class="reading-text">{{ passage.text }}</span><span class="source-caption">{{ locationLabel(passage.location) }}</span></article></template>
@@ -1014,8 +1030,9 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
       <el-alert v-if="dialogError" :title="dialogError" type="error" :closable="false" class="dialog-error" />
       <el-form label-position="top" :disabled="busy" class="dialog-stack" @submit.prevent="run(saveDialog)">
         <KnowledgeSpaceFields v-if="dialog === 'space'" v-model="spaceDraft" :request="request" :existing="!!editingSpace" />
-        <template v-else-if="dialog === 'upload'"><el-form-item v-if="!reprocessVersion" :label="t('files')" required><label class="file-drop" :class="{ dragging }" @dragover.prevent="dragging = true" @dragleave.prevent="dragging = false" @drop.prevent="drop"><input type="file" :multiple="!uploadTarget" accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.md,.markdown,.txt,.htm,.html,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.webp" :disabled="busy" @change="pick" /><Upload :size="24" /><strong>{{ t('dropFiles') }}</strong><span>{{ t('formats') }}</span><small>{{ t('fileLimits') }}</small></label><ul v-if="files.length" class="file-list"><li v-for="(file, index) in files" :key="`${file.name}-${file.size}`"><FileText :size="16" /><span>{{ file.name }}</span><small>{{ (file.size / 1024).toFixed(1) }} KB</small><el-button text :aria-label="`${t('removeFile')} ${file.name}`" @click="files.splice(index, 1)"><X :size="14" /></el-button></li></ul></el-form-item><DocumentFields v-if="!reprocessVersion" v-model="metadata" upload /><KnowledgeDisclosure :title="text('切片设置', 'Chunk settings')"><ChunkSettings v-model="chunking" /></KnowledgeDisclosure>
-          <el-button :disabled="!files.length && !reprocessVersion" :loading="previewLoading" @click="previewImport">
+        <template v-else-if="dialog === 'upload'"><el-form-item v-if="!reprocessVersion" :label="t('files')" required><label class="file-drop" :class="{ dragging }" @dragover.prevent="dragging = true" @dragleave.prevent="dragging = false" @drop.prevent="drop"><input type="file" :multiple="!uploadTarget" :accept="KNOWLEDGE_FILE_ACCEPT" :disabled="busy" @change="pick" /><Upload :size="24" /><strong>{{ t('dropFiles') }}</strong><span>{{ t('formats') }}</span><small>{{ t('fileLimits') }}</small></label><ul v-if="files.length" class="file-list"><li v-for="(file, index) in files" :key="`${file.name}-${file.size}`"><FileText :size="16" /><span>{{ file.name }}</span><small>{{ (file.size / 1024).toFixed(1) }} KB</small><el-button text :aria-label="`${t('removeFile')} ${file.name}`" @click="files.splice(index, 1)"><X :size="14" /></el-button></li></ul></el-form-item><DocumentFields v-if="!reprocessVersion" v-model="metadata" upload /><KnowledgeDisclosure :title="text('切片设置', 'Chunk settings')"><ChunkSettings v-model="chunking" /></KnowledgeDisclosure>
+          <p v-if="files.some(file => knowledgeMediaFormat(file.name)) || reprocessVersion && mediaSource" class="muted">{{ t('mediaBackgroundOnly') }}</p>
+          <el-button v-else :disabled="!files.length && !reprocessVersion" :loading="previewLoading" @click="previewImport">
             {{ text('预览切片', 'Preview chunks') }}
           </el-button>
           <el-alert v-if="previewError" :title="previewError" type="warning" :closable="false" />
@@ -1214,6 +1231,7 @@ v-if="uploadQuality" :quality="uploadQuality.quality" :passages="uploadQuality.p
 @container (max-width: 600px) { .citation-reader .episteme { flex-direction: column; } .workspace { width: 100%; } .query-input { max-width: none; width: 100%; } .filter-bar .el-select { flex: 1; width: 120px; } .filter-bar .el-checkbox { flex-basis: 100%; } .search-line { flex-wrap: wrap; } .search-line > .el-input { flex-basis: 100%; } }
 @container (max-width: 600px) { .object-form :deep(.el-form-item) { max-width: none; flex-basis: 100%; min-width: 0; } .object-form > .el-button { width: 100%; } }
 @media (max-width: 600px) { .form-grid { grid-template-columns: 1fr; gap: var(--spacing-md); } }
+.media-player { display: block; width: 100%; max-height: 65vh; }
 </style>
 
 
@@ -1240,4 +1258,5 @@ v-if="uploadQuality" :quality="uploadQuality.quality" :passages="uploadQuality.p
   .el-dialog.knowledge-editor-dialog { --knowledge-editor-gap: 8px; }
   .knowledge-editor-dialog .el-dialog__body { padding: var(--spacing-md) !important; }
 }
+.media-player { display: block; width: 100%; max-height: 65vh; }
 </style>

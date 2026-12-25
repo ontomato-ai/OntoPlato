@@ -1353,6 +1353,7 @@ export const ja = {
   "episteme.errors.INGESTION_INCOMPLETE": "ドキュメントの取り込みが完了していません",
   "episteme.errors.PARSER_FILE_LIMIT": "ドキュメントのサイズが解析サービスの上限を超えています",
   "episteme.errors.PARSER_FORMAT_UNSUPPORTED": "サポートされていないドキュメント形式です",
+  "episteme.errors.PARSER_MEDIA_DURATION_LIMIT": "音声と動画は30分以内にしてください",
   "episteme.errors.PARSER_EMPTY_DOCUMENT": "ドキュメントから読み取り可能なテキストが見つかりませんでした",
   "episteme.errors.PARSER_DEPENDENCY_MISSING": "ドキュメント解析の依存コンポーネントが不足しています",
   "episteme.errors.PARSER_FAILED": "ドキュメントの解析に失敗しました",
