@@ -8,6 +8,7 @@ import io.ontomato.dataengine.dataAdapter.AdapterQueryContext;
 import io.ontomato.dataengine.dataAdapter.DataAdapterUpstreamAuthException;
 import io.ontomato.dataengine.dataAdapter.DslContractViolationException;
 import io.ontomato.dataengine.dataAdapter.DslGrammarValidator;
+import io.ontomato.dataengine.dataAdapter.DslJoinGrainGate;
 import static io.ontomato.dataengine.dataAdapter.DslContractViolationException.Code.INVALID_GRAMMAR;
 
 import com.alibaba.fastjson2.JSON;
@@ -188,7 +189,7 @@ public class OntologyQueryService {
     // Run the shared grammar gate before source analysis so a malformed projection keeps its field path.
     var visibleRule = rule(access);
     var classDefinitions = OntologyInterfaceRegistry.readTypes(visibleRule);
-    DslGrammarValidator.validate(query, classDefinitions, QuerySourceAnalysis.relationships(visibleRule));
+    DslJoinGrainGate.validate(query, classDefinitions, QuerySourceAnalysis.relationships(visibleRule));
     Set<String> temporary = new HashSet<>();
     for (Object step : steps) {
       checkGraph(step, access, temporary);

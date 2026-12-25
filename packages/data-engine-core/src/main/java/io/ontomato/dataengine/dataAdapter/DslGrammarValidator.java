@@ -87,7 +87,7 @@ public final class DslGrammarValidator {
 	 * overload tracks fields projected from the unique end of a proven one-to-many foreign-key join,
 	 * so a later temporary-table aggregate cannot count one source row once per matching row.
 	 */
-	public static void validate(JSONObject dsl, List<Map<String, Object>> classDefs,
+	static void validate(JSONObject dsl, List<Map<String, Object>> classDefs,
 			Map<String, ?> relationshipRules) {
 		if (dsl == null || dsl.getJSONObject("answer") == null) {
 			return;
