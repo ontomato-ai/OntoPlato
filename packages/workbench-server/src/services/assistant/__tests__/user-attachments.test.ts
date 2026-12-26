@@ -1,7 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { AGENT_EXECUTION_HEADER } from "@ontomato/contracts/agent-runtime-business-callbacks";
 import { APPLICATION_SHARE_HEADER } from "@ontomato/contracts/application-share-links";
-import { USER_ATTACHMENT_MAX_COUNT } from "@ontomato/contracts/user-attachments";
 import { JAVA_PERSONAL_PRODUCT_STORAGE_PATHS } from "@ontomato/contracts/java-product-storage";
 import type { AssistantCredentials } from "../../../utils/assistant-credentials";
 import { HttpError } from "../../../utils/errors";
@@ -163,13 +162,6 @@ it("rejects a board the caller does not own", async () => {
   mocks.readBoard.mockResolvedValue({ items: [] });
   await expect(assistantService.send(sessionId, runId, boardRequest, owner, interactive, "human"))
     .rejects.toMatchObject({ status: 404 });
-  expect(mocks.request).not.toHaveBeenCalled();
-});
-
-it("rejects a board edit when all attachment slots are in use", async () => {
-  const attachments = Array.from({ length: USER_ATTACHMENT_MAX_COUNT }, () => attachment);
-  await expect(assistantService.send(sessionId, runId, { ...boardRequest, attachments }, owner, interactive, "human"))
-    .rejects.toMatchObject({ status: 400 });
   expect(mocks.request).not.toHaveBeenCalled();
 });
 

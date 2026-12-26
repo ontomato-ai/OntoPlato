@@ -16,6 +16,7 @@
 1. **`<Engine>AdapterProviderTest`**：钉住 `type()`、`label()`、`requiresJoinFields()`、`connectionFields()`/`connectionFieldDefinitions()` 与 `connectionExamples()`，以及 SPI 服务文件可被 `ServiceLoader` 加载。
 2. **`<Engine>AdapterTest extends AbstractDataAdapterTest`**：对真实引擎运行共享契约套件，外加协议/方言/规模边界专属测试。
 3. **声明支持 Interface 读的适配器**：再增加 `<Engine>InterfaceDbTest`，复用 `InterfaceReadContract.fixture(...)`（图引擎用 `graphFixture(...)`）在真实引擎上覆盖源侧 union、排序分页、关系映射、聚合与分支权限；SQL 适配器另用 `SqlInterfaceCompileContract.verify(...)` 校验生成的 SQL。M3、Elasticsearch、OpenSearch 不要求此测试。
+4. **支持显式物化和数据接入的 JDBC 适配器**：再增加 `<Engine>DataMaterializationContractTest`，调用 `JdbcDataMaterializationContract.verify(...)` 在隔离 schema/数据库中覆盖幂等建表、补可空列、批量 upsert/delete、`n:n` 中间表、显式改名/改类型及失败转换保留原数据。
 
 夹具与钩子规则：
 
@@ -46,6 +47,11 @@
 # 5. 运行支持 Interface 读的 PostgreSQL 真实库契约测试
 ./mvnw -B -ntp -pl packages/data-adapters/postgresql -am test \
   -Dtest=PostgreInterfaceDbTest -Dsurefire.failIfNoSpecifiedTests=false
+
+# 5b. 运行显式物化与批量数据接入契约（使用 Testcontainers 或外部测试库）
+./mvnw -B -ntp -pl packages/data-adapters/postgresql,packages/data-adapters/mysql,packages/data-adapters/sqlserver,packages/data-adapters/duckdb -am test \
+  -Dtest=PostgreDataMaterializationContractTest,MysqlDataMaterializationContractTest,DuckDBDataMaterializationContractTest,SqlServerDataMaterializationContractTest \
+  -Dsurefire.failIfNoSpecifiedTests=false
 
 # 6. 针对独立外部插件工程构建与测试（打包含 OntoPlato-Adapter-Api-Version 的插件 JAR）
 mvn -B -ntp test -Dtest=FooAdapterTest

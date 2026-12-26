@@ -278,6 +278,17 @@ async def recognize_connection_source_structure(
                     or 0
                 )
                 if success:
+                    # The DDL/schema snapshot is the user-visible result. Publish it
+                    # before optional value profiling so the source tree and tables
+                    # become available without waiting for extra source sampling.
+                    await _write_structure_recognition_progress(
+                        run_db,
+                        run_ds,
+                        stage="completed",
+                        stage_label="表结构读取完成",
+                        table_count=table_count,
+                        commit=True,
+                    )
                     # **顺手补值域画像**（2026-10-11）：在线源结构读完后按受控采样画像
                     # （每表一次、并发 1、有表数上限），让"疑似枚举/空率/去重率"从接入那一步就有，
                     # 而不是等用户发现"界面显示无依据"再去手动触发。
@@ -289,6 +300,9 @@ async def recognize_connection_source_structure(
                             run_db,
                             project_id=int(project_id),
                             datasource_id=int(datasource_id),
+                            # PostgreSQL connectors tolerate a few concurrent read
+                            # sessions; MySQL family stays sequential to protect shared limits.
+                            concurrency=4 if str(run_ds.type or "").strip().lower() == "postgresql" else 1,
                             max_tables=PROFILE_REFRESH_MAX_TABLES,
                         )
                         logger.info(
@@ -322,14 +336,6 @@ async def recognize_connection_source_structure(
                             "value profile refresh after structure recognition skipped: %s",
                             str(exc)[:200],
                         )
-                    await _write_structure_recognition_progress(
-                        run_db,
-                        run_ds,
-                        stage="completed",
-                        stage_label="表结构读取完成",
-                        table_count=table_count,
-                        commit=True,
-                    )
                 else:
                     error_text = (result or {}).get("error") if isinstance(result, dict) else str(result or "")
                     await _write_structure_recognition_progress(

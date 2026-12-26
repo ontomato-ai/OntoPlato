@@ -107,6 +107,41 @@ export function createWorkbenchDatasourceActions(context = {}) {
     return readValue(projectId)
   }
 
+  // Native GeWu does not mount the optional progress modal. Watch the
+  // lightweight status endpoint here so the source tree refreshes when the
+  // queued structure snapshot becomes available, without a page reload.
+  const structureRecognitionPolls = new Map()
+  function watchStructureRecognition(sourceId) {
+    if (!sourceId || typeof api?.dataAccess?.getStructureRecognitionStatus !== 'function') return
+    const previous = structureRecognitionPolls.get(sourceId)
+    if (previous) clearTimeout(previous.timer)
+    const state = { active: true, timer: null }
+    structureRecognitionPolls.set(sourceId, state)
+    const check = async (attempt = 0) => {
+      if (!state.active) return
+      let data = {}
+      try {
+        const response = await api.dataAccess.getStructureRecognitionStatus(sourceId, projectIdValue())
+        data = response?.data || response || {}
+      } catch {
+        // Transient polling failures keep the current source list usable.
+      }
+      if (!state.active) return
+      const stage = String(data.stage || '')
+      const finished = stage
+        ? stage === 'completed' || stage === 'failed'
+        : data.ingestion_status === 'schema_recognized' || ['connected', 'connection_failed'].includes(data.status)
+      if (finished || attempt >= 120) {
+        state.active = false
+        structureRecognitionPolls.delete(sourceId)
+        try { await loadWorkbenchResources() } catch {}
+        return
+      }
+      state.timer = setTimeout(() => void check(attempt + 1), 1500)
+    }
+    state.timer = setTimeout(() => void check(), 300)
+  }
+
   function currentTreeGroups() {
     return readValue(treeGroups) || treeGroups || {}
   }
@@ -255,11 +290,8 @@ export function createWorkbenchDatasourceActions(context = {}) {
           message.success(t('数据来源已创建，正在后台读取表结构（DDL + 受控采样）'))
           if (typeof openStructureRecognitionProgress === 'function') {
             openStructureRecognitionProgress({ datasourceId: sourceId, datasourceName: name })
-          } else {
-            setTimeout(() => {
-              void loadWorkbenchResources().catch(() => {})
-            }, 8000)
           }
+          watchStructureRecognition(sourceId)
         } catch (error) {
           console.error('Failed to start deterministic structure recognition:', error)
           message.error(t('数据来源已创建，但结构读取任务启动失败'))

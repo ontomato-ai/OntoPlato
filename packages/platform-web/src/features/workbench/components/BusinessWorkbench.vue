@@ -51,7 +51,6 @@ import {
   BOARD_EDIT_PREFILL_QUERY, BOARD_EDIT_QUERY, BoardCandidateActions, boardEditTargetOf, createBoardEditTargets,
   readPersonalBoardSource, readPersonalBoards, runBoardEditTarget, type BoardEditTarget,
 } from "../../personal-board";
-import { USER_ATTACHMENT_MAX_COUNT } from "@ontomato/contracts/user-attachments";
 import { ApiRequestError, nodeApiGet } from "@ontomato/platform-core";
 import DatasetActions from "./DatasetActions.vue";
 import ChartFileActions from "./ChartFileActions.vue";
@@ -717,7 +716,6 @@ async function sendInConversation(
     let boardTarget: BoardEditTarget | null = null;
     if (boardEdit) {
       try {
-        if ((files?.length ?? 0) >= USER_ATTACHMENT_MAX_COUNT) throw new Error(t("personalBoard.edit.sourceNoRoom"));
         const source = await readPersonalBoardSource(boardEdit.panelId);
         if (source.panelId !== boardEdit.panelId) {
           throw new Error(`The board source answered for '${source.panelId}', not '${boardEdit.panelId}'`);

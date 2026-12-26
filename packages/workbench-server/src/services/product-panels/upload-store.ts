@@ -329,12 +329,14 @@ export function validateUploadSelection(picked: readonly StagedUploadSource[], d
   if (!picked.length) throw new HttpError(400, tForLocale(locale, "panels.upload.fileRequired"), "UPLOAD_FILE_REQUIRED");
   if (picked.length > (declared.maxFiles ?? 1))
     throw new HttpError(400, "Too many files for this operation", "UPLOAD_FILE_COUNT", { maxFiles: declared.maxFiles ?? 1 });
-  if (picked.reduce((total, file) => total + sourceSize(file), 0) > declared.maxBytes)
+  if (declared.maxBytes !== undefined && picked.reduce((total, file) => total + sourceSize(file), 0) > declared.maxBytes)
     throw new HttpError(413, tForLocale(locale, "panels.upload.tooLarge", { megabytes: declared.maxBytes / 1024 / 1024 }),
       "UPLOAD_TOO_LARGE", { maxBytes: declared.maxBytes });
   return picked.map(file => {
     const size = sourceSize(file);
-    if (!size) throw new HttpError(400, tForLocale(locale, "panels.upload.fileEmpty"), "UPLOAD_FILE_EMPTY");
+    // Limited declarations keep their explicit input contract. Unlimited
+    // attachment inputs (maxBytes omitted) also accept an empty file.
+    if (!size && declared.maxBytes !== undefined) throw new HttpError(400, tForLocale(locale, "panels.upload.fileEmpty"), "UPLOAD_FILE_EMPTY");
     const accepted = panelUploadAccepted(declared, file.name);
     if (!accepted) {
       const extensions = panelUploadExtensions(declared);

@@ -13,7 +13,6 @@ import { agentInputSchema } from "@ontomato/contracts/agent-channel";
 import { agentHostSendRequestSchema } from "@ontomato/contracts/agent-host";
 import type { RuntimeRunSnapshot } from "@ontomato/contracts/agent-runtime";
 import { codeLimitsSchema } from "@ontomato/contracts/agent-runtime-code";
-import { SESSION_FILE_MAX_BYTES } from "@ontomato/contracts/session-file";
 import {
   panelHumanOperationPreparationSchema, panelOperationIntentSchema, panelOperationOutcomeSchema,
   type PanelAgentRunRef, type PanelOperationIntent,
@@ -435,13 +434,16 @@ it("stages arbitrary files only in an owned session and leaves the path to the r
   expect(remove).toHaveBeenCalledWith(owner, uploadId);
 });
 
-it("refuses a wildcard upload above the owner limit before staging it", async () => {
+it("accepts a wildcard upload above the former 50 MB owner limit and stages it", async () => {
   const { stagePanelUpload } = await import("../operations");
-  const stage = vi.spyOn(panelUploadStore, "stage");
+  const bytes = Buffer.alloc(50 * 1024 * 1024 + 1);
+  const stage = vi.spyOn(panelUploadStore, "stage").mockResolvedValue({
+    uploadId: id(21), name: "README", size: bytes.length, mime: "application/octet-stream",
+  });
   await expect(stagePanelUpload(owner, { token, locale: "en" }, { ...ref, operationId: "chat.stageFile" }, {
-    name: "README", bytes: Buffer.alloc(SESSION_FILE_MAX_BYTES + 1),
-  })).rejects.toMatchObject({ status: 413, code: "UPLOAD_TOO_LARGE" });
-  expect(stage).not.toHaveBeenCalled();
+    name: "README", bytes,
+  })).resolves.toMatchObject({ name: "README", size: bytes.length });
+  expect(stage).toHaveBeenCalledTimes(1);
 });
 
 it("refuses batch invocation of the single-target file operation before reading a staged upload", async () => {

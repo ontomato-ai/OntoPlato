@@ -46,6 +46,7 @@ import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.Product;
 import io.ontomato.dataengine.productstorage.CoreAssetProductReferences.References;
 import io.ontomato.dataengine.service.FormFields;
 import io.ontomato.dataengine.service.AdminService;
+import io.ontomato.dataengine.service.OntologyDataService;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.OntologyModelException;
 import io.ontomato.dataengine.service.OntologyModelService;
@@ -497,6 +498,28 @@ class OntologyModelControllerTest {
 		doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN)).when(access).require(OntologyModelController.Operations.READ);
 		assertEquals("FORBIDDEN", panel(access, "objectTypes.delete/impact", impactBody, 403).at("/error/code").asText());
 		assertEquals("Device", panel(access, "objectTypes.delete/label", object("id", "Device"), 200).at("/data/label").asText());
+	}
+
+	@Test
+	void panelObjectTypeMaterializeConfirmsAndReturnsTheAdapterReceipt() throws Exception {
+		var access = mock(ManagementRequestAccess.class);
+		var dataService = mock(OntologyDataService.class);
+		ReflectionTestUtils.setField(controller, "dataService", dataService);
+		var target = object("kind", "object", "objectType", "platform:ObjectType", "primaryKey", "Device");
+		var call = object("target", target, "input", Map.of());
+		when(service.objectType("Device", DOMAIN, "en"))
+				.thenReturn(new ObjectTypeView("Device", "Device display", "", 2, 0, 0, Map.of(), List.of()));
+		var result = new io.ontomato.dataengine.dataAdapter.SchemaMaterializationResult(
+				"postgresql", List.of("device"), List.of(), List.of(), List.of(), List.of());
+		when(dataService.materializeObjectType(DOMAIN, "Device", user)).thenReturn(result);
+
+		var impact = panel(access, "objectTypes.materialize/impact",
+				object("calls", List.of(call)), 200).get("data");
+		assertTrue(impact.get("summary").asText().contains("Device display"));
+		var written = panel(access, "objectTypes.materialize/write", call, 200).get("data");
+		assertEquals("postgresql", written.at("/value/adapterType").asText());
+		assertEquals("device", written.at("/value/createdTables/0").asText());
+		assertEquals("platform:ObjectType", written.at("/changed/0/objectType").asText());
 	}
 
 	@Test

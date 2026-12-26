@@ -11,7 +11,7 @@ from app.database import get_db
 from app.models import Permission, User
 from app.exceptions import UnauthorizedException, ForbiddenException
 from app.services.authz import AuthorizationService
-from app.services.authz.constants import ACTIVE_USER_STATUSES, DEFAULT_ACTION
+from app.services.authz.constants import ACTIVE_USER_STATUSES, DEFAULT_ACTION, canonical_permission_code
 from app.services.authz.scope_resolver import normalize_scope
 
 # OAuth2 scheme — auto_error=False so that API key headers can be checked first.
@@ -244,6 +244,7 @@ def require_permission(
     action: str = DEFAULT_ACTION,
 ):
     """统一功能权限依赖"""
+    canonical_code = canonical_permission_code(permission_code)
 
     async def checker(
         request: Request,
@@ -253,19 +254,19 @@ def require_permission(
         scope_type, scope_id = await resolve_permission_scope(
             db,
             request,
-            permission_code,
+            canonical_code,
             scope_getter,
         )
         authz = AuthorizationService(db)
         allowed = await authz.has_permission(
             user=current_user,
-            permission_code=permission_code,
+            permission_code=canonical_code,
             scope_type=scope_type,
             scope_id=scope_id,
             action=action,
         )
         if not allowed:
-            raise ForbiddenException(f"缺少权限: {permission_code}")
+            raise ForbiddenException(f"缺少权限: {canonical_code}")
         return current_user
 
     return checker
@@ -289,7 +290,7 @@ def require_any_permission(
     因此这里只放行"任意一个"，写操作仍然各自要求自己的权限点。
     """
 
-    codes = [str(code) for code in (permission_codes or []) if code]
+    codes = list(dict.fromkeys(canonical_permission_code(code) for code in (permission_codes or []) if code))
 
     async def checker(
         request: Request,

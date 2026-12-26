@@ -113,6 +113,7 @@ public class OntologyModelPanelOperations {
             case SAVE_ATTRIBUTE -> saveAttribute(call, lang, request);
             case SAVE_RELATIONSHIP -> saveRelationship(call, lang, request);
             case DELETE_OBJECT_TYPE -> deleteObjectType(call.target().primaryKey(), lang);
+            case MATERIALIZE_OBJECT_TYPE -> materializeObjectType(call.target().primaryKey(), lang);
             case DELETE_ATTRIBUTE -> deleteAttribute(call.target().primaryKey(), lang);
             case DELETE_RELATIONSHIP -> deleteRelationship(call.target().primaryKey(), lang, request);
             case SET_PRIMARY_KEY -> setPrimaryKey(call.target().primaryKey(), lang);
@@ -139,6 +140,12 @@ public class OntologyModelPanelOperations {
         String id = call.target().primaryKey();
         var impact = switch (declared) {
             case DELETE_OBJECT_TYPE -> objectTypeImpact(id, lang, request);
+            case MATERIALIZE_OBJECT_TYPE -> {
+                var view = readObjectType(id, lang, request);
+                yield new Impact(confirmation(lang, "materializeObjectTypeImpact",
+                        Map.of("className", view.displayLabel())),
+                        List.of(new ImpactObject(objectTypeIdentity(id), view.displayLabel())));
+            }
             case DELETE_ATTRIBUTE, DELETE_RELATIONSHIP -> new Impact(
                     confirmation(lang, declared == OntologyModelPanelDeclarations.Operation.DELETE_ATTRIBUTE
                             ? "deleteAttributeImpact" : "deleteRelationshipImpact", Map.of()),
@@ -277,6 +284,12 @@ public class OntologyModelPanelOperations {
         return new Receipt(deleted, removed, removed, null);
     }
 
+    private Receipt materializeObjectType(String id, String lang) {
+        access.require(OntologyModelController.Operations.CHANGE);
+        var materialized = model.materializeObjectType(id, lang);
+        return new Receipt(materialized, List.of(objectTypeIdentity(id)), null, null);
+    }
+
     private Receipt deleteAttribute(String id, String lang) {
         var key = attributeKey(id);
         access.require(OntologyModelController.Operations.CHANGE);
@@ -364,7 +377,8 @@ public class OntologyModelPanelOperations {
     private String targetLabel(OntologyModelPanelDeclarations.Operation operation, String id, String lang,
             HttpServletRequest request) {
         return switch (operation) {
-            case DELETE_OBJECT_TYPE -> ownerLabel(id, () -> readObjectType(id, lang, request).displayLabel());
+            case DELETE_OBJECT_TYPE, MATERIALIZE_OBJECT_TYPE ->
+                    ownerLabel(id, () -> readObjectType(id, lang, request).displayLabel());
             case DELETE_RELATIONSHIP -> ownerLabel(id, () -> relationshipLabel(readRelationship(id, lang, request)));
             case DELETE_ATTRIBUTE, SET_PRIMARY_KEY -> {
                 var key = attributeKey(id);

@@ -10,7 +10,7 @@ import type { MemberData, MemberDataAppendConsume, MemberDataObserveOptions, Mem
 import { withMemberReadRetry, type MemberDataState, type MemberReadyData } from "./member-data-state";
 import { panelContextKey, usePanelContext, useProjectionSlot } from "./context";
 import { projectionElement } from "./projection-element";
-import type { PanelWriteResult } from "./instance";
+import type { PanelInstance, PanelWriteResult } from "./instance";
 import { memberOperationsForInputs, missingOperationDescriptorResult, type MemberOperationsState } from "./member-operations";
 
 /*
@@ -26,6 +26,8 @@ export interface PanelMemberContext {
   readonly data: MemberData;
   /** The operations its projection names, as the owners admit them for its inputs now, by local name. */
   readonly operations: ComputedRef<MemberOperationsState>;
+  /** The mounted panel instance, for targetless operations that are not member writes. */
+  readonly instance?: PanelInstance;
   /** Optional isolated parameter store for per-slot scoped projection instances (e.g. inside `#row-detail`). */
   readonly param?: (name: string) => MemberParam;
   /** True when mounted as a per-instance scoped projection inside a Vue slot (suppresses writing top-level member outputs). */
@@ -71,7 +73,21 @@ export function useMemberHostHidden(hidden: Readonly<Ref<boolean>>): void {
 export function useMember(): PanelMemberContext {
   const found = inject(panelMemberKey, null);
   if (!found) throw new Error("A member's component is drawn by <Projection> or a panel member, which provide its member");
-  return found();
+  // Expose the already-present panel instance on the same member object.
+  // Caches such as useAgentSessionReader key by this identity, so copying it
+  // would split their shared state. Avoid a second SDK import in native
+  // components as well, since that can duplicate vue-router in the bundle.
+  const member = found();
+  // Standalone/synthetic member tests may provide only the member itself,
+  // without a panel host context. In that case there is no instance to expose.
+  if (inject(panelContextKey, null) && !Object.hasOwn(member, "instance")) {
+    Object.defineProperty(member, "instance", {
+      value: usePanelContext().instance,
+      enumerable: true,
+      configurable: false,
+    });
+  }
+  return member;
 }
 
 const member = useMember;

@@ -35,12 +35,14 @@ class GeWuNativeWrite(IsolatedAsyncioTestCase):
             driver = (await conn.get_raw_connection()).driver_connection
             await driver.create_function("jsonb_typeof", 1, lambda raw: "array" if isinstance(json.loads(raw or "null"), list) else None)
             await driver.create_function("jsonb_array_length", 1, lambda raw: len(json.loads(raw)))
-            for model in (models.Project, models.OntologyModel, models.OntologyDomain,
+            for model in (models.Project, models.ProjectMember, models.OntologyModel, models.OntologyDomain,
+                          models.ExternalIdentity, models.OntologyChangeSet,
                           models.OntologyEntity, models.OntologyAttribute, models.OntologyRelationship,
                           models.OntologyAction, models.OntologyFunction, models.OntologyGraphLayout,
                           models.OntologyModelingDraft, models.OntologyVersion, models.OntologyLock,
                           models.OntologyFieldMapping, models.OntologyModelingEvidenceAnalysis,
                           models.DataSource, models.TableSchema, models.ConfirmedLogicalTable, models.OntologyQualityFinding,
+                          models.QualityReport,
                           OntologyModelingScopeRule, OntologyModelingScopeState, models.OntologyModelingReport,
                           OntologyKnowledgeReference, BusinessQuestion, OntologyQuestionValidation,
                           KnowledgeObject, KnowledgeObjectAttribute, KnowledgeRelation, KnowledgeEvidence, KnowledgeSource,
@@ -64,9 +66,13 @@ class GeWuNativeWrite(IsolatedAsyncioTestCase):
             return await core.write_ontology(oid, 7, request, self.user, db)
 
     async def test_scope_permission_and_actions(self):
-        for action in ("commit_revision", "modeling_draft", "apply_operations", "field_mappings", "publish"):
+        for action in ("commit_revision", "modeling_draft", "publish"):
             with self.assertRaises(ValidationError):
                 await self.execute(action, {})
+        with self.assertRaises(BadRequestException):
+            await self.execute("apply_operations", {})
+        with self.assertRaisesRegex(BadRequestException, "平台本人确认"):
+            await GeWuNativeWrite.execute(self, "field_mappings", {})
         for payload in ({"entities": [{}], "current_user_id": 1}, {"entities": [{}], "project_id": 8},
                         {"entities": [{}], "skip_predicate_contract": True}):
             with self.assertRaises(BadRequestException):
@@ -78,6 +84,13 @@ class GeWuNativeWrite(IsolatedAsyncioTestCase):
         with patch("app.api.ontology._common._has_project_permission", AsyncMock(return_value=False)):
             with self.assertRaises(ForbiddenException):
                 await self.execute("entities", {"entities": [{"class_name": "Order"}]})
+
+    async def test_refuses_embedded_delete_or_hide(self):
+        for marker in [{'deleteFlag': 1}, {'$remove': True}, {'enabled': False}, {'op': 'delete_attribute'}]:
+            with self.assertRaises(BadRequestException):
+                await self.execute('batch_write', {'objects': [{'class_name': 'Member', 'attributes': [marker]}]})
+        async with self.session() as db:
+            self.assertEqual(await db.scalar(select(func.count()).select_from(models.OntologyEntity)), 0)
 
     async def test_first_batch_creates_the_model_not_a_canvas_draft(self):
         async with self.session() as db:
@@ -132,6 +145,26 @@ class GeWuNativeWrite(IsolatedAsyncioTestCase):
         async with self.session() as db:
             self.assertEqual(await db.scalar(select(func.count()).select_from(models.OntologyEntity)), 1)
             self.assertEqual(await db.scalar(select(func.count()).select_from(models.OntologyAttribute)), 1)
+
+    async def test_five_original_actions(self):
+        for action, payload in [
+            ("domains", {"domains": [{"domain_key": "sales", "name_zh": "销售"}]}),
+            ("batch_write", {"objects": [{"class_name": "Customer", "name_zh": "客户"}]}),
+            ("entities", {"entities": [{"entity_key": "Order", "class_name": "Order", "name_zh": "订单"}]}),
+            ("attributes", {"entity_key": "Order", "attributes": [
+                {"attr_key": "amount", "name_en": "amount", "name_zh": "金额", "data_type": "decimal"}]}),
+            ("relationships", {"relationships": [dict(relationship_key="places", source_entity_key="Customer",
+                target_entity_key="Order", predicate_en="places", predicate_zh="下单", cardinality="one_to_many",
+                boundary_decision="keep_as_relationship", relationship_definition={
+                    "version": "object-relationship/v1", "realization": "deferred", "match": {}})]}),
+        ]:
+            result = await self.execute(action, payload)
+            self.assertEqual(result.code, 200, (action, result.message))
+            self.assertEqual(result.data["action"], action)
+        async with self.session() as db:
+            for table, count in [(models.OntologyDomain, 1), (models.OntologyEntity, 2),
+                                 (models.OntologyAttribute, 1), (models.OntologyRelationship, 1)]:
+                self.assertEqual(await db.scalar(select(func.count()).select_from(table)), count)
 
     async def test_native_write_and_lock(self):
         domain = {"domain_key":"sales", "name_zh":"销售"}

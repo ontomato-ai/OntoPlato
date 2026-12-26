@@ -24,6 +24,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.ResourceBundle;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.springframework.context.i18n.LocaleContextHolder;
@@ -185,12 +186,18 @@ final class DataAdapterPanelOperations {
 
     private JSONObject connection(DataAdapterProvider provider, JSONObject incoming, DataAdapterConnection stored,
             String path, JSONArray errors, boolean keepBlankSecrets) {
+        return connection(provider, incoming, stored, path, errors, name -> keepBlankSecrets);
+    }
+
+    private JSONObject connection(DataAdapterProvider provider, JSONObject incoming, DataAdapterConnection stored,
+            String path, JSONArray errors, Predicate<String> keepBlankSecret) {
         var connection = new JSONObject();
         for (var field : provider.connectionFieldDefinitions()) {
             String name = field.name();
             String value = string(incoming, name);
             boolean secret = field.secret() || DataAdapterConnectionField.isSecretName(name);
-            if (secret && value.isEmpty() && keepBlankSecrets && stored != null && stringValuePresent(stored.get(name))) {
+            if (secret && value.isEmpty() && keepBlankSecret.test(name)
+                    && stored != null && stringValuePresent(stored.get(name))) {
                 connection.put(name, SecretMask.PREFIX);
             } else if (field.required() && (secret ? value.isEmpty() : value.isBlank())) {
                 errors.add(fieldError(path + "/" + PanelFormFields.pointer(name), "required",
@@ -298,8 +305,10 @@ final class DataAdapterPanelOperations {
                 errors.add(fieldError(path + "/adapter/adapterType", "invalid_option", message));
                 continue;
             }
+            Predicate<String> keepBlankSecret = name -> submitted == null
+                    || !submitted.contains(path + "/adapter/connection/" + PanelFormFields.pointer(name));
             JSONObject connection = connection(registry.provider(type), object(adapter, "connection"),
-                    storedSourceConnection(multi, id, type), path + "/adapter/connection", errors, submitted == null);
+                    storedSourceConnection(multi, id, type), path + "/adapter/connection", errors, keepBlankSecret);
             result.add(JSONObject.of("id", id, "label", string(row, "label"), "readOnly", Boolean.TRUE.equals(row.get("readOnly")),
                     "adapterType", type, "connection", connection));
         }

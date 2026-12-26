@@ -33,9 +33,9 @@ import {
   isRetrievalKind,
   isSystemAgentKind,
   mergeSystemAgentSkills,
-  systemAgentBuiltInSkills,
   RETRIEVAL_BUILT_IN_SKILLS,
   supportedCallbacksForAgent,
+  systemAgentBuiltInSkills,
 } from "./system-agent-policy";
 import type { AssistantOwner } from "./store";
 import { RUN_SKILL_CALLBACKS } from "./execution-callback";
@@ -163,7 +163,7 @@ export function effectiveAssistantSkills(
   view?: Pick<AssistantSkillView, "hasSkill" | "isSkillSelectable">,
 ): RuntimeSkillRef[] {
   const extra = view ? agent.skills.filter(view.isSkillSelectable) : agent.skills;
-  const builtIn = agent.kind === "gewu-modeling"
+  const builtIn = (agent.kind === "gewu-modeling" || agent.kind === "gewu-knowledge")
     ? presetAgentDefinitions[agent.kind].builtInSkills
     : isOpsDiagnosisKind(agent.kind)
     ? OPS_DIAGNOSIS.skills

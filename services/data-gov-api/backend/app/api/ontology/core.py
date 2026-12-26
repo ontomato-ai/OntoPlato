@@ -1,5 +1,6 @@
 """本体建模核心路由"""
 import logging
+import re
 from typing import Any, Dict, List, Literal, Optional
 from types import SimpleNamespace
 from pydantic import BaseModel, ConfigDict, Field
@@ -232,11 +233,71 @@ async def ensure_ontology_workspace(
 
 
 class OntologyWrite(BaseModel):
-    """Only the structural actions of the DataGov write_ontology tool."""
+    """Bounded native modeling writes, including confirmed additive mappings."""
     model_config = ConfigDict(extra="forbid")
-    action: Literal["batch_write", "entities", "attributes", "relationships", "domains"]
+    action: Literal["batch_write", "entities", "attributes", "relationships", "domains", "apply_operations", "field_mappings"]
+    approval: str | None = Field(default=None, max_length=3000)
     payload: dict[str, Any]
     session_id: str = Field(min_length=1, max_length=160, pattern=r"^[a-zA-Z0-9_-]+$")
+
+
+class StructurePreview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    session_id: str = Field(min_length=1, max_length=160, pattern=r"^[a-zA-Z0-9_-]+$")
+    operations: list[dict[str, Any]] = Field(min_length=1, max_length=100)
+
+
+async def _structure_request(db, user, project, ontology, request, *, execute=False):
+    from app.api.platform_bridge import _secret
+    from app.exceptions import ForbiddenException
+    from services.gewu_structure_store import structure_change
+    from ._common import _has_project_permission
+
+    async def authorize():
+        await verify_project_access(project, user, db)
+        await _ensure_global_ontology_edit(db, user, project)
+        if not user.is_superuser and not await _has_project_permission(db, user, project, 'ontology.edit'):
+            raise ForbiddenException('缺少结构编辑权限')
+
+    if execute and (set(request.payload) != {'operations', 'expected_effect'} or
+                    not request.approval or not isinstance(request.payload['expected_effect'], str)):
+        raise BadRequestException('必须预览同一结构计划并由平台确认')
+    try:
+        result = await structure_change(
+            db, project=project, ontology=ontology, actor=user.id, session=request.session_id,
+            authorize=authorize, operations=request.payload['operations'] if execute else request.operations,
+            expected=request.payload['expected_effect'] if execute else None,
+            proof=request.approval if execute else None, secret=_secret() if execute else None,
+        )
+        if execute:
+            await db.commit()
+        return BaseResponse.ok(data=result)
+    except (KeyError, ValueError) as exc:
+        await db.rollback()
+        if not execute:
+            # Rejections are read-only results. Never forward exception prose to an Agent.
+            import re
+            from services.gewu_structure import StructureBlocked
+            categories = {'identity_mismatch', 'physical_relationship', 'mapping_migration',
+                          'dependency_migration', 'invalid_plan'}
+            category = exc.category if isinstance(exc, StructureBlocked) and exc.category in categories else 'invalid_plan'
+            targets = [{'kind': kind, 'key': key} for kind, key in getattr(exc, 'targets', ())
+                       if kind in {'entity', 'attribute', 'relationship', 'domain'}
+                       and isinstance(key, str) and re.fullmatch(r'[A-Za-z_][A-Za-z0-9_.-]{0,199}', key)]
+            return BaseResponse.ok(data={'project_id': project, 'ontology_id': ontology,
+                'outcome': 'blocked', 'zero_writes': True,
+                'blocker': {'category': category, 'targets': targets[:100]}})
+        raise BadRequestException(str(exc) if isinstance(exc, ValueError) else '工作稿存在失效引用，请重新核对') from exc
+    except Exception:
+        await db.rollback()
+        raise
+
+
+@router.post("/{ontology_id}/structure-impact", response_model=BaseResponse,
+             dependencies=[Depends(require_permission("ontology.model.edit"))])
+async def structure_impact(ontology_id: int, project_id: int, request: StructurePreview,
+                           current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    return await _structure_request(db, current_user, project_id, ontology_id, request)
 
 
 @router.post("/{ontology_id}/write-ontology", response_model=BaseResponse,
@@ -252,6 +313,12 @@ async def write_ontology(
     from services.active_ontology import resolve_active_ontology
     from services.modeling_operation_feedback import lock_modeling_write
     from services.ontology_locks import OntologyLockedError
+    if request.action == 'apply_operations':
+        return await _structure_request(db, current_user, project_id, ontology_id, request, execute=True)
+    if request.action == 'field_mappings' and not request.approval:
+        raise BadRequestException('显式字段映射必须经平台本人确认；未执行写入')
+    if request.action != 'field_mappings' and request.approval is not None:
+        raise BadRequestException('原子写入不接受结构确认凭据')
     from services.tools.adapters.ontology import adapter_write_ontology
     from app.gewu_session import session_key
 
@@ -266,15 +333,42 @@ async def write_ontology(
         allowed.add("domains")
     if action == "attributes":
         allowed.add("entity_key")
+    if action == "field_mappings":
+        allowed.add("expected_revision")
     if set(changes) - allowed or not changes.get(collection):
         raise BadRequestException("请仅提供本次建模动作对应的业务字段")
-    for key in set(changes) - {"scope_hash", "entity_key"}:
+    for key in set(changes) - {"scope_hash", "entity_key", "expected_revision"}:
         rows = changes[key]
         if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
             raise BadRequestException(f"{key} 必须是结构化列表")
 
+    def reject_markers(rows):
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            if any(re.fullmatch(r'(?:(?:is)?(?:delete|deleted|remove|removed|destroy|drop)(?:flag|marker)?|op|operation|action)',
+                                re.sub('[^a-z]', '', key.lower())) or
+                   (key.lower() in {'enabled', 'enable', 'visible'} and value is not True) for key, value in row.items()):
+                raise BadRequestException('禁止在普通写入中传删除标记，请预览局部结构计划')
+            for field in ('attributes', 'relationships'):
+                if isinstance(row.get(field), list):
+                    reject_markers(row[field])
+
+    for value in changes.values():
+        if isinstance(value, list):
+            reject_markers(value)
     await lock_modeling_write(db, project_id, ontology_id)
+    if action == "field_mappings":
+        from app.exceptions import ForbiddenException
+        from ._common import _has_project_permission
+        await verify_project_access(project_id, current_user, db)
+        await _ensure_global_ontology_edit(db, current_user, project_id)
+        if not current_user.is_superuser and not await _has_project_permission(db, current_user, project_id, 'ontology.edit'):
+            raise ForbiddenException('缺少字段映射编辑权限')
+        await db.get(Project, project_id, populate_existing=True)
     active = await resolve_active_ontology(db, project_id)
+    if action == "field_mappings" and active is not None:
+        await db.refresh(active)
     # Zero is create-only, never a request to silently pick the latest model.
     if active is None:
         if ontology_id != 0 or action not in {"entities", "batch_write"}:
@@ -296,10 +390,23 @@ async def write_ontology(
             bind=connection, expire_on_commit=False, autoflush=False,
             join_transaction_mode="create_savepoint" if connection.dialect.name == "postgresql" else "rollback_only",
         ) as writer:
-            result, status, ok = await adapter_write_ontology(
-                writer, payload={"action": action, "payload": args, "current_user_id": actor},
-                conversation=context, session_id=thread,
-            )
+            if action == "field_mappings":
+                from app.api.platform_bridge import _secret
+                from services.gewu_native_mappings import write_mappings
+                try:
+                    result = await write_mappings(
+                        writer, project_id=project_id, ontology_id=ontology_id, payload=changes,
+                        conversation=context, session_id=thread, platform_session_id=request.session_id,
+                        actor=actor, proof=request.approval, secret=_secret(), user=current_user)
+                    status, ok = "completed", True
+                except ValueError as error:
+                    result, status, ok = {"success": False, "error": str(error),
+                                         "validation_issues": getattr(error, "issues", [])}, "validation_failed", False
+            else:
+                result, status, ok = await adapter_write_ontology(
+                    writer, payload={"action": action, "payload": args, "current_user_id": actor},
+                    conversation=context, session_id=thread,
+                )
             applied = ok and result.get("success") is not False and result.get("outcome") != "not_applied"
             if applied:
                 await writer.commit()
@@ -332,6 +439,35 @@ async def write_ontology(
     await db.commit()
     return BaseResponse.ok(data={**result, "success": True, "action": action,
                                  "project_id": project_id, "ontology_id": ontology_id})
+
+
+@router.get("/{ontology_id}/mapping-diagnostic", response_model=BaseResponse,
+            dependencies=[Depends(require_permission("ontology.view"))])
+async def mapping_diagnostic(
+    ontology_id: int, project_id: int, object_key: str | None = None,
+    attribute_key: str | None = None, offset: int = 0, limit: int = 100,
+    expected_revision: str | None = None,
+    current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db),
+):
+    """Inspect cached metadata in the active draft without source-value enrichment."""
+    from services.active_ontology import resolve_active_ontology
+    from services.gewu_mapping_contract import diagnose
+    from services.gewu_native_mappings import load_snapshot
+
+    await verify_project_access(project_id, current_user, db)
+    active = await resolve_active_ontology(db, project_id)
+    if active is None or active.id != ontology_id or active.status != "draft":
+        raise BadRequestException("当前可编辑本体已变化，请重新读取")
+    try:
+        if offset > 0 and not expected_revision:
+            raise ValueError("后续诊断页必须携带首屏版本，请重新读取")
+        data = diagnose(await load_snapshot(db, project_id, ontology_id, user=current_user),
+                        object_key=object_key, attribute_key=attribute_key, offset=offset, limit=limit)
+        if expected_revision is not None and expected_revision != data["expected_revision"]:
+            raise ValueError("诊断版本已变化，请从首屏重新读取")
+    except ValueError as error:
+        raise BadRequestException(str(error)) from error
+    return BaseResponse.ok(data=data)
 
 
 @router.post("/generate", response_model=BaseResponse, dependencies=[Depends(require_permission("ontology.generate"))])
