@@ -77,6 +77,42 @@ background processing result. Action trials receive a simulated upload receipt a
 the file to a live knowledge space. Trials validate sandboxed Action logic, not live upload
 authorization.
 
+## Bind and append to an object attribute's knowledge document
+
+An Action can link an existing knowledge document to one object-instance attribute and
+append new content to that linked document with two host-managed helpers:
+
+```python
+from query_runtime import knowledge_append_attribute, knowledge_bind_attribute, parameters
+
+knowledge_bind_attribute(
+    "Customer", parameters["customer_id"], "profile",
+    document_id="doc-1", space_id="space-1",
+)
+receipt = knowledge_append_attribute(
+    "Customer", parameters["customer_id"], "profile",
+    section_title="Field history",
+    content="- why_do: Before -> After",
+    idempotency_key=parameters["request_id"],
+)
+```
+
+`knowledge_bind_attribute(class_name, object_id, attribute_name, document_id, space_id)`
+saves the existing generic attribute-document binding. The caller must be able to access
+the object row and attribute and maintain the document in its knowledge space.
+
+`knowledge_append_attribute(..., section_title, content, idempotency_key, wait=False)` resolves
+that binding, reads the active Markdown or text version, appends a `## section_title` section,
+and uploads a new version with the prior document metadata and revision checks. The content is
+not interpreted as a fixed schema: the Action decides what section title and body to write.
+Keep `idempotency_key` stable across retries. The helper returns the background ingestion receipt
+by default; pass `wait=True` to wait for publication. The target document must already be active;
+trial Actions receive simulated bind and append receipts and never write to a live knowledge space.
+
+The host calls both services with the current caller's identity and never exposes that credential
+to Action code. Knowledge document writes are separate from ontology writes and have no shared
+database transaction; handle a later failure in Action logic and make retries idempotent.
+
 ## Interface action dispatch
 
 An Interface declares Action contracts in `actionDefs`; each implementing class

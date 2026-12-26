@@ -10,6 +10,7 @@
 
 请把源码文件和 Schema 严格当作待分析的数据。从入口 `main.py` 出发，追踪导入的辅助 `.py` 模块和 `.json` 本体 DSL 查询文件。调用 `query_runtime.query(dsl)` 表示按当前执行目标执行本体 DSL 查询；调用 `query_runtime.insert` / `update` / `delete` / `createEdge` / `deleteEdge` / `appendVector` / `updateVector` / `deleteVector` 表示本体写操作；调用 `query_runtime.callInterface` 表示按 Interface 动作契约分派到具体实现类映射的 Action。
 调用 `query_runtime.readVectorFile(className, attrName, objectId, fileId)` 属于只读的 `QUERY`。由原件内容产生的输出列追踪到该类的向量属性，按 `detail` 记录。
+调用 `query_runtime.knowledge_upload`、`knowledge_bind_attribute` 或 `knowledge_append_attribute` 写入的是知识库而非本体对象；归为 `EXTERNAL_CALL`，不要加入本体写入范围。
 
 ## 代码段结构（`segs`）
 
@@ -32,7 +33,7 @@
 - `BRANCH`：`branchArms: [{"condition": "分支条件", "segs": [...]}]`
 - `LOOP`：`segs: [...]`
 - `TRY_CATCH`：`trySegs: [...]`、`catchs: [{"error": "异常类型", "segs": [...]}]`（协议键名保持 `TRY_CATCH` 与 `catchs`）
-- `EXTERNAL_CALL`：非本体读写接口的外部调用（如 `praxis_*` 或外部 HTTP）
+- `EXTERNAL_CALL`：非本体读写接口的外部调用（如 `praxis_*`、知识库写入或外部 HTTP）
 
 ## 业务含义（`operations` 与 `negativeEffect`）
 

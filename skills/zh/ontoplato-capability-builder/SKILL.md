@@ -52,6 +52,7 @@ compatibility: Node.js 24+
   - 入口文件为 `outputs/main.py`，**首行必须为 `# ontomato-python:2`**；支撑 `.py` 与 `.json` 模板文件置于同包目录，通过相对路径读取。
   - 写动作前查实际助手签名：日常维护用 `action context`，生成会话用 `generation.mjs helpers`。
   - 读取本体数据统一调用 `query_runtime.query(dsl)`（传入非空 DSL 字典）；多期走势一次取完整个时间范围的数据，在函数内分桶计算，不按周期循环逐期查询。业务入参从 `query_runtime.parameters` 读取；常用写助手签名为 `insert(className, [rowDict, ...])`（第二参须为对象字典列表）、`update(className, setValues, where)` 与 `delete(className, where)`（仅 `update` 和 `delete` 接受 `where`，且 `where` 必须是条件对象 `{"field":"...","operator":"=","value":...}` 或嵌套 `{"operator":"logic","and":[...]}` / `"or"`，禁止传列表或无条件全表操作）。
+  - 写动作需要维护对象属性的知识文档时，用 `query_runtime.knowledge_bind_attribute(...)` 绑定已有文档、用 `query_runtime.knowledge_append_attribute(...)` 追加一个 Markdown 章节并发布新版本；具体签名、权限、幂等与试跑语义见[函数包规范](references/function-package.md)。知识库与本体写入没有共用事务。
   - 读函数向标准输出打印单张结果表 JSON：`{"answer": rows}`；结果列键名必须与 `columnLabels` 及输出血缘一致。每个输出列都写用户语言的列名，直接取自本体属性的列使用本体显示名；面板直接读取这里的列名，不再另配表头词条。
   - 仅 Action 写函数允许声明 `TYPE_FILE` 文件参数（读函数与 MetricView 禁止）；运行时文件暂存于 `_uploads/<paramName>/<sanitizedName>`。
 - **Interface 查询与调用**：

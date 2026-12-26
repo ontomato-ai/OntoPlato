@@ -67,6 +67,40 @@ def _praxis_call(method, path, body=None, query=None):
     return result
 
 
+def _knowledge_connection():
+    base = os.environ.get("ONTOMATO_KNOWLEDGE_URL", "").rstrip("/")
+    local_token = os.environ.get("ONTOMATO_KNOWLEDGE_CALLBACK_TOKEN", "").strip()
+    if not base or not local_token:
+        raise RuntimeError("Knowledge callbacks are unavailable for this Action execution")
+    return base, local_token
+
+
+def _knowledge_json(path, body, idempotency_key=None, wait=None):
+    base, local_token = _knowledge_connection()
+    headers = {"Accept-Language": os.environ.get("ONTOMATO_LANGUAGE", "en"), "tk": local_token}
+    if idempotency_key is not None:
+        headers["Idempotency-Key"] = idempotency_key
+    params = None if wait is None else {"wait": "true" if wait else "false"}
+    response = requests.post(base + path, params=params, json=body, headers=headers, timeout=120, allow_redirects=False)
+    if not response.ok:
+        raise RuntimeError("Knowledge request failed (%s): %s" % (response.status_code, response.text))
+    result = response.json()
+    if result.get("error") or result.get("success") is False:
+        raise RuntimeError(str(result.get("error") or result.get("message")))
+    return result
+
+
+def _knowledge_identifier(value, name, limit=200):
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("%s must be a nonempty string" % name)
+    value = value.strip()
+    if len(value) > limit:
+        raise ValueError("%s must be at most %s characters" % (name, limit))
+    if any(ord(character) < 32 or ord(character) == 127 for character in value):
+        raise ValueError("%s must not contain control characters" % name)
+    return value
+
+
 def knowledge_upload(file_path, metadata, idempotency_key, wait=False):
     """Upload one Action file to the current caller's knowledge space.
 
@@ -75,10 +109,7 @@ def knowledge_upload(file_path, metadata, idempotency_key, wait=False):
     upload under ``_uploads/`` and ``metadata`` follows the knowledge upload
     contract (at minimum ``space_id`` and ``title``).
     """
-    base = os.environ.get("ONTOMATO_KNOWLEDGE_URL", "").rstrip("/")
-    local_token = os.environ.get("ONTOMATO_KNOWLEDGE_CALLBACK_TOKEN", "").strip()
-    if not base or not local_token:
-        raise RuntimeError("Knowledge upload is unavailable for this Action execution")
+    base, local_token = _knowledge_connection()
     source = Path(file_path)
     if not source.is_file() or not source.parts or source.parts[0] != "_uploads":
         raise ValueError("Knowledge uploads must use a staged Action file under _uploads/")
@@ -104,6 +135,48 @@ def knowledge_upload(file_path, metadata, idempotency_key, wait=False):
     if result.get("error") or result.get("success") is False:
         raise RuntimeError(str(result.get("error") or result.get("message")))
     return result
+
+
+def knowledge_bind_attribute(class_name, object_id, attribute_name, document_id, space_id):
+    """Link an existing knowledge document to one object-instance attribute.
+
+    The host checks the caller's access to the object, attribute, document and
+    knowledge space. The document must already exist in ``space_id``. Action
+    trials return a simulated binding without writing to a live space.
+    """
+    return _knowledge_json("/attribute-documents/bind", {
+        "class_name": _knowledge_identifier(class_name, "class_name"),
+        "object_id": _knowledge_identifier(object_id, "object_id"),
+        "attribute_name": _knowledge_identifier(attribute_name, "attribute_name"),
+        "document_id": _knowledge_identifier(document_id, "document_id"),
+        "space_id": _knowledge_identifier(space_id, "space_id"),
+    })
+
+
+def knowledge_append_attribute(class_name, object_id, attribute_name, section_title, content, idempotency_key, wait=False):
+    """Append a Markdown section to the document linked to one object-instance attribute.
+
+    The host resolves the existing binding, reads the active Markdown or text
+    version, appends ``section_title`` and ``content`` as a new version, and
+    enforces object, field, knowledge-space and revision checks. Keep
+    ``idempotency_key`` stable across retries. The default returns the
+    background ingestion receipt; pass ``wait=True`` to wait for publication.
+    Action trials return a simulated receipt without writing to a live space.
+    """
+    if not isinstance(wait, bool):
+        raise ValueError("wait must be a boolean")
+    if not isinstance(content, str) or not content.strip():
+        raise ValueError("content must be a nonempty string")
+    content = content.strip()
+    if len(content) > 20000:
+        raise ValueError("content must be at most 20000 characters")
+    return _knowledge_json("/attribute-documents/append", {
+        "class_name": _knowledge_identifier(class_name, "class_name"),
+        "object_id": _knowledge_identifier(object_id, "object_id"),
+        "attribute_name": _knowledge_identifier(attribute_name, "attribute_name"),
+        "section_title": _knowledge_identifier(section_title, "section_title", 300),
+        "content": content,
+    }, idempotency_key=_knowledge_identifier(idempotency_key, "idempotency_key"), wait=wait)
 
 
 def praxis_list_runs(status=None, limit=None, target_class=None, target_id=None):
