@@ -971,7 +971,7 @@ function assertDirectDbAllowed(cmd) {
   if (isPlatformHostedSession()) {
     die(
       `${cmd} is unavailable in a platform-hosted session: platform-hosted sessions cannot connect directly to the business database.
-Use ontomato.mjs materialize <json|@file> for supported mapped classes/relationships, or propose-schema for an unsupported/manual migration.
+Use ontomato.mjs materialize <json|@file> for supported mapped classes/relationships. For an unsupported or manual migration, output a propose-schema proposal and SQL for a human to execute on the database side.
 Do not ask the user for database passwords or connection strings, and do not suggest port forwarding or tunnels.`
     );
   }
