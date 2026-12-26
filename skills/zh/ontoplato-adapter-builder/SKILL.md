@@ -25,7 +25,7 @@ compatibility: 需要 Java 21+、Maven、OntoPlato 源码工作区（或本地�
 3. **编译通过不等于真机验收完成。** 交付真机可用的适配器时，共享契约套件 `AbstractDataAdapterTest` 必须在真实引擎上跑通，并给出 Surefire 计数（`tests run / failures / errors / skipped`）及每条跳过的理由。
 4. **外部插件交付独立子目录，不改产品仓模块清单。** 打包为独立子目录 `<name>/`（内含插件 JAR 与未重打包的 JDBC 驱动 JAR），部署到 `backend_data/adapters/<name>/`（容器内 `/deploy/adapters/<name>/`）并重启 `data-engine`；不要修改产品仓 POM 或构建脚本，也不存在旧的 `backend_data/drivers/` 目录。
 5. **只读适配器必须显式拒绝写操作。** 所有不支持的写方法统一抛 `UnsupportedDataAdapterOperationException`，绝不留返回成功的空实现。
-6. **可写 JDBC 适配器先复用共享底座。** 继承 `JdbcDataAdapter`，不要在插件内重新实现表结构探查、DDL 或批量写入；当前共享方言覆盖 PostgreSQL、MySQL/MariaDB、SQL Server、DuckDB，其他方言未实现时必须显式拒绝而不是猜测 SQL。
+6. **可写 JDBC 适配器先复用共享底座。** 继承 `JdbcDataAdapter`，不要在插件内重新实现表结构探查、DDL 或批量写入；当前共享方言覆盖 PostgreSQL、MySQL/MariaDB、SQL Server、DuckDB、GaussDB/openGauss、Oracle、达梦 DM8 与 IBM DB2，其他方言未实现时必须显式拒绝而不是猜测 SQL。
 
 ## 1. 插件化架构与边界
 

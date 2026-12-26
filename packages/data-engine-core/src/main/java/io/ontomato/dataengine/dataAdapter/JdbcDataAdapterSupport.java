@@ -68,7 +68,7 @@ public final class JdbcDataAdapterSupport {
 				Map<String, Object> classDef = classes.get(className);
 				List<ColumnDefinition> columns = columns(classDef);
 				ColumnDefinition primaryKey = primaryKey(classDef, columns);
-				String physicalName = dialect.physicalName(adapter.sandboxClassName("", className));
+				String physicalName = dialect.physicalTableName(adapter.sandboxClassName("", className));
 				TableRef table = findTable(connection, dialect, physicalName);
 				if (table == null) {
 					createClassTable(connection, dialect, physicalName, columns, primaryKey);
@@ -97,7 +97,7 @@ public final class JdbcDataAdapterSupport {
 					}
 					continue;
 				}
-				String physicalName = dialect.physicalName(adapter.sandboxClassName("", relation.linkTable()));
+				String physicalName = dialect.physicalTableName(adapter.sandboxClassName("", relation.linkTable()));
 				TableRef table = findTable(connection, dialect, physicalName);
 				if (table == null) {
 					createJunctionTable(connection, dialect, physicalName, relation, classes);
@@ -135,7 +135,7 @@ public final class JdbcDataAdapterSupport {
 				if (classDef == null) {
 					throw new IllegalArgumentException("Unknown ontology class: " + operation.className());
 				}
-				String oldTableName = dialect.physicalName(adapter.sandboxClassName("", operation.className()));
+				String oldTableName = dialect.physicalTableName(adapter.sandboxClassName("", operation.className()));
 				TableRef table = findTable(connection, dialect, oldTableName);
 				if (table == null) {
 					throw new IllegalArgumentException("Physical table does not exist for class ["
@@ -143,7 +143,7 @@ public final class JdbcDataAdapterSupport {
 				}
 				switch (operation.kind()) {
 					case RENAME_TABLE -> {
-						String newTableName = dialect.physicalName(
+						String newTableName = dialect.physicalTableName(
 								adapter.sandboxClassName("", operation.newName()));
 						renameTable(connection, dialect, table, newTableName);
 						applied.add(new SchemaMigration.Applied(operation, table.displayName(),
@@ -187,7 +187,7 @@ public final class JdbcDataAdapterSupport {
 
 		List<RowBatch> batches = groupRows(rows, columns, primaryKey, byName);
 		return inTransaction(adapter, (connection, dialect) -> {
-			String tableName = dialect.physicalName(
+			String tableName = dialect.physicalTableName(
 					adapter.sandboxClassName(namespace, String.valueOf(classDef.get("className"))));
 			TableRef table = requireTable(connection, dialect, tableName, classDef.get("className"));
 			boolean uniquePrimaryKey = hasPrimaryKey(connection, table, dialect.physicalName(primaryKey.name()));
@@ -214,7 +214,7 @@ public final class JdbcDataAdapterSupport {
 			}
 		}
 		return inTransaction(adapter, (connection, dialect) -> {
-			String tableName = dialect.physicalName(
+			String tableName = dialect.physicalTableName(
 					adapter.sandboxClassName(namespace, String.valueOf(classDef.get("className"))));
 			TableRef table = requireTable(connection, dialect, tableName, classDef.get("className"));
 			String pk = dialect.physicalName(primaryKey.name());
@@ -274,7 +274,7 @@ public final class JdbcDataAdapterSupport {
 			String namespace, Map<String, Map<String, Object>> classes, NormalizedEdge edge, boolean upsert)
 			throws SQLException {
 		OntologyRelation relation = edge.relation();
-		String tableName = dialect.physicalName(adapter.sandboxClassName(namespace, relation.linkTable()));
+		String tableName = dialect.physicalTableName(adapter.sandboxClassName(namespace, relation.linkTable()));
 		TableRef table = requireTable(connection, dialect, tableName, relation.linkTable());
 		String fromColumn = dialect.physicalName(relation.linkTableFromField());
 		String toColumn = dialect.physicalName(relation.linkTableToField());
@@ -345,7 +345,7 @@ public final class JdbcDataAdapterSupport {
 		String ownerId = sourceJoinIsKey ? edge.toId() : edge.fromId();
 		String referencedId = sourceJoinIsKey ? edge.fromId() : edge.toId();
 		Map<String, Object> ownerDef = classes.get(ownerClass);
-		String tableName = dialect.physicalName(adapter.sandboxClassName(namespace, ownerClass));
+		String tableName = dialect.physicalTableName(adapter.sandboxClassName(namespace, ownerClass));
 		TableRef table = requireTable(connection, dialect, tableName, ownerClass);
 		String fkType = attributeType(ownerDef, fkColumn);
 
@@ -422,6 +422,48 @@ public final class JdbcDataAdapterSupport {
 						+ quote(connection, dialect.physicalName(pk)) + " = source."
 						+ quote(connection, dialect.physicalName(pk)) + matched
 						+ " when not matched then insert (" + sourceColumns + ") values (" + insertValues + ");";
+			}
+			case ORACLE, DM -> {
+				String sourceColumns = batch.columns().stream()
+						.map(column -> quotedOrName(connection, dialect.physicalName(column.name())))
+						.collect(java.util.stream.Collectors.joining(", "));
+				String values = batch.columns().stream()
+						.map(column -> "? as " + quotedOrName(connection, dialect.physicalName(column.name())))
+						.collect(java.util.stream.Collectors.joining(", "));
+				String matched = nonKey.isEmpty() ? ""
+						: " when matched then update set " + nonKey.stream()
+								.map(name -> "target." + quotedOrName(connection, dialect.physicalName(name)) + " = source."
+										+ quotedOrName(connection, dialect.physicalName(name)))
+								.collect(java.util.stream.Collectors.joining(", "));
+				String insertValues = batch.columns().stream()
+						.map(column -> "source." + quotedOrName(connection, dialect.physicalName(column.name())))
+						.collect(java.util.stream.Collectors.joining(", "));
+				String quotedPk = quote(connection, dialect.physicalName(pk));
+				yield "merge into " + qualified(connection, table) + " target using (select " + values
+						+ " from dual) source on (target." + quotedPk + " = source." + quotedPk + ")" + matched
+						+ " when not matched then insert (" + sourceColumns + ") values (" + insertValues + ")";
+			}
+			case DB2 -> {
+				String sourceColumns = batch.columns().stream()
+						.map(column -> quotedOrName(connection, dialect.physicalName(column.name())))
+						.collect(java.util.stream.Collectors.joining(", "));
+				String values = batch.columns().stream()
+						.map(column -> "cast(? as " + dialect.columnType(column.type()) + ") as "
+								+ quotedOrName(connection, dialect.physicalName(column.name())))
+						.collect(java.util.stream.Collectors.joining(", "));
+				String matched = nonKey.isEmpty() ? ""
+						: " when matched then update set " + nonKey.stream()
+								.map(name -> "target." + quotedOrName(connection, dialect.physicalName(name)) + " = source."
+										+ quotedOrName(connection, dialect.physicalName(name)))
+								.collect(java.util.stream.Collectors.joining(", "));
+				String insertValues = batch.columns().stream()
+						.map(column -> "source." + quotedOrName(connection, dialect.physicalName(column.name())))
+						.collect(java.util.stream.Collectors.joining(", "));
+				String quotedPk = quote(connection, dialect.physicalName(pk));
+				yield "merge into " + qualified(connection, table) + " as target using (select " + values
+						+ " from sysibm.sysdummy1) as source on target." + quotedPk + " = source." + quotedPk
+						+ matched + " when not matched then insert (" + sourceColumns + ") values ("
+						+ insertValues + ")";
 			}
 			default -> throw new IllegalArgumentException("Dialect " + dialect.id() + " has no native upsert");
 		};
@@ -686,7 +728,8 @@ public final class JdbcDataAdapterSupport {
 
 	private static void addColumn(Connection connection, Dialect dialect, TableRef table,
 			String column, String type) throws SQLException {
-		String keyword = dialect == Dialect.SQL_SERVER ? " add " : " add column ";
+		String keyword = dialect == Dialect.SQL_SERVER || dialect == Dialect.ORACLE || dialect == Dialect.DM
+				? " add " : " add column ";
 		String sql = "alter table " + qualified(connection, table) + keyword
 				+ quote(connection, dialect.physicalName(column)) + " " + dialect.columnType(type);
 		execute(connection, sql, "add column " + table.displayName() + "." + column);
@@ -695,8 +738,9 @@ public final class JdbcDataAdapterSupport {
 	private static void renameTable(Connection connection, Dialect dialect, TableRef table,
 			String newName) throws SQLException {
 		String sql = switch (dialect) {
-			case POSTGRESQL, DUCKDB -> "alter table " + qualified(connection, table)
+			case POSTGRESQL, DUCKDB, GAUSSDB, ORACLE, DM -> "alter table " + qualified(connection, table)
 					+ " rename to " + quote(connection, newName);
+			case DB2 -> "rename table " + qualified(connection, table) + " to " + quote(connection, newName);
 			case MYSQL -> "rename table " + qualified(connection, table) + " to "
 					+ qualified(connection, new TableRef(table.catalog(), table.schema(), newName));
 			case SQL_SERVER -> "exec sp_rename " + sqlLiteral(table.displayName()) + ", "
@@ -711,7 +755,7 @@ public final class JdbcDataAdapterSupport {
 		String oldPhysical = dialect.physicalName(oldName);
 		String newPhysical = dialect.physicalName(newName);
 		String sql = switch (dialect) {
-			case POSTGRESQL, MYSQL, DUCKDB -> "alter table " + qualified(connection, table)
+			case POSTGRESQL, MYSQL, DUCKDB, GAUSSDB, ORACLE, DM, DB2 -> "alter table " + qualified(connection, table)
 					+ " rename column " + quote(connection, oldPhysical) + " to " + quote(connection, newPhysical);
 			case SQL_SERVER -> "exec sp_rename " + sqlLiteral(table.displayName() + "." + oldPhysical) + ", "
 					+ sqlLiteral(newPhysical) + ", 'COLUMN'";
@@ -724,16 +768,64 @@ public final class JdbcDataAdapterSupport {
 			String column, String type) throws SQLException {
 		String sqlType = dialect.columnType(type);
 		String columnSql = quote(connection, dialect.physicalName(column));
+		if (dialect == Dialect.ORACLE) {
+			changeOracleColumnType(connection, table, column, sqlType);
+			return;
+		}
+		if (dialect == Dialect.DB2) {
+			changeDb2ColumnType(connection, table, column, sqlType);
+			return;
+		}
 		String sql = switch (dialect) {
-			case POSTGRESQL -> "alter table " + qualified(connection, table) + " alter column " + columnSql
+			case POSTGRESQL, GAUSSDB -> "alter table " + qualified(connection, table) + " alter column " + columnSql
 					+ " type " + sqlType + " using cast(" + columnSql + " as " + sqlType + ")";
 			case DUCKDB -> "alter table " + qualified(connection, table) + " alter column " + columnSql
 					+ " type " + sqlType + " using cast(" + columnSql + " as " + sqlType + ")";
 			case MYSQL -> "alter table " + qualified(connection, table) + " modify column " + columnSql + " " + sqlType;
 			case SQL_SERVER -> "alter table " + qualified(connection, table) + " alter column " + columnSql + " " + sqlType;
+			case ORACLE -> throw new IllegalStateException("Oracle type migrations use the shadow-column path");
+			case DM -> "alter table " + qualified(connection, table) + " modify (" + columnSql + " " + sqlType + ")";
+			case DB2 -> throw new IllegalStateException("DB2 type migrations use the ALTER + REORG path");
 			default -> throw new IllegalArgumentException("Dialect " + dialect.id() + " does not support column type change");
 		};
 		execute(connection, sql, "change column type " + table.displayName() + "." + column);
+	}
+
+	private static void changeDb2ColumnType(Connection connection, TableRef table, String column,
+			String sqlType) throws SQLException {
+		String qualifiedTable = qualified(connection, table);
+		String columnSql = quote(connection, column);
+		String operation = "change column type " + table.displayName() + "." + column;
+		execute(connection, "alter table " + qualifiedTable + " alter column " + columnSql
+				+ " set data type " + sqlType, operation);
+		execute(connection, "call sysproc.admin_cmd('REORG TABLE "
+				+ qualifiedTable.replace("'", "''") + "')", "reorganize " + table.displayName());
+	}
+
+	private static void changeOracleColumnType(Connection connection, TableRef table, String column,
+			String sqlType) throws SQLException {
+		String tableSql = qualified(connection, table);
+		String columnSql = quote(connection, column);
+		String shadow = "otm_" + Integer.toUnsignedString(column.hashCode(), 16);
+		String shadowSql = quote(connection, shadow);
+		String operation = "change column type " + table.displayName() + "." + column;
+		execute(connection, "alter table " + tableSql + " add (" + shadowSql + " " + sqlType + ")",
+				operation);
+		try {
+			execute(connection, "update " + tableSql + " set " + shadowSql + " = cast(" + columnSql
+					+ " as " + sqlType + ")", operation);
+		} catch (SQLException conversionFailure) {
+			try {
+				execute(connection, "alter table " + tableSql + " drop column " + shadowSql,
+						"remove failed Oracle type migration shadow column");
+			} catch (SQLException cleanupFailure) {
+				conversionFailure.addSuppressed(cleanupFailure);
+			}
+			throw conversionFailure;
+		}
+		execute(connection, "alter table " + tableSql + " drop column " + columnSql, operation);
+		execute(connection, "alter table " + tableSql + " rename column " + shadowSql + " to " + columnSql,
+				operation);
 	}
 
 	private static void execute(Connection connection, String sql, String operation) throws SQLException {
@@ -785,7 +877,8 @@ public final class JdbcDataAdapterSupport {
 	private static List<String> nameVariants(Dialect dialect, String name) {
 		LinkedHashSet<String> variants = new LinkedHashSet<>();
 		variants.add(name);
-		if (dialect == Dialect.POSTGRESQL || dialect == Dialect.SQL_SERVER) {
+		if (dialect == Dialect.POSTGRESQL || dialect == Dialect.GAUSSDB || dialect == Dialect.SQL_SERVER
+				|| dialect == Dialect.ORACLE || dialect == Dialect.DM || dialect == Dialect.DB2) {
 			variants.add(name.toLowerCase(Locale.ROOT));
 			variants.add(name.toUpperCase(Locale.ROOT));
 		}
@@ -1071,7 +1164,11 @@ public final class JdbcDataAdapterSupport {
 		POSTGRESQL("postgresql"),
 		MYSQL("mysql"),
 		SQL_SERVER("sqlserver"),
-		DUCKDB("duckdb");
+		DUCKDB("duckdb"),
+		GAUSSDB("gaussdb"),
+		ORACLE("oracle"),
+		DM("dm"),
+		DB2("db2");
 
 		private final String id;
 
@@ -1084,11 +1181,25 @@ public final class JdbcDataAdapterSupport {
 		}
 
 		boolean supportsNativeUpsert() {
-			return true;
+			return this != GAUSSDB;
 		}
 
 		static Dialect detect(Connection connection) throws SQLException {
-			String product = connection.getMetaData().getDatabaseProductName().toLowerCase(Locale.ROOT);
+			DatabaseMetaData metadata = connection.getMetaData();
+			String product = metadata.getDatabaseProductName().toLowerCase(Locale.ROOT);
+			String url = metadata.getURL() == null ? "" : metadata.getURL().toLowerCase(Locale.ROOT);
+			if (product.contains("opengauss") || product.contains("gaussdb") || url.startsWith("jdbc:opengauss:")) {
+				return GAUSSDB;
+			}
+			if (product.contains("oracle") || url.startsWith("jdbc:oracle:")) {
+				return ORACLE;
+			}
+			if (product.contains("db2") || url.startsWith("jdbc:db2:")) {
+				return DB2;
+			}
+			if (product.contains("dm dbms") || product.equals("dm") || url.startsWith("jdbc:dm:")) {
+				return DM;
+			}
 			if (product.contains("postgresql")) {
 				return POSTGRESQL;
 			}
@@ -1106,13 +1217,30 @@ public final class JdbcDataAdapterSupport {
 		}
 
 		String physicalName(String name) {
-			if (this != POSTGRESQL || !UNQUOTED_IDENTIFIER.matcher(name).matches()) {
+			if ((this != POSTGRESQL && this != GAUSSDB) || !UNQUOTED_IDENTIFIER.matcher(name).matches()) {
 				return name;
 			}
+			return foldCase(name, false);
+		}
+
+		String physicalTableName(String name) {
+			if ((this != ORACLE && this != DM && this != DB2) || !UNQUOTED_IDENTIFIER.matcher(name).matches()) {
+				return physicalName(name);
+			}
+			return foldCase(name, true);
+		}
+
+		private static String foldCase(String name, boolean upper) {
 			StringBuilder folded = new StringBuilder(name.length());
 			for (int i = 0; i < name.length(); i++) {
 				char c = name.charAt(i);
-				folded.append(c >= 'A' && c <= 'Z' ? (char) (c + 'a' - 'A') : c);
+				if (upper && c >= 'a' && c <= 'z') {
+					folded.append((char) (c - 'a' + 'A'));
+				} else if (!upper && c >= 'A' && c <= 'Z') {
+					folded.append((char) (c + 'a' - 'A'));
+				} else {
+					folded.append(c);
+				}
 			}
 			return folded.toString();
 		}
@@ -1120,7 +1248,7 @@ public final class JdbcDataAdapterSupport {
 		String columnType(String type) {
 			String normalized = OntologyModelType.normalize(type);
 			return switch (this) {
-				case POSTGRESQL -> switch (normalized) {
+				case POSTGRESQL, GAUSSDB -> switch (normalized) {
 					case "varchar" -> "varchar(200)";
 					case "text", "vector" -> "text";
 					case "int" -> "int4";
@@ -1168,6 +1296,42 @@ public final class JdbcDataAdapterSupport {
 					case "timestamp", "datetime" -> "timestamp";
 					default -> throw unsupportedType(type);
 				};
+					case ORACLE -> switch (normalized) {
+						case "varchar" -> "varchar2(200)";
+						case "text", "vector" -> "clob";
+						case "int" -> "number(10)";
+						case "long" -> "number(19)";
+						case "float" -> "binary_float";
+						case "double" -> "binary_double";
+						case "boolean" -> "number(1)";
+						case "date" -> "date";
+						case "timestamp", "datetime" -> "timestamp";
+						default -> throw unsupportedType(type);
+					};
+					case DM -> switch (normalized) {
+						case "varchar" -> "varchar(200)";
+						case "text", "vector" -> "clob";
+						case "int" -> "int";
+						case "long" -> "bigint";
+						case "float" -> "float";
+						case "double" -> "double";
+						case "boolean" -> "bit";
+						case "date" -> "date";
+						case "timestamp", "datetime" -> "timestamp";
+						default -> throw unsupportedType(type);
+					};
+					case DB2 -> switch (normalized) {
+						case "varchar" -> "varchar(200)";
+						case "text", "vector" -> "clob";
+						case "int" -> "integer";
+						case "long" -> "bigint";
+						case "float" -> "real";
+						case "double" -> "double";
+						case "boolean" -> "smallint";
+						case "date" -> "date";
+						case "timestamp", "datetime" -> "timestamp";
+						default -> throw unsupportedType(type);
+					};
 			};
 		}
 

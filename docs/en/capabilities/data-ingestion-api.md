@@ -8,7 +8,7 @@ This API is for internal ingestion callers such as Metron `sync-engine`. Target 
 - Header: `X-Ontomato-Query-Service-Token: <ONTOMATO_QUERY_SERVICE_TOKEN>`.
 - Every request carries an explicit `domainId`; the platform resolves the data source and model from that domain's `business_config` and `json_rule`.
 - Requests and responses are JSON. `CREATE`, `ALTER`, and other raw SQL strings are never accepted.
-- The shared JDBC base currently supports PostgreSQL, MySQL/MariaDB, SQL Server, and DuckDB. Other adapters return `422 / DATA_ADAPTER_CAPABILITY_UNSUPPORTED`; missing database DDL/DML permission or a failed value conversion returns `409 / DATA_SOURCE_OPERATION_FAILED`.
+- The shared JDBC base currently supports PostgreSQL, MySQL/MariaDB, SQL Server, DuckDB, GaussDB/openGauss, Oracle, Dameng DM8, and IBM DB2. Other adapters return `422 / DATA_ADAPTER_CAPABILITY_UNSUPPORTED`; missing database DDL/DML permission or a failed value conversion returns `409 / DATA_SOURCE_OPERATION_FAILED`.
 
 ## Explicit materialization
 
@@ -51,6 +51,8 @@ Supported `kind` values:
 - `change_column_type`: `className`, `attributeName`, `newType`
 
 The service validates model references and updates relationship fields/Interface mappings before the adapter runs physical DDL. `newType` is an ontology attribute type (`varchar`, `text`, `int`, `long`, `float`, `double`, `boolean`, `date`, `timestamp`, `datetime`, `vector`). If stored values cannot convert, the database reports an error and the old column/data remain intact.
+
+Oracle uses a shadow column and `CAST` for type changes on populated columns; a failed conversion drops the shadow column and preserves the original column and data. DB2 runs `REORG TABLE` after `SET DATA TYPE` so the table does not remain in REORG PENDING state.
 
 ## Batch object ingestion
 
