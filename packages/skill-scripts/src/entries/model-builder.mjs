@@ -27,7 +27,7 @@ function assertDirectDbAllowed(cmd) {
   if (isPlatformHostedSession()) {
     die(
       `${cmd} is unavailable in a platform-hosted session: platform-hosted sessions cannot connect directly to the business database.\n` +
-        "Output schema proposals (ontomato.mjs propose-schema @proposal.json) and SQL scripts here, then hand them to a human to execute on the database side.\n" +
+        "Use ontomato.mjs materialize <json|@file> for supported mapped classes/relationships, or propose-schema for an unsupported/manual migration.\n" +
         "Do not ask the user for database passwords or connection strings, and do not suggest port forwarding or tunnels.",
     );
   }
@@ -309,6 +309,8 @@ function usage() {
   ontomato.mjs get-ontomap
   ontomato.mjs update-model <object-type|attribute|relationship> <json|@file>
   ontomato.mjs set-ontomap <json|@file>
+  ontomato.mjs materialize <json|@file>
+  ontomato.mjs migrate <json|@file>
   ontomato.mjs get-knowledge
   ontomato.mjs save-knowledge <json|@file>
   ontomato.mjs delete-knowledge <id>
@@ -348,6 +350,8 @@ async function main() {
     "get-ontomap",
     "update-model",
     "set-ontomap",
+    "materialize",
+    "migrate",
     "get-knowledge",
     "save-knowledge",
     "delete-knowledge",
@@ -402,6 +406,25 @@ async function main() {
       JSON.parse(readInput(argv[1])),
     );
     console.log("ontomap saved");
+    return;
+  }
+  if (cmd === "materialize") {
+    if (argv[1] == null) die("materialize requires a JSON payload");
+    const payload = JSON.parse(readInput(argv[1]));
+    if (payload === null || typeof payload !== "object" || Array.isArray(payload))
+      die("materialize payload must be a JSON object");
+    const result = await requestJson(conn, "POST", "/ontology/data/materialize", payload);
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
+  if (cmd === "migrate") {
+    if (argv[1] == null) die("migrate requires a JSON payload");
+    const input = JSON.parse(readInput(argv[1]));
+    const payload = Array.isArray(input) ? { operations: input } : input;
+    if (payload === null || typeof payload !== "object" || Array.isArray(payload))
+      die("migrate payload must be an operations array or an object containing operations");
+    const result = await requestJson(conn, "POST", "/ontology/data/migrate", payload);
+    console.log(JSON.stringify(result, null, 2));
     return;
   }
   if (cmd === "get-knowledge") {

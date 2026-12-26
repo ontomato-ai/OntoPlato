@@ -6,6 +6,8 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -560,6 +562,160 @@ public class MultiDataSourceAdapter extends SandboxDataAdapter {
 			String targetClassName, String targetObjId) throws Exception {
 		delegate(sourceOfEdge(relationName, sourceClassName, targetClassName)).deleteEdge(namespace,
 				executionEdgeName(relationName), sourceClassName, sourceObjId, targetClassName, targetObjId);
+	}
+
+	@Override
+	public SchemaMaterializationResult materialize(Map<String, Object> rule,
+			List<String> classNames, List<String> relationshipNames) {
+		Map<String, Object> effectiveRule = rule == null ? jsonRule : rule;
+		Map<String, List<String>> classesBySource = new LinkedHashMap<>();
+		Map<String, List<String>> relationshipsBySource = new LinkedHashMap<>();
+		if (classNames != null) {
+			for (String className : classNames) {
+				classesBySource.computeIfAbsent(configSourceOfClass(className), ignored -> new ArrayList<>())
+						.add(className);
+			}
+		}
+		if (relationshipNames != null) {
+			for (String relationship : relationshipNames) {
+				OntologyRelation relation = OntologyRelation.of(relationship,
+						relationshipRule(effectiveRule).get(relationship),
+						"relationship_rule[" + relationship + "]");
+				String source = sourceOfEdge(relationship, relation.fromClass(), relation.toClass());
+				relationshipsBySource.computeIfAbsent(source, ignored -> new ArrayList<>())
+						.add(executionEdgeName(relationship));
+			}
+		}
+		LinkedHashSet<String> sources = new LinkedHashSet<>(classesBySource.keySet());
+		sources.addAll(relationshipsBySource.keySet());
+		MergedMaterialization merged = new MergedMaterialization();
+		for (String source : sources) {
+			SchemaMaterializationResult result = delegate(source).materialize(sourceView(effectiveRule, source),
+					classesBySource.getOrDefault(source, List.of()),
+					relationshipsBySource.getOrDefault(source, List.of()));
+			merged.add(result);
+		}
+		return merged.result("multi");
+	}
+
+	@Override
+	public SchemaMigration.Result migrate(Map<String, Object> rule,
+			List<SchemaMigration.Operation> operations) {
+		if (operations == null || operations.isEmpty()) {
+			return new SchemaMigration.Result("multi", List.of());
+		}
+		Map<String, Object> effectiveRule = rule == null ? jsonRule : rule;
+		Map<String, List<SchemaMigration.Operation>> bySource = new LinkedHashMap<>();
+		for (SchemaMigration.Operation operation : operations) {
+			bySource.computeIfAbsent(configSourceOfClass(operation.className()), ignored -> new ArrayList<>())
+					.add(operation);
+		}
+		List<SchemaMigration.Applied> applied = new ArrayList<>();
+		for (var entry : bySource.entrySet()) {
+			applied.addAll(delegate(entry.getKey())
+					.migrate(sourceView(effectiveRule, entry.getKey()), entry.getValue()).applied());
+		}
+		return new SchemaMigration.Result("multi", applied);
+	}
+
+	@Override
+	public DataBatchResult batchUpsertObjects(String namespace, Map<String, Object> classDef,
+			List<Map<String, Object>> objects) {
+		return delegateOfClass(classNameOf(classDef)).batchUpsertObjects(namespace, classDef, objects);
+	}
+
+	@Override
+	public DataBatchResult batchDeleteObjects(String namespace, Map<String, Object> classDef,
+			List<Map<String, Object>> keys) {
+		return delegateOfClass(classNameOf(classDef)).batchDeleteObjects(namespace, classDef, keys);
+	}
+
+	@Override
+	public DataBatchResult batchUpsertRelations(String namespace, Map<String, Object> rule,
+			List<DataRelationEdge> edges) {
+		return batchRelations(namespace, rule, edges, true);
+	}
+
+	@Override
+	public DataBatchResult batchDeleteRelations(String namespace, Map<String, Object> rule,
+			List<DataRelationEdge> edges) {
+		return batchRelations(namespace, rule, edges, false);
+	}
+
+	private DataBatchResult batchRelations(String namespace, Map<String, Object> rule,
+			List<DataRelationEdge> edges, boolean upsert) {
+		List<DataRelationEdge> requested = edges == null ? List.of() : edges;
+		String operation = upsert ? "upsert-relations" : "delete-relations";
+		if (requested.isEmpty()) {
+			return new DataBatchResult("multi", operation, 0, 0);
+		}
+		Map<String, Object> effectiveRule = rule == null ? jsonRule : rule;
+		Map<String, List<DataRelationEdge>> bySource = new LinkedHashMap<>();
+		for (DataRelationEdge edge : requested) {
+			OntologyRelation relation = OntologyRelation.of(edge.relationName(),
+					relationshipRule(effectiveRule).get(edge.relationName()),
+					"relationship_rule[" + edge.relationName() + "]");
+			String source = sourceOfEdge(edge.relationName(), relation.fromClass(), relation.toClass());
+			bySource.computeIfAbsent(source, ignored -> new ArrayList<>()).add(new DataRelationEdge(
+					executionEdgeName(edge.relationName()), edge.sourceClassName(), edge.sourceId(),
+					edge.targetClassName(), edge.targetId()));
+		}
+		long affected = 0;
+		for (var entry : bySource.entrySet()) {
+			Map<String, Object> view = sourceView(effectiveRule, entry.getKey());
+			DataBatchResult result = upsert
+					? delegate(entry.getKey()).batchUpsertRelations(namespace, view, entry.getValue())
+					: delegate(entry.getKey()).batchDeleteRelations(namespace, view, entry.getValue());
+			affected += result.affected();
+		}
+		return new DataBatchResult("multi", operation, requested.size(), affected);
+	}
+
+	@SuppressWarnings("unchecked")
+	private Map<String, Object> sourceView(Map<String, Object> rule, String sourceId) {
+		JSONObject relationships = new JSONObject();
+		relationshipRule(rule).forEach((name, value) -> {
+			Map<String, Object> relationshipDef = (Map<String, Object>) value;
+			if (sourceId.equals(resolveSourceOfClass((String) relationshipDef.get("fromclass")))
+					&& sourceId.equals(resolveSourceOfClass((String) relationshipDef.get("toclass")))) {
+				relationships.put(executionEdgeName(name), relationshipDef);
+			}
+		});
+		JSONObject view = new JSONObject(rule);
+		view.put("relationship_rule", relationships);
+		if (rule.get("classDef") instanceof List<?> rawClasses) {
+			view.put("classDef", rawClasses.stream().filter(Map.class::isInstance).map(Map.class::cast)
+					.filter(definition -> sourceId.equals(resolveSourceOfClass(
+							Objects.toString(definition.get("className"), "")))).toList());
+		}
+		if (rule.get(OntologyInterfaceRegistry.INTERFACE_IMPLEMENTATIONS) instanceof List<?> rawImpls) {
+			view.put(OntologyInterfaceRegistry.INTERFACE_IMPLEMENTATIONS,
+					rawImpls.stream().filter(Map.class::isInstance).map(Map.class::cast)
+							.filter(implementation -> sourceId.equals(resolveSourceOfClass(
+									Objects.toString(implementation.get("className"), "")))).toList());
+		}
+		return view;
+	}
+
+	private static final class MergedMaterialization {
+		private final List<String> createdTables = new ArrayList<>();
+		private final List<String> existingTables = new ArrayList<>();
+		private final List<SchemaMaterializationResult.ColumnAddition> addedColumns = new ArrayList<>();
+		private final List<String> createdRelationships = new ArrayList<>();
+		private final List<String> existingRelationships = new ArrayList<>();
+
+		void add(SchemaMaterializationResult result) {
+			createdTables.addAll(result.createdTables());
+			existingTables.addAll(result.existingTables());
+			addedColumns.addAll(result.addedColumns());
+			createdRelationships.addAll(result.createdRelationshipTables());
+			existingRelationships.addAll(result.existingRelationshipTables());
+		}
+
+		SchemaMaterializationResult result(String adapterType) {
+			return new SchemaMaterializationResult(adapterType, createdTables, existingTables, addedColumns,
+					createdRelationships, existingRelationships);
+		}
 	}
 
 	@Override

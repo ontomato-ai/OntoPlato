@@ -3813,6 +3813,100 @@
       }
     }
   }, {
+    "id" : "objectTypes.materialize",
+    "kind" : "action",
+    "effect" : "write",
+    "batch" : false,
+    "objectType" : "platform:ObjectType",
+    "labelKey" : "panels.ontologyModel.operations.materializeObjectType",
+    "requiredManagement" : [ "ontology-model.change" ],
+    "target" : {
+      "source" : "input",
+      "input" : "objectType"
+    },
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { },
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "resultSchema" : {
+      "type" : "object",
+      "properties" : {
+        "adapterType" : {
+          "type" : "string"
+        },
+        "createdTables" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string"
+          }
+        },
+        "existingTables" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string"
+          }
+        },
+        "addedColumns" : {
+          "type" : "array",
+          "items" : {
+            "type" : "object",
+            "properties" : {
+              "table" : {
+                "type" : "string"
+              },
+              "column" : {
+                "type" : "string"
+              },
+              "type" : {
+                "type" : "string"
+              }
+            },
+            "required" : [ "table", "column", "type" ],
+            "additionalProperties" : false
+          }
+        },
+        "createdRelationshipTables" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string"
+          }
+        },
+        "existingRelationshipTables" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string"
+          }
+        }
+      },
+      "required" : [ "adapterType", "createdTables", "existingTables", "addedColumns", "createdRelationshipTables", "existingRelationshipTables" ],
+      "additionalProperties" : false,
+      "$schema" : "http://json-schema.org/draft-07/schema#"
+    },
+    "request" : {
+      "path" : "/ontology/model/panel-operations/objectTypes.materialize/write",
+      "body" : "call",
+      "response" : "ownerReceipt"
+    },
+    "record" : {
+      "path" : "/ontology/model/panel-operations/objectTypes.materialize/label",
+      "httpErrors" : "ownerCode"
+    },
+    "doneKey" : "panels.ontologyModel.objectTypeMaterialized",
+    "impact" : {
+      "fromOwner" : true,
+      "path" : "/ontology/model/panel-operations/objectTypes.materialize/impact",
+      "httpErrors" : "ownerCode"
+    },
+    "result" : {
+      "valueField" : "value",
+      "objects" : [ {
+        "from" : "data.changed"
+      } ],
+      "objectTypes" : [ "platform:ObjectType" ]
+    }
+  }, {
     "id" : "attributes.delete",
     "kind" : "action",
     "effect" : "write",
@@ -7140,6 +7234,7 @@
       "panels.ontologyModel.interfaceImplementationDeleted" : "Interface implementation “{name}” deleted",
       "panels.ontologyModel.interfaceRelationshipDeleted" : "Interface relationship “{name}” deleted",
       "panels.ontologyModel.objectTypeDeleted" : "Object type “{name}” deleted",
+      "panels.ontologyModel.objectTypeMaterialized" : "Physical structure for “{name}” is up to date",
       "panels.ontologyModel.operations.deleteAttribute" : "Delete attribute",
       "panels.ontologyModel.operations.deleteInterface" : "Delete Interface",
       "panels.ontologyModel.operations.deleteInterfaceAction" : "Delete Interface action",
@@ -7148,6 +7243,7 @@
       "panels.ontologyModel.operations.deleteInterfaceRelationship" : "Delete Interface relationship",
       "panels.ontologyModel.operations.deleteObjectType" : "Delete object type",
       "panels.ontologyModel.operations.deleteRelationship" : "Delete relationship",
+      "panels.ontologyModel.operations.materializeObjectType" : "Materialize physical table",
       "panels.ontologyModel.operations.saveAttribute" : "Save attribute",
       "panels.ontologyModel.operations.saveInterface" : "Save Interface",
       "panels.ontologyModel.operations.saveInterfaceAction" : "Save Interface action",
@@ -7169,6 +7265,7 @@
       "panels.confirmation.deleteObjectTypeImpact" : "This deletes the selected object type, together with its {attributes} attributes and the relationships that touch it ({relationships} in total).",
       "panels.confirmation.deleteObjectTypeReferencedImpact" : "The object type is still referenced. Deletion will be refused until all references are removed.",
       "panels.confirmation.deleteRelationshipImpact" : "This deletes the selected relationship.",
+      "panels.confirmation.materializeObjectTypeImpact" : "Create the physical table and any missing nullable columns for {className}. Existing tables, columns, and data are not deleted or changed.",
       "panels.confirmation.setPrimaryKeyImpact" : "This makes the selected attribute the primary key of {className}, replacing any existing primary keys.",
       "panels.confirmation.setPrimaryKeyNewTarget" : "{className} · {attribute} (becomes primary key)",
       "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute} (will lose primary key status)",
@@ -7458,6 +7555,7 @@
       "panels.ontologyModel.interfaceImplementationDeleted" : "接口实现「{name}」已移除",
       "panels.ontologyModel.interfaceRelationshipDeleted" : "接口关系「{name}」已删除",
       "panels.ontologyModel.objectTypeDeleted" : "对象类型「{name}」已删除",
+      "panels.ontologyModel.objectTypeMaterialized" : "「{name}」的物理结构已是最新",
       "panels.ontologyModel.operations.deleteAttribute" : "删除属性",
       "panels.ontologyModel.operations.deleteInterface" : "删除接口",
       "panels.ontologyModel.operations.deleteInterfaceAction" : "删除接口动作",
@@ -7466,6 +7564,7 @@
       "panels.ontologyModel.operations.deleteInterfaceRelationship" : "删除接口关系",
       "panels.ontologyModel.operations.deleteObjectType" : "删除对象类型",
       "panels.ontologyModel.operations.deleteRelationship" : "删除关系类型",
+      "panels.ontologyModel.operations.materializeObjectType" : "物化物理表",
       "panels.ontologyModel.operations.saveAttribute" : "保存属性",
       "panels.ontologyModel.operations.saveInterface" : "保存接口",
       "panels.ontologyModel.operations.saveInterfaceAction" : "保存接口动作",
@@ -7487,6 +7586,7 @@
       "panels.confirmation.deleteObjectTypeImpact" : "这将删除所选对象类型，连同它的 {attributes} 个属性及关联的 {relationships} 条关系。",
       "panels.confirmation.deleteObjectTypeReferencedImpact" : "此对象类型仍被引用。解除全部引用前，删除请求将被拒绝。",
       "panels.confirmation.deleteRelationshipImpact" : "此操作将删除所选关系。",
+      "panels.confirmation.materializeObjectTypeImpact" : "将为「{className}」创建物理表并补齐缺失的可空列。已有的表、列和数据不会被删除或更改。",
       "panels.confirmation.setPrimaryKeyImpact" : "这将把所选属性设为「{className}」的主键，并替换已有主键。",
       "panels.confirmation.setPrimaryKeyNewTarget" : "{className} · {attribute}（将设为主键）",
       "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute}（将不再为主键）",
@@ -7776,6 +7876,7 @@
       "panels.ontologyModel.interfaceImplementationDeleted" : "Interface implementation “{name}” deleted",
       "panels.ontologyModel.interfaceRelationshipDeleted" : "Interface relationship “{name}” deleted",
       "panels.ontologyModel.objectTypeDeleted" : "物件類型「{name}」已刪除",
+      "panels.ontologyModel.objectTypeMaterialized" : "「{name}」的實體結構已是最新",
       "panels.ontologyModel.operations.deleteAttribute" : "刪除屬性",
       "panels.ontologyModel.operations.deleteInterface" : "Delete Interface",
       "panels.ontologyModel.operations.deleteInterfaceAction" : "刪除介面動作",
@@ -7784,6 +7885,7 @@
       "panels.ontologyModel.operations.deleteInterfaceRelationship" : "Delete Interface relationship",
       "panels.ontologyModel.operations.deleteObjectType" : "刪除物件類型",
       "panels.ontologyModel.operations.deleteRelationship" : "刪除關係類型",
+      "panels.ontologyModel.operations.materializeObjectType" : "物化實體資料表",
       "panels.ontologyModel.operations.saveAttribute" : "儲存屬性",
       "panels.ontologyModel.operations.saveInterface" : "Save Interface",
       "panels.ontologyModel.operations.saveInterfaceAction" : "儲存介面動作",
@@ -7805,6 +7907,7 @@
       "panels.confirmation.deleteObjectTypeImpact" : "這會刪除所選物件類型，連同其 {attributes} 個屬性及相關的 {relationships} 條關聯。",
       "panels.confirmation.deleteObjectTypeReferencedImpact" : "此物件類型仍被引用。解除全部引用前，刪除要求將被拒絕。",
       "panels.confirmation.deleteRelationshipImpact" : "此操作將刪除所選關係。",
+      "panels.confirmation.materializeObjectTypeImpact" : "將為「{className}」建立實體資料表並補齊缺少的可空欄位。既有的資料表、欄位和資料不會被刪除或變更。",
       "panels.confirmation.setPrimaryKeyImpact" : "這會將所選屬性設為「{className}」的主鍵，並取代既有主鍵。",
       "panels.confirmation.setPrimaryKeyNewTarget" : "{className} · {attribute}（將設為主鍵）",
       "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute}（將不再是主鍵）",
@@ -8094,6 +8197,7 @@
       "panels.ontologyModel.interfaceImplementationDeleted" : "Interface implementation “{name}” deleted",
       "panels.ontologyModel.interfaceRelationshipDeleted" : "Interface relationship “{name}” deleted",
       "panels.ontologyModel.objectTypeDeleted" : "オブジェクトタイプ「{name}」を削除しました",
+      "panels.ontologyModel.objectTypeMaterialized" : "「{name}」の物理構造は最新です",
       "panels.ontologyModel.operations.deleteAttribute" : "属性を削除",
       "panels.ontologyModel.operations.deleteInterface" : "Delete Interface",
       "panels.ontologyModel.operations.deleteInterfaceAction" : "Delete Interface action",
@@ -8102,6 +8206,7 @@
       "panels.ontologyModel.operations.deleteInterfaceRelationship" : "Delete Interface relationship",
       "panels.ontologyModel.operations.deleteObjectType" : "オブジェクトタイプを削除",
       "panels.ontologyModel.operations.deleteRelationship" : "関係タイプを削除",
+      "panels.ontologyModel.operations.materializeObjectType" : "物理テーブルを実体化",
       "panels.ontologyModel.operations.saveAttribute" : "属性を保存",
       "panels.ontologyModel.operations.saveInterface" : "Save Interface",
       "panels.ontologyModel.operations.saveInterfaceAction" : "Save Interface action",
@@ -8123,6 +8228,7 @@
       "panels.confirmation.deleteObjectTypeImpact" : "選択したオブジェクトタイプと、その属性 {attributes} 件および関連するリレーション {relationships} 件を削除します。",
       "panels.confirmation.deleteObjectTypeReferencedImpact" : "このオブジェクトタイプはまだ参照されています。すべての参照を解除するまで削除できません。",
       "panels.confirmation.deleteRelationshipImpact" : "選択したリレーションを削除します。",
+      "panels.confirmation.materializeObjectTypeImpact" : "{className} の物理テーブルを作成し、不足している NULL 許容列を追加します。既存のテーブル、列、データは削除・変更しません。",
       "panels.confirmation.setPrimaryKeyImpact" : "選択した属性を {className} の主キーにし、既存の主キーがあれば置き換えます。",
       "panels.confirmation.setPrimaryKeyNewTarget" : "{className} · {attribute}（主キーになります）",
       "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute}（主キーではなくなります）",
@@ -8412,6 +8518,7 @@
       "panels.ontologyModel.interfaceImplementationDeleted" : "Interface implementation “{name}” deleted",
       "panels.ontologyModel.interfaceRelationshipDeleted" : "Interface relationship “{name}” deleted",
       "panels.ontologyModel.objectTypeDeleted" : "Type d’objet « {name} » supprimé",
+      "panels.ontologyModel.objectTypeMaterialized" : "La structure physique de « {name} » est à jour",
       "panels.ontologyModel.operations.deleteAttribute" : "Supprimer l'attribut",
       "panels.ontologyModel.operations.deleteInterface" : "Delete Interface",
       "panels.ontologyModel.operations.deleteInterfaceAction" : "Delete Interface action",
@@ -8420,6 +8527,7 @@
       "panels.ontologyModel.operations.deleteInterfaceRelationship" : "Delete Interface relationship",
       "panels.ontologyModel.operations.deleteObjectType" : "Supprimer le type d'objet",
       "panels.ontologyModel.operations.deleteRelationship" : "Supprimer le type de relation",
+      "panels.ontologyModel.operations.materializeObjectType" : "Matérialiser la table physique",
       "panels.ontologyModel.operations.saveAttribute" : "Enregistrer l'attribut",
       "panels.ontologyModel.operations.saveInterface" : "Save Interface",
       "panels.ontologyModel.operations.saveInterfaceAction" : "Save Interface action",
@@ -8441,6 +8549,7 @@
       "panels.confirmation.deleteObjectTypeImpact" : "Cette opération supprime le type d’objet sélectionné, ses {attributes} attributs et les {relationships} relations qui le concernent.",
       "panels.confirmation.deleteObjectTypeReferencedImpact" : "Ce type d’objet est encore référencé. La suppression sera refusée tant que toutes les références n’auront pas été supprimées.",
       "panels.confirmation.deleteRelationshipImpact" : "Cette opération supprime la relation sélectionnée.",
+      "panels.confirmation.materializeObjectTypeImpact" : "Crée la table physique et les colonnes nullables manquantes pour {className}. Les tables, colonnes et données existantes ne sont ni supprimées ni modifiées.",
       "panels.confirmation.setPrimaryKeyImpact" : "L’attribut sélectionné devient la clé primaire de {className} et remplace les éventuelles clés primaires existantes.",
       "panels.confirmation.setPrimaryKeyNewTarget" : "{className} · {attribute} (devient la clé primaire)",
       "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute} (perd son rôle de clé primaire)",
@@ -8730,6 +8839,7 @@
       "panels.ontologyModel.interfaceImplementationDeleted" : "Interface implementation “{name}” deleted",
       "panels.ontologyModel.interfaceRelationshipDeleted" : "Interface relationship “{name}” deleted",
       "panels.ontologyModel.objectTypeDeleted" : "Objekttyp „{name}“ gelöscht",
+      "panels.ontologyModel.objectTypeMaterialized" : "Die physische Struktur für „{name}“ ist aktuell",
       "panels.ontologyModel.operations.deleteAttribute" : "Attribut löschen",
       "panels.ontologyModel.operations.deleteInterface" : "Delete Interface",
       "panels.ontologyModel.operations.deleteInterfaceAction" : "Delete Interface action",
@@ -8738,6 +8848,7 @@
       "panels.ontologyModel.operations.deleteInterfaceRelationship" : "Delete Interface relationship",
       "panels.ontologyModel.operations.deleteObjectType" : "Objekttyp löschen",
       "panels.ontologyModel.operations.deleteRelationship" : "Beziehungstyp löschen",
+      "panels.ontologyModel.operations.materializeObjectType" : "Physische Tabelle materialisieren",
       "panels.ontologyModel.operations.saveAttribute" : "Attribut speichern",
       "panels.ontologyModel.operations.saveInterface" : "Save Interface",
       "panels.ontologyModel.operations.saveInterfaceAction" : "Save Interface action",
@@ -8759,6 +8870,7 @@
       "panels.confirmation.deleteObjectTypeImpact" : "Dadurch wird der ausgewählte Objekttyp mit seinen {attributes} Attributen und den {relationships} zugehörigen Beziehungen gelöscht.",
       "panels.confirmation.deleteObjectTypeReferencedImpact" : "Der Objekttyp wird noch referenziert. Das Löschen wird abgelehnt, bis alle Referenzen entfernt sind.",
       "panels.confirmation.deleteRelationshipImpact" : "Dadurch wird die ausgewählte Beziehung gelöscht.",
+      "panels.confirmation.materializeObjectTypeImpact" : "Erstellt die physische Tabelle und fehlende nullable Spalten für {className}. Bestehende Tabellen, Spalten und Daten werden weder gelöscht noch geändert.",
       "panels.confirmation.setPrimaryKeyImpact" : "Das ausgewählte Attribut wird zum Primärschlüssel von {className} und ersetzt alle bisherigen Primärschlüssel.",
       "panels.confirmation.setPrimaryKeyNewTarget" : "{className} · {attribute} (wird zum Primärschlüssel)",
       "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute} (verliert den Primärschlüsselstatus)",
@@ -9048,6 +9160,7 @@
       "panels.ontologyModel.interfaceImplementationDeleted" : "Interface implementation “{name}” deleted",
       "panels.ontologyModel.interfaceRelationshipDeleted" : "Interface relationship “{name}” deleted",
       "panels.ontologyModel.objectTypeDeleted" : "Tipo di oggetto «{name}» eliminato",
+      "panels.ontologyModel.objectTypeMaterialized" : "La struttura fisica di «{name}» è aggiornata",
       "panels.ontologyModel.operations.deleteAttribute" : "Elimina attributo",
       "panels.ontologyModel.operations.deleteInterface" : "Delete Interface",
       "panels.ontologyModel.operations.deleteInterfaceAction" : "Delete Interface action",
@@ -9056,6 +9169,7 @@
       "panels.ontologyModel.operations.deleteInterfaceRelationship" : "Delete Interface relationship",
       "panels.ontologyModel.operations.deleteObjectType" : "Elimina tipo di oggetto",
       "panels.ontologyModel.operations.deleteRelationship" : "Elimina tipo di relazione",
+      "panels.ontologyModel.operations.materializeObjectType" : "Materializza tabella fisica",
       "panels.ontologyModel.operations.saveAttribute" : "Salva attributo",
       "panels.ontologyModel.operations.saveInterface" : "Save Interface",
       "panels.ontologyModel.operations.saveInterfaceAction" : "Save Interface action",
@@ -9077,6 +9191,7 @@
       "panels.confirmation.deleteObjectTypeImpact" : "Verranno eliminati il tipo di oggetto selezionato, i suoi {attributes} attributi e le {relationships} relazioni che lo coinvolgono.",
       "panels.confirmation.deleteObjectTypeReferencedImpact" : "Questo tipo di oggetto è ancora referenziato. L’eliminazione verrà rifiutata finché non saranno rimossi tutti i riferimenti.",
       "panels.confirmation.deleteRelationshipImpact" : "Questa operazione elimina la relazione selezionata.",
+      "panels.confirmation.materializeObjectTypeImpact" : "Crea la tabella fisica e le colonne nullable mancanti per {className}. Tabelle, colonne e dati esistenti non vengono eliminati né modificati.",
       "panels.confirmation.setPrimaryKeyImpact" : "L’attributo selezionato diventerà la chiave primaria di {className} e sostituirà eventuali chiavi primarie esistenti.",
       "panels.confirmation.setPrimaryKeyNewTarget" : "{className} · {attribute} (diventerà la chiave primaria)",
       "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute} (perderà il ruolo di chiave primaria)",
@@ -9366,6 +9481,7 @@
       "panels.ontologyModel.interfaceImplementationDeleted" : "Interface implementation “{name}” deleted",
       "panels.ontologyModel.interfaceRelationshipDeleted" : "Interface relationship “{name}” deleted",
       "panels.ontologyModel.objectTypeDeleted" : "تم حذف نوع الكائن «{name}»",
+      "panels.ontologyModel.objectTypeMaterialized" : "البنية الفعلية لـ «{name}» محدثة",
       "panels.ontologyModel.operations.deleteAttribute" : "حذف السمة",
       "panels.ontologyModel.operations.deleteInterface" : "Delete Interface",
       "panels.ontologyModel.operations.deleteInterfaceAction" : "Delete Interface action",
@@ -9374,6 +9490,7 @@
       "panels.ontologyModel.operations.deleteInterfaceRelationship" : "Delete Interface relationship",
       "panels.ontologyModel.operations.deleteObjectType" : "حذف نوع الكائن",
       "panels.ontologyModel.operations.deleteRelationship" : "حذف نوع العلاقة",
+      "panels.ontologyModel.operations.materializeObjectType" : "إنشاء الجدول الفعلي",
       "panels.ontologyModel.operations.saveAttribute" : "حفظ السمة",
       "panels.ontologyModel.operations.saveInterface" : "Save Interface",
       "panels.ontologyModel.operations.saveInterfaceAction" : "Save Interface action",
@@ -9395,6 +9512,7 @@
       "panels.confirmation.deleteObjectTypeImpact" : "سيؤدي هذا إلى حذف نوع الكائن المحدد مع سماته البالغ عددها {attributes} والعلاقات المرتبطة به البالغ عددها {relationships}.",
       "panels.confirmation.deleteObjectTypeReferencedImpact" : "لا تزال هناك مراجع إلى نوع الكائن هذا. سيُرفض الحذف إلى أن تُزال جميع المراجع.",
       "panels.confirmation.deleteRelationshipImpact" : "سيؤدي هذا إلى حذف العلاقة المحددة.",
+      "panels.confirmation.materializeObjectTypeImpact" : "سيتم إنشاء الجدول الفعلي وإضافة الأعمدة القابلة للقيم الفارغة المفقودة لـ {className}. لن يتم حذف أو تغيير الجداول أو الأعمدة أو البيانات الحالية.",
       "panels.confirmation.setPrimaryKeyImpact" : "سيؤدي هذا إلى جعل السمة المحددة المفتاح الأساسي لـ {className} واستبدال أي مفاتيح أساسية موجودة.",
       "panels.confirmation.setPrimaryKeyNewTarget" : "{className} · {attribute} (ستصبح المفتاح الأساسي)",
       "panels.confirmation.setPrimaryKeyReplacedTarget" : "{className} · {attribute} (ستفقد صفة المفتاح الأساسي)",

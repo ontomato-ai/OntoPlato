@@ -52,6 +52,8 @@ OntoPlato-Adapter-Api-Version: 1
 - 只要产品没有对适配器公开契约做破坏性变更，`VERSION` 保持不变，已有插件在产品升级后无需重新构建；一旦发生破坏性变更，`VERSION` 会递增（由契约签名测试守护）。
 - `DataAdapter` 对文本检索条件（`handlesTextCondition()`）和时序条件（`supportsTimeseriesCondition()`）提供默认返回 `false` 的能力方法，保持接口版本 `1` 兼容：关系型适配器无需改写即可由平台统一将 `conditions.text`（`operator: "match"`、`boost: 1.0`）改写为已授权文本列的 `like` 查询；不支持的文本选项或时序条件将明确返回 422（`UNSUPPORTED_CONSTRUCT`），不会静默忽略。
 - `DataAdapter` 同时提供保持接口版本 `1` 兼容的只读调用上下文扩展方法：`executeDsl(..., DataAdapterExecutionContext)`（默认转调原四参 `executeDsl`）、`upstreamCredentialRequest()`（默认返回 `Optional.empty()`）与 `resultsDependOnCaller()`（默认等同于 `upstreamCredentialRequest().isPresent()`）。使用这些增量能力的插件应在分发说明中注明所需的最低 OntoPlato 宿主版本，不能仅凭 `api1` 标签假定在旧宿主上能获得用户上下文。
+- `DataAdapter` 还以带默认实现的方法增量提供显式物化 `materialize(...)`、显式迁移 `migrate(...)`、批量对象 `batchUpsertObjects` / `batchDeleteObjects` 以及关系边 `batchUpsertRelations` / `batchDeleteRelations`。旧插件无需实现这些方法，默认统一抛 `UnsupportedDataAdapterOperationException`，因此无需递增 `VERSION`；实际支持后由本体服务按数据源能力返回结构化结果。
+- JDBC 插件扩展 `JdbcDataAdapter` 即可直接复用 `JdbcDataAdapterSupport` 的表结构探查、方言语义 DDL、事务与批量写入底座。当前共享方言覆盖 PostgreSQL、MySQL/MariaDB、SQL Server 与 DuckDB；共用契约验证见 `JdbcDataMaterializationContract`。只读适配器不要扩展该基类，或必须显式覆写并拒绝所有写方法。
 
 ## 调用者身份与上游用户凭据（可选）
 
@@ -72,6 +74,7 @@ OntoPlato-Adapter-Api-Version: 1
 | 调用者与上游凭据上下文（可选） | `io.ontomato.dataengine.dataAdapter.DataAdapterExecutionContext`、`DataAdapterCaller`、`DataAdapterUpstreamCredential`、`UpstreamCredentialRequest`、`DataAdapterUpstreamAuthException` |
 | DSL 与校验辅助 | `io.ontomato.dataengine.dataAdapter.DslExecutionMode`、`DslRowLimit`、`DslGrammarValidator`、`SqlDslChecks`、`LikePattern`、`DslContractViolationException`、`UnsupportedDataAdapterOperationException`、`ConfigurationProblem` |
 | 写动作与沙箱契约（可选） | `io.ontomato.dataengine.dataAdapter.SandboxDataAdapter`、`SandboxTarget`、`SandboxCapability`、`JdbcSandboxArtifacts`、`KeyFieldGraphContract`、`OntologyRelation` |
+| 显式物化与数据接入（可选） | `JdbcDataAdapter`、`JdbcDataAdapterSupport`、`SchemaMaterializationResult`、`SchemaMigration`、`DataBatchResult`、`DataRelationEdge` |
 | 接口签名参数与工具 | `io.ontomato.dataengine.config.DataRagConfig`、`BusinessConfig`、`io.ontomato.dataengine.dao.VectorResourceDao`、`io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission`、`io.ontomato.dataengine.util.DslUtil`（`getPrimaryKey`、`parseVectorAttr`、`setConditionTimeColumnToCorrectFormat`） |
 | 运行期已提供三方库 | `com.alibaba.fastjson2.*`、`org.slf4j.*` |
 

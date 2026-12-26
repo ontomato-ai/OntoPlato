@@ -899,7 +899,8 @@ test("model reads and operations use their owner's fixed signatures", async () =
     assert.equal(directReadDeclaration(projection, projection.data.form)?.result, "panelFormDescription");
     assert.ok(platformObjectTypes[type].operations?.includes(`${type}.save`));
   }
-  for (const operation of ["objectTypes.delete", "attributes.delete", "relationships.delete", "attributes.setPrimaryKey"]) {
+  for (const operation of ["objectTypes.delete", "objectTypes.materialize", "attributes.delete",
+    "relationships.delete", "attributes.setPrimaryKey"]) {
     const projection = productProjectionInputSchema.parse({
       ...base, componentId: "@ontomato/sdk:OperationButton",
       data: {}, operations: { perform: { operation: platformOperation(operation) } },
