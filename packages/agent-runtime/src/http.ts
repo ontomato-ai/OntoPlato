@@ -43,8 +43,7 @@ import { EMBEDDING_MAX_BATCH_SIZE } from "./gateway-client";
 import { chatModelSelectionCheckRequestSchema, reasoningSelectionSchema } from "@ontomato/contracts/model-settings";
 import { runtimeEmbeddingsRequestSchema } from "@ontomato/contracts/runtime-embeddings";
 import { litellmEntry } from "./model";
-import { SESSION_FILE_MAX_BYTES } from "@ontomato/contracts/session-file";
-import { USER_ATTACHMENT_MAX_BYTES, userAttachmentSchema } from "@ontomato/contracts/user-attachments";
+import { userAttachmentSchema } from "@ontomato/contracts/user-attachments";
 import {
   ENGINE_PLUGIN_MAX_PACKAGE_BYTES,
   RUNTIME_ENGINE_PLUGIN_PATHS,
@@ -55,10 +54,7 @@ import {
 } from "@ontomato/contracts/execution-engine-plugins";
 import { canManageEnginePlugins } from "./skills";
 
-const base64Length = (bytes: number) => Math.ceil(bytes / 3) * 4;
-const maxSessionFileBase64Length = base64Length(SESSION_FILE_MAX_BYTES);
 const sessionFileUploadSchema = z.object({ bytes: z.string() }).strict();
-const maxUserAttachmentBase64Length = base64Length(USER_ATTACHMENT_MAX_BYTES);
 const userAttachmentUploadSchema = z.object({ name: z.string(), bytes: z.string() }).strict();
 /** The bytes of canonical base64 (no whitespace, exact padding), else null. */
 function canonicalBase64(encoded: string) {
@@ -166,27 +162,21 @@ export function createRuntimeHttp(runtime: AgentRuntime) {
     }),
   );
   // Allow JSON syntax and formatting in addition to a full-size encoded file.
-  app.post("/v1/sessions/:sessionId/files", express.json({ limit: maxSessionFileBase64Length + 1024 }), route(async (req, res) => {
+  app.post("/v1/sessions/:sessionId/files", express.json({ limit: Number.POSITIVE_INFINITY }), route(async (req, res) => {
     const ctx = scope(req), sessionId = runtimeIdSchema.parse(req.params.sessionId);
     const { bytes: encoded } = sessionFileUploadSchema.parse(req.body);
-    if (encoded.length > maxSessionFileBase64Length)
-      throw new RuntimeError(413, "SESSION_FILE_TOO_LARGE", "The session file exceeds the size limit");
     const bytes = canonicalBase64(encoded);
-    if (!bytes?.length)
-      throw new RuntimeError(400, "INVALID_SESSION_FILE", "Expected a nonempty canonical base64 file");
-    if (bytes.length > SESSION_FILE_MAX_BYTES)
-      throw new RuntimeError(413, "SESSION_FILE_TOO_LARGE", "The session file exceeds the size limit");
+    if (bytes === null)
+      throw new RuntimeError(400, "INVALID_SESSION_FILE", "Expected a canonical base64 file");
     res.status(201).json(await runtime.stageFile(ctx.scope, sessionId, bytes));
   }));
-  // Room for JSON syntax and a file name next to a full-size encoded file.
-  app.post("/v1/sessions/:sessionId/inputs", express.json({ limit: maxUserAttachmentBase64Length + 4096 }), route(async (req, res) => {
+  // No application-level attachment size limit: files are bounded only by the available
+  // transport, memory and workspace storage of the deployment.
+  app.post("/v1/sessions/:sessionId/inputs", express.json({ limit: Number.POSITIVE_INFINITY }), route(async (req, res) => {
     const ctx = scope(req), sessionId = runtimeIdSchema.parse(req.params.sessionId);
     const { name, bytes: encoded } = userAttachmentUploadSchema.parse(req.body);
-    const tooLarge = () => new RuntimeError(413, "USER_ATTACHMENT_TOO_LARGE", "The file exceeds the size limit");
-    if (encoded.length > maxUserAttachmentBase64Length) throw tooLarge();
     const bytes = canonicalBase64(encoded);
     if (!bytes) throw new RuntimeError(400, "INVALID_USER_ATTACHMENT", "Expected a canonical base64 file");
-    if (bytes.length > USER_ATTACHMENT_MAX_BYTES) throw tooLarge();
     res.status(201).json(await runtime.writeInput(ctx.scope, sessionId, name, bytes));
   }));
   app.get("/v1/sessions/:sessionId/inputs/content", route(async (req, res) => {

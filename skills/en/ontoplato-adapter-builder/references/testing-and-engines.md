@@ -16,6 +16,7 @@ Every adapter needs at least two test classes:
 1. **`<Engine>AdapterProviderTest`**: pins `type()`, `label()`, `requiresJoinFields()`, `connectionFields()`/`connectionFieldDefinitions()`, `connectionExamples()`, and verifies SPI loading via `ServiceLoader`.
 2. **`<Engine>AdapterTest extends AbstractDataAdapterTest`**: runs the shared contract suite against a real engine, supplemented with protocol, dialect, and scale-boundary tests.
 3. **Adapters declaring Interface read support**: also add `<Engine>InterfaceDbTest`, reusing `InterfaceReadContract.fixture(...)` (`graphFixture(...)` for graph engines) to cover source-side unions, sorting/pagination, relationship mappings, aggregation, and branch permissions against a real engine; SQL adapters additionally use `SqlInterfaceCompileContract.verify(...)` to validate generated SQL. M3, Elasticsearch, and OpenSearch do not claim this capability.
+4. **JDBC adapters supporting explicit materialization and data ingestion**: also add `<Engine>DataMaterializationContractTest`, calling `JdbcDataMaterializationContract.verify(...)` against an isolated schema/database to cover idempotent create/add-column, batch upsert/delete, `n:n` bridge tables, explicit rename/type migration, and failed conversion preserving old data.
 
 Fixture and hook rules:
 
@@ -46,6 +47,11 @@ Use `./mvnw` from the OntoPlato monorepo root, and **never run unfiltered `-am t
 # 5. Run PostgreSQL Interface read contract tests against a real database
 ./mvnw -B -ntp -pl packages/data-adapters/postgresql -am test \
   -Dtest=PostgreInterfaceDbTest -Dsurefire.failIfNoSpecifiedTests=false
+
+# 5b. Run the explicit materialization and batch ingestion contract (Testcontainers or external test databases)
+./mvnw -B -ntp -pl packages/data-adapters/postgresql,packages/data-adapters/mysql,packages/data-adapters/sqlserver,packages/data-adapters/duckdb -am test \
+  -Dtest=PostgreDataMaterializationContractTest,MysqlDataMaterializationContractTest,DuckDBDataMaterializationContractTest,SqlServerDataMaterializationContractTest \
+  -Dsurefire.failIfNoSpecifiedTests=false
 
 # 6. Test and package an external standalone plugin project (producing a JAR with OntoPlato-Adapter-Api-Version)
 mvn -B -ntp test -Dtest=FooAdapterTest

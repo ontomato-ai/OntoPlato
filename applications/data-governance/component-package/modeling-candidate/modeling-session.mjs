@@ -22,7 +22,7 @@ function splitFiles(content){
   const at=content.lastIndexOf(marker);
   if(at>=0)try{
     const rows=JSON.parse(content.slice(at+marker.length));
-    if(Array.isArray(rows)&&rows.length>0&&rows.length<=12&&rows.every(f=>validPath(f?.path)&&typeof f.name==='string'&&Number.isSafeInteger(f.size)&&f.size>0)){
+    if(Array.isArray(rows)&&rows.length>0&&rows.every(f=>validPath(f?.path)&&typeof f.name==='string'&&Number.isSafeInteger(f.size)&&f.size>0)){
       return {content:content.slice(0,at),files:rows.map(f=>({file_id:f.path,file_name:f.name,size:f.size}))};
     }
   }catch{/* Not an attachment envelope. */}
@@ -35,6 +35,79 @@ export function displayMessages(records){
     return content?[{id,runId:runId||null,role:m.role,...(m.role==='user'?splitFiles(content):{content}),timestamp:m.timestamp||''}]:[];
   });
 }
+const queuedRunTexts=new Set([
+  'Waiting for runtime startup capacity.',
+  '正在排队，等待运行时启动资源。',
+  '正在排隊，等待執行階段啟動資源。',
+  '実行環境の起動リソースを待機しています。',
+  'بانتظار موارد بدء التشغيل.',
+  'En attente de ressources de démarrage.',
+  'Warten auf Startkapazität der Laufzeit.',
+  'In attesa delle risorse di avvio.',
+]);
+const preparingRunTexts=new Set([
+  'Preparing the execution environment.',
+  '正在准备执行环境。',
+  '正在準備執行環境。',
+  '実行環境を準備しています。',
+  'جارٍ تجهيز بيئة التنفيذ.',
+  'Préparation de l’environnement d’exécution.',
+  'Die Ausführungsumgebung wird vorbereitet.',
+  'Preparazione dell’ambiente di esecuzione.',
+]);
+function runFailureNotice(error){
+  const text=String(error||'').trim();
+  if(/unsupported unicode escape sequence|\b22p05\b/i.test(text))return '本轮执行失败，未生成回复：工具返回内容包含无法保存的字符。';
+  if(/timeout|timed out|etimedout/i.test(text))return '本轮执行失败，未生成回复：模型或工具调用超时。';
+  return '本轮执行失败，未生成回复。请刷新核对后决定是否重试。';
+}
+function semaphoreStage(process){
+  for(let index=process.length-1;index>=0;index--){
+    const entry=process[index];
+    if(entry?.kind!=='detail'||entry.detail?.key!=='semaphore')continue;
+    const text=String(entry.detail.text||'').trim();
+    if(queuedRunTexts.has(text))return 'queued';
+    if(preparingRunTexts.has(text))return 'running';
+    return '';
+  }
+  return process.some(entry=>entry?.kind==='tool'||entry?.kind==='thinking')?'running':'';
+}
+export function runPresentation(run,snapshot){
+  if(!run?.id)return {id:null,phase:'idle',busy:false,notice:''};
+  if(run.status==='running'){
+    const process=Array.isArray(snapshot?.process)?snapshot.process:Array.isArray(run.process)?run.process:[];
+    const stage=semaphoreStage(process);
+    if(stage==='queued')return {id:run.id,phase:'queued',busy:true,notice:'当前回复正在排队，等待运行时执行槽。'};
+    if(stage==='running')return {id:run.id,phase:'running',busy:true,notice:'当前回复正在执行。'};
+    return {id:run.id,phase:'running',busy:true,notice:'当前回复正在处理中，请稍候。'};
+  }
+  const error=typeof run.errorMessage==='string'&&run.errorMessage.trim()?run.errorMessage.trim():'';
+  if(run.stopReason==='aborted'||run.status==='cancelled'||run.status==='aborted')
+    return {id:run.id,phase:'cancelled',busy:false,notice:'本轮已取消，未生成回复。'};
+  if(run.stopReason==='length')
+    return {id:run.id,phase:'incomplete',busy:false,notice:'本轮未完整完成，未生成完整回复。'};
+  if(run.stopReason==='error'||run.status==='failed'||run.status==='error'||error)
+    return {id:run.id,phase:'failed',busy:false,notice:runFailureNotice(error)};
+  return {id:run.id,phase:'completed',busy:false,notice:''};
+}
+function permissionFailure(error){
+  const status=Number(error?.status??error?.statusCode??error?.response?.status);
+  if(status===401||status===403)return true;
+  const code=String(error?.code||error?.error?.code||'').toUpperCase();
+  if(['FORBIDDEN','UNAUTHORIZED','PERMISSION_DENIED','ACCESS_DENIED'].includes(code))return true;
+  return /^(?:http\s*)?(?:401|403)\b|forbidden|permission denied|unauthori[sz]ed|无权|没有权限|权限不足|拒绝访问/i.test(String(error?.message||''));
+}
+export function userFacingError(error){
+  const raw=String(error?.message||error||'').trim();
+  if(permissionFailure(error))return '当前账号没有权限执行此操作';
+  if(/会话已切换|当前问题已变化|会话已变化|请先刷新|请等待当前会话|请先恢复已归档会话|尚未绑定操作|当前入口没有可用|正在加载智能助手|智能助手列表读取失败|上传未确认|附件暂存未确认|发送状态未确认|平台未确认操作|本体引用已变化|当前回复尚未结束/.test(raw))return raw;
+  if(/offline|network|fetch|econn|enotfound|etimedout|timeout|timed out|socket|503|502|504|同步暂/i.test(raw)||error instanceof TypeError)return '网络或服务暂时不可用，请稍后重试';
+  return '平台操作失败，请刷新后核实';
+}
+export function reconcileSchedule(attempt,failed){
+  const next=Math.min(Math.max(0,Number.isFinite(attempt)?Math.trunc(attempt):0)+1,120);
+  return {attempt:next,delay:failed?Math.min(5000,800+next*200):next<=10?Math.min(3000,600+next*150):3000};
+}
 export function conversation({member,host,agent,session,candidates,resources,current}){
   const uploads=ref([]), originals=new Map();
   let serial=0,untitled=null;
@@ -42,18 +115,15 @@ export function conversation({member,host,agent,session,candidates,resources,cur
     if(busy.value||loading.value)return notice.value='请等当前会话处理完毕再添加文件';
     notice.value='';
     for(const file of files){
-      if(uploads.value.length>=12){notice.value='每次最多发送 12 个附件';break}
-      if(!file.size||file.size>50*1024*1024){notice.value='请选用非空且不超过 50 MB 的文件';continue}
-      if(!/\.(txt|csv|tsv|json|md|xml|sql|yaml|yml|xlsx?|docx?|pptx?|pdf|png|jpe?g|webp|gif)$/i.test(file.name)||/[\x00-\x1f\\/\u202a-\u202e\u2066-\u2069]/.test(file.name)){
-        notice.value='请选择常用文档、表格、文本或图片文件';continue;
+      if(!file.name||file.name.length>255||/[\x00-\x1f\\/\u202a-\u202e\u2066-\u2069]/.test(file.name)){
+        notice.value='请选择文件名合法的文件（不能包含路径分隔符或控制字符）';continue;
       }
-      if(uploads.value.some(x=>x.fileName===file.name&&x.file.size===file.size&&x.file.lastModified===file.lastModified)){notice.value='已跳过重复附件';continue}
       uploads.value.push({file,fileName:file.name,id:String(++serial),uploadStatus:'queued'});
     }
   }
   function removeUpload(key){if(!sending.value)uploads.value=uploads.value.filter(x=>key&&x.id!==key)}
   function download(file){
-    const raw=originals.get(id.value+':'+file.file_id);
+    const raw=originals.get(id.value+':'+file.file_id)||file?.source;
     if(!raw){notice.value='历史附件仅保留会话引用，当前设备没有可下载的原件';return}
     const url=URL.createObjectURL(raw),a=document.createElement('a');a.href=url;a.download=raw.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
   }
@@ -64,30 +134,25 @@ export function conversation({member,host,agent,session,candidates,resources,cur
       if(!x.saved||x.saved.key!==key){
         x.uploadStatus='uploading';
         try{
-          if(!x.dataSourceId&&/\.(xlsx|xls|csv|tsv)$/i.test(String(x.fileName||x.file?.name||''))&&typeof host.importAttachment==='function'){
-            let imported
-            try{imported=await host.importAttachment(x.file)}catch(error){throw new Error('附件已读取，但自动登记为数据来源失败：'+(error?.message||'请到数据来源页面重试'))}
-            x.dataSourceId=imported?.datasource?.id||null
-            if(!x.dataSourceId)throw new Error('附件已读取，但平台未返回数据来源编号')
-          }
+          // Attachments stay conversation inputs. The Agent parses them with code
+          // and writes normalized tables through import-tables, never an implicit source import.
           const receipt=await host.upload(key,x.file);
           if(!receipt?.uploadId||disposed||id.value!==key||generation!==stamp)throw new Error('上传未确认');
           const result=await write('stageFile',session.value.value,{file:{kind:'upload',uploadId:receipt.uploadId}});
           if(!validPath(result?.path))throw new Error('附件暂存未确认');
           x.saved={key,path:result.path};
-        }catch(e){throw new Error(x.fileName+'：'+(e?.message||'上传失败')+'，可重新发送或移除')}
+        }catch(e){throw new Error(x.fileName+'：'+userFacingError(e)+'，可重新发送或移除')}
         finally{x.uploadStatus='queued'}
       }
       files.push({name:x.fileName,size:x.file.size,path:x.saved.path});
     }
     return files;
   }
-  const input=ref(''), notice=ref(''), loading=ref(false), sending=ref(false), pending=ref(null), page=shallowRef(null);
+  const input=ref(''), notice=ref(''), syncNotice=ref(''), loading=ref(false), sending=ref(false), pending=ref(null), page=shallowRef(null);
   const pendingDraft=shallowRef(null);
   let initializingKey=null;
   const id=computed(()=>session.value.value?.primaryKey||null);
   const title=computed(()=>pendingDraft.value?.title||page.value?.session?.title||'新会话');
-  const question=computed(()=>page.value?.pendingQuestions?.[0]);
  const items=computed(()=>{
    const base=displayMessages(page.value?.messages||[]);
    const optimistic=pendingDraft.value;
@@ -102,30 +167,60 @@ export function conversation({member,host,agent,session,candidates,resources,cur
    return [...list.filter(run=>run?.id!==latest.id),latest];
  });
  const run=computed(()=>page.value?.latestRun?.run);
-  const active=computed(()=>pending.value||(run.value?.status==='running'?run.value.id:null));
+  const runState=computed(()=>runPresentation(run.value,page.value?.latestRun));
+  const question=computed(()=>run.value?.status==='running'?page.value?.pendingQuestions?.[0]:undefined);
+  const active=computed(()=>pending.value||(runState.value.busy?run.value.id:null));
   const busy=computed(()=>sending.value||!!active.value&&!question.value);
+  const runNotice=computed(()=>question.value?'':syncNotice.value||(pending.value?'正在确认本轮运行状态，请稍候。':runState.value.notice));
   let timer,generation=0,reading=0,disposed=false,attempt=0;
   onScopeDispose(()=>{disposed=true;generation++;clearTimeout(timer)});
-  function error(e){notice.value=e?.message||'平台操作失败，请刷新后核实';}
+  function error(e){notice.value=userFacingError(e)}
   async function refreshHistory(){
     const key=id.value,version=++reading;
+    const bound=!!pending.value||run.value?.status==='running'||sending.value;
     clearTimeout(timer);
     if(!key||disposed)return;
     try{
       const response=await member.data.read('history',{}, {sessionTarget:{className:'platform:AgentSession',primaryKey:key}});
       if(disposed||key!==id.value||version!==reading)return;
-      if(response.status!=='ready'||response.value?.session?.id!==key){
-        page.value=null;pending.value=null;throw new Error(response.status==='forbidden'?'无权查看该会话':'会话读取失败，请右键刷新本体模型');
+      if(response?.status==='ready'&&response.value?.session?.id===key){
+        page.value=response.value;
+        syncNotice.value='';
+        const optimistic=pendingDraft.value;
+        if(optimistic&&displayMessages(response.value?.messages||[]).filter(item=>item.role==='user').length>optimistic.priorUserCount)pendingDraft.value=null;
+        if(run.value?.id===pending.value||page.value.runs?.some(r=>r.id===pending.value&&r.status!=='running'))pending.value=null;
+        if(active.value&&!question.value){
+          const next=reconcileSchedule(attempt,false);attempt=next.attempt;
+          timer=setTimeout(refreshHistory,next.delay);
+        }else{attempt=0;const last=run.value;if(last&&!question.value&&!runState.value.busy&&runState.value.notice)notice.value=runState.value.notice||'会话执行失败，请检查平台模型配置'}
+      }else if(response?.status==='forbidden'){
+        const failure=new Error('forbidden');failure.stopSync=true;failure.permission=true;failure.userMessage='无权查看该会话，请刷新后核对权限';throw failure;
+      }else if(response?.status==='empty'||(response?.status==='ready'&&response.value?.session?.id!==key)){
+        const failure=new Error('missing');failure.stopSync=true;failure.userMessage='会话不存在或已失效，请刷新后核对';throw failure;
+      }else if(response?.status==='error'||response?.status==='loading'||response?.status==='pending'){
+        const failure=new Error('transient');failure.transient=true;throw failure;
+      }else{
+        const failure=new Error('invalid');failure.stopSync=true;failure.userMessage='会话读取结果异常，请刷新后核对';throw failure;
       }
-      page.value=response.value;
-      const optimistic=pendingDraft.value;
-      if(optimistic&&displayMessages(response.value?.messages||[]).filter(item=>item.role==='user').length>optimistic.priorUserCount)pendingDraft.value=null;
-      if(run.value?.id===pending.value||page.value.runs?.some(r=>r.id===pending.value&&r.status!=='running'))pending.value=null;
-      if(active.value&&!question.value){
-        if(++attempt<120)timer=setTimeout(refreshHistory,Math.min(3000,600+attempt*150));
-        else {pending.value=null;notice.value='本轮仍未确认结束，请刷新查看进度'}
-      }else{attempt=0;const last=run.value;if(last?.status==='failed'||last?.errorMessage)notice.value=last.errorMessage||'会话执行失败，请检查平台模型配置'}
-    }catch(e){if(version===reading&&key===id.value&&!disposed){pending.value=null;error(e)}}
+    }catch(e){if(version===reading&&key===id.value&&!disposed){
+        clearTimeout(timer);
+        const denied=e?.permission===true||permissionFailure(e);
+        if(denied){
+          page.value=null;pending.value=null;syncNotice.value='';attempt=0;
+          notice.value='无权查看该会话，请刷新后核对权限';
+        }else if(e?.stopSync){
+          page.value=null;pending.value=null;syncNotice.value='';attempt=0;
+          notice.value=e.userMessage||'会话读取失败，请刷新后核对';
+        }else if(bound||pending.value||run.value?.status==='running'||sending.value){
+          const next=reconcileSchedule(attempt,true);attempt=next.attempt;
+          syncNotice.value='会话状态同步暂时中断，正在重连并核对本轮运行状态。';
+          timer=setTimeout(refreshHistory,next.delay);
+        }else{
+          pending.value=null;syncNotice.value='';attempt=0;
+          notice.value='会话读取失败，请稍后重试';
+        }
+      }
+    }
     finally{if(version===reading&&!disposed)loading.value=false}
   }
   watch(id,key=>{generation++;reading++;clearTimeout(timer);
@@ -137,7 +232,7 @@ export function conversation({member,host,agent,session,candidates,resources,cur
       if(createdBySend)pendingDraft.value.sessionKey=key;
       else if(pendingDraft.value.sessionKey!==key)pendingDraft.value=null;
     }
-    page.value=null;pending.value=null;attempt=0;notice.value='';
+    page.value=null;pending.value=null;attempt=0;notice.value='';syncNotice.value='';
     loading.value=!!key&&!createdBySend;
     if(key)void refreshHistory();
   },{immediate:true,flush:'sync'});
@@ -170,7 +265,7 @@ export function conversation({member,host,agent,session,candidates,resources,cur
     const messageTitle=Array.from((draft.trim()||batch[0]?.fileName||text).replace(/\s+/g,' ')).slice(0,42).join('');
     // Show the user's message in the new turn immediately. The server echo replaces this
     // optimistic entry in the same render tick after the post-send history refresh.
-    const pendingSend={id:'pending-user-'+Date.now()+'-'+stamp,runId:null,role:'user',content:text,timestamp:Date.now(),priorUserCount:items.value.filter(item=>item.role==='user').length,sessionKey:id.value,title:starting?messageTitle:''};
+    const pendingSend={id:'pending-user-'+Date.now()+'-'+stamp,runId:null,role:'user',content:text,files:batch.map(x=>({file_id:'pending-'+x.id,file_name:x.fileName,size:x.file.size,source:x.file})),timestamp:Date.now(),priorUserCount:items.value.filter(item=>item.role==='user').length,sessionKey:id.value,title:starting?messageTitle:''};
     pendingDraft.value=pendingSend;
     input.value='';
     let delivered=false;
@@ -232,5 +327,5 @@ export function conversation({member,host,agent,session,candidates,resources,cur
     try{const response=await write('cancel',session.value.value,{runId:active.value});if(response&&stamp===generation){pending.value=null;await refreshHistory()}}catch(e){if(stamp===generation)error(e)}finally{sending.value=false}
   }
   async function clear(){if(!busy.value&&await session.set(null))input.value=''}
- return {input,items,notice,loading,busy,send,stop,title:computed(()=>title.value.replace(/^【格物(?:归档)?】/,'')),id,question,clear,refreshHistory,uploads,addFiles,removeUpload,download,archive,runs};
+ return {input,items,notice,runState,runNotice,loading,busy,send,stop,title:computed(()=>title.value.replace(/^【格物(?:归档)?】/,'')),id,question,clear,refreshHistory,uploads,addFiles,removeUpload,download,archive,runs};
 }

@@ -68,6 +68,24 @@ writeSkill(enRoot, "ontoplato-ops-diagnosis", "Diagnose operations", "Quality Di
 writeSkill(zhRoot, "ontoplato-page-operator", "操作页面", "页面操作", { callbacks: ["page-control"], surface: "internal" });
 writeSkill(zhRoot, "retriever-only", "取数员", "取数员", { callbacks: ["retrieval-session"] });
 writeSkill(zhRoot, "restricted-skill", "系统专用", "系统专用", { selectionScope: "system-only" });
+for (const name of [
+  "ontoplato-gewu-modeling",
+  "ontoplato-gewu-questions",
+  "ontoplato-gewu-semantics",
+  "ontoplato-gewu-quality",
+  "ontoplato-gewu-extraction",
+  "ontoplato-gewu-import",
+  "gewu-mapping-rule-design",
+  "gewu-ontology-direct-mapping",
+  "gewu-ontology-incremental-modeling",
+  "gewu-ontology-modeling",
+  "gewu-ontology-modeling-report",
+]) {
+  writeSkill(enRoot, name, "GeWu system skill", "GeWu", {
+    selectionScope: "system-only",
+    ...(name === "ontoplato-gewu-modeling" ? { callbacks: ["page-control"] } : {}),
+  });
+}
 
 const domainId = "domain";
 const customGovernorRecord: StoredProductRecord = {
@@ -321,4 +339,11 @@ it("sends resolved titles with the runtime input and refuses unavailable referen
   } finally {
     session.mockRestore();
   }
+});
+
+it("loads GeWu system-only built-in skills for the owning system agent", async () => {
+  const prepared = await prepareAssistantSkills(domainId, { kind: "gewu-modeling", skills: [] }, credentials);
+  expect(prepared.skills.map(entry => entry.skill.name)).toContain("ontoplato-gewu-modeling");
+  expect(prepared.skills.map(entry => entry.skill.name)).toContain("ontoplato-gewu-import");
+  expect(prepared.pageControl).toBe(true);
 });

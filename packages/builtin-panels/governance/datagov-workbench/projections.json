@@ -150,6 +150,12 @@
             "id": "gewu.readMappings"
           }
         },
+        "gewu_previewStructure": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.previewStructure"
+          }
+        },
         "gewu_writeOntology": {
           "operation": {
             "kind": "PlatformOperation",
@@ -196,6 +202,168 @@
           "operation": {
             "kind": "PlatformOperation",
             "id": "gewu.tableSchema"
+          }
+        },
+        "gewu_readKnowledge": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.readKnowledge"
+          }
+        },
+        "gewu_fieldProfile": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.fieldProfile"
+          }
+        },
+        "gewu_saveKnowledgeAsset": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.saveKnowledgeAsset"
+          }
+        },
+        "gewu_readBusinessQuestions": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.readBusinessQuestions"
+          }
+        },
+        "gewu_saveBusinessQuestion": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.saveBusinessQuestion"
+          }
+        },
+        "gewu_searchQuestionSupportPaths": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.searchQuestionSupportPaths"
+          }
+        },
+        "gewu_saveQuestionValidation": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.saveQuestionValidation"
+          }
+        },
+        "gewu_readAnalyticsSemantics": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.readAnalyticsSemantics"
+          }
+        },
+        "gewu_loadAnalyticsSemanticContext": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.loadAnalyticsSemanticContext"
+          }
+        },
+        "gewu_validateQuestionSemantics": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.validateQuestionSemantics"
+          }
+        },
+        "gewu_applyAnalyticsSemantics": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.applyAnalyticsSemantics"
+          }
+        },
+        "gewu_publishAnalyticsSemantics": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.publishAnalyticsSemantics"
+          }
+        },
+        "gewu_readQualityReport": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.readQualityReport"
+          }
+        },
+        "gewu_readQualityFindings": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.readQualityFindings"
+          }
+        },
+        "gewu_investigateDataQuality": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.investigateDataQuality"
+          }
+        },
+        "gewu_startQualityRun": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.startQualityRun"
+          }
+        },
+        "gewu_configureQualityIdentity": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.configureQualityIdentity"
+          }
+        },
+        "gewu_readKnowledgeDocuments": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.readKnowledgeDocuments"
+          }
+        },
+        "gewu_readKnowledgeDocumentChunks": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.readKnowledgeDocumentChunks"
+          }
+        },
+        "gewu_readKnowledgeExtraction": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.readKnowledgeExtraction"
+          }
+        },
+        "gewu_applyKnowledgeExtraction": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.applyKnowledgeExtraction"
+          }
+        },
+        "gewu_suggestTemplateLayout": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.suggestTemplateLayout"
+          }
+        },
+        "gewu_importLocalFile": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.importLocalFile"
+          }
+        },
+        "gewu_listApiSourceDrafts": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.listApiSourceDrafts"
+          }
+        },
+        "gewu_readApiSourceDraft": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.readApiSourceDraft"
+          }
+        },
+        "gewu_applyApiSourceOnboarding": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.applyApiSourceOnboarding"
+          }
+        },
+        "gewu_importPreparedTables": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.importPreparedTables"
           }
         }
       },
@@ -268,10 +436,22 @@
             "id": "gewu.previewSource"
           }
         },
+        "gewu_getDatasourceDeletionImpact": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.getDatasourceDeletionImpact"
+          }
+        },
         "gewu_sourceAction": {
           "operation": {
             "kind": "PlatformOperation",
             "id": "gewu.sourceAction"
+          }
+        },
+        "gewu_deleteDatasources": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.deleteDatasources"
           }
         },
         "gewu_saveDatasource": {

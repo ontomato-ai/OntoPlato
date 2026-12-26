@@ -2075,6 +2075,38 @@ function openScopeForSource(datasourceId) {
 
 const datasourceCreating = ref(false)
 const attachDatasourceOpen = ref(false)
+const structureRecognitionPolls = new Map()
+
+function watchStructureRecognition(sourceId) {
+  if (!sourceId || typeof api?.dataAccess?.getStructureRecognitionStatus !== 'function') return
+  const previous = structureRecognitionPolls.get(sourceId)
+  if (previous) clearTimeout(previous.timer)
+  const state = { active: true, timer: null }
+  structureRecognitionPolls.set(sourceId, state)
+  const check = async (attempt = 0) => {
+    if (!state.active) return
+    let data = {}
+    try {
+      const response = await api.dataAccess.getStructureRecognitionStatus(sourceId, projectId.value)
+      data = response?.data || response || {}
+    } catch {
+      // A transient poll failure should not clear the existing source tree.
+    }
+    if (!state.active) return
+    const stage = String(data.stage || '')
+    const finished = stage
+      ? stage === 'completed' || stage === 'failed'
+      : data.ingestion_status === 'schema_recognized' || ['connected', 'connection_failed'].includes(data.status)
+    if (finished || attempt >= 120) {
+      state.active = false
+      structureRecognitionPolls.delete(sourceId)
+      try { await load({ keepView: true }) } catch {}
+      return
+    }
+    state.timer = setTimeout(() => void check(attempt + 1), 1500)
+  }
+  state.timer = setTimeout(() => void check(), 300)
+}
 
 function openAttachDatasource() {
   datasourceCreating.value = false
@@ -2120,6 +2152,7 @@ async function handleAttachDatasource(form = {}) {
     if (sourceId && !['http_api', 'api_source'].includes(String(form.type || '').toLowerCase())) {
       try {
         await api.dataAccess.recognizeConnectionStructure(sourceId, projectId.value)
+        watchStructureRecognition(sourceId)
       } catch (error) {
         console.warn('structure recognition failed', error)
       }

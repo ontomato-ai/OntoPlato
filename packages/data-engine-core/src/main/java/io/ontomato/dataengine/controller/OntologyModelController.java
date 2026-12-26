@@ -48,6 +48,8 @@ import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceRelation
 import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceRelationshipView;
 import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceUpdate;
 import io.ontomato.dataengine.service.OntologyInterfaceService.InterfaceView;
+import io.ontomato.dataengine.dataAdapter.SchemaMaterializationResult;
+import io.ontomato.dataengine.service.OntologyDataService;
 import io.ontomato.dataengine.service.AdminService;
 import io.ontomato.dataengine.service.OntologyModelService.AttributeCreate;
 import io.ontomato.dataengine.service.OntologyModelService.AttributeOption;
@@ -170,6 +172,9 @@ public class OntologyModelController {
 
 	@Autowired
 	private OntologyInterfaceService interfaceService;
+
+	@Autowired
+	private OntologyDataService dataService;
 
 	@ExceptionHandler(Exception.class)
 	public ResponseEntity<JsonNode> failure(Exception error) {
@@ -543,6 +548,15 @@ public class OntologyModelController {
 	public ClassDeletion deleteObjectType(@RequestBody ObjectTypeDeleteRequest body,
 			@RequestHeader(value = ControllerConst.LANG_HEADER_KEY, required = false) String lang) {
 		return service.deleteObjectType(body.className(), SystemUtils.getCurUser(), lang);
+	}
+
+	/**
+	 * Explicitly materialize the selected object type's physical table. The ontology edit path
+	 * remains metadata-only; the manager page invokes this owner method from its materialize action.
+	 */
+	public SchemaMaterializationResult materializeObjectType(String className, String lang) {
+		User user = SystemUtils.getCurUser();
+		return dataService.materializeObjectType(user.getDomainId(), className, user);
 	}
 
 	@ManagementEndpoint(Operations.CHANGE)

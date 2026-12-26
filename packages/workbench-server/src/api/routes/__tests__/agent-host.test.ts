@@ -5,7 +5,6 @@ import { createServer, type Server, type ServerResponse } from "node:http";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { runtimeSessionRunFrameSchema } from "@ontomato/contracts/agent-runtime-events";
 import { agentHostSessionRunFrameSchema } from "@ontomato/contracts/agent-host";
-import { USER_ATTACHMENT_MAX_BYTES } from "@ontomato/contracts/user-attachments";
 import { presentationFrameSchema, type PresentationResult } from "@ontomato/contracts/agent-presentation";
 import type {
   AgentHostService,
@@ -294,16 +293,17 @@ it("uploads raw file bytes only into the caller's own conversation and only for 
   expect(uploads).toHaveLength(1);
 });
 
-it("refuses a file over the attachment limit on the server", async () => {
+it("accepts a file over the former 20 MB attachment limit on the server", async () => {
   uploads.length = 0;
+  const formerLimit = 20 * 1024 * 1024;
   const response = await fetch(url + `/sessions/${sessionId}/inputs`, {
     method: "POST",
     headers: { "fixture-auth": owner.userId, "Content-Type": "application/octet-stream", "X-File-Name": "big.bin" },
-    body: new Uint8Array(USER_ATTACHMENT_MAX_BYTES + 1),
+    body: new Uint8Array(formerLimit + 1),
   });
-  expect(response.status).toBe(413);
-  expect(await response.json()).toMatchObject({ error: { code: "USER_ATTACHMENT_TOO_LARGE" } });
-  expect(uploads).toEqual([]);
+  expect(response.status).toBe(201);
+  expect(uploads).toHaveLength(1);
+  expect(uploads[0]!.bytes.length).toBe(formerLimit + 1);
 });
 
 it("serves an attached file only to the conversation's reader, never rendering html inline", async () => {

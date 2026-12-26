@@ -1,7 +1,7 @@
 """业务问题层 API 路由。"""
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -249,6 +249,42 @@ async def validate_ontology_against_questions(
         return BaseResponse.ok(message="问题可回答性验证完成", data=result.model_dump())
     except ValueError as e:
         return BaseResponse.fail(code=400, message=str(e))
+
+
+@validate_router.get("/support-paths", response_model=BaseResponse)
+async def get_question_support_paths(
+    project_id: int = Query(..., description="项目 ID"),
+    source_entity: str = Query(..., description="起点业务对象"),
+    target_entity: str = Query(..., description="终点业务对象"),
+    ontology_version_id: Optional[int] = Query(default=None),
+    max_depth: int = Query(default=4, ge=1, le=6),
+    max_paths: int = Query(default=10, ge=1, le=20),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """确定性读取对象之间的有向支撑路径，供业务问题可回答性验证取证。"""
+    await verify_project_access(project_id, current_user, db)
+    from services.tools.adapters.ontology.validation import (
+        adapter_search_question_support_paths,
+    )
+
+    result, status, ok = await adapter_search_question_support_paths(
+        db,
+        payload={
+            "project_id": project_id,
+            "source_entity": source_entity,
+            "target_entity": target_entity,
+            "ontology_version_id": ontology_version_id,
+            "max_depth": max_depth,
+            "max_paths": max_paths,
+        },
+    )
+    if not ok:
+        raise HTTPException(
+            status_code=404 if status == "not_found" else 400,
+            detail=str(result.get("error") or "业务问题支撑路径不可用"),
+        )
+    return BaseResponse.ok(data=result)
 
 
 @validate_router.get("/validations", response_model=BaseResponse)

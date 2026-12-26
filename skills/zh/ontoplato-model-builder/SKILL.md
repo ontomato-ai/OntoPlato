@@ -1,6 +1,6 @@
 ---
 name: ontoplato-model-builder
-description: "搭建或调整业务数据模型并接入数据：连接数据库等数据源，新建或修改业务对象、字段、对象间关联和多类对象共用的业务契约，改业务名称与说明，导入业务记录或提出建表提案，准备测试数据与供检索的文档资源。维护业务口径说明用 ontoplato-knowledge-governance / ontoplato-knowledge-submit，问数与查询核对用 ontoplato-analyst / ontoplato-query。"
+description: "搭建或调整业务数据模型并接入数据：连接数据库等数据源，新建或修改业务对象、字段、对象间关联和多类对象共用的业务契约，显式物化或迁移物理结构，导入业务记录或对不支持的结构变更提出提案，准备测试数据与供检索的文档资源。维护业务口径说明用 ontoplato-knowledge-governance / ontoplato-knowledge-submit，问数与查询核对用 ontoplato-analyst / ontoplato-query。"
 compatibility: Node.js 24+
 ---
 
@@ -19,7 +19,8 @@ compatibility: Node.js 24+
 | 新建或整体调整模型 | 先读[完整格式与样例](references/ontomap.md)。在当前定义上修改，保留未涉及的内容。用 `set-ontomap @ontomap.json` 整份替换，回读并核对关键关系。此操作不建表、不迁移记录或权限。 |
 | 新建或调整 Interface | 先读 [Interface 定义与映射](references/ontomap.md#interface-定义与映射)。Interface 与类保存在同一份 ontomap JSON 中，但页面分开维护；当前脚本的单对象编辑不替代 Interface 专属表单，批量修改用 `get-ontomap` 读取、修改后 `set-ontomap` 提交并回读。 |
 | 首次接入或更换数据源 | 见[连接与适配器](references/data-sources.md)。对齐表、关系和资源依赖后再切换。没有连接凭据时由用户在系统设置的数据适配器页配置，勿在对话索要密码。 |
-| 导入业务记录、部署文献建模交接包或新增表结构 | 见[业务数据与结构提案](references/import.md)。`propose-schema` 只产出提案，不能声称已建表。 |
+| 显式物化或迁移物理结构 | 用 `materialize` 按已保存模型补建缺失表、可空列和 `n:n` 中间表；用 `migrate` 执行显式技术改名或改类型。以服务回执中的 `createdTables`、`addedColumns`、`applied` 为准，不能把普通模型保存说成已改表。 |
+| 导入业务记录、部署文献建模交接包或提交复杂结构提案 | 见[业务数据与结构提案](references/import.md)。`propose-schema` 只产出提案，不能声称已建表；适配器不支持物化或需要自定义 SQL 时才走人工/CI 审阅。 |
 | 写向量资源或准备测试数据 | 见[向量资源与测试数据](references/vector-and-test-data.md)。`import-test-data` 会清空包内涉及的类及向量资源，仅在指定测试环境使用。 |
 
 ## 修改单个定义
@@ -40,7 +41,7 @@ node <this-skill>/scripts/ontomato.mjs update-model relationship '{"relationship
 
 办不成时先交代已完成的步骤，再按报错中的 HTTP 状态、`code`、`message`、`params` 说明卡点，不猜，也不转贴 `detail`、HTML 或堆栈：
 
-- **托管会话不能直连业务库**：建表和导入停在提案，交付提案与 SQL/CSV，说明哪些步骤还没执行、需由能审阅并操作业务库的人在平台外完成。这是运行环境的写入边界，不是平台缺能力。
+- **托管会话不能直连业务库**：不能在平台外直连目标库。已配置关系型适配器支持时，使用 `materialize` 显式物化，再用本体服务的数据接入或已发布 Action 写数；仅当适配器不支持、目标是只读库或需要自定义 SQL 时，交付提案与 SQL/CSV，说明尚未执行的步骤和平台外执行人。这是运行环境与数据源权限边界。
 - **权限不足（403）**：按结构化 403 报出缺失的权限名称，并按 `ontoplato-permission`「看懂被拒并指路」区分找对象作者还是本域管理员。
 - **数据源连不上或适配器不支持**：连接测试失败、凭据过期属于连接问题，请用户在系统设置的数据适配器页核对。`list-datasources` 没有所需类型，或适配器拒绝某项能力（如共享契约查询）时，按[连接与适配器](references/data-sources.md)核对：部署未安装的适配器请管理员安装或用 `ontoplato-adapter-builder` 开发；核对 `ontoplato-product-guide` 后确认当前版本确实不支持，才用 `ontoplato-feedback` 按本轮情况草拟反馈，经用户确认后提交。
 - 5xx、超时或参数错误只说明本次未成功，修正后重试，不说成平台不支持。
@@ -73,7 +74,7 @@ Interface 不定义读方法或写方法，也不支持 Interface 继承 Interfa
 
 ## 本技能的边界与分工
 
-本技能负责维护一个业务数据源的本体定义与业务数据：连接已支持的数据源，新建或适配 ontomap，往业务库（PostgreSQL / MySQL）写入数据并生成结构变更提案，以及导入测试数据包。本技能不负责资源绑定迁移和跨库整库迁移。
+本技能负责维护一个业务数据源的本体定义与业务数据：连接已支持的数据源，新建或适配 ontomap，按显式物化/迁移接口演进支持的物理结构，经数据接入写入业务数据，并在适配器不支持时生成结构变更提案，以及导入测试数据包。本技能不负责资源绑定迁移和跨库整库迁移。
 
 与其他技能的边界（不在本技能重复展开细节）：
 

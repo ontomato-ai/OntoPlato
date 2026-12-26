@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { panelOperationOutcomeSchema } from "@ontomato/contracts/panel-agent";
-import { ATTRIBUTE, DELETE_ATTRIBUTE, DELETE_OBJECT_TYPE, DELETE_RELATIONSHIP, OBJECT_TYPE, RELATIONSHIP, SET_PRIMARY_KEY } from "@ontomato/contracts/platform-object-types";
+import { ATTRIBUTE, DELETE_ATTRIBUTE, DELETE_OBJECT_TYPE, DELETE_RELATIONSHIP, MATERIALIZE_OBJECT_TYPE, OBJECT_TYPE, RELATIONSHIP, SET_PRIMARY_KEY } from "@ontomato/contracts/platform-object-types";
 import { describeServerOperation, registeredPanelOperation, type PanelOperationHost, type PanelWriteServerOperation } from "../../product-panels/server-operations";
 import { ready, refusalsOf } from "../../product-panels/__tests__/availability-fixture";
 import { createOntologyModelReadAdapter } from "../model-reads";
@@ -42,7 +42,7 @@ function action(id: string) {
 
 it("uses the same action descriptor in the ordinary operation and the owner.describe read", async () => {
   const adapter = createOntologyModelReadAdapter({ userId: "viewer", domainId: "domain" }, { token: "test", locale: "ja" });
-  for (const id of [DELETE_OBJECT_TYPE, DELETE_ATTRIBUTE, DELETE_RELATIONSHIP, SET_PRIMARY_KEY] as const) {
+  for (const id of [DELETE_OBJECT_TYPE, MATERIALIZE_OBJECT_TYPE, DELETE_ATTRIBUTE, DELETE_RELATIONSHIP, SET_PRIMARY_KEY] as const) {
     expect(adapter.describe(id)).toEqual(await describeServerOperation(action(id), "ja"));
   }
 });

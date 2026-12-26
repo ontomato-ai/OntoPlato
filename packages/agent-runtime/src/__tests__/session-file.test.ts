@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { expect, it, vi } from "vitest";
-import { SESSION_FILE_MAX_BYTES, sessionFileDirectory, stagedSessionFileSchema } from "@ontomato/contracts/session-file";
+import { sessionFileDirectory, stagedSessionFileSchema } from "@ontomato/contracts/session-file";
 import { RuntimeError } from "../errors";
 import { createRuntimeHttp } from "../http";
 import { AgentRuntime } from "../runtime";
@@ -65,7 +65,7 @@ it("rejects truncated, noncanonical and whitespace-containing base64 before the 
   const stageFile = vi.fn();
   const http = await sessionFileHttp({ options: { hosts }, stageFile } as unknown as AgentRuntime);
   try {
-    for (const bytes of ["Zg=", "Zh==", "Z g=", "Zg==AAAA", ""]) {
+    for (const bytes of ["Zg=", "Zh==", "Z g=", "Zg==AAAA"]) {
       const response = await http.call(JSON.stringify({ bytes }));
       expect(response.status).toBe(400);
       expect(await response.json()).toMatchObject({ error: { code: "INVALID_SESSION_FILE" } });
@@ -76,7 +76,7 @@ it("rejects truncated, noncanonical and whitespace-containing base64 before the 
   }
 });
 
-it("accepts a full-size file in formatted JSON and refuses decoded and HTTP body overflows", async () => {
+it("accepts empty files and files beyond the former 50 MB limit without an application cap", async () => {
   const admitted: number[] = [];
   const stageFile: AgentRuntime["stageFile"] = async (_scope, _sessionId, bytes) => {
     admitted.push(bytes.length);
@@ -84,16 +84,11 @@ it("accepts a full-size file in formatted JSON and refuses decoded and HTTP body
   };
   const http = await sessionFileHttp({ options: { hosts }, stageFile } as unknown as AgentRuntime);
   try {
-    const encoded = Buffer.alloc(SESSION_FILE_MAX_BYTES).toString("base64");
+    expect((await http.call(JSON.stringify({ bytes: "" }))).status).toBe(201);
+    const formerLimit = 50 * 1024 * 1024;
+    const encoded = Buffer.alloc(formerLimit + 1).toString("base64");
     expect((await http.call(`{\n  "bytes" : "${encoded}"\n}\n`)).status).toBe(201);
-    const oversized = Buffer.alloc(SESSION_FILE_MAX_BYTES + 1).toString("base64");
-    const decodedOverflow = await http.call(JSON.stringify({ bytes: oversized }));
-    expect(decodedOverflow.status).toBe(413);
-    expect(await decodedOverflow.json()).toMatchObject({ error: { code: "SESSION_FILE_TOO_LARGE" } });
-    const requestOverflow = await http.call(`{"bytes":"${encoded}"}${" ".repeat(2048)}`);
-    expect(requestOverflow.status).toBe(413);
-    expect(await requestOverflow.json()).toMatchObject({ error: { code: "REQUEST_TOO_LARGE" } });
-    expect(admitted).toEqual([SESSION_FILE_MAX_BYTES]);
+    expect(admitted).toEqual([0, formerLimit + 1]);
   } finally {
     await http.close();
   }

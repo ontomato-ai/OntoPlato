@@ -11,7 +11,7 @@ import {
   AGENT_SESSION, ANSWER_AGENT_SESSION, CANCEL_AGENT_SESSION, DELETE_AGENT_SESSION,
   DOWNLOAD_REPORT_PDF, FAVORITE, RENAME_AGENT_SESSION, SEND_AGENT_SESSION, STAGE_SESSION_FILE,
 } from "@ontomato/contracts/platform-object-types";
-import { SESSION_FILE_MAX_BYTES, stagedSessionFileSchema } from "@ontomato/contracts/session-file";
+import { stagedSessionFileSchema } from "@ontomato/contracts/session-file";
 import { tForLocale } from "../../i18n";
 import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
 import { HttpError } from "../../utils/errors";
@@ -196,7 +196,7 @@ export const agentSessionOperations: readonly PanelServerOperation[] = [
     handlerRef: STAGE_SESSION_FILE,
     binding: { kind: "PlatformOperation", id: STAGE_SESSION_FILE },
     labelKey: "panels.agentSession.stageFile",
-    uploads: [{ input: "/file", accept: "any", maxBytes: SESSION_FILE_MAX_BYTES }],
+    uploads: [{ input: "/file", accept: "any" }],
     inputSchema: stageFileInputSchema,
     resultSchema: stagedSessionFileSchema,
     execute(host: PanelOperationHost, target: PanelOperationTarget, input: Record<string, unknown>) {

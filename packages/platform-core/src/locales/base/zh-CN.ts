@@ -538,8 +538,6 @@ export default {
     "attachFailed": "上传失败",
     "attachRefusedUnsupported": "{name} 未添加：当前智能体用不上文件和图片",
     "attachRefusedImagesOnly": "{name} 未添加：当前智能体只能接收图片",
-    "attachRefusedTooLarge": "{name} 未添加：单个文件不能超过 {size}",
-    "attachRefusedTooMany": "{name} 未添加：每条消息最多 {count} 个附件",
     "attachRefusedUnreadable": "{name} 未添加：无法作为图片读取",
     "pageContext": "当前页面：{page}（{url}）",
     "selectionContext": "选中的：{selection}",

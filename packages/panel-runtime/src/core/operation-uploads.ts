@@ -49,7 +49,7 @@ export function validatePickedFile(
   if (!panelUploadAccepted(upload, file.name)) {
     return t("platform.uploadInvalidType", { accept: panelUploadExtensions(upload).join(",") });
   }
-  if (file.size > upload.maxBytes) {
+  if (upload.maxBytes !== undefined && file.size > upload.maxBytes) {
     return t("platform.uploadTooLarge", { size: panelUploadSize(upload.maxBytes, locale) });
   }
   return null;
@@ -73,7 +73,7 @@ export function validatePickedFiles(
     }
     totalBytes += file.size;
   }
-  if (totalBytes > upload.maxBytes) {
+  if (upload.maxBytes !== undefined && totalBytes > upload.maxBytes) {
     return t("platform.uploadTooLarge", { size: panelUploadSize(upload.maxBytes, locale) });
   }
   return null;

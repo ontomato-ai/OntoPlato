@@ -253,6 +253,9 @@ type PanelEntryResolution = ApplicationOpenResponse & { use: EntryUse };
 const resolution = shallowRef<PanelEntryResolution | null>(null);
 /** True while waiting for server admission on a direct link not present in the current application's entry table. */
 const verifying = ref(false);
+/** True while an application-root address waits for its on-demand application detail (panelUses) to arrive. */
+const catalogEntryPending = ref(false);
+let catalogEntryEpoch = 0;
 /** Entry path explicitly refused by the server (403/404 or mismatched application). */
 const deniedPath = ref<string | null>(null);
 const retainedPage = shallowRef<KeptPage | null>(null);
@@ -446,6 +449,30 @@ watch([() => props.applicationId, entryPath], ([applicationId, path]) => {
   void requestEntryResolution(applicationId, path, { blocking: true, epoch, useInitial: true });
 }, { immediate: true });
 
+// Navigation summaries omit panelUses. An application-root address therefore
+// cannot be classified as "not a panel" until the on-demand application detail
+// has arrived and its canonical first panel entry can be selected.
+watch([() => props.applicationId, () => panelUsePath(openedPath.value)], async ([applicationId, rawPath], _previous, onCleanup) => {
+  const epoch = ++catalogEntryEpoch;
+  let active = true;
+  onCleanup(() => { active = false; });
+  if (rawPath !== applicationRootPath(applicationId) || catalogApp.value?.panelUses !== undefined) {
+    catalogEntryPending.value = false;
+    return;
+  }
+  catalogEntryPending.value = true;
+  try {
+    await catalog.ensureApplication(applicationId);
+    if (!active || epoch !== catalogEntryEpoch || props.applicationId !== applicationId) return;
+    catalogEntryPending.value = false;
+  } catch (error) {
+    if (!active || epoch !== catalogEntryEpoch || props.applicationId !== applicationId) return;
+    catalogEntryPending.value = false;
+    failure.value = error;
+    emit("display-loaded", panelUnavailable(error));
+  }
+}, { immediate: true, flush: "sync" });
+
 const stopVisibility = onDocumentVisibility((visible) => {
   if (visible) void refreshEntryTable();
 });
@@ -556,6 +583,7 @@ if (props.navigate) {
 /** An address that names no use relation the reader may open is a page that cannot load, and its receipt says so. */
 const missing = computed(() =>
   !verifying.value
+  && !catalogEntryPending.value
   && !failure.value
   && !use.value
   && !frameConversation.value

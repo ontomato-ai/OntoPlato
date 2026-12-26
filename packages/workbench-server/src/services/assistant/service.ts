@@ -29,7 +29,7 @@ import {
   type AssistantFeedbackWrite,
 } from "@ontomato/contracts/assistant-chat";
 import { agentHostSessionSchema } from "@ontomato/contracts/agent-host";
-import { USER_ATTACHMENT_MAX_COUNT, userAttachmentSchema } from "@ontomato/contracts/user-attachments";
+import { userAttachmentSchema } from "@ontomato/contracts/user-attachments";
 import { listAssistantAgents } from "./agents";
 import {
   runtimeArtifactSchema,
@@ -386,8 +386,6 @@ export const assistantService = {
       requirePersonalBoardLogin(credentials);
       if (input.replyTo !== undefined)
         throw new HttpError(400, "An answer to a question carries no board edit target", "INVALID_REQUEST");
-      if ((input.attachments?.length ?? 0) >= USER_ATTACHMENT_MAX_COUNT)
-        throw new HttpError(400, "A board edit requires an available attachment slot", "INVALID_REQUEST");
     }
     const { session, agent: a, appId, client } = await this.usableSession(sessionId, owner, credentials);
     const referencedSkills = input.referencedSkills?.length

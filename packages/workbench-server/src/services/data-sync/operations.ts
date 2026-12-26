@@ -241,7 +241,7 @@ const nativeSemanticInput = z.object({ project_id: z.number().int().positive() }
 export const publishNativeSemanticsOperation: PanelWriteServerOperation = {
   handlerRef: "sync.tools.publishSemantics",
   binding: { kind: "PlatformOperation", id: "sync.tools.publishSemantics" },
-  labelKey: "panels.dataSync.operations.publishSemantics",
+  labelKey: "panels.dataSync.publishSemantics",
   kind: "action",
   effect: "write",
   batch: false,

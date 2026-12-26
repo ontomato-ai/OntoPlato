@@ -32,7 +32,13 @@ export const EXPECTED_SKILLS = [
   "ontoplato-domain-config",
   "ontoplato-engine-adapter-builder",
   "ontoplato-feedback",
+  "ontoplato-gewu-extraction",
+  "ontoplato-gewu-import",
+  "ontoplato-gewu-knowledge",
   "ontoplato-gewu-modeling",
+  "ontoplato-gewu-quality",
+  "ontoplato-gewu-questions",
+  "ontoplato-gewu-semantics",
   "ontoplato-identity-plugin-builder",
   "ontoplato-knowledge-governance",
   "ontoplato-knowledge-submit",
@@ -54,6 +60,11 @@ export const EXPECTED_SKILLS = [
 ];
 
 export const EXPECTED_MANIFEST_SKILLS = new Set([
+  "gewu-mapping-rule-design",
+  "gewu-ontology-direct-mapping",
+  "gewu-ontology-incremental-modeling",
+  "gewu-ontology-modeling",
+  "gewu-ontology-modeling-report",
   "ontoplato-adapter-builder",
   "ontoplato-agent-builder",
   "ontoplato-app-builder",
@@ -64,7 +75,13 @@ export const EXPECTED_MANIFEST_SKILLS = new Set([
   "ontoplato-domain-config",
   "ontoplato-engine-adapter-builder",
   "ontoplato-feedback",
+  "ontoplato-gewu-extraction",
+  "ontoplato-gewu-import",
+  "ontoplato-gewu-knowledge",
   "ontoplato-gewu-modeling",
+  "ontoplato-gewu-quality",
+  "ontoplato-gewu-questions",
+  "ontoplato-gewu-semantics",
   "ontoplato-identity-plugin-builder",
   "ontoplato-knowledge-governance",
   "ontoplato-knowledge-submit",
@@ -75,11 +92,6 @@ export const EXPECTED_MANIFEST_SKILLS = new Set([
   "ontoplato-permission",
   "ontoplato-product-guide",
   "ontoplato-query",
-  "gewu-mapping-rule-design",
-  "gewu-ontology-direct-mapping",
-  "gewu-ontology-incremental-modeling",
-  "gewu-ontology-modeling",
-  "gewu-ontology-modeling-report",
 ]);
 
 export const RUNTIME_ONLY_ARTIFACTS = new Set([

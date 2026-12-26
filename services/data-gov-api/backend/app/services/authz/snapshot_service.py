@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Permission, ProjectMember, Role, RolePermission, User, UserRole
+from app.services.authz.constants import with_permission_aliases
 
 
 class SnapshotService:
@@ -51,9 +52,9 @@ class SnapshotService:
                 "department_id": user.department_id,
                 "token_version": user.token_version,
             },
-            "system_permissions": sorted(system_permissions),
-            "project_permissions": {key: sorted(value) for key, value in project_permissions.items()},
-            "domain_permissions": {key: sorted(value) for key, value in domain_permissions.items()},
+            "system_permissions": sorted(with_permission_aliases(system_permissions)),
+            "project_permissions": {key: sorted(with_permission_aliases(value)) for key, value in project_permissions.items()},
+            "domain_permissions": {key: sorted(with_permission_aliases(value)) for key, value in domain_permissions.items()},
             "memberships": {
                 "projects": memberships,
                 "domains": sorted(int(key) for key in domain_permissions.keys()),

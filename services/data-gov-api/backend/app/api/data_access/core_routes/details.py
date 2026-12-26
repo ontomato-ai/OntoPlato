@@ -311,6 +311,9 @@ async def update_datasource(
         datasource.type,
         datasource.config or {},
     )
+    from services.datasource_types import normalize_datasource_type
+
+    current_type = normalize_datasource_type(current_type)
     datasource.type = current_type
     if datasource_update.description is not None:
         current_config["description"] = datasource_update.description

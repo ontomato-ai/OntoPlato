@@ -19,10 +19,18 @@ await mountPanel({ setup(){
  }
  const write=(name,slot)=>(...args)=>submit(name,{args},slot)
  // Keep the mounted agent surface distinct from the human form commands.
- // No manual draft, lock, mapping administration, delete or release commands.
- for(const name of ['sourceOverview','tableSchema','readModelingScope']){
+ // Source deletion is exposed only through the fixed op=delete contract below; never expose sourceAction.
+ for(const name of ['sourceOverview','tableSchema','readModelingScope','previewStructure']){
    usePanelOperation('modeling','gewu_'+name)
  }
+ usePanelOperation('sources','gewu_deleteDatasources',{
+   prepareInput(input){
+     const payload=input?.args?.[0]
+     if(input?.args?.length!==1||!payload||typeof payload!=='object'||Array.isArray(payload)||payload.op!=='delete'||payload.user_confirmed!==false)
+       throw Error('数据源删除必须先由平台发起影响面确认；初次调用仅允许 op=delete 且 user_confirmed=false')
+     return {args:[payload]}
+   }
+ })
  usePanelOperation('checks','gewu_readGovernanceTodos')
  usePanelOperation('checks','gewu_readWorkbenchChecks')
  usePanelOperation('wizard','gewu_readExpectedMatch')
@@ -164,7 +172,9 @@ await mountPanel({ setup(){
    previewData:read('previewData','canvas'),
    readConnectors:read('readConnectors','sources'),
    previewSource:read('previewSource','sources'),
+   getDatasourceDeletionImpact:read('getDatasourceDeletionImpact','sources'),
    sourceAction:write('sourceAction','sources'),
+   deleteDatasources:write('deleteDatasources','sources'),
    saveDatasource:write('saveDatasource','sources'),
    testDatabaseConnection:read('testDatabaseConnection','sources'),
    testApiSource:read('testApiSource','sources'),

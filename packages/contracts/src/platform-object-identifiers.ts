@@ -167,6 +167,7 @@ export const SAVE_DATA_ADAPTER_ROUTING = `${DATA_ADAPTER_CONFIG}.saveRouting`;
 export const SAVE_OBJECT_DETAIL_PANEL = `${OBJECT_TYPE}.saveDetailPanel`;
 export const CLEAR_OBJECT_DETAIL_PANEL = "objectTypes.clearDetailPanel";
 export const DELETE_OBJECT_TYPE = "objectTypes.delete";
+export const MATERIALIZE_OBJECT_TYPE = "objectTypes.materialize";
 export const DELETE_ATTRIBUTE = "attributes.delete";
 export const DELETE_RELATIONSHIP = "relationships.delete";
 export const DELETE_INTERFACE = "interfaces.delete";

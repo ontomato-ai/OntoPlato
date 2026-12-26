@@ -538,8 +538,6 @@ export default {
     "attachFailed": "Caricamento non riuscito",
     "attachRefusedUnsupported": "{name} non aggiunto: questo agente non può usare né file né immagini",
     "attachRefusedImagesOnly": "{name} non aggiunto: questo agente accetta solo immagini",
-    "attachRefusedTooLarge": "{name} non aggiunto: un file può essere al massimo di {size}",
-    "attachRefusedTooMany": "{name} non aggiunto: un messaggio può contenere al massimo {count} allegati",
     "attachRefusedUnreadable": "{name} non aggiunto: non è leggibile come immagine",
     "pageContext": "Pagina corrente: {page} ({url})",
     "selectionContext": "Selezionato: {selection}",
