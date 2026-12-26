@@ -13,10 +13,12 @@ import io.ontomato.dataengine.dataAdapter.DataRelationEdge;
 import io.ontomato.dataengine.dataAdapter.SchemaMaterializationResult;
 import io.ontomato.dataengine.dataAdapter.SchemaMigration;
 import java.sql.Connection;
+import java.sql.DatabaseMetaData;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
-import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -48,17 +50,18 @@ public final class JdbcDataMaterializationContract {
 		DataAdapter adapter = factory.create(rule);
 		try {
 			SchemaMaterializationResult first = adapter.materialize(rule, List.of(customer), List.of());
-			assertTrue(first.createdTables().contains(customer), "materialize should create the class table");
+			assertTrue(containsName(first.createdTables(), customer), "materialize should create the class table");
 			assertTrue(columnExists(adapter, customer, "text_num"), "created table should contain declared columns");
 
 			rule = rule(customer, order, link, true);
 			customerDef = classDef(rule, customer);
 			SchemaMaterializationResult second = adapter.materialize(rule, List.of(customer, order), List.of("owns"));
-			assertTrue(second.createdTables().contains(order), "materialize should create the second class table");
-			assertTrue(second.createdRelationshipTables().contains(link),
+			assertTrue(containsName(second.createdTables(), order), "materialize should create the second class table");
+			assertTrue(containsName(second.createdRelationshipTables(), link),
 					"materialize should create the n:n relationship table");
 			assertTrue(second.addedColumns().stream().anyMatch(addition ->
-							customer.equals(addition.table()) && "nickname".equals(addition.column())),
+							addition.table().equalsIgnoreCase(customer)
+									&& addition.column().equalsIgnoreCase("nickname")),
 					"materialize should add a missing nullable attribute column");
 
 			SchemaMaterializationResult repeat = adapter.materialize(rule, List.of(customer, order), List.of("owns"));
@@ -76,7 +79,7 @@ public final class JdbcDataMaterializationContract {
 			adapter.batchUpsertObjects("", customerDef, List.of(
 					Map.of("id", "c1", "name", "Alice Updated", "age", "43",
 							"text_num", "not-a-number", "nickname", "A2")));
-			assertEquals("Alice Updated", stringValue(adapter, "select name from " + customer + " where id = 'c1'"));
+			assertEquals("Alice Updated", stringValue(adapter, customer, "name", "id", "c1"));
 			assertEquals(2, rowCount(adapter, customer), "upsert must not duplicate an existing primary key");
 
 			List<DataRelationEdge> edges = List.of(new DataRelationEdge(
@@ -96,13 +99,12 @@ public final class JdbcDataMaterializationContract {
 			assertEquals(1, renamedColumn.applied().size());
 			assertTrue(columnExists(adapter, customer, "display_name"));
 			assertFalse(columnExists(adapter, customer, "name"));
-			assertEquals("Alice Updated",
-					stringValue(adapter, "select display_name from " + customer + " where id = 'c1'"));
+			assertEquals("Alice Updated", stringValue(adapter, customer, "display_name", "id", "c1"));
 
 			SchemaMigration.Result changedType = adapter.migrate(rule, List.of(
 					SchemaMigration.Operation.changeType(customer, "age", "int")));
 			assertEquals(1, changedType.applied().size());
-			assertEquals("43", stringValue(adapter, "select age from " + customer + " where id = 'c1'"));
+			assertEquals("43", stringValue(adapter, customer, "age", "id", "c1"));
 
 			JSONObject conversionRule = rule;
 			RuntimeException conversionFailure = assertThrows(RuntimeException.class,
@@ -110,8 +112,7 @@ public final class JdbcDataMaterializationContract {
 							SchemaMigration.Operation.changeType(customer, "text_num", "int"))),
 					"a failed value conversion must be reported");
 			assertTrue(conversionFailure.getMessage() != null && !conversionFailure.getMessage().isBlank());
-			assertEquals("not-a-number",
-					stringValue(adapter, "select text_num from " + customer + " where id = 'c1'"),
+			assertEquals("not-a-number", stringValue(adapter, customer, "text_num", "id", "c1"),
 					"failed type migration must leave existing data intact");
 
 			SchemaMigration.Result renamedTable = adapter.migrate(rule, List.of(
@@ -120,7 +121,7 @@ public final class JdbcDataMaterializationContract {
 			assertTrue(tableExists(adapter, renamedCustomer));
 			assertFalse(tableExists(adapter, customer));
 		} finally {
-			adapter.dropNamespace(prefix);
+			dropTables(adapter, List.of(customer, renamedCustomer, order, link));
 		}
 	}
 
@@ -174,43 +175,146 @@ public final class JdbcDataMaterializationContract {
 	}
 
 	private static boolean columnExists(DataAdapter adapter, String table, String column) throws Exception {
-		try (Connection connection = adapter.openConnection();
-				Statement statement = connection.createStatement();
-				ResultSet result = statement.executeQuery("select " + column + " from " + table + " where 1 = 0")) {
-			return result.getMetaData().getColumnCount() == 1;
-		} catch (SQLException missing) {
-			return false;
+		try (Connection connection = adapter.openConnection()) {
+			TableHandle actual = findTable(connection, table);
+			return actual != null && findColumn(connection, actual, column) != null;
 		}
 	}
 
 	private static boolean tableExists(DataAdapter adapter, String table) throws Exception {
-		try (Connection connection = adapter.openConnection();
-				Statement statement = connection.createStatement();
-				ResultSet result = statement.executeQuery("select 1 from " + table + " where 1 = 0")) {
-			return result.getMetaData().getColumnCount() == 1;
-		} catch (SQLException missing) {
-			return false;
+		try (Connection connection = adapter.openConnection()) {
+			return findTable(connection, table) != null;
 		}
 	}
 
 	private static int rowCount(DataAdapter adapter, String table) throws Exception {
-		try (Connection connection = adapter.openConnection();
-				Statement statement = connection.createStatement();
-				ResultSet rows = statement.executeQuery("select count(*) from " + table)) {
-			assertTrue(rows.next());
-			return rows.getInt(1);
+		try (Connection connection = adapter.openConnection()) {
+			TableHandle actual = findTable(connection, table);
+			assertTrue(actual != null, "table should exist: " + table);
+			try (Statement statement = connection.createStatement();
+					ResultSet rows = statement.executeQuery("select count(*) from " + qualified(connection, actual))) {
+				assertTrue(rows.next());
+				return rows.getInt(1);
+			}
 		}
 	}
 
-	private static String stringValue(DataAdapter adapter, String query) throws Exception {
-		try (Connection connection = adapter.openConnection();
-				Statement statement = connection.createStatement();
-				ResultSet rows = statement.executeQuery(query)) {
-			if (!rows.next()) {
-				return null;
+	private static String stringValue(DataAdapter adapter, String table, String column, String primaryKey,
+			String primaryValue) throws Exception {
+		try (Connection connection = adapter.openConnection()) {
+			TableHandle actual = findTable(connection, table);
+			assertTrue(actual != null, "table should exist: " + table);
+			String actualColumn = findColumn(connection, actual, column);
+			String actualPrimaryKey = findColumn(connection, actual, primaryKey);
+			assertTrue(actualColumn != null, "column should exist: " + table + "." + column);
+			assertTrue(actualPrimaryKey != null, "primary key should exist: " + table + "." + primaryKey);
+			String sql = "select " + quote(connection, actualColumn) + " from " + qualified(connection, actual)
+					+ " where " + quote(connection, actualPrimaryKey) + " = ?";
+			try (PreparedStatement statement = connection.prepareStatement(sql)) {
+				statement.setString(1, primaryValue);
+				try (ResultSet rows = statement.executeQuery()) {
+					if (!rows.next()) {
+						return null;
+					}
+					Object value = rows.getObject(1);
+					return value == null ? null : value.toString();
+				}
 			}
-			Object value = rows.getObject(1);
-			return value == null ? null : value.toString();
 		}
+	}
+
+	private static boolean containsName(List<String> names, String expected) {
+		return names.stream().anyMatch(value -> value.equalsIgnoreCase(expected));
+	}
+
+	private static void dropTables(DataAdapter adapter, List<String> logicalNames) {
+		try (Connection connection = adapter.openConnection()) {
+			List<String> reversed = new ArrayList<>(logicalNames);
+			java.util.Collections.reverse(reversed);
+			for (String logicalName : reversed) {
+				try {
+					TableHandle actual = findTable(connection, logicalName);
+					if (actual == null) {
+						continue;
+					}
+					try (Statement statement = connection.createStatement()) {
+						statement.execute("drop table " + qualified(connection, actual));
+					}
+				} catch (SQLException ignored) {
+					// Best-effort cleanup for disposable contract tables.
+				}
+			}
+		} catch (SQLException ignored) {
+			// Best-effort cleanup for disposable contract tables.
+		}
+	}
+
+	private static TableHandle findTable(Connection connection, String logicalName) throws SQLException {
+		DatabaseMetaData metadata = connection.getMetaData();
+		String catalog = safeCatalog(connection);
+		String schema = safeSchema(connection);
+		TableHandle found = findTable(metadata, catalog, schema, logicalName);
+		return found != null ? found : findTable(metadata, catalog, null, logicalName);
+	}
+
+	private static TableHandle findTable(DatabaseMetaData metadata, String catalog, String schema,
+			String logicalName) throws SQLException {
+		try (ResultSet rows = metadata.getTables(catalog, schema, "%", new String[] {"TABLE", "BASE TABLE"})) {
+			while (rows.next()) {
+				String name = rows.getString("TABLE_NAME");
+				if (logicalName.equalsIgnoreCase(name)) {
+					return new TableHandle(rows.getString("TABLE_CAT"), rows.getString("TABLE_SCHEM"), name);
+				}
+			}
+		}
+		return null;
+	}
+
+	private static String findColumn(Connection connection, TableHandle table, String logicalName) throws SQLException {
+		try (ResultSet rows = connection.getMetaData().getColumns(
+				table.catalog(), table.schema(), table.name(), "%")) {
+			while (rows.next()) {
+				String name = rows.getString("COLUMN_NAME");
+				if (logicalName.equalsIgnoreCase(name)) {
+					return name;
+				}
+			}
+		}
+		return null;
+	}
+
+	private static String safeCatalog(Connection connection) {
+		try {
+			return connection.getCatalog();
+		} catch (SQLException ignored) {
+			return null;
+		}
+	}
+
+	private static String safeSchema(Connection connection) {
+		try {
+			return connection.getSchema();
+		} catch (SQLException | AbstractMethodError ignored) {
+			return null;
+		}
+	}
+
+	private static String qualified(Connection connection, TableHandle table) throws SQLException {
+		String name = quote(connection, table.name());
+		return table.schema() == null || table.schema().isBlank()
+				? name
+				: quote(connection, table.schema()) + "." + name;
+	}
+
+	private static String quote(Connection connection, String name) throws SQLException {
+		String opening = connection.getMetaData().getIdentifierQuoteString().trim();
+		if (opening.isEmpty()) {
+			return name;
+		}
+		String closing = "[".equals(opening) ? "]" : opening;
+		return opening + name.replace(closing, closing + closing) + closing;
+	}
+
+	private record TableHandle(String catalog, String schema, String name) {
 	}
 }

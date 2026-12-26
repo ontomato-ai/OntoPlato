@@ -25,7 +25,7 @@ Use this skill to design, develop, or fix a data source adapter for OntoPlato so
 3. **Compiling is not real-engine acceptance.** Before declaring a production-ready adapter verified, `AbstractDataAdapterTest` must pass against a real engine, with Surefire counts (`tests run / failures / errors / skipped`) and an explanation for every skip.
 4. **Ship external plugins as standalone subdirectories; never modify product module lists.** Package external adapters as an independent `<name>/` subdirectory (adapter plugin JAR plus unshaded JDBC driver JARs), deploy under `backend_data/adapters/<name>/` (`/deploy/adapters/<name>/` in containers), and restart `data-engine`. Do not edit product POMs or build scripts, and do not use the retired `backend_data/drivers/` directory.
 5. **Read-only adapters must explicitly reject writes.** Every unsupported write method must throw `UnsupportedDataAdapterOperationException`; never leave a no-op that reports success.
-6. **Writable JDBC adapters reuse the shared base first.** Extend `JdbcDataAdapter` instead of reimplementing schema inspection, DDL, or batch writes inside the plugin. Shared dialects currently cover PostgreSQL, MySQL/MariaDB, SQL Server, and DuckDB; reject explicitly when a dialect is unsupported instead of guessing SQL.
+6. **Writable JDBC adapters reuse the shared base first.** Extend `JdbcDataAdapter` instead of reimplementing schema inspection, DDL, or batch writes inside the plugin. Shared dialects currently cover PostgreSQL, MySQL/MariaDB, SQL Server, DuckDB, GaussDB/openGauss, Oracle, Dameng DM8, and IBM DB2; reject explicitly when a dialect is unsupported instead of guessing SQL.
 
 ## 1. Plugin architecture and boundaries
 

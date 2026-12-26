@@ -43,7 +43,7 @@ databaseCommand: ["docker", "run", "--rm", "-i", "-e", "PGPASSWORD=change-me", "
 
 实际可用类型以 `list-datasources` 为准。
 
-已保存 PostgreSQL / MySQL / SQL Server / DuckDB 连接后，可用 `materialize` 与 `migrate` 通过本体服务显式改动物理结构，命令只使用平台会话/API 凭据，不需要也不接受 `databaseCommand`。`db-import`、`db-sql` 仍是平台外独立 CLI 的直连通道，不用于托管会话，也不提供 `sync-engine` 所需的幂等批量 upsert。
+已保存 PostgreSQL、MySQL/MariaDB、SQL Server、DuckDB、GaussDB/openGauss、Oracle、达梦 DM8 或 IBM DB2 连接后，可用 `materialize` 与 `migrate` 通过本体服务显式改动物理结构，命令只使用平台会话/API 凭据，不需要也不接受 `databaseCommand`。`db-import`、`db-sql` 仍是平台外独立 CLI 的直连通道，不用于托管会话，也不提供 `sync-engine` 所需的幂等批量 upsert。
 
 ### 各数据库连接要点
 

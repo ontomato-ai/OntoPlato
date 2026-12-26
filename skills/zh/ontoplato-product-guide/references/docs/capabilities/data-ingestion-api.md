@@ -8,7 +8,7 @@
 - 请求头：`X-Ontomato-Query-Service-Token: <ONTOMATO_QUERY_SERVICE_TOKEN>`。
 - 每个请求必须显式携带 `domainId`，平台从该域 `business_config` 与 `json_rule` 解析数据源和模型。
 - 请求与响应均为 JSON；不接受 `CREATE`、`ALTER` 等 SQL 字符串。
-- 当前共享 JDBC 底座支持 PostgreSQL、MySQL/MariaDB、SQL Server、DuckDB。其他适配器返回 `422 / DATA_ADAPTER_CAPABILITY_UNSUPPORTED`；数据库账号无 DDL/DML 权限或类型转换失败返回 `409 / DATA_SOURCE_OPERATION_FAILED`。
+- 当前共享 JDBC 底座支持 PostgreSQL、MySQL/MariaDB、SQL Server、DuckDB、GaussDB/openGauss、Oracle、达梦 DM8 与 IBM DB2。其他适配器返回 `422 / DATA_ADAPTER_CAPABILITY_UNSUPPORTED`；数据库账号无 DDL/DML 权限或类型转换失败返回 `409 / DATA_SOURCE_OPERATION_FAILED`。
 
 ## 显式物化
 
@@ -51,6 +51,8 @@
 - `change_column_type`：`className`、`attributeName`、`newType`
 
 服务先校验模型引用并同步关系字段/Interface 映射，再由适配器执行物理迁移。`newType` 使用本体属性类型（`varchar`、`text`、`int`、`long`、`float`、`double`、`boolean`、`date`、`timestamp`、`datetime`、`vector`）。存量值无法转换时数据库报错，原列与数据保留。
+
+Oracle 的存量列改类型使用影子列执行 `CAST`，转换失败会删除影子列并保留原列原值；DB2 在 `SET DATA TYPE` 后自动执行 `REORG TABLE`，避免表停留在 REORG PENDING 状态。
 
 ## 对象批量写入
 
