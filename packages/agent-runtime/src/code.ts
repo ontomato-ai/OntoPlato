@@ -57,6 +57,9 @@ const CALLER_TOKEN_HEADER = "x-ontomato-caller-token";
 const CALLER_APIKEY_HEADER = "x-ontomato-caller-apikey";
 const INTERFACE_CALL_SUFFIX = "/writeFunctionOperation/callInterface";
 const KNOWLEDGE_UPLOAD_PATH = "/upload";
+const KNOWLEDGE_BIND_PATH = "/attribute-documents/bind";
+const KNOWLEDGE_APPEND_PATH = "/attribute-documents/append";
+const KNOWLEDGE_CALLBACK_PATHS = new Set([KNOWLEDGE_UPLOAD_PATH, KNOWLEDGE_BIND_PATH, KNOWLEDGE_APPEND_PATH]);
 
 type PraxisCredential =
   | { kind: "token"; value: string }
@@ -189,9 +192,9 @@ async function handleCodeCallback(
       return;
     }
     suffix = incomingUrl.pathname.slice("/knowledge".length) || "/";
-    if (req.method !== "POST" || suffix !== KNOWLEDGE_UPLOAD_PATH) {
+    if (req.method !== "POST" || !KNOWLEDGE_CALLBACK_PATHS.has(suffix)) {
       res.statusCode = 403;
-      res.end("Only knowledge document uploads are available through this callback");
+      res.end("Only configured knowledge document callbacks are available through this bridge");
       return;
     }
     baseUrl = knowledge.baseUrl;
@@ -236,9 +239,32 @@ async function handleCodeCallback(
     }
   } else if (knowledge) {
     if (knowledge.trial) {
-      for await (const _chunk of req) { /* Consume the staged multipart request without forwarding it. */ }
       res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
-      res.end(JSON.stringify({ success: true, trial: true, documents: [{ id: "action-trial-upload", status: "simulated" }] }));
+      if (suffix === KNOWLEDGE_UPLOAD_PATH) {
+        for await (const _chunk of req) { /* Consume the staged multipart request without buffering or forwarding it. */ }
+        res.end(JSON.stringify({ success: true, trial: true, documents: [{ id: "action-trial-upload", status: "simulated" }] }));
+        return;
+      }
+      const raw = await readRequestBody(req);
+      let input: Record<string, unknown>;
+      try { input = JSON.parse(raw?.toString("utf8") || "{}"); }
+      catch {
+        res.statusCode = 400;
+        res.end(JSON.stringify({ error: "A JSON knowledge callback body is required" }));
+        return;
+      }
+      if (suffix === KNOWLEDGE_BIND_PATH) {
+        res.end(JSON.stringify({
+          success: true, trial: true, linked: true,
+          class_name: input.class_name, object_id: input.object_id, attribute_name: input.attribute_name,
+          document_id: input.document_id, space_id: input.space_id,
+        }));
+      } else {
+        res.end(JSON.stringify({
+          success: true, trial: true, document_id: "action-trial-document", version_id: "action-trial-version",
+          state: "simulated",
+        }));
+      }
       return;
     }
     headers.set("x-ontomato-domain-id", knowledge.domainId);

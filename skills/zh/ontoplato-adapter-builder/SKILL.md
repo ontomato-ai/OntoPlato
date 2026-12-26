@@ -25,6 +25,7 @@ compatibility: 需要 Java 21+、Maven、OntoPlato 源码工作区（或本地�
 3. **编译通过不等于真机验收完成。** 交付真机可用的适配器时，共享契约套件 `AbstractDataAdapterTest` 必须在真实引擎上跑通，并给出 Surefire 计数（`tests run / failures / errors / skipped`）及每条跳过的理由。
 4. **外部插件交付独立子目录，不改产品仓模块清单。** 打包为独立子目录 `<name>/`（内含插件 JAR 与未重打包的 JDBC 驱动 JAR），部署到 `backend_data/adapters/<name>/`（容器内 `/deploy/adapters/<name>/`）并重启 `data-engine`；不要修改产品仓 POM 或构建脚本，也不存在旧的 `backend_data/drivers/` 目录。
 5. **只读适配器必须显式拒绝写操作。** 所有不支持的写方法统一抛 `UnsupportedDataAdapterOperationException`，绝不留返回成功的空实现。
+6. **可写 JDBC 适配器先复用共享底座。** 继承 `JdbcDataAdapter`，不要在插件内重新实现表结构探查、DDL 或批量写入；当前共享方言覆盖 PostgreSQL、MySQL/MariaDB、SQL Server、DuckDB、GaussDB/openGauss、Oracle、达梦 DM8 与 IBM DB2，其他方言未实现时必须显式拒绝而不是猜测 SQL。
 
 ## 1. 插件化架构与边界
 
@@ -91,6 +92,7 @@ public class FooAdapterProvider implements DataAdapterProvider {
 - **`jsonRule` 与命名空间语义**：`jsonRule` 含 `classDef`（`className` 为裸类名，`attrs[]` 含 `name`/`type`/`primaryKey`/`enable`）与 `relationship_rule`（`fromclass`/`toclass`，键字段引擎另含 `fromField`/`toField`）。读路径用物理名，写路径必须按裸类名查 `classDef`。命名空间是表/集合名前缀而非数据库 Schema：`truncateNamespace`/`dropNamespace` 仅清空或删除当前 schema 下匹配小写前缀的表（MySQL/SQL Server 需将 `TABLE_NAME` 别名为小写 `table_name`）。
 - **类型与 CRUD**：按方言准确映射 `varchar`、`text`、`int`、`long`、`double`、`date`、`timestamp`、`vector`（关系型引擎中 `vector` 一律存文本列，如 PostgreSQL `text`、MySQL `longtext`、SQL Server `nvarchar(max)`、DuckDB `varchar`）。`createClass` 跳过 `enable == false` 与不支持类型；`insertObjects` 校验主键非空并正确转义引号与日期/时间戳（`yyyy-MM-dd` / `yyyy-MM-dd HH:mm:ss`）；`updateObjects` 拒绝改主键或未知字段；`deleteObjects` 无条件时清空该类；`createEdge`/`deleteEdge` 在键字段引擎更新 `fromField`，在图引擎操作真实边。
 - **沙箱写动作（可选）**：支持 Action 沙箱试跑的适配器实现 `forSandbox(SandboxTarget)`、`supportsSandbox()`、`sandboxClassName`、`sandboxObjectId`；关系需要独立物理载体时覆盖 `requiresSandboxEdgeResource`、`sandboxEdgeArtifact` 与 `dropRecordedResource`。
+- **显式物化与数据接入（可选）**：`materialize` 只增建缺失表、可空列和 `n:n` 中间表；`migrate` 只执行显式技术改名/改类型；`batchUpsertObjects` / `batchDeleteObjects` / `batchUpsertRelations` / `batchDeleteRelations` 按声明键批量写入并接收结构化回执。JDBC 适配器通过 `JdbcDataAdapter` 继承这组实现；体量较大或键/关系语义特殊时仍须保证按主键幂等、参数绑定和事务回滚，不接受裸 SQL 或目标库凭据入参。
 - **向量属性契约（含 `name` 字段）**：数据源文本列中存为 JSON 数组字符串 `[{"path": "...", "text": "...", "name": "original-filename.pdf"}]`（无原始文件名时省略 `name`）。适配器不提供 `appendVector`/`updateVector`/`deleteVector`，只实现 `queryVectorAttr(classDef, attrName, objectId)`：用 `DslUtil.parseVectorAttr(value)` 解析为 `JSONArray`（空或空白返回空数组）；目标 `objectId` 不存在时必须抛 `IllegalArgumentException`。
 
 ## 5. 交付前核对
@@ -102,6 +104,7 @@ public class FooAdapterProvider implements DataAdapterProvider {
 - [ ] **无静默降级**：不支持的 DSL 构造、操作符与只读写操作均显式抛 `DslContractViolationException` 或 `UnsupportedDataAdapterOperationException`。
 - [ ] **Interface 能力一致**：若声明 `supportsInterfaceReads() = true`，provider 与 adapter 返回值一致，并在真实引擎运行共享 Interface 契约测试；未实现时保持默认 `false`，不得伪装支持。
 - [ ] **关键边界覆盖**：`DslRowLimit` `cap+1` 截断探测、`queryVectorAttr`（含 `name` 字段解析与对象不存在抛异常）、`testConnection()` 严格匹配 `catalog` / `search` 结构。
+- [ ] **物化与批量写入覆盖**：声明支持该能力时，在真实引擎运行 `JdbcDataMaterializationContract`，覆盖幂等建表/补列、批量 upsert/delete、`n:n` 中间表、列改名、类型迁移与失败转换保留原数据。
 - [ ] **真实引擎验证留痕**：交付真机可用版本时，附上测试引擎版本、Surefire XML 统计（`run / failures / errors / skipped` 及跳过原因），并清理临时命名空间与容器；未具备测试引擎时明确标注未跑共享契约套件。
 - [ ] **公开仓卫生**：无真实凭据、内网 IP/域名或客户专有标识进入代码、示例或测试。
 
@@ -117,4 +120,4 @@ public class FooAdapterProvider implements DataAdapterProvider {
 ## 按需参考
 
 - 查看外部插件目录结构、依赖范围、允许使用的产品契约类、Manifest Maven 配置、`DataAdapterProvider`/`DataAdapter` 完整接口签名与 `DataAdapterPluginLoader` 验证用法时，阅读[插件契约与接口签名](references/plugin-contract.md)。
-- 实现非 JDBC 引擎（Elasticsearch/OpenSearch、Neo4j、M3）、编写 `AbstractDataAdapterTest` 契约测试或执行单仓/独立插件 Maven 编译测试命令时，阅读[非 JDBC 引擎与契约测试](references/testing-and-engines.md)。
+- 实现非 JDBC 引擎（Elasticsearch/OpenSearch、Neo4j、M3）、编写 `AbstractDataAdapterTest` / `JdbcDataMaterializationContract` 契约测试或执行单仓/独立插件 Maven 编译测试命令时，阅读[非 JDBC 引擎与契约测试](references/testing-and-engines.md)。

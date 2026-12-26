@@ -121,6 +121,17 @@ class BusinessConfigControllerMultiDataSourceTest {
 				.fluentPut("relationships", new JSONArray());
 	}
 
+	private static JSONObject sameTypeDefinition() {
+		return new JSONObject()
+				.fluentPut("dataSources", JSONArray.of(
+						source("primary", "postgresql", JSONObject.of("url", "jdbc:postgresql://primary/db",
+								"user", "u", "password", "primary-secret")),
+						source("secondary", "postgresql", JSONObject.of("url", "jdbc:postgresql://secondary/db",
+								"user", "u", "password", "secondary-secret"))))
+				.fluentPut("classes", JSONArray.of(route("Person", "primary")))
+				.fluentPut("relationships", new JSONArray());
+	}
+
 	@Test
 	void savesAValidDefinitionAndSwitchesTheDomainToMulti() {
 		JSONObject ret = controller.useMultiDataSource(definition("crm"));
@@ -272,6 +283,62 @@ class BusinessConfigControllerMultiDataSourceTest {
         assertFalse(stored.source("archive").isBuiltin());
         assertEquals("p", stored.source("crm").getConnection().get("password"));
         assertEquals(2, stored.getClasses().size());
+    }
+
+    @Test
+    void panelPasswordEditOnOneSourcePreservesAnotherSourceOfTheSameType() {
+        when(adminService.getJSONRule("d1")).thenReturn(new JSONObject()
+                .fluentPut("classDef", JSONArray.of(new JSONObject().fluentPut("className", "Person")))
+                .fluentPut("relationship_rule", new JSONObject()));
+        assertTrue(controller.useMultiDataSource(sameTypeDefinition()).getBooleanValue("success"));
+
+        // ObjectForm submits the whole top-level array when a nested row field changes. Saved
+        // secrets are intentionally blank in the form, so untouched rows arrive with password "".
+        var values = Map.<String, Object>of(
+                "adapterMode", "multi",
+                "dataSources", List.of(
+                        Map.of("id", "primary", "label", "primary", "readOnly", false,
+                                "adapter", Map.of("adapterType", "postgresql",
+                                        "connection", Map.of("url", "jdbc:postgresql://primary/db", "user", "u",
+                                                "password", "rotated-secret"))),
+                        Map.of("id", "secondary", "label", "secondary", "readOnly", false,
+                                "adapter", Map.of("adapterType", "postgresql",
+                                        "connection", Map.of("url", "jdbc:postgresql://secondary/db", "user", "u",
+                                                "password", "")))));
+        var receipt = controller.saveDataAdapterPanel(new BusinessConfigController.DataAdapterPanelSave(
+                values, List.of("/dataSources")));
+
+        assertEquals("success", receipt.getString("kind"), receipt.toJSONString());
+        var stored = businessConfig.getMultiDataSource();
+        assertEquals("rotated-secret", stored.source("primary").getConnection().get("password"));
+        assertEquals("secondary-secret", stored.source("secondary").getConnection().get("password"));
+    }
+
+    @Test
+    void panelExplicitSecretFieldSubmissionCanStillClearOnlyThatSource() {
+        when(adminService.getJSONRule("d1")).thenReturn(new JSONObject()
+                .fluentPut("classDef", JSONArray.of(new JSONObject().fluentPut("className", "Person")))
+                .fluentPut("relationship_rule", new JSONObject()));
+        assertTrue(controller.useMultiDataSource(sameTypeDefinition()).getBooleanValue("success"));
+
+        var receipt = controller.saveDataAdapterPanel(new BusinessConfigController.DataAdapterPanelSave(
+                Map.of(
+                        "adapterMode", "multi",
+                        "dataSources", List.of(
+                                Map.of("id", "primary", "label", "primary", "readOnly", false,
+                                        "adapter", Map.of("adapterType", "postgresql",
+                                                "connection", Map.of("url", "jdbc:postgresql://primary/db", "user", "u",
+                                                        "password", ""))),
+                                Map.of("id", "secondary", "label", "secondary", "readOnly", false,
+                                        "adapter", Map.of("adapterType", "postgresql",
+                                                "connection", Map.of("url", "jdbc:postgresql://secondary/db", "user", "u",
+                                                        "password", ""))))),
+                List.of("/dataSources/0/adapter/connection/password")));
+
+        assertEquals("success", receipt.getString("kind"), receipt.toJSONString());
+        var stored = businessConfig.getMultiDataSource();
+        assertNull(stored.source("primary").getConnection().get("password"));
+        assertEquals("secondary-secret", stored.source("secondary").getConnection().get("password"));
     }
 
     @Test

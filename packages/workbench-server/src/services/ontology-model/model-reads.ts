@@ -27,6 +27,7 @@ import {
   DELETE_ATTRIBUTE,
   DELETE_OBJECT_TYPE,
   DELETE_RELATIONSHIP,
+  MATERIALIZE_OBJECT_TYPE,
   OBJECT_TYPE,
   RELATIONSHIP,
   SET_PRIMARY_KEY,
@@ -82,7 +83,8 @@ export interface OntologyModelFormParams {
 }
 
 export type OntologyModelAction =
-  typeof DELETE_OBJECT_TYPE | typeof DELETE_ATTRIBUTE | typeof DELETE_RELATIONSHIP | typeof SET_PRIMARY_KEY;
+  typeof DELETE_OBJECT_TYPE | typeof MATERIALIZE_OBJECT_TYPE | typeof DELETE_ATTRIBUTE
+  | typeof DELETE_RELATIONSHIP | typeof SET_PRIMARY_KEY;
 
 const operationText = catalogTextFor(ownerOperationCatalog.locales);
 

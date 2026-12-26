@@ -141,6 +141,13 @@ across the relay so the helper can check the execution memory limit before
 reading it. Browser sessions and generic exploration or generation tokens
 cannot use this callback.
 
+Action knowledge callbacks use a separate local relay configured by Java. The
+bridge accepts only `POST /upload`, `POST /attribute-documents/bind` and
+`POST /attribute-documents/append`; the Action receives a per-execution local
+token while the host injects the original caller credential upstream. Trial
+Actions receive simulated upload, bind and append receipts without contacting
+the live knowledge space.
+
 Final execution starts with a fresh query-status marker and authorized queries;
 it does not inherit exploration outputs/completeness. Preserve zero-row partial
 results, null/false/zero and parameters. Write Functions keep their separately

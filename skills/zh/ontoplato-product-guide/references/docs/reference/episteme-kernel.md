@@ -83,7 +83,7 @@ MCP 能力包括 `search_knowledge`、`get_passage`、`get_document`、`get_obje
 
 支持 PDF、DOC/DOCX、PPT/PPTX、XLS/XLSX、Markdown、HTML、图片和纯文本。扫描 PDF 与图片使用 OCR。Office XML 保留块、幻灯片、工作表行和单元格位置；LibreOffice 预览结合文本匹配提供页面坐标。匹配不到的块保留结构路径，不伪造坐标。
 
-音频支持 MP3、WAV 和 M4A，视频支持 MP4 和 WebM，单文件最长 30 分钟。音视频上传后在后台处理，不提供上传前切片预览。音轨按最长 60 秒分段转写，视频最多抽取 8 帧进行 OCR 和后续视觉描述。检索引用显示原文件时间位置，阅读器可跳转播放；浏览器不支持的编码仍可下载。
+音频支持 MP3、WAV 和 M4A，视频支持 MP4 和 WebM，单文件最长 30 分钟。音视频上传后在后台处理，不提供上传前切片预览。音轨按最长 60 秒分段转写，视频最多抽取 8 帧进行 OCR 和后续视觉描述。点击视频画面引用会在证据面板显示对应抽帧和时间；切换到原文可定位并播放原视频。音轨引用显示时间范围。浏览器不支持的编码仍可下载。
 
 WorkBench 使用 `ffmpeg` 和 `ffprobe` 处理媒体，生产镜像已包含它们；原生开发环境需安装，或通过 `EPISTEME_FFMPEG`、`EPISTEME_FFPROBE` 指定执行程序。用 `EPISTEME_TRANSCRIPTION_MODELS` 按域指定已保存的 OpenAI 兼容连接和上游模型，例如 `{"example-domain":{"connection":"speech-provider","model":"speech-to-text"}}`。上游须支持 multipart `POST /audio/transcriptions` 并返回 JSON `text`。只有文档标签允许外发才发送音轨；有音轨内容但缺少配置或转写失败时，入库任务明确失败。无音轨视频可走本地抽帧和 OCR。
 
@@ -128,6 +128,8 @@ Office转PDF结果和按页预览在当前Workbench进程内复用，按域、�
 `POST /api/episteme/search` 接受 `version_scope`（`current`、`history`、`all`）与可选的 `version_ids`。默认只读取当前版本；历史结果包含版本号和历史标识。开启 `neighborhood` 时必须指定一类对象和一个对象标识，仅扩展管理员在 `EPISTEME_NEIGHBOR_RELATIONSHIPS` 逗号列表中允许、且调用者可见的一跳关系，最多纳入 30 个邻居。各邻居按类与标识配对，不混淆不同类的同名标识。
 
 `POST /api/episteme/answer` 接受 `space_id`、`query`、`route=auto|narrative|fact|mixed`、版本范围与可选对象。文档问题检索原文；业务统计和属性问题经现有取数员走 ABC 与 MQL；混合问题拆成两路。每句返回引用，证据不足返回 `insufficient`，混合问题只找到一路时返回 `partial`。事实结果保留取数员的正式数据集引用，以可读列展示，不把业务数据再次送入文档综合模型。工作台以右侧抽屉阅读问答、检索结果及对象知识的出处，关闭后保留当前页面。检索筛选可以选择已发布的 Definition 并填写声明的参数。
+
+业务数据超过回答的 24 行展示预算或内容过大时，回答返回带数据集引用的说明并标记 `partial`，可点击引用查看完整结果；来源本身已截断时明确提示结果不完整。搜索的文档片段与已审问答分别加载，一路失败会提示错误并保留另一路已取得的结果。只读空间的问答上传入口不可用。
 
 问答正文以紧凑段落展示，句末编号引用可直接打开对应版本的依据；同一来源重复引用时编号一致，完整来源列表默认折叠。回答的来源类型按实际引用区分文档、业务事实或两者混合。底栏可复制正文与编号来源、标记有帮助或提交纠错；纠错需选择原因，可补充说明，选择其他问题时必须填写说明。提交成功后显示反馈状态，失败保留输入以便重试；反馈进入知识治理审阅，不直接修改原文或业务数据。
 

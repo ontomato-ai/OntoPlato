@@ -23,7 +23,7 @@ function responses(response: Response) {
 }
 
 describe("knowledge Action transport", () => {
-  it("sends large document parameters as JSON while retaining identity and idempotency", async () => {
+  it("sends large document parameters as a JSON string while retaining identity and idempotency", async () => {
     const bytes = Buffer.alloc(3 * 1024 * 1024, 1).toString("base64");
     const fetch = responses(Response.json({ success: true, data: { result: JSON.stringify({ answer: { document_id: "doc-1" } }) } }));
     expect(await knowledgeAction(caller, "register", { space_id: "space-1", filename: "slides.pptx", bytes }, "request-1"))
@@ -33,8 +33,10 @@ describe("knowledge Action transport", () => {
     expect(request.headers).toMatchObject({ "Content-Type": "application/json", tk: "test-session" });
     const body = JSON.parse(request.body);
     expect(body.id).toBe("register-action");
-    expect(body.param.idempotency_key).toBe("request-1");
-    expect(JSON.parse(body.param.payload)).toMatchObject({ space_id: "space-1", bytes });
+    expect(typeof body.param).toBe("string");
+    const param = JSON.parse(body.param);
+    expect(param.idempotency_key).toBe("request-1");
+    expect(JSON.parse(param.payload)).toMatchObject({ space_id: "space-1", bytes });
   });
 
   it("preserves an empty HTTP 413 response as an upload-limit error localized by caller language", async () => {

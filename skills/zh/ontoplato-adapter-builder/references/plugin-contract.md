@@ -61,7 +61,7 @@ adapter-<name>/
 | `io.ontomato:data-engine-core` | 与目标 OntoPlato 版本一致 | `provided` | `DataAdapter`、`DataAdapterProvider`、`DataAdapterPluginLoader` 等公开契约 |
 | `com.alibaba.fastjson2:fastjson2` | 与根 `pom.xml` 对齐（当前 `2.0.57`） | `provided` | `JSONObject` / `JSONArray` 接口参数与返回值 |
 | `org.slf4j:slf4j-api` | 与根 `pom.xml` 的 Spring Boot BOM 对齐 | `provided` | 日志接口 |
-| `io.ontomato:data-adapter-test-support` | 与目标 OntoPlato 版本一致 | `test` | 共享契约测试基类 `AbstractDataAdapterTest` 与 `DataAdapterCapability` |
+| `io.ontomato:data-adapter-test-support` | 与目标 OntoPlato 版本一致 | `test` | 共享契约测试基类 `AbstractDataAdapterTest`、`JdbcDataMaterializationContract` 与 `DataAdapterCapability` |
 
 允许使用的产品公开契约类（严禁依赖 `service.*`、`controller.*`、其他 `dao.*`、产品私有模块或 Spring Bean）：
 
@@ -69,6 +69,7 @@ adapter-<name>/
 - **DSL 与校验辅助**：`DslExecutionMode`、`DslRowLimit`、`DslGrammarValidator`、`SqlDslChecks`、`SqlInterfaceReadCompiler`、`LikePattern`、`DslContractViolationException`、`UnsupportedDataAdapterOperationException`（构造方法 `new UnsupportedDataAdapterOperationException(String adapterType, String operation)`）、`ConfigurationProblem`
 - **Interface 共享测试**：`InterfaceReadContract`、`SqlInterfaceCompileContract`（均位于 `data-adapter-test-support`）
 - **写动作与沙箱（可选）**：`SandboxDataAdapter`、`SandboxTarget`、`SandboxCapability`、`JdbcSandboxArtifacts`、`KeyFieldGraphContract`、`OntologyRelation`
+- **显式物化与数据接入（可选）**：`JdbcDataAdapter`、`JdbcDataAdapterSupport`、`SchemaMaterializationResult`、`SchemaMigration`、`DataBatchResult`、`DataRelationEdge`
 - **签名参数与工具**：`io.ontomato.dataengine.config.DataRagConfig`、`io.ontomato.dataengine.config.BusinessConfig`、`io.ontomato.dataengine.dao.VectorResourceDao`、`UserDataPermission`、`DslUtil`（`getPrimaryKey`、`parseVectorAttr`、`setConditionTimeColumnToCorrectFormat`）
 
 ## 3. `DataAdapterProvider` 接口签名
@@ -130,6 +131,9 @@ public interface DataAdapterProvider {
 | `default DataAdapter forSandbox(SandboxTarget target)` | 默认抛 `UnsupportedOperationException` |
 | `default Map<String, Object> query(JSONObject dsl, String sandboxId, String domainId, VectorResourceDao vectorResourceDao, DataRagConfig dataRagConfig, UserDataPermission userDataPermission) throws Exception` | 默认抛 `UnsupportedOperationException`（支持带权限沙箱查询时覆写） |
 | `default List<ConfigurationProblem> validateOntoMap(Map<String, Object> jsonRule)` | 返回空列表（需要校验方言/路由限制时覆写） |
+| `default SchemaMaterializationResult materialize(Map<String, Object> jsonRule, List<String> classNames, List<String> relationshipNames)` | 默认抛 `UnsupportedDataAdapterOperationException`；JDBC 适配器继承 `JdbcDataAdapter` 即复用只增不删的共享实现 |
+| `default SchemaMigration.Result migrate(Map<String, Object> jsonRule, List<SchemaMigration.Operation> operations)` | 默认拒绝；显式改名/改类型由 JDBC 共享底座在事务中执行 |
+| `default DataBatchResult batchUpsertObjects(...)` / `batchDeleteObjects(...)` / `batchUpsertRelations(...)` / `batchDeleteRelations(...)` | 默认拒绝；共享底座按声明主键/关系做参数绑定、幂等 upsert 与批量删除 |
 | `default String sandboxVectorTable(...)` / `sandboxObjectId(namespace, className, objectId)` / `createRecordedClass(...)` / `validateSandboxClasses(...)` / `createRecordedNamespaces(...)` / `sandboxClassArtifact(...)` / `supportsSandboxRelationship(...)` / `requiresSandboxEdgeResource(...)` / `sandboxEdgeArtifact(...)` / `dropRecordedResource(...)` / `createNamespace(namespace, classes)` / `dropNamespace(namespace, classes)` | 沙箱写动作扩展钩子，只读适配器保持默认即可 |
 
 ## 5. `DataAdapterPluginLoader` 测试验证签名
