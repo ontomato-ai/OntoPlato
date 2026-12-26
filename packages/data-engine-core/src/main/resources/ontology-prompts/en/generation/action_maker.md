@@ -204,11 +204,15 @@ The host supplies authorization and business parameters; do not accept user/doma
 # ontomato-python:2
 from query_runtime import (parameters as params, query, insert, update, delete,
                            createEdge, deleteEdge, appendVector, updateVector, deleteVector,
-                           callInterface)
+                           callInterface, knowledge_bind_attribute, knowledge_append_attribute)
 # Run the ontoplato-capability-builder skill's `helpers` command for exact signatures.
 # query(dsl) takes one DSL object, not a class name; `where` belongs only to update/delete.
 ```
 Vector helper arguments carry text or fileBase64; they do not reference Java host files.
+
+### Knowledge document updates
+
+Use `knowledge_bind_attribute(class_name, object_id, attribute_name, document_id, space_id)` to link an existing document to one object-instance attribute, and `knowledge_append_attribute(..., section_title, content, idempotency_key, wait=False)` to append a Markdown section to the linked active document. These helpers are only for write Actions: the host applies the caller's object, attribute, knowledge-space and document permissions and hides caller credentials. The Action decides the section title and content. There is no shared transaction with ontology writes; keep the idempotency key stable and handle a failed later step without duplicating history. Action trials return simulated knowledge receipts.
 
 ### Interface action dispatch
 When an Action is mapped to an Interface `actionDef`, its first parameter must be `objectKey` with type
