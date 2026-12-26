@@ -24,6 +24,12 @@ import { knowledgeHash } from "../../services/episteme/passages";
 import { randomUUID } from "node:crypto";
 import { previewKnowledgePage } from "../../services/episteme/document-parser";
 import { compareKnowledgeVersions, type DiffPassage } from "../../services/episteme/version-diff";
+import {
+  appendAttributeDocument,
+  appendAttributeDocumentSchema,
+  linkAttributeDocument,
+  linkAttributeDocumentSchema,
+} from "../../services/episteme/attribute-documents";
 
 import { readKnowledgeHealth, sourcePassageIds } from "../../services/episteme/governance";
 import { listPublishedDefinitions } from "../../services/business-definitions/definitions";
@@ -317,6 +323,16 @@ epistemeRouter.post("/upload", wrap(async (req, res) => {
       { ...metadata, title: files.length > 1 ? filename : metadata.title }, `${key}:${index}`, req.query.wait !== "true"));
   }
   res.status(req.query.wait === "true" ? 200 : 202).json({ results });
+}));
+epistemeRouter.post("/attribute-documents/bind", wrap(async (req, res) => {
+  const input = linkAttributeDocumentSchema.parse(req.body);
+  res.json(await linkAttributeDocument(caller(req), input));
+}));
+epistemeRouter.post("/attribute-documents/append", wrap(async (req, res) => {
+  const input = appendAttributeDocumentSchema.parse(req.body);
+  const key = z.string().trim().min(1).max(200).parse(req.header("Idempotency-Key"));
+  const wait = req.query.wait === "true";
+  res.status(wait ? 200 : 202).json(await appendAttributeDocument(caller(req), input, key, { background: !wait }));
 }));
 epistemeRouter.post("/search", wrap(async (req, res) => {
   res.json(await searchKnowledgeService(caller(req), epistemeSearchSchema.parse(req.body)));
