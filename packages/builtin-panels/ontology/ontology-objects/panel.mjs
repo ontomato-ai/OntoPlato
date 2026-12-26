@@ -297,6 +297,11 @@ await mountPanel({
       backToCatalog();
     }
 
+    function onMaterializeObjectDone(outcome) {
+      if (outcome?.kind !== "success") return;
+      instance.refreshObjects();
+    }
+
     // Local UI toggle for the in-page presentation configuration dialog (never enters URL).
     const configureViewDialog = ref(false);
     watch(selectedKey, () => {
@@ -385,6 +390,7 @@ await mountPanel({
       cancelCreateAttribute,
       attributeSaved,
       onDeleteObjectDone,
+      onMaterializeObjectDone,
       onDetailPanelSaved,
       onDetailPanelCleared,
       handleConfigureViewClose,
