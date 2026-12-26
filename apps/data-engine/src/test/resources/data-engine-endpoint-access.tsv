@@ -246,6 +246,12 @@ POST /function/save	login-or-service-token	handler-owned
 POST /internal/agent-execution/prepare-setting	login-or-service-token	service-token
 POST /internal/agent-execution/resolve	login-or-service-token	service-token
 POST /internal/agent-execution/validate-setting	login-or-service-token	service-token
+POST /internal/ontology/data/materialize	login-or-service-token	handler-owned
+POST /internal/ontology/data/migrate	login-or-service-token	handler-owned
+POST /internal/ontology/data/objects/delete	login-or-service-token	handler-owned
+POST /internal/ontology/data/objects/upsert	login-or-service-token	handler-owned
+POST /internal/ontology/data/relations/delete	login-or-service-token	handler-owned
+POST /internal/ontology/data/relations/upsert	login-or-service-token	handler-owned
 POST /internal/ontology/query/vector-attachment	login-or-service-token	python-execution-grant:read/write/trial+DETAIL+row+current-scope-attachment
 POST /internal/panel/application-share-links/revoke	login-or-service-token	service-token-and-user
 POST /internal/panel/business-knowledge/approve	login-or-service-token	domain-operation:business-knowledge.change
@@ -367,6 +373,8 @@ POST /ontology/ai/sessions	login-or-service-token	handler-owned
 POST /ontology/ai/sessions/status	login-or-service-token	handler-owned
 POST /ontology/ai/sessions/{id}/runs	login-or-service-token	handler-owned
 POST /ontology/ai/sessions/{id}/runs/{run}/cancel	login-or-service-token	handler-owned
+POST /ontology/data/materialize	login-or-service-token	domain-operation:ontology-model.change
+POST /ontology/data/migrate	login-or-service-token	domain-operation:ontology-model.change
 POST /ontology/interface/panel-operations/{operation}/impact	login-or-service-token	handler-owned
 POST /ontology/interface/panel-operations/{operation}/label	login-or-service-token	handler-owned
 POST /ontology/interface/panel-operations/{operation}/write	login-or-service-token	handler-owned
