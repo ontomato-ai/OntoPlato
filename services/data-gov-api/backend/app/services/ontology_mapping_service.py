@@ -1568,6 +1568,14 @@ class OntologyMappingService(OntologyMappingPublishingMixin):
             latest = prior_versions[0] if prior_versions else None
             latest_ir = latest.ir_snapshot if latest and isinstance(latest.ir_snapshot, dict) else {}
             latest_mapping_ir = latest_ir.get("mapping_ir") if isinstance(latest_ir.get("mapping_ir"), dict) else {}
+            # Renaming a source field can leave type, target and transform steps
+            # identical while the old IR still points to the former source column.
+            # Generated identity targets have their own source-reference comparison.
+            expected_source_refs = None if generated_identity_target else [{
+                "datasource_id": ref.get("datasource_id"),
+                "table_name": ref.get("table_name") or "",
+                "field_name": ref.get("field_name") or "",
+            } for ref in (ordered_source_fields if len(ordered_source_fields) > 1 else [source])]
             if (
                 latest
                 and str(latest.status or "").strip().lower() in {"ready", "published"}
@@ -1582,6 +1590,7 @@ class OntologyMappingService(OntologyMappingPublishingMixin):
                     expected_compound_sources=ordered_source_fields if len(ordered_source_fields) > 1 else None,
                     expected_field_name=expected_field_name,
                     expected_identity_target=generated_identity_target,
+                    expected_source_refs=expected_source_refs,
                 )
             ):
                 unchanged_items.append({
@@ -1753,6 +1762,20 @@ class OntologyMappingService(OntologyMappingPublishingMixin):
                 "version_no": version.version_no,
                 "status": version.status,
             } for version, _nodes, _edges, _mapping in pending_versions)
+
+        if generated_items:
+            # New rule versions leave relationship projections pinned to old
+            # versions/columns. Refresh execution artifacts only, preserving intent.
+            from services.object_relationship_service import refresh_object_relationship_bindings
+            from services.ontology_repository import OntologyRepository
+
+            await refresh_object_relationship_bindings(
+                db,
+                project_id=int(project_id),
+                ontology_id=int(ontology_id),
+                repository=OntologyRepository(db),
+            )
+            await db.flush()
 
         if commit_at_end:
             await db.commit()
@@ -2247,9 +2270,23 @@ class OntologyMappingService(OntologyMappingPublishingMixin):
         expected_compound_sources: Optional[List[Dict[str, Any]]] = None,
         expected_field_name: str = "",
         expected_identity_target: Optional[Dict[str, Any]] = None,
+        expected_source_refs: Optional[List[Dict[str, Any]]] = None,
     ) -> bool:
         ir_snapshot = version.ir_snapshot if isinstance(getattr(version, "ir_snapshot", None), dict) else {}
         mapping_ir = ir_snapshot.get("mapping_ir") if isinstance(ir_snapshot.get("mapping_ir"), dict) else {}
+        if expected_source_refs is not None:
+            def _source_ref_key(ref: Any) -> tuple[str, str, str]:
+                if not isinstance(ref, dict):
+                    return ("", "", "")
+                return (
+                    str(ref.get("datasource_id") or ""),
+                    str(ref.get("table_name") or ""),
+                    str(ref.get("field_name") or ""),
+                )
+
+            actual_refs = mapping_ir.get("source_refs") if isinstance(mapping_ir.get("source_refs"), list) else []
+            if [_source_ref_key(ref) for ref in actual_refs] != [_source_ref_key(ref) for ref in expected_source_refs]:
+                return True
         # 注意：这里不再用项目级 modeling scope_hash 判定重编译。
         # scope_hash 是全项目字段清单（resource_key + include/exclude 指令）的
         # 摘要，任意一张表的新增/删除字段都会让它变化，导致所有规则（含与本次
