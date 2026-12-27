@@ -39,7 +39,7 @@ import io.ontomato.dataengine.util.HttpRequestUtil;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
-public class SqlServerAdapter extends SandboxDataAdapter {
+public class SqlServerAdapter extends JdbcDataAdapter {
 
 	private DataAdapterConnection connection;
 	private Map<String, Object> jsonRule;

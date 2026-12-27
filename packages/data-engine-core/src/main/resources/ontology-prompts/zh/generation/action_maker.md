@@ -194,11 +194,15 @@ The host supplies authorization and business parameters; do not accept user/doma
 # ontomato-python:2
 from query_runtime import (parameters as params, query, insert, update, delete,
                            createEdge, deleteEdge, appendVector, updateVector, deleteVector,
-                           callInterface)
+                           callInterface, knowledge_bind_attribute, knowledge_append_attribute)
 # 精确签名请先运行 ontoplato-capability-builder 技能的 `helpers` 命令。
 # query(dsl) 只接收一个 DSL 对象，不是类名；where 只用于 update/delete。
 ```
 Vector helper arguments carry text or fileBase64; they do not reference Java host files.
+
+### 知识文档更新
+
+使用 `knowledge_bind_attribute(class_name, object_id, attribute_name, document_id, space_id)` 把已有知识文档绑定到单个对象实例属性；使用 `knowledge_append_attribute(..., section_title, content, idempotency_key, wait=False)` 向已绑定的生效文档追加一个 Markdown 章节。这些 helper 只用于写 Action，宿主按调用人的对象、属性、知识空间和文档权限执行并隐藏调用凭据。章节标题和内容由 Action 自行决定。知识库写入与本体写入没有共用事务；保持幂等键稳定，并处理后续步骤失败，避免重复追加历史。Action 试跑只返回模拟知识回执。
 
 ### Interface 动作分派
 当 Action 映射到 Interface 的 `actionDef` 时，第一个参数必须是 `objectKey`，类型为 `TYPE_STRING`。

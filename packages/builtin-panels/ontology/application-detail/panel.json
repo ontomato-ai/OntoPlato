@@ -96,6 +96,7 @@
             "renderer",
             "framePanel",
             "allowStandalone",
+            "allowSharing",
             "externalLink",
             "themeSummary"
           ],
@@ -130,6 +131,7 @@
             "renderer",
             "framePanel",
             "allowStandalone",
+            "allowSharing",
             "externalLink",
             "themeSummary"
           ],

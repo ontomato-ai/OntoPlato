@@ -43,6 +43,8 @@ Always pass `-v ON_ERROR_STOP=1` to `psql` so execution halts on error. This con
 
 Available adapter types depend on the deployment; treat `list-datasources` as authoritative.
 
+After saving a PostgreSQL, MySQL/MariaDB, SQL Server, DuckDB, GaussDB/openGauss, Oracle, Dameng DM8, or IBM DB2 connection, `materialize` and `migrate` change physical structures explicitly through the ontology service. They use only platform session/API credentials and neither need nor accept `databaseCommand`. `db-import` and `db-sql` remain standalone direct-connection commands; they are not for hosted sessions and do not provide the idempotent batch upsert required by `sync-engine`.
+
 ### Database connection notes
 
 Do not put locale-specific parameters such as `serverTimezone=Asia/Shanghai` in JDBC URLs.

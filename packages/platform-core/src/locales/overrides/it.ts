@@ -633,6 +633,7 @@ export default {
           "managed": "Indica se il record di installazione Java contrassegna questa applicazione come gestita dal mercato. Il campo è restituito nell’elenco delle applicazioni gestibili.",
           "canEditEntries": "Indica se il chiamante corrente ha il permesso di modifica per aggiornare la tabella delle voci di questa applicazione a pannelli di dominio.",
           "canGrant": "Indica se il chiamante corrente può gestire condivisione e autorizzazioni dell'applicazione grazie al permesso di modifica.",
+          "allowSharing": "Indica se gli utenti possono creare link di condivisione in sola lettura per questa applicazione. Disattivata per impostazione predefinita.",
           "allowStandalone": "Indica se questa applicazione può essere aperta in modalità autonoma senza barra laterale ed esporre un link esterno.",
           "externalLink": "Il link di ingresso autonomo esposto quando l'apertura autonoma è abilitata; omesso quando è disabilitata.",
           "entry": "Il percorso iniziale dell'applicazione con renderer e percorso home opzionali.",

@@ -199,7 +199,7 @@ defineExpose({ reset, showRecord, collapse, focus: () => input.value?.focus() })
         <el-input ref="input" v-model="question" type="textarea" :autosize="{ minRows: floating ? 1 : 2, maxRows: 6 }" maxlength="4000" resize="none" :disabled="!spaceId" :aria-label="t('query')" :placeholder="text('提出你的问题，例如：这项制度有哪些要求？', 'Ask a question, for example: What does this policy require?')" @keydown="onKey" />
         <div class="composer-toolbar">
           <div class="composer-options">
-            <button type="button" :disabled="!spaceId" :title="t('upload')" :aria-label="t('upload')" @click="emit('upload')"><Plus :size="17" /></button>
+            <button type="button" :disabled="!spaceId || canUpload === false" :title="t('upload')" :aria-label="t('upload')" @click="emit('upload')"><Plus :size="17" /></button>
             <el-popover v-model:visible="scopeOpen" trigger="click" :width="320" placement="top-start" popper-class="knowledge-scope-popover">
               <template #reference><button type="button" class="scope-toggle" :aria-label="t('answerRoute')" :aria-expanded="scopeOpen"><SlidersHorizontal :size="14" /><span>{{ routeText }}</span><ChevronDown :size="12" /></button></template>
               <div class="inquiry-scope-form">

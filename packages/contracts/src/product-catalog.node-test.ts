@@ -402,7 +402,7 @@ test("accepts a legacy hosted application entry without widening the panel regis
   const entry = { path: "/applications/hosted-example" };
   const record = {
     id: "hosted-example", names: { en: "Existing hosted application" }, descriptions: {}, icon: "pages",
-    source: "domain", canMaintain: true, canEditEntries: false, canCopy: true, entryCount: 0, allowStandalone: true,
+    source: "domain", canMaintain: true, canEditEntries: false, canCopy: true, entryCount: 0, allowStandalone: true, allowSharing: false,
     entry, panelUses: [], groups: [],
   };
   assert.deepEqual(applicationCatalogueRecordSchema.parse(record).entry, entry);
@@ -565,7 +565,7 @@ test("declares projection-only componentId and objectType catalog filters and de
   }), []);
 });
 
-test("application contracts accept optional allowStandalone toggle and route it to identity rather than entries", async () => {
+test("application contracts keep standalone and sharing toggles independent", async () => {
   const { allowsStandalone, applicationCatalogSchema } = await import("./platform-identity");
   const {
     applicationCatalogueCreateSchema, applicationCatalogueRecordSchema, applicationEntriesUpdateSchema,
@@ -586,8 +586,9 @@ test("application contracts accept optional allowStandalone toggle and route it 
   assert.equal(applicationCatalogSchema.parse([baseApp])[0]?.allowStandalone, undefined);
   assert.equal(applicationCatalogSchema.parse([{ ...baseApp, allowStandalone: false }])[0]?.allowStandalone, false);
 
-  const identity = applicationIdentityUpdateSchema.parse({ names: { en: "One" }, descriptions: {}, icon: "pages", allowStandalone: false });
+  const identity = applicationIdentityUpdateSchema.parse({ names: { en: "One" }, descriptions: {}, icon: "pages", allowStandalone: false, allowSharing: true });
   assert.equal(identity.allowStandalone, false);
+  assert.equal(identity.allowSharing, true);
   assert.equal(applicationIdentityUpdateSchema.parse({ names: { en: "One" }, descriptions: {}, icon: "pages" }).allowStandalone, undefined);
 
   const createPayload = {
@@ -596,8 +597,10 @@ test("application contracts accept optional allowStandalone toggle and route it 
     declaration: { names: { en: "One" }, descriptions: {}, icon: "pages", groups: [] },
     initialOpenEntryIds: [],
     allowStandalone: false,
+    allowSharing: true,
   };
   assert.equal(applicationCatalogueCreateSchema.parse(createPayload).allowStandalone, false);
+  assert.equal(applicationCatalogueCreateSchema.parse(createPayload).allowSharing, true);
   assert.equal(
     applicationEntriesUpdateSchema.safeParse({
       entry: { path: "/applications/app-one", renderer: "panels" }, panelUses: [], allowStandalone: false,
@@ -607,7 +610,7 @@ test("application contracts accept optional allowStandalone toggle and route it 
 
   const record = applicationCatalogueRecordSchema.parse({
     id: "app-one", names: { en: "One" }, descriptions: {}, icon: "pages", source: "domain",
-    canMaintain: true, canEditEntries: true, canCopy: true, entryCount: 0, allowStandalone: false,
+    canMaintain: true, canEditEntries: true, canCopy: true, entryCount: 0, allowStandalone: false, allowSharing: false,
     entry: { path: "/applications/app-one", renderer: "panels" }, panelUses: [], groups: [],
   });
   assert.equal(record.allowStandalone, false);
@@ -628,6 +631,7 @@ test("application declaration and registration contracts accept optional gallery
   };
 
   assert.equal(applicationSourceManifestSchema.parse(base).category, undefined);
+  assert.equal(applicationSourceManifestSchema.safeParse({ ...base, allowSharing: true }).success, false);
   for (const category of ["business", "build", "admin"] as const) {
     assert.equal(applicationSourceManifestSchema.parse({ ...base, category }).category, category);
     assert.equal(applicationCatalogueCreateSchema.parse({ ...base, category }).category, category);
@@ -637,10 +641,13 @@ test("application declaration and registration contracts accept optional gallery
     }).category, category);
     assert.equal(applicationCatalogueRecordSchema.parse({
       id: "app-gov", names: { en: "Data Governance" }, descriptions: {}, icon: "governance", source: "domain",
-      canMaintain: true, canEditEntries: true, canCopy: true, entryCount: 0, allowStandalone: true, category,
+      canMaintain: true, canEditEntries: true, canCopy: true, entryCount: 0, allowStandalone: true, allowSharing: false, category,
       entry: base.entry, panelUses: [], groups: [],
     }).category, category);
   }
+  assert.equal(applicationPanelUsesManagementSchema.parse({
+    applicationId: "app-gov", entry: base.entry, panelUses: [], declaration: base.declaration, allowSharing: true,
+  }).allowSharing, true);
   assert.equal(applicationSourceManifestSchema.safeParse({ ...base, category: "agents" }).success, false);
   assert.equal(applicationEntriesUpdateSchema.safeParse({
     entry: base.entry, panelUses: [], category: "build",

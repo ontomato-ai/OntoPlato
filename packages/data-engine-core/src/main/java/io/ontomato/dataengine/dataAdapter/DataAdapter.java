@@ -269,4 +269,53 @@ public interface DataAdapter {
 		return List.of();
 	}
 
+	/**
+	 * Explicitly materialize the physical carriers for the named classes and relationships.
+	 *
+	 * <p>This is deliberately separate from ontology model editing. Existing adapters keep
+	 * loading unchanged because the default reports the capability as unsupported; JDBC
+	 * adapters can extend {@link JdbcDataAdapter} to share the platform implementation.</p>
+	 */
+	default SchemaMaterializationResult materialize(Map<String, Object> jsonRule,
+			List<String> classNames, List<String> relationshipNames) {
+		throw unsupportedDataOperation("materialize physical structures");
+	}
+
+	/**
+	 * Apply explicitly named physical renames or column-type changes. Implementations must
+	 * execute all operations transactionally where the database supports transactional DDL.
+	 */
+	default SchemaMigration.Result migrate(Map<String, Object> jsonRule,
+			List<SchemaMigration.Operation> operations) {
+		throw unsupportedDataOperation("migrate physical structures");
+	}
+
+	/** Upsert many objects by the class's declared primary key. */
+	default DataBatchResult batchUpsertObjects(String namespace, Map<String, Object> classDef,
+			List<Map<String, Object>> objects) {
+		throw unsupportedDataOperation("batch object upsert");
+	}
+
+	/** Delete objects by explicit declared-primary-key values. */
+	default DataBatchResult batchDeleteObjects(String namespace, Map<String, Object> classDef,
+			List<Map<String, Object>> keys) {
+		throw unsupportedDataOperation("batch object delete");
+	}
+
+	/** Upsert relationship edges in one data-ingestion batch. */
+	default DataBatchResult batchUpsertRelations(String namespace, Map<String, Object> jsonRule,
+			List<DataRelationEdge> edges) {
+		throw unsupportedDataOperation("batch relationship upsert");
+	}
+
+	/** Delete relationship edges in one data-ingestion batch. */
+	default DataBatchResult batchDeleteRelations(String namespace, Map<String, Object> jsonRule,
+			List<DataRelationEdge> edges) {
+		throw unsupportedDataOperation("batch relationship delete");
+	}
+
+	private UnsupportedDataAdapterOperationException unsupportedDataOperation(String operation) {
+		return new UnsupportedDataAdapterOperationException(getClass().getSimpleName(), operation);
+	}
+
 }

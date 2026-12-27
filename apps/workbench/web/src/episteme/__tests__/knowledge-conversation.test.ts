@@ -14,6 +14,18 @@ function render(request = vi.fn(async (_path: string, _body?: unknown, _signal?:
   wrapper = mount(KnowledgeConversation, { attachTo: document.body, props: { spaceId: "s1", spaceTitle: "Inspection", documentCount: 2, request }, global: { plugins: [ElementPlus, createI18n({ legacy: false, locale: "en", messages: {} })] } });
   return request;
 }
+it("disables composer uploads when the current space is read-only", async () => {
+  render();
+  await wrapper!.setProps({ canUpload: false });
+  await flushPromises();
+  const upload = wrapper!.findAll('.composer-options > button')[0];
+  expect((upload.element as HTMLButtonElement).disabled).toBe(true);
+  await upload.trigger("click");
+  expect(wrapper!.emitted("upload")).toBeUndefined();
+  await wrapper!.setProps({ canUpload: true });
+  await upload.trigger("click");
+  expect(wrapper!.emitted("upload")).toHaveLength(1);
+});
 it("asks within the selected scope and emits the exact versioned citation", async () => {
   const request = render();
   await wrapper!.get("textarea").setValue("Inspection interval?");

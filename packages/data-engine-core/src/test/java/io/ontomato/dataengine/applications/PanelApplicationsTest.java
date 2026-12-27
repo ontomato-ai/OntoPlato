@@ -205,6 +205,7 @@ class PanelApplicationsTest {
         app.put("names", Map.of("en", "Panel app"));
         app.put("groups", List.of());
         app.put("allowStandalone", false);
+        app.put("allowSharing", true);
         app.put("includePlatformAgentsInChat", false);
         app.put("panelSettings", JSONObject.of("framePanelId", "frame-root"));
         doReturn(List.of(app)).when(catalog).all();
@@ -217,6 +218,7 @@ class PanelApplicationsTest {
         assertEquals(use, opened.get("use"));
         assertEquals("frame-root", opened.getString("framePanelId"));
         assertFalse(opened.getBooleanValue("allowStandalone"));
+        assertTrue(opened.getBooleanValue("allowSharing"));
         assertEquals(new ApplicationCatalog.PanelReadRegistration("app-panel-a", use, "frame-root", false),
             catalog.panelReadRegistrations("domain").apply("app-panel-a", use.id()));
         assertEquals(404, assertThrows(ResponseStatusException.class,
@@ -583,6 +585,7 @@ class PanelApplicationsTest {
             .andExpect(jsonPath("$.data[0].id").value("app-panel-a"))
             .andExpect(jsonPath("$.data[0].framePanelId").value("panel-frame"))
             .andExpect(jsonPath("$.data[0].allowStandalone").value(true))
+            .andExpect(jsonPath("$.data[0].allowSharing").value(false))
             .andExpect(jsonPath("$.data[0].entryPaths").value(org.hamcrest.Matchers.containsInAnyOrder(
                 named.path(), detail.path(), objectRestricted.path())))
             .andExpect(jsonPath("$.data[0].panelUses").doesNotExist())

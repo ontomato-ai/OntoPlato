@@ -1,6 +1,6 @@
 ---
 name: ontoplato-model-builder
-description: "Build or adjust the business data model and bring in data: connect a database or other data source, create or change business objects, fields, links between objects, and business contracts shared by several object types, rename or re-describe them, load business records or propose new tables, and prepare test data and searchable document resources. Use ontoplato-knowledge-governance / ontoplato-knowledge-submit for business definitions and ontoplato-analyst / ontoplato-query for querying and checking data."
+description: "Build or adjust the business data model and bring in data: connect a database or other data source, create or change business objects, fields, links between objects, and business contracts shared by several object types, explicitly materialize or migrate physical structures, load business records or propose unsupported schema changes, and prepare test data and searchable document resources. Use ontoplato-knowledge-governance / ontoplato-knowledge-submit for business definitions and ontoplato-analyst / ontoplato-query for querying and checking data."
 compatibility: Node.js 24+
 ---
 
@@ -19,7 +19,8 @@ Run `node <this-skill>/scripts/ontomato.mjs <command>` from the workspace root. 
 | Create or restructure the model | Read the [complete format and example](references/ontomap.md). Work from the current model and preserve unrelated definitions. `set-ontomap @ontomap.json` replaces the whole model. Read it back and check key relationships. It does not create tables or migrate records or permissions. |
 | Create or maintain an Interface | Read [Interface definitions and mappings](references/ontomap.md#interface-definitions-and-mappings). Interfaces and classes live in the same ontomap JSON but are maintained in separate UI areas; the script's single-object edit commands do not replace the Interface forms. For bulk changes, read with `get-ontomap`, edit, submit with `set-ontomap`, and read back. |
 | Connect or switch a data source | See [Connections and adapters](references/data-sources.md). Resolve table, relationship and resource dependencies first. For missing credentials direct the user to Data adapters in System settings. Never request passwords in chat. |
-| Import records, deploy a book modeling package or propose schema changes | See [Business data and schema proposals](references/import.md). `propose-schema` only produces a proposal. Do not claim the tables exist. |
+| Explicitly materialize or migrate physical structures | Use `materialize` to create missing tables, nullable columns, and `n:n` bridge tables from the saved model; use `migrate` for explicit technical renames or type changes. Rely on the returned `createdTables`, `addedColumns`, and `applied` receipt; never describe an ordinary model save as a table change. |
+| Import records, deploy a book modeling package or propose custom schema changes | See [Business data and schema proposals](references/import.md). `propose-schema` only produces a proposal; never claim the tables exist. Use a reviewed proposal only when the adapter lacks materialization support or custom SQL is required. |
 | Write vector resources or load test data | See [Vector resources and test data](references/vector-and-test-data.md). `import-test-data` clears the classes in the package and their vector resources. Use only in a designated test environment. |
 
 ## Edit one definition
@@ -40,7 +41,7 @@ Tell the user which business objects, fields, or links changed, what they mean a
 
 When something cannot be done, first report the steps already completed, then explain the blocker from the HTTP status, `code`, `message`, and `params` in the error. Do not guess, and do not pass along `detail`, HTML, or stack traces:
 
-- **Hosted sessions cannot reach the business database directly**: Table creation and import stop at a proposal. Deliver the proposal with its SQL or CSV, state which steps remain, and that someone who can review and operate the business database must finish them outside the platform. This is the session's write boundary, not a missing platform capability.
+- **Hosted sessions cannot reach the business database directly**: Do not connect to the target database outside the platform. When a configured relational adapter supports it, use explicit `materialize` followed by data ingestion or a published Action. Only when the adapter lacks the capability, the target is read-only, or custom SQL is required, deliver the proposal with its SQL or CSV and identify the remaining operator-run steps. This is a runtime and data-source permission boundary.
 - **Insufficient permission (403)**: Name the missing permission from the structured 403 and follow "Read a refusal and point to the right person" in `ontoplato-permission` to tell whether to ask the object's author or the domain administrator.
 - **Source unreachable or adapter unsupported**: A failed connection test or expired credential is a connection problem; ask the user to check Data adapters in System settings. When `list-datasources` lacks the needed type, or an adapter refuses a capability (such as shared-contract queries), check [Connections and adapters](references/data-sources.md): for an adapter this deployment has not installed, ask an administrator to install it or develop one with `ontoplato-adapter-builder`. Only after `ontoplato-product-guide` confirms the current version truly lacks it, use `ontoplato-feedback` to draft feedback from this conversation and submit it after the user confirms.
 - A 5xx, timeout, or bad argument means only that this attempt failed; fix it and retry, and do not call it a platform limitation.
@@ -73,7 +74,7 @@ When domain selection is required, match the returned domain names to the user's
 
 ## Scope and boundaries
 
-This skill maintains the ontology and business data of a single business data source: connect a supported source, create or adapt its ontomap, write business data into PostgreSQL or MySQL while proposing schema changes for review, and load test-data packages. It does not migrate resource bindings or perform whole-database migrations.
+This skill maintains the ontology and business data of a single business data source: connect a supported source, create or adapt its ontomap, explicitly materialize or migrate supported physical structures, write business data through ingestion, submit proposals when the adapter cannot materialize a change, and load test-data packages. It does not migrate resource bindings or perform whole-database migrations.
 
 Boundaries with other skills (do not duplicate their procedures here):
 

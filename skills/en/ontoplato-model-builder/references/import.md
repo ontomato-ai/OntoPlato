@@ -1,20 +1,23 @@
-# Writing business data and proposing schema changes
+# Materializing structures, writing business data and proposing custom changes
 
-In a hosted session, deliver the proposal and necessary SQL or CSV files, identifying what remains unapplied. For a standalone import configure an authorized business database using [Connection setup](data-sources.md) and choose the relevant command.
+When the configured relational adapter supports it, a hosted session can call the ontology service without database credentials:
 
 ```sh
+node <this-skill>/scripts/ontomato.mjs materialize '{"classNames":["public.paragraph"],"relationshipNames":[]}'
+node <this-skill>/scripts/ontomato.mjs migrate '{"operations":[{"kind":"rename_column","className":"public.paragraph","attributeName":"title","newName":"paragraph_title"}]}'
 node <this-skill>/scripts/ontomato.mjs propose-schema @proposal.json
 node <this-skill>/scripts/ontomato.mjs db-import public.paragraph @paragraph.csv [--from <rows>] [--batch <rows>]
 node <this-skill>/scripts/ontomato.mjs db-sql @data-fix.sql
 ```
 
-In standalone CLI runs, this skill writes **business data** only and **holds no DDL authority**; all table creation and schema alterations must be proposed for human or CI review and execution:
+`materialize` only creates missing tables, missing nullable columns and `n:n` bridge tables from the saved model; it never drops unknown tables/columns or changes existing column types. `migrate` executes only caller-named technical renames or type changes. Ordinary ontology saves remain metadata-only. Treat `createdTables`, `addedColumns`, `createdRelationshipTables`, and `applied` in the service receipt as the only evidence that DDL ran; never claim partial success when database permissions or value conversion fail.
 
-1. **Propose schema changes**: run `node <this-skill>/scripts/ontomato.mjs propose-schema @proposal.json`. The payload requires `title`, `rationale`, and `statements` (array of non-empty SQL strings in the `databaseType` dialect), with optional `requestedBy`, `dialect`, and `ontomapChanges`. The command writes `<id>.json` and `<id>.sql` under `proposals/` (or `proposalDir` from `application.yml`) and prints their paths without connecting to the database. Stop here and hand the artifacts to a reviewer; never bypass DDL refusal with `db-sql` or a raw database client.
-2. **Import business data (standalone CLI only)**: once the reviewer applies the proposal and tables exist, run `db-import <table> <file>.csv`. The header row must match the table's column names. An unquoted empty field imports as `NULL`; `""` imports as an empty string. Values are written as string literals and cast by the database per column type. Imports append only (no truncate or upsert); primary-key conflicts fail the batch. Use `db-sql` only for non-DDL data fixes.
-3. **Align the ontomap**: for newly added tables or columns, extend the current `get-ontomap` output and save with `set-ontomap`. Every class must have exactly one enabled `varchar` primary-key attribute, backed by a non-null unique column.
-4. **Verify**: once operators apply the schema and load data on the database side, verify objects and relationships using `ontoplato-query` or `ontoplato-analyst` (in standalone CLI, you can also check row counts and primary keys with a read-only database client first).
+1. **Save the model, then materialize explicitly**: inspect classes, enabled attributes and relationships with `get-ontomap`, then call `materialize` for the named classes/relationships. The shared JDBC base currently supports PostgreSQL, MySQL/MariaDB, SQL Server, DuckDB, GaussDB/openGauss, Oracle, Dameng DM8 and IBM DB2; another adapter returning `DATA_ADAPTER_CAPABILITY_UNSUPPORTED` must not be bypassed with a direct connection.
+2. **Migrate names or types explicitly**: before a technical class/attribute rename or column type change, ensure no product reference blocks it, then call `migrate`. Renames update relationship fields and Interface mappings; conversion runs in the database and a value that cannot convert fails the migration while leaving the old column and data intact.
+3. **Write synchronized objects in batches**: Gewu's sync engine and other internal ingestion callers use `/internal/ontology/data/objects/upsert`, `/objects/delete`, `/relations/upsert`, and `/relations/delete` with `domainId` and the platform service token. They never send raw SQL or target database credentials. A standalone CLI may still use `db-import` after an operator applies schema changes; it appends only and fails on primary-key conflicts.
+4. **Propose unsupported or custom changes**: `propose-schema` takes required `title`, `rationale`, and `statements` plus optional `requestedBy`, `dialect`, and `ontomapChanges`. It writes `<id>.json` and `<id>.sql` under `proposals/` without connecting to the database. Hand the artifacts to a reviewer and state what remains unapplied.
+5. **Verify**: query the objects and relationships through `ontoplato-query` or `ontoplato-analyst` after materialization/ingestion. To confirm Object browser and Q&A visibility, also check the caller's data permissions.
 
-Direct script writes support PostgreSQL and MySQL only. For other databases, still generate proposals and CSVs, have operators apply them with native tools, and return to steps 3 and 4.
+Standalone `db-import` and `db-sql` support PostgreSQL and MySQL only. Platform materialization and ingestion keep target credentials in the single data-adapter configuration and create no `_datagov_*` ledger tables, forced `object_id`, or relationship query views.
 
-Convert `ddl.sql` against `ontomap.draft.json` from `ontoplato-book-modeling` into a `propose-schema` proposal for human/CI review and execution; in a platform-hosted session, hand off the proposal and SQL/CSV and apply `set-ontomap` as appropriate (in standalone CLI, follow with `db-import` and `set-ontomap`). Load evidence resources via ingestion or a published Action. Proposal reviewed and applied outside this skill; model, records, and evidence resources verified against `import-map.md`.
+Convert `ddl.sql` against `ontomap.draft.json` from `ontoplato-book-modeling` into one of these paths. Evidence resources still use ingestion or a published Action, never raw SQL.

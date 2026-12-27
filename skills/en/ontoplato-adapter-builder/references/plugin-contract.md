@@ -61,7 +61,7 @@ Declare runtime-supplied dependencies with `<scope>provided</scope>` and **never
 | `io.ontomato:data-engine-core` | Match target OntoPlato version | `provided` | Public contracts (`DataAdapter`, `DataAdapterProvider`, `DataAdapterPluginLoader`, etc.) |
 | `com.alibaba.fastjson2:fastjson2` | Aligned with root `pom.xml` (currently `2.0.57`) | `provided` | `JSONObject` / `JSONArray` method parameters and return values |
 | `org.slf4j:slf4j-api` | Aligned with root `pom.xml` Spring Boot BOM | `provided` | Logging API |
-| `io.ontomato:data-adapter-test-support` | Match target OntoPlato version | `test` | Shared contract suite `AbstractDataAdapterTest` and `DataAdapterCapability` |
+| `io.ontomato:data-adapter-test-support` | Match target OntoPlato version | `test` | Shared contract suite `AbstractDataAdapterTest`, `JdbcDataMaterializationContract`, and `DataAdapterCapability` |
 
 Allowed product contract classes (never depend on `service.*`, `controller.*`, other `dao.*`, private product modules, or Spring Beans):
 
@@ -69,6 +69,7 @@ Allowed product contract classes (never depend on `service.*`, `controller.*`, o
 - **DSL & validation helpers**: `DslExecutionMode`, `DslRowLimit`, `DslGrammarValidator`, `SqlDslChecks`, `SqlInterfaceReadCompiler`, `LikePattern`, `DslContractViolationException`, `UnsupportedDataAdapterOperationException` (constructor `new UnsupportedDataAdapterOperationException(String adapterType, String operation)`), `ConfigurationProblem`
 - **Shared Interface tests**: `InterfaceReadContract`, `SqlInterfaceCompileContract` (both in `data-adapter-test-support`)
 - **Write actions & sandbox (optional)**: `SandboxDataAdapter`, `SandboxTarget`, `SandboxCapability`, `JdbcSandboxArtifacts`, `KeyFieldGraphContract`, `OntologyRelation`
+- **Explicit materialization & data ingestion (optional)**: `JdbcDataAdapter`, `JdbcDataAdapterSupport`, `SchemaMaterializationResult`, `SchemaMigration`, `DataBatchResult`, `DataRelationEdge`
 - **Signature parameters & utilities**: `io.ontomato.dataengine.config.DataRagConfig`, `io.ontomato.dataengine.config.BusinessConfig`, `io.ontomato.dataengine.dao.VectorResourceDao`, `UserDataPermission`, `DslUtil` (`getPrimaryKey`, `parseVectorAttr`, `setConditionTimeColumnToCorrectFormat`)
 
 ## 3. `DataAdapterProvider` Interface Signatures
@@ -130,6 +131,9 @@ When implementing `io.ontomato.dataengine.dataAdapter.DataAdapter`, distinguish 
 | `default DataAdapter forSandbox(SandboxTarget target)` | Throws `UnsupportedOperationException` |
 | `default Map<String, Object> query(JSONObject dsl, String sandboxId, String domainId, VectorResourceDao vectorResourceDao, DataRagConfig dataRagConfig, UserDataPermission userDataPermission) throws Exception` | Throws `UnsupportedOperationException` (override when supporting permission-scoped sandbox queries) |
 | `default List<ConfigurationProblem> validateOntoMap(Map<String, Object> jsonRule)` | Returns empty list (override to validate dialect/routing constraints) |
+| `default SchemaMaterializationResult materialize(Map<String, Object> jsonRule, List<String> classNames, List<String> relationshipNames)` | Throws `UnsupportedDataAdapterOperationException` by default; extending `JdbcDataAdapter` reuses the additive shared implementation |
+| `default SchemaMigration.Result migrate(Map<String, Object> jsonRule, List<SchemaMigration.Operation> operations)` | Refuses by default; explicit renames/type changes run transactionally in the shared JDBC base |
+| `default DataBatchResult batchUpsertObjects(...)` / `batchDeleteObjects(...)` / `batchUpsertRelations(...)` / `batchDeleteRelations(...)` | Refuse by default; the shared base binds parameters by declared primary/relationship keys for idempotent upsert and batch delete |
 | `default String sandboxVectorTable(...)` / `sandboxObjectId(namespace, className, objectId)` / `createRecordedClass(...)` / `validateSandboxClasses(...)` / `createRecordedNamespaces(...)` / `sandboxClassArtifact(...)` / `supportsSandboxRelationship(...)` / `requiresSandboxEdgeResource(...)` / `sandboxEdgeArtifact(...)` / `dropRecordedResource(...)` / `createNamespace(namespace, classes)` / `dropNamespace(namespace, classes)` | Sandbox write-action hooks; read-only adapters can inherit defaults |
 
 ## 5. `DataAdapterPluginLoader` Verification Signatures

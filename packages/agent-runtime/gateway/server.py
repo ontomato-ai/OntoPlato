@@ -13,6 +13,8 @@ The model's output limit is enforced here too: a request without one gets it, a 
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import json
 import logging
 import math
@@ -496,6 +498,47 @@ async def embeddings(request: Request) -> Response:
     return JSONResponse(response.model_dump())
 
 
+async def transcriptions(request: Request) -> Response:
+    lease = authorized(request)
+    body = await request.json()
+    model = leased_model(lease, body)
+    if model.model_info.get("mode") != "transcription":
+        raise GatewayError(400, "The lease does not allow transcription")
+    wav = body.get("wav")
+    if not isinstance(wav, str) or len(wav) > 2_570_000:
+        raise GatewayError(400, "Invalid transcription input")
+    try:
+        audio = base64.b64decode(wav, validate=True)
+    except (ValueError, binascii.Error):
+        raise GatewayError(400, "Invalid WAV encoding") from None
+    if len(audio) < 44 or audio[:4] != b"RIFF" or audio[8:12] != b"WAVE":
+        raise GatewayError(400, "Invalid WAV file")
+    params = model.litellm_params
+    base = str(params["api_base"]).rstrip("/")
+    call = Call(None, None)
+    try:
+        async with httpx.AsyncClient(timeout=float(params["timeout"])) as client:
+            with call.active():
+                reply = await client.post(base + "/audio/transcriptions",
+                    headers={"Authorization": f"Bearer {params['api_key']}", TICKET_HEADER: call.ticket},
+                    data={"model": str(params["model"]).partition("/")[2], "response_format": "json"},
+                    files={"file": ("segment.wav", audio, "audio/wav")})
+            call.check()
+        reply.raise_for_status()
+        result = reply.json()
+        if isinstance(result, dict) and isinstance(result.get("text"), str) and len(result["text"]) <= 16_000:
+            return JSONResponse({"text": result["text"]})
+        raise GatewayError(502, "Invalid transcription response")
+    except Exception as error:  # Do not expose upstream bodies or media in gateway logs.
+        if isinstance(error, GatewayError):
+            raise
+        if is_provider_auth_error(error) or isinstance(error, httpx.HTTPStatusError) and error.response.status_code in (401, 403):
+            raise GatewayError(502, PROVIDER_AUTH_ERROR_MESSAGE) from None
+        if isinstance(error, httpx.HTTPStatusError):
+            raise GatewayError(502, f"Transcription provider returned HTTP {error.response.status_code}") from None
+        raise GatewayError(502, "Transcription provider did not return a usable result") from None
+
+
 async def rerank(request: Request) -> Response:
     body = await request.json()
     model = leased_model(authorized(request), body)
@@ -634,6 +677,7 @@ DATA = [
     Route("/v1/messages", messages, methods=["POST"]),
     Route("/v1/messages/count_tokens", count_tokens, methods=["POST"]),
     Route("/v1/embeddings", embeddings, methods=["POST"]),
+    Route("/v1/audio/transcriptions", transcriptions, methods=["POST"]),
     Route("/v1/rerank", rerank, methods=["POST"]),
 ]
 CONTROL = [

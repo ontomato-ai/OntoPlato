@@ -319,6 +319,7 @@
               <svg class="ot-btn-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7h9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>
               <span>{{ t("ot.configureView") }}</span>
             </sdk-button>
+            <projection slot="materializeObject" @done="onMaterializeObjectDone"></projection>
             <projection slot="deleteObject" @done="onDeleteObjectDone"></projection>
             <entry-link appearance="button" :to="browseDataAddress" hide-when-unavailable @navigate="browseData">
               <svg class="ot-btn-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3H5a2 2 0 0 0-2 2v4m6-6h10a2 2 0 0 1 2 2v4M9 3v18m0 0h10a2 2 0 0 0 2-2V9M9 21H5a2 2 0 0 1-2-2V9m0 0h18"/></svg>

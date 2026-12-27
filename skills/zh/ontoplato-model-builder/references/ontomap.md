@@ -27,7 +27,7 @@
 | `fromClass`、`toClass` | 两端的类 `name`。方向从 `fromClass` 指向 `toClass`，方向本身是语义的一部分。 |
 | `fromField` | `fromClass` 上实际存在的连接列：`fk` 时为外键列，`n:n` 时为 `fromClass` 主键列（通常为 `id`）。`list-datasources` 返回 `requiresJoinFields: true` 时必填。 |
 | `toField` | `toClass` 上实际存在的连接列：`fk` 时连接条件为 `fromClass.fromField = toClass.toField`，`n:n` 时为 `toClass` 主键列（通常为 `id`）。图数据源 `requiresJoinFields: false` 时使用原生边。 |
-| `linkTable` | 仅 `n:n`：中间表名，按类名规则原样拼进 SQL，必须已在数据库中建好；`set-ontomap` 不会建表。 |
+| `linkTable` | 仅 `n:n`：中间表名，按类名规则原样拼进 SQL；`set-ontomap` 只保存语义，需要建表时显式调用 `materialize` 指定该关系。 |
 | `linkTableFromField` | 仅 `n:n`：中间表中存 `fromClass` 主键的列。 |
 | `linkTableToField` | 仅 `n:n`：中间表中存 `toClass` 主键的列，必须与 `linkTableFromField` 不同。 |
 | 关系的 `desc` | 关系说明，必须写成从 `fromClass` 到 `toClass` 成立的**谓语**（动词短语），详见下方规范。 |
@@ -124,7 +124,7 @@ Interface 定义与实现映射示例（追加到同一 ontomap；`<actionId>` �
 ### 三种关系实现：fk、n:n、graph
 
 - **`fk`**：一端持有另一端主键，`fromField` 与 `toField` 是两张表上的真实列；连接条件 `fromClass.fromField = toClass.toField`。
-- **`n:n`**：通过中间表实现。`fromField`/`toField` 写两端各自主键列，`linkTable` 为中间表，`linkTableFromField`/`linkTableToField` 为中间表中存两端主键的两个不同列。中间表须先通过结构提案由数据库侧建好；`set-ontomap` 只保存语义。关系型适配器按中间表 join，若实际数据多对多但声明为 `fk` 会被拒绝；图适配器（如 Neo4j）将 `n:n` 实现为原生关系，不物化 `linkTable`。
+- **`n:n`**：通过中间表实现。`fromField`/`toField` 写两端各自主键列，`linkTable` 为中间表，`linkTableFromField`/`linkTableToField` 为中间表中存两端主键的两个不同列。`set-ontomap` 只保存语义；支持的关系型适配器通过显式 `materialize` 创建缺失中间表，不支持时再走结构提案。关系型适配器按中间表 join，若实际数据多对多但声明为 `fk` 会被拒绝；图适配器（如 Neo4j）将 `n:n` 实现为原生关系，不物化 `linkTable`。
 - **`graph`**：图数据源的原生边，无需 `fromField`/`toField`。
 
 `n:n` 关系定义示例：
@@ -147,7 +147,7 @@ Interface 定义与实现映射示例（追加到同一 ontomap；`<actionId>` �
 }
 ```
 
-对应物理中间表（提交到 `propose-schema` 提案的 PostgreSQL 示例）：
+对应物理中间表（支持的关系型适配器可由 `materialize` 创建；仅在不能物化时提交到 `propose-schema`）：
 
 ```sql
 CREATE TABLE student_guardian_link (

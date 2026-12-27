@@ -58,17 +58,15 @@ class PraxisRuntimeHelperTest {
             return Response()
 
         q.requests.request = request
-        upload_calls = []
+        knowledge_calls = []
 
-        def post(url, params=None, files=None, data=None, headers=None, **kwargs):
-            upload_calls.append({
-                "url": url,
-                "params": params,
-                "filename": files["files"][0],
-                "bytes": files["files"][1].read(),
-                "metadata": data["metadata"],
-                "headers": headers,
-            })
+        def post(url, params=None, files=None, data=None, headers=None, json=None, **kwargs):
+            call = {
+                "url": url, "params": params, "body": json, "headers": headers, "options": kwargs,
+            }
+            if files:
+                call.update(filename=files["files"][0], bytes=files["files"][1].read(), metadata=data["metadata"])
+            knowledge_calls.append(call)
             return Response()
 
         q.requests.post = post
@@ -79,13 +77,32 @@ class PraxisRuntimeHelperTest {
             str(staged), {"space_id": "space-1", "title": "Requirements"},
             "stable-upload-id", wait=True,
         )
-        assert upload_calls[0]["url"] == "http://workbench:3000/api/episteme/upload"
-        assert upload_calls[0]["params"] == {"wait": "true"}
-        assert upload_calls[0]["filename"] == "requirements.pdf"
-        assert upload_calls[0]["bytes"] == b"document-bytes"
-        assert json.loads(upload_calls[0]["metadata"]) == {"space_id": "space-1", "title": "Requirements"}
-        assert upload_calls[0]["headers"]["tk"] == "local-callback-token"
-        assert upload_calls[0]["headers"]["Idempotency-Key"] == "stable-upload-id"
+        assert knowledge_calls[0]["url"] == "http://workbench:3000/api/episteme/upload"
+        assert knowledge_calls[0]["params"] == {"wait": "true"}
+        assert knowledge_calls[0]["filename"] == "requirements.pdf"
+        assert knowledge_calls[0]["bytes"] == b"document-bytes"
+        assert json.loads(knowledge_calls[0]["metadata"]) == {"space_id": "space-1", "title": "Requirements"}
+        assert knowledge_calls[0]["headers"]["tk"] == "local-callback-token"
+        assert knowledge_calls[0]["headers"]["Idempotency-Key"] == "stable-upload-id"
+        q.knowledge_bind_attribute("Customer", "customer-1", "profile", "doc-1", "space-1")
+        q.knowledge_append_attribute(
+            "Customer", "customer-1", "profile", "Follow-up", "Called about renewal.",
+            "stable-append-id", wait=True,
+        )
+        assert knowledge_calls[1]["url"] == "http://workbench:3000/api/episteme/attribute-documents/bind"
+        assert knowledge_calls[1]["params"] is None
+        assert knowledge_calls[1]["body"] == {
+            "class_name": "Customer", "object_id": "customer-1", "attribute_name": "profile",
+            "document_id": "doc-1", "space_id": "space-1",
+        }
+        assert knowledge_calls[2]["url"] == "http://workbench:3000/api/episteme/attribute-documents/append"
+        assert knowledge_calls[2]["params"] == {"wait": "true"}
+        assert knowledge_calls[2]["body"] == {
+            "class_name": "Customer", "object_id": "customer-1", "attribute_name": "profile",
+            "section_title": "Follow-up", "content": "Called about renewal.",
+        }
+        assert knowledge_calls[2]["headers"]["Idempotency-Key"] == "stable-append-id"
+        assert knowledge_calls[2]["options"] == {"timeout": 120, "allow_redirects": False}
         run = q.praxis_start_run(
             "campus_midterm_check_v1",
             inputs={"s1": {"task_id": "task-1"}},

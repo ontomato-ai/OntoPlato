@@ -163,6 +163,7 @@ export const DELETE_DASHBOARD_GROUP = "dashboards.deleteGroup";
 export const RENAME_DASHBOARD_CARD = "dashboardCards.rename";
 export const DELETE_DASHBOARD_CARD = "dashboardCards.delete";
 export const DELETE_OBJECT_TYPE = "objectTypes.delete";
+export const MATERIALIZE_OBJECT_TYPE = "objectTypes.materialize";
 export const DELETE_ATTRIBUTE = "attributes.delete";
 export const DELETE_RELATIONSHIP = "relationships.delete";
 export const DELETE_INTERFACE = "interfaces.delete";

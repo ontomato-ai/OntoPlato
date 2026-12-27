@@ -34,6 +34,7 @@ const summary = applicationMetadataSchema.pick({ names: true, descriptions: true
   canCopy: z.boolean(),
   entryCount: z.number().int().nonnegative(),
   allowStandalone: z.boolean(),
+  allowSharing: z.boolean().optional(),
   category: applicationCategorySchema.optional(),
   updatedAt: z.string().optional(),
   ownerName: z.string().optional(),
@@ -74,12 +75,13 @@ export type ApplicationCatalogueFormRequest = z.infer<typeof applicationCatalogu
 
 export const applicationIdentityUpdateSchema = applicationMetadataSchema.pick({ names: true, descriptions: true, icon: true }).extend({
   allowStandalone: z.boolean().optional(),
+  allowSharing: z.boolean().optional(),
 });
 export const applicationCatalogueCreateSchema = registerApplicationPanelUsesRequestSchema.required({
   declaration: true, initialOpenEntryIds: true,
 });
 export const applicationEntriesUpdateSchema = registerApplicationPanelUsesRequestSchema.omit({
-  declaration: true, initialOpenEntryIds: true, allowStandalone: true, category: true,
+  declaration: true, initialOpenEntryIds: true, allowStandalone: true, allowSharing: true, category: true,
 });
 
 const sourcePath = z.string().regex(/^\/(?!\/)/);
@@ -101,7 +103,7 @@ const sourceEntry = sourceEntryBase.passthrough().superRefine((entry, ctx) => {
   }
 }) as unknown as typeof sourceEntryBase;
 
-export const applicationSourceManifestSchema = registerApplicationPanelUsesRequestSchema.extend({
+export const applicationSourceManifestSchema = registerApplicationPanelUsesRequestSchema.omit({ allowSharing: true }).extend({
   declaration: applicationMetadataSchema,
   entry: sourceEntry,
 });

@@ -20,7 +20,7 @@ export interface LitellmEntry {
     top_p?: number;
   };
   model_info: {
-    mode: "chat" | "embedding" | "rerank";
+    mode: "chat" | "embedding" | "rerank" | "transcription";
     max_input_tokens?: number;
     max_output_tokens?: number;
     supports_vision?: boolean;
