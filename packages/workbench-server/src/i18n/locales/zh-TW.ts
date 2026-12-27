@@ -183,6 +183,8 @@ export const zhTW = {
   "panels.gewu.write": "更新格物工作台",
   "panels.gewu.removeModel": "一鍵刪除本體模型",
   "panels.gewu.publishCurrent": "發佈本體版本",
+  "panels.gewu.previewPlatformOntologyPublish": "發佈本體定義到 OntoPlato",
+  "panels.gewu.publishPlatformOntology": "發佈本體定義到 OntoPlato",
   "panels.gewu.checkCurrent": "執行發佈檢查",
   "panels.dataSync.operations.createRelease": "建立同步任務",
   "panels.dataSync.operations.cancelRelease": "取消同步執行",

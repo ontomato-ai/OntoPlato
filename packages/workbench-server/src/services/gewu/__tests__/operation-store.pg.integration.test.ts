@@ -55,6 +55,20 @@ function intent(id: number, options: {
   } as PanelHumanOperationIntent;
 }
 
+function publishIntent(id: number, planHash: string, options: {
+  dispatched?: boolean; outcome?: PanelHumanOperationIntent["outcome"];
+  ontologyId?: number; progress?: unknown;
+} = {}): PanelHumanOperationIntent {
+  const targetOntology = options.ontologyId ?? 9;
+  const base = intent(id, { dispatched: options.dispatched ?? true, outcome: options.outcome ?? null, ontology: targetOntology });
+  return {
+    ...base,
+    operation: { ...base.operation, handlerRef: "gewu.publishPlatformOntology" },
+    basis: { planHash, projectId: 7, ontologyId: targetOntology },
+    ...(options.progress !== undefined ? { gewuPublishProgress: options.progress } : {}),
+  } as PanelHumanOperationIntent;
+}
+
 async function seed(value: PanelHumanOperationIntent) {
   await admin!.query(`INSERT INTO "${schema}".panel_operation_intents
     (domain_id,id,owner_id,question_id,intent) VALUES($1,$2,$3,$4,$5)`,
@@ -68,6 +82,15 @@ describe("operation-store integration fixture", () => {
       intent(4, { dispatched: true, outcome: null }), intent(5, { writeResolution: resolution })]) {
       expect(readStoredPanelOperationIntent(value)).toMatchObject({kind: "current", intent: {intentId: value.intentId}});
     }
+    const progress = {
+      version: 1, planHash: "a".repeat(64), action: "start", attempt: 1, status: "running",
+      completed: [], currentStep: null, lastError: null,
+      platformVersion: { available: false, digest: "b".repeat(64) },
+    };
+    const publish = { ...publishIntent(6, progress.planHash), gewuPublishProgress: progress };
+    expect(readStoredPanelOperationIntent(publish)).toMatchObject({
+      kind: "current", intent: { intentId: publish.intentId, gewuPublishProgress: progress },
+    });
   });
 });
 
@@ -145,5 +168,113 @@ suite("operation-store real PostgreSQL guard SQL", () => {
     expect(await panelOperationStore.recordWriteResolution(owner, unknown.intentId, resolution)).toBe(true);
     expect(await panelOperationStore.recordWriteResolution(owner, unknown.intentId, resolution)).toBe(false);
     expect(await panelOperationStore.insertGuardedGewuWrite(owner, intent(4), guard)).toMatchObject({ kind: "inserted" });
+  });
+
+  it("serializes same-plan claims, refuses terminal re-claims, and allows a fresh attempt after terminal rows", async () => {
+    const planA = "a".repeat(64), planB = "b".repeat(64);
+    const progress = (planHash: string, marker: string) => ({
+      version: 1, planHash, action: "start", attempt: 0, status: "running",
+      completed: [], currentStep: null, lastError: null,
+      platformVersion: { available: false, digest: "c".repeat(64) }, marker,
+    });
+    const a = publishIntent(1, planA);
+    const b = publishIntent(2, planA);
+    await seed(a); await seed(b);
+    const [first, second] = await Promise.all([
+      panelOperationStore.claimGewuPublishExecution(owner, a.intentId, planA, progress(planA, "a")),
+      panelOperationStore.claimGewuPublishExecution(owner, b.intentId, planA, progress(planA, "b")),
+    ]);
+    expect([first, second].filter(Boolean)).toHaveLength(1);
+    const running = await admin!.query(
+      `SELECT count(*)::int AS count FROM "${schema}".panel_operation_intents
+       WHERE intent->'gewuPublishProgress'->>'status'='running'`,
+    );
+    expect(running.rows[0].count).toBe(1);
+    expect(await panelOperationStore.claimGewuPublishExecution(owner, a.intentId, planA, progress(planA, "again-a"))).toBe(false);
+    expect(await panelOperationStore.claimGewuPublishExecution(owner, b.intentId, planA, progress(planA, "again-b"))).toBe(false);
+
+    await admin!.query(`TRUNCATE TABLE "${schema}".panel_operation_intents`);
+    const terminal = publishIntent(3, planB, {
+      outcome: { kind: "refusal", code: "REFUSED", message: "not written" },
+      progress: { ...progress(planB, "terminal"), status: "failed" },
+    });
+    await seed(terminal);
+    expect(await panelOperationStore.claimGewuPublishExecution(owner, terminal.intentId, planB, progress(planB, "terminal-retry"))).toBe(false);
+    const outcomeOnly = publishIntent(4, planB, { outcome: { kind: "unknown", message: "lost reply" } });
+    await seed(outcomeOnly);
+    expect(await panelOperationStore.claimGewuPublishExecution(owner, outcomeOnly.intentId, planB, progress(planB, "outcome-only"))).toBe(false);
+    const fresh = publishIntent(5, planB);
+    await seed(fresh);
+    expect(await panelOperationStore.claimGewuPublishExecution(owner, fresh.intentId, planB, progress(planB, "fresh"))).toBe(true);
+  });
+
+  it("handles JSON null and missing outcomes/progress and blocks different plan hashes for the same target", async () => {
+    const planA = "a".repeat(64), planB = "b".repeat(64);
+    const running = (planHash: string) => ({
+      version: 1, planHash, action: "start", attempt: 0, status: "running",
+      completed: [], currentStep: null, lastError: null,
+      platformVersion: { available: false, digest: "c".repeat(64) },
+    });
+    const jsonNull = publishIntent(1, planA, { progress: running(planA) });
+    await seed(jsonNull);
+    const nullType = await admin!.query(
+      `SELECT jsonb_typeof(intent->'outcome') AS outcome_type,
+              intent->'outcome'='null'::jsonb AS outcome_is_json_null,
+              intent->'gewuPublishProgress'->>'status' AS progress_status
+       FROM "${schema}".panel_operation_intents WHERE id=$1`, [jsonNull.intentId]);
+    expect(nullType.rows[0]).toEqual({ outcome_type: "null", outcome_is_json_null: true, progress_status: "running" });
+    const competitor = publishIntent(2, planB);
+    await seed(competitor);
+    expect(await panelOperationStore.claimGewuPublishExecution(owner, competitor.intentId, planB, running(planB))).toBe(false);
+
+    await admin!.query(`TRUNCATE TABLE "${schema}".panel_operation_intents`);
+    const missing = publishIntent(3, planA, { progress: running(planA) });
+    await seed(missing);
+    await admin!.query(`UPDATE "${schema}".panel_operation_intents SET intent=intent #- '{outcome}' WHERE id=$1`, [missing.intentId]);
+    const missingShape = await admin!.query(
+      `SELECT intent ? 'outcome' AS has_outcome,
+              intent->'gewuPublishProgress'->>'status' AS progress_status
+       FROM "${schema}".panel_operation_intents WHERE id=$1`, [missing.intentId]);
+    expect(missingShape.rows[0]).toEqual({ has_outcome: false, progress_status: "running" });
+    const sameTarget = publishIntent(4, planB);
+    const otherTarget = publishIntent(5, planB, { ontologyId: 8 });
+    await seed(sameTarget); await seed(otherTarget);
+    expect(await panelOperationStore.claimGewuPublishExecution(owner, sameTarget.intentId, planB, running(planB))).toBe(false);
+    expect(await panelOperationStore.claimGewuPublishExecution(owner, otherTarget.intentId, planB, running(planB))).toBe(true);
+  });
+
+  it("atomically claims one of two different plan hashes for the same target while allowing different targets", async () => {
+    const planA = "a".repeat(64), planB = "b".repeat(64), planC = "c".repeat(64), planD = "d".repeat(64);
+    const running = (planHash: string) => ({
+      version: 1, planHash, action: "start", attempt: 0, status: "running",
+      completed: [], currentStep: null, lastError: null,
+      platformVersion: { available: false, digest: "e".repeat(64) },
+    });
+    const a = publishIntent(1, planA);
+    const b = publishIntent(2, planB);
+    await seed(a); await seed(b);
+    const sameTarget = await Promise.all([
+      panelOperationStore.claimGewuPublishExecution(owner, a.intentId, planA, running(planA)),
+      panelOperationStore.claimGewuPublishExecution(owner, b.intentId, planB, running(planB)),
+    ]);
+    expect(sameTarget.filter(Boolean)).toHaveLength(1);
+    expect((await admin!.query(
+      `SELECT count(*)::int AS count FROM "${schema}".panel_operation_intents
+       WHERE intent->'gewuPublishProgress'->>'status'='running'`,
+    )).rows[0].count).toBe(1);
+
+    await admin!.query(`TRUNCATE TABLE "${schema}".panel_operation_intents`);
+    const c = publishIntent(3, planC, { ontologyId: 9 });
+    const d = publishIntent(4, planD, { ontologyId: 8 });
+    await seed(c); await seed(d);
+    const differentTarget = await Promise.all([
+      panelOperationStore.claimGewuPublishExecution(owner, c.intentId, planC, running(planC)),
+      panelOperationStore.claimGewuPublishExecution(owner, d.intentId, planD, running(planD)),
+    ]);
+    expect(differentTarget).toEqual([true, true]);
+    expect((await admin!.query(
+      `SELECT count(*)::int AS count FROM "${schema}".panel_operation_intents
+       WHERE intent->'gewuPublishProgress'->>'status'='running'`,
+    )).rows[0].count).toBe(2);
   });
 });

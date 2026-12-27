@@ -90,6 +90,21 @@ export const panelOperationStore = {
     // remain visible to an explicit owner reconciliation.
     return rows.map(row => ({ id: String(row.id), intent: row.intent }));
   },
+  async listPlatformOntologyPublishIntents(owner: AssistantOwner) {
+    const { rows } = await db().query<{ id: string; intent: unknown }>(
+      `SELECT id,intent FROM ${t("panel_operation_intents")}
+       WHERE domain_id=$1
+         AND intent->'operation'->>'handlerRef'='gewu.publishPlatformOntology'
+         AND intent->>'dispatched'='true'
+         AND intent->'invalidated' IS NULL
+       ORDER BY id`,
+      [owner.domainId],
+    );
+    // Keep raw rows for the domain-scoped publisher service: one domain/ontology's positive
+    // confirmation history is the only basis for definition attribution, while
+    // unresolved publish intents block the same ontology until read-only review.
+    return rows.map(row => ({ id: String(row.id), intent: row.intent }));
+  },
   async find(owner: AssistantOwner, id: string) {
     const row = (await db().query(`SELECT intent,owner_id FROM ${t("panel_operation_intents")} WHERE domain_id=$1 AND id=$2`, [owner.domainId,id])).rows[0];
     if (!row) return null;
@@ -319,6 +334,98 @@ export const panelOperationStore = {
   },
   async outcome(owner: AssistantOwner, id: string, outcome: PanelOperationOutcome) {
     await db().query(`UPDATE ${t("panel_operation_intents")} SET intent=jsonb_set(intent,'{outcome}',$4::jsonb) WHERE domain_id=$1 AND owner_id=$2 AND id=$3`, [owner.domainId,owner.userId,id,JSON.stringify(outcome)]);
+  },
+  async setGewuPublishProgress(owner: AssistantOwner, id: string, progress: unknown): Promise<boolean> {
+    const result = await db().query(
+      `UPDATE ${t("panel_operation_intents")}
+       SET intent=jsonb_set(intent,'{gewuPublishProgress}',$4::jsonb)
+       WHERE domain_id=$1 AND owner_id=$2 AND id=$3
+         AND intent->'operation'->>'handlerRef'='gewu.publishPlatformOntology'
+         AND intent->>'dispatched'='true' AND intent->'invalidated' IS NULL
+       RETURNING id`,
+      [owner.domainId, owner.userId, id, JSON.stringify(progress)],
+    );
+    return (result.rowCount ?? 0) > 0;
+  },
+  /**
+   * Atomically claims execution for one confirmed publication plan. The advisory
+   * lock is domain-scoped for this handler, so different plan hashes racing for
+   * the same ontology cannot both pass. Actual in-flight conflicts are scoped
+   * to the target project/ontology. JSONB outcome/progress presence checks use
+   * real JSON null semantics: missing keys and JSON null are both unset.
+   */
+  async claimGewuPublishExecution(
+    owner: AssistantOwner,
+    id: string,
+    planHash: string,
+    progress: unknown,
+  ): Promise<boolean> {
+    const lockKey = createHash("sha256").update(stableJson([
+      owner.domainId, "gewu.publishPlatformOntology",
+    ])).digest("hex");
+    return transaction(async client => {
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [lockKey]);
+      const target = await client.query<{ id: string; intent: unknown }>(
+        `SELECT id,intent FROM ${t("panel_operation_intents")}
+         WHERE domain_id=$1 AND owner_id=$2 AND id=$3
+         FOR UPDATE`,
+        [owner.domainId, owner.userId, id],
+      );
+      const targetRow = target.rows[0];
+      if (!targetRow) return false;
+      const targetIntent = targetRow.intent && typeof targetRow.intent === "object"
+        ? targetRow.intent as {
+          dispatched?: unknown; invalidated?: unknown; outcome?: unknown;
+          operation?: { handlerRef?: unknown };
+          basis?: { planHash?: unknown; projectId?: unknown; ontologyId?: unknown };
+          gewuPublishProgress?: unknown;
+        }
+        : null;
+      if (!targetIntent || targetIntent.dispatched !== true || targetIntent.invalidated != null ||
+          targetIntent.operation?.handlerRef !== "gewu.publishPlatformOntology" ||
+          targetIntent.basis?.planHash !== planHash ||
+          (targetIntent.outcome !== undefined && targetIntent.outcome !== null) ||
+          (targetIntent.gewuPublishProgress !== undefined && targetIntent.gewuPublishProgress !== null)) {
+        return false;
+      }
+      const projectId = Number(targetIntent.basis?.projectId);
+      const ontologyId = Number(targetIntent.basis?.ontologyId);
+      if (!Number.isSafeInteger(projectId) || projectId <= 0 ||
+          !Number.isSafeInteger(ontologyId) || ontologyId <= 0) return false;
+      const { rows } = await client.query<{ id: string; intent: unknown }>(
+        `SELECT id,intent FROM ${t("panel_operation_intents")}
+         WHERE domain_id=$1
+           AND intent->'operation'->>'handlerRef'='gewu.publishPlatformOntology'
+           AND intent->'basis'->>'projectId'=$2
+           AND intent->'basis'->>'ontologyId'=$3
+           AND intent->>'dispatched'='true' AND intent->'invalidated' IS NULL
+           AND id<>$4
+           AND (intent->'outcome' IS NULL OR intent->'outcome' = 'null'::jsonb)
+           AND (
+             intent->'gewuPublishProgress'->>'status'='running'
+             OR (
+               (intent->'gewuPublishProgress' IS NULL OR intent->'gewuPublishProgress' = 'null'::jsonb)
+               AND (intent->'basis'->'publishPlan' IS NULL OR intent->'basis'->'publishPlan' = 'null'::jsonb)
+             )
+           )
+         FOR UPDATE`,
+        [owner.domainId, String(projectId), String(ontologyId), id],
+      );
+      if (rows.length) return false;
+      const updated = await client.query(
+        `UPDATE ${t("panel_operation_intents")}
+         SET intent=jsonb_set(intent,'{gewuPublishProgress}',$5::jsonb)
+         WHERE domain_id=$1 AND owner_id=$2 AND id=$3
+           AND intent->'operation'->>'handlerRef'='gewu.publishPlatformOntology'
+           AND intent->'basis'->>'planHash'=$4
+           AND intent->>'dispatched'='true' AND intent->'invalidated' IS NULL
+           AND (intent->'outcome' IS NULL OR intent->'outcome' = 'null'::jsonb)
+           AND (intent->'gewuPublishProgress' IS NULL OR intent->'gewuPublishProgress' = 'null'::jsonb)
+         RETURNING id`,
+        [owner.domainId, owner.userId, id, planHash, JSON.stringify(progress)],
+      );
+      return (updated.rowCount ?? 0) > 0;
+    });
   },
   async settings(owner: AssistantOwner, root: AgentSessionRef) {
     const row = (await db().query(`SELECT confirm_before_execute FROM ${t("panel_operation_settings")} WHERE domain_id=$1 AND owner_id=$2 AND provider_id=$3 AND session_id=$4`, [owner.domainId,owner.userId,root.providerId,root.sessionId])).rows[0];

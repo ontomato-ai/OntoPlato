@@ -11,6 +11,7 @@ import vue from '../../ui/node_modules/@vitejs/plugin-vue/dist/index.mjs';
 import {registerProductProjectionRequestSchema} from '../../../../packages/contracts/src/product-panels.ts';
 import {checkProjectionComponentCompatibility} from '../../../../packages/workbench-server/src/services/product-panels/component-wiring.ts';
 import {graphSnapshot,graphSubset} from '../modeling-candidate/graph-data.mjs';
+import {adaptWorkbenchPanelRegistrySource} from './adapters/fusion-panels.mjs';
 const file = p => fileURLToPath(new URL(p,import.meta.url)).replaceAll('\\','/');
 const read = p => readFileSync(file(p),'utf8');
 const ui = createRequire(file('../../ui/package.json'));
@@ -19,11 +20,43 @@ const src=file('../../ui/src/');
 const root=file('../modeling-candidate/');
 const ontologyGraphAdapterScript=readFileSync(file('adapters/ontology-graph-adapter.mjs'),'utf8');
 const ontologyGraphPath=(src+'views/project-workbench/WorkbenchOntologyGraph.vue').replaceAll('\\','/');
+const panelRegistryPath=(src+'components/workbench/panelRegistry.js').replaceAll('\\','/');
+const firstPublishModalPath=(src+'views/project-workbench/WorkbenchFirstPublishModal.vue').replaceAll('\\','/');
 const nativeWorkbenchPath=file('adapters/NativeWorkbench.vue');
-const originalProjectPath=(src+'views/project-workbench/ProjectWorkbench.vue').replaceAll('\\','/');
+function platformPublishModal(code){
+ let source=code.replaceAll('\r\n','\n')
+ const replace=(from,to)=>{if(!source.includes(from))throw new Error('Review fused platform publish modal: '+from);source=source.replace(from,to)}
+ replace('    <div class="first-publish-footer">', `    <div v-if="platformPublish && !publishedVersion && !blockedHint && !preparing && !prepareError" class="first-publish-tips" role="status">
+      <p><strong>发布本体到 OntoPlato（受控分步发布）</strong></p>
+      <p v-if="platformPublish.error">{{ platformPublish.error }}</p>
+      <template v-if="platformPublish.preview">
+        <p>{{ platformPublish.preview.summary }}</p>
+        <p>新增 {{ platformPublish.preview.counts?.added ?? 0 }} · 修改 {{ platformPublish.preview.counts?.modified ?? 0 }} · 删除 {{ platformPublish.preview.counts?.removed ?? 0 }} · 未归属 {{ platformPublish.preview.counts?.unattributed ?? 0 }} · 约束未知 {{ platformPublish.preview.counts?.constraintsUnknown ?? 0 }}</p>
+        <p v-if="platformPublish.preview.publishPlan?.mode === 'staged' || platformPublish.planState || platformPublish.preview.activePublish">分步发布可能部分生效：已完成 {{ (platformPublish.planState || platformPublish.preview.activePublish)?.completedCount ?? 0 }}/{{ (platformPublish.planState || platformPublish.preview.activePublish)?.totalCount ?? platformPublish.preview.publishPlan?.steps?.length ?? 0 }} 步；平台没有原子回滚。未知步骤不会自动重放。</p>
+        <p v-if="platformPublish.preview.publishPlan?.hash">计划哈希 {{ platformPublish.preview.publishPlan.hash.slice(0, 12) }} · 平台定义摘要 {{ platformPublish.preview.platform?.digest?.slice(0, 12) }}（非平台版本令牌）</p>
+        <p v-if="(platformPublish.planState || platformPublish.preview.activePublish)?.pendingStepIds?.length">未完成步骤 {{ (platformPublish.planState || platformPublish.preview.activePublish).pendingStepIds.length }} 项 · 未知步骤 {{ (platformPublish.planState || platformPublish.preview.activePublish).unknownStepIds?.length ?? 0 }} 项 · 失败步骤 {{ (platformPublish.planState || platformPublish.preview.activePublish).failedStepId || '无' }}</p>
+        <p v-if="platformPublish.planState?.resumeBlocker?.message">{{ platformPublish.planState.resumeBlocker.message }}</p>
+        <p v-if="platformPublish.planState?.lastError">{{ platformPublish.planState.lastError.message }}</p>
+        <p v-for="item in (platformPublish.preview.limitations || [])" :key="item">{{ item }}</p>
+        <p v-for="item in (platformPublish.preview.blockers || [])" :key="item.code + item.message"><strong>{{ item.message }}</strong></p>
+        <p v-if="platformPublish.result?.message">{{ platformPublish.result.message }}</p>
+      </template>
+      <p v-else-if="!platformPublish.error">只发布当前明确选中的本体工作稿中的对象、属性、关系；不创建同步任务、不建表、不写业务数据，也不发布问数语义。</p>
+    </div>
+
+    <div class="first-publish-footer">`)
+ replace('        <a-button :disabled="submitting" @click="submit(true)">{{ $t(\'保存为待提交版本\') }}</a-button>', '        <a-button v-if="platformPublish" :loading="platformPublish.loading" :disabled="submitting || preparing || !(platformPublish.planState || platformPublish.preview?.activePublish)?.canResume" @click="$emit(\'publish-platform\', \'resume\', (platformPublish.planState || platformPublish.preview?.activePublish)?.planHash)">继续分步发布</a-button>\n        <a-button v-if="platformPublish" :disabled="submitting || preparing || platformPublish.loading" @click="$emit(\'check-platform-publish\')">核对</a-button>\n        <a-button v-if="platformPublish" danger :loading="platformPublish.loading" :disabled="submitting || preparing || !(platformPublish.planState || platformPublish.preview?.activePublish)?.canStop" @click="$emit(\'publish-platform\', \'stop\', (platformPublish.planState || platformPublish.preview?.activePublish)?.planHash)">停止分步发布</a-button>\n        <a-button v-if="platformPublish" :loading="platformPublish.loading" :disabled="submitting || preparing || !platformPublish.ontologyId" @click="$emit(\'publish-platform\')">发布本体到 OntoPlato</a-button>\n        <a-button :disabled="submitting" @click="submit(true)">{{ $t(\'保存为待提交版本\') }}</a-button>')
+ replace('  delivery: { type: Object, default: null },\n})', '  delivery: { type: Object, default: null },\n  platformPublish: { type: Object, default: null },\n})')
+ replace("const emit = defineEmits(['update:open', 'confirm', 'retry', 'go-to-sync', 'go-to-governance', 'initialize-target'])", "const emit = defineEmits(['update:open', 'confirm', 'retry', 'go-to-sync', 'go-to-governance', 'initialize-target', 'publish-platform', 'check-platform-publish'])")
+ return source
+}const originalProjectPath=(src+'views/project-workbench/ProjectWorkbench.vue').replaceAll('\\','/');
 const originalProjectStyles=parse(readFileSync(originalProjectPath,'utf8'),{filename:originalProjectPath}).descriptor.styles.filter(style=>style.scoped).map(style=>`<style scoped>${style.content}</style>`).join('\n');
 const nativeAdaptersPlugin={name:'gewu-native-adapters',enforce:'pre',transform(code,id){
  const normalized=id.replaceAll('\\','/').split('?')[0];
+ if(normalized===panelRegistryPath&&!id.includes('?')){
+   return {code:adaptWorkbenchPanelRegistrySource(code,file('adapters/fusion-panels.mjs')),map:null};
+ }
+ if(normalized===firstPublishModalPath&&!id.includes('?'))return {code:platformPublishModal(code),map:null};
  if(normalized===ontologyGraphPath&&!id.includes('?')){
   const {descriptor}=parse(code,{filename:ontologyGraphPath});
   const classNames=node=>String(node?.props?.find(prop=>prop.type===6&&prop.name==='class')?.value?.content||'').split(/\s+/);
@@ -121,6 +154,8 @@ function nativeRuntimeHelpers(currentPageContext){
 `,{loader:'ts'}).code
 const layout=`<script setup>
 ${sdkComponentOut?'':viewImports}
+import {selectWorkbenchPanel,closeWorkbenchPanel,closeOtherWorkbenchPanels,closeAllWorkbenchPanels,workbenchSelectedMenuKey,fusionWorkbenchPanelMenu} from '${file('adapters/workbench-panel-tabs.mjs')}'
+import {publishPlatformOntologyThroughBridge} from '${file('../shared/platform-ontology-publish.mjs')}'
 import ManualWorkspace from 'gewu-manual-workspace'
 import WorkbenchManualModelingWorkbench from '@/views/project-workbench/WorkbenchManualModelingWorkbench.vue'
 import ObjectModal from '@/views/ontology-modeling/components/ObjectModal.vue'
@@ -1115,9 +1150,9 @@ async function copyConversationId(){if(!id.value)return;try{await navigator.clip
 import {ApartmentOutlined,DatabaseOutlined,ReadOutlined,BarChartOutlined,ToolOutlined,CloudSyncOutlined,SyncOutlined,ClockCircleOutlined,FolderOutlined,AppstoreOutlined,PlusOutlined} from '@ant-design/icons-vue'
 import {buildProjectModuleNavItems} from '@/utils/projectWorkspaceNavigation'
 const t=$t
-${shell(730,740,'WORKBENCH_MODULE_MENU').replace("  { key: 'workbench-analytics'", "  { key: 'workbench-questions', label: t('业务问题'), tab: 'questions', panelKey: 'ontology.questions', trailing: [] },\n  { key: 'workbench-analytics'")}
+${shell(730,740,'WORKBENCH_MODULE_MENU').replace("  { key: 'workbench-analytics'", "  fusionWorkbenchPanelMenu(t),\n  { key: 'workbench-analytics'")}
 ${shell(883,896,'SHELL_MENU_ICONS')}
-const navItems=computed(()=>buildProjectModuleNavItems().map(item=>item.key==='project-remote-plugin'?{...item,panelKey:'sync.plugin'}:item))
+const navItems=computed(()=>buildProjectModuleNavItems().map(item=>item.key==='project-remote-plugin'?{...item,label:t('发布与同步'),panelKey:'sync.plugin'}:item))
 ${shell(904,917,'shellMenuItems')}
 ${shell(935,939,'formatShellMenuCount')}
 const shellRollback=null
@@ -1127,7 +1162,7 @@ const slots=useSlots()
 const isConnected=item=>['ontology.model','ontology.data','ontology.questions'].includes(item.panelKey)||(item.panelKey==='sync.plugin'&&!!slots.sync)
 const shellMenuCount=()=>''
 const rightMaximized=ref(false),shellLayout=reactive({leftWidth:210,leftVisible:true,rightVisible:true,openPanels:['ontology.model'],rightWidth:720,centerWidth:940})
-const selectedKey=computed(()=>shellLayout.rightVisible?shellMenuItems.value.find(item=>item.panelKey===rightActivePanel.value)?.key:null)
+const selectedKey=computed(()=>shellLayout.rightVisible?workbenchSelectedMenuKey(shellMenuItems.value,rightActivePanel.value):null)
 const showFullRail=computed(()=>shellLayout.leftVisible)
 const SHELL_LEFT_COLLAPSED=60
 ${shell(382,387,'shellLeftStyle').replaceAll('shellLayout.value','shellLayout')}
@@ -2193,6 +2228,88 @@ function readyForDirectPublish(pid,oid){
  }
  return true
 }
+const platformOntologyPublish=reactive({loading:false,ontologyId:0,preview:null,error:'',result:null,planState:null,action:'start'})
+let platformPublishEpoch=0
+function applyPlatformPublishPreview(preview){
+ platformOntologyPublish.preview=preview||null
+ platformOntologyPublish.planState=preview?.activePublish||platformOntologyPublish.planState||null
+}
+async function refreshPlatformPublishPreview(){
+ if(platformOntologyPublish.loading||!releaseFirstPublishOpen.value)return
+ const pid=Number(nativeModelContext.value.projectId||0),oid=Number(nativeModelContext.value.ontologyId||0)
+ if(!oid||pid!==Number(releaseProjectId.value||0)||oid!==Number(releaseOntologyId.value||0)||oid!==Number(platformOntologyPublish.ontologyId||0)){
+  platformOntologyPublish.error='当前本体已切换，请重新打开发布窗口后再核对；未写入任何内容。';return
+ }
+ const epoch=++platformPublishEpoch,context=contextEpoch
+ const stillCurrent=()=>releaseFirstPublishOpen.value&&epoch===platformPublishEpoch&&context===contextEpoch&&
+  Number(nativeModelContext.value.projectId||0)===pid&&Number(nativeModelContext.value.ontologyId||0)===oid
+ platformOntologyPublish.loading=true;platformOntologyPublish.error=''
+ try{
+  const preview=await requireBridge().previewPlatformOntologyPublish(oid)
+  if(!stillCurrent())return
+  applyPlatformPublishPreview(preview)
+  if(preview?.blocker)platformOntologyPublish.error=preview.blocker.message
+ }catch{
+  if(stillCurrent())platformOntologyPublish.error='核对失败，未写入任何内容；请稍后重试只读核对。'
+ }finally{if(epoch===platformPublishEpoch)platformOntologyPublish.loading=false}
+}
+async function publishPlatformOntologyDefinition(action='start',planId=''){
+ if(action&&typeof action==='object')action='start'
+ if(platformOntologyPublish.loading||!releaseFirstPublishOpen.value)return
+ const pid=Number(nativeModelContext.value.projectId||0),oid=Number(nativeModelContext.value.ontologyId||0)
+ if(!oid||pid!==Number(releaseProjectId.value||0)||oid!==Number(releaseOntologyId.value||0)||oid!==Number(platformOntologyPublish.ontologyId||0)){
+  platformOntologyPublish.error='当前本体已切换，请重新打开发布窗口后再发布；未写入任何内容。';return
+ }
+ const epoch=++platformPublishEpoch,context=contextEpoch
+ const stillCurrent=()=>releaseFirstPublishOpen.value&&epoch===platformPublishEpoch&&context===contextEpoch&&
+  Number(nativeModelContext.value.projectId||0)===pid&&Number(nativeModelContext.value.ontologyId||0)===oid
+ platformOntologyPublish.loading=true;platformOntologyPublish.error='';platformOntologyPublish.action=action
+ if(action==='start'){platformOntologyPublish.result=null;platformOntologyPublish.planState=null}
+ try{
+  const outcome=await publishPlatformOntologyThroughBridge(requireBridge(),{ontologyId:oid,action,
+   ...(planId?{planId:String(planId)}:{}),isCurrent:stillCurrent})
+  if(!stillCurrent())return
+  applyPlatformPublishPreview(outcome.preview)
+  if(outcome.activePublish||outcome.result?.planState)platformOntologyPublish.planState=outcome.activePublish||outcome.result.planState
+  platformOntologyPublish.result=outcome.result||null
+  if(outcome.status==='blocked'||outcome.blocked){
+   platformOntologyPublish.error=outcome.blocker?.message||outcome.preview?.blocker?.message||'当前差异不能按已确认范围安全发布，未写入任何内容。';return
+  }
+  if(outcome.status==='noop'){
+   platformOntologyPublish.result=null;antMessage.info(outcome.message||outcome.preview?.plan?.summary||'当前没有需要写入的差异，本次未写入。');return
+  }
+  if(outcome.status==='needs_review'||outcome.status==='partial'){
+   platformOntologyPublish.error=outcome.warning?.message||'分步发布仅部分完成，平台可能已部分生效；请核对后再决定继续或停止。';antMessage.warning(platformOntologyPublish.error);return
+  }
+  if(outcome.status==='stopped'){
+   platformOntologyPublish.error='';antMessage.info(outcome.message||'分步发布已停止，已完成部分可能已经生效；未完成部分不会自动继续。');return
+  }
+  if(outcome.status==='already_synchronized'){
+   antMessage.info(outcome.message||'平台正式定义当前已匹配，本次未写入，也不建立归属；请只读核对。');return
+  }
+  if(outcome.status==='executed'&&outcome.result?.verification?.complete===true&&outcome.result?.planState?.status==='completed'&&outcome.result?.attribution?.attributable===true){
+   antMessage.success(outcome.result?.message||'分步发布已完成；约束和平台版本令牌不在可核对范围。');return
+  }
+  platformOntologyPublish.error='未收到完整、可归因且逐步骤同源回读一致的发布回执；请核对已完成范围，不要重复提交。'
+ }catch(error){
+  if(!stillCurrent())return
+  const unknown=error?.outcomeKind==='unknown'||String(error?.code||'').includes('OUTCOME_UNKNOWN')
+  const afterDispatch=String(error?.code||'')==='PLATFORM_ONTOLOGY_CONTEXT_CHANGED_AFTER_DISPATCH'
+  // Only a read-only preview is refreshed here. Never start a new plan or replay in the catch path.
+  try{
+   const preview=await requireBridge().previewPlatformOntologyPublish(oid)
+   if(stillCurrent())applyPlatformPublishPreview(preview)
+  }catch{}
+  if(!stillCurrent())return
+  platformOntologyPublish.error=afterDispatch
+   ?'写入调用已返回但当前本体或页面上下文已经切换；旧结果不会应用到新页面，也不能证明没有写入。请回到原上下文只读核对，不要重复提交。'
+   :unknown
+    ?'本步骤写入结果未知，平台可能仍在执行或延迟生效。请先只读核对完成范围；系统不会自动重试，未核实前不能继续。'
+    :String(error?.code||'')==='PLATFORM_ONTOLOGY_CONTEXT_CHANGED'
+     ?'当前本体或页面上下文已切换，旧预检没有发起确认或写入；请重新核对当前本体。'
+     :'发布未完成。请核对当前差异、已完成步骤和平台正式本体；若结果未知，请先回读核对，不要重复提交。'
+ }finally{if(epoch===platformPublishEpoch)platformOntologyPublish.loading=false}
+}
 async function openReleasePublishModal(retry){
  if(directPreview.value)return antMessage.warning('当前为直映预览，请返回本体后再发布。')
  const {projectId,ontologyId}=nativeModelContext.value
@@ -2204,6 +2321,7 @@ async function openReleasePublishModal(retry){
  releaseReviewTarget=null
  releaseFirstPublishVersion.value='';releaseFirstPublishPublishedVersion.value='';releaseFirstPublishBlockedHint.value=''
  releaseFirstPublishBlockedKind.value='waiver';releasePublishedDelivery.value=null;releaseFirstPublishError.value=''
+ platformPublishEpoch++;platformOntologyPublish.loading=false;platformOntologyPublish.ontologyId=ontologyId;platformOntologyPublish.preview=null;platformOntologyPublish.error='';platformOntologyPublish.result=null;platformOntologyPublish.planState=null;platformOntologyPublish.action='start'
  releaseFirstPublishPreparing.value=true;releaseFirstPublishOpen.value=true
  try{
   if(refresh){
@@ -2518,7 +2636,7 @@ const viewPorts={
   changes: { changeTodoCenterOpen, changeTodoInitialTab, workbenchChanges, changeProjectId, workbenchChangesLoading, changeTodoScopeIds, sourceTreeChangeProjection, locateSourceStructureChange, ontologyPendingPublishTodo, refreshChangeTodoCenter, handleSourceChangeDetailChanged, handleChangeCenterAiMerge, handleChangeCenterGotoPublish, sourceChangeDetailOpen, selectedSourceChange },
   checks: { governanceTodoCenterOpen, governanceCenterTab, governanceTodoState, governanceCheckPending, governanceCheckState, releaseCanPublish, releasePendingCandidateVersion, releasePendingCandidatePhase, releasePendingCandidateReady, releaseLatestPublishedVersion, governanceRates, governanceAttributeCoverage, changeGovernanceTopTab, runGovernanceCheck, handleGovernanceTodoAction, prefillGovernanceBatchAi, openReleasePublishModal, openGovernanceVersionTab },
   versions: { governanceCenterTab, releaseProjectId, releaseOntologyVersionLabel, releaseOntologyDraftStateLabel, releaseOntologyVersionHint, releaseModalTabs, governanceVersionTab, releaseGovernanceSections, releaseVersionTabBadge, releaseLoading, releaseError, releaseCanPublish, governanceTodoState, releasePendingCandidatePhase, releasePendingCandidateVersion, governanceTodoCenterOpen, openGovernanceVersionTab, loadReleaseChainState, handleReleaseSectionAction, handleReleaseRowAction, changeGovernanceTopTab, loadCandidateValidation },
-  publish: { releaseFirstPublishOpen, releaseFirstPublishVersion, releaseFirstPublishSubmitting, releaseFirstPublishPreparing, releaseFirstPublishError, releaseLatestPublishedVersion, releaseFirstPublishPublishedVersion, releaseFirstPublishBlockedHint, releaseFirstPublishBlockedKind, releasePublishedDelivery, confirmFirstPublish, openReleasePublishModal, goToSyncFromPublish, goToGovernanceFromFirstPublish, initializeReleaseTarget },
+  publish: { releaseFirstPublishOpen, releaseFirstPublishVersion, releaseFirstPublishSubmitting, releaseFirstPublishPreparing, releaseFirstPublishError, releaseLatestPublishedVersion, releaseFirstPublishPublishedVersion, releaseFirstPublishBlockedHint, releaseFirstPublishBlockedKind, releasePublishedDelivery, platformOntologyPublish, publishPlatformOntologyDefinition, refreshPlatformPublishPreview, confirmFirstPublish, openReleasePublishModal, goToSyncFromPublish, goToGovernanceFromFirstPublish, initializeReleaseTarget },
   waiver: { releaseWaiverOpen, releaseSelectedCandidate, releaseActiveSnapshot, releaseFindings, releaseWaiverSubmitting, submitReleaseWaiver },
   diff: { releaseDiffOpen, releaseDiffLoading, releaseDiffData },
   locks: { ontologyLockModal, nativeLockRows, ontologyLockSaving, nativeModelContext, submitNativeLock, submitNativeUnlock },
@@ -3662,16 +3780,18 @@ bind.load=function(id){const code=loadModel.call(this,id);if(id!==moduleId)retur
 import { useSlots } from 'vue'
 import ModelingSource from './ModelingSource.vue'
 const sourcePage=ref(null),sourceVisited=ref(false),syncRefreshKey=ref(0)
-function handleSelectPanel(key){if(!shellMenuItems.value.some(x=>x.panelKey===key&&isConnected(x)))return;if(!shellLayout.openPanels.includes(key))shellLayout.openPanels.push(key);rightActivePanel.value=key;shellLayout.rightVisible=true;if(key==='ontology.data')sourceVisited.value=true}
-function handleCloseOtherPanels(key){handleSelectPanel(key);shellLayout.openPanels=[key];if(key==='ontology.model')sourceVisited.value=false}
+function panelLayoutView(){return {get openPanels(){return shellLayout.openPanels},set openPanels(value){shellLayout.openPanels=value},get activePanel(){return rightActivePanel.value},set activePanel(value){rightActivePanel.value=value},get rightVisible(){return shellLayout.rightVisible},set rightVisible(value){shellLayout.rightVisible=value},get rightMaximized(){return rightMaximized.value},set rightMaximized(value){rightMaximized.value=value}}}
+const panelAvailable=key=>shellMenuItems.value.some(item=>item.panelKey===key&&isConnected(item))
+function handleSelectPanel(key){if(!selectWorkbenchPanel(panelLayoutView(),key,panelAvailable))return;if(key==='ontology.data')sourceVisited.value=true}
+function handleCloseOtherPanels(key){if(!closeOtherWorkbenchPanels(panelLayoutView(),key,panelAvailable))return;if(key==='ontology.model')sourceVisited.value=false;else if(key==='ontology.data')sourceVisited.value=true}
 async function fromTable({table,source}){if(!Number(source)){notice.value='无法确定来源，请重新选择';return}openDirectMappingModal(source,table||'')}
 function handleSourceAiAction(payload={}){const action=String(payload.key||''),name=String(payload.sourceNode?.title||payload.sourceNode?.name||'当前数据来源');if(action==='semantic_recognition')return startSemanticRecognitionForDatasource(payload.sourceId);if(action!=='extract_knowledge')return;const prompt='请只读提取数据来源「'+name+'」中的对象、关系、术语、规则和流程候选；区分已核验与推测内容，未经确认不要写入知识资产。';input.value=(payload.sourceId?'数据来源编号 '+payload.sourceId+'：':'')+prompt;rightMaximized.value=false;shellLayout.rightVisible=true;notice.value='知识提取'+' AI 指令已填入输入框，请确认后发送'}`).replace("item=>item.panelKey==='ontology.model'","item=>['ontology.model','ontology.data','ontology.questions'].includes(item.panelKey)")
  .replace("shellLayout.rightVisible?'workbench-ontology':null","shellLayout.rightVisible?(rightActivePanel.value==='ontology.data'?'workbench-data':'workbench-ontology'):null")
  .replace("const rightActivePanel='ontology.model'","const rightActivePanel=ref('ontology.model')")
  .replace('if(!isConnected(item))return','if(!isConnected(item))return;handleSelectPanel(item.panelKey)')
  .replace('shellLayout.rightVisible=true;selected.value=item.key;',"handleSelectPanel('ontology.model');selected.value=item.key;")
- .replace('function handleClosePanel(){if(shellLayout.rightVisible)layoutStore.toggleRight()}',`function handleClosePanel(key){if(!shellLayout.openPanels.includes(key))return;if(shellLayout.openPanels.length===1){layoutStore.toggleRight();if(key==='ontology.data')sourceVisited.value=false;shellLayout.openPanels=['ontology.model'];rightActivePanel.value='ontology.model';return}shellLayout.openPanels=shellLayout.openPanels.filter(x=>x!==key);if(key==='ontology.data')sourceVisited.value=false;handleSelectPanel(shellLayout.openPanels[0])}`)
- .replace('const handleCloseAllPanels=handleClosePanel',"function handleCloseAllPanels(){sourceVisited.value=false;shellLayout.openPanels=['ontology.model'];rightActivePanel.value='ontology.model';shellLayout.rightVisible=false;rightMaximized.value=false}")
+ .replace('function handleClosePanel(){if(shellLayout.rightVisible)layoutStore.toggleRight()}',`function handleClosePanel(key){if(!closeWorkbenchPanel(panelLayoutView(),key))return;if(key==='ontology.data')sourceVisited.value=false}`)
+ .replace('const handleCloseAllPanels=handleClosePanel',"function handleCloseAllPanels(){closeAllWorkbenchPanels(panelLayoutView());sourceVisited.value=false;rightMaximized.value=false}")
 
 
 };

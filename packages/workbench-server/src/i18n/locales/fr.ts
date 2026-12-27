@@ -76,6 +76,8 @@ export const fr = {
   "panels.gewu.write": "Update GeWu workbench",
   "panels.gewu.removeModel": "Supprimer le modèle d’ontologie",
   "panels.gewu.publishCurrent": "Publier la version de l’ontologie",
+  "panels.gewu.previewPlatformOntologyPublish": "Publier la définition de l’ontologie dans OntoPlato",
+  "panels.gewu.publishPlatformOntology": "Publier la définition de l’ontologie dans OntoPlato",
   "panels.gewu.checkCurrent": "Vérifier la publication",
   "panels.dataSync.operations.createRelease": "Créer une exécution de synchronisation",
   "panels.dataSync.operations.cancelRelease": "Annuler l’exécution de synchronisation",

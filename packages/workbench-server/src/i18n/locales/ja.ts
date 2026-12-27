@@ -76,6 +76,8 @@ export const ja = {
   "panels.gewu.write": "Update GeWu workbench",
   "panels.gewu.removeModel": "オントロジーモデルを削除",
   "panels.gewu.publishCurrent": "オントロジーのバージョンを公開",
+  "panels.gewu.previewPlatformOntologyPublish": "オントロジー定義を OntoPlato に公開",
+  "panels.gewu.publishPlatformOntology": "オントロジー定義を OntoPlato に公開",
   "panels.gewu.checkCurrent": "公開チェックを実行",
   "panels.dataSync.operations.createRelease": "同期実行を作成",
   "panels.dataSync.operations.cancelRelease": "同期実行をキャンセル",

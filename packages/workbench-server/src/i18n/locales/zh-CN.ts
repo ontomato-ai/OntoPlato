@@ -217,6 +217,8 @@ export const zhCN = {
   "panels.gewu.write": "更新格物工作台",
   "panels.gewu.removeModel": "一键删除本体模型",
   "panels.gewu.publishCurrent": "发布本体版本",
+  "panels.gewu.previewPlatformOntologyPublish": "发布本体定义到 OntoPlato",
+  "panels.gewu.publishPlatformOntology": "发布本体定义到 OntoPlato",
   "panels.gewu.checkCurrent": "运行发布检查",
   "panels.dataSync.operations.createRelease": "创建同步任务",
   "panels.dataSync.operations.cancelRelease": "取消同步运行",

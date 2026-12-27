@@ -1,7 +1,7 @@
 import { createHash, createHmac } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { runtimeJsonValueSchema } from "@ontomato/contracts/agent-runtime-values";
+import { runtimeJsonObjectSchema, runtimeJsonValueSchema } from "@ontomato/contracts/agent-runtime-values";
 import { panelReadOperationJsonResultSchema } from "@ontomato/contracts/panel-operations";
 import { panelFileInputSchema } from "@ontomato/contracts/panel-upload";
 import { HttpError } from "../../utils/errors";
@@ -10,6 +10,7 @@ import type { PanelOperationHost, PanelServerOperation } from "../product-panels
 import { panelUploadedBlob, type PanelUploadedFile } from "../product-panels/upload-store";
 import { createLogger } from "../../logging/logger";
 import { modelingMethods, reads, writes } from "./methods.mjs";
+import { inspectPlatformOntologyPublish, platformOntologyPublishBlocked, publishPlatformOntologyDefinition, PLATFORM_ONTOLOGY_PUBLISH_OUTCOME_UNKNOWN } from "./platform-ontology-publish";
 
 const logger = createLogger("gewu-operations");
 
@@ -40,6 +41,34 @@ function writeLogFacts(input: Record<string, unknown>): string {
 }
 
 const argsSchema = z.object({ args: z.array(runtimeJsonValueSchema).max(8) }).strict();
+const platformPublishOptionsSchema = z.object({
+  action: z.enum(["start", "resume", "stop"]).optional(),
+  planId: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+}).strict();
+type PlatformPublishOptions = z.infer<typeof platformPublishOptionsSchema>;
+function parsePlatformPublishInvocation(args: unknown[]): { ontologyId: number; options: PlatformPublishOptions } {
+  if (args.length < 1 || args.length > 2) rejectScope();
+  const ontologyId = positiveId.parse(args[0]);
+  const parsed = args.length === 2 ? platformPublishOptionsSchema.safeParse(args[1]) : { success: true as const, data: {} };
+  if (!parsed.success) rejectScope();
+  const options = parsed.data;
+  const action = options.action ?? "start";
+  if (action === "start" && options.planId !== undefined) rejectScope();
+  if (action !== "start" && !options.planId) rejectScope();
+  return { ontologyId, options: { ...options, action } };
+}
+function assertPlatformPublishConfirmationMatchesBasis(basis: unknown, options: PlatformPublishOptions): void {
+  const record = basis && typeof basis === "object" && !Array.isArray(basis) ? basis as Record<string, unknown> : null;
+  if (!record || record.publishPlan === undefined) return;
+  const expectedAction = record.action === "resume" || record.action === "stop" ? record.action : "start";
+  const expectedPlan = typeof record.planHash === "string" ? record.planHash : "";
+  const requestedAction = options.action ?? "start";
+  if (requestedAction !== expectedAction || (requestedAction !== "start" && options.planId !== expectedPlan) ||
+      (requestedAction === "start" && options.planId !== undefined)) {
+    throw new HttpError(409, "本次确认与当前分步发布动作或计划不一致，请重新核对后确认；未写入任何内容",
+      "PLATFORM_ONTOLOGY_PUBLISH_BASIS_CHANGED");
+  }
+}
 const fileSchema = z.object({ file: panelFileInputSchema }).strict();
 const resultSchema = z.object({ result: z.unknown() }).strict();
 // Native GeWu writes that correspond to the original DataGov metadata
@@ -59,6 +88,7 @@ const confirmationRequired = new Set([
   "deleteOntologyModel",
   "publishCurrent",
   "publishOntology",
+  "publishPlatformOntology",
   "publishReleaseCandidate",
   "rollbackOntology",
   "sourceAction",
@@ -538,6 +568,19 @@ export async function invokeGeWu(host: PanelOperationHost, name: string, input: 
     });
     if (!response.ok) throw new HttpError(response.status, "无法读取建模智能体配置", "GEWU_AGENT_UNAVAILABLE");
     return response.json();
+  }, {
+    preview: (ontologyId: number, options?: PlatformPublishOptions) => {
+      const parsed = options === undefined ? { action: "start" as const } : platformPublishOptionsSchema.parse(options);
+      return inspectPlatformOntologyPublish(host, ontologyId, {
+        ignoredIntentId: intentId,
+        action: parsed.action ?? "start",
+        ...(parsed.planId ? { planId: parsed.planId } : {}),
+      });
+    },
+    execute: (ontologyId: number, options?: PlatformPublishOptions) => {
+      assertPlatformPublishConfirmationMatchesBasis(basis, options ?? { action: "start" });
+      return publishPlatformOntologyDefinition(host, ontologyId, basis, intentId);
+    },
   });
   const method = methods[name]!;
   let result: unknown;
@@ -1265,7 +1308,7 @@ function operation(name: string, write: boolean): PanelServerOperation {
     kind: "action", handlerRef: id, binding: { kind: "PlatformOperation", id }, batch: false,
   } as const;
   if (!write) return {
-    ...common, effect: "read", labelKey: "panels.gewu.read", target: { source: "none" },
+    ...common, effect: "read", labelKey: name === "previewPlatformOntologyPublish" ? "panels.gewu.previewPlatformOntologyPublish" : "panels.gewu.read", target: { source: "none" },
     targetSchema: z.undefined(), inputSchema: argsSchema, resultSchema: panelReadOperationJsonResultSchema,
     async execute(host, { input }) {
       return { kind: "json", value: await invokeGeWu(host, name, input) };
@@ -1274,6 +1317,7 @@ function operation(name: string, write: boolean): PanelServerOperation {
   return {
     ...common, effect: "write", confirmationPolicy: "metadata",
     labelKey: name === "deleteOntologyModel" ? "panels.gewu.removeModel"
+      : name === "publishPlatformOntology" ? "panels.gewu.publishPlatformOntology"
       : name === "publishCurrent" ? "panels.gewu.publishCurrent"
       : name === "startWorkbenchCheck" ? "panels.gewu.checkCurrent" : "panels.gewu.write",
     targetSchema: z.null(),
@@ -1338,6 +1382,10 @@ function operation(name: string, write: boolean): PanelServerOperation {
         if (args.length < 2 || args.length > 3 || typeof findingId !== "string" || !findingId.trim()
           || !["acknowledged", "ignored", "reopen"].includes(String(findingStatus))
           || (note !== undefined && typeof note !== "string")) rejectScope();
+        return call;
+      }
+      if (name === "publishPlatformOntology") {
+        parsePlatformPublishInvocation(argsSchema.parse(call.input).args);
         return call;
       }
       if (name === "applyKnowledgeExtraction") {
@@ -1477,6 +1525,17 @@ function operation(name: string, write: boolean): PanelServerOperation {
     inspectImpact: !confirmationRequired.has(name) ? undefined : {
       handlerRef: id + ".inspect-impact",
       async inspect(host, calls) {
+        if (name === "publishPlatformOntology") {
+          if (calls.length !== 1) rejectScope();
+          const { ontologyId, options } = parsePlatformPublishInvocation(argsSchema.parse(calls[0]!.input).args);
+          const preview = await inspectPlatformOntologyPublish(host, ontologyId, { action: options.action, ...(options.planId ? { planId: options.planId } : {}) });
+          if (preview.plan.kind === "blocked" || !preview.basis || preview.blockers.length) throw platformOntologyPublishBlocked(preview);
+          const warning = options.action !== "stop" && preview.publishPlan.destructive
+            ? "该分步计划包含修改或删除步骤，平台没有原子回滚，可能部分生效；确认仅授权当前计划中的破坏性步骤，不会删除未归属或不可见定义。"
+            : undefined;
+          return { summary: preview.summary, total: 0, objects: [], basis: runtimeJsonValueSchema.parse(JSON.parse(JSON.stringify(preview.basis))),
+            ...(warning ? { option: { label: warning, checked: false } } : {}) };
+        }
         if (name === "writeOntology") {
           if (calls.length !== 1) rejectScope();
           const args = writeArgs.parse(argsSchema.parse(calls[0]!.input).args);
@@ -1565,10 +1624,39 @@ function operation(name: string, write: boolean): PanelServerOperation {
         throw new HttpError(400, "未勾选永久删除确认，未删除本体", "GEWU_REMOVAL_NOT_CONFIRMED");
       }
       try {
+        if (name === "publishPlatformOntology") {
+          const { options } = parsePlatformPublishInvocation(argsSchema.parse(input).args);
+          const record = basis && typeof basis === "object" && !Array.isArray(basis) ? basis as Record<string, unknown> : null;
+          const plan = record?.publishPlan && typeof record.publishPlan === "object" && !Array.isArray(record.publishPlan)
+            ? record.publishPlan as Record<string, unknown> : null;
+          if (plan?.destructive === true && (options.action ?? "start") !== "stop" && option !== true) {
+            throw new HttpError(400,
+              "该分步发布计划包含修改或删除步骤，必须单独勾选破坏性变更确认；本次未写入任何内容，不会自动重试。",
+              "PLATFORM_ONTOLOGY_DESTRUCTIVE_CONFIRMATION_REQUIRED");
+          }
+        }
         const result = await invokeGeWu(host, name, input, intentId, basis, option);
-        const message = name === "writeOntology" ? writeSummary(result) : undefined;
-        return { kind: "success" as const, ...(message && { message }), data: { result }, affected: { objects: [], objectTypes: [] } };
+        const message = name === "writeOntology"
+          ? writeSummary(result)
+          : name === "publishPlatformOntology" && result && typeof result === "object" &&
+              typeof (result as { message?: unknown }).message === "string"
+            ? (result as { message: string }).message
+            : undefined;
+        return { kind: "success" as const, ...(message && { message }), data: { result: runtimeJsonValueSchema.parse(JSON.parse(JSON.stringify(result))) }, affected: { objects: [], objectTypes: [] } };
       } catch (error) {
+        if (name === "publishPlatformOntology" && error instanceof HttpError) {
+          if (error.code === PLATFORM_ONTOLOGY_PUBLISH_OUTCOME_UNKNOWN || error.status >= 500) {
+            return { kind: "unknown" as const, message: error.message };
+          }
+          const details = error.details && typeof error.details === "object" && !Array.isArray(error.details)
+            ? runtimeJsonObjectSchema.parse(JSON.parse(JSON.stringify(error.details))) : undefined;
+          if (error.status >= 400 && error.status < 500) {
+            return { kind: "refusal" as const, code: error.code ?? "PLATFORM_ONTOLOGY_PUBLISH_REFUSED", message: error.message,
+              ...(details ? { details } : {}) };
+          }
+          return { kind: "failure" as const, code: error.code ?? "PLATFORM_ONTOLOGY_PUBLISH_FAILED", message: error.message,
+            ...(details ? { details } : {}) };
+        }
         // A 4xx response from the trusted owner is a definite no-write refusal
         // unless post-write verification failed (that remains an unknown outcome).
         if (name === "writeOntology" && error instanceof HttpError && typeof error.status === "number" &&

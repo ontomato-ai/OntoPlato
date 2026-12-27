@@ -1025,6 +1025,18 @@
             "id": "gewu.publishOntology"
           }
         },
+        "gewu_previewPlatformOntologyPublish": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.previewPlatformOntologyPublish"
+          }
+        },
+        "gewu_publishPlatformOntology": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.publishPlatformOntology"
+          }
+        },
         "gewu_initializeDestination": {
           "operation": {
             "kind": "PlatformOperation",

@@ -76,6 +76,8 @@ export const ar = {
   "panels.gewu.write": "Update GeWu workbench",
   "panels.gewu.removeModel": "حذف نموذج الأنطولوجيا",
   "panels.gewu.publishCurrent": "نشر إصدار الأنطولوجيا",
+  "panels.gewu.previewPlatformOntologyPublish": "نشر تعريف الأنطولوجيا إلى OntoPlato",
+  "panels.gewu.publishPlatformOntology": "نشر تعريف الأنطولوجيا إلى OntoPlato",
   "panels.gewu.checkCurrent": "تشغيل فحوص النشر",
   "panels.dataSync.operations.createRelease": "إنشاء تشغيل مزامنة",
   "panels.dataSync.operations.cancelRelease": "إلغاء تشغيل المزامنة",

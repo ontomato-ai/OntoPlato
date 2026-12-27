@@ -12,7 +12,7 @@ function harness(status='current'){
   const state={status,current_fingerprint:'A'}
   const writes=[],checks=[]
   const env={
-    ref,computed,provide:()=>{},antMessage:{info:assert.fail,warning:assert.fail},
+    ref,computed,reactive:value=>value,provide:()=>{},antMessage:{info:assert.fail,warning:assert.fail},
     createUuid:()=> 'fixture',nativeOntologyModel:ref({updated_at:'t0'}),nativeModelContext:ref(ctx),
     directPreview:ref(false),governanceCheckState:ref(state),governanceCheckPending:ref(false),
     governanceTodoState:ref({loaded:true,blockingCount:0,items:[]}),notice:ref(''),

@@ -428,6 +428,8 @@ const humanIntentFactsSchema = commonIntentFactsSchema.extend({
    * unknown write. The original dispatched/outcome facts stay intact for audit.
    */
   writeResolution: panelGewuWriteResolutionSchema.optional(),
+  /** Stage progress for an explicitly confirmed multi-step GeWu publish. */
+  gewuPublishProgress: runtimeJsonValueSchema.optional(),
 
 });
 const candidateHumanIntentFactsSchema = humanIntentFactsSchema.omit({ use: true, root: true }).extend({

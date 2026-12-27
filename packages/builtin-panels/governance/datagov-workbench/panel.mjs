@@ -171,6 +171,8 @@ await mountPanel({ setup(){
    cancelReleaseCandidate:write('cancelReleaseCandidate','versions'),
    publishCurrent:write('publishCurrent','publish'),
    publishOntology:write('publishOntology','publish'),
+   previewPlatformOntologyPublish:read('previewPlatformOntologyPublish','publish'),
+   publishPlatformOntology:write('publishPlatformOntology','publish'),
    createReleaseWaiver:write('createReleaseWaiver','waiver'),
    revokeReleaseWaiver:write('revokeReleaseWaiver','waiver'),
    initializeDestination:write('initializeDestination','publish'),
