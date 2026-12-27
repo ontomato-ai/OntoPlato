@@ -1,0 +1,128 @@
+import { requireThat, type Identity, type Payload } from "./contracts.js";
+import type { Db } from "./database.js";
+
+export type ProjectRow = {
+  id: string;
+  owner_id: string;
+  rev: number;
+  status: string;
+  active_plan_id: string | null;
+};
+export type Event = { type: string; detail: Record<string, unknown> };
+export class Project {
+  readonly events: Event[] = [];
+  constructor(
+    readonly db: Db,
+    readonly row: ProjectRow,
+    readonly identity: Identity,
+  ) {}
+  get id() {
+    return this.row.id;
+  }
+  get actor() {
+    return this.identity.actor;
+  }
+  emit(type: string, detail: Record<string, unknown> = {}) {
+    this.events.push({ type, detail });
+  }
+  async binding(actor: string, roles: string[]) {
+    const result = await this.db.query<{ id: string; role: string }>(
+      `SELECT id,role FROM role_binding
+      WHERE project_id=$1 AND actor_id=$2 AND role=ANY($3) AND revoked_at IS NULL
+      AND (valid_until IS NULL OR valid_until>clock_timestamp()) ORDER BY role LIMIT 1`,
+      [this.id, actor, roles],
+    );
+    return result.rows[0];
+  }
+  async authorize(...roles: string[]) {
+    const role = await this.binding(this.actor, roles);
+    requireThat(role, "FORBIDDEN", 403);
+    return role;
+  }
+  async decision(kind: string, subject: string, verdict: string, reason: string, rule = "1") {
+    const res = await this.db.query<{ id: string }>(
+      `INSERT INTO decision(project_id,kind,subject_id,verdict,reason,actor_id,rule_version)
+      VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+      [this.id, kind, subject, verdict, reason, this.actor, rule],
+    );
+    return res.rows[0]!.id;
+  }
+  async openIssue(reason: string, assignmentId: string | null = null) {
+    const result = await this.db.query(
+      `INSERT INTO issue(project_id,assignment_id,reason,owner_id)
+      VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING id`,
+      [this.id, assignmentId, reason, this.row.owner_id],
+    );
+    if (result.rowCount) this.emit("IssueOpened", { issueId: result.rows[0].id, assignmentId, reason });
+    return result.rows[0]?.id;
+  }
+  async bind(member: Payload<"BindRole">) {
+    await this.db.query(
+      `UPDATE role_binding SET revoked_at=now() WHERE project_id=$1 AND actor_id=$2 AND role=$3
+        AND revoked_at IS NULL AND valid_until<=now()`,
+      [this.id, member.actor, member.role],
+    );
+    const result = await this.db.query(
+      `INSERT INTO role_binding(project_id,actor_id,role,valid_until)
+      VALUES($1,$2,$3,$4) RETURNING id`,
+      [this.id, member.actor, member.role, member.validUntil],
+    );
+    this.emit("RoleBindingChanged", { bindingId: result.rows[0].id });
+    return { bindingId: result.rows[0].id };
+  }
+  async addGoal(goal: Payload<"ReviseGoal">["goal"]) {
+    await this.db.query("UPDATE goal SET active=false WHERE project_id=$1 AND active", [this.id]);
+    const res = await this.db.query(
+      `INSERT INTO goal(project_id,objective,kind,evidence_key,due_at,revision,target_quantity,unit)
+      SELECT $1,$2,$3,$4,$5,coalesce(max(revision),0)+1,$6,$7 FROM goal WHERE project_id=$1 RETURNING id`,
+      [this.id, goal.objective, goal.kind, goal.evidenceKey, goal.dueAt, goal.targetQuantity, goal.unit],
+    );
+    return res.rows[0].id as string;
+  }
+  async queue(kind: "plan" | "work" | "review", actor: string, context: object, assignmentId?: string) {
+    const runtime = await this.db.query(
+      `SELECT * FROM runtime_binding WHERE project_id=$1 AND actor_id=$2 AND retired_at IS NULL`,
+      [this.id, actor],
+    );
+    if (!runtime.rowCount) return null;
+    const operationKey = crypto.randomUUID();
+    const result = await this.db.query(
+      `INSERT INTO execution(project_id,assignment_id,runtime_id,kind,operation_key,context)
+      VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,
+      [this.id, assignmentId, runtime.rows[0].id, kind, operationKey, context],
+    );
+    const executionId = result.rows[0].id as string;
+    await this.db.query("INSERT INTO outbox(execution_id) VALUES($1)", [executionId]);
+    this.emit("ExecutionQueued", { executionId, kind, actor });
+    return executionId;
+  }
+}
+
+export const memberRoles = ["owner", "pm", "worker", "reviewer", "observer", "coordinator"];
+
+export async function create(db: Db, identity: Identity, data: Payload<"CreateProject">) {
+  const result = await db.query<ProjectRow>(
+    "INSERT INTO project(project_key,title,owner_id) VALUES($1,$2,$3) RETURNING *",
+    [data.projectKey, data.title, identity.actor],
+  );
+  const project = new Project(db, result.rows[0]!, identity);
+  await db.query("INSERT INTO role_binding(project_id,actor_id,role) VALUES($1,$2,'owner')", [
+    project.id,
+    identity.actor,
+  ]);
+  const goalId = await project.addGoal(data.goal);
+  project.emit("ProjectCreated", { goalId });
+  for (const member of data.members) await project.bind(member);
+  return project;
+}
+
+export async function loadProject(db: Db, id: string, identity: Identity, lock = true) {
+  const res = await db.query<ProjectRow>("SELECT * FROM project WHERE id=$1" + (lock ? " FOR UPDATE" : ""), [
+    id,
+  ]);
+  const row = res.rows[0];
+  requireThat(row, "PROJECT_NOT_FOUND", 404);
+  const p = new Project(db, row, identity);
+  if (!identity.system) await p.authorize(...memberRoles);
+  return p;
+}

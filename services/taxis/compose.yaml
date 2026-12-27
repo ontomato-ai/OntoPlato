@@ -1,0 +1,61 @@
+name: taxis-local
+services:
+  db:
+    image: public.ecr.aws/docker/library/postgres:16-alpine
+    environment:
+      POSTGRES_DB: taxis
+      POSTGRES_PASSWORD: ${TAXIS_DB_PASSWORD:?Run the local setup first}
+    volumes:
+      - ledger:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d taxis"]
+      interval: 2s
+      timeout: 3s
+      retries: 25
+  migrate:
+    build: ./backend
+    command: ["node", "dist/main.js", "--migrate"]
+    environment: &env
+      PGHOST: db
+      PGDATABASE: taxis
+      PGUSER: postgres
+      PGPASSWORD: ${TAXIS_DB_PASSWORD}
+      TAXIS_DOMAIN: ${TAXIS_DOMAIN:-local}
+      TAXIS_READER_PASSWORD: ${TAXIS_READER_PASSWORD}
+      TAXIS_RUNTIME_PASSWORD: ${TAXIS_RUNTIME_PASSWORD}
+    depends_on:
+      db:
+        condition: service_healthy
+  service:
+    build: ./backend
+    environment:
+      PGHOST: db
+      PGDATABASE: taxis
+      TAXIS_DOMAIN: ${TAXIS_DOMAIN:-local}
+      TAXIS_RUNTIME_PASSWORD: ${TAXIS_RUNTIME_PASSWORD}
+      TAXIS_BRIDGE_KEY: ${TAXIS_BRIDGE_KEY:?Run the local setup first}
+      TAXIS_EXECUTORS: ${TAXIS_EXECUTORS:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${TAXIS_PORT:-18710}:18710"
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:18710/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  checks:
+    profiles: [test]
+    build:
+      context: ./backend
+      target: checks
+    environment:
+      <<: *env
+      TAXIS_DOMAIN: integration
+      TAXIS_EXECUTORS: "{}"
+    depends_on:
+      db:
+        condition: service_healthy
+volumes:
+  ledger:

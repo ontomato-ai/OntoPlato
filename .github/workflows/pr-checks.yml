@@ -193,9 +193,20 @@ jobs:
 
           pnpm --filter @ontomato/workbench-server exec vitest run src/services/assistant/__tests__/ontology-wire.integration.test.ts src/services/admin/__tests__/audit-log-wire.integration.test.ts src/services/admin/__tests__/governance-form-wire.integration.test.ts
 
+  taxis-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Test Taxis with PostgreSQL and controlled agent adapters
+        run: sh services/taxis/local.sh check
+      - name: Stop Taxis test containers
+        if: always()
+        run: sh services/taxis/local.sh down
+
   # Stable aggregate status check name required by branch protection rulesets.
   checks:
-    needs: [lint, typecheck, node-tests, script-tests, java-tests]
+    needs: [lint, typecheck, node-tests, script-tests, java-tests, taxis-tests]
     if: always()
     runs-on: ubuntu-24.04
     steps:

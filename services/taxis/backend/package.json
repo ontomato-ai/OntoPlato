@@ -1,0 +1,29 @@
+{
+  "name": "taxis-service",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "start": "node dist/main.js",
+    "test": "vitest run --no-file-parallelism --testTimeout=15000 --reporter=verbose --reporter=json --outputFile.json=/tmp/taxis-report.json && node verify-results.mjs"
+  },
+  "dependencies": {
+    "express": "4.22.1",
+    "pg": "8.20.0",
+    "zod": "3.25.76",
+    "zod-to-json-schema": "3.25.1"
+  },
+  "devDependencies": {
+    "@types/express": "4.17.25",
+    "@types/node": "22.19.15",
+    "@types/pg": "8.20.0",
+    "prettier": "3.6.2",
+    "typescript": "5.9.3",
+    "vitest": "3.2.6"
+  }
+}
