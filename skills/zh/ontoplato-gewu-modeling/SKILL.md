@@ -52,7 +52,7 @@ compatibility: 格物工作台受管会话；仅界面交互需要 page-control�
 ## 多来源对象与中间表
 
 - 同一对象有多个有效来源时先回读模型、来源和已有组合草稿，不要断言平台只能单表。已有物理中间表或已生成的合并快照可直接作为普通来源复用，不重复创建。默认优先逻辑合并；只有需要固定快照或逻辑路径不支持时才创建持久化中间表。
-- `composition-preview` 用 stdin 提交 `{"ontologyId":当前ID,"composition_target":"对象key","composition_plan":完整计划,"key_fields":["业务键"]}`，用于取得逻辑 JOIN 的预览摘要 `feedback.preview_plan_digest`。按行 union 直接交 `composition-save` 由平台本人确认。`composition-save` 使用相同输入；JOIN 原样带 `expected_preview_plan_digest`，覆盖已有草稿带 `expected_composition_digest`，仅平台本人确认接管旧直连映射后才带 `replace_existing_mappings:true`。
+- 用 `composition-drafts` 查现有草稿；使用已保存草稿时可省略 `composition_plan`。UNION 和 JOIN 都先用 `composition-preview` 从 stdin 提交 `{"ontologyId":当前ID,"composition_target":"对象key","composition_plan":完整计划,"key_fields":["业务键"]}`。UNION 只验证元数据，不代表已验证全量数据或同人去重。`composition-save` 提交同一输入和 `expected_preview_plan_digest`（取自 `feedback.preview_plan_digest`），覆盖旧草稿时也带 `expected_composition_digest`。计划接管旧映射时预览和保存都带 `replace_existing_mappings:true`，由平台本人确认后才生效。
 - 逻辑合并成功后回读 `identity_rule`：union 为 `multi_table_merge`，JOIN 为 `single_table`，并带组合血缘与分支映射；这是正常结果，不要再用普通单表 `identity_rule` 覆盖。`pending_confirmation` 时停止等平台回调；`needs_confirmation` 时按 `stale_mapping_keys` 向用户说明影响并取得确认，不能自行重试替换。
 - 持久化快照用 `snapshot-preview` 读取 `result_fingerprint`，再用 `snapshot-create` 原样提交同一计划并加 `expected_result`。它生成项目内派生数据源；后续按普通来源表和对象映射处理，不与原表映射同时供数。
 

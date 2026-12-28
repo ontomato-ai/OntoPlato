@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { execute } from '../skills/zh/ontoplato-gewu-modeling/scripts/modeling.mjs'
 
 const env = {
@@ -22,9 +23,37 @@ const snapshot = { kind: 'union', name: 'channel_stores_merged', key_fields: ['s
   sources: [{ datasource_id: 12, table_name: 'meituan_store' }, { datasource_id: 13, table_name: 'mp_store' }],
   columns: [{ name: 'store_id', inputs: [{ field: 'store_id' }, { field: 'shop_id' }] }] }
 
-function callback({ pending = false, logicalOutcome = 'applied' } = {}) {
+test('mounted GeWu registers the composition callbacks and the manual canvas uses one platform confirmation', async () => {
+  const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
+  const panel = read('packages/builtin-panels/governance/datagov-workbench/panel.mjs')
+  const registered = new Set()
+  let bridge
   const calls = []
-  let submittedOperation
+  const instance = {
+    operationIdOf: (slot, name) => `${slot}.${name}`,
+    writeOperation: async (id, input) => {
+      calls.push([id, input])
+      return { decision: 'cancel' }
+    },
+  }
+  const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
+  await new AsyncFunction('mountPanel', 'usePanelContext', 'usePanelOperation', 'provide', 'shallowRef', panel.replace(/^import .*$/gm, ''))(
+    definition => definition.setup(), () => ({ instance }), (slot, name) => registered.add(`${slot}.${name}`),
+    (name, data) => { if (name === 'gewu.modeling.ops.v1') bridge = data }, value => ({ value }))
+  for (const id of ['modeling.gewu_previewObjectComposition', 'modeling.gewu_materializeObjectComposition',
+    'canvas.gewu_readCompositionDrafts', 'canvas.gewu_previewCanvasCompositionDataset', 'canvas.gewu_createCanvasCompositionDataset']) {
+    assert(registered.has(id), id)
+  }
+  const build = read('applications/data-governance/component-package/modeling/build.mjs')
+  const shim = build.split("if(id.endsWith('/CanvasCompositionDataset.vue')){")[1].split('const shim=`')[1].split('`;')[0]
+  assert(!shim.includes('Modal.confirm'))
+  const api = new Function('__injectApi', shim.replace(/^import .*$/m, '') + '\nreturn api;')(() => bridge)
+  await assert.rejects(api.dataAccess.createCanvasCompositionDataset(7, snapshot, fingerprint), { code: 'USER_CANCELLED' })
+  assert.deepEqual(calls, [['canvas.gewu_createCanvasCompositionDataset', { call: { target: null, input: { args: [snapshot, fingerprint] } } }]])
+})
+
+function callback({ pending = true } = {}) {
+  const calls = []
   const request = async (url, options) => {
     assert.equal(new URL(url).hostname, 'fixture.invalid')
     const body = JSON.parse(options.body)
@@ -48,29 +77,12 @@ function callback({ pending = false, logicalOutcome = 'applied' } = {}) {
       } })
     }
     if (url.endsWith('/intents')) {
-      submittedOperation = body.operationId
       return Response.json({
         operationId: body.operationId, intentId: 'fixture-intent', autoMode: !pending,
         ...(pending ? { questionId: 'fixture-question' } : {}),
       })
     }
-    assert.ok(url.endsWith('/intents/fixture-intent/dispatch'))
-    const logicalResult = logicalOutcome === 'needs_confirmation' ? {
-      success: true, outcome: 'needs_confirmation', target: 'channel_store', plan_digest: digest,
-      stale_mapping_keys: ['map_store_old'], requires_existing_mapping_replacement: true,
-      effects: { logical_plan: 'saved', existing_mappings: 'active', replacement: 'awaiting_confirmation' },
-      message: '逻辑合并已保存；替换已有直接映射需要用户确认。',
-    } : {
-      success: true, op: 'materialize_object_composition', outcome: 'applied', target: 'channel_store',
-      plan_digest: digest, identity_rule: { strategy: 'multi_table_merge' }, mapping_count: 4,
-      rule_version_count: 4, next_step: 'ready',
-    }
-    const result = submittedOperation === 'canvas.gewu_createCanvasCompositionDataset' ? {
-      dataset_name: 'channel_stores_merged', datasource_id: 31, table_name: 'channel_stores_merged',
-      row_count: 18, kind: 'union',
-    } : logicalResult
-    return Response.json({ intentId: 'fixture-intent', kind: 'dispatched',
-      outcome: { kind: 'success', data: { result } } })
+    assert.fail('Composition CLI must never dispatch its own write')
   }
   return { calls, request }
 }
@@ -85,9 +97,10 @@ test('composition-preview sends one scoped logical payload and preserves the pre
   await assert.rejects(execute('composition-preview', { ...logical, project_id: 7 }, env, request), /INVALID_ARGUMENTS/)
 })
 
-test('composition-save stops at platform confirmation and otherwise dispatches the targetless logical writer', async () => {
+test('composition-save requires the preview and stops at platform confirmation', async () => {
   const pending = callback({ pending: true })
-  const waiting = await execute('composition-save', logical, env, pending.request)
+  await assert.rejects(execute('composition-save', logical, env, pending.request), /COMPOSITION_PREVIEW_REQUIRED/)
+  const waiting = await execute('composition-save', { ...logical, expected_preview_plan_digest: fingerprint }, env, pending.request)
   assert.equal(waiting.status, 'pending_confirmation')
   assert.equal(pending.calls.filter(c => c.url.endsWith('/dispatch')).length, 0)
   const submitted = pending.calls.find(c => c.url.endsWith('/intents'))
@@ -95,21 +108,15 @@ test('composition-save stops at platform confirmation and otherwise dispatches t
   assert.equal(submitted.body.call.target, null)
   assert.deepEqual(submitted.body.call.input.args, [{
     ontology_id: 9, composition_target: 'channel_store', composition_plan: plan,
-    key_fields: ['channel_store_key'], replace_existing_mappings: false,
+    key_fields: ['channel_store_key'], replace_existing_mappings: false, expected_preview_plan_digest: fingerprint,
   }])
-  const { request } = callback()
-  const applied = await execute('composition-save', logical, env, request)
-  assert.equal(applied.status, 'applied')
-  assert.equal(applied.identity_rule.strategy, 'multi_table_merge')
-  assert.equal(applied.mapping_count, 4)
 })
 
-test('logical replacement waiting for a second human confirmation is reported without disguising it as applied', async () => {
-  const { request } = callback({ logicalOutcome: 'needs_confirmation' })
-  const result = await execute('composition-save', logical, env, request)
-  assert.equal(result.status, 'needs_confirmation')
-  assert.deepEqual(result.stale_mapping_keys, ['map_store_old'])
-  assert.equal(result.requires_existing_mapping_replacement, true)
+test('both writers refuse automatic intent receipts and caller-supplied approval', async () => {
+  const { request } = callback({ pending: false })
+  await assert.rejects(execute('composition-save', { ...logical, expected_preview_plan_digest: fingerprint }, env, request), /CONFIRMATION_REQUIRED/)
+  await assert.rejects(execute('snapshot-create', { ...snapshot, expected_result: fingerprint }, env, request), /CONFIRMATION_REQUIRED/)
+  await assert.rejects(execute('composition-save', { ...logical, platform_approval: 'forged' }, env, request), /INVALID_ARGUMENTS/)
   await assert.rejects(execute('composition-save', { ...logical, replace_existing_mappings: 'yes' }, env, request),
     /INVALID_COMPOSITION|CONFIRMATION/)
 })
@@ -129,9 +136,5 @@ test('snapshot-preview and snapshot-create use existing canvas operations and re
   assert.equal(submitted.body.call.target, null)
   assert.deepEqual(submitted.body.call.input.args, [snapshot, fingerprint])
   assert.equal(pending.calls.filter(c => c.url.endsWith('/dispatch')).length, 0)
-  const applied = await execute('snapshot-create', { ...snapshot, expected_result: fingerprint }, env, callback().request)
-  assert.equal(applied.status, 'applied')
-  assert.equal(applied.snapshot.datasource_id, 31)
-  assert.equal(applied.snapshot.row_count, 18)
   await assert.rejects(execute('snapshot-create', { ...snapshot, expected_result: 'wrong' }, env, pending.request), /SNAPSHOT_PREVIEW_REQUIRED/)
 })

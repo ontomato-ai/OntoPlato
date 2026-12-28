@@ -780,7 +780,8 @@ export async function prepareHumanPanelOperation(owner: AssistantOwner, credenti
     // their server impact description requires an explicit current-person
     // confirmation even if the session's generic draft-confirmation toggle is off.
     const explicitGewuImpact = confirmation.kind === "impact"
-      && (current.handler.handlerRef === "gewu.applyAnalyticsSemantics" || current.handler.handlerRef === "gewu.publishAnalyticsSemantics");
+      && ["gewu.applyAnalyticsSemantics", "gewu.publishAnalyticsSemantics",
+        "gewu.materializeObjectComposition", "gewu.createCanvasCompositionDataset"].includes(current.handler.handlerRef);
     const autoMode = !preview && !explicitGewuImpact && (metadataAuthoritative || !settings.confirmBeforeExecute);
     const questionId = autoMode ? null : randomUUID();
     let questionPrompt: Awaited<ReturnType<typeof panelConfirmation>> | null = null;

@@ -144,6 +144,28 @@ const writeArgs = z.tuple([
 ]);
 
 const positiveId = z.number().int().safe().positive();
+const logicalCompositionWrite = z.tuple([z.object({
+  ontology_id: positiveId, composition_target: z.string().trim().min(1).max(200),
+  composition_plan: z.record(z.unknown()).optional(), key_fields: z.array(z.string().min(1)).min(1).optional(),
+  row_limit: positiveId.optional(),
+  replace_existing_mappings: z.boolean().optional(), expected_preview_plan_digest: fingerprint,
+  expected_composition_digest: fingerprint.optional(),
+}).strict()]);
+const snapshotCompositionWrite = z.tuple([z.object({
+  kind: z.enum(["union", "join"]), name: z.string().trim().min(1).max(80),
+  sources: z.array(z.object({ datasource_id: positiveId, table_name: z.string().min(1) }).strict()).min(2),
+  key_fields: z.array(z.string().min(1)).min(1), columns: rows, joins: rows.optional(),
+  grouping: z.record(z.unknown()).nullish(),
+}).strict(), fingerprint]);
+
+function compositionWriteArgs(name: string, input: unknown) {
+  const { args } = argsSchema.parse(input);
+  const schema = name === "materializeObjectComposition" ? logicalCompositionWrite : snapshotCompositionWrite;
+  const parsed = schema.safeParse(args);
+  if (!parsed.success) rejectScope();
+  return parsed.data;
+}
+
 const datasourceDeletePayload = z.object({
   op: z.literal("delete").describe("唯一开放的 manage_datasource 操作；本 Action 不开放登记、改名或设置调整。"),
   datasource_ids: z.array(positiveId).min(1).max(1000).refine(ids => new Set(ids).size === ids.length, "数据源 ID 不能重复")
@@ -422,6 +444,20 @@ export async function invokeGeWu(host: PanelOperationHost, name: string, input: 
   if (writes.includes(name) && executor.credentials.executionKind === "preview") {
     throw new HttpError(403, "预览模式不能写入格物", "GEWU_PREVIEW_READ_ONLY");
   }
+  if (name === "materializeObjectComposition" || name === "createCanvasCompositionDataset") {
+    compositionWriteArgs(name, input);
+    if (!intentId) rejectScope();
+    const { panelOperationStore } = await import("../product-panels/operation-store");
+    const record = await panelOperationStore.get(executor.owner, intentId);
+    if (record.kind !== "current") rejectScope();
+    const intent = record.intent;
+    const { source } = intent;
+    if (!intent.dispatched || intent.invalidated || intent.outcome || intent.operation.handlerRef !== `gewu.${name}` ||
+        intent.initiator.domainId !== executor.owner.domainId || intent.initiator.userId !== executor.owner.userId ||
+        !("call" in intent) || !isDeepStrictEqual(intent.call.input, input) || intent.confirmation.kind !== "impact" ||
+        (source.kind === "agent-page" && (source.autoMode !== false || !source.questionId || source.confirmedBy !== executor.owner.userId)) ||
+        (name === "materializeObjectComposition" && source.kind !== "agent-page")) rejectScope();
+  }
   if (name === "sourceAction" && intentId) {
     const { panelOperationStore } = await import("../product-panels/operation-store");
     const record = await panelOperationStore.get(executor.owner, intentId);
@@ -601,6 +637,14 @@ export async function invokeGeWu(host: PanelOperationHost, name: string, input: 
       if (confirmedDatasourceDelete.deletion_fingerprint !== live.fingerprint)
         throw new HttpError(409, "数据源删除影响范围、项目、所选 ID 或原件选项已变化，请重新发起确认；未执行删除", "GEWU_DATASOURCE_DELETE_IMPACT_CHANGED");
       result = await method({ ...confirmedDatasourceDelete, user_confirmed: true, deletion_fingerprint: live.fingerprint });
+    } else if (name === "materializeObjectComposition") {
+      const [payload] = logicalCompositionWrite.parse(args);
+      const secret = process.env.DATAGOV_ASSERTION_SECRET?.trim();
+      if (!secret || !session) rejectScope();
+      const body = JSON.stringify([session.projectId, payload.ontology_id, payload.expected_preview_plan_digest,
+        Math.floor(Date.now() / 1000) + 90]);
+      const signature = createHmac("sha256", secret).update("gewu.composition.v1:" + body).digest("hex");
+      result = await method(payload, signature + "." + body);
     } else {
       if (approval && (!session || (basis as { project: number }).project !== session.projectId)) rejectScope();
       result = approval ? await method(...args, approval) : await method(...args);
@@ -1327,11 +1371,8 @@ function operation(name: string, write: boolean): PanelServerOperation {
     ...(name === "saveDatasource" && { secretFields: saveDatasourceSecretFields }),
     async prepareCall(_host, call, { agentRun }) {
       if (name === "materializeObjectComposition" || name === "createCanvasCompositionDataset") {
-        const args = argsSchema.parse(call.input).args;
-        if (!args.length || args.length > 2 || !args[0] || typeof args[0] !== "object" || Array.isArray(args[0])) rejectScope();
-        if (name === "materializeObjectComposition" && args.length !== 1) rejectScope();
-        if (name === "createCanvasCompositionDataset"
-            && (args.length !== 2 || typeof args[1] !== "string" || !/^[a-f0-9]{64}$/.test(args[1]))) rejectScope();
+        compositionWriteArgs(name, call.input);
+        if (name === "materializeObjectComposition" && !agentRun) rejectScope();
         return call;
       }
       if (name === "saveDatasource") {
@@ -1571,13 +1612,29 @@ function operation(name: string, write: boolean): PanelServerOperation {
         }
         if (name === "materializeObjectComposition") {
           if (calls.length !== 1) rejectScope();
-          const [values] = argsSchema.parse(calls[0]!.input).args;
-          const payload = values as Record<string, unknown>;
-          const target = String(payload.composition_target || "").slice(0, 200);
+          const [payload] = logicalCompositionWrite.parse(compositionWriteArgs(name, calls[0]!.input));
+          const { expected_preview_plan_digest, ...plan } = payload;
+          const preview = z.object({ feedback: z.object({ preview_plan_digest: fingerprint,
+            source_tables: z.array(z.object({datasource_id: positiveId, table_name: z.string()})).optional(),
+            affected_mappings: z.array(z.string()).optional(),
+            requires_existing_mapping_replacement: z.boolean().optional(),
+            identity_impact: z.object({ decision_code: z.string().nullish() }).nullish(),
+          }) }).parse(await invokeGeWu(host, "previewObjectComposition", { args: [plan] }));
+          if (preview.feedback.preview_plan_digest !== expected_preview_plan_digest)
+            throw new HttpError(409, "合并计划或映射影响已变化，请重新预览；未执行写入", "GEWU_COMPOSITION_PREVIEW_CHANGED");
+          const target = payload.composition_target;
           const replacing = payload.replace_existing_mappings === true;
+          const tables = preview.feedback.source_tables?.map(row => `${row.datasource_id}::${row.table_name}`).join("、");
+          const mappings = preview.feedback.affected_mappings ?? [];
+          const identityWarning = preview.feedback.identity_impact?.decision_code === "historical_id_change"
+            ? "新身份输入与已发布版本不同；本次只修改工作稿，不迁移历史 ID。" : "";
+          if (!replacing && preview.feedback.requires_existing_mapping_replacement)
+            throw new HttpError(409, "已有直连映射，当前方案未选择接管；请在预览中核对受影响的映射后再提交", "GEWU_COMPOSITION_REPLACEMENT_REQUIRED");
           return {
             summary: "保存对象「" + target + "」的逻辑合并血缘并生成分支身份与映射；"
-              + (replacing ? "将接管并替换该对象已有的直连映射。" : "已有直接映射不会被替换，若需接管会返回待确认项。")
+              + (tables ? `来源：${tables}。` : "")
+              + (replacing ? `将接管并替换 ${mappings.length} 条已有直连映射：${mappings.slice(0, 12).join("、")}。` : "不会替换已有直连映射。")
+              + identityWarning
               + "不会创建持久化中间表数据源。",
             total: 1, objects: [],
           };

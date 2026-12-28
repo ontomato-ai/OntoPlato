@@ -2827,3 +2827,23 @@ it("resolves an unmapped input to a localized unavailable description and refuse
     .rejects.toMatchObject({ status: 422, code: "MARKET_INPUT_UNMAPPED", message: reason });
   expect(intents.size).toBe(0);
 });
+
+it.each(["gewu.materializeObjectComposition", "gewu.createCanvasCompositionDataset"])(
+  "requires a person to confirm %s even with the session toggle off", async handlerRef => {
+    automatic = true;
+    const { handler } = optionOwner();
+    handler.handlerRef = handlerRef;
+    const registration = mockRegisteredOperation(handler);
+    try {
+      const request = await optionRequest(handler);
+      const prepared = await prepareLiveAction({ ...request, intentId: uuid(62) });
+      expect(intents.get(prepared.intentId)?.source).toMatchObject({ kind: "agent-page", autoMode: false });
+      expect(mocks.request.mock.calls.some(([path]) => path === "/v1/channel/user-questions")).toBe(true);
+      expect(handler.execute).not.toHaveBeenCalled();
+      await dispatchHumanPanelOperation(owner, credentials, prepared.intentId);
+      expect(handler.execute).toHaveBeenCalledTimes(1);
+    } finally {
+      registration.mockRestore();
+    }
+  },
+);

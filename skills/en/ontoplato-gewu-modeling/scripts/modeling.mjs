@@ -10,6 +10,7 @@ const panel = { applicationId: 'app-datagov-workbench', useId: 'datagov-workbenc
 const reads = {
   'structure-preview': 'modeling.gewu_previewStructure',
   'composition-preview': 'modeling.gewu_previewObjectComposition',
+  'composition-drafts': 'canvas.gewu_readCompositionDrafts',
   'snapshot-preview': 'canvas.gewu_previewCanvasCompositionDataset',
   overview: 'modeling.gewu_sourceOverview', scope: 'modeling.gewu_readModelingScope',
   prescan: 'modeling.gewu_modelingPrescan', table: 'modeling.gewu_tableSchema',
@@ -744,9 +745,9 @@ export async function execute(verb, input = {}, env = process.env, request = fet
   }
   if (verb === 'composition-preview' || verb === 'composition-save') {
     const allowed = ['ontologyId','composition_target','composition_plan','key_fields','row_limit','replace_existing_mappings',
-      'expected_preview_plan_digest','expected_composition_digest','expected_effect_hash','idempotency_key']
+      'expected_preview_plan_digest','expected_composition_digest']
     shape(input, allowed)
-    ensure(input.ontologyId === ontologyId && typeof input.composition_target === 'string'
+    ensure(id(ontologyId) && input.ontologyId === ontologyId && typeof input.composition_target === 'string'
       && input.composition_target.trim() && input.composition_target.length <= 200, 'INVALID_COMPOSITION')
     ensure(input.composition_plan === undefined || (object(input.composition_plan) && !Array.isArray(input.composition_plan)), 'INVALID_COMPOSITION')
     ensure(input.key_fields === undefined || (Array.isArray(input.key_fields) && input.key_fields.length > 0
@@ -754,38 +755,21 @@ export async function execute(verb, input = {}, env = process.env, request = fet
     ensure(input.replace_existing_mappings === undefined || typeof input.replace_existing_mappings === 'boolean', 'INVALID_COMPOSITION')
     for (const field of ['expected_preview_plan_digest','expected_composition_digest','expected_effect_hash'])
       ensure(input[field] === undefined || /^[a-f0-9]{64}$/.test(input[field]), 'INVALID_COMPOSITION')
-    ensure(input.idempotency_key === undefined || (typeof input.idempotency_key === 'string' && input.idempotency_key.length > 0 && input.idempotency_key.length <= 200), 'INVALID_COMPOSITION')
     ensure(input.row_limit === undefined || (Number.isSafeInteger(input.row_limit) && input.row_limit > 0), 'INVALID_COMPOSITION')
     const { ontologyId: ignored, ...rest } = input
     const payload = { ...rest, ontology_id: ontologyId }
     if (verb === 'composition-preview') {
       const preview = await read(verb, [payload])
-      ensure(object(preview) && preview.success === true && preview.outcome === 'preview_only' && object(preview.feedback),
+      ensure(object(preview) && preview.success === true && preview.outcome === 'preview_only' && object(preview.feedback) && /^[a-f0-9]{64}$/.test(preview.feedback.preview_plan_digest),
         'COMPOSITION_PREVIEW_UNVERIFIED')
       return { ...context, status: 'previewed', preview }
     }
+    ensure(/^[a-f0-9]{64}$/.test(payload.expected_preview_plan_digest ?? ''), 'COMPOSITION_PREVIEW_REQUIRED')
     const intent = await post('intents', operation(compositionWriter, [payload]))
     ensure(intent.operationId === compositionWriter && key(intent.intentId), 'INVALID_INTENT')
     const receipt = { kind: 'gewu.composition.receipt', ...context, target: input.composition_target }
-    if (intent.autoMode === false && key(intent.questionId)) return { ...receipt, status: 'pending_confirmation' }
-    ensure(intent.autoMode === true && intent.questionId === undefined, 'CONFIRMATION_REQUIRED')
-    const dispatch = await post('intents/' + intent.intentId + '/dispatch', {})
-    if (dispatch?.kind === 'not-dispatched') return { ...receipt, status: 'refused',
-      code: key(dispatch.code) ? dispatch.code : 'WRITE_NOT_DISPATCHED', message: String(dispatch.message || '写入未执行') }
-    const outcome = dispatch?.outcome
-    if (outcome?.kind === 'refusal' || outcome?.kind === 'failure') return { ...receipt, status: 'refused',
-      code: key(outcome.code) ? outcome.code : 'WRITE_REFUSED', message: String(outcome.message || '写入未执行') }
-    const data = outcome?.data?.result
-    ensure(dispatch.kind === 'dispatched' && outcome?.kind === 'success' && object(data) && data.success === true
-      && data.target === input.composition_target, 'WRITE_UNVERIFIED')
-    if (data.outcome === 'needs_confirmation' || data.outcome === 'needs_action' || data.outcome === 'not_applied') {
-      return { ...receipt, status: data.outcome, outcome: data.outcome, plan_digest: data.plan_digest,
-        stale_mapping_keys: data.stale_mapping_keys, requires_existing_mapping_replacement: data.requires_existing_mapping_replacement,
-        effects: data.effects, message: data.message, next_step: data.next_step }
-    }
-    return { ...receipt, status: 'applied', outcome: data.outcome, plan_digest: data.plan_digest,
-      identity_rule: data.identity_rule, mapping_count: data.mapping_count, rule_version_count: data.rule_version_count,
-      next_step: data.next_step }
+    ensure(intent.autoMode === false && key(intent.questionId), 'CONFIRMATION_REQUIRED')
+    return { ...receipt, status: 'pending_confirmation' }
   }
   if (verb === 'snapshot-preview' || verb === 'snapshot-create') {
     ensure(object(input) && Object.keys(input).every(k => k !== 'project_id' && k !== 'current_user_id'), 'INVALID_ARGUMENTS')
@@ -800,20 +784,9 @@ export async function execute(verb, input = {}, env = process.env, request = fet
       && ['union','join'].includes(plan.kind), 'SNAPSHOT_PREVIEW_REQUIRED')
     const intent = await post('intents', operation(snapshotWriter, [plan, expected_result]))
     ensure(intent.operationId === snapshotWriter && key(intent.intentId), 'INVALID_INTENT')
-    const receipt = { kind: 'gewu.snapshot.receipt', ...context, name: plan.name, kind: plan.kind }
-    if (intent.autoMode === false && key(intent.questionId)) return { ...receipt, status: 'pending_confirmation' }
-    ensure(intent.autoMode === true && intent.questionId === undefined, 'CONFIRMATION_REQUIRED')
-    const dispatch = await post('intents/' + intent.intentId + '/dispatch', {})
-    if (dispatch?.kind === 'not-dispatched') return { ...receipt, status: 'refused',
-      code: key(dispatch.code) ? dispatch.code : 'WRITE_NOT_DISPATCHED', message: String(dispatch.message || '写入未执行') }
-    const outcome = dispatch?.outcome
-    if (outcome?.kind === 'refusal' || outcome?.kind === 'failure') return { ...receipt, status: 'refused',
-      code: key(outcome.code) ? outcome.code : 'WRITE_REFUSED', message: String(outcome.message || '写入未执行') }
-    const data = outcome?.data?.result
-    ensure(dispatch.kind === 'dispatched' && outcome?.kind === 'success' && object(data)
-      && id(data.datasource_id) && typeof data.table_name === 'string' && typeof data.dataset_name === 'string'
-      && Number.isSafeInteger(data.row_count) && data.row_count >= 0, 'WRITE_UNVERIFIED')
-    return { ...receipt, status: 'applied', snapshot: data }
+    const receipt = { kind: 'gewu.snapshot.receipt', ...context, name: plan.name, compositionKind: plan.kind }
+    ensure(intent.autoMode === false && key(intent.questionId), 'CONFIRMATION_REQUIRED')
+    return { ...receipt, status: 'pending_confirmation' }
   }
   if (verb === 'write') {
     shape(input, ['ontologyId','action','payload'])

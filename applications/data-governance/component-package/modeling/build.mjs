@@ -312,8 +312,47 @@ provide('gewu.wizard', {
  async authorize(project,ontology){
   if(!directMappingOpen.value||!nativeModelContext.value.canEdit||nativeModelContext.value.projectId!==project||nativeModelContext.value.ontologyId!==ontology)throw Error('工作稿已切换或无编辑权限')
   return assertWritable(requireBridge(),project,ontology)
- }
+  }
 })
+// The compatibility manual canvas keeps its own legacy toolbar. Route every
+// structural entry visibly shown there through the native editors below so
+// writes keep their full form payload and explicit host confirmation.
+provide('gewu.manual.native.v1', Object.freeze({
+  createObject(domainKey = '') {
+    openEditor('node')
+    if (domainKey && showObjectModal.value) objectForm.domain = String(domainKey)
+  },
+  editObject(className) {
+    handleNativeEditObject({ class_name: className })
+  },
+  createRelation(fromClass = '') {
+    handleNativeCreateRelation({ fromclass: fromClass })
+  },
+  editRelation(target = {}) {
+    const raw = String(target?.key || target?.relationship_key || target?.id || '')
+    const key = raw.startsWith('edge:') ? raw.slice(5) : raw
+    const row = resources.value.find(item => item.key === 'edge:' + key)
+    if (!row) { notice.value = '未找到可编辑的本体关系'; return }
+    void openEditor('edge', {}, row)
+  },
+  createDomain() {
+    openManualDomainEditor(null)
+  },
+  editDomain(domainKey) {
+    if (domainKey) openManualDomainEditor(String(domainKey))
+  },
+  createFromTable(table = {}) {
+    const name = String(table?.tableName || table?.name || '').trim()
+    if (!name) return
+    if (table.key) manualSelectedTableKey.value = String(table.key)
+    manualNotice.value = '请在原生对象编辑器核对身份与来源后确认创建；本次暂不自动生成字段映射。'
+    openEditor('node')
+    if (showObjectModal.value) {
+      objectForm.class_name = name
+      objectForm.class_alias = String(table.alias || name)
+    }
+  }
+}))
 function openWorkingChecks(){
  handleSelectPanel('ontology.model')
  governanceCenterTab.value='check';governanceTodoCenterOpen.value=true
@@ -648,8 +687,12 @@ onMounted(()=>window.addEventListener('beforeunload',handleManualBeforeUnload))
 onBeforeUnmount(()=>window.removeEventListener('beforeunload',handleManualBeforeUnload))
 async function openManualCanvas(options={}){
  let payload=null
- try{payload=await requireBridge().readDataSources()}catch(error){notice.value='读取数据来源上下文失败：'+(error?.message||String(error));return}
- const bridge=requireBridge();const projectId=Number(payload?.projectId||0),ontologyId=Number(payload?.ontologyId||0)
+ const bridge=requireBridge()
+ try{payload=await bridge.readDataSources()}catch(error){notice.value='读取数据来源上下文失败：'+(error?.message||String(error));return}
+ if(!Number(payload?.ontologyId||0)&&payload?.emptyProject&&typeof bridge.ensureWorkspace==='function'){
+  try{await bridge.ensureWorkspace();await syncWorking();payload=await bridge.readDataSources()}catch(error){notice.value='初始化本体工作稿失败：'+(error?.message||String(error));return}
+ }
+ const projectId=Number(payload?.projectId||0),ontologyId=Number(payload?.ontologyId||0)
  if(!ontologyId||projectId!==nativeModelContext.value.projectId||ontologyId!==nativeModelContext.value.ontologyId){notice.value='工作稿已变化，请刷新模型。';return}
  if(options?.tableName&&!options.sourceId&&manualTables.value.filter(t=>t.tableName===options.tableName).length!==1){notice.value='同名来源表不唯一，请从数据来源重新定位。';return}
  const chosen=current.value
@@ -672,7 +715,7 @@ function manualOpenInstanceDatasetBlocked(){manualNotice.value='生成实例数�
 const manualDomainEditorOpen=ref(false),manualDomainEditorSaving=ref(false),manualDomainEditorMode=ref('create'),manualDomainEditorTarget=ref(''),manualDomainEditorForm=reactive({name:'',domain_key:'',description:''})
 function manualCreateDomainDraftBlocked(){openManualDomainEditor(null)}
 function openManualDomainEditor(target=null){const info=target&&typeof target==='object'?target:(target?{domain_key:String(target),name:manualDomainInfo(String(target)).name}:null);if(!nativeModelContext.value.canEditStructure){manualNotice.value='当前角色没有编辑业务域的权限。';return}if(!manualOntologyId.value){manualNotice.value='当前没有可写入业务域的本体上下文。';return}manualDomainEditorMode.value=info&&(info.domain_key||info.key)?'edit':'create';manualDomainEditorTarget.value=info?(info.domain_key||info.key||''):'';manualDomainEditorForm.name=(info&&(info.name||info.domain_name))||'';manualDomainEditorForm.domain_key=(info&&(info.domain_key||info.key))||'';manualDomainEditorForm.description=(info&&info.description)||'';manualDomainEditorOpen.value=true}
-async function saveManualDomainFromEditor(){if(manualDomainEditorSaving.value)return;const name=String(manualDomainEditorForm.name||'').trim();if(!name){manualNotice.value='请填写业务域名称。';return}manualDomainEditorSaving.value=true;try{const bridge=requireBridge(),oid=Number(manualOntologyId.value||nativeModelContext.value.ontologyId||0);let response;if(manualDomainEditorMode.value==='edit'&&manualDomainEditorTarget.value){response=await bridge.saveDomain(oid,manualDomainEditorTarget.value,{name,description:manualDomainEditorForm.description||undefined})}else{response=await bridge.createDomain(oid,{name,domain_key:String(manualDomainEditorForm.domain_key||'').trim()||undefined,description:manualDomainEditorForm.description||undefined})}manualDomainEditorOpen.value=false;manualNotice.value='业务域「'+name+'」已保存到正式本体（project/ontology '+oid+'）。';notice.value=manualNotice.value;void loadReleaseChainState?.();if(typeof bridge.refresh==='function')void bridge.refresh?.()}catch(error){manualNotice.value='保存业务域失败：'+(error?.message||String(error));notice.value=manualNotice.value}finally{manualDomainEditorSaving.value=false}}
+async function saveManualDomainFromEditor(){if(manualDomainEditorSaving.value)return;const name=String(manualDomainEditorForm.name||'').trim();if(!name){manualNotice.value='请填写业务域名称。';return}manualDomainEditorSaving.value=true;try{const bridge=requireBridge(),oid=Number(manualOntologyId.value||nativeModelContext.value.ontologyId||0);let response;if(manualDomainEditorMode.value==='edit'&&manualDomainEditorTarget.value){response=await bridge.saveDomain(oid,manualDomainEditorTarget.value,{name,description:manualDomainEditorForm.description||undefined})}else{response=await bridge.createDomain(oid,{name,domain_key:String(manualDomainEditorForm.domain_key||'').trim()||undefined,description:manualDomainEditorForm.description||undefined})}manualDomainEditorOpen.value=false;notifyManualNativeWrite();manualNotice.value='业务域「'+name+'」已保存到正式本体（project/ontology '+oid+'）。';notice.value=manualNotice.value;void loadReleaseChainState?.();if(typeof bridge.refresh==='function')void bridge.refresh?.()}catch(error){manualNotice.value='保存业务域失败：'+(error?.message||String(error));notice.value=manualNotice.value}finally{manualDomainEditorSaving.value=false}}
 async function deleteManualDomain(target){const id=String(target?.domain_key||target?.key||target||'');if(!id){manualNotice.value='未找到要删除的业务域标识。';return}const oid=Number(manualOntologyId.value||nativeModelContext.value.ontologyId||0);const ok=await new Promise(resolve=>AModal.confirm({title:'确认删除业务域',content:'将从当前本体删除业务域「'+id+'」，此操作写入正式模型。',okText:'确认删除',okType:'danger',cancelText:'取消',onOk(){resolve(true)},onCancel(){resolve(false)}}));if(!ok)return;try{await requireBridge().deleteDomain(oid,id);manualNotice.value='业务域「'+id+'」已从当前本体删除。';notice.value=manualNotice.value}catch(error){manualNotice.value='删除业务域失败：'+(error?.message||String(error));notice.value=manualNotice.value}}
 async function manualReloadCanvas(){if(manualSaving.value)return;if(manualOpen.value&&manualDraftDirtyCount.value>0){if(!await confirmManualLeave('刷新画布'))return;await openManualCanvas({discard:true});return}const hadSaved=Number(manualSavedDraftRevision.value||0)>0;await openManualCanvas({discard:true});if(hadSaved)await manualLoadRemappingDraft()}
 async function manualSaveDraft(){
@@ -1614,6 +1657,7 @@ async function validateWorkingIdentity(payload){
   if(objectForm.identity_validation?.identity_rule)objectForm.identity_rule=objectForm.identity_validation.identity_rule
  }catch(e){antMessage.error(e.message)}
 }
+function notifyManualNativeWrite(){if(manualOpen.value)window.dispatchEvent(new Event('gewu:manual-native-write'))}
 async function writeStructure(title,stamp,run){
  if(structureSaving.value||!stamp||stamp!==structureScope()||!nativeModelContext.value.canEditStructure)return antMessage.warning('工作稿或权限已变化，请刷新后重试')
  const {projectId,ontologyId}=nativeModelContext.value
@@ -1628,6 +1672,7 @@ async function writeStructure(title,stamp,run){
     if(receipt?.success===false||receipt?.data?.success===false)throw Error(receipt.message||receipt.data?.message||'修改未成功')
     closeObjectModal();closeRelationModal();detailKey.value=''
     await syncWorking()
+    notifyManualNativeWrite()
   })
  }catch(e){antMessage.error(e.message)}finally{structureSaving.value=false}
 }
@@ -3006,12 +3051,10 @@ const api={dataAccess:{listInstanceExtractionVersions:(pid,ds,t)=>__bridgeApi.li
  code=code.replace("import api from '@/api'",shim);
  assert(!code.includes("from '@/api'"),'CanvasInstanceDataset must not call the legacy API');
 }
-if(id.endsWith('/CanvasCompositionDataset.vue')){
- const shim=`import {inject as __injectApi} from 'vue';
-import __AModal from 'ant-design-vue/es/modal';
-const __bridgeApi=__injectApi('gewu.modeling.ops.v1',null);
-const __confirmComposition=()=>new Promise(resolve=>__AModal.confirm({title:'确认生成正式合并表',content:'该动作会调用正式组合数据集创建接口，请确认是否继续。',okText:'确认创建',cancelText:'取消',okType:'danger',onOk(){resolve(true)},onCancel(){resolve(false)}}));
-const api={dataAccess:{previewCanvasCompositionDataset:(pid,body)=>__bridgeApi.previewCanvasCompositionDataset(body),createCanvasCompositionDataset:async(pid,body,expected)=>{const ok=await __confirmComposition();if(!ok)throw Error('已取消创建合并表');return __bridgeApi.createCanvasCompositionDataset(body,expected)}}};`;
+ if(id.endsWith('/CanvasCompositionDataset.vue')){
+  const shim=`import {inject as __injectApi} from 'vue';
+ const __bridgeApi=__injectApi('gewu.modeling.ops.v1',null);
+ const api={dataAccess:{previewCanvasCompositionDataset:(pid,body)=>__bridgeApi.previewCanvasCompositionDataset(body),createCanvasCompositionDataset:(pid,body,expected)=>__bridgeApi.createCanvasCompositionDataset(body,expected)}};`;
  code=code.replace("import api from '@/api'",shim);
  assert(!code.includes("from '@/api'"),'CanvasCompositionDataset must not call the legacy API');
 }
@@ -3143,7 +3186,15 @@ provideCanvasOps('gewu.modeling.ops.v1',canvasChildBridge(canvasBridge,hostCanva
 provideCanvasOps('gewu.canvas.ops',api)
 const useRoute=()=>({params:{projectId:hostCanvas.session.projectId},query:hostCanvas.session.query})
 const useRouter=()=>({push:target=>leaveCanvas(target.path?.endsWith('/data-access')?'sources':'leave')})
-`).replace("import api from '@/api'",'')
+ `).replace("import api from '@/api'","const nativeHost=injectCanvasOps('gewu.manual.native.v1',null)\nconst __reloadNativeCanvas=()=>{void load({keepView:true})}\nonMounted(()=>window.addEventListener('gewu:manual-native-write',__reloadNativeCanvas))\nonBeforeUnmount(()=>window.removeEventListener('gewu:manual-native-write',__reloadNativeCanvas))")
+    .replace("function openCreateObject(domainKey = '') {","function openCreateObject(domainKey = '') {\n  if (nativeHost?.createObject) return nativeHost.createObject(domainKey)")
+    .replace('function openObjectSettingsOf(className) {','function openObjectSettingsOf(className) {\n  if (nativeHost?.editObject) return nativeHost.editObject(className)')
+    .replace("function openCreateRelation(fromClass = '') {","function openCreateRelation(fromClass = '') {\n  if (nativeHost?.createRelation) return nativeHost.createRelation(fromClass)")
+    .replace('function openEditRelation(target = {}) {','function openEditRelation(target = {}) {\n  if (nativeHost?.editRelation) return nativeHost.editRelation(target)')
+    .replace("function openCreateDomain(objectToAssign = '') {","function openCreateDomain(objectToAssign = '') {\n  if (nativeHost?.createDomain) return nativeHost.createDomain(objectToAssign)")
+    .replace('function openEditDomain(domainKey) {','function openEditDomain(domainKey) {\n  if (nativeHost?.editDomain) return nativeHost.editDomain(domainKey)')
+    .replace('function openObjectSettings(cls = objectCard.value) {','function openObjectSettings(cls = objectCard.value) {\n  if (nativeHost?.editObject) return nativeHost.editObject(cls?.className || cls?.class_name || \'\')')
+    .replace('  if (!objectCard.value) {\n    const alias = table.alias || table.tableName',"  if (!objectCard.value && nativeHost?.createFromTable) {\n    nativeHost.createFromTable({ tableName: table.tableName, tableKey: table.key, alias: table.alias })\n    return\n  }\n  if (!objectCard.value) {\n    const alias = table.alias || table.tableName")
     .replace("import { useDataAccessStore } from '@/stores/data-access'", "const useDataAccessStore=()=>({createDataSource:async()=>{throw Error('请在数据来源菜单接入数据来源')},deleteDataSource:async()=>{throw Error('请在数据来源菜单管理数据来源')}})")
     .replace(/onBeforeRouteLeave\(async \(\) => \{[\s\S]*?\n\}\)/,'')
     .replace('class="mcv" @keydown','class="mcv" :style="hostCanvas.bounds" @keydown')
@@ -3250,6 +3301,7 @@ function moveCard(event) {`)
    assert(code.includes(endAnchor),'reverse wire onWireEnd anchor missing');
    code=code.replace(endAnchor,"  dropFieldKey.value = ''\n  if (!current?.moved) return\n  if (current.direction === 'attr') {\n    const frow = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-field-key]')\n    const fieldKey = frow ? (frow.getAttribute('data-field-key') || '') : ''\n    if (!unionSaving.value && fieldKey && current.attrKey) mapFieldToAttribute(fieldKey, current.attrKey)\n    return\n  }\n"+endAnchor.slice(endAnchor.indexOf("  if (unionSaving")));
   }
+  assert(code.includes('nativeHost?.createObject')&&code.includes('nativeHost?.editRelation')&&code.includes('nativeHost.createFromTable'),'manual canvas native editor delegation failed');
   assert(!code.includes("from '@/api'")&&!code.includes("from 'vue-router'")&&!code.includes("@/stores/data-access"),'original ManualCanvasPage host shim failed');
  }
  if(id.endsWith('.vue')&&code.includes("import api from '@/api'")){

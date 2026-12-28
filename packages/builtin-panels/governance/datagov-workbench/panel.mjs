@@ -25,7 +25,7 @@ await mountPanel({ setup(){
  } const write=(name,slot)=>(...args)=>submit(name,{args},slot)
  // Keep the mounted agent surface distinct from the human form commands.
  // Source deletion is exposed only through the fixed op=delete contract below; never expose sourceAction.
- for(const name of ['sourceOverview','tableSchema','readModelingScope','previewStructure']){
+ for(const name of ['sourceOverview','tableSchema','readModelingScope','previewStructure','previewObjectComposition','materializeObjectComposition']){
    usePanelOperation('modeling','gewu_'+name)
  }
  usePanelOperation('sources','gewu_deleteDatasources',{
@@ -40,6 +40,9 @@ await mountPanel({ setup(){
  usePanelOperation('checks','gewu_readWorkbenchChecks')
  usePanelOperation('wizard','gewu_readExpectedMatch')
  usePanelOperation('report','gewu_readWorkbenchCoverage')
+ for(const name of ['readCompositionDrafts','previewCanvasCompositionDataset','createCanvasCompositionDataset']){
+   usePanelOperation('canvas','gewu_'+name)
+ }
  // Bind each callback to the originating session; refresh only from DataGov.
  const canvas=shallowRef(null)
  for(const name of ['reviewOntologyRemoval','readOntologyModel','readMappings','modelingPrescan','directMappingProposal','writeOntology']){
@@ -101,6 +104,7 @@ await mountPanel({ setup(){
    updateAttribute:write('updateAttribute','graph'),
    deleteAttribute:write('deleteAttribute','graph'),
    fetchAttributeTypeOptions:read('fetchAttributeTypeOptions','graph'),
+   ensureWorkspace:write('ensureWorkspace','modeling'),
    createObjectType:write('createObjectType','graph'),
    updateObjectType:write('updateObjectType','graph'),
    deleteObjectType:write('deleteObjectType','graph'),

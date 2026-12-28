@@ -6,7 +6,12 @@ from pathlib import Path
 
 from openpyxl import Workbook
 
-from services.data_access_schema_refresh import _read_excel_header_values, load_sheet_snapshots
+from services.data_access_schema_refresh import (
+    _file_connector_config,
+    _read_excel_header_values,
+    detect_excel_header_layout,
+    load_sheet_snapshots,
+)
 from services.managed_workbook_import import read_template_workbook_tables
 from services.template_excel import build_template_layout_plan, validate_template_format
 
@@ -83,3 +88,23 @@ def test_real_xlsx_template_import_preview_and_refresh(tmp_path):
     _write_xlsx(path)
     assert path.read_bytes()[:4] == b"PK\x03\x04"
     _assert_real_sheet(path)
+
+
+def test_single_header_with_short_business_ids_keeps_first_data_row():
+    rows = [
+        ["payment_id", "order_id", "payment_date", "amount_paid", "method", "note"],
+        ["PAY-3001", "ORD-2001", "2025-02-01", "100.00", "card", "首笔, 合成拆分支付"],
+        ["PAY-3002", "ORD-2001", "2025-02-01", "25.50", "credit", ""],
+        ["PAY-3003", "ORD-2002", "2025-02-02", "40.00", "card", ""],
+        ["PAY-3004", "ORD-2003", "2025-02-03", "240.75", "transfer", ""],
+    ]
+    assert detect_excel_header_layout(rows) == (1, 2, None)
+
+
+def test_tsv_connector_config_explicitly_uses_tab_delimiter():
+    class Source:
+        type = "csv"
+        config = {"file_path": "projects/7/batch/upload.tsv"}
+
+    configured = _file_connector_config(Source(), 7)
+    assert configured["delimiter"] == "\t"

@@ -883,6 +883,10 @@ describe("native GeWu product bindings", () => {
     await methods.materializeObjectComposition({ ...save, project_id: 8 });
     expect(request.mock.calls[1]![0]).toBe("/v1/ontology/object-composition/materialize?project_id=7");
     expect(JSON.parse(String(request.mock.calls[1]![1]?.body)).project_id).toBe(7);
+    const snapshot = { kind: "union", name: "orders" };
+    await methods.previewCanvasCompositionDataset(snapshot);
+    expect(request.mock.calls[2]![0]).toBe("/v1/data-access/canvas-composition-datasets/preview?project_id=7");
+    expect(JSON.parse(String(request.mock.calls[2]![1]?.body))).toEqual(snapshot);
   });
 
   it("requires a preview fingerprint for persistent snapshots and validates composition write shapes", async () => {
@@ -893,17 +897,29 @@ describe("native GeWu product bindings", () => {
     expect(snapshot.effect).toBe("write");
     if (logical.effect !== "write" || !logical.prepareCall || !logical.inspectImpact) throw Error("missing logical guard");
     if (snapshot.effect !== "write" || !snapshot.prepareCall || !snapshot.inspectImpact) throw Error("missing snapshot guard");
-    const payload = { ontology_id: 9, composition_target: "Order", replace_existing_mappings: true };
+    const fingerprint = "b".repeat(64);
+    const payload = { ontology_id: 9, composition_target: "Order", replace_existing_mappings: true, expected_preview_plan_digest: fingerprint };
     await expect(logical.prepareCall(host, { target: null, input: { args: [payload] } }, { agentRun })).resolves.toBeDefined();
+    vi.stubEnv("DATAGOV_ASSERTION_SECRET", "unit-test-only");
+    vi.stubEnv("DATAGOV_API_URL", "http://fixture.invalid");
+    vi.stubGlobal("fetch", async (url: URL | string) => Response.json(String(url).endsWith("/platform/session")
+      ? { access_token: "mock", project_id: 7 }
+      : new URL(url).pathname.endsWith("/object-composition/preview")
+        ? { data: { feedback: { preview_plan_digest: fingerprint, affected_mappings: ["old_order_map"] } } }
+        : { data: [] }));
     const described = await logical.inspectImpact.inspect(host, [{ target: null, input: { args: [payload] } }]);
-    expect(described?.summary).toContain("接管并替换");
+    expect(described?.summary).toContain("old_order_map");
     expect(described?.summary).toContain("不会创建持久化中间表数据源");
-    for (const args of [[], [null], [payload, payload], ["x"]]) {
+    for (const args of [[], [null], [payload, payload], ["x"], [{ ...payload, platform_approval: "forged" }]]) {
       await expect(logical.prepareCall(host, { target: null, input: { args } }, { agentRun }))
         .rejects.toMatchObject({ code: "GEWU_SCOPE_INVALID" });
     }
-    const plan = { kind: "union", name: "members", key_fields: ["id"], sources: [{}, {}], columns: [] };
-    const fingerprint = "b".repeat(64);
+    await expect(logical.inspectImpact.inspect(host, [{ target: null, input: { args: [
+      { ...payload, expected_preview_plan_digest: "c".repeat(64) },
+    ] } }])).rejects.toMatchObject({ code: "GEWU_COMPOSITION_PREVIEW_CHANGED" });
+    const plan = { kind: "union", name: "members", key_fields: ["id"],
+      sources: [{ datasource_id: 1, table_name: "a" }, { datasource_id: 2, table_name: "b" }],
+      columns: [{ name: "id", inputs: [{ field: "a_id" }, { field: "b_id" }] }] };
     await expect(snapshot.prepareCall(host, { target: null, input: { args: [plan, fingerprint] } }, { agentRun }))
       .resolves.toBeDefined();
     const snapshotDescription = await snapshot.inspectImpact.inspect(host,
@@ -913,6 +929,42 @@ describe("native GeWu product bindings", () => {
     for (const args of [[], [plan], [plan, "not-a-fingerprint"], [plan, fingerprint, plan], [null, fingerprint]]) {
       await expect(snapshot.prepareCall(host, { target: null, input: { args } }, { agentRun }))
         .rejects.toMatchObject({ code: "GEWU_SCOPE_INVALID" });
+    }
+  });
+
+  it("only forwards a logical composition write with a matching person-confirmed intent", async () => {
+    const { panelOperationStore } = await import("../../product-panels/operation-store");
+    const fingerprint = "b".repeat(64);
+    const payload = { ontology_id: 9, composition_target: "Order", expected_preview_plan_digest: fingerprint };
+    const input = { args: [payload] };
+    const intent = {
+      operation: { handlerRef: "gewu.materializeObjectComposition" }, dispatched: true, invalidated: false,
+      initiator: actor.owner, confirmation: { kind: "impact" }, call: { target: null, input },
+      source: { kind: "agent-page", autoMode: true, questionId: "q", confirmedBy: "reader" },
+    };
+    const get = vi.spyOn(panelOperationStore, "get").mockImplementation(async () => ({ kind: "current", intent } as never));
+    const writes: unknown[] = [];
+    vi.stubEnv("DATAGOV_ASSERTION_SECRET", "unit-test-only");
+    vi.stubEnv("DATAGOV_API_URL", "http://fixture.invalid");
+    vi.stubGlobal("fetch", async (url: URL | string, init?: RequestInit) => {
+      if (String(url).endsWith("/platform/session")) return Response.json({ access_token: "mock", project_id: 7 });
+      if (!new URL(url).pathname.endsWith("/object-composition/materialize")) return Response.json({ data: [] });
+      writes.push(JSON.parse(String(init?.body)));
+      return Response.json({ data: { outcome: "applied" } });
+    });
+    try {
+      await expect(invokeGeWu(host, "materializeObjectComposition", input, "intent")).rejects.toMatchObject({ code: "GEWU_SCOPE_INVALID" });
+      intent.source.autoMode = false;
+      intent.source.confirmedBy = "other";
+      await expect(invokeGeWu(host, "materializeObjectComposition", input, "intent")).rejects.toMatchObject({ code: "GEWU_SCOPE_INVALID" });
+      intent.source.confirmedBy = "reader";
+      await expect(invokeGeWu(host, "materializeObjectComposition", {args: [{...payload, replace_existing_mappings: true}]}, "intent"))
+        .rejects.toMatchObject({ code: "GEWU_SCOPE_INVALID" });
+      expect(writes).toHaveLength(0);
+      await expect(invokeGeWu(host, "materializeObjectComposition", input, "intent")).resolves.toEqual({ outcome: "applied" });
+      expect(writes).toEqual([{...payload, project_id: 7, platform_approval: expect.stringMatching(/^[a-f0-9]{64}\./)}]);
+    } finally {
+      get.mockRestore();
     }
   });
 
