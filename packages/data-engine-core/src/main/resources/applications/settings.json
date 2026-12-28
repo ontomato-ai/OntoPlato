@@ -243,6 +243,34 @@
         }
       },
       {
+        "id": "execution-adapters",
+        "pageKey": "execution-adapters",
+        "kind": "native",
+        "path": "/settings/execution-adapters",
+        "icon": "plug",
+        "groupKey": "connections",
+        "names": {
+          "en": "Execution adapters",
+          "zh-CN": "执行适配器",
+          "zh-TW": "執行轉接器",
+          "ja": "実行アダプター",
+          "de": "Ausführungsadapter",
+          "fr": "Adaptateurs d’exécution",
+          "it": "Adattatori di esecuzione",
+          "ar": "محولات التنفيذ"
+        },
+        "descriptions": {
+          "en": "Manage Taxis execution resources and project access",
+          "zh-CN": "管理 Taxis 执行资源和项目授权",
+          "zh-TW": "管理 Taxis 執行資源與專案授權",
+          "ja": "Taxis の実行リソースとプロジェクト権限を管理",
+          "de": "Taxis-Ausführungsressourcen und Projektzugriff verwalten",
+          "fr": "Gérer les ressources d’exécution et les accès aux projets Taxis",
+          "it": "Gestisci risorse di esecuzione e accessi ai progetti Taxis",
+          "ar": "إدارة موارد تنفيذ Taxis وصلاحيات المشاريع"
+        }
+      },
+      {
         "id": "external-mcp",
         "pageKey": "external-mcp",
         "panelId": "builtin-product-external-mcp",

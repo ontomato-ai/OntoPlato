@@ -38,7 +38,7 @@ export async function roster(p: Project) {
       (SELECT count(*)::int FROM assignment a WHERE a.project_id=$1 AND a.actor_id=m.actor_id
         AND a.status NOT IN ('closed','revoked')) AS assigned
     FROM members m LEFT JOIN member_profile f ON f.project_id=$1 AND f.actor_id=m.actor_id
-    LEFT JOIN runtime_binding r ON r.project_id=$1 AND r.actor_id=m.actor_id AND r.retired_at IS NULL
+    LEFT JOIN runtime_binding r ON r.project_id=$1 AND r.actor_id=m.actor_id AND r.retired_at IS NULL AND r.assignment_id IS NULL
     ORDER BY m.actor_id`,
     [p.id],
   );

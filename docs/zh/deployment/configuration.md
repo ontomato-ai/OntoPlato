@@ -24,6 +24,8 @@
 
 - `TAXIS_PLATFORM_DOMAIN_ID` 为平台域 ID。`TAXIS_DOMAIN` 为库内别名，以小写字母开头，仅使用小写字母、数字与下划线，最多 37 个字符。
 - `TAXIS_DB_PASSWORD`、`TAXIS_RUNTIME_PASSWORD`、`TAXIS_READER_PASSWORD` 和 `TAXIS_BRIDGE_KEY` 分别使用独立的 32 字节随机值，编码为十六进制。数据引擎通过 `TAXIS_DOMAINS` 连接指定域。运行服务与一次性迁移使用不同数据库身份。
+- 可选的 `TAXIS_EXECUTORS` 为以连接名称为键的 JSON 对象。每条连接在服务端配置 `url`、`token` 和 `protocol`。平台连接（`ontoplato`、`praxis`）还需 `platformDomain`、`actor`、`projectIds` 和 `agents` 或 `workflows`。项目授权受此清单限制。Hermes（`hermes`）按监听地址或 Profile 配置 `agents`。目录初始为空时相应字段填 `{}`。外部网关（`gateway`）按需指定只读 `healthPath`，执行使用 `/runs`。重建服务后，域管理员可在 **系统设置 → 连接 → 执行适配器** 管理资源和授权。纯人工项目可省略连接配置。
+- 本次升级需在启动新服务前执行 `009_execution_resources.sql` 对应的 `taxis-migrate`，它保留原有成员绑定和只读视图字段。原有环境别名继续生效，新增网关资源须先登记。管理接口需要 `taxis.executors` 权限和域管理员身份。项目查询还校验工作图或绑定动作的对象范围及项目职责。
 - 启动 `taxis-db`，运行 `taxis-migrate`，确认成功退出，再启动 `taxis`。确认健康后重新创建 `data-engine`，从应用广场开通并检查原业务源及只读源。数据库使用独立卷 `taxis_data`。包含数据库变更的升级需要先备份并重新运行迁移，自动更新镜像时也要执行这一步。
 
 ## 挂载现场自备执行引擎

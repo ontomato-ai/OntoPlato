@@ -20,6 +20,7 @@ import { checkDue, coordinate, evaluate, observe } from "./coordination.js";
 import { join, coordinateProjects, apply, reserve, settle, period, contribute } from "./program.js";
 import { control, applyPlan, configure, react, reassign, requestPlan, steer, wake } from "./autonomy.js";
 import { consume } from "./triggers.js";
+import { resolveProfile, verifyTarget, type Profiles } from "./resources.js";
 import { setProfile } from "./staffing.js";
 import { ask, answer } from "./messages.js";
 
@@ -27,7 +28,7 @@ async function receive(p: Project, data: Payload<"ReceiveResult">) {
   requireThat(p.identity.system, "SYSTEM_ONLY", 403);
   const execution = (
     await p.db.query(
-      `SELECT e.*,b.actor_id,b.retired_at,a.round,a.status AS assignment_status,
+      `SELECT e.*,b.actor_id,b.adapter,b.agent_ref,b.retired_at,a.round,a.status AS assignment_status,
       (SELECT id FROM goal WHERE project_id=e.project_id AND active) AS goal_id,
       EXISTS(SELECT 1 FROM work_message WHERE in_reply_to=(e.context->>'messageId')::uuid) AS answered
     FROM execution e JOIN runtime_binding b ON b.id=e.runtime_id
@@ -64,13 +65,28 @@ async function receive(p: Project, data: Payload<"ReceiveResult">) {
       (execution.context.basePlanId !== p.row.active_plan_id ||
         (execution.context.goal?.id && execution.context.goal.id !== execution.goal_id)));
   const disposition = stale ? "historical" : "applied";
-  const worker = new Project(p.db, p.row, { actor: execution.actor_id, domain: p.identity.domain });
+  const worker = new Project(
+    p.db,
+    p.row,
+    { actor: execution.actor_id, domain: p.identity.domain },
+    p.profiles,
+  );
   let result: object = {};
   if (!stale) {
     requireThat(
       p.row.status === "active" || (r.kind === "plan" && p.row.status === "planning"),
       "PROJECT_NOT_ACTIVE",
     );
+    // A grant may be withdrawn while a remote submission or poll is in flight.
+    if (p.profiles)
+      await resolveProfile(
+        p.db,
+        p.profiles,
+        { adapter: execution.adapter, agentRef: execution.agent_ref },
+        p.id,
+        execution.actor_id,
+        true,
+      );
     if (settings) await worker.authorize("pm");
     if (r.kind === "plan") {
       result = await applyPlan(worker, { plan: r.plan }, settings);
@@ -308,12 +324,27 @@ async function handle(p: Project, cmd: Command): Promise<object> {
       return { bindingId };
     }
     case "SetRuntimeBinding": {
-      const { actor, adapter, agentRef } = payload(name);
+      const binding = payload(name);
+      const { actor } = binding;
       requireThat(await p.binding(actor, ["owner", "pm", "worker", "reviewer"]), "INVALID_RUNTIME_ACTOR");
+      if ("adapter" in binding) {
+        if (p.profiles) await verifyTarget(p.db, p.profiles, binding, p.id, actor);
+        const current = await p.db.query(
+          `SELECT id FROM runtime_binding WHERE project_id=$1 AND actor_id=$2 AND adapter=$3
+            AND agent_ref=$4 AND assignment_id IS NULL AND retired_at IS NULL`,
+          [p.id, actor, binding.adapter, binding.agentRef],
+        );
+        if (current.rowCount) return { bindingId: current.rows[0].id };
+      }
       await p.db.query(
-        "UPDATE runtime_binding SET retired_at=now() WHERE project_id=$1 AND actor_id=$2 AND retired_at IS NULL",
+        "UPDATE runtime_binding SET retired_at=now() WHERE project_id=$1 AND actor_id=$2 AND retired_at IS NULL AND assignment_id IS NULL",
         [p.id, actor],
       );
+      if ("mode" in binding) {
+        p.emit("RuntimeChanged", { bindingId: null, actor, mode: "manual" });
+        return { bindingId: null };
+      }
+      const { adapter, agentRef } = binding;
       const runtime = await p.db.query(
         "INSERT INTO runtime_binding(project_id,actor_id,adapter,agent_ref) VALUES($1,$2,$3,$4) RETURNING id",
         [p.id, actor, adapter, agentRef],
@@ -360,7 +391,7 @@ async function handle(p: Project, cmd: Command): Promise<object> {
   }
 }
 
-export async function execute(pool: pg.Pool, identity: Identity, input: unknown) {
+export async function execute(pool: pg.Pool, identity: Identity, input: unknown, profiles?: Profiles) {
   const cmd = envelope.parse(input);
   requireThat(Object.hasOwn(commands, cmd.commandName), "UNKNOWN_COMMAND", 422);
   requireThat(Boolean(identity.system) === internalCommands.has(cmd.commandName), "INVALID_SOURCE", 403);
@@ -381,7 +412,7 @@ export async function execute(pool: pg.Pool, identity: Identity, input: unknown)
       result = {};
     } else {
       requireThat(cmd.projectId, "PROJECT_REQUIRED", 422);
-      p = await loadProject(db, cmd.projectId, identity);
+      p = await loadProject(db, cmd.projectId, identity, true, profiles);
       if (!identity.system) requireThat(cmd.expectedRevision === p.row.rev, "STALE_REVISION");
       result = await handle(p, cmd);
     }

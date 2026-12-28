@@ -224,6 +224,10 @@ export function choices(command: Command, data: Records, display: ReturnType<typ
   const participants = ["worker", "owner", "pm", "reviewer", "coordinator"];
   result.recipient = members(participants, me);
   result.pm = members(["pm"]);
+  if (command === "SavePlanDraft") {
+    result.workers = members(["owner", "pm", "worker"]);
+    result.reviewers = members(["owner", "pm", "reviewer"]);
+  }
   const workers = ["worker", "owner", "pm"];
   const allowedRoles = command === "SetRuntimeBinding" ? [...workers, "reviewer"] : participants;
   result.actor = members(command === "ReassignWork" ? workers : allowedRoles);

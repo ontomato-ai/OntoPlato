@@ -4,6 +4,7 @@ import { it, expect } from "vitest";
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { migrate, domainNames, runtimePool } from "../src/database.js";
+import { manageResources, parseProfiles, projectResources, verifyTarget } from "../src/resources.js";
 import { execute } from "../src/engine.js";
 import { httpAdapters, Worker, type Job } from "../src/worker.js";
 import { TriggerReader } from "../src/triggers.js";
@@ -158,6 +159,12 @@ it("[praxis] correlates task, business target and latest human decision, then co
   }
   const starts: Record<string, any>[] = [];
   const app = await platform((url, data) => {
+    if (url === "/api/data-query/workflow/query" && data.status === "active")
+      return { success: true, data: [{ id: "quote", name: "Quote", version: 3 }] };
+    if (url === "/api/data-query/platform/agent-channel/commands" && data.op === "list")
+      return {
+        agents: [{ ref: { providerId: "ontology", agentId: "sales" }, name: "Sales", description: "Review" }],
+      };
     if (url === "/api/praxis/workflows/quote/template")
       return { version: 3, ref: "workflow:quote", model: { nodes: [{ id: "sign", performer: "human" }] } };
     if (url === "/api/praxis/runs") {
@@ -226,10 +233,55 @@ it("[praxis] correlates task, business target and latest human decision, then co
       goal: { objective: "Signed", evidenceKey: "signature" },
       members: [{ actor: "review", role: "reviewer" }],
     });
-    await send("SetRuntimeBinding", { actor, adapter: "approvals", agentRef: "legal" });
+    const platformProfile = { ...app.profile, projectIds: [projectId] };
+    const directory = parseProfiles(
+      JSON.stringify({
+        approvals: { ...platformProfile, protocol: "praxis", workflows: {} },
+        native: { ...platformProfile, protocol: "ontoplato", agents: {} },
+      }),
+    );
+    const manage = (data: object) => manageResources(pool, directory, "admin", data);
+    const registration = {
+      op: "save",
+      label: "Quote",
+      description: "Sign a quote",
+      enabled: true,
+      revision: 0,
+      projectIds: [projectId],
+    };
+    const target = { adapter: "approvals", agentRef: "legal" };
+    const save = { ...registration, ...target, definition: { ...binding, targetClass: "order" } };
+    await expect(
+      manage({ ...save, definition: { ...save.definition, decisionNode: "absent" } }),
+    ).rejects.toMatchObject({ code: "MISSING_APPROVAL_NODE" });
+    await manage(save);
+    const native = { adapter: "native", agentRef: "sales" };
+    await manage({
+      ...registration,
+      ...native,
+      label: "Sales",
+      definition: { providerId: "ontology", agentId: "sales" },
+    });
+    const db = await pool.connect();
+    try {
+      await expect(verifyTarget(db, directory, target, projectId!, actor)).rejects.toMatchObject({
+        code: "WORKFLOW_NODE_ONLY",
+      });
+      await expect(verifyTarget(db, directory, native, projectId!, "review")).rejects.toMatchObject({
+        code: "RESOURCE_NOT_GRANTED",
+      });
+      await verifyTarget(db, directory, native, projectId!, actor);
+    } finally {
+      db.release();
+    }
+    expect(
+      (await projectResources(pool, directory, { domain, actor }, { projectId })).resources,
+    ).toMatchObject([{ label: "Quote", workflow: { version: 3, decisionNode: "sign" } }, { label: "Sales" }]);
+    await send("SetRuntimeBinding", { actor, ...native });
     const task = {
       key: "A",
       title: "Approve",
+      execution: target,
       assignee: actor,
       reviewer: "review",
       workflow: {
@@ -263,15 +315,7 @@ it("[praxis] correlates task, business target and latest human decision, then co
     await expect(
       send("SubmitDeliverable", { assignmentId: a.id, round: a.round, content: "approved" }),
     ).rejects.toMatchObject({ code: "WORKFLOW_RECEIPT_REQUIRED" });
-    const profiles = {
-      approvals: {
-        protocol: "praxis",
-        projectIds: [projectId],
-        ...app.profile,
-        workflows: { legal: { ...binding, targetClass: "order" } },
-      },
-    };
-    const worker = new Worker(pool, domain, httpAdapters(JSON.stringify(profiles)));
+    const worker = new Worker(pool, domain, httpAdapters(JSON.stringify(directory)));
     await worker.once();
     await pool.query("UPDATE outbox SET next_attempt_at=now()");
     await worker.once();

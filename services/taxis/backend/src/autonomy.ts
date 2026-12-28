@@ -28,7 +28,7 @@ export async function configure(p: Project, policy: Policy) {
   if (policy.enabled) {
     requireThat(await p.binding(policy.pm, ["pm"]), "INVALID_PLANNER");
     const runtime = await p.db.query(
-      "SELECT 1 FROM runtime_binding WHERE project_id=$1 AND actor_id=$2 AND retired_at IS NULL",
+      "SELECT 1 FROM runtime_binding WHERE project_id=$1 AND actor_id=$2 AND retired_at IS NULL AND assignment_id IS NULL",
       [p.id, policy.pm],
     );
     requireThat(runtime.rowCount, "RUNTIME_UNAVAILABLE");
@@ -231,7 +231,7 @@ export async function applyPlan(p: Project, plan: Payload<"SavePlanDraft">, sett
       added > 0 &&
       settings.added + added <= policy.additionalTaskLimit
     : actual.tasks.length <= policy.initialTaskLimit;
-  if (!safe || actual.tasks.some((t) => !prior.has(t.key) && t.workflow)) {
+  if (!safe || actual.tasks.some((t) => !prior.has(t.key) && (t.workflow || t.execution))) {
     await p.decision(
       "delegation",
       candidate.planId,
@@ -265,6 +265,7 @@ export async function reassign(p: Project, data: Payload<"ReassignWork">, automa
       p.actor === settings.policy.pm &&
         settings.policy.allowReassign &&
         !active.spec.workflow &&
+        !active.spec.execution &&
         active.spec.requiredSkills?.length &&
         member &&
         member.actor !== a.actor_id &&

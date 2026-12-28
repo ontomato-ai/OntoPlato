@@ -1,6 +1,7 @@
-import { channelAdapter, channelProfile, praxisProfile, workflowAdapter } from "./platform.js";
+import { channelAdapter, workflowAdapter } from "./platform.js";
 import { react } from "./autonomy.js";
-import { hermesProfile, hermesAdapter } from "./hermes.js";
+import { parseProfiles, resolveProfile, type Profiles } from "./resources.js";
+import { hermesAdapter } from "./hermes.js";
 import type pg from "pg";
 import { z } from "zod";
 import { transaction } from "./database.js";
@@ -41,59 +42,40 @@ export interface AgentAdapter {
   submit(job: Job): Promise<Response>;
   status(ref: string, job: Job): Promise<Response>;
 }
-export type Registry = Map<string, AgentAdapter>;
+export type Registry = Map<string, AgentAdapter> & { profiles?: Profiles };
 
 // The gateway owns the remote protocol. Endpoints are operator configuration, never plan data.
 export function httpAdapters(settings: string): Registry {
-  const profiles = z
-    .record(
-      z.union([
-        hermesProfile,
-        channelProfile,
-        praxisProfile,
-        z.object({
-          url: z.string().url(),
-          token: z.string().min(1),
-          protocol: z.literal("gateway").optional(),
-        }),
-      ]),
-    )
-    .parse(JSON.parse(settings || "{}"));
+  const profiles = parseProfiles(settings);
   const registry: Registry = new Map();
-  for (const [name, profile] of Object.entries(profiles)) {
-    if (profile.protocol === "ontoplato") {
-      registry.set(name, channelAdapter(profile));
-      continue;
-    }
-    if (profile.protocol === "praxis") {
-      registry.set(name, workflowAdapter(profile));
-      continue;
-    }
-    if (profile.protocol === "hermes") {
-      registry.set(name, hermesAdapter(profile));
-      continue;
-    }
-    const { url, token } = profile;
-    const base = url.replace(/\/$/, "");
-    async function request(job: Job, ref?: string) {
-      const path = ref ? "/runs/" + encodeURIComponent(ref) : "/runs";
-      const response = await fetch(base + path, {
-        method: ref ? "GET" : "POST",
-        redirect: "error",
-        signal: AbortSignal.timeout(15000),
-        headers: {
-          authorization: "Bearer " + token,
-          "content-type": "application/json",
-          "idempotency-key": job.operationKey,
-        },
-        body: ref ? undefined : JSON.stringify(job),
-      });
-      if (!response.ok) throw new Error("Executor unavailable");
-      return receipt.parse(await response.json());
-    }
-    registry.set(name, { submit: (job) => request(job), status: (ref, job) => request(job, ref) });
-  }
+  registry.profiles = profiles;
+  for (const [name, profile] of Object.entries(profiles)) registry.set(name, adapterFor(profile));
   return registry;
+}
+
+function adapterFor(profile: Profiles[string]): AgentAdapter {
+  if (profile.protocol === "ontoplato") return channelAdapter(profile);
+  if (profile.protocol === "praxis") return workflowAdapter(profile);
+  if (profile.protocol === "hermes") return hermesAdapter(profile);
+  const { url, token } = profile;
+  const base = url.replace(/\/$/, "");
+  async function request(job: Job, ref?: string) {
+    const path = ref ? "/runs/" + encodeURIComponent(ref) : "/runs";
+    const response = await fetch(base + path, {
+      method: ref ? "GET" : "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(15000),
+      headers: {
+        authorization: "Bearer " + token,
+        "content-type": "application/json",
+        "idempotency-key": job.operationKey,
+      },
+      body: ref ? undefined : JSON.stringify(job),
+    });
+    if (!response.ok) throw new Error("Executor unavailable");
+    return receipt.parse(await response.json());
+  }
+  return { submit: (job) => request(job), status: (ref, job) => request(job, ref) };
 }
 
 export class Worker {
@@ -107,6 +89,7 @@ export class Worker {
       this.pool,
       { actor: "taxis-worker", system: true, domain: this.domain },
       { schemaVersion: 1, commandName, commandId: crypto.randomUUID(), projectId, payload },
+      this.adapters.profiles,
     );
   }
   async due() {
@@ -262,7 +245,25 @@ export class Worker {
         await finish("cancelled", "STALE_EXECUTION", e.external_ref);
         return true;
       }
-      const adapter = this.adapters.get(e.adapter);
+      let adapter = this.adapters.get(e.adapter);
+      if (adapter && this.adapters.profiles) {
+        try {
+          adapter = adapterFor(
+            await resolveProfile(
+              this.pool,
+              this.adapters.profiles,
+              { adapter: e.adapter, agentRef: e.agent_ref },
+              e.project_id,
+              e.actor_id,
+              true,
+            ),
+          );
+        } catch (error) {
+          if (!(error instanceof Refusal)) throw error;
+          await finish(e.external_ref ? "unknown" : "failed", error.code, e.external_ref);
+          return true;
+        }
+      }
       if (!adapter) {
         await finish("failed", "ADAPTER_UNAVAILABLE", e.external_ref);
         return true;

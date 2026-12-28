@@ -1,10 +1,11 @@
 import { beforeAll, afterAll, expect, it } from "vitest";
 import { once } from "node:events";
 import pg from "pg";
+import { manageResources, projectResources, parseProfiles } from "../src/resources.js";
 import { migrate, runtimePool, domainNames } from "../src/database.js";
 import { execute } from "../src/engine.js";
 import { read, catalogue } from "../src/read.js";
-import { Worker, type AgentAdapter, type Job } from "../src/worker.js";
+import { httpAdapters, Worker, type AgentAdapter, type Job } from "../src/worker.js";
 import { http } from "../src/http.js";
 
 const domain = "check_" + crypto.randomUUID().replaceAll("-", "").slice(0, 16);
@@ -255,7 +256,7 @@ const people = [
   { actor: "coord", role: "coordinator" },
 ];
 
-function session() {
+function session(profiles?: import("../src/resources.js").Profiles) {
   let projectId: string;
   const identity = (actor: string) => ({ domain, actor });
   async function revision() {
@@ -263,14 +264,19 @@ function session() {
   }
   async function send(actor: string, commandName: string, payload: object) {
     const expectedRevision = projectId ? await revision() : undefined;
-    const result = await execute(pool, identity(actor), {
-      schemaVersion: 1,
-      commandName,
-      commandId: crypto.randomUUID(),
-      projectId,
-      expectedRevision,
-      payload,
-    });
+    const result = await execute(
+      pool,
+      identity(actor),
+      {
+        schemaVersion: 1,
+        commandName,
+        commandId: crypto.randomUUID(),
+        projectId,
+        expectedRevision,
+        payload,
+      },
+      profiles,
+    );
     projectId = result.projectId;
     return result;
   }
@@ -587,6 +593,7 @@ it("publishes joinable read-only objects and protects the command API", async ()
         `SELECT 1 FROM ${edge.fromClass} f JOIN ${edge.toClass} t ON f.${edge.fromField}=t.id LIMIT 1`,
       );
     }
+    await expect(reader.query("SELECT * FROM execution_resource")).rejects.toMatchObject({ code: "42501" });
     await expect(reader.query("SELECT * FROM assignment")).rejects.toMatchObject({ code: "42501" });
     await expect(reader.query("DELETE FROM taxis_work_v1")).rejects.toMatchObject({ code: "42501" });
   } finally {
@@ -607,6 +614,15 @@ it("publishes joinable read-only objects and protects the command API", async ()
       "content-type": "application/json",
     };
     expect((await fetch(base + "/catalogue")).status).toBe(401);
+    expect(
+      (
+        await fetch(base + "/admin/executors", {
+          headers,
+          method: "POST",
+          body: JSON.stringify({ op: "list" }),
+        })
+      ).status,
+    ).toBe(403);
     expect(
       (await fetch(base + "/catalogue", { headers: { ...headers, "x-taxis-domain": "another" } })).status,
     ).toBe(403);
@@ -966,4 +982,126 @@ it("[unblock] resumes exactly the suspended run after coordination and waits for
   await drain();
   expect((await s.rows(owner, "GoalProgress"))[0]?.verdict).toBe("satisfied");
   await s.send(owner, "CloseProject", {});
+});
+
+it("pins node overrides for retries, keeps member defaults separate and supports explicit manual work", async () => {
+  const s = session();
+  await s.create();
+  await s.runtime("alex", "default");
+  const execution = { adapter: "special", agentRef: "specialist" };
+  await s.activate({
+    tasks: [
+      { ...A, execution },
+      { ...A, key: "manual", execution: { mode: "manual" } },
+      { ...A, key: "inherit" },
+    ],
+  });
+  const routes = async () =>
+    (
+      await pool.query(
+        `SELECT w.work_key,r.adapter,r.agent_ref FROM execution e
+    JOIN runtime_binding r ON e.runtime_id=r.id JOIN assignment a ON a.id=e.assignment_id JOIN work w ON w.id=a.work_id
+    WHERE e.project_id=$1 ORDER BY w.work_key`,
+        [s.id],
+      )
+    ).rows;
+  expect(await routes()).toEqual([
+    { work_key: "A", adapter: "special", agent_ref: "specialist" },
+    { work_key: "inherit", adapter: "default", agent_ref: "alex" },
+  ]);
+  await s.send(owner, "SetRuntimeBinding", { actor: "alex", mode: "manual" });
+  const profile = await pool.query(
+    "SELECT adapter FROM taxis_member_profile_v1 WHERE project_id=$1 AND actor_id='alex'",
+    [s.id],
+  );
+  expect(profile.rows).toEqual([{ adapter: null }]);
+  const failed = await pool.query(
+    `UPDATE execution SET status='failed' WHERE project_id=$1 AND
+    runtime_id IN (SELECT id FROM runtime_binding WHERE adapter='special') RETURNING id`,
+    [s.id],
+  );
+  await s.send(owner, "RetryExecution", {
+    executionId: failed.rows[0].id,
+    confirmedNoEffect: true,
+    reason: "retry",
+  });
+  expect((await routes()).filter((r) => r.adapter === "special")).toHaveLength(2);
+  const prior = [
+    { key: "manual", action: "withdraw", reason: "remove" },
+    { key: "inherit", action: "withdraw", reason: "remove" },
+  ];
+  await expect(
+    s.draft({ tasks: [A], changes: [...prior, { key: "A", action: "inherit", reason: "unchanged" }] }),
+  ).rejects.toMatchObject({ code: "CONTRACT_CHANGED" });
+});
+
+it("limits registered resources to granted projects and eligible members, then enforces revocation at dispatch", async () => {
+  const profiles = parseProfiles(
+    JSON.stringify({
+      remote: { url: "https://example.invalid", token: "do-not-project" },
+      assistant: {
+        protocol: "hermes",
+        url: "https://example.invalid",
+        token: "do-not-project",
+        agents: { writer: { instructions: "private instructions" } },
+      },
+    }),
+  );
+  const s = session(profiles);
+  const other = session(profiles);
+  await s.create();
+  await other.create();
+  const target = { adapter: "remote", agentRef: "reporter" };
+  const save = {
+    op: "save",
+    ...target,
+    label: "Report writer",
+    description: "Draft reports",
+    enabled: true,
+    projectIds: [s.id],
+    revision: 0,
+  };
+  await manageResources(pool, profiles, "admin", save);
+  const readOptions = (actor: string, projectId: string) =>
+    projectResources(pool, profiles, { actor, domain }, { projectId });
+  const options = await readOptions("pm", s.id);
+  expect(options.resources.map((r) => r.label)).toEqual(["Report writer", "writer"]);
+  expect(JSON.stringify(options)).not.toMatch(/private instructions|do-not-project|example.invalid/);
+  expect((await readOptions(owner, other.id)).resources.map((r) => r.label)).toEqual(["writer"]);
+  await expect(readOptions("observer", s.id)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  await expect(other.send(owner, "SetRuntimeBinding", { actor: "alex", ...target })).rejects.toMatchObject({
+    code: "RESOURCE_NOT_GRANTED",
+  });
+  await expect(
+    s.draft({ tasks: [{ ...A, execution: { ...target, agentRef: "missing" } }] }),
+  ).rejects.toMatchObject({ code: "RESOURCE_UNAVAILABLE" });
+  await s.activate({ tasks: [{ ...A, execution: target }] });
+  await manageResources(pool, profiles, "admin", { ...save, enabled: false, revision: 1 });
+  const [queued] = await s.rows(owner, "ExecutionQueue");
+  await expect(
+    execute(
+      pool,
+      { domain, actor: "taxis-worker", system: true },
+      {
+        commandName: "ReceiveResult",
+        schemaVersion: 1,
+        projectId: s.id,
+        commandId: crypto.randomUUID(),
+        payload: { executionId: queued.id, result: { kind: "work", item: "report", content: "Late result" } },
+      },
+      profiles,
+    ),
+  ).rejects.toMatchObject({ code: "RESOURCE_NOT_GRANTED" });
+  await expect(manageResources(pool, profiles, "admin", { ...save, revision: 1 })).rejects.toMatchObject({
+    code: "STALE_RESOURCE",
+  });
+  const worker = new Worker(pool, domain, httpAdapters(JSON.stringify(profiles)));
+  await pool.query(
+    "UPDATE outbox SET next_attempt_at=now()-interval '1 year' WHERE execution_id IN (SELECT id FROM execution WHERE project_id=$1)",
+    [s.id],
+  );
+  await worker.once();
+  expect(await s.rows(owner, "ExecutionQueue")).toMatchObject([
+    { status: "failed", last_error: "RESOURCE_NOT_GRANTED" },
+  ]);
 });

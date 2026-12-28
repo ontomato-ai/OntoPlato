@@ -64,6 +64,9 @@ const input = z
   })
   .strict()
   .refine((i) => Boolean(i.from) !== Boolean(i.evidenceKey), "Expected exactly one source");
+const manual = z.object({ mode: z.literal("manual") }).strict();
+const resource = z.object({ adapter: key, agentRef: key }).strict();
+
 export const task = z
   .object({
     key,
@@ -71,6 +74,7 @@ export const task = z
     assignee: key,
     requiredSkills: z.array(key).min(1).max(32).optional(),
     criteria: text.optional(),
+    execution: z.union([manual, resource]).optional(),
     workflow: z
       .object({
         workflowId: key,
@@ -271,7 +275,7 @@ export const commands = {
   CreateProject: create,
   BindRole: member,
   RevokeRole: z.object({ bindingId: id }).strict(),
-  SetRuntimeBinding: z.object({ actor: key, adapter: key, agentRef: key }).strict(),
+  SetRuntimeBinding: z.union([resource.extend({ actor: key }), manual.extend({ actor: key })]),
   RequestPlan: z.object({ pm: key, instruction: text }).strict(),
   SavePlanDraft: draft,
   ProposePlan: z.object({ draftId: id, draftRevision: version }).strict(),
@@ -331,7 +335,7 @@ export function validatePlan(plan: Plan) {
   for (const t of tasks.values()) {
     if (t.workflow)
       requireThat(
-        t.outputs.length === 1 && t.automaticReworkLimit === 0,
+        t.outputs.length === 1 && t.automaticReworkLimit === 0 && !(t.execution && "mode" in t.execution),
         "INVALID_WORKFLOW_CONTRACT",
         422,
         t.key,

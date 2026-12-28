@@ -27,6 +27,14 @@ Start with CreateProject. Declare members, an objective and a unique projectKey.
 
 A task has one assignee and one independent reviewer. An input slot refers to a producer and item or a versioned evidence key. Each item has a single approved purpose. A replacement plan declares inherit, withdraw or replace for every previous work key. Inheritance requires an unchanged contract and inherited producers. Replacing a producer requires reconsidering its consumers. Newly introduced tasks use fresh keys.
 
+## Execution resources
+
+Run the migration service before upgrading to the resource directory. Migration `009_execution_resources.sql` adds private grants and isolates assignment-specific bindings from member defaults. Keep connection names and targets stable for in-flight runs. Register new targets under new names. Credentials stay in `TAXIS_EXECUTORS`.
+
+- Administrators with `taxis.executors` manage project grants in **System settings → Connections → Execution adapters**. A connection can start with an empty `agents` or `workflows` map. Gateways may provide a read-only `healthPath`. Registration and inspection never submit jobs. A gateway resource uses the actual provider ref, while platform and Hermes registrations receive a local alias.
+- The project resource directory checks the project scope of the relevant Action and requires owner or PM membership. The owner uses `SetRuntimeBinding` with `{actor,adapter,agentRef}` for a default or `{actor,mode:"manual"}` to clear it. Register new gateway refs first. Previously bound gateways keep working.
+- Omit a task’s `execution` to inherit the member default. Use `{"mode":"manual"}` for human work or `{"adapter":"connection","agentRef":"alias"}` for a node override. A workflow also requires the matching `workflow` contract below. New workflow registrations are node-only. Legacy server-defined aliases can still serve old bindings. Changing a node requires replacing its contract and affected consumers. Overrides do not change the review or messaging identity.
+
 ## Agent gateway
 
 Set TAXIS_EXECUTORS to a JSON object keyed by adapter name in the service environment. Each value supplies a trusted gateway url and token. Bind an agent to an existing member with SetRuntimeBinding. An unbound member performs work manually. RequestPlan queues a planning request for the PM. The reviewer may use automatic rework up to the approved contract limit.
@@ -91,7 +99,7 @@ Select a project, then a plan version. Drafts and proposals render directly from
 
 ## Platform executors
 
-The two additional `TAXIS_EXECUTORS` profiles use platform member API keys. Keep them in server configuration. Set `url` to the platform gateway root, `platformDomain` to its domain ID, `actor` to the member ID and `projectIds` to the projects authorizing this delegation. The service checks the current member before dispatch and polling. Give each runtime a separate member when simultaneous bindings are needed. Use `SetRuntimeBinding` with the profile name as `adapter` and a configured alias as `agentRef`.
+The two additional `TAXIS_EXECUTORS` profiles use platform member API keys. Keep them in server configuration. Set `url` to the platform gateway root, `platformDomain` to its domain ID, `actor` to the member ID and `projectIds` to the projects authorizing this delegation. The service checks the current member before dispatch and polling. Select the agent as a member default or override the executor on individual work nodes.
 
 ```json
 {

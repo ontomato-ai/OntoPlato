@@ -1,15 +1,20 @@
 package io.ontomato.dataengine.taxis;
 
+import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.applications.ApplicationCatalog;
 import io.ontomato.dataengine.bean.action.Action;
 import io.ontomato.dataengine.dao.ActionDao;
 import io.ontomato.dataengine.dao.FunctionDao;
 import io.ontomato.dataengine.service.BusinessConfigService;
 import io.ontomato.dataengine.service.ExecutionTarget;
+import io.ontomato.dataengine.service.OntologyQueryService;
+import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.PreviewExecution;
+import io.ontomato.dataengine.service.QueryAccessService;
 import io.ontomato.dataengine.service.authorization.ActionAuthorization;
-import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
+import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
+import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.LinkedHashMap;
@@ -17,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Resolve the built-in entry against the current domain. Execution still requires Action admission. */
@@ -31,10 +37,13 @@ public class TaxisApplication {
     private final ActionAuthorization authorization;
     private final ActionDao actions;
     private final FunctionDao functions;
+    private final QueryAccessService queryAccess;
+    private final OntologyQueryService queries;
 
     public TaxisApplication(ApplicationCatalog applications, Optional<TaxisBridge> bridge,
             BusinessConfigService settings, SaTokenIdentityService identity, ManagementRequestAccess management,
-            ActionAuthorization authorization, ActionDao actions, FunctionDao functions) {
+            ActionAuthorization authorization, ActionDao actions, FunctionDao functions,
+            QueryAccessService queryAccess, OntologyQueryService queries) {
         this.applications = applications;
         this.bridge = bridge;
         this.settings = settings;
@@ -43,6 +52,8 @@ public class TaxisApplication {
         this.authorization = authorization;
         this.actions = actions;
         this.functions = functions;
+        this.queryAccess = queryAccess;
+        this.queries = queries;
     }
 
     public record Access(boolean configured, boolean installed, boolean canInstall, Map<String, String> actions) {}
@@ -68,13 +79,56 @@ public class TaxisApplication {
         var allowed = new LinkedHashMap<String, String>();
         for (String operation : TaxisBridge.OPERATIONS) {
             String id = TaxisBridge.id(domain, operation);
-            var row = actions.queryById(id);
-            if (row == null) continue;
-            var action = (Action) row[0];
-            action.setFunction(functions.queryById((String) row[1]));
-            if (executor.supports(action) && authorization.standalone(subject, action, ExecutionTarget.LIVE).admitted())
+            var action = action(id);
+            if (action != null && executor.supports(action) && authorization.standalone(subject, action, ExecutionTarget.LIVE).admitted())
                 allowed.put(operation, id);
         }
         return new Access(true, true, false, allowed);
+    }
+
+    private Action action(String id) {
+        var row = actions.queryById(id);
+        if (row == null) return null;
+        var action = (Action) row[0];
+        action.setFunction(functions.queryById((String) row[1]));
+        return action;
+    }
+
+    private TaxisBridge live(HttpServletRequest request) {
+        identity.requireQueryAccess();
+        if (PreviewExecution.isPreview(request))
+            throw new OwnerRefusal("TAXIS_FORBIDDEN", "Execution resources require a live domain");
+        return bridge.orElseThrow(() -> new OwnerRefusal("TAXIS_DISABLED", "Taxis is not configured"));
+    }
+
+    @PostMapping("/taxis/executors/manage")
+    @ManagementEndpoint("taxis.executors")
+    public JSONObject manage(HttpServletRequest request, @RequestBody JSONObject command) throws Exception {
+        var executor = live(request);
+        var user = identity.getCurrentUser();
+        applications.resolveEntry("settings", "execution-adapters", user);
+        if (!authorization.subject(user).roles().administrator())
+            throw new OwnerRefusal("TAXIS_FORBIDDEN", "A domain administrator is required");
+        return executor.manage(user, command);
+    }
+
+    @PostMapping("/taxis/executors")
+    public JSONObject resources(HttpServletRequest request, @RequestBody JSONObject body) throws Exception {
+        var executor = live(request);
+        var user = identity.getCurrentUser();
+        applications.resolveEntry("taxis", "taxis", user);
+        String domain = user.getDomainId();
+        String project = TaxisBridge.uuid(body.getString("projectId"));
+        boolean planning = "plan".equals(body.getString("purpose"));
+        String operation = planning ? "SavePlanDraft" : "SetRuntimeBinding";
+        var action = action(TaxisBridge.id(domain, operation));
+        if (action == null || !executor.supports(action) || !domain.equals(action.getDomainId()))
+            throw new OwnerRefusal("TAXIS_DISABLED", "Taxis actions are unavailable");
+        var grant = authorization.standalone(authorization.subject(user), action, ExecutionTarget.LIVE);
+        if (!grant.admitted() || !queries.actionTargetExists(action.getTarget(), project, grant, queryAccess.access(request)))
+            throw new OwnerRefusal("TAXIS_FORBIDDEN", "Project outside the action scope");
+        var query = JSONObject.of("projectId", project);
+        if (planning && body.containsKey("planId")) query.put("planId", TaxisBridge.uuid(body.getString("planId")));
+        return executor.resources(user, query);
     }
 }

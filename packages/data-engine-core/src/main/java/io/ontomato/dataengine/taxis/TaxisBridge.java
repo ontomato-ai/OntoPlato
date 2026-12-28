@@ -131,14 +131,14 @@ public class TaxisBridge implements NativeActionExecutor {
             command.put("projectId", uuid(action.getTarget().key(parameters)));
             command.put("expectedRevision", Integer.parseInt(parameters.getString("expected_revision")));
         }
-        var result = call(site, user.getId(), command);
+        var result = call(site, user.getId(), "/v1/commands", command);
         if (!key.equals(result.getString("commandId")) || (command.containsKey("projectId")
                 && !command.getString("projectId").equals(result.getString("projectId"))))
             throw new IllegalStateException("Taxis returned a different operation");
         return result;
     }
 
-    private static String uuid(String value) {
+    static String uuid(String value) {
         // The key submitted to object-scope admission must also be the exact key sent to Taxis.
         if (value == null || !value.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))
             throw new OwnerRefusal("TAXIS_INVALID_ID", "Expected a canonical UUID");
@@ -146,17 +146,27 @@ public class TaxisBridge implements NativeActionExecutor {
     }
 
     JSONObject catalogue(Site site) throws Exception {
-        var result = call(site, null, null);
+        var result = call(site, null, "/v1/catalogue", null);
         if (!site.domain().equals(result.getString("domain")) || result.getIntValue("schemaVersion") != 1
                 || !result.getJSONArray("commands").containsAll(OPERATIONS))
             throw new IllegalStateException("Incompatible Taxis catalogue");
         return result;
     }
 
-    private JSONObject call(Site site, String actor, JSONObject command) throws Exception {
-        var builder = HttpRequest.newBuilder(site.origin().resolve(command == null ? "/v1/catalogue" : "/v1/commands"))
+    JSONObject resources(User user, JSONObject query) throws Exception {
+        identities.requireTarget(user.getDomainId(), user.getId());
+        return call(site(user.getDomainId()), user.getId(), "/v1/executors", query);
+    }
+
+    JSONObject manage(User user, JSONObject command) throws Exception {
+        return call(site(user.getDomainId()), user.getId(), "/v1/admin/executors", command);
+    }
+
+    private JSONObject call(Site site, String actor, String path, JSONObject command) throws Exception {
+        var builder = HttpRequest.newBuilder(site.origin().resolve(path))
                 .timeout(Duration.ofSeconds(15)).header("Authorization", "Bearer " + site.bridgeKey())
                 .header("X-Taxis-Domain", site.domain());
+        if ("/v1/admin/executors".equals(path)) builder.header("X-Taxis-Admin", "true");
         if (command != null) builder.header("X-Taxis-Actor", actor).header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(command.toJSONString()));
         var response = client.send(builder.build(), HttpResponse.BodyHandlers.ofString());

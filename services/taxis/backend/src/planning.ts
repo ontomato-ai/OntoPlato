@@ -8,6 +8,7 @@ import {
   type Payload,
 } from "./contracts.js";
 import { qualified, roster, staff } from "./staffing.js";
+import { verifyTarget } from "./resources.js";
 import { advance, revoke } from "./dispatch.js";
 import type { Project } from "./project.js";
 
@@ -103,6 +104,8 @@ async function checkDiff(p: Project, plan: Plan) {
       422,
       t.key,
     );
+    if (p.profiles && t.execution && "adapter" in t.execution && changes.get(t.key)?.action !== "inherit")
+      await verifyTarget(p.db, p.profiles, t.execution, p.id, t.assignee, t);
     requireThat(await p.binding(t.reviewer, ["owner", "pm", "reviewer"]), "UNKNOWN_REVIEWER", 422, t.key);
   }
   return existing.rows;

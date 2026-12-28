@@ -75,6 +75,7 @@
         "settings/general-settings",
         "settings/rail-defaults",
         "settings/data-adapters",
+        "settings/execution-adapters",
         "settings/sandbox-egress"
       ]
     },

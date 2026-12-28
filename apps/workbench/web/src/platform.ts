@@ -43,6 +43,7 @@ export function startPlatform() {
         ...personalWorkspacePages(),
         ...schedulePages(),
         ...appBuilderPages(),
+        { path: "/settings/execution-adapters", component: () => import("./taxis/ExecutionAdapters.vue"), meta: { requiresAuth: true } },
         { path: "/taxis", component: () => import("./taxis/TaxisPage.vue"), meta: { requiresAuth: true, preserveConversation: true } },
         { path: "/episteme", component: () => import("./episteme/EpistemePage.vue"), meta: { requiresAuth: true, preserveConversation: true } },
         ...platformServicePages(app, router),

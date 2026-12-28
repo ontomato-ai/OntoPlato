@@ -30,6 +30,18 @@ import {
   type Choice,
 } from "./presentation";
 import { text } from "./text";
+import ExecutionPicker from "./ExecutionPicker.vue";
+import PlanEditor from "./PlanEditor.vue";
+import {
+  draftOf,
+  executionLabel,
+  memberDefault,
+  projectResources,
+  validateSelections,
+  resourceFor,
+  type Catalogue,
+  type Execution,
+} from "./execution";
 import {
   columns,
   directory,
@@ -86,8 +98,37 @@ const remoteOptions = ref<Choice[]>([]);
 const searching = ref(false);
 const currentUser = getUserInfo()?.userId;
 let search: AbortController | undefined;
+const catalogue = ref<Catalogue>();
+const catalogueError = ref("");
+const execution = ref<Execution>();
+const editor = ref<InstanceType<typeof PlanEditor>>();
+const form = ref<Record<string, string | boolean>>({});
+const bindingActor = computed(() => String(form.value.actor || ""));
+watch(bindingActor, (actor) => {
+  execution.value = memberDefault(records.value.members?.find((row) => row.actor_id === actor));
+});
+function executionFor(row: Row, key: string) {
+  const resources = catalogue.value?.resources ?? [];
+  if (key === "members") return executionLabel(resources, memberDefault(row));
+  const node = catalogue.value?.plan?.tasks.find((t) => t.key === row.work_key);
+  if (!node) return "—";
+  if (!node.execution && node.workflow) return text("OntoPlato 工作流") + " · v" + node.workflow.version;
+  return executionLabel(resources, node.execution);
+}
+function visibleColumns(key: string) {
+  if (key === "members")
+    return columns(key)
+      .filter((f) => !["adapter", "agent_ref"].includes(f))
+      .concat("execution");
+  if (key === "work" && catalogue.value?.plan) return [...columns(key), "execution"];
+  return columns(key);
+}
 const fields = computed(() =>
-  selected.value ? Object.entries(commands[selected.value][2]).filter(([key]) => !automaticFields.has(key)) : [],
+  selected.value
+    ? Object.entries(commands[selected.value][2]).filter(
+        ([key]) => !automaticFields.has(key) && !["adapter", "agentRef", "plan:json"].includes(key),
+      )
+    : [],
 );
 const options = computed<Record<string, Choice[]>>(() => {
   if (!selected.value) return {};
@@ -135,7 +176,6 @@ const saving = ref(false);
 const error = ref("");
 const feedback = ref("");
 const selected = ref<Command>();
-const form = ref<Record<string, string | boolean>>({});
 const formError = ref("");
 const project = computed(() => projects.value.find((row) => row.id === projectId.value));
 const plan = computed(() => records.value.plans?.find((row) => row.id === planId.value));
@@ -154,6 +194,8 @@ function failure(e: unknown) {
 }
 async function refresh(refreshProjects = false, preferred = "") {
   pending?.abort();
+  catalogue.value = undefined;
+  catalogueError.value = "";
   const controller = new AbortController();
   pending = controller;
   const signal = controller.signal;
@@ -212,6 +254,18 @@ async function refresh(refreshProjects = false, preferred = "") {
     data.messages?.sort((a, b) => String(b.sent_at).localeCompare(String(a.sent_at)));
     data.deliveries?.sort((a, b) => String(b.submitted_at).localeCompare(String(a.submitted_at)));
     data.work?.sort((a, b) => String(a.work_key).localeCompare(String(b.work_key), undefined, { numeric: true }));
+    const editingPlan = section.value === "plan" && access.value?.actions.SavePlanDraft;
+    const editingMember = section.value === "people" && access.value?.actions.SetRuntimeBinding;
+    if (editingPlan || editingMember) {
+      try {
+        const available = await projectResources(projectId.value, editingPlan ? planId.value : undefined, signal);
+        if (signal.aborted) return;
+        catalogue.value = available;
+      } catch {
+        if (signal.aborted) return;
+        catalogueError.value = text("无法加载执行资源，请检查项目权限或刷新重试。");
+      }
+    }
     const names = await resolveMembers({ ...data, projects: [project.value] }, signal).catch(
       () => new Map<string, string>(),
     );
@@ -264,6 +318,18 @@ function open(command: Command) {
   formError.value = "";
   selected.value = command;
   if (command === "BindRole") void searchMembers("");
+  if (command === "SetRuntimeBinding") execution.value = undefined;
+  if (command === "SavePlanDraft") {
+    const current = catalogue.value?.plan;
+    const status = plan.value?.status;
+    const draft =
+      current && (status === "active" || status === "draft") ? draftOf(current, status === "active") : { tasks: [] };
+    form.value["plan:json"] = JSON.stringify(draft, null, 2);
+    if (current && status === "draft" && plan.value) {
+      form.value.draftId = plan.value.id;
+      form.value["draftRevision:number"] = String(plan.value.draft_revision);
+    }
+  }
   for (const [key] of fields.value) {
     const items = options.value[key];
     if (!items?.length) continue;
@@ -282,8 +348,20 @@ async function save() {
   formError.value = "";
   try {
     const input = { ...form.value };
-    if (command === "SavePlanDraft")
+    const resources = catalogue.value?.resources ?? [];
+    if (command === "SetRuntimeBinding") {
+      const target = execution.value;
+      if (!target || !input.actor) throw Error(text("请填写所有必填项"));
+      delete input.adapter;
+      delete input.agentRef;
+      if ("adapter" in target && !resourceFor(resources, target)) throw Error(text("请选择可用的执行资源"));
+      Object.assign(input, target);
+    }
+    if (command === "SavePlanDraft") {
+      if (editor.value?.inputError) throw Error(text("请检查输入映射"));
       input["plan:json"] = planByName(String(input["plan:json"]), people.value, records.value.members ?? []);
+      validateSelections(JSON.parse(input["plan:json"]), resources);
+    }
     const id = await send(access.value.actions[command], command, input, project.value);
     close();
     feedback.value = text("操作成功");
@@ -401,10 +479,18 @@ watch(section, () => {
                 </template>
               </el-table-column>
               <el-table-column
-                v-for="field in columns(key)"
+                v-for="field in visibleColumns(key)"
                 :key="field"
                 :prop="field"
-                :label="text(titles[field] || field)"
+                :label="
+                  text(
+                    field === 'execution'
+                      ? key === 'members'
+                        ? '默认执行方式'
+                        : '节点执行方式'
+                      : titles[field] || field,
+                  )
+                "
                 :min-width="
                   [
                     'content',
@@ -430,6 +516,7 @@ watch(section, () => {
                     :type="tone(row[field])"
                     >{{ display.cell(row, field) }}</el-tag
                   >
+                  <span v-else-if="field === 'execution'">{{ executionFor(row, key) }}</span>
                   <span v-else>{{ display.cell(row, field) }}</span>
                 </template>
               </el-table-column>
@@ -451,7 +538,7 @@ watch(section, () => {
       v-if="selected"
       :model-value="true"
       :title="text(commands[selected][1])"
-      width="min(540px, 94%)"
+      :width="selected === 'SavePlanDraft' ? 'min(680px,94%)' : 'min(540px,94%)'"
       :close-on-click-modal="false"
       :close-on-press-escape="!saving"
       :show-close="!saving"
@@ -506,10 +593,29 @@ watch(section, () => {
             @update:model-value="form[field] = $event"
           />
           <small v-if="field === 'item'">{{ text("选择默认成果或输入自定义成果项") }}</small>
-          <small v-if="field === 'plan:json'">{{
-            text("可用 @姓名 指定责任人和验收人，同名时请在技术详情中查看成员标识。")
-          }}</small>
         </el-form-item>
+        <el-alert
+          v-if="catalogueError && (selected === 'SavePlanDraft' || selected === 'SetRuntimeBinding')"
+          type="warning"
+          :closable="false"
+          :title="catalogueError"
+        />
+        <execution-picker
+          v-if="selected === 'SetRuntimeBinding' && bindingActor"
+          v-model="execution"
+          :resources="catalogue?.resources ?? []"
+          :actor="bindingActor"
+        />
+        <plan-editor
+          v-if="selected === 'SavePlanDraft'"
+          ref="editor"
+          :source="String(form['plan:json'])"
+          :resources="catalogue?.resources ?? []"
+          :members="records.members ?? []"
+          :workers="options.workers"
+          :reviewers="options.reviewers"
+          @update:source="form['plan:json'] = $event"
+        />
       </el-form>
       <el-alert v-if="formError" :title="formError" type="error" :closable="false" />
       <template #footer>

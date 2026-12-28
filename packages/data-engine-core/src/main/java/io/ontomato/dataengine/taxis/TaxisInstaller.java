@@ -47,7 +47,9 @@ public class TaxisInstaller {
     static class Operations implements ManagementOperations.Contributor {
         @Override public List<ManagementOperations.Operation> managementOperations() {
             return List.of(new ManagementOperations.Operation("taxis.install", "Install Taxis",
-                    ManagementOperations.Access.CHANGE));
+                    ManagementOperations.Access.CHANGE),
+                    new ManagementOperations.Operation("taxis.executors", "Manage execution adapters",
+                            ManagementOperations.Access.CHANGE));
         }
     }
 
