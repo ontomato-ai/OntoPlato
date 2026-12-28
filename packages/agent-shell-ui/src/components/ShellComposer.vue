@@ -10,17 +10,8 @@ import { artifactIcon } from "../icons";
 import type { ComposerEntry } from "../page-composer-entry";
 import { useComposerCollapsed } from "../composer-collapsed";
 import AttachmentThumbnail from "./AttachmentThumbnail.vue";
-import {
-  clampComposerFloatPosition,
-  composerFloatArea,
-  currentComposerFloatPosition,
-  draggedComposerFloatPosition,
-  readComposerFabPosition,
-  readComposerPosition,
-  writeComposerFabPosition,
-  writeComposerPosition,
-  type ComposerFloatPosition,
-} from "../composer-float-position";
+import { useExpandedComposerPlacement } from "../useExpandedComposerPlacement";
+import { useComposerFab } from "../useComposerFab";
 
 /**
  * The one message box of the platform: the conversation shell's, the platform home's question box and the composer at
@@ -115,244 +106,16 @@ const { collapsed, setCollapsed } = useComposerCollapsed();
 const opened = ref(false);
 const folded = computed(() => props.floating && collapsed.value && !opened.value);
 
-/**
- * Where the round button stands inside its page area. It is measured inward from the area's lower right, so the same
- * remembered place fits pages of different widths; when the area shrinks past it, the button is pulled back into view.
- * The stylesheet's corner remains the default until the reader drags it.
- */
 const fab = ref<HTMLButtonElement | null>(null);
-const fabPosition = ref<ComposerFloatPosition | null>(null);
-const fabDragging = ref(false);
-let rememberedFabPosition = readComposerFabPosition();
-let fabArea: HTMLElement | null = null;
-let fabDrag: {
-  pointerId: number;
-  x: number;
-  y: number;
-  start: ComposerFloatPosition;
-  moved: boolean;
-  target: HTMLElement;
-} | null = null;
-let suppressFabClickUntil = 0;
+const { dragging: fabDragging, style: fabStyle, startDrag: startFabDrag, activate: activateFab } =
+  useComposerFab(fab, unfold);
 
-const fabStyle = computed(() => fabPosition.value
-  ? { right: `${fabPosition.value.right}px`, bottom: `${fabPosition.value.bottom}px` }
-  : undefined);
-const fabSize = () => ({ width: fab.value?.offsetWidth ?? 44, height: fab.value?.offsetHeight ?? 44 });
-const fabAreaSize = () => ({
-  width: fabArea?.clientWidth ?? window.innerWidth,
-  height: fabArea?.clientHeight ?? window.innerHeight,
-});
-const clampFabPosition = (position: ComposerFloatPosition) => clampComposerFloatPosition(position, fabAreaSize(), fabSize());
-
-/** Draws the remembered or default place clamped to the area as it is now; a remembered place is kept clamped too. */
-function syncFabPosition() {
-  const element = fab.value;
-  if (!element || !folded.value) return;
-  fabArea ??= composerFloatArea(element);
-  // Another visible page may have been dragged since this instance was drawn; storage is their shared place.
-  rememberedFabPosition = readComposerFabPosition() ?? rememberedFabPosition;
-  const current = rememberedFabPosition ?? fabPosition.value ?? currentComposerFloatPosition(element, fabArea);
-  const next = clampFabPosition(current);
-  fabPosition.value = next;
-  if (rememberedFabPosition) {
-    rememberedFabPosition = next;
-    writeComposerFabPosition(next);
-  }
-}
-
-const fabAreaSizer = new ResizeObserver(() => syncFabPosition());
-watch(fab, (element) => {
-  fabAreaSizer.disconnect();
-  fabArea = element ? composerFloatArea(element) : null;
-  if (fabArea) fabAreaSizer.observe(fabArea);
-  if (element) syncFabPosition();
-}, { flush: "post" });
-
-function moveFabDrag(event: PointerEvent) {
-  if (!fabDrag || event.pointerId !== fabDrag.pointerId) return;
-  const dx = event.clientX - fabDrag.x;
-  const dy = event.clientY - fabDrag.y;
-  fabPosition.value = draggedComposerFloatPosition(fabDrag.start, dx, dy, fabAreaSize(), fabSize());
-  if (Math.hypot(dx, dy) >= 4) {
-    fabDrag.moved = true;
-    fabDragging.value = true;
-  }
-}
-
-function finishFabDrag(event?: PointerEvent) {
-  if (!fabDrag || (event && event.pointerId !== fabDrag.pointerId)) return;
-  const { target, moved } = fabDrag;
-  target.removeEventListener("pointermove", moveFabDrag);
-  target.removeEventListener("pointerup", finishFabDrag);
-  target.removeEventListener("pointercancel", finishFabDrag);
-  target.removeEventListener("lostpointercapture", finishFabDrag);
-  fabDrag = null;
-  fabDragging.value = false;
-  if (!moved || !fabPosition.value) return;
-  rememberedFabPosition = clampFabPosition(fabPosition.value);
-  fabPosition.value = rememberedFabPosition;
-  writeComposerFabPosition(rememberedFabPosition);
-  suppressFabClickUntil = performance.now() + 300;
-}
-
-function startFabDrag(event: PointerEvent) {
-  if (event.pointerType === "mouse" && event.button !== 0) return;
-  const target = event.currentTarget as HTMLElement;
-  fabArea = composerFloatArea(target);
-  syncFabPosition();
-  const start = fabPosition.value ?? currentComposerFloatPosition(target, fabArea);
-  fabDrag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, start, moved: false, target };
-  target.setPointerCapture(event.pointerId);
-  target.addEventListener("pointermove", moveFabDrag);
-  target.addEventListener("pointerup", finishFabDrag);
-  target.addEventListener("pointercancel", finishFabDrag);
-  target.addEventListener("lostpointercapture", finishFabDrag);
-}
-
-function activateFab() {
-  if (performance.now() < suppressFabClickUntil) return;
-  unfold();
-}
-
-/**
- * The expanded floating box has its own remembered place, separate from the round button's. Its placement element is
- * the positioning reference: as wide as the page's content and as high as the box, on the dock's bottom line, with the
- * box at its bottom center until the reader drags it. It only lays out the dock (what is stacked above it); the page
- * keeps no room for it.
- */
 const placement = ref<HTMLElement | null>(null);
 const box = ref<HTMLFormElement | null>(null);
-const composerPosition = ref<ComposerFloatPosition | null>(null);
-const composerHeight = ref(0);
-const composerDragging = ref(false);
-let rememberedComposerPosition = composerPosition.value;
-let composerDrag: {
-  pointerId: number;
-  x: number;
-  y: number;
-  start: ComposerFloatPosition;
-  moved: boolean;
-  target: HTMLElement;
-} | null = null;
-
+const expandedFloating = computed(() => Boolean(props.floating) && !folded.value);
+const { height: composerHeight, style: composerStyle, dragging: composerDragging, startDrag: startComposerDrag } =
+  useExpandedComposerPlacement(placement, box, expandedFloating);
 const placementStyle = computed(() => (props.floating ? { height: `${composerHeight.value}px` } : undefined));
-// The stored distances count inward from the placement's lower right, the box's resting bottom line.
-const composerStyle = computed(() => {
-  if (!props.floating || !composerPosition.value) return undefined;
-  return { right: `${composerPosition.value.right}px`, bottom: `${composerPosition.value.bottom}px` };
-});
-
-/**
- * The box's horizontal room is its placement element (the page's content width). Its vertical room reaches from the
- * page area's top to that element's bottom, so a remembered place is pulled back when the window shrinks.
- */
-function composerBoundary(): HTMLElement {
-  let node = placement.value?.parentElement ?? null;
-  while (node) {
-    if (getComputedStyle(node).position === "relative") return node;
-    node = node.parentElement;
-  }
-  return document.documentElement;
-}
-
-const composerAreaSize = () => {
-  const root = placement.value;
-  if (!root) return { width: window.innerWidth, height: window.innerHeight };
-  const vertical = root.getBoundingClientRect().bottom - composerBoundary().getBoundingClientRect().top;
-  return { width: root.clientWidth, height: Math.max(0, vertical) };
-};
-const composerSize = () => ({
-  width: box.value?.offsetWidth ?? 0,
-  height: box.value?.offsetHeight ?? composerHeight.value,
-});
-const clampComposerPosition = (position: ComposerFloatPosition) => {
-  const area = composerAreaSize();
-  const part = composerSize();
-  // Before the page has a layout (or while it is hidden) there is no real bound to clamp to; wait for the resize.
-  if (area.width <= 0 || area.height <= 0 || part.width <= 0 || part.height <= 0) return position;
-  return clampComposerFloatPosition(position, area, part);
-};
-
-/** Measures and draws the remembered place clamped to the page area as it is now. */
-function syncComposerPosition() {
-  const element = box.value;
-  if (!element || !placement.value || !props.floating || folded.value) return;
-  composerHeight.value = Math.ceil(element.offsetHeight);
-  // Another visible page may have been dragged since this instance was drawn; storage is their shared place.
-  rememberedComposerPosition = readComposerPosition() ?? rememberedComposerPosition;
-  const current = rememberedComposerPosition ?? composerPosition.value;
-  if (!current) return;
-  const next = clampComposerPosition(current);
-  composerPosition.value = next;
-  if (rememberedComposerPosition) {
-    rememberedComposerPosition = next;
-    writeComposerPosition(next);
-  }
-}
-
-const composerPlacementSizer = new ResizeObserver(() => syncComposerPosition());
-watch(placement, (element) => {
-  composerPlacementSizer.disconnect();
-  if (!element) return;
-  composerPlacementSizer.observe(element);
-  composerPlacementSizer.observe(composerBoundary());
-  syncComposerPosition();
-}, { flush: "post" });
-const composerBoxSizer = new ResizeObserver(() => syncComposerPosition());
-watch(box, (element, previous) => {
-  if (previous) composerBoxSizer.unobserve(previous);
-  if (element) composerBoxSizer.observe(element);
-  if (element) syncComposerPosition();
-}, { flush: "post" });
-
-function moveComposerDrag(event: PointerEvent) {
-  if (!composerDrag || event.pointerId !== composerDrag.pointerId) return;
-  const dx = event.clientX - composerDrag.x;
-  const dy = event.clientY - composerDrag.y;
-  composerPosition.value = draggedComposerFloatPosition(composerDrag.start, dx, dy, composerAreaSize(), composerSize());
-  if (dx !== 0 || dy !== 0) {
-    composerDrag.moved = true;
-    composerDragging.value = true;
-  }
-}
-
-function finishComposerDrag(event?: PointerEvent) {
-  if (!composerDrag || (event && event.pointerId !== composerDrag.pointerId)) return;
-  const { target, moved } = composerDrag;
-  target.removeEventListener("pointermove", moveComposerDrag);
-  target.removeEventListener("pointerup", finishComposerDrag);
-  target.removeEventListener("pointercancel", finishComposerDrag);
-  target.removeEventListener("lostpointercapture", finishComposerDrag);
-  composerDrag = null;
-  composerDragging.value = false;
-  if (!moved || !composerPosition.value) return;
-  rememberedComposerPosition = clampComposerPosition(composerPosition.value);
-  composerPosition.value = rememberedComposerPosition;
-  writeComposerPosition(rememberedComposerPosition);
-}
-
-function startComposerDrag(event: PointerEvent) {
-  if (event.pointerType === "mouse" && event.button !== 0) return;
-  const element = box.value;
-  const root = placement.value;
-  if (!element || !root) return;
-  event.preventDefault();
-  const target = event.currentTarget as HTMLElement;
-  syncComposerPosition();
-  const start = composerPosition.value ?? currentComposerFloatPosition(element, root);
-  composerDrag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, start, moved: false, target };
-  target.setPointerCapture(event.pointerId);
-  target.addEventListener("pointermove", moveComposerDrag);
-  target.addEventListener("pointerup", finishComposerDrag);
-  target.addEventListener("pointercancel", finishComposerDrag);
-  target.addEventListener("lostpointercapture", finishComposerDrag);
-}
-
-function syncFloatingPositions() {
-  syncFabPosition();
-  syncComposerPosition();
-}
 
 /** The lines the input shows before it grows, and the lines it grows to before it scrolls. */
 const lines = computed(() => (props.floating ? { least: 1, most: 6 } : { least: Math.min(8, Math.max(1, props.minLines ?? 2)), most: 8 }));
@@ -381,15 +144,8 @@ watch(input, (el, previous) => {
   if (el) sizer.observe(el);
 });
 onMounted(resize);
-onMounted(() => window.addEventListener("resize", syncFloatingPositions));
 onBeforeUnmount(() => {
   sizer.disconnect();
-  fabAreaSizer.disconnect();
-  finishFabDrag();
-  composerPlacementSizer.disconnect();
-  composerBoxSizer.disconnect();
-  finishComposerDrag();
-  window.removeEventListener("resize", syncFloatingPositions);
 });
 
 function submit() {
@@ -527,7 +283,7 @@ defineExpose({ focus: () => input.value?.focus(), currentText: () => text.value,
   <form
     ref="box"
     class="composer"
-    :class="{ disabled, floating, placed: floating && composerPosition !== null, dragging: composerDragging, dropping }"
+    :class="{ disabled, floating, placed: Boolean(composerStyle), dragging: composerDragging, dropping }"
     :style="composerStyle"
     @submit.prevent="submit"
     @dragover="dragOver"

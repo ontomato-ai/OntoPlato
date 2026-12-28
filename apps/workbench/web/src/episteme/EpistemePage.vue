@@ -1075,8 +1075,7 @@ v-if="uploadQuality" :quality="uploadQuality.quality" :passages="uploadQuality.p
 .space-protected { max-width: 100%; color: var(--el-text-color-secondary); font-size: var(--text-xs); text-align: start; }
 
 .knowledge-home-error { position: absolute; inset: 58px var(--spacing-xl) auto; z-index: 3; width: auto; }
-.knowledge-stage { display: flex; flex: 1; min-width: 0; min-height: 0; position: relative; background: var(--el-bg-color); }
-.knowledge-stage > .knowledge-conversation { container-type: inline-size; }
+.knowledge-stage { display: flex; flex: 1; min-width: 0; min-height: 0; position: relative; container-type: size; background: var(--el-bg-color); }
 .knowledge-stage.is-embedded { display: contents; }
 .knowledge-workspace-heading { display: flex; flex-shrink: 0; align-items: center; border-bottom: 1px solid var(--el-border-color-lighter); min-width: 0; }
 .knowledge-workspace-heading :deep(.platform-page-header) { flex: 1; min-width: 0; border-bottom: 0; }
