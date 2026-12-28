@@ -18,6 +18,10 @@
         "type": { "kind": "object", "objectType": "platform:AgentSession" },
         "default": null
       },
+      "conversationArtifact": {
+        "type": { "kind": "json" },
+        "default": null
+      },
       "tab": {
         "type": { "kind": "scalar", "type": "string" },
         "default": "preview",
@@ -168,13 +172,20 @@
         "inputs": {
           "agentTarget": { "state": "agentTarget" },
           "sessionTarget": { "state": "selectedSession" },
-          "sessionId": { "state": "session" }
+          "sessionId": { "state": "session" },
+          "artifact": { "state": "conversationArtifact" }
         },
         "outputs": {
           "agentTarget": { "state": "agentTarget" },
           "sessionTarget": { "state": "selectedSession" },
-          "sessionId": { "state": "session" }
+          "sessionId": { "state": "session" },
+          "artifact": { "state": "conversationArtifact" }
         }
+      },
+      "conversationArtifactPreview": {
+        "target": { "projectionId": "builtin-product-app-builder-conversation-artifact-preview" },
+        "inputs": { "artifact": { "state": "conversationArtifact" } },
+        "outputs": { "artifact": { "state": "conversationArtifact" } }
       },
       "sourceFiles": {
         "id": "builtin-product-app-builder-source-files",
