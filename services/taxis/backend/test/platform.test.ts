@@ -4,7 +4,13 @@ import { it, expect } from "vitest";
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import { migrate, domainNames, runtimePool } from "../src/database.js";
-import { manageResources, parseProfiles, projectResources, verifyTarget } from "../src/resources.js";
+import {
+  manageResources,
+  parseProfiles,
+  projectResources,
+  resolveProfile,
+  verifyTarget,
+} from "../src/resources.js";
 import { execute } from "../src/engine.js";
 import { httpAdapters, Worker, type Job } from "../src/worker.js";
 import { TriggerReader } from "../src/triggers.js";
@@ -159,7 +165,7 @@ it("[praxis] correlates task, business target and latest human decision, then co
   }
   const starts: Record<string, any>[] = [];
   const app = await platform((url, data) => {
-    if (url === "/api/data-query/workflow/query" && data.status === "active")
+    if (url === "/api/data-query/workflow/query" && data.status === "ACTIVE")
       return { success: true, data: [{ id: "quote", name: "Quote", version: 3 }] };
     if (url === "/api/data-query/platform/agent-channel/commands" && data.op === "list")
       return {
@@ -241,6 +247,13 @@ it("[praxis] correlates task, business target and latest human decision, then co
       }),
     );
     const manage = (data: object) => manageResources(pool, directory, "admin", data);
+    const inventory = await manage({ op: "list" });
+    expect(
+      "connections" in inventory && inventory.connections.filter((item) => item.protocol === "ontoplato"),
+    ).toHaveLength(1);
+    expect(
+      "connections" in inventory && inventory.connections.filter((item) => item.protocol === "praxis"),
+    ).toHaveLength(1);
     const registration = {
       op: "save",
       label: "Quote",
@@ -277,11 +290,56 @@ it("[praxis] correlates task, business target and latest human decision, then co
     expect(
       (await projectResources(pool, directory, { domain, actor }, { projectId })).resources,
     ).toMatchObject([{ label: "Quote", workflow: { version: 3, decisionNode: "sign" } }, { label: "Sales" }]);
-    await send("SetRuntimeBinding", { actor, ...native });
+    const site = { domain, platformDomain: "site", platformUrl: app.profile.url, bridgeKey: randomUUID() };
+    const integrated = parseProfiles("", site);
+    const authority = { domain: "site", token: app.profile.token };
+    const builtIn = { adapter: "builtin:praxis", agentRef: "quote" };
+    const builtInAgent = { adapter: "builtin:ontoplato", agentRef: "writer" };
+    const register = { ...save, ...builtIn, executionActor: actor };
+    await expect(manageResources(pool, integrated, "admin", register)).rejects.toMatchObject({
+      code: "PLATFORM_GRANT_REQUIRED",
+    });
+    await expect(
+      manageResources(pool, integrated, "admin", register, { ...authority, domain: "outside" }),
+    ).rejects.toMatchObject({ code: "DOMAIN_MISMATCH" });
+    await manageResources(pool, integrated, "admin", register, authority);
+    await manageResources(
+      pool,
+      integrated,
+      "admin",
+      {
+        ...registration,
+        ...builtInAgent,
+        executionActor: actor,
+        definition: { providerId: "ontology", agentId: "sales" },
+      },
+      authority,
+    );
+    const disable = { ...registration, ...builtIn, executionActor: actor, enabled: false, revision: 1 };
+    await manageResources(pool, integrated, "admin", disable);
+    await expect(resolveProfile(pool, integrated, builtIn, projectId!, actor)).rejects.toMatchObject({
+      code: "RESOURCE_NOT_GRANTED",
+    });
+    await manageResources(pool, integrated, "admin", { ...disable, enabled: true, revision: 2 }, authority);
+    const offered = await projectResources(pool, integrated, { domain, actor }, { projectId });
+    expect(offered.resources).toHaveLength(2);
+    expect(JSON.stringify(offered)).not.toContain(authority.token);
+    expect(JSON.stringify((await pool.query("SELECT * FROM execution_resource")).rows)).not.toContain(
+      authority.token,
+    );
+    await expect(resolveProfile(pool, integrated, builtInAgent, projectId!, "review")).rejects.toMatchObject({
+      code: "EXECUTOR_MISMATCH",
+    });
+    expect(await resolveProfile(pool, integrated, builtInAgent, projectId!, actor)).toMatchObject({
+      protocol: "ontoplato",
+      actor,
+      agents: { writer: { agentId: "sales" } },
+    });
+    await send("SetRuntimeBinding", { actor, ...builtInAgent });
     const task = {
       key: "A",
       title: "Approve",
-      execution: target,
+      execution: builtIn,
       assignee: actor,
       reviewer: "review",
       workflow: {
@@ -315,7 +373,7 @@ it("[praxis] correlates task, business target and latest human decision, then co
     await expect(
       send("SubmitDeliverable", { assignmentId: a.id, round: a.round, content: "approved" }),
     ).rejects.toMatchObject({ code: "WORKFLOW_RECEIPT_REQUIRED" });
-    const worker = new Worker(pool, domain, httpAdapters(JSON.stringify(directory)));
+    const worker = new Worker(pool, domain, httpAdapters("", site));
     await worker.once();
     await pool.query("UPDATE outbox SET next_attempt_at=now()");
     await worker.once();

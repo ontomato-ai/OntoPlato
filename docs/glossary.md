@@ -29,6 +29,8 @@ This glossary is the canonical Chinese ↔ English terminology reference for `do
 | 技术详情 | Technical details | `apps/workbench/web/src/taxis/text.ts` | Taxis project identifiers. |
 | 工作图 | Work graph | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
 | 执行适配器 | Execution adapters | `applications/settings.json` | System settings, Connections. |
+| 新增适配器 | Add adapter | `apps/workbench/web/src/taxis/text.ts` | Taxis external instances. |
+| 登记资源 | Register resource | `apps/workbench/web/src/taxis/text.ts` | Resources and project grants. |
 | 绑定执行器 | Bind adapter | `apps/workbench/web/src/taxis/text.ts` | Taxis member settings. |
 | 默认执行方式 | Default execution | `apps/workbench/web/src/taxis/text.ts` | Taxis member default. |
 | 保存工作图 | Save work graph | `apps/workbench/web/src/taxis/text.ts` | Taxis draft editor. |

@@ -1,7 +1,7 @@
 import { beforeAll, afterAll, expect, it } from "vitest";
 import { once } from "node:events";
 import pg from "pg";
-import { manageResources, projectResources, parseProfiles } from "../src/resources.js";
+import { manageResources, projectResources, parseProfiles, resolveProfile } from "../src/resources.js";
 import { migrate, runtimePool, domainNames } from "../src/database.js";
 import { execute } from "../src/engine.js";
 import { read, catalogue } from "../src/read.js";
@@ -1095,7 +1095,7 @@ it("limits registered resources to granted projects and eligible members, then e
   await expect(manageResources(pool, profiles, "admin", { ...save, revision: 1 })).rejects.toMatchObject({
     code: "STALE_RESOURCE",
   });
-  const worker = new Worker(pool, domain, httpAdapters(JSON.stringify(profiles)));
+  const worker = new Worker(pool, domain, httpAdapters(JSON.stringify(profiles.configured)));
   await pool.query(
     "UPDATE outbox SET next_attempt_at=now()-interval '1 year' WHERE execution_id IN (SELECT id FROM execution WHERE project_id=$1)",
     [s.id],
@@ -1104,4 +1104,89 @@ it("limits registered resources to granted projects and eligible members, then e
   expect(await s.rows(owner, "ExecutionQueue")).toMatchObject([
     { status: "failed", last_error: "RESOURCE_NOT_GRANTED" },
   ]);
+});
+
+it("provides both built-ins without settings and isolates multiple external adapters of each type", async () => {
+  const site = { domain, bridgeKey: crypto.randomUUID() };
+  const profiles = parseProfiles("", site);
+  const s = session(profiles);
+  await s.create();
+  const admin = (input: object) => manageResources(pool, profiles, owner, input);
+  const list = async () =>
+    (await admin({ op: "list" })) as { connections: { protocol: string; adapter: string }[] };
+  for (const protocol of ["ontoplato", "praxis"]) {
+    expect((await list()).connections.filter((r) => r.protocol === protocol)).toHaveLength(1);
+    await expect(
+      admin({ op: "createAdapter", protocol, label: "Extra", url: "https://example.org", token: "fixture" }),
+    ).rejects.toMatchObject({ name: "ZodError" });
+    await expect(
+      admin({
+        op: "updateAdapter",
+        adapter: "builtin:" + protocol,
+        label: "Rename",
+        enabled: false,
+        revision: 1,
+      }),
+    ).rejects.toMatchObject({ code: "ADAPTER_IMMUTABLE" });
+  }
+  for (const protocol of ["hermes", "gateway"]) {
+    const targets = [];
+    for (const name of ["north", "south"]) {
+      const token = crypto.randomUUID();
+      const url = "https://" + name + ".example.org";
+      const { adapter } = (await admin({ op: "createAdapter", label: name, url, protocol, token })) as {
+        adapter: string;
+      };
+      const target = { adapter, agentRef: "writer" };
+      await admin({
+        op: "save",
+        ...target,
+        label: "Writer",
+        enabled: true,
+        revision: 0,
+        description: "",
+        projectIds: [s.id],
+        ...(protocol === "hermes" && { definition: { instructions: "Review the work" } }),
+      });
+      expect(await resolveProfile(pool, profiles, target, s.id, "alex")).toMatchObject({
+        protocol,
+        token,
+        url,
+      });
+      const saved = (await pool.query("SELECT * FROM execution_adapter WHERE adapter=$1", [adapter])).rows[0];
+      expect(JSON.stringify(saved)).not.toContain(token);
+      expect(JSON.stringify(await list())).not.toContain(token);
+      targets.push(target);
+    }
+    const [north, south] = targets;
+    const disable = {
+      op: "updateAdapter",
+      adapter: north!.adapter,
+      label: "North",
+      enabled: false,
+      revision: 1,
+    };
+    await admin(disable);
+    await expect(admin(disable)).rejects.toMatchObject({ code: "STALE_ADAPTER" });
+    await expect(resolveProfile(pool, profiles, north!, s.id, "alex")).rejects.toMatchObject({
+      code: "ADAPTER_UNAVAILABLE",
+    });
+    const directory = await projectResources(pool, profiles, { actor: owner, domain }, { projectId: s.id });
+    const live = directory.resources.filter((r) => r.protocol === protocol);
+    expect(live).toMatchObject([{ adapter: south!.adapter, adapterLabel: "south" }]);
+    const rotated = crypto.randomUUID();
+    await admin({ ...disable, revision: 2, enabled: true, token: rotated });
+    expect(await resolveProfile(pool, parseProfiles("", site), north!, s.id, "alex")).toMatchObject({
+      token: rotated,
+    });
+    await expect(
+      resolveProfile(
+        pool,
+        parseProfiles("", { ...site, bridgeKey: crypto.randomUUID() }),
+        north!,
+        s.id,
+        "alex",
+      ),
+    ).rejects.toMatchObject({ code: "ADAPTER_CREDENTIAL_UNAVAILABLE" });
+  }
 });

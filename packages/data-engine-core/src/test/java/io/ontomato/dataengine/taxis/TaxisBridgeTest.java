@@ -10,6 +10,7 @@ import io.ontomato.dataengine.service.ExecutionTarget;
 import io.ontomato.dataengine.service.FunctionPackage;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.identity.AgentExecutionIdentity;
+import io.ontomato.dataengine.service.identity.UserCredentials;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -22,9 +23,60 @@ import static org.mockito.Mockito.*;
 
 class TaxisBridgeTest {
     static TaxisBridge bridge(String origin, String domain, String key, AgentExecutionIdentity identity) {
+        return bridge(origin, domain, key, identity, mock(UserCredentials.class));
+    }
+
+    private static TaxisBridge bridge(String origin, String domain, String key, AgentExecutionIdentity identity,
+            UserCredentials credentials) {
         return new TaxisBridge(JSONObject.of("site", JSONObject.of("url", origin, "domain", domain,
                 "bridgeKey", key, "readerUrl", "jdbc:postgresql://localhost:5432/taxis",
-                "readerPassword", UUID.randomUUID().toString())).toJSONString(), identity);
+                "readerPassword", UUID.randomUUID().toString())).toJSONString(), identity, credentials);
+    }
+
+    @Test void preparesOnlyExplicitNativeGrantsAndDoesNotAcceptClientCredentials() throws Exception {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        var forwardedKey = new AtomicReference<String>();
+        var forwardedDomain = new AtomicReference<String>();
+        server.createContext("/v1/admin/executors", request -> {
+            forwardedKey.set(request.getRequestHeaders().getFirst("X-Taxis-Execution-Key"));
+            forwardedDomain.set(request.getRequestHeaders().getFirst("X-Taxis-Platform-Domain"));
+            request.getRequestBody().readAllBytes();
+            request.sendResponseHeaders(200, 2);
+            request.getResponseBody().write("{}".getBytes(StandardCharsets.UTF_8));
+            request.close();
+        });
+        server.start();
+        try {
+            var members = mock(AgentExecutionIdentity.class);
+            var credentials = mock(UserCredentials.class);
+            var bridge = bridge("http://127.0.0.1:" + server.getAddress().getPort(), "local",
+                    UUID.randomUUID().toString(), members, credentials);
+            var admin = mock(User.class);
+            when(admin.getDomainId()).thenReturn("site");
+            when(admin.getId()).thenReturn("admin");
+            var worker = mock(User.class);
+            when(members.requireTarget("site", "worker")).thenReturn(worker);
+            String key = UUID.randomUUID().toString();
+            when(credentials.forOwner("site", "worker")).thenReturn(key);
+            bridge.manage(admin, JSONObject.of("op", "list"));
+            assertNull(forwardedKey.get());
+            var command = JSONObject.of("op", "save", "adapter", "builtin:ontoplato", "enabled", true,
+                    "projectIds", JSONArray.of(UUID.randomUUID().toString()), "executionActor", "worker");
+            bridge.manage(admin, command);
+            verify(credentials).prepareForExecutionSetting(worker);
+            assertEquals("site", forwardedDomain.get());
+            assertEquals(key, forwardedKey.get());
+            assertFalse(command.toJSONString().contains(key));
+            command.put("enabled", false);
+            bridge.manage(admin, command);
+            assertNull(forwardedKey.get());
+            command.put("adapter", "remote");
+            command.put("enabled", true);
+            bridge.manage(admin, command);
+            assertNull(forwardedKey.get());
+        } finally {
+            server.stop(0);
+        }
     }
 
     @Test void routesOnlyVerifiedLiveActionsAndPreservesRefusals() throws Exception {

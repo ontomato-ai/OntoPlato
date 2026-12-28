@@ -1,4 +1,4 @@
-import { apiPost } from "@ontomato/platform-core/utils/api";
+import { apiPost, nodeApiGet } from "@ontomato/platform-core/utils/api";
 import { text } from "./text";
 import type { Row } from "./projects";
 
@@ -12,6 +12,13 @@ export type Protocol = keyof typeof protocols;
 export interface Connection {
   adapter: string;
   protocol: Protocol;
+  builtin?: boolean;
+  managed?: boolean;
+  label?: string;
+  url?: string;
+  healthPath?: string;
+  enabled?: boolean;
+  revision?: number;
   actor?: string;
   projectIds?: string[] | null;
 }
@@ -28,6 +35,7 @@ interface Definition {
 export interface Resource extends Connection, Target {
   label: string;
   description: string;
+  adapterLabel?: string;
   model?: string;
   workflow?: Definition;
 }
@@ -83,6 +91,35 @@ export function projectResources(
 export function manage<T>(body: Record<string, unknown>): Promise<T> {
   return apiPost("/taxis/executors/manage", body);
 }
+export function adapterName(connection: Connection) {
+  if (connection.builtin) return text(protocols[connection.protocol]);
+  return connection.label || connection.adapter;
+}
+export async function discoverResources(connection: Connection): Promise<Discovery[] | null> {
+  if (!connection.builtin) {
+    const response = await manage<{ options: Discovery[] | null }>({ op: "inspect", adapter: connection.adapter });
+    return response.options;
+  }
+  if (connection.protocol === "ontoplato") {
+    const reply = await apiPost("/platform/agent-channel/commands", { op: "list" });
+    return (reply.data ?? reply).agents;
+  }
+  const response = await apiPost("/workflow/query", { status: "ACTIVE" });
+  return response.data.map((w: { id: string; version: number; name: string; description?: string }) => ({
+    name: w.name,
+    description: w.description,
+    ref: { workflowId: w.id, version: w.version },
+  }));
+}
+export async function approvalOptions(ref: { workflowId: string; version: number }) {
+  const template = await nodeApiGet("/praxis/workflows/" + encodeURIComponent(ref.workflowId) + "/template");
+  if (template.version !== ref.version || template.ref !== "workflow:" + ref.workflowId)
+    throw Error(text("工作流版本已变更"));
+  type Node = { id: string; performer?: string; name?: string; title?: string };
+  return (template.model.nodes as Node[])
+    .filter((n) => n.performer === "human")
+    .map((n) => ({ id: n.id, name: n.name || n.title || n.id }));
+}
 export function memberDefault(member?: Row): Execution {
   if (!member?.adapter || !member.agent_ref) return { mode: "manual" };
   return { adapter: String(member.adapter), agentRef: String(member.agent_ref) };
@@ -92,7 +129,8 @@ export function resourceFor(resources: Resource[], target?: Execution) {
     return resources.find((r) => r.adapter === target.adapter && r.agentRef === target.agentRef);
 }
 export function resourceTitle(r: Resource) {
-  return [r.label, r.workflow ? "v" + r.workflow.version : r.model, r.adapter].filter(Boolean).join(" · ");
+  const source = r.adapterLabel ?? (r.adapter.startsWith("builtin:") ? text(protocols[r.protocol]) : r.adapter);
+  return [r.label, r.workflow ? "v" + r.workflow.version : r.model, source].filter(Boolean).join(" · ");
 }
 export function executionLabel(resources: Resource[], execution?: Execution) {
   if (!execution) return text("沿用成员设置");

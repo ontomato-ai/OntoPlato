@@ -51,7 +51,19 @@ class TaxisLocalIntegrationTest {
         assertEquals(created, bridge.execute(create, inputs, "en", user, ExecutionTarget.LIVE, null));
         var project = JSONObject.of("projectId", created.getString("projectId"));
         assertNotNull(bridge.resources(user, project).getJSONArray("resources"));
-        assertNotNull(bridge.manage(user, JSONObject.of("op", "list")).getJSONArray("connections"));
+        var directory = bridge.manage(user, JSONObject.of("op", "list"));
+        var builtins = directory.getList("connections", JSONObject.class).stream()
+                .filter(entry -> entry.getBooleanValue("builtin")).map(entry -> entry.getString("protocol")).toList();
+        assertEquals(1, java.util.Collections.frequency(builtins, "ontoplato"));
+        assertEquals(1, java.util.Collections.frequency(builtins, "praxis"));
+        String label = "Test gateway " + UUID.randomUUID();
+        String credential = UUID.randomUUID().toString();
+        var adapter = bridge.manage(user, JSONObject.of("op", "createAdapter", "label", label,
+                "protocol", "gateway", "url", "https://example.invalid", "token", credential));
+        var inventory = bridge.manage(user, JSONObject.of("op", "list"));
+        assertFalse(inventory.toJSONString().contains(credential));
+        assertTrue(inventory.getList("connections", JSONObject.class).stream().anyMatch(entry ->
+                adapter.getString("adapter").equals(entry.getString("adapter")) && label.equals(entry.getString("label"))));
         assertThrows(OwnerRefusal.class, () -> bridge.resources(user, JSONObject.of("op", "list")));
         var bind = TaxisCatalogue.action("site", "owner", "BindRole", views);
         inputs.put("project_id", created.getString("projectId"));

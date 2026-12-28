@@ -12,6 +12,7 @@ import io.ontomato.dataengine.service.FunctionPackage;
 import io.ontomato.dataengine.service.NativeActionExecutor;
 import io.ontomato.dataengine.service.OwnerRefusal;
 import io.ontomato.dataengine.service.identity.AgentExecutionIdentity;
+import io.ontomato.dataengine.service.identity.UserCredentials;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -52,9 +53,12 @@ public class TaxisBridge implements NativeActionExecutor {
 
     private final Map<String, Site> sites = new HashMap<>();
     private final AgentExecutionIdentity identities;
+    private final UserCredentials credentials;
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build();
 
-    public TaxisBridge(@Value("${taxis.domains}") String settings, AgentExecutionIdentity identities) {
+    public TaxisBridge(@Value("${taxis.domains}") String settings, AgentExecutionIdentity identities,
+            UserCredentials credentials) {
+        this.credentials = credentials;
         this.identities = identities;
         var config = JSON.parseObject(settings);
         var connections = new java.util.HashSet<String>();
@@ -159,14 +163,39 @@ public class TaxisBridge implements NativeActionExecutor {
     }
 
     JSONObject manage(User user, JSONObject command) throws Exception {
-        return call(site(user.getDomainId()), user.getId(), "/v1/admin/executors", command);
+        var site = site(user.getDomainId());
+        var adapter = command.getString("adapter");
+        String executionKey = null;
+        // Only a live domain administrator can save a delegation. Discovery uses the
+        // viewer's platform APIs and never provisions a background credential.
+        if ("save".equals(command.getString("op")) &&
+                ("builtin:ontoplato".equals(adapter) || "builtin:praxis".equals(adapter))) {
+            var actor = command.getString("executionActor");
+            if (actor == null || actor.isBlank() || actor.length() > 128 || !actor.equals(actor.trim()))
+                throw new OwnerRefusal("TAXIS_INVALID_EXECUTOR", "Select a domain member");
+            if (command.getBooleanValue("enabled")) {
+                if (command.getJSONArray("projectIds") == null || command.getJSONArray("projectIds").isEmpty())
+                    throw new OwnerRefusal("TAXIS_PROJECT_REQUIRED", "Grant at least one project");
+                var member = identities.requireTarget(user.getDomainId(), actor);
+                credentials.prepareForExecutionSetting(member);
+                executionKey = credentials.forOwner(user.getDomainId(), actor);
+            }
+        }
+        return call(site, user.getId(), "/v1/admin/executors", command, user.getDomainId(), executionKey);
     }
 
     private JSONObject call(Site site, String actor, String path, JSONObject command) throws Exception {
+        return call(site, actor, path, command, null, null);
+    }
+
+    private JSONObject call(Site site, String actor, String path, JSONObject command,
+            String platformDomain, String executionKey) throws Exception {
         var builder = HttpRequest.newBuilder(site.origin().resolve(path))
                 .timeout(Duration.ofSeconds(15)).header("Authorization", "Bearer " + site.bridgeKey())
                 .header("X-Taxis-Domain", site.domain());
         if ("/v1/admin/executors".equals(path)) builder.header("X-Taxis-Admin", "true");
+        if (executionKey != null) builder.header("X-Taxis-Execution-Key", executionKey)
+                .header("X-Taxis-Platform-Domain", platformDomain);
         if (command != null) builder.header("X-Taxis-Actor", actor).header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(command.toJSONString()));
         var response = client.send(builder.build(), HttpResponse.BodyHandlers.ofString());

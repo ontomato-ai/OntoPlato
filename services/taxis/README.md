@@ -29,15 +29,16 @@ A task has one assignee and one independent reviewer. An input slot refers to a 
 
 ## Execution resources
 
-Run the migration service before upgrading to the resource directory. Migration `009_execution_resources.sql` adds private grants and isolates assignment-specific bindings from member defaults. Keep connection names and targets stable for in-flight runs. Register new targets under new names. Credentials stay in `TAXIS_EXECUTORS`.
+Run the migration service through `010_adapters.sql` before upgrading. The private adapter registry preserves existing aliases, grants and bindings. Back up the domain alias and `TAXIS_BRIDGE_KEY` with the database. Credentials are encrypted per domain and bound to the endpoint or execution identity. After rotating the bridge key, enter external tokens again and resave native grants.
 
-- Administrators with `taxis.executors` manage project grants in **System settings → Connections → Execution adapters**. A connection can start with an empty `agents` or `workflows` map. Gateways may provide a read-only `healthPath`. Registration and inspection never submit jobs. A gateway resource uses the actual provider ref, while platform and Hermes registrations receive a local alias.
+- Each integrated domain exposes one built-in agent adapter and one built-in workflow adapter under **System settings → Connections → Execution adapters**, even with an empty `TAXIS_EXECUTORS`. Discovery uses the current operator’s platform permissions. On an explicit grant the data engine prepares a background credential for the chosen member. Taxis validates the resource through the trusted `TAXIS_PLATFORM_URL` and verifies the member and domain on dispatch. Each member can have separate resources under the same adapter.
+- Administrators with `taxis.executors` can add multiple named HTTPS Hermes and gateway instances. Register resources and grant projects separately on each. A disabled instance blocks its resources. Keep endpoints stable for in-flight work and create a new instance to change destinations. Omit a token when editing to preserve it. Operator-defined profiles continue to work.
 - The project resource directory checks the project scope of the relevant Action and requires owner or PM membership. The owner uses `SetRuntimeBinding` with `{actor,adapter,agentRef}` for a default or `{actor,mode:"manual"}` to clear it. Register new gateway refs first. Previously bound gateways keep working.
 - Omit a task’s `execution` to inherit the member default. Use `{"mode":"manual"}` for human work or `{"adapter":"connection","agentRef":"alias"}` for a node override. A workflow also requires the matching `workflow` contract below. New workflow registrations are node-only. Legacy server-defined aliases can still serve old bindings. Changing a node requires replacing its contract and affected consumers. Overrides do not change the review or messaging identity.
 
 ## Agent gateway
 
-Set TAXIS_EXECUTORS to a JSON object keyed by adapter name in the service environment. Each value supplies a trusted gateway url and token. Bind an agent to an existing member with SetRuntimeBinding. An unbound member performs work manually. RequestPlan queues a planning request for the PM. The reviewer may use automatic rework up to the approved contract limit.
+To preconfigure gateways, set TAXIS_EXECUTORS to a JSON object keyed by adapter name in the service environment. Each value supplies a trusted gateway url and token. Bind an agent to an existing member with SetRuntimeBinding. An unbound member performs work manually. RequestPlan queues a planning request for the PM. The reviewer may use automatic rework up to the approved contract limit.
 
 The gateway accepts POST /runs with a stable Idempotency-Key and the job defined in [worker.ts](backend/src/worker.ts). It returns state running with a ref, succeeded with a typed result, or failed with a reason. GET /runs/:ref must report the same operation. Gateways must deduplicate repeated submissions by operation key, including after a lost HTTP response. Supply a new gateway binding only through trusted operator configuration. Provider-specific authentication and session adaptation belong in that gateway.
 
@@ -99,7 +100,7 @@ Select a project, then a plan version. Drafts and proposals render directly from
 
 ## Platform executors
 
-The two additional `TAXIS_EXECUTORS` profiles use platform member API keys. Keep them in server configuration. Set `url` to the platform gateway root, `platformDomain` to its domain ID, `actor` to the member ID and `projectIds` to the projects authorizing this delegation. The service checks the current member before dispatch and polling. Select the agent as a member default or override the executor on individual work nodes.
+Legacy platform profiles in `TAXIS_EXECUTORS` use platform member API keys. Keep them in server configuration. Set `url` to the platform gateway root, `platformDomain` to its domain ID, `actor` to the member ID and `projectIds` to the projects authorizing this delegation. The service checks the current member before dispatch and polling. Select the agent as a member default or override the executor on individual work nodes.
 
 ```json
 {
