@@ -77,6 +77,10 @@ public class TaxisBridge implements NativeActionExecutor {
         }
     }
 
+    boolean enabled(String domain) {
+        return sites.containsKey(domain);
+    }
+
     Site site(String domain) {
         var site = sites.get(domain);
         if (site == null) throw new OwnerRefusal("TAXIS_DISABLED", "Taxis is not enabled in this domain");

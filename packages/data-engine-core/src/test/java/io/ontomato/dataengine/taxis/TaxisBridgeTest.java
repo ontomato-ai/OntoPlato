@@ -95,9 +95,14 @@ class TaxisBridgeTest {
         assertEquals(2, config.getMultiDataSource().getClasses().size());
         assertEquals("primary", config.getMultiDataSource().getClasses().getFirst().getSourceId());
         assertTrue(config.getMultiDataSource().source("taxis").isReadOnly());
+        assertTrue(TaxisInstaller.installed(config, site));
+        var other = bridge("http://localhost:18710", "other", UUID.randomUUID().toString(), mock(AgentExecutionIdentity.class));
+        assertFalse(TaxisInstaller.installed(config, other.site("site")));
+        assertFalse(bridge.enabled("other"));
         assertEquals("taxis_local_reader", config.getMultiDataSource().source("taxis").getConnection().get("user"));
         verifyMetric(rule, TaxisBridge.PROJECT);
         config.getMultiDataSource().source("taxis").setReadOnly(false);
+        assertFalse(TaxisInstaller.installed(config, site));
         assertThrows(IllegalStateException.class, () -> TaxisInstaller.merge(config, rule, catalogue, site));
     }
 

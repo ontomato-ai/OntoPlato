@@ -23,6 +23,31 @@ COPY tools/build-support.mjs /tmp/tools/build-support.mjs
 COPY tools/workbench/install-runtime.mjs tools/workbench/runtime-layout.mjs tools/workbench/production-graph.mjs /tmp/tools/workbench/
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store node /tmp/tools/workbench/install-runtime.mjs
 
+# Taxis runs in its own container using this release's image and Node runtime.
+FROM ${NODE_BUILDER_IMAGE} AS taxis-builder
+WORKDIR /opt/taxis
+COPY taxis/package*.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts --no-audit --no-fund
+COPY taxis/ ./
+RUN npm run build && npm prune --omit=dev --ignore-scripts --no-audit --no-fund
+COPY tools/third_party_notices.py /tmp/tools/third_party_notices.py
+RUN python3 - <<'PY'
+from pathlib import Path
+import sys, json
+sys.path.insert(0, "/tmp/tools")
+from third_party_notices import npm_components, render
+packages = []
+for directory in json.loads(Path("package-lock.json").read_text())["packages"]:
+    manifest = Path(directory) / "package.json"
+    if not directory or not manifest.is_file():
+        continue
+    data = json.loads(manifest.read_text())
+    packages.extend(npm_components({data.get("license", "UNKNOWN"): [
+        {"name": data["name"], "versions": [data["version"]], "paths": [directory]}
+    ]}))
+Path("/tmp/taxis-notices.txt").write_text(render("Taxis", [("npm packages", packages)]))
+PY
+
 # Stage 2: Web bundle builder and stage assembler.
 # Runs on build host platform.
 FROM --platform=$BUILDPLATFORM ${NODE_BUILDER_IMAGE} AS app-builder
@@ -147,6 +172,11 @@ RUN ln -s /opt/runtime/node_modules /node_modules
 # Stage 4: Final combined image.
 FROM runtime-base AS final
 
+COPY --from=taxis-builder /opt/taxis/package.json /opt/taxis/
+COPY --from=taxis-builder /opt/taxis/node_modules/ /opt/taxis/node_modules/
+COPY --from=taxis-builder /opt/taxis/dist/ /opt/taxis/dist/
+COPY --from=taxis-builder /opt/taxis/migrations/ /opt/taxis/migrations/
+COPY --from=taxis-builder /tmp/taxis-notices.txt /licenses/TAXIS_THIRD_PARTY_NOTICES.txt
 COPY --from=app-builder /stage/ /app/
 COPY build-info.json /app/build-info.json
 COPY market-builtins.json /app/market-builtins.json

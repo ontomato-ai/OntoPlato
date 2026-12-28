@@ -18,6 +18,14 @@ All deployment parameters for an instance are stored in `.env` in the deployment
 
 <a name="site-provided-execution-engines"></a>
 
+## Configure a single-domain Taxis service
+
+Append the optional `deploy/docker-compose.taxis.yml` to the deployment's Compose file list, keeping existing site overrides. Use a Workbench image containing Taxis. Prepare a separate `taxis.env` (mode `0600`) and load it with `--env-file .env --env-file taxis.env` on each Compose invocation. These settings apply to this deployment only.
+
+- Set `TAXIS_PLATFORM_DOMAIN_ID` to the platform domain ID. Use a database alias for `TAXIS_DOMAIN` starting with a lowercase letter and containing only lowercase letters, digits and underscores, up to 37 characters.
+- Set `TAXIS_DB_PASSWORD`, `TAXIS_RUNTIME_PASSWORD`, `TAXIS_READER_PASSWORD` and `TAXIS_BRIDGE_KEY` to independent 32-byte random values encoded as hex. The data engine connects to the designated domain through `TAXIS_DOMAINS`. The runtime and one-off migration use distinct database identities.
+- Start `taxis-db`, run `taxis-migrate` and verify successful exit before starting `taxis`. Once healthy, recreate `data-engine`, enable Taxis from the application gallery and verify the original and read-only sources. The database uses a dedicated `taxis_data` volume. Back up and rerun migrations before upgrades involving schema changes, including automatic image updates.
+
 ## Mount site-provided execution engines
 
 Open-source, distributable official external execution engines (such as the dual-architecture `amd64`/`arm64` `ontoplato:execution-engine-adapter:opencode`, which has been moved out of the default `agent-runtime` image) are installed online or from offline packages in **Super Admin Console → Market**, managed inside `agent-runtime`'s persistent volume (`./agent_runtime_data:/data`), and activated by restarting `agent-runtime`—no host directory mount is needed.

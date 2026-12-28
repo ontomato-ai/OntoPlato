@@ -1,0 +1,69 @@
+# Optional single-domain Taxis overlay. The service and migration run as
+# separate containers from the same versioned Workbench image.
+x-taxis: &taxis
+  image: ${WORKBENCH_IMAGE:-${IMAGE_REGISTRY:-ghcr.io/ontomato-ai}/ontoplato-workbench:${ONTOMATO_VERSION:?ONTOMATO_VERSION is not set}}
+  platform: linux/${ARCH:?ARCH not set}
+  working_dir: /opt/taxis
+  networks: [ontoplato-network]
+  user: "1000:1000"
+
+x-taxis-db: &taxis-db
+  PGHOST: taxis-db
+  PGDATABASE: taxis
+  TAXIS_DOMAIN: ${TAXIS_DOMAIN:?Set TAXIS_DOMAIN to a schema alias}
+  TAXIS_RUNTIME_PASSWORD: ${TAXIS_RUNTIME_PASSWORD:?Set TAXIS_RUNTIME_PASSWORD}
+
+services:
+  taxis-db:
+    image: ${POSTGRES_IMAGE:-pgvector/pgvector:pg18}
+    restart: unless-stopped
+    networks: [ontoplato-network]
+    environment:
+      POSTGRES_DB: taxis
+      POSTGRES_PASSWORD: ${TAXIS_DB_PASSWORD:?Set TAXIS_DB_PASSWORD}
+    volumes:
+      - taxis_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "taxis"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  taxis-migrate:
+    <<: *taxis
+    command: ["node", "dist/main.js", "--migrate"]
+    environment:
+      <<: *taxis-db
+      PGUSER: postgres
+      PGPASSWORD: ${TAXIS_DB_PASSWORD}
+      TAXIS_READER_PASSWORD: ${TAXIS_READER_PASSWORD:?Set TAXIS_READER_PASSWORD}
+    depends_on:
+      taxis-db:
+        condition: service_healthy
+
+  taxis:
+    <<: *taxis
+    command: ["node", "dist/main.js"]
+    restart: unless-stopped
+    environment:
+      <<: *taxis-db
+      TAXIS_BRIDGE_KEY: ${TAXIS_BRIDGE_KEY:?Set TAXIS_BRIDGE_KEY}
+      TAXIS_EXECUTORS: ${TAXIS_EXECUTORS:-}
+      TAXIS_TRIGGERS: ${TAXIS_TRIGGERS:-}
+    depends_on:
+      taxis-migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:18710/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+    labels:
+      com.centurylinklabs.watchtower.scope: ${COMPOSE_PROJECT_NAME:-ontoplato}
+
+  data-engine:
+    environment:
+      TAXIS_DOMAINS: >-
+        {"${TAXIS_PLATFORM_DOMAIN_ID:?Set TAXIS_PLATFORM_DOMAIN_ID}":{"domain":"${TAXIS_DOMAIN}","url":"http://taxis:18710","bridgeKey":"${TAXIS_BRIDGE_KEY}","readerUrl":"jdbc:postgresql://taxis-db:5432/taxis","readerPassword":"${TAXIS_READER_PASSWORD}"}}
+volumes:
+  taxis_data:
