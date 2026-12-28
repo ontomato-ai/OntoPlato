@@ -150,7 +150,13 @@ async function issue(p: Project, entry: Entry, actor: string, bindingId: string,
     [id, actor],
   );
   p.emit("AssignmentIssued", { assignmentId: id, workKey: entry.work_key, round, actor });
-  await p.queue("work", actor, { assignmentId: id, round, contract: entry.spec, inputs }, id);
+  const execution = await p.queue(
+    "work",
+    actor,
+    { assignmentId: id, round, contract: entry.spec, inputs },
+    id,
+  );
+  if (entry.spec.workflow && !execution) await p.openIssue("workflow_runtime_unavailable", id);
 }
 
 export async function advance(p: Project, change?: { workId: string; actor: string }) {

@@ -6,6 +6,15 @@ import { transaction } from "./database.js";
 import { loadProject } from "./project.js";
 
 const links = [
+  ["graph_edge", "producer_plan_work_id", "graph", "使用上游成果"],
+  ["graph_edge", "consumer_plan_work_id", "graph", "约束下游工作"],
+  ["review", "assignment_id", "assignment", "验收委派"],
+  ["message", "assignment_id", "assignment", "沟通委派"],
+  ["member_profile", "project_id", "project", "参与项目"],
+  ["graph", "plan_version_id", "plan_version", "属于计划版本"],
+  ["graph", "work_id", "work", "描述工作"],
+  ["platform_event", "project_id", "project", "归属项目"],
+  ["platform_event", "evidence_id", "evidence", "登记事实"],
   ["project", "program_id", "program", "归属项目群"],
   ["goal_period", "goal_id", "goal", "履行目标"],
   ["goal_contribution", "goal_id", "goal", "贡献目标"],
@@ -106,6 +115,7 @@ export async function catalogue(pool: pg.Pool) {
       ),
       idempotency: "operationKey",
       supports: ["submit", "status"],
+      protocols: ["gateway", "hermes", "ontoplato", "praxis"],
     },
     commandPath: "/v1/commands",
     readerPath: "/v1/projects/{projectId}/{reader}",

@@ -19,6 +19,7 @@ import { advance, revoke } from "./dispatch.js";
 import { checkDue, coordinate, evaluate, observe } from "./coordination.js";
 import { join, coordinateProjects, apply, reserve, settle, period, contribute } from "./program.js";
 import { control, applyPlan, configure, react, reassign, requestPlan, steer, wake } from "./autonomy.js";
+import { consume } from "./triggers.js";
 import { setProfile } from "./staffing.js";
 import { ask, answer } from "./messages.js";
 
@@ -87,9 +88,9 @@ async function receive(p: Project, data: Payload<"ReceiveResult">) {
         result = { issueId: await worker.openIssue(r.blocker, ref.assignmentId, execution.id) };
       else if ("outputs" in r) {
         const delivered = [];
-        for (const output of r.outputs) delivered.push(await submit(worker, { ...ref, ...output }));
+        for (const output of r.outputs) delivered.push(await submit(worker, { ...ref, ...output }, true));
         result = { delivered };
-      } else result = await submit(worker, { ...ref, ...r });
+      } else result = await submit(worker, { ...ref, ...r }, true);
     } else {
       requireThat(r.revisionId === execution.context.revisionId, "WRONG_REVIEW_TARGET");
       result = await review(
@@ -122,6 +123,7 @@ async function handle(p: Project, cmd: Command): Promise<object> {
   const payload = <K extends Name>(name: K) => commands[name].parse(cmd.payload) as Payload<K>;
   const name = cmd.commandName;
   if (name === "ReceiveResult") return receive(p, payload(name));
+  if (name === "ConsumeTrigger") return consume(p, payload(name));
   if (name === "WakePM") return wake(p);
   if (name === "CheckDue") return checkDue(p, payload(name).timerId);
   requireThat(!["closed", "terminated"].includes(p.row.status), "PROJECT_ENDED");

@@ -56,9 +56,88 @@ Set a profile in `TAXIS_EXECUTORS` with `protocol` set to `hermes`, the server o
 
 When admission is uncertain, Hermes submissions are held for reconciliation. Use `ExecutionQueue` to inspect the run and stop outcome. `RetryExecution` requires the owner, execution ID and reason. With a known, uncertain run it resumes polling. After a failure or a lost admission receipt, verify external effects before setting `confirmedNoEffect` to true. Resolve related issues explicitly after reconciliation. A stop receipt alone cannot establish which effects already occurred.
 
-## Integration backlog
+## Install in an OntoPlato domain
 
-- **Deferred by the developer** — implement the Java Taxis NativeActionExecutor and domain registration. The platform must supply an authenticated subject, Action admission and object scope, isolate previews, bind approved operation names, respect read-only database access and translate errors. Review the contract and impact before editing an existing platform component.
-- Register domain-specific read functions, MetricViews, row/column grants, attachment access and the authorized command bridge. The catalogue describes the private service side. Verify an independent application author can assemble OPC on an empty domain after capability installation.
-- Verify configured provider identities and live model quality for each deployment. Connect Praxis through a workflow adapter with a verified business target, version and decision. Confirm channel delivery and identity mapping before enabling IM. The local tests exercise controlled adapters.
-- Extend first-release limits as needed: multi-project goal sharing, automatic recurring schedules, scoped exceptions and provider-specific reconciliation. Periods and evidence in the current service are registered explicitly; reservations report authoritative receipts.
+1. Start Taxis and run its migrations. Make the service and the reader database reachable over the private network from the data engine. The local Compose stack publishes only the HTTP listener. Use the database service name on a shared network or a loopback-only port mapping for a host engine.
+2. Set `TAXIS_DOMAINS` in the data engine environment to a JSON map keyed by **platform domain ID**. The value below illustrates one entry. Inject the actual secrets at deployment. The reader URL is a PostgreSQL JDBC database URL without options. The installer supplies the schema and reader account. Give every domain a distinct deployment and schema.
+
+```json
+{
+  "<domain-id>": {
+    "url": "https://taxis.example.com",
+    "domain": "sales",
+    "bridgeKey": "<TAXIS_BRIDGE_KEY>",
+    "readerUrl": "jdbc:postgresql://db.example.com:5432/taxis",
+    "readerPassword": "<TAXIS_READER_PASSWORD>"
+  }
+}
+```
+
+3. Restart the data engine. As a live domain administrator with `taxis.install`, POST `{}` to `/api/data-query/taxis/install` through the platform gateway. Save the response object containing `version`, `domainId`, `classes`, `actions` and `metrics`. The installer preserves existing multi-source routes and promotes an existing single source to `primary`. It adds the read-only `taxis` source, view-backed classes, foreign-key relationships, pure DSL MetricViews and system Actions. Repeat installation reuses IDs and checks for conflicts. The permission dictionary is static. Installation and the native executor require configured domains.
+4. Explicitly grant entry access, object visibility, row and column policies, MetricViews and individual Actions to the intended users. Scope projects by the active rows in `taxis_project_member_v1`, then scope related classes by `project_id`. Restrict messages to participants and review content to the designated reviewer. Taxis project roles apply at command time. Platform read grants are administered separately. Test with an ordinary member and an unrelated member. The installation receipt contains identifiers only.
+5. Each Action accepts string parameters `command_id` (canonical UUID) and `payload` (JSON). After creation, include the target `project_id` and `expected_revision`. The data engine takes the domain and actor from the admitted session and checks the project target. Taxis checks current responsibilities and revision under lock. Multi-project commands stay on the private contract pending admission for every target. Removing a deployment setting disables its write bridge. Revoke existing read grants and remove source registrations separately when retiring a domain.
+
+## Assemble OPC
+
+Create a draft in the OntoPlato application builder. Use its allocated app ID and the installation receipt to generate an application source tree in an empty directory. Set `OPC_DRAFT_APP_ID` to the draft ID. Run from `services/taxis` with Node 24.
+
+```sh
+node opc/assemble.mjs install-receipt.json ./opc-output "$OPC_DRAFT_APP_ID"
+```
+
+Check the output using the builder's `panel check` command with the matching SDK and target domain type table. Publish the checked source through the application builder and grant its project entry. The app has no initial open entries. Its projections use authorized object queries, a goal-evaluation MetricView and platform Actions. The cross-project metric returns up to 200 rows. Project decisions use the service revision and authoritative commands.
+
+Select a project, then a plan version. Drafts and proposals render directly from the saved specification. Activation creates durable work and assignments. Use the plan JSON form to submit a revised graph, supplying a disposition for each prior task. Use the displayed project revision, draft revision and content digest to submit and approve the version. A changed revision requires a fresh read. The diagram displays work dependencies and the list includes evidence inputs.
+
+## Platform executors
+
+The two additional `TAXIS_EXECUTORS` profiles use platform member API keys. Keep them in server configuration. Set `url` to the platform gateway root, `platformDomain` to its domain ID, `actor` to the member ID and `projectIds` to the projects authorizing this delegation. The service checks the current member before dispatch and polling. Give each runtime a separate member when simultaneous bindings are needed. Use `SetRuntimeBinding` with the profile name as `adapter` and a configured alias as `agentRef`.
+
+```json
+{
+  "research": {
+    "protocol": "ontoplato", "url": "https://platform.example.com",
+    "platformDomain": "<domain-id>", "actor": "<researcher-id>",
+    "projectIds": ["<project-uuid>"], "token": "<researcher-api-key>",
+    "agents": { "analyst": { "providerId": "workbench", "agentId": "<agent-id>" } }
+  },
+  "approvals": {
+    "protocol": "praxis", "url": "https://platform.example.com",
+    "platformDomain": "<domain-id>", "actor": "<requester-id>",
+    "projectIds": ["<project-uuid>"], "token": "<requester-api-key>",
+    "workflows": { "quote": {
+      "workflowId": "<workflow-id>", "version": 3, "targetClass": "Order", "decisionNode": "sign"
+    } }
+  }
+}
+```
+
+Agent Channel accepts a structured job with its result schema. Taxis waits for a settled response and validates the assistant's JSON. An uncertain admission requires reconciliation before a new attempt.
+
+For a Praxis work node add a `workflow` object to the task. For example, use `{"workflowId":"<workflow-id>","version":3,"targetClass":"Order","targetId":"order-17","businessVersion":"7","inputs":{"sign":{"orderId":"order-17"}}}`. The workflow must have the configured human decision node. Use one output and zero automatic rework. The owner approves changes involving a new workflow. Praxis receives a stable request ID, a single target and a digest binding the task and its inputs. Taxis checks the returned request, target, inputs, template version and final decision round. The receipt enters independent Taxis review. A rejection or invalid result requires coordination. Verify business freshness in the workflow's own Action using the supplied object version.
+
+The Workbench gateway supports Praxis start and read. For cancellation configure `praxisUrl` on the profile with the private Praxis service origin. In that mode Praxis requests go directly to the service with the platform member key and domain header. With gateway-only access a revoked assignment records remote cancellation as unsupported. Inspect `ExecutionQueue` and reconcile any outstanding external effects.
+
+## Trigger events
+
+Set `TAXIS_TRIGGERS` to a JSON array of routes. The default is empty. Use an authenticated event Trigger targeting a published workflow with a human decision. Its executor needs project owner or coordinator responsibility and access to both Trigger history and Praxis runs.
+
+```json
+[{
+  "url": "https://platform.example.com", "platformDomain": "<domain-id>",
+  "actor": "<executor-id>", "token": "<executor-api-key>", "projectId": "<project-uuid>",
+  "triggerId": "<trigger-id>", "triggerVersion": 1,
+  "workflowId": "<workflow-id>", "version": 3, "decisionNode": "sign",
+  "source": "crm", "eventType": "sales.signed", "subject": "order-17", "evidenceKey": "signature"
+}]
+```
+
+Send a CloudEvent 1.0 to the configured ingress, for example `POST /api/data-query/platform/triggers/<trigger-id>/events`. Use a UUID event ID, matching source, type and subject, and data such as `{"projectId":"<project-uuid>","version":1,"occurredAt":"2026-01-01T00:00:00Z","verdict":"satisfied"}`. Increment the version per project and evidence key. The alternative verdict is `unsatisfied`.
+
+The service scans a page of Trigger history per route every 15 seconds and revisits pending runs on subsequent passes. It verifies the executor, domain, Trigger revision, event, workflow version and human decision. A successful observation and its provenance commit together. Repeated reads reuse the run receipt. The effective evidence version drives dependent work and goal evaluation. Check `taxis_platform_event_v1` for the originating run and evidence.
+
+## Validation
+
+`sh local.sh check` includes mandatory Agent Channel and Praxis/Trigger cases using controlled HTTP providers and PostgreSQL. The Java bridge tests also cover live target admission, disabled domains, conflicts and read-only routing. To exercise the optional Java integration test, use a disposable Taxis domain named `p1test` on loopback port 18713 and set `TAXIS_TEST_BRIDGE_KEY` in the Maven process. Use the actual platform installation receipt when publishing OPC.
+
+Deployment checks include provider access and model quality, project row and column policies, attachment access and any IM integration. Periods and reservations continue to use explicit commands.

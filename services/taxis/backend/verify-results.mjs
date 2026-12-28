@@ -14,6 +14,8 @@ for (const scenario of [
   "handover",
   "recovery",
   "unblock",
+  "ontoplato",
+  "praxis",
 ]) {
   const results = cases.filter((test) => test.title.startsWith("[" + scenario + "]"));
   if (results.length !== 1 || results[0].status !== "passed") {

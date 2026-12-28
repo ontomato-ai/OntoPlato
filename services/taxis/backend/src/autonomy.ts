@@ -231,7 +231,7 @@ export async function applyPlan(p: Project, plan: Payload<"SavePlanDraft">, sett
       added > 0 &&
       settings.added + added <= policy.additionalTaskLimit
     : actual.tasks.length <= policy.initialTaskLimit;
-  if (!safe) {
+  if (!safe || actual.tasks.some((t) => !prior.has(t.key) && t.workflow)) {
     await p.decision(
       "delegation",
       candidate.planId,
@@ -264,6 +264,7 @@ export async function reassign(p: Project, data: Payload<"ReassignWork">, automa
     requireThat(
       p.actor === settings.policy.pm &&
         settings.policy.allowReassign &&
+        !active.spec.workflow &&
         active.spec.requiredSkills?.length &&
         member &&
         member.actor !== a.actor_id &&

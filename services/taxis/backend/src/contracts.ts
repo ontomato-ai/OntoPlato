@@ -71,6 +71,17 @@ export const task = z
     assignee: key,
     requiredSkills: z.array(key).min(1).max(32).optional(),
     criteria: text.optional(),
+    workflow: z
+      .object({
+        workflowId: key,
+        version: version.positive(),
+        targetClass: key,
+        targetId: key,
+        businessVersion: key,
+        inputs: z.record(z.record(z.unknown())).default({}),
+      })
+      .strict()
+      .optional(),
     reviewer: key,
     parent: key.optional(),
     inputs: z.array(input).max(100).default([]),
@@ -186,7 +197,7 @@ const policy = z
   })
   .strict();
 export type Policy = z.infer<typeof policy>;
-export const internalCommands = new Set(["ReceiveResult", "CheckDue", "WakePM"]);
+export const internalCommands = new Set(["ReceiveResult", "CheckDue", "WakePM", "ConsumeTrigger"]);
 export const commands = {
   SetMemberProfile: z
     .object({
@@ -201,6 +212,23 @@ export const commands = {
   AskMember: z.object({ ...assignment, ...ask }).strict(),
   ReplyMessage: z.object({ messageId: id, ...answer }).strict(),
   WakePM: z.object({}).strict(),
+  ConsumeTrigger: z
+    .object({
+      runId: id,
+      triggerId: key,
+      workflowId: key,
+      workflowVersion: version.positive(),
+      decisionId: key,
+      source: key,
+      eventId: key,
+      subject: key,
+      eventType: key,
+      evidenceKey: key,
+      sourceVersion: version,
+      occurredAt: timestamp,
+      verdict: z.enum(["satisfied", "unsatisfied"]),
+    })
+    .strict(),
   RetryExecution: z
     .object({ executionId: id, reason: text, confirmedNoEffect: z.boolean().default(false) })
     .strict(),
@@ -301,6 +329,13 @@ export function validatePlan(plan: Plan) {
   requireThat(tasks.size > 0 && tasks.size === plan.tasks.length, "INVALID_WORK_KEYS", 422);
   requireThat(new Set(plan.changes.map((c) => c.key)).size === plan.changes.length, "DUPLICATE_CHANGE", 422);
   for (const t of tasks.values()) {
+    if (t.workflow)
+      requireThat(
+        t.outputs.length === 1 && t.automaticReworkLimit === 0,
+        "INVALID_WORKFLOW_CONTRACT",
+        422,
+        t.key,
+      );
     requireThat(t.assignee !== t.reviewer, "INDEPENDENT_REVIEW_REQUIRED", 422, t.key);
     requireThat(!t.parent || tasks.has(t.parent), "UNKNOWN_PARENT", 422, t.key);
     requireThat(new Set(t.outputs).size === t.outputs.length, "DUPLICATE_OUTPUT", 422, t.key);

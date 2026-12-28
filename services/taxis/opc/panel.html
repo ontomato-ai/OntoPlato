@@ -1,0 +1,56 @@
+<div id="app">
+  <page-header title="OPC 项目工作台">
+    <template #actions>
+      <sdk-button type="primary" @click="open('CreateProject')">创建项目</sdk-button>
+    </template>
+  </page-header>
+  <div class="opc-layout">
+    <div class="opc-catalogue"><projection slot="projects"></projection></div>
+    <div v-if="project" :key="project" class="opc-workspace">
+      <sdk-tabs v-model="section">
+        <sdk-tab-pane v-for="(title,key) in tabs" :key="key" :name="key" :label="title"></sdk-tab-pane>
+      </sdk-tabs>
+      <div v-if="actions.length" class="opc-tools">
+        <sdk-button v-for="key in actions" :key="key" @click="open(key)">{{ commands[key][1] }}</sdk-button>
+      </div>
+      <template v-if="section === 'goals'">
+        <projection slot="goals"></projection>
+        <projection slot="evidence"></projection>
+      </template>
+      <template v-if="section === 'plan'">
+        <projection slot="plans"></projection>
+        <template v-if="plan">
+          <div class="opc-graph"><projection slot="graph"></projection></div>
+          <projection slot="work"></projection>
+        </template>
+      </template>
+      <projection v-if="section === 'people'" slot="members"></projection>
+      <projection v-if="section === 'tasks'" slot="assignments"></projection>
+      <projection v-if="section === 'outputs'" slot="deliveries"></projection>
+      <projection v-if="section === 'review'" slot="reviews"></projection>
+      <template v-if="section === 'coordination'">
+        <projection slot="issues"></projection>
+        <projection slot="messages"></projection>
+      </template>
+      <projection v-if="section === 'decisions'" slot="decisions"></projection>
+      <projection v-if="section === 'summary'" slot="metrics"></projection>
+    </div>
+    <p v-if="feedback && !active" role="status">{{ feedback }}</p>
+  </div>
+  <sdk-dialog v-if="active" :model-value="true" :title="active[1]" width="min(36rem, 94%)" @close="close">
+    <div class="opc-form">
+      <label v-if="selected !== 'CreateProject'">项目版本
+        <sdk-input v-model="revision" placeholder="填写项目列表中的版本"></sdk-input>
+      </label>
+      <label v-for="(label,field) in active[2]" :key="field">{{ label }}
+        <sdk-switch v-if="field.endsWith(':bool')" v-model="form[field]"></sdk-switch>
+        <sdk-input v-else v-model="form[field]" :type="field.endsWith(':json') || field === 'content' ? 'textarea' : 'text'" :rows="5"></sdk-input>
+      </label>
+      <p v-if="feedback || handles[selected].unavailableReason.value" role="status">{{ feedback || handles[selected].unavailableReason.value }}</p>
+    </div>
+    <template #footer>
+      <sdk-button :disabled="submitting" @click="close">取消</sdk-button>
+      <sdk-button type="primary" :disabled="!handles[selected].operation.value || submitting" :loading="submitting" @click="save">确认</sdk-button>
+    </template>
+  </sdk-dialog>
+</div>

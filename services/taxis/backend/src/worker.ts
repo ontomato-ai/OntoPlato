@@ -1,3 +1,4 @@
+import { channelAdapter, channelProfile, praxisProfile, workflowAdapter } from "./platform.js";
 import { react } from "./autonomy.js";
 import { hermesProfile, hermesAdapter } from "./hermes.js";
 import type pg from "pg";
@@ -35,6 +36,7 @@ const receipt = z.discriminatedUnion("state", [
 type Response = z.infer<typeof receipt>;
 export interface AgentAdapter {
   replaySafe?: boolean;
+  workflow?: boolean;
   cancel?(ref: string, operationKey: string): Promise<"cancelled" | "terminal" | "pending">;
   submit(job: Job): Promise<Response>;
   status(ref: string, job: Job): Promise<Response>;
@@ -47,6 +49,8 @@ export function httpAdapters(settings: string): Registry {
     .record(
       z.union([
         hermesProfile,
+        channelProfile,
+        praxisProfile,
         z.object({
           url: z.string().url(),
           token: z.string().min(1),
@@ -57,6 +61,14 @@ export function httpAdapters(settings: string): Registry {
     .parse(JSON.parse(settings || "{}"));
   const registry: Registry = new Map();
   for (const [name, profile] of Object.entries(profiles)) {
+    if (profile.protocol === "ontoplato") {
+      registry.set(name, channelAdapter(profile));
+      continue;
+    }
+    if (profile.protocol === "praxis") {
+      registry.set(name, workflowAdapter(profile));
+      continue;
+    }
     if (profile.protocol === "hermes") {
       registry.set(name, hermesAdapter(profile));
       continue;
@@ -253,6 +265,10 @@ export class Worker {
       const adapter = this.adapters.get(e.adapter);
       if (!adapter) {
         await finish("failed", "ADAPTER_UNAVAILABLE", e.external_ref);
+        return true;
+      }
+      if (Boolean(adapter.workflow) !== Boolean(e.kind === "work" && e.context.contract?.workflow)) {
+        await finish("failed", "EXECUTOR_KIND_MISMATCH");
         return true;
       }
       if (!e.external_ref && adapter.replaySafe === false && claim.attempts > 1) {

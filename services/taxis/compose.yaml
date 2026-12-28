@@ -35,6 +35,7 @@ services:
       TAXIS_RUNTIME_PASSWORD: ${TAXIS_RUNTIME_PASSWORD}
       TAXIS_BRIDGE_KEY: ${TAXIS_BRIDGE_KEY:?Run the local setup first}
       TAXIS_EXECUTORS: ${TAXIS_EXECUTORS:-}
+      TAXIS_TRIGGERS: ${TAXIS_TRIGGERS:-}
     depends_on:
       migrate:
         condition: service_completed_successfully

@@ -35,11 +35,12 @@ export async function acknowledge(p: Project, data: Payload<"StartWork">, start:
   return data;
 }
 
-export async function submit(p: Project, data: Payload<"SubmitDeliverable">) {
+export async function submit(p: Project, data: Payload<"SubmitDeliverable">, fromExecutor = false) {
   const a = await current(p, data.assignmentId, data.round);
   requireThat(a.actor_id === p.actor, "FORBIDDEN", 403);
   requireThat(["in_progress", "acknowledged"].includes(a.status), "INVALID_STATE");
   const spec: Task = a.spec;
+  requireThat(!spec.workflow || fromExecutor, "WORKFLOW_RECEIPT_REQUIRED", 403);
   requireThat(spec.outputs.includes(data.item), "UNKNOWN_OUTPUT", 422);
   const previous = await p.db.query(
     `SELECT k.verdict FROM deliverable_revision d
