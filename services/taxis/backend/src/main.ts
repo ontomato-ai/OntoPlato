@@ -15,9 +15,12 @@ if (process.argv.includes("--migrate")) {
   }
 } else {
   const pool = runtimePool(domain);
-  await pool.query("SELECT id FROM project LIMIT 0");
+  await pool.query("SELECT assignment_id FROM runtime_binding LIMIT 0");
+  await pool.query("SELECT revision FROM execution_resource LIMIT 0");
   const worker = new Worker(pool, domain, httpAdapters(process.env.TAXIS_EXECUTORS ?? ""));
-  const server = http(pool, domain, process.env.TAXIS_BRIDGE_KEY ?? "").listen(18710);
+  const server = http(pool, domain, process.env.TAXIS_BRIDGE_KEY ?? "", worker.adapters.profiles).listen(
+    18710,
+  );
   const triggers = new TriggerReader(
     pool,
     process.env.TAXIS_TRIGGERS ?? "",

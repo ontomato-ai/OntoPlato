@@ -547,6 +547,8 @@ POST /sso/verify	public	login
 POST /sso/verifyByApiKey	public	api-key
 POST /sso/verifyTicket	public	login-ticket
 POST /taxis/access	login-or-service-token	handler-owned
+POST /taxis/executors	login-or-service-token	handler-owned
+POST /taxis/executors/manage	login-or-service-token	domain-operation:taxis.executors
 POST /testEnv/importData	login-or-service-token	domain-operation:test-environment.change
 POST /user/addMember	login-or-service-token	domain-operation:members.add
 POST /user/apiKeys/create	login-or-service-token	handler-owned

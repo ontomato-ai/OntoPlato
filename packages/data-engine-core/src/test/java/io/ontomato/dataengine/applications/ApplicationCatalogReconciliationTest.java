@@ -896,25 +896,34 @@ class ApplicationCatalogReconciliationTest extends PostgresTestDatabase {
                 deniedEntries.add(user.getId() + ":settings/" + use.id());
             }
         }
-        // Visible catalog includes admitted panel + both native entries (system-monitor & edition-merged authorization).
         var view = catalog.view(catalog.require("settings"), user);
         assertFalse(view.getBooleanValue("singleEntry"));
         var visibleUses = view.getList("panelUses", ApplicationPanelUse.class);
-        assertEquals(List.of("audit-log", "system-monitor", "authorization"),
-            visibleUses.stream().map(ApplicationPanelUse::id).toList());
 
         // Resolving a panel entry returns the full menu including admitted native entries.
         var resolved = catalog.resolveEntry("/settings/records/audit-log", user);
         var menu = (ApplicationCatalog.EntryMenu) resolved.get("menu");
         assertFalse(menu.singleEntry());
-        assertEquals(List.of("audit-log", "system-monitor", "authorization"),
-            menu.panelUses().stream().map(ApplicationPanelUse::id).toList());
+        for (var entries : List.of(visibleUses, menu.panelUses())) {
+            assertEquals(List.of("audit-log"), entries.stream().filter(ApplicationPanelUse::panelEntry)
+                .map(ApplicationPanelUse::id).toList());
+            var nativeIds = entries.stream().filter(ApplicationPanelUse::nativeEntry)
+                .map(ApplicationPanelUse::id).toList();
+            assertTrue(nativeIds.containsAll(List.of("system-monitor", "authorization", "execution-adapters")));
+        }
 
         // Native entries have their own admission and never expose panel operation placement.
         assertTrue(catalog.resolveEntry("/settings/records/system-monitor", user)
             .getObject("use", ApplicationPanelUse.class).nativeEntry());
         assertTrue(catalog.resolveEntry("/settings/system-config/authorization", user)
             .getObject("use", ApplicationPanelUse.class).nativeEntry());
+
+        when(identity.getCurrentUser()).thenReturn(user);
+        var adapters = get("/platform/applications/resolve-entry").param("path", "/settings/execution-adapters");
+        http.perform(adapters).andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.use.id").value("execution-adapters"));
+        deniedEntries.add(user.getId() + ":settings/execution-adapters");
+        http.perform(adapters).andExpect(status().isForbidden());
     }
 
 }

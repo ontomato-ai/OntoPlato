@@ -1,5 +1,6 @@
-import { requireThat, type Identity, type Payload, type Result } from "./contracts.js";
+import { requireThat, type Identity, type Payload, type Result, type Task } from "./contracts.js";
 import { roster } from "./staffing.js";
+import type { Profiles } from "./resources.js";
 import type { Db } from "./database.js";
 
 export type ProjectRow = {
@@ -16,6 +17,7 @@ export class Project {
     readonly db: Db,
     readonly row: ProjectRow,
     readonly identity: Identity,
+    readonly profiles?: Profiles,
   ) {}
   get id() {
     return this.row.id;
@@ -80,12 +82,52 @@ export class Project {
     );
     return res.rows[0].id as string;
   }
-  async queue(kind: Result["kind"], actor: string, context: object, assignmentId?: string) {
+  async workRuntime(assignmentId: string, actor: string, task: Task) {
+    const target = task.execution;
+    if (target && "mode" in target) return null;
+    if (target) {
+      const saved = await this.db.query(
+        `INSERT INTO runtime_binding(project_id,actor_id,adapter,agent_ref,assignment_id)
+         VALUES ($1,$2,$3,$4,$5) RETURNING id`,
+        [this.id, actor, target.adapter, target.agentRef, assignmentId],
+      );
+      return saved.rows[0].id as string;
+    }
+    return this.memberRuntime(actor);
+  }
+  private async memberRuntime(actor: string) {
     const runtime = await this.db.query(
-      `SELECT * FROM runtime_binding WHERE project_id=$1 AND actor_id=$2 AND retired_at IS NULL`,
+      `SELECT id FROM runtime_binding WHERE project_id=$1 AND actor_id=$2 AND retired_at IS NULL
+       AND assignment_id IS NULL`,
       [this.id, actor],
     );
-    if (!runtime.rowCount) return null;
+    return runtime.rows[0]?.id as string | undefined;
+  }
+  async queue(
+    kind: Result["kind"],
+    actor: string,
+    context: object,
+    assignmentId?: string,
+    issuedRuntime?: string | null,
+  ) {
+    let runtimeId = issuedRuntime;
+    if (kind !== "work") runtimeId = await this.memberRuntime(actor);
+    else if (runtimeId === undefined) {
+      // Rework, continuations and retries must not switch to a newly selected member default.
+      const previous = (
+        await this.db.query(
+          `SELECT r.id,r.retired_at FROM execution e JOIN runtime_binding r ON r.id=e.runtime_id
+        WHERE e.assignment_id=$1 AND e.project_id=$2 AND r.actor_id=$3 AND e.kind='work' LIMIT 1`,
+          [assignmentId, this.id, actor],
+        )
+      ).rows[0];
+      if (previous?.retired_at) {
+        await this.openIssue("work_runtime_retired", assignmentId);
+        return null;
+      }
+      runtimeId = previous?.id;
+    }
+    if (!runtimeId) return null;
     const goal = (
       await this.db.query(
         "SELECT id,objective,kind,due_at,evidence_key,target_quantity,unit,revision FROM goal WHERE project_id=$1 AND active",
@@ -101,7 +143,7 @@ export class Project {
     const result = await this.db.query(
       `INSERT INTO execution(project_id,assignment_id,runtime_id,kind,operation_key,context)
       VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,
-      [this.id, assignmentId, runtime.rows[0].id, kind, operationKey, { ...context, goal, organization }],
+      [this.id, assignmentId, runtimeId, kind, operationKey, { ...context, goal, organization }],
     );
     const executionId = result.rows[0].id as string;
     await this.db.query("INSERT INTO outbox(execution_id) VALUES($1)", [executionId]);
@@ -128,13 +170,13 @@ export async function create(db: Db, identity: Identity, data: Payload<"CreatePr
   return project;
 }
 
-export async function loadProject(db: Db, id: string, identity: Identity, lock = true) {
+export async function loadProject(db: Db, id: string, identity: Identity, lock = true, profiles?: Profiles) {
   const res = await db.query<ProjectRow>("SELECT * FROM project WHERE id=$1" + (lock ? " FOR UPDATE" : ""), [
     id,
   ]);
   const row = res.rows[0];
   requireThat(row, "PROJECT_NOT_FOUND", 404);
-  const p = new Project(db, row, identity);
+  const p = new Project(db, row, identity, profiles);
   if (!identity.system) await p.authorize(...memberRoles);
   return p;
 }

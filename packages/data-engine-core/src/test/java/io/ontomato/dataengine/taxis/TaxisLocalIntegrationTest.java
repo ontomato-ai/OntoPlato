@@ -49,6 +49,10 @@ class TaxisLocalIntegrationTest {
         var inputs = JSONObject.of("command_id", UUID.randomUUID().toString(), "payload", data.toJSONString());
         var created = (JSONObject) bridge.execute(create, inputs, "en", user, ExecutionTarget.LIVE, null);
         assertEquals(created, bridge.execute(create, inputs, "en", user, ExecutionTarget.LIVE, null));
+        var project = JSONObject.of("projectId", created.getString("projectId"));
+        assertNotNull(bridge.resources(user, project).getJSONArray("resources"));
+        assertNotNull(bridge.manage(user, JSONObject.of("op", "list")).getJSONArray("connections"));
+        assertThrows(OwnerRefusal.class, () -> bridge.resources(user, JSONObject.of("op", "list")));
         var bind = TaxisCatalogue.action("site", "owner", "BindRole", views);
         inputs.put("project_id", created.getString("projectId"));
         inputs.put("expected_revision", created.getString("revision"));

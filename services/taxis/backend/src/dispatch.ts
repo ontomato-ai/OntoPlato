@@ -1,5 +1,6 @@
 import { requireThat, type Task } from "./contracts.js";
 import { available, qualified, roster } from "./staffing.js";
+import { verifyTarget } from "./resources.js";
 import { Project } from "./project.js";
 
 interface Entry {
@@ -112,6 +113,9 @@ export async function liveInputs(p: Project, assignmentId: string) {
 }
 
 async function issue(p: Project, entry: Entry, actor: string, bindingId: string, inputs: BoundInput[]) {
+  const target = entry.spec.execution;
+  if (actor !== entry.assignee && target && "adapter" in target && p.profiles)
+    await verifyTarget(p.db, p.profiles, target, p.id, actor, entry.spec);
   const result = await p.db.query(
     `INSERT INTO assignment(project_id,work_id,origin_plan_work_id,contract_id,actor_id,role_binding_id,round,accept_by,due_at)
       SELECT $1,$2,$3,$4,$5,$6,coalesce(max(round),0)+1,now()+make_interval(secs=>$7),$8
@@ -149,12 +153,21 @@ async function issue(p: Project, entry: Entry, actor: string, bindingId: string,
     "INSERT INTO notification(assignment_id,recipient_id,purpose) VALUES($1,$2,'assignment')",
     [id, actor],
   );
-  p.emit("AssignmentIssued", { assignmentId: id, workKey: entry.work_key, round, actor });
+  const runtimeId = await p.workRuntime(id, actor, entry.spec);
+  p.emit("AssignmentIssued", {
+    assignmentId: id,
+    workKey: entry.work_key,
+    round,
+    actor,
+    runtimeId,
+    source: target ? "node" : runtimeId ? "member" : "manual",
+  });
   const execution = await p.queue(
     "work",
     actor,
     { assignmentId: id, round, contract: entry.spec, inputs },
     id,
+    runtimeId ?? null,
   );
   if (entry.spec.workflow && !execution) await p.openIssue("workflow_runtime_unavailable", id);
 }

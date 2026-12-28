@@ -192,6 +192,35 @@ export function finalDecision(run: Run, binding: z.infer<typeof decisionContract
   };
 }
 
+export async function approvalNodes(
+  request: (path: string) => Promise<unknown>,
+  definition: { workflowId: string; version: number },
+) {
+  const template = z
+    .object({
+      version: z.number(),
+      ref: z.string(),
+      model: z.object({
+        nodes: z.array(
+          z.object({
+            id: key,
+            performer: z.string().optional(),
+            name: z.string().nullish(),
+            title: z.string().nullish(),
+          }),
+        ),
+      }),
+    })
+    .parse(await request("/api/praxis/workflows/" + encodeURIComponent(definition.workflowId) + "/template"));
+  requireThat(
+    template.version === definition.version && template.ref === "workflow:" + definition.workflowId,
+    "WORKFLOW_VERSION_CHANGED",
+  );
+  return template.model.nodes
+    .filter((node) => node.performer === "human")
+    .map((node) => ({ id: node.id, name: node.name || node.title || node.id }));
+}
+
 export function workflowAdapter(profile: z.infer<typeof praxisProfile>): AgentAdapter {
   function binding(job: Job) {
     const contract = job.context.contract as Task;
@@ -239,21 +268,9 @@ export function workflowAdapter(profile: z.infer<typeof praxisProfile>): AgentAd
     async submit(job) {
       const { definition, work, businessTarget, submission } = binding(job);
       const { request, user } = await connectJob(profile, job);
-      const template = z
-        .object({
-          version: z.number(),
-          ref: z.string(),
-          model: z.object({ nodes: z.array(z.object({ id: key, performer: z.string().optional() })) }),
-        })
-        .parse(
-          await request("/api/praxis/workflows/" + encodeURIComponent(definition.workflowId) + "/template"),
-        );
+      const approvals = await approvalNodes(request, definition);
       requireThat(
-        template.version === definition.version && template.ref === "workflow:" + definition.workflowId,
-        "WORKFLOW_VERSION_CHANGED",
-      );
-      requireThat(
-        template.model.nodes.some((n) => n.id === definition.decisionNode && n.performer === "human"),
+        approvals.some((node) => node.id === definition.decisionNode),
         "MISSING_APPROVAL_NODE",
       );
       const raw = await request("/api/praxis/runs", {

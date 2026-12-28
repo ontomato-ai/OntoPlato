@@ -2,11 +2,12 @@ import express, { type Request, type Response, type NextFunction } from "express
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import type pg from "pg";
+import { manageResources, projectResources, type Profiles } from "./resources.js";
 import { execute } from "./engine.js";
 import { catalogue, projects, read } from "./read.js";
 import { Refusal, requireThat } from "./contracts.js";
 
-export function http(pool: pg.Pool, domain: string, bridgeKey: string) {
+export function http(pool: pg.Pool, domain: string, bridgeKey: string, profiles: Profiles = {}) {
   requireThat(bridgeKey.length >= 32, "INVALID_BRIDGE_CONFIG", 500);
   const app = express();
   app.disable("x-powered-by");
@@ -44,8 +45,19 @@ export function http(pool: pg.Pool, domain: string, bridgeKey: string) {
       .then((rows) => res.json({ rows }))
       .catch(next);
   });
+  app.post("/v1/executors", (req, res, next) => {
+    projectResources(pool, profiles, actor(req), req.body)
+      .then((result) => res.json(result))
+      .catch(next);
+  });
+  app.post("/v1/admin/executors", (req, res, next) => {
+    requireThat(req.get("x-taxis-admin") === "true", "ADMIN_REQUIRED", 403);
+    manageResources(pool, profiles, actor(req).actor, req.body)
+      .then((result) => res.json(result))
+      .catch(next);
+  });
   app.post("/v1/commands", (req, res, next) => {
-    execute(pool, actor(req), req.body)
+    execute(pool, actor(req), req.body, profiles)
       .then((result) => res.json(result))
       .catch(next);
   });

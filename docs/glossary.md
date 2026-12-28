@@ -28,6 +28,11 @@ This glossary is the canonical Chinese ↔ English terminology reference for `do
 | 组织成员 | Members | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
 | 技术详情 | Technical details | `apps/workbench/web/src/taxis/text.ts` | Taxis project identifiers. |
 | 工作图 | Work graph | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
+| 执行适配器 | Execution adapters | `applications/settings.json` | System settings, Connections. |
+| 绑定执行器 | Bind adapter | `apps/workbench/web/src/taxis/text.ts` | Taxis member settings. |
+| 默认执行方式 | Default execution | `apps/workbench/web/src/taxis/text.ts` | Taxis member default. |
+| 保存工作图 | Save work graph | `apps/workbench/web/src/taxis/text.ts` | Taxis draft editor. |
+| 节点执行方式 | Node execution | `apps/workbench/web/src/taxis/text.ts` | Taxis work assignment override. |
 | 应用广场 | Application gallery | `builtin-panels` (`workspace/application-gallery/panel.json`) | Sentence case in UI (`gallery`, not `Gallery`). |
 | 稷下 | Stoa | `apps/workbench/web/src/edition/ProductApplicationIdentity.vue` | Product identity of the Agent platform; distinct from the Data Agent named 探微. |
 | 智能体平台 | Agent Platform | `platform-core` (`base/en.ts`: `app.name`), `conf-defaults/lang/en.json` | Main conversation workspace. |
