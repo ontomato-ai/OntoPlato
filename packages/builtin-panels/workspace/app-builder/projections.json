@@ -154,5 +154,17 @@
       "description": "Conversation with the application builder agent in the selected application's workspace.",
       "visibility": "platform"
     }
+  },
+  {
+    "id": "builtin-product-app-builder-conversation-artifact-preview",
+    "input": {
+      "componentId": "@ontomato/sdk:AgentArtifactPreview",
+      "inputs": { "artifact": { "kind": "json" } },
+      "outputs": { "artifact": { "kind": "json" } },
+      "config": {},
+      "name": "Application builder conversation file preview",
+      "description": "Previews the selected file from the current application builder conversation.",
+      "visibility": "platform"
+    }
   }
 ]

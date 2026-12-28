@@ -560,6 +560,11 @@
     flex: 1 1 auto;
   }
 
+  .ab-conversation-preview {
+    flex: 1;
+    min-height: 0;
+  }
+
   .ab-pane-header {
     display: flex;
     flex-shrink: 0;
@@ -1032,9 +1037,9 @@
       <!-- Middle column: embedded AgentChat -->
       <section
         class="ab-chat-col"
-        :class="{ 'is-with-pane': paneMode === 'side', 'is-hidden': paneMode === 'full' }"
+        :class="{ 'is-with-pane': paneMode === 'side' || conversationArtifact, 'is-hidden': paneMode === 'full' && !conversationArtifact }"
       >
-        <sdk-tooltip v-if="paneMode === 'closed'" :content="t('action.expandPane')" placement="bottom-end">
+        <sdk-tooltip v-if="paneMode === 'closed' && !conversationArtifact" :content="t('action.expandPane')" placement="bottom-end">
           <button
             type="button"
             class="ab-reopen-pane"
@@ -1081,6 +1086,7 @@
       <!-- Right column: Preview / Files / Changes / History -->
       <section
         v-if="paneMode !== 'closed'"
+        v-show="!conversationArtifact"
         ref="paneElement"
         class="ab-pane"
         :class="{ 'is-full': paneMode === 'full' }"
@@ -1325,6 +1331,9 @@
             />
           </div>
         </div>
+      </section>
+      <section v-if="conversationArtifact" class="ab-pane">
+        <Projection slot="conversationArtifactPreview" class="ab-conversation-preview" />
       </section>
     </template>
   </main>
