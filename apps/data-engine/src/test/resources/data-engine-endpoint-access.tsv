@@ -22,6 +22,7 @@ GET /domain-config/snapshot	login-or-service-token	handler-owned
 GET /episteme/capabilities	login-or-service-token	handler-owned
 GET /episteme/configuration	login-or-service-token	handler-owned
 GET /episteme/files/{id}	login-or-service-token	handler-owned
+GET /episteme/files/{id}/playback	login-or-service-token	handler-owned
 GET /episteme/images/{id}	login-or-service-token	handler-owned
 GET /function/explanation-backfill/readiness	login-or-service-token	super-admin
 GET /function/explanation-backfill/{jobId}	login-or-service-token	super-admin

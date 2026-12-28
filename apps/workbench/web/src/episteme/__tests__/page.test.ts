@@ -119,9 +119,18 @@ describe("Episteme user workflows", () => {
       ], mentions: [], assertions: [],
     };
     await renderCitation("/episteme?documentId=doc-1&passageId=video-text-15");
+    expect(wrapper!.find("video").exists()).toBe(false);
     expect(wrapper!.get(".citation-excerpt .excerpt-frame img").attributes("src")).toBe("blob:video-frame");
     expect(wrapper!.get(".citation-excerpt .excerpt-frame figcaption").text()).toBe("Video frame · 0:15");
     expect(requests.some(item => item.path.endsWith("/episteme/images/video-frame-15"))).toBe(true);
+    await wrapper!.get(".citation-excerpt .excerpt-action:not([aria-expanded])").trigger("click");
+    await flushPromises();
+    const player = wrapper!.get("video");
+    expect(player.attributes("src")).toMatch(/\/episteme\/versions\/video-v1\/playback$/);
+    expect(requests.some(item => item.path.includes("/episteme/versions/video-v1/"))).toBe(false);
+    Object.defineProperties(player.element, { readyState: { value: 1 }, duration: { value: 40 } });
+    await player.trigger("loadedmetadata");
+    expect((player.element as HTMLVideoElement).currentTime).toBe(15);
   });
 
   it.each(["/search", "/reviewed-answers"])("retains successful search sources when %s fails", async path => {
