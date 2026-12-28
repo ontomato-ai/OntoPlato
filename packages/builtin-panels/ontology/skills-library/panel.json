@@ -46,6 +46,7 @@
         },
         "config": {
           "layout": "cards",
+          "groupBy": "source",
           "statusField": "source",
           "subtitleLines": 2,
           "searchPlaceholder": "panel.searchPlaceholder",
