@@ -9,6 +9,7 @@ import io.ontomato.dataengine.service.authorization.ManagementOperations;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.dao.ActionDao;
+import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.RequestBody;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import com.alibaba.fastjson2.JSONObject;
 import io.ontomato.dataengine.service.QueryAccessService;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -25,6 +27,8 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.MediaType;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpRange;
 import org.springframework.web.server.ResponseStatusException;
 
 /** Installs the knowledge package; application requests execute its registered Actions. */
@@ -406,9 +410,7 @@ public class EpistemeController {
         return ResponseEntity.ok().contentType(MediaType.parseMediaType(mime)).header("Cache-Control", "private, no-store").body(bytes);
     }
 
-    @GetMapping("/episteme/files/{id}")
-    public ResponseEntity<byte[]> file(@PathVariable String id, HttpServletRequest request) {
-        var access = queryAccess.access(request);
+    private JSONObject readableSource(QueryAccessService.Access access, String id) {
         var version = reads.one(access, "version", id);
         reads.one(access, "document", version.getString("document_id"));
         var visible = reads.query(access, "passage", EpistemeReadService.eq("version_id", id), 10000);
@@ -417,10 +419,78 @@ public class EpistemeController {
         for (Object item : visible) { var row = JSONObject.from(item); texts.put(row.getString("id"), row.getString("text")); }
         if (raw.stream().anyMatch(row -> !java.util.Objects.equals(row.get("text"), texts.get(row.get("id")))))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The source contains passages outside your permissions");
+        return version;
+    }
+
+    @GetMapping("/episteme/files/{id}")
+    public ResponseEntity<byte[]> file(@PathVariable String id, HttpServletRequest request) {
+        var access = queryAccess.access(request);
+        var version = readableSource(access, id);
         if ("HEAD".equals(request.getMethod())) return ResponseEntity.ok().build();
         byte[] bytes = jdbc.queryForObject("SELECT bytes FROM " + EpistemeSchema.table(access.user().getDomainId(), "episteme_media") + " WHERE id=?", byte[].class, version.getString("media_ref"));
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_OCTET_STREAM)
             .header("Content-Disposition", org.springframework.http.ContentDisposition.attachment().filename(version.getString("filename"), java.nio.charset.StandardCharsets.UTF_8).build().toString())
             .body(bytes);
     }
+    private static final int PLAYBACK_CHUNK_BYTES = 1024 * 1024;
+
+    @GetMapping("/episteme/files/{id}/playback")
+    public void playback(@PathVariable String id, HttpServletRequest request, HttpServletResponse response) throws IOException {
+        var access = queryAccess.access(request);
+        var version = readableSource(access, id);
+        String filename = version.getString("filename").toLowerCase(java.util.Locale.ROOT);
+        int dot = filename.lastIndexOf('.');
+        String mime = switch (dot < 0 ? "" : filename.substring(dot + 1)) {
+            case "mp3" -> "audio/mpeg";
+            case "wav" -> "audio/wav";
+            case "m4a" -> "audio/mp4";
+            case "mp4" -> "video/mp4";
+            case "webm" -> "video/webm";
+            default -> throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Media is unavailable");
+        };
+        String table = EpistemeSchema.table(access.user().getDomainId(), "episteme_media");
+        String media = version.getString("media_ref");
+        if (media == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Media is unavailable");
+        var length = jdbc.queryForList("SELECT octet_length(bytes) FROM " + table + " WHERE id=?", Integer.class, media);
+        if (length.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Media is unavailable");
+        int size = length.getFirst();
+        response.setHeader(HttpHeaders.ACCEPT_RANGES, "bytes");
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "private, no-store");
+        boolean head = "HEAD".equals(request.getMethod());
+        // A version is immutable, but this response supplies no validator for If-Range.
+        String header = head || request.getHeader(HttpHeaders.IF_RANGE) != null ? null : request.getHeader(HttpHeaders.RANGE);
+        long start = 0, end = size - 1L;
+        if (header != null) {
+            try {
+                if (header.length() > 128 || size == 0) throw new IllegalArgumentException();
+                var ranges = HttpRange.parseRanges(header);
+                if (ranges.size() != 1) throw new IllegalArgumentException();
+                start = ranges.getFirst().getRangeStart(size);
+                end = ranges.getFirst().getRangeEnd(size);
+                if (start < 0 || start > end || start >= size) throw new IllegalArgumentException();
+            } catch (IllegalArgumentException badRange) {
+                response.setStatus(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE.value());
+                response.setHeader(HttpHeaders.CONTENT_RANGE, "bytes */" + size);
+                response.setContentLength(0);
+                return;
+            }
+            response.setStatus(HttpStatus.PARTIAL_CONTENT.value());
+            response.setHeader(HttpHeaders.CONTENT_RANGE, "bytes " + start + "-" + end + "/" + size);
+        }
+        response.setContentType(mime);
+        response.setContentLengthLong(end - start + 1);
+        if (head) return;
+
+        // PostgreSQL returns only the selected bytes. Do not hold a connection while writing to the player.
+        var output = response.getOutputStream();
+        for (long offset = start; offset <= end;) {
+            int count = (int) Math.min(PLAYBACK_CHUNK_BYTES, end - offset + 1);
+            byte[] bytes = jdbc.queryForObject("SELECT substring(bytes FROM ? FOR ?) FROM " + table + " WHERE id=?",
+                byte[].class, (int) offset + 1, count, media);
+            if (bytes == null || bytes.length != count) throw new IOException("The media source changed while streaming");
+            output.write(bytes);
+            offset += count;
+        }
+    }
+
 }

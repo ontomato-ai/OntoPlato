@@ -1,6 +1,7 @@
 import { APPLICATION_SHARE_API } from "@ontomato/contracts/application-share-links";
 import { createApplicationShareRouter } from "../api/routes/application-share-links";
 import { shareResponseHeaders } from "../utils/share-response-headers";
+import { epistemePlaybackRouter } from "../api/routes/episteme-playback";
 import { epistemeParserRouter } from "../api/routes/episteme-parser";
 import { APPLICATION_ASSETS_API_PATH } from "@ontomato/contracts/application-assets";
 import { applicationAssetsRouter } from "../api/routes/application-assets";
@@ -238,6 +239,7 @@ export function createWorkbenchApp(): Express {
   app.use("/api/product-panels", productPanelOpeningRouter);
   app.use("/api", createProductPanelReadRouter(authenticate));
   app.use(APPLICATION_FILE_RESOURCES_PATH, applicationFileResourcesRouter);
+  app.use("/api/episteme", epistemePlaybackRouter);
   app.use("/api", authenticate);
   app.use("/api", (req, _res, next) => {
     const r = req as AuthenticatedRequest;
