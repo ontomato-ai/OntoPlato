@@ -64,6 +64,18 @@ const AGENT_ID = "11111111-1111-4111-8111-111111111111";
 const SESSION_ID = "22222222-2222-4222-8222-222222222222";
 const WORKSPACE_COMMIT = "a".repeat(40);
 const TIMESTAMP = "2026-11-25T00:00:00Z";
+const REPLY_ARTIFACT = {
+  id: "88888888-8888-4888-8888-888888888888",
+  sessionId: SESSION_ID,
+  runId: "33333333-3333-4333-8333-333333333333",
+  toolCallId: null,
+  path: "outputs/build-notes.txt",
+  seq: 1,
+  createdAt: TIMESTAMP,
+  size: 23,
+  sha256: "a".repeat(64),
+  mediaType: "text/plain",
+};
 
 const use = panelUse(
   "app-builder-main",
@@ -165,7 +177,7 @@ type AcceptedChatRun = {
 
 function readBuilderChat(
   request: Sent,
-  options: { running?: boolean; acceptedMessages?: Map<string, AcceptedChatMessage[]>; acceptedRuns?: Map<string, AcceptedChatRun[]> } = {},
+  options: { running?: boolean; replyArtifact?: boolean; acceptedMessages?: Map<string, AcceptedChatMessage[]>; acceptedRuns?: Map<string, AcceptedChatRun[]> } = {},
 ) {
   const read = frameDatum(request, "chat", chatProjection);
   if (!read) return;
@@ -184,7 +196,7 @@ function readBuilderChat(
   if (read.dataName === "taskSnapshot") {
     return read.ready({ sessionId, tasks: [], queuedRuns: [], preparationFailures: [] });
   }
-  if (read.dataName === "runArtifacts") return read.ready([]);
+  if (read.dataName === "runArtifacts") return read.ready(options.replyArtifact && sessionId === SESSION_ID ? [REPLY_ARTIFACT] : []);
   if (read.dataName !== "history") return;
 
   if (sessionId !== SESSION_ID) {
@@ -204,7 +216,7 @@ function readBuilderChat(
 
   const running = options.running === true;
   const run = {
-    id: "33333333-3333-4333-8333-333333333333",
+    id: REPLY_ARTIFACT.runId,
     status: running ? "running" : "stopped",
     stopReason: running ? null : "stop",
     errorMessage: null,
@@ -219,7 +231,11 @@ function readBuilderChat(
   };
   const assistantMessage = {
     id: "44444444-4444-4444-8444-444444444444", runId: run.id, messageSeq: 2, contextSeq: 2,
-    message: { role: "assistant", content: [{ type: "text", text: "Built the orders list" }], stopReason: "stop", timestamp: 2 },
+    message: {
+      role: "assistant",
+      content: [{ type: "text", text: options.replyArtifact ? "[Build notes](outputs/build-notes.txt)" : "Built the orders list" }],
+      stopReason: "stop", timestamp: 2,
+    },
   };
   const messages = running ? [userMessage] : [userMessage, assistantMessage];
   const pendingQuestion = {
@@ -244,7 +260,7 @@ function readBuilderChat(
     runs: [run],
     latestRun: {
       run, cursor: { runId: run.id, streamId: "66666666-6666-4666-8666-666666666666", seq: running ? 1 : 2 }, messages,
-      pendingQuestions, pendingMessages: [], artifacts: [],
+      pendingQuestions, pendingMessages: [], artifacts: options.replyArtifact ? [REPLY_ARTIFACT] : [],
     },
     replyPosition: null,
     page: { messageSeq: running ? 1 : 2, olderCursor: null, nextCursor: null, throughCursor: "orders-cursor" },
@@ -384,6 +400,7 @@ interface ConcurrentPanelOptions {
   apps?: string[];
   /** The application the link opens; null opens none. */
   openApp?: string | null;
+  replyArtifact?: boolean;
 }
 
 function ownerOperation(handlerRef: string, target: Record<string, unknown>) {
@@ -413,6 +430,12 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
   const acceptedRuns = new Map<string, AcceptedChatRun[]>();
   const sent = installPlatform((request: Sent) => {
     const { path } = request;
+    if (options.replyArtifact && path === `/api/assistant/sessions/${SESSION_ID}/runs/${REPLY_ARTIFACT.runId}/artifacts/resolve`) {
+      return Response.json({ artifact: REPLY_ARTIFACT });
+    }
+    if (options.replyArtifact && path === `/api/assistant/sessions/${SESSION_ID}/artifacts/${REPLY_ARTIFACT.id}/content`) {
+      return new Response("Sample build notes text", { headers: { "content-type": "text/plain" } });
+    }
     if (path === `/api/assistant/sessions/${SESSION_ID}/feedback` && request.method === "GET") {
       return Response.json({ feedback: [] });
     }
@@ -536,7 +559,9 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
         }
         return Response.json({ status: "ready", value: {} });
       }
-      if (member === "chat") return readBuilderChat(request, { running: true, acceptedMessages, acceptedRuns }) ?? nothingAt(request);
+      if (member === "chat") return readBuilderChat(request, {
+        running: !options.replyArtifact, replyArtifact: options.replyArtifact, acceptedMessages, acceptedRuns,
+      }) ?? nothingAt(request);
       if (member === "projects") {
         projectsReads += 1;
         if (listedApps.length === 0) return Response.json({ status: "empty" });
@@ -636,7 +661,7 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
     () => mounted.element.querySelector(".ab-composer-context .ab-context-row") !== null,
     "project detail loaded into the composer context",
   );
-  if (openApp) {
+  if (openApp && !options.replyArtifact) {
     await waitFor(
       () => mounted.element.querySelector(".composer-button.stop") !== null,
       "the current conversation is running",
@@ -646,6 +671,28 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
 }
 
 describe("builtin-product-app-builder three-column panel", () => {
+  it("opens a conversation file and restores the workspace tab when the preview is closed", async () => {
+    const { mounted } = await mountConcurrentBuilderPanel(0, { replyArtifact: true });
+    const root = mounted.element;
+    const workspace = () => root.querySelector<HTMLElement>(".ab-files-tab")?.closest<HTMLElement>(".ab-pane");
+    root.querySelector<HTMLButtonElement>('.ab-tab[aria-selected="false"]')!.click();
+    await waitFor(() => Boolean(workspace()), "Files tab opened");
+    const originalWorkspace = workspace();
+    const card = () => root.querySelector<HTMLButtonElement>(".artifact-card");
+    await waitFor(() => card()?.disabled === false, "conversation file card resolved");
+    card()!.click();
+    await waitFor(
+      () => Boolean(root.querySelector(".agent-artifact-preview")?.textContent?.includes("Sample build notes text")),
+      "the selected conversation file content is visible",
+    );
+    const preview = root.querySelector(".agent-artifact-preview")!;
+    expect(originalWorkspace?.style.display).toBe("none");
+    preview.querySelector("dialog")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await waitFor(() => !root.querySelector(".agent-artifact-preview"), "conversation file preview closed");
+    expect(workspace()).toBe(originalWorkspace);
+    expect(originalWorkspace?.style.display).not.toBe("none");
+  });
+
   it.each([
     { activeRunCount: 2, showsBanner: true, label: "another conversation is running too" },
     { activeRunCount: 1, showsBanner: false, label: "only this conversation is running" },
