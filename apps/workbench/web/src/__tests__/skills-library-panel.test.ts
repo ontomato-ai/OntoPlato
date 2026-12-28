@@ -445,6 +445,17 @@ describe("skills-library two-entry builtin panels", () => {
         expect(element.querySelectorAll(".sdk-object-list-card").length).toBe(2);
       });
 
+      const groups = [...element.querySelectorAll<HTMLButtonElement>(".sdk-object-list-group-btn")];
+      const domainGroup = groups.find(group => group.textContent?.includes(domainSkill.fields.source));
+      expect(domainGroup).toBeDefined();
+      domainGroup!.click();
+      await waitFor(() => {
+        expect(element.querySelector(".sdk-object-list-card-title")?.textContent?.trim()).toBe(builtinSkill.label);
+        expect(element.querySelectorAll(".sdk-object-list-card")).toHaveLength(1);
+      });
+      domainGroup!.click();
+      await waitFor(() => expect(element.querySelectorAll(".sdk-object-list-card")).toHaveLength(2));
+
       // Diagnostics banner rendered by ObjectList.
       expect(element.querySelector(".sdk-object-list-diagnostics")?.textContent).toContain("broken-skill");
 
