@@ -4,9 +4,10 @@ import { ChevronDown, ArrowUpRight } from "lucide-vue-next";
 import { MarkdownView } from "@ontomato/foundation-ui/markdown";
 import StructuredTable from "./StructuredTable.vue";
 import { useEpistemeText } from "./text";
+import { passageDisplayText } from "./passage-display-text";
 import { useKnowledgeLabels } from "./knowledge-links";
 
-interface Passage { id: string; text: string; heading_path?: string; kind?: string; structure_json?: string }
+interface Passage { id: string; text: string; heading_path?: string; kind?: string; structure_json?: string; location?: unknown }
 const props = defineProps<{ passages: Passage[]; selectedId: string; markdown: boolean; image?: string; frameLocation?: string }>();
 const emit = defineEmits<{ source: [] }>();
 const t = useEpistemeText(), { text } = useKnowledgeLabels(), expanded = ref(false);
@@ -37,7 +38,7 @@ const neighbors = computed(() => {
         </figure>
         <StructuredTable v-if="selected.kind === 'table' && selected.structure_json && selected.structure_json !== 'null'" :value="selected.structure_json" />
         <MarkdownView v-else-if="markdown" :content="selected.text" />
-        <p v-else class="excerpt-text">{{ selected.text }}</p>
+        <p v-else class="excerpt-text">{{ passageDisplayText(selected) }}</p>
       </article>
       <div class="excerpt-actions">
         <button v-if="neighbors.length" class="excerpt-action" :aria-expanded="expanded" @click="expanded = !expanded"><ChevronDown :size="14" :class="{ expanded }" />{{ expanded ? t('hideContext') : t('showContext') }}</button>
@@ -47,7 +48,7 @@ const neighbors = computed(() => {
         <article v-for="row in neighbors" :key="row.id" class="context-passage">
           <span class="context-label">{{ row.position === 'before' ? t('precedingContext') : t('followingContext') }}</span>
           <MarkdownView v-if="markdown" :content="row.text" />
-          <p v-else class="excerpt-text">{{ row.text }}</p>
+          <p v-else class="excerpt-text">{{ passageDisplayText(row) }}</p>
         </article>
       </section>
     </template>

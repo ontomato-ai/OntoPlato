@@ -14,7 +14,9 @@ import io.ontomato.dataengine.dataAdapter.DslAdapterExecution;
 import io.ontomato.dataengine.dataAdapter.DslContractViolationException;
 import io.ontomato.dataengine.dataAdapter.DslExecutionMode;
 import io.ontomato.dataengine.dataAdapter.DslGrammarValidator;
+import io.ontomato.dataengine.dataAdapter.DslJoinGrainGate;
 import io.ontomato.dataengine.service.OntologyInterfaceRegistry;
+import io.ontomato.dataengine.service.QuerySourceAnalysis;
 import io.ontomato.dataengine.service.sys.bean.permission.UserDataPermission;
 
 import lombok.extern.slf4j.Slf4j;
@@ -76,7 +78,7 @@ public class HttpRequestUtil {
 		// pass the same door and an internally contradictory construct fails with a located violation
 		// instead of reaching an adapter.
 		try {
-			DslGrammarValidator.validate(originDsl, classDefs);
+			DslJoinGrainGate.validate(originDsl, classDefs, QuerySourceAnalysis.relationships(jsonRule));
 		} catch (DslContractViolationException e) {
 			log.warn("[" + sessionId + "] " + e.getMessage());
 			DslExecutionResult failResult = failedDslExecution(e, new ArrayList<String>());
@@ -137,7 +139,8 @@ public class HttpRequestUtil {
     	
 		List<Map<String, Object>> classDefs = OntologyInterfaceRegistry.readTypes(jsonRule);
 		queryJson = DslUtil.normalizeClassNames(queryJson, classDefs);
-		DslGrammarValidator.validate(JSONArray.parseArray(queryJson).getJSONObject(0), classDefs);
+		DslJoinGrainGate.validate(JSONArray.parseArray(queryJson).getJSONObject(0), classDefs,
+				QuerySourceAnalysis.relationships(jsonRule));
 
 		Object[] dsl_selectAsFilePathsMap_vectorResourceAsSet;
 		try {
