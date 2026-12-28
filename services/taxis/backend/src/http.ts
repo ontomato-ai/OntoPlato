@@ -1,0 +1,74 @@
+import express, { type Request, type Response, type NextFunction } from "express";
+import { timingSafeEqual } from "node:crypto";
+import { z } from "zod";
+import type pg from "pg";
+import { execute } from "./engine.js";
+import { catalogue, projects, read } from "./read.js";
+import { Refusal, requireThat } from "./contracts.js";
+
+export function http(pool: pg.Pool, domain: string, bridgeKey: string) {
+  requireThat(bridgeKey.length >= 32, "INVALID_BRIDGE_CONFIG", 500);
+  const app = express();
+  app.disable("x-powered-by");
+  app.get("/health", (_req, res) => {
+    pool
+      .query("SELECT id FROM project LIMIT 0")
+      .then(() => res.json({ status: "ready" }))
+      .catch(() => res.status(503).json({ status: "unavailable" }));
+  });
+  app.use("/v1", (req, res, next) => {
+    const provided = Buffer.from(req.get("authorization") ?? "");
+    const expected = Buffer.from("Bearer " + bridgeKey);
+    requireThat(
+      provided.length === expected.length && timingSafeEqual(provided, expected),
+      "BRIDGE_AUTH_REQUIRED",
+      401,
+    );
+    requireThat(req.get("x-taxis-domain") === domain, "DOMAIN_MISMATCH", 403);
+    requireThat(!req.get("x-ontomato-execution-context"), "BUILD_TEST_UNSUPPORTED", 422);
+    res.set("Cache-Control", "no-store");
+    next();
+  });
+  app.use(express.json({ limit: "1mb" }));
+  const actor = (req: Request) => ({
+    domain,
+    actor: z.string().trim().min(1).max(128).parse(req.get("x-taxis-actor")),
+  });
+  app.get("/v1/catalogue", (_req, res, next) => {
+    catalogue(pool)
+      .then((v) => res.json({ ...v, domain }))
+      .catch(next);
+  });
+  app.get("/v1/projects", (req, res, next) => {
+    projects(pool, actor(req).actor)
+      .then((rows) => res.json({ rows }))
+      .catch(next);
+  });
+  app.post("/v1/commands", (req, res, next) => {
+    execute(pool, actor(req), req.body)
+      .then((result) => res.json(result))
+      .catch(next);
+  });
+  app.get("/v1/projects/:projectId/:reader", (req, res, next) => {
+    const projectId = z.string().uuid().parse(req.params.projectId);
+    read(pool, actor(req), projectId, req.params.reader)
+      .then((result) => res.json(result))
+      .catch(next);
+  });
+  app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (error instanceof Refusal)
+      return res.status(error.status).json({ code: error.code, detail: error.detail });
+    if (error instanceof z.ZodError)
+      return res
+        .status(422)
+        .json({ code: "INVALID_PAYLOAD", fields: error.issues.map((i) => i.path.join(".")) });
+    if (error instanceof SyntaxError) return res.status(400).json({ code: "INVALID_JSON" });
+    if (error instanceof Error && "code" in error && error.code === "23505")
+      return res.status(409).json({ code: "CONFLICT" });
+    if (error instanceof Error && "status" in error && error.status === 413)
+      return res.status(413).json({ code: "PAYLOAD_LIMIT" });
+    console.error("Command failed", error instanceof Error && "code" in error ? error.code : "unclassified");
+    return res.status(500).json({ code: "INTERNAL_ERROR" });
+  });
+  return app;
+}

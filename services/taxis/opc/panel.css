@@ -1,0 +1,12 @@
+.opc-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: var(--page-content-gap) var(--page-gutter);
+  gap: var(--page-content-gap);
+}
+.opc-catalogue { max-height: 16rem; overflow: auto; }
+.opc-workspace { min-width: 0; display: grid; gap: var(--page-content-gap); grid-template-columns: minmax(0, 1fr); }
+.opc-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.opc-graph { display: grid; grid-template-rows: minmax(0, 1fr); height: clamp(26rem, 48vh, 42rem); }
+.opc-form, .opc-form label { display: grid; gap: 0.5rem; }
+.opc-form { gap: 1rem; }

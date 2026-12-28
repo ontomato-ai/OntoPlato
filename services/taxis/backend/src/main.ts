@@ -1,0 +1,61 @@
+import pg from "pg";
+import { migrate, runtimePool } from "./database.js";
+import { http } from "./http.js";
+import { execute } from "./engine.js";
+import { TriggerReader } from "./triggers.js";
+import { httpAdapters, Worker } from "./worker.js";
+
+const domain = process.env.TAXIS_DOMAIN ?? "local";
+if (process.argv.includes("--migrate")) {
+  const admin = new pg.Pool();
+  try {
+    await migrate(domain, admin);
+  } finally {
+    await admin.end();
+  }
+} else {
+  const pool = runtimePool(domain);
+  await pool.query("SELECT id FROM project LIMIT 0");
+  const worker = new Worker(pool, domain, httpAdapters(process.env.TAXIS_EXECUTORS ?? ""));
+  const server = http(pool, domain, process.env.TAXIS_BRIDGE_KEY ?? "").listen(18710);
+  const triggers = new TriggerReader(
+    pool,
+    process.env.TAXIS_TRIGGERS ?? "",
+    async (actor, projectId, commandId, payload) => {
+      await execute(
+        pool,
+        { actor, domain, system: true },
+        { schemaVersion: 1, commandName: "ConsumeTrigger", projectId, commandId, payload },
+      );
+    },
+  );
+  let stopping = false;
+  let reading = false;
+  async function drain() {
+    try {
+      if (!reading) {
+        reading = true;
+        void triggers.due().finally(() => {
+          reading = false;
+        });
+      }
+      await worker.due();
+      for (let count = 0; count < 20 && !stopping; count++) {
+        if (!(await worker.once())) break;
+      }
+    } catch (error) {
+      console.error(
+        "Worker pass failed",
+        error instanceof Error && "code" in error ? error.code : "unclassified",
+      );
+    }
+    if (!stopping) setTimeout(drain, 1000).unref();
+  }
+  void drain();
+  for (const signal of ["SIGTERM", "SIGINT"]) {
+    process.once(signal, () => {
+      stopping = true;
+      server.close(() => void pool.end());
+    });
+  }
+}
