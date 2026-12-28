@@ -64,6 +64,10 @@ await mountPanel({
     const currentAppRef = computed(() => values.value.app ?? null);
     const currentAppId = computed(() => currentAppRef.value?.primaryKey ?? null);
 
+    const conversationArtifact = computed(() => {
+      const artifact = values.value.conversationArtifact;
+      return artifact && artifact.sessionId === values.value.session ? artifact : null;
+    });
     const activeTab = computed(() => (typeof values.value.tab === "string" && values.value.tab ? values.value.tab : "preview"));
     const paneMode = computed(() => {
       const explicit = typeof values.value.pane === "string" && values.value.pane ? values.value.pane : null;
@@ -211,6 +215,7 @@ await mountPanel({
         commit: null,
         previewEntryId: null,
         previewPage: null,
+        conversationArtifact: null,
       };
       patch.pane = null;
       if (!instance.state.lastPatchedKeys.has("session")) {
@@ -302,7 +307,9 @@ await mountPanel({
 
     // Who else is running is read again when this conversation changes and when its turn starts; the turn's end
     // refreshes in onChatRunComplete. The project read follows the session through its own parameter.
-    watch(() => values.value.session, () => {
+    watch(() => values.value.session, (sessionId) => {
+      const artifact = values.value.conversationArtifact;
+      if (artifact && artifact.sessionId !== sessionId) instance.state.set("conversationArtifact", null);
       projectsRef.value?.refresh?.();
     });
     watch(chatBusy, (busy) => {
@@ -567,6 +574,7 @@ await mountPanel({
       currentAppId,
       currentAppName,
       appIconComponent,
+      conversationArtifact,
       activeTab,
       paneMode,
       selectedCommit,
