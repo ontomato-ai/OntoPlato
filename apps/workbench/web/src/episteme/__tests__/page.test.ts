@@ -99,6 +99,26 @@ describe("Episteme user workflows", () => {
     expect(wrapper!.text()).toContain(path === "/search" ? "Inspection interval?" : "Inspect the pump weekly.");
     expect(wrapper!.find('[role="alert"]').exists()).toBe(true);
   });
+  it("displays stored transcript cues on the same timeline as the citation range", async () => {
+    const passage = { document_id: doc.id, version_id: "video-v1", parse_revision: 1, kind: "text" };
+    const location = (startMs: number) => ({ kind: "media", track: "audio", startMs, endMs: startMs + 60_000 });
+    mockDocumentPayload = {
+      document: { ...doc, title: "Video cases" },
+      versions: [{ id: "video-v1", version_no: 1, filename: "cases.mp4", parse_revision: 1, processing_state: "indexed" }],
+      passages: [
+        { ...passage, id: "audio-240", ordinal: 1, text: "[00:00:59.500 - 00:01:00.000] Speaker 1: Prior context.", location: location(240_000) },
+        { ...passage, id: "audio-300", ordinal: 2, text: "[00:00:00.330 - 00:00:01.050] Speaker 1: Cited evidence.\n[00:00:01.750 - 00:00:03.030] Speaker 1: Next sentence.", location: JSON.stringify(location(300_000)) },
+      ], mentions: [], assertions: [],
+    };
+    await renderCitation("/episteme?documentId=doc-1&passageId=audio-300");
+    expect(wrapper!.get(".citation-location").text()).toBe("5:00–6:00");
+    expect(wrapper!.get(".citation-focus .excerpt-text").text()).toContain("[00:05:00.330 - 00:05:01.050]");
+    expect(wrapper!.get(".citation-focus .excerpt-text").text()).toContain("[00:05:01.750 - 00:05:03.030]");
+    expect(wrapper!.find(".excerpt-frame").exists()).toBe(false);
+    await wrapper!.get(".excerpt-actions button[aria-expanded]").trigger("click");
+    expect(wrapper!.get(".context-passage .excerpt-text").text()).toContain("[00:04:59.500 - 00:05:00.000]");
+  });
+
   it("shows the extracted video frame when a citation opens its matching frame description", async () => {
     mockDocumentPayload = {
       document: { ...doc, title: "Video cases" },
