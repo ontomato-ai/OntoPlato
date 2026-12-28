@@ -1,0 +1,59 @@
+{
+  "id": "taxis",
+  "kind": "native",
+  "rail": "shortcuts",
+  "category": "business",
+  "sort": 46,
+  "entry": {
+    "entryKey": "taxis",
+    "path": "/taxis",
+    "renderer": "taxis",
+    "home": "/taxis"
+  },
+  "framePanelId": "builtin-product-platform-frame",
+  "allowStandalone": false,
+  "scheduleAdapter": null,
+  "declaration": {
+    "names": {
+      "en": "Taxis",
+      "zh-CN": "Taxis",
+      "zh-TW": "Taxis",
+      "ja": "Taxis",
+      "ar": "Taxis",
+      "fr": "Taxis",
+      "de": "Taxis",
+      "it": "Taxis"
+    },
+    "descriptions": {
+      "en": "Plan projects, delegate work and review deliverables",
+      "zh-CN": "按目标规划项目、委派工作与验收成果",
+      "zh-TW": "按目標規劃專案、委派工作與驗收成果",
+      "ja": "プロジェクトの計画、作業の委任、成果物の確認",
+      "ar": "تخطيط المشاريع وتفويض العمل ومراجعة النتائج",
+      "fr": "Planifier les projets, déléguer les tâches et valider les livrables",
+      "de": "Projekte planen, Aufgaben delegieren und Ergebnisse prüfen",
+      "it": "Pianifica i progetti, delega il lavoro e verifica i risultati"
+    },
+    "icon": "app-window",
+    "groups": [],
+    "panelUses": [
+      {
+        "id": "taxis",
+        "pageKey": "taxis",
+        "kind": "native",
+        "path": "/taxis",
+        "icon": "app-window",
+        "names": {
+          "en": "Taxis",
+          "zh-CN": "Taxis",
+          "zh-TW": "Taxis",
+          "ja": "Taxis",
+          "ar": "Taxis",
+          "fr": "Taxis",
+          "de": "Taxis",
+          "it": "Taxis"
+        }
+      }
+    ]
+  }
+}

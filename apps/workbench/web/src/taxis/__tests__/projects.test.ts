@@ -1,0 +1,84 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { apiPost } from "@ontomato/platform-core/utils/api";
+import { commandSender, payloadFor, rows, workGraph } from "../projects";
+
+vi.mock("@ontomato/platform-core/utils/api", () => ({ apiPost: vi.fn() }));
+vi.mock("@ontomato/platform-core/i18n", () => ({ currentWorkbenchLocale: () => "en" }));
+const post = vi.mocked(apiPost);
+const signal = new AbortController().signal;
+const project = { id: "p", rev: 2 };
+beforeEach(() => {
+  post.mockReset();
+});
+
+describe("Taxis built-in project view", () => {
+  it("scopes work and edges by plan before paging, and goals by project", async () => {
+    post.mockResolvedValue({ data: [{ answer: [] }] });
+    await rows("work", "", signal);
+    expect(post).not.toHaveBeenCalled();
+    for (const [key, field, value] of [
+      ["work", "plan_version_id", "v"],
+      ["edges", "plan_version_id", "v"],
+      ["goals", "project_id", "p"],
+    ]) {
+      await rows(key, value, signal);
+      const [path, body, options] = post.mock.calls.at(-1)!;
+      expect(path).toBe("/ontology/query/execute-dsl");
+      expect(body.dsl.answer.steps[0].graph.patterns[0].objects[0].conditions.properties).toEqual({
+        field,
+        operator: "=",
+        value,
+      });
+      expect(options.signal).toBe(signal);
+    }
+  });
+  it("reads beyond the first page and rejects incomplete or redacted identifiers", async () => {
+    const page = Array.from({ length: 200 }, (_, i) => ({ id: String(i) }));
+    post
+      .mockResolvedValueOnce({ data: [{ answer: page }] })
+      .mockResolvedValueOnce({ data: [{ answer: [{ id: "200" }] }] });
+    expect(await rows("projects", "", signal)).toHaveLength(201);
+    expect(post.mock.calls[1][1].dsl.answer.steps[0].output.limit.offset).toBe(200);
+    post.mockResolvedValueOnce({ data: [{ answer: [{ title: "hidden" }] }] });
+    await expect(rows("projects", "", signal)).rejects.toThrow("Incomplete");
+  });
+  it("reuses the command id only when retrying the same unconfirmed write", async () => {
+    const send = commandSender();
+    post.mockRejectedValueOnce(new Error("timeout")).mockImplementation(async (_path, { param }) => ({
+      data: { result: JSON.stringify({ answer: { projectId: "p", commandId: param.command_id } }) },
+    }));
+    await expect(send("", "EvaluateGoal", {}, project)).rejects.toThrow("permission");
+    await expect(send("action", "EvaluateGoal", {}, project)).rejects.toThrow("timeout");
+    await expect(send("action", "EvaluateGoal", {}, project)).resolves.toBe("p");
+    await send("action", "EvaluateGoal", {}, project);
+    const [first, retry, next] = post.mock.calls.map(([, body]) => body.param);
+    expect(first).toMatchObject({ project_id: "p", expected_revision: "2" });
+    expect(retry).toEqual(first);
+    expect(next.command_id).not.toBe(first.command_id);
+  });
+  it("binds the project goal and parses nested plan and member inputs", () => {
+    expect(payloadFor("CreateProject", { projectKey: "demo", title: "A", objective: "Ship", evidenceKey: "" })).toEqual(
+      { projectKey: "demo", title: "A", goal: { objective: "Ship" } },
+    );
+    expect(payloadFor("SavePlanDraft", { "plan:json": '{"tasks":[]}' })).toEqual({ plan: { tasks: [] } });
+    expect(payloadFor("SetMemberProfile", { "skills:list": "a，b", "capacity:number": "2" })).toEqual({
+      skills: ["a", "b"],
+      capacity: 2,
+    });
+  });
+  it("lays out joins and cyclic drafts without pulling in absent work", () => {
+    const work = ["a", "b", "c", "d", "e"].map((id) => ({ id, title: id }));
+    const links = [
+      ["a", "c"],
+      ["b", "c"],
+      ["d", "e"],
+      ["e", "d"],
+      ["f", "a"],
+    ].map(([from, to]) => ({ id: from + to, producer_plan_work_id: from, consumer_plan_work_id: to }));
+    const { nodes, edges } = workGraph(work, links);
+    expect(edges).toHaveLength(4);
+    expect(nodes[2].x).toBeGreaterThan(nodes[1].x);
+    expect(nodes[3].x).toBe(nodes[4].x);
+    expect(nodes[3].y).not.toBe(nodes[4].y);
+  });
+});

@@ -125,6 +125,14 @@ export async function buildWorkbenchImage(app, args) {
   writeMarketBuiltins(app.repoRoot, join(context, "market-builtins.json"));
   copyWorkspaceWithInstallMetadata(app.repoRoot, context, record);
   stageGeWuModelingSdk(app.repoRoot, context);
+  // Only ship build inputs. Local credentials and installations stay on the build host.
+  for (const file of ["package.json", "package-lock.json", "tsconfig.json", "tsconfig.build.json", "src", "migrations"]) {
+    cpSync(join(app.repoRoot, "services/taxis/backend", file), join(context, "taxis", file), { recursive: true });
+  }
+  for (const file of ["operations.json", "views.json"]) {
+    const source = join("services/taxis/opc", file);
+    cpSync(join(app.repoRoot, source), join(context, "workspace", source));
+  }
   const assembly = join(context, "assembly");
   cpSync(resolveSkillsRoot(app.repoRoot), join(assembly, "skills"), { recursive: true });
   const applications = "packages/data-engine-core/src/main/resources/applications";

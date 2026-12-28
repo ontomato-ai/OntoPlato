@@ -43,6 +43,7 @@ export function startPlatform() {
         ...personalWorkspacePages(),
         ...schedulePages(),
         ...appBuilderPages(),
+        { path: "/taxis", component: () => import("./taxis/TaxisPage.vue"), meta: { requiresAuth: true, preserveConversation: true } },
         { path: "/episteme", component: () => import("./episteme/EpistemePage.vue"), meta: { requiresAuth: true, preserveConversation: true } },
         ...platformServicePages(app, router),
       ], ProductPlatformShell),

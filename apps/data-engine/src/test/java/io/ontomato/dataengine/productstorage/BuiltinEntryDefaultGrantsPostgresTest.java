@@ -210,6 +210,7 @@ class BuiltinEntryDefaultGrantsPostgresTest {
 
         // Standard existing domain receives rail-defaults & sandbox-egress (+ panels) in Application entries (Administrator),
         // NOT in Episteme operators or Preset agents (admin).
+        assertTrue(hasEntry(domStandard, domainMemberPolicy.require(domStandard).policyId(), "taxis/taxis"));
         assertTrue(hasEntry(domStandard, adminPolicyStd, RAIL_DEFAULTS));
         assertTrue(hasEntry(domStandard, adminPolicyStd, SANDBOX_EGRESS));
         assertTrue(hasPanelUse(domStandard, adminPolicyStd, RAIL_DEFAULTS_PANEL));
@@ -252,6 +253,7 @@ class BuiltinEntryDefaultGrantsPostgresTest {
         String adminRoleNew = createRole(domNew, "admin", 1);
         String userRoleNew = createRole(domNew, "user", 0);
         transactions.executeWithoutResult(tx -> entryPolicies.initializeDomain(domNew, userRoleNew, adminRoleNew));
+        assertTrue(hasEntry(domNew, domainMemberPolicy.require(domNew).policyId(), "taxis/taxis"));
         String adminPolicyNew = jdbc.queryForObject("""
                 SELECT p.id FROM sys_post p
                 JOIN sys_role_post_rlt rp ON rp.post_id = p.id

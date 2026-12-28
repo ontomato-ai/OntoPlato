@@ -77,6 +77,16 @@ packages: {}
   );
   mkdirSync(join(dir, "skills/en/ontoplato-app-builder"), { recursive: true });
   writeFileSync(join(dir, "skills/en/ontoplato-app-builder/SKILL.md"), appName);
+  const taxis = join(dir, "services/taxis");
+  mkdirSync(join(taxis, "backend/src"), { recursive: true });
+  mkdirSync(join(taxis, "backend/migrations"));
+  mkdirSync(join(taxis, "opc"));
+  for (const name of ["package.json", "package-lock.json", "tsconfig.json", "tsconfig.build.json"]) {
+    writeFileSync(join(taxis, "backend", name), "{}");
+  }
+  writeFileSync(join(taxis, "backend/.env"), "fixture");
+  writeFileSync(join(taxis, "opc/operations.json"), "{}");
+  writeFileSync(join(taxis, "opc/views.json"), "{}");
   const gewuSdkEntry = join(dir, "applications/data-governance/component-package/modeling/builtin/build-sdk-entry.mjs");
   mkdirSync(dirname(gewuSdkEntry), { recursive: true });
   writeFileSync(gewuSdkEntry, [
@@ -268,7 +278,11 @@ test("buildWorkbenchImage builds the final image, writes build-info.json, and ta
 
   // Staging context verification
   const ctx = join(root, ".build/contexts/workbench/amd64/image");
+  assert.equal(existsSync(join(ctx, "taxis/.env")), false);
   for (const rel of [
+    "taxis/package-lock.json",
+    "workspace/services/taxis/opc/operations.json",
+    "workspace/services/taxis/opc/views.json",
     "sources/package.json",
     "sources/apps/workbench/package.json",
     "workspace/apps/workbench/package.json",

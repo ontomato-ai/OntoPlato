@@ -101,6 +101,17 @@ public class TaxisInstaller {
                 "metrics", registry.registerMetrics(domain, user.getId(), views, classes));
     }
 
+    static boolean installed(BusinessConfig config, TaxisBridge.Site site) {
+        var multi = config.getMultiDataSource();
+        if (!"multi".equals(config.getDataAdapter()) || multi == null) return false;
+        var source = multi.source(SOURCE);
+        if (source == null || !source.isReadOnly() || !"postgresql".equals(source.getAdapterType())) return false;
+        var connection = source.getConnection();
+        return SOURCE.equals(new DataSourceRouter(multi).sourceOfClass(TaxisBridge.PROJECT))
+                && (site.readerUrl() + "?currentSchema=taxis_" + site.domain()).equals(connection.get("url"))
+                && ("taxis_" + site.domain() + "_reader").equals(connection.get("user"));
+    }
+
     private static ClassRoute route(String name, String source) {
         var route = new ClassRoute();
         route.setSourceId(source);

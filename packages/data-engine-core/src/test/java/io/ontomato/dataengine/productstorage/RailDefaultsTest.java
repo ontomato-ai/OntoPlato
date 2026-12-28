@@ -33,7 +33,8 @@ class RailDefaultsTest {
                 .thenReturn(List.of(preset(governance, "knowledge-governance"), preset(regular, "regular")));
         assertEquals(List.of(new Item(APPLICATION, "dashboards"), new Item(APPLICATION, "schedules"),
                 new Item(APPLICATION, "browser"), new Item(APPLICATION, "episteme"),
-                new Item(APPLICATION, "app-datagov-workbench"), new Item(AGENT, regular),
+                new Item(APPLICATION, "taxis"), new Item(APPLICATION, "app-datagov-workbench"),
+                new Item(AGENT, regular),
                 new Item(AGENT, governance)), defaults.effective("d1"));
     }
 

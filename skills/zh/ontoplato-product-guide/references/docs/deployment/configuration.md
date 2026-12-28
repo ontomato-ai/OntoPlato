@@ -18,6 +18,14 @@
 
 <a name="site-provided-execution-engines"></a>
 
+## 配置单域 Taxis 服务
+
+`deploy/docker-compose.taxis.yml` 是可选的单域配置。将它追加到当前部署的 Compose 文件列表，保留站点原有的覆盖文件。使用包含 Taxis 的工作台镜像，准备独立的 `taxis.env`（权限 `0600`），每次运行 Compose 时通过 `--env-file .env --env-file taxis.env` 加载。以下配置仅用于该部署。
+
+- `TAXIS_PLATFORM_DOMAIN_ID` 为平台域 ID。`TAXIS_DOMAIN` 为库内别名，以小写字母开头，仅使用小写字母、数字与下划线，最多 37 个字符。
+- `TAXIS_DB_PASSWORD`、`TAXIS_RUNTIME_PASSWORD`、`TAXIS_READER_PASSWORD` 和 `TAXIS_BRIDGE_KEY` 分别使用独立的 32 字节随机值，编码为十六进制。数据引擎通过 `TAXIS_DOMAINS` 连接指定域。运行服务与一次性迁移使用不同数据库身份。
+- 启动 `taxis-db`，运行 `taxis-migrate`，确认成功退出，再启动 `taxis`。确认健康后重新创建 `data-engine`，从应用广场开通并检查原业务源及只读源。数据库使用独立卷 `taxis_data`。包含数据库变更的升级需要先备份并重新运行迁移，自动更新镜像时也要执行这一步。
+
 ## 挂载现场自备执行引擎
 
 开源、可分发的官方外置执行引擎（例如双架构 `amd64`/`arm64` 的 `ontoplato:execution-engine-adapter:opencode`，已从默认 `agent-runtime` 镜像移出）通过 **超管控制台 → 市场** 在线安装或从离线包上传安装，由 `agent-runtime` 持久卷（`./agent_runtime_data:/data`）管理，落盘后重启 `agent-runtime` 生效，无需手动挂载宿主机目录。
