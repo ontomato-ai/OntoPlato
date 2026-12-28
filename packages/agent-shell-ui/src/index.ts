@@ -4,6 +4,8 @@ export { default as AgentChat } from "./components/AgentChat.vue";
 export { default as AgentArtifactPreview } from "./components/AgentArtifactPreview.vue";
 export { default as ArtifactPreviewCore } from "./components/ArtifactPreviewCore.vue";
 export { default as ShellComposer } from "./components/ShellComposer.vue";
+export { useComposerFab } from "./useComposerFab";
+export { useExpandedComposerPlacement } from "./useExpandedComposerPlacement";
 export { default as PageComposer } from "./components/PageComposer.vue";
 export { default as AgentAvatar } from "./components/AgentAvatar.vue";
 export { default as AgentPicker } from "./components/AgentPicker.vue";
