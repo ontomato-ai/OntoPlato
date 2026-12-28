@@ -11,6 +11,12 @@ case "${1:-up}" in
   up) docker compose up --build -d --wait service ;;
   check)
     docker compose --profile test build checks
+    # Shared GitHub runners can exhaust the public ECR pull quota.
+    if [ "${GITHUB_ACTIONS:-}" = true ] && ! docker compose pull db; then
+      echo 'PostgreSQL pull failed. Retrying from Docker Hub.' >&2
+      export TAXIS_POSTGRES_REGISTRY=docker.io/library
+      docker compose pull db
+    fi
     docker compose --profile test run --rm checks
     ;;
   down) docker compose down ;;
