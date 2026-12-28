@@ -66125,6 +66125,18 @@
               "id": "gewu.readMappings"
             }
           },
+          "gewu_previewObjectComposition": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.previewObjectComposition"
+            }
+          },
+          "gewu_materializeObjectComposition": {
+            "operation": {
+              "kind": "PlatformOperation",
+              "id": "gewu.materializeObjectComposition"
+            }
+          },
           "gewu_previewStructure": {
             "operation": {
               "kind": "PlatformOperation",

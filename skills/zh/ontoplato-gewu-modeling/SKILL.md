@@ -49,6 +49,13 @@ compatibility: 格物工作台受管会话；仅界面交互需要 page-control�
 - 属性逐个给 attr_key、name_zh、data_type、description、source_field_refs:{datasource_id,table_name,field_name}。仅在明确单选且样本 maxItems=1、rowsWithKeys=populated 时，若 keyPath 为 [*].key，提取选项码用属性上的 mapping_intent:{"mapping_type":"json_extract","path":"$[0].key"}。不能只写 value_path，不能把 [*] 填进标量 json_extract。多选、混合或形态不明时不得擅取第一项；保留原结构或说明待确认。
 - 无可核验基数就省略 cardinality，不填猜测值。relationship_definition 里只允许 version、realization 和确有依据时的 match；无实例证据用 {"version":"object-relationship/v1","realization":"deferred"}，关系依据写到关系项外层 decision_reason。
 
+## 多来源对象与中间表
+
+- 同一对象有多个有效来源时先回读模型、来源和已有组合草稿，不要断言平台只能单表。已有物理中间表或已生成的合并快照可直接作为普通来源复用，不重复创建。默认优先逻辑合并；只有需要固定快照或逻辑路径不支持时才创建持久化中间表。
+- `composition-preview` 用 stdin 提交 `{"ontologyId":当前ID,"composition_target":"对象key","composition_plan":完整计划,"key_fields":["业务键"]}`，用于取得逻辑 JOIN 的预览摘要 `feedback.preview_plan_digest`。按行 union 直接交 `composition-save` 由平台本人确认。`composition-save` 使用相同输入；JOIN 原样带 `expected_preview_plan_digest`，覆盖已有草稿带 `expected_composition_digest`，仅平台本人确认接管旧直连映射后才带 `replace_existing_mappings:true`。
+- 逻辑合并成功后回读 `identity_rule`：union 为 `multi_table_merge`，JOIN 为 `single_table`，并带组合血缘与分支映射；这是正常结果，不要再用普通单表 `identity_rule` 覆盖。`pending_confirmation` 时停止等平台回调；`needs_confirmation` 时按 `stale_mapping_keys` 向用户说明影响并取得确认，不能自行重试替换。
+- 持久化快照用 `snapshot-preview` 读取 `result_fingerprint`，再用 `snapshot-create` 原样提交同一计划并加 `expected_result`。它生成项目内派生数据源；后续按普通来源表和对象映射处理，不与原表映射同时供数。
+
 API 源逐资源查 tableSchema，先看 apiEvidence。区分资源声明的结构、受控样本和全量：reportedTotal 是来源报告值，sampleRows 是抽样量；identityFields 按身份来源使用，不凭 id、名称猜键，样本内唯一不代表全量唯一。observedFields 仅列样本实际返回的字段，present、populated、nulls、emptyArrays 分开，没返回不等于空值。优先为有取值证据的业务属性建映射；仅结构声明的列先说明待验证，不能当作有数据或已验证覆盖。引用用资源物理表名和列名，不能用显示名或跨表复用同名字段。嵌套项检查 keyPath，不把数组当标量。declaredLinks 表示源声明的关联目标，不证明基数和命中率；无端点值或匹配证据时保留语义关系或延迟实现，禁止虚构物化等值连接。按业务语义判断活动、状态与关系，记录未覆盖范围；取不到证据说明限制，不用旧模型反推样本。
 
 **write_ontology 使用 write 命令**。仅从标准输入接收单一 JSON 对象：ontologyId 必须与本轮 overview 一致（新建显式 null），另有 action、payload 两项。项目范围由 OntoPlato 当前用户会话在服务端解析，不作为 Agent 参数传递。使用带单引号的 heredoc 防止字段值被 shell 解释，勿传用户、会话、权限或确认标记。按平台原生策略执行。pending_confirmation 时结束本轮等原生确认，不再提问或派发；用户拒绝即停止。applied 后核对 readback 和 model。发布后追加只修改当前工作稿，不覆盖已发布版本。status=refused 表示明确未写入，按回执原因修正后重新读取；unverified/unknown 只读核实，禁止自动重发或转页面写。

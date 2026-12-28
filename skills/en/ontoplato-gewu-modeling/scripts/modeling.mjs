@@ -9,6 +9,8 @@ import { pathToFileURL } from 'node:url'
 const panel = { applicationId: 'app-datagov-workbench', useId: 'datagov-workbench-main' }
 const reads = {
   'structure-preview': 'modeling.gewu_previewStructure',
+  'composition-preview': 'modeling.gewu_previewObjectComposition',
+  'snapshot-preview': 'canvas.gewu_previewCanvasCompositionDataset',
   overview: 'modeling.gewu_sourceOverview', scope: 'modeling.gewu_readModelingScope',
   prescan: 'modeling.gewu_modelingPrescan', table: 'modeling.gewu_tableSchema',
   match: 'wizard.gewu_readExpectedMatch', model: 'modeling.gewu_readOntologyModel',
@@ -37,6 +39,8 @@ const extractionWriter = 'modeling.gewu_applyKnowledgeExtraction'
 const importWriter = 'modeling.gewu_importLocalFile'
 const apiOnboardingWriter = 'modeling.gewu_applyApiSourceOnboarding'
 const preparedImportWriter = 'modeling.gewu_importPreparedTables'
+const compositionWriter = 'modeling.gewu_materializeObjectComposition'
+const snapshotWriter = 'canvas.gewu_createCanvasCompositionDataset'
 const EXTRACTION_READ_KINDS = { 'extraction-input': 'input', 'document-structure': 'structure', 'document-candidates': 'candidates', 'mining-ledger': 'ledger', 'structured-facts': 'facts' }
 const EXTRACTION_WRITE_KINDS = { 'mining-ledger-update': 'ledger', 'knowledge-save-candidates': 'candidates', 'knowledge-finalize': 'finalize' }
 const id = n => Number.isSafeInteger(n) && n > 0
@@ -403,7 +407,7 @@ export async function execute(verb, input = {}, env = process.env, request = fet
   const url = new URL(base)
   ensure(['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash
     && url.pathname.endsWith('/sessions/' + sessionId + '/business/workbench'), 'INVALID_CALLBACK')
-  ensure(verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate' || verb === 'semantic-save' || verb === 'semantic-delete' || verb === 'semantic-publish' || verb === 'quality-start' || verb === 'quality-identity' || verb === 'quality-finding' || verb === 'import-file' || verb === 'import-tables' || verb === 'api-source-apply' || Object.hasOwn(EXTRACTION_WRITE_KINDS, verb) || Object.hasOwn(EXTRACTION_READ_KINDS, verb) || Object.hasOwn(reads, verb), 'UNKNOWN_COMMAND')
+  ensure(['composition-preview','composition-save','snapshot-preview','snapshot-create'].includes(verb) || verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate' || verb === 'semantic-save' || verb === 'semantic-delete' || verb === 'semantic-publish' || verb === 'quality-start' || verb === 'quality-identity' || verb === 'quality-finding' || verb === 'import-file' || verb === 'import-tables' || verb === 'api-source-apply' || Object.hasOwn(EXTRACTION_WRITE_KINDS, verb) || Object.hasOwn(EXTRACTION_READ_KINDS, verb) || Object.hasOwn(reads, verb), 'UNKNOWN_COMMAND')
 
   // Preserve the run locale across the managed callback, including questions.
   const language = String(env.ONTOMATO_LANGUAGE || '').trim().replaceAll('_', '-')
@@ -424,7 +428,7 @@ export async function execute(verb, input = {}, env = process.env, request = fet
     return result
   }
   function operation(operationId, args) {
-    const call = { ...([writer, sourceWriter, knowledgeWriter, questionWriter, validationWriter, semanticWriter, semanticPublisher, qualityStartWriter, qualityIdentityWriter, qualityFindingWriter, extractionWriter, importWriter, apiOnboardingWriter, preparedImportWriter].includes(operationId) ? { target: null } : {}), input: { args } }
+    const call = { ...([writer, sourceWriter, knowledgeWriter, questionWriter, validationWriter, semanticWriter, semanticPublisher, qualityStartWriter, qualityIdentityWriter, qualityFindingWriter, extractionWriter, importWriter, apiOnboardingWriter, preparedImportWriter, compositionWriter, snapshotWriter].includes(operationId) ? { target: null } : {}), input: { args } }
     // The platform indexes persisted intents by owner + runId + toolCallId.
     // Include the original target (0=create), never infer an update on retry.
     const digest = createHash('sha256').update(JSON.stringify([operationId, call], canonical)).digest('hex')
@@ -738,6 +742,79 @@ export async function execute(verb, input = {}, env = process.env, request = fet
     'MAPPING_DIAGNOSTIC_UNVERIFIED')
     return { ...context, diagnostic }
   }
+  if (verb === 'composition-preview' || verb === 'composition-save') {
+    const allowed = ['ontologyId','composition_target','composition_plan','key_fields','row_limit','replace_existing_mappings',
+      'expected_preview_plan_digest','expected_composition_digest','expected_effect_hash','idempotency_key']
+    shape(input, allowed)
+    ensure(input.ontologyId === ontologyId && typeof input.composition_target === 'string'
+      && input.composition_target.trim() && input.composition_target.length <= 200, 'INVALID_COMPOSITION')
+    ensure(input.composition_plan === undefined || (object(input.composition_plan) && !Array.isArray(input.composition_plan)), 'INVALID_COMPOSITION')
+    ensure(input.key_fields === undefined || (Array.isArray(input.key_fields) && input.key_fields.length > 0
+      && input.key_fields.every(item => typeof item === 'string' && item.trim())), 'INVALID_COMPOSITION')
+    ensure(input.replace_existing_mappings === undefined || typeof input.replace_existing_mappings === 'boolean', 'INVALID_COMPOSITION')
+    for (const field of ['expected_preview_plan_digest','expected_composition_digest','expected_effect_hash'])
+      ensure(input[field] === undefined || /^[a-f0-9]{64}$/.test(input[field]), 'INVALID_COMPOSITION')
+    ensure(input.idempotency_key === undefined || (typeof input.idempotency_key === 'string' && input.idempotency_key.length > 0 && input.idempotency_key.length <= 200), 'INVALID_COMPOSITION')
+    ensure(input.row_limit === undefined || (Number.isSafeInteger(input.row_limit) && input.row_limit > 0), 'INVALID_COMPOSITION')
+    const { ontologyId: ignored, ...rest } = input
+    const payload = { ...rest, ontology_id: ontologyId }
+    if (verb === 'composition-preview') {
+      const preview = await read(verb, [payload])
+      ensure(object(preview) && preview.success === true && preview.outcome === 'preview_only' && object(preview.feedback),
+        'COMPOSITION_PREVIEW_UNVERIFIED')
+      return { ...context, status: 'previewed', preview }
+    }
+    const intent = await post('intents', operation(compositionWriter, [payload]))
+    ensure(intent.operationId === compositionWriter && key(intent.intentId), 'INVALID_INTENT')
+    const receipt = { kind: 'gewu.composition.receipt', ...context, target: input.composition_target }
+    if (intent.autoMode === false && key(intent.questionId)) return { ...receipt, status: 'pending_confirmation' }
+    ensure(intent.autoMode === true && intent.questionId === undefined, 'CONFIRMATION_REQUIRED')
+    const dispatch = await post('intents/' + intent.intentId + '/dispatch', {})
+    if (dispatch?.kind === 'not-dispatched') return { ...receipt, status: 'refused',
+      code: key(dispatch.code) ? dispatch.code : 'WRITE_NOT_DISPATCHED', message: String(dispatch.message || '写入未执行') }
+    const outcome = dispatch?.outcome
+    if (outcome?.kind === 'refusal' || outcome?.kind === 'failure') return { ...receipt, status: 'refused',
+      code: key(outcome.code) ? outcome.code : 'WRITE_REFUSED', message: String(outcome.message || '写入未执行') }
+    const data = outcome?.data?.result
+    ensure(dispatch.kind === 'dispatched' && outcome?.kind === 'success' && object(data) && data.success === true
+      && data.target === input.composition_target, 'WRITE_UNVERIFIED')
+    if (data.outcome === 'needs_confirmation' || data.outcome === 'needs_action' || data.outcome === 'not_applied') {
+      return { ...receipt, status: data.outcome, outcome: data.outcome, plan_digest: data.plan_digest,
+        stale_mapping_keys: data.stale_mapping_keys, requires_existing_mapping_replacement: data.requires_existing_mapping_replacement,
+        effects: data.effects, message: data.message, next_step: data.next_step }
+    }
+    return { ...receipt, status: 'applied', outcome: data.outcome, plan_digest: data.plan_digest,
+      identity_rule: data.identity_rule, mapping_count: data.mapping_count, rule_version_count: data.rule_version_count,
+      next_step: data.next_step }
+  }
+  if (verb === 'snapshot-preview' || verb === 'snapshot-create') {
+    ensure(object(input) && Object.keys(input).every(k => k !== 'project_id' && k !== 'current_user_id'), 'INVALID_ARGUMENTS')
+    if (verb === 'snapshot-preview') {
+      const preview = await read(verb, [input])
+      ensure(object(preview) && typeof preview.result_fingerprint === 'string'
+        && /^[a-f0-9]{64}$/.test(preview.result_fingerprint), 'SNAPSHOT_PREVIEW_UNVERIFIED')
+      return { ...context, status: 'previewed', snapshot: preview }
+    }
+    const { expected_result, ...plan } = input
+    ensure(/^[a-f0-9]{64}$/.test(expected_result || '') && object(plan) && typeof plan.name === 'string'
+      && ['union','join'].includes(plan.kind), 'SNAPSHOT_PREVIEW_REQUIRED')
+    const intent = await post('intents', operation(snapshotWriter, [plan, expected_result]))
+    ensure(intent.operationId === snapshotWriter && key(intent.intentId), 'INVALID_INTENT')
+    const receipt = { kind: 'gewu.snapshot.receipt', ...context, name: plan.name, kind: plan.kind }
+    if (intent.autoMode === false && key(intent.questionId)) return { ...receipt, status: 'pending_confirmation' }
+    ensure(intent.autoMode === true && intent.questionId === undefined, 'CONFIRMATION_REQUIRED')
+    const dispatch = await post('intents/' + intent.intentId + '/dispatch', {})
+    if (dispatch?.kind === 'not-dispatched') return { ...receipt, status: 'refused',
+      code: key(dispatch.code) ? dispatch.code : 'WRITE_NOT_DISPATCHED', message: String(dispatch.message || '写入未执行') }
+    const outcome = dispatch?.outcome
+    if (outcome?.kind === 'refusal' || outcome?.kind === 'failure') return { ...receipt, status: 'refused',
+      code: key(outcome.code) ? outcome.code : 'WRITE_REFUSED', message: String(outcome.message || '写入未执行') }
+    const data = outcome?.data?.result
+    ensure(dispatch.kind === 'dispatched' && outcome?.kind === 'success' && object(data)
+      && id(data.datasource_id) && typeof data.table_name === 'string' && typeof data.dataset_name === 'string'
+      && Number.isSafeInteger(data.row_count) && data.row_count >= 0, 'WRITE_UNVERIFIED')
+    return { ...receipt, status: 'applied', snapshot: data }
+  }
   if (verb === 'write') {
     shape(input, ['ontologyId','action','payload'])
     ensure(input.ontologyId === ontologyId, 'TARGET_CHANGED')
@@ -808,7 +885,7 @@ export async function execute(verb, input = {}, env = process.env, request = fet
 async function main() {
   const [, , verb, inline] = process.argv
   try {
-    const stdinOnly = verb === 'structure-preview' || verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate' || verb === 'semantic-save' || verb === 'semantic-delete' || verb === 'quality-start' || verb === 'quality-identity' || verb === 'quality-finding' || verb === 'import-file' || verb === 'import-tables' || verb === 'api-source-apply' || Object.hasOwn(EXTRACTION_WRITE_KINDS, verb)
+    const stdinOnly = ['composition-preview','composition-save','snapshot-preview','snapshot-create'].includes(verb) || verb === 'structure-preview' || verb === 'write' || verb === 'datasource' || verb === 'knowledge-save' || verb === 'question-save' || verb === 'question-validate' || verb === 'semantic-save' || verb === 'semantic-delete' || verb === 'quality-start' || verb === 'quality-identity' || verb === 'quality-finding' || verb === 'import-file' || verb === 'import-tables' || verb === 'api-source-apply' || Object.hasOwn(EXTRACTION_WRITE_KINDS, verb)
     ensure(process.argv.length <= 4 && (!stdinOnly || !inline), 'USE_STDIN')
     let raw = inline
     if (stdinOnly || inline === '-') {

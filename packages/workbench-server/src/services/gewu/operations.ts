@@ -84,9 +84,11 @@ const confirmationRequired = new Set([
   "approveSourceChange",
   "confirmAndPublishReleaseCandidate",
   "createSourceChangeSync",
+  "createCanvasCompositionDataset",
   "deleteDatasources",
   "deleteOntologyModel",
   "publishCurrent",
+  "materializeObjectComposition",
   "publishOntology",
   "publishPlatformOntology",
   "publishReleaseCandidate",
@@ -1324,6 +1326,14 @@ function operation(name: string, write: boolean): PanelServerOperation {
     inputSchema: name === "uploadSourceFile" ? fileSchema : name === "deleteDatasources" ? datasourceDeleteCall : argsSchema, resultSchema,
     ...(name === "saveDatasource" && { secretFields: saveDatasourceSecretFields }),
     async prepareCall(_host, call, { agentRun }) {
+      if (name === "materializeObjectComposition" || name === "createCanvasCompositionDataset") {
+        const args = argsSchema.parse(call.input).args;
+        if (!args.length || args.length > 2 || !args[0] || typeof args[0] !== "object" || Array.isArray(args[0])) rejectScope();
+        if (name === "materializeObjectComposition" && args.length !== 1) rejectScope();
+        if (name === "createCanvasCompositionDataset"
+            && (args.length !== 2 || typeof args[1] !== "string" || !/^[a-f0-9]{64}$/.test(args[1]))) rejectScope();
+        return call;
+      }
       if (name === "saveDatasource") {
         const [values, sourceId] = argsSchema.parse(call.input).args;
         if (!values || typeof values !== "object" || Array.isArray(values)
@@ -1558,6 +1568,30 @@ function operation(name: string, write: boolean): PanelServerOperation {
           }
           const described = datasourceDeletionSummary(payload, impact, rows);
           return { summary: described.summary, total: 1, objects: [] };
+        }
+        if (name === "materializeObjectComposition") {
+          if (calls.length !== 1) rejectScope();
+          const [values] = argsSchema.parse(calls[0]!.input).args;
+          const payload = values as Record<string, unknown>;
+          const target = String(payload.composition_target || "").slice(0, 200);
+          const replacing = payload.replace_existing_mappings === true;
+          return {
+            summary: "保存对象「" + target + "」的逻辑合并血缘并生成分支身份与映射；"
+              + (replacing ? "将接管并替换该对象已有的直连映射。" : "已有直接映射不会被替换，若需接管会返回待确认项。")
+              + "不会创建持久化中间表数据源。",
+            total: 1, objects: [],
+          };
+        }
+        if (name === "createCanvasCompositionDataset") {
+          if (calls.length !== 1) rejectScope();
+          const [values, expected] = argsSchema.parse(calls[0]!.input).args;
+          const plan = values as Record<string, unknown>;
+          const sources = Array.isArray(plan.sources) ? plan.sources.length : 0;
+          return {
+            summary: "创建持久化合并快照「" + String(plan.name || "").slice(0, 80) + "」，"
+              + String(plan.kind || "") + " 合并 " + sources + " 个来源；确认后的预览结果指纹为 " + String(expected),
+            total: 1, objects: [],
+          };
         }
         if (name === "applyAnalyticsSemantics") {
           if (calls.length !== 1) rejectScope();

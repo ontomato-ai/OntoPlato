@@ -529,9 +529,9 @@ describe("native GeWu product bindings", () => {
     });
     for (const name of [
       "applyAnalyticsSemantics", "applyApiSourceOnboarding", "applySourceChange", "approveSourceChange",
-      "confirmAndPublishReleaseCandidate", "createSourceChangeSync", "deleteDatasources",
+      "confirmAndPublishReleaseCandidate", "createCanvasCompositionDataset", "createSourceChangeSync", "deleteDatasources",
       "deleteOntologyModel", "publishAnalyticsSemantics", "publishCurrent", "publishOntology", "publishReleaseCandidate",
-      "rollbackOntology", "sourceAction", "writeOntology",
+      "rollbackOntology", "sourceAction", "writeOntology", "materializeObjectComposition",
     ]) {
       const op = gewuOperations.find(o => o.handlerRef === "gewu." + name);
       expect(op?.effect === "write" && op.inspectImpact, name).toBeTruthy();
@@ -869,6 +869,50 @@ describe("native GeWu product bindings", () => {
     expect(JSON.stringify(described)).not.toContain("UEFSMS1maXh0dXJl");
     for (const args of [[], [null], ["x"], [{ tables: [] }], [{ tables: payload.tables, extra: true }], [payload, payload]]) {
       await expect(op.prepareCall(host, { target: null, input: { args } }, { agentRun })).rejects.toMatchObject({ code: "GEWU_SCOPE_INVALID" });
+    }
+  });
+
+  it("routes logical composition preview and save through the scoped native methods", async () => {
+    const request = vi.fn(async (_path: string, _options?: {body?:string | FormData}) => ({success:true}));
+    const methods = modelingMethods({ projectId: 7 }, request);
+    const preview = { ontology_id: 9, composition_target: "Order", key_fields: ["id"] };
+    await methods.previewObjectComposition(preview);
+    expect(request.mock.calls[0]![0]).toBe("/v1/ontology/object-composition/preview?project_id=7");
+    expect(JSON.parse(String(request.mock.calls[0]![1]?.body))).toEqual({ ...preview, project_id: 7 });
+    const save = { ...preview, composition_plan: { target: "Order", sources: ["1::a", "2::b"] } };
+    await methods.materializeObjectComposition({ ...save, project_id: 8 });
+    expect(request.mock.calls[1]![0]).toBe("/v1/ontology/object-composition/materialize?project_id=7");
+    expect(JSON.parse(String(request.mock.calls[1]![1]?.body)).project_id).toBe(7);
+  });
+
+  it("requires a preview fingerprint for persistent snapshots and validates composition write shapes", async () => {
+    const agentRun = { sessionId: "local", runId: "test", toolCallId: "fixture-composition" };
+    const logical = gewuOperations.find(o => o.handlerRef === "gewu.materializeObjectComposition")!;
+    const snapshot = gewuOperations.find(o => o.handlerRef === "gewu.createCanvasCompositionDataset")!;
+    expect(logical.effect).toBe("write");
+    expect(snapshot.effect).toBe("write");
+    if (logical.effect !== "write" || !logical.prepareCall || !logical.inspectImpact) throw Error("missing logical guard");
+    if (snapshot.effect !== "write" || !snapshot.prepareCall || !snapshot.inspectImpact) throw Error("missing snapshot guard");
+    const payload = { ontology_id: 9, composition_target: "Order", replace_existing_mappings: true };
+    await expect(logical.prepareCall(host, { target: null, input: { args: [payload] } }, { agentRun })).resolves.toBeDefined();
+    const described = await logical.inspectImpact.inspect(host, [{ target: null, input: { args: [payload] } }]);
+    expect(described?.summary).toContain("接管并替换");
+    expect(described?.summary).toContain("不会创建持久化中间表数据源");
+    for (const args of [[], [null], [payload, payload], ["x"]]) {
+      await expect(logical.prepareCall(host, { target: null, input: { args } }, { agentRun }))
+        .rejects.toMatchObject({ code: "GEWU_SCOPE_INVALID" });
+    }
+    const plan = { kind: "union", name: "members", key_fields: ["id"], sources: [{}, {}], columns: [] };
+    const fingerprint = "b".repeat(64);
+    await expect(snapshot.prepareCall(host, { target: null, input: { args: [plan, fingerprint] } }, { agentRun }))
+      .resolves.toBeDefined();
+    const snapshotDescription = await snapshot.inspectImpact.inspect(host,
+      [{ target: null, input: { args: [plan, fingerprint] } }]);
+    expect(snapshotDescription?.summary).toContain("持久化合并快照");
+    expect(snapshotDescription?.summary).toContain("2 个来源");
+    for (const args of [[], [plan], [plan, "not-a-fingerprint"], [plan, fingerprint, plan], [null, fingerprint]]) {
+      await expect(snapshot.prepareCall(host, { target: null, input: { args } }, { agentRun }))
+        .rejects.toMatchObject({ code: "GEWU_SCOPE_INVALID" });
     }
   });
 
