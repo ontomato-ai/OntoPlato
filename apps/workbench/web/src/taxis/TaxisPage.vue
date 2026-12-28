@@ -11,15 +11,30 @@ import {
   ElOption,
   ElSelect,
   ElSwitch,
+  ElTag,
   ElTable,
   ElTableColumn,
   ElTabPane,
   ElTabs,
 } from "element-plus";
 import { GraphCanvas } from "@ontomato/foundation-ui/graph";
+import { getUserInfo } from "@ontomato/platform-auth";
+import {
+  automaticFields,
+  choices,
+  formLabels,
+  planByName,
+  presentation,
+  selectReference,
+  translated,
+  type Choice,
+} from "./presentation";
 import { text } from "./text";
 import {
   columns,
+  directory,
+  resolveMembers,
+  type Records,
   commands,
   commandSender,
   install,
@@ -51,34 +66,70 @@ const names: Record<string, string> = {
   issues: "待协调事项",
   messages: "成员消息",
 };
-const statusNames: Record<string, string> = {
-  planning: "规划中",
-  active: "生效中",
-  paused: "已暂停",
-  closed: "已关闭",
-  terminated: "已终止",
-  draft: "草稿",
-  proposed: "待批准",
-  rejected: "已退回",
-  superseded: "历史版本",
-  planned: "待派发",
-  assigned: "已委派",
-  working: "执行中",
-  reviewing: "验收中",
-  fulfilled: "已完成",
-  cancelled: "已取消",
-  issued: "待接单",
-  acknowledged: "已接单",
-  in_progress: "进行中",
-  submitted: "已提交",
-  revoked: "已撤销",
+const references: Record<string, string[]> = {
+  plan: ["members"],
+  tasks: ["history", "members"],
+  outputs: ["assignments", "history"],
+  coordination: ["assignments", "history", "members"],
+  decisions: ["assignments", "history", "plans", "goals", "deliveries", "issues"],
+  summary: ["goalNames"],
 };
 const access = ref<Access>();
 const section = ref<keyof typeof sections>("goals");
 const projects = ref<Row[]>([]);
 const projectId = ref("");
 const planId = ref("");
-const records = ref<Record<string, Row[]>>({});
+const records = ref<Records>({});
+const people = ref(new Map<string, string>());
+const display = computed(() => presentation(records.value, projects.value, people.value));
+const remoteOptions = ref<Choice[]>([]);
+const searching = ref(false);
+const currentUser = getUserInfo()?.userId;
+let search: AbortController | undefined;
+const fields = computed(() =>
+  selected.value ? Object.entries(commands[selected.value][2]).filter(([key]) => !automaticFields.has(key)) : [],
+);
+const options = computed<Record<string, Choice[]>>(() => {
+  if (!selected.value) return {};
+  const list = choices(selected.value, records.value, display.value, currentUser);
+  if (selected.value === "BindRole") list.actor = remoteOptions.value;
+  return list;
+});
+async function searchMembers(keyword: string) {
+  search?.abort();
+  const controller = new AbortController();
+  search = controller;
+  searching.value = true;
+  formError.value = "";
+  try {
+    const list = await directory({ kind: "member", keyword, limit: 50 }, controller.signal);
+    if (controller.signal.aborted) return;
+    remoteOptions.value = list.map(({ id, name }) => ({
+      value: id,
+      label: list.some((other) => other.id !== id && other.name === name) ? name + " · " + id.slice(-6) : name,
+    }));
+  } catch {
+    if (!controller.signal.aborted) {
+      remoteOptions.value = [];
+      formError.value = text("成员加载失败，请重试");
+    }
+  } finally {
+    if (!controller.signal.aborted) searching.value = false;
+  }
+}
+function close() {
+  search?.abort();
+  selected.value = undefined;
+  remoteOptions.value = [];
+  searching.value = false;
+}
+function tone(value: unknown) {
+  if (["fulfilled", "accepted", "satisfied", "approved", "active", "resolved"].includes(String(value)))
+    return "success";
+  if (["rework", "rejected", "unsatisfied", "open", "reviewing", "proposed"].includes(String(value))) return "warning";
+  if (["working", "assigned", "in_progress", "submitted", "issued"].includes(String(value))) return "primary";
+  return "info";
+}
 const busy = ref(false);
 const saving = ref(false);
 const error = ref("");
@@ -98,10 +149,6 @@ const tables = computed(() => sections[section.value].slice(1));
 const send = commandSender();
 let pending: AbortController | undefined;
 
-function status(row: Row) {
-  const name = statusNames[String(row.status)];
-  return name ? text(name) : row.status;
-}
 function failure(e: unknown) {
   return e instanceof Error ? e.message : text("加载失败，请重试");
 }
@@ -133,7 +180,7 @@ async function refresh(refreshProjects = false, preferred = "") {
       records.value = {};
       return;
     }
-    const data: Record<string, Row[]> = {};
+    const data: Records = {};
     if (section.value === "plan") {
       const plans = await read("plans");
       if (signal.aborted) return;
@@ -149,7 +196,29 @@ async function refresh(refreshProjects = false, preferred = "") {
         }),
       );
     }
-    if (!signal.aborted) records.value = data;
+    if (signal.aborted) return;
+    // A missing optional lookup must not suppress a permitted table.
+    await Promise.all(
+      (references[section.value] ?? []).map(async (key) => {
+        try {
+          data[key] = await read(key);
+        } catch {
+          data[key] = [];
+        }
+      }),
+    );
+    if (signal.aborted) return;
+    data.decisions?.sort((a, b) => String(b.decided_at).localeCompare(String(a.decided_at)));
+    data.messages?.sort((a, b) => String(b.sent_at).localeCompare(String(a.sent_at)));
+    data.deliveries?.sort((a, b) => String(b.submitted_at).localeCompare(String(a.submitted_at)));
+    data.work?.sort((a, b) => String(a.work_key).localeCompare(String(b.work_key), undefined, { numeric: true }));
+    const names = await resolveMembers({ ...data, projects: [project.value] }, signal).catch(
+      () => new Map<string, string>(),
+    );
+    if (!signal.aborted) {
+      people.value = names;
+      records.value = data;
+    }
   } catch (e) {
     if (!signal.aborted) {
       if (refreshProjects) projects.value = [];
@@ -185,13 +254,7 @@ function selectPlan(row: Row) {
   void refresh();
 }
 function open(command: Command) {
-  const defaults: Record<string, string> = {
-    item: "result",
-    draftId: plan.value?.id ?? "",
-    draftRevision: String(plan.value?.draft_revision ?? ""),
-    planId: plan.value?.id ?? "",
-    contentDigest: String(plan.value?.content_digest ?? ""),
-  };
+  const defaults: Record<string, string> = { item: "result" };
   form.value = {};
   for (const field of Object.keys(commands[command][2])) {
     const [name, type] = field.split(":");
@@ -200,6 +263,17 @@ function open(command: Command) {
   feedback.value = "";
   formError.value = "";
   selected.value = command;
+  if (command === "BindRole") void searchMembers("");
+  for (const [key] of fields.value) {
+    const items = options.value[key];
+    if (!items?.length) continue;
+    if (key === "planId" || key === "draftId") {
+      if (items.some((item) => item.value === planId.value))
+        selectReference(form.value, key, planId.value, records.value);
+    } else if (items.length === 1 && ["assignmentId", "revisionId", "messageId", "issueId"].includes(key)) {
+      selectReference(form.value, key, items[0].value, records.value);
+    }
+  }
 }
 async function save() {
   const command = selected.value;
@@ -207,8 +281,11 @@ async function save() {
   saving.value = true;
   formError.value = "";
   try {
-    const id = await send(access.value.actions[command], command, form.value, project.value);
-    selected.value = undefined;
+    const input = { ...form.value };
+    if (command === "SavePlanDraft")
+      input["plan:json"] = planByName(String(input["plan:json"]), people.value, records.value.members ?? []);
+    const id = await send(access.value.actions[command], command, input, project.value);
+    close();
     feedback.value = text("操作成功");
     if (command === "CreateProject") section.value = "goals";
     planId.value = "";
@@ -220,7 +297,10 @@ async function save() {
   }
 }
 onMounted(() => void refresh(true));
-onBeforeUnmount(() => pending?.abort());
+onBeforeUnmount(() => {
+  pending?.abort();
+  search?.abort();
+});
 watch(section, () => {
   if (saving.value) return;
   records.value = {};
@@ -247,10 +327,20 @@ watch(section, () => {
     <template v-if="access?.installed">
       <div v-if="project" class="project-picker">
         <el-select v-model="projectId" filterable :aria-label="text('项目')" :disabled="saving" @change="changeProject">
-          <el-option v-for="item in projects" :key="item.id" :value="item.id" :label="String(item.title)" />
+          <el-option
+            v-for="item in projects"
+            :key="item.id"
+            :value="item.id"
+            :label="[item.title, item.project_key].filter(Boolean).join(' · ')"
+          />
         </el-select>
-        <span>{{ status(project) }} · {{ text("版本") }} {{ project.rev }}</span>
-        <span class="project-id">{{ project.id }}</span>
+        <el-tag disable-transitions :type="tone(project.status)">{{ translated("status", project.status) }}</el-tag>
+        <span>{{ text("项目负责人") }} · {{ display.person(project.owner_id) }}</span>
+        <span>{{ text("版本") }} {{ project.rev }}</span>
+        <details class="reference">
+          <summary>{{ text("技术详情") }}</summary>
+          <code>{{ project.id }}</code>
+        </details>
       </div>
       <el-empty
         v-else-if="!busy && !error"
@@ -290,16 +380,58 @@ watch(section, () => {
               :class="{ selectable: key === 'plans' }"
               @row-click="key === 'plans' && selectPlan($event)"
             >
+              <el-table-column type="expand" width="44">
+                <template #default="{ row }">
+                  <div class="technical">
+                    <strong>{{ text("标识与原值") }}</strong>
+                    <template v-for="(value, field) in row" :key="field">
+                      <div
+                        v-if="
+                          (value != null && value !== '' && display.cell(row, String(field)) !== String(value)) ||
+                          field === 'id' ||
+                          field === 'content_digest' ||
+                          field === 'origin_plan_work_id' ||
+                          field === 'work_id'
+                        "
+                      >
+                        {{ field }} <code>{{ value ?? "—" }}</code>
+                      </div>
+                    </template>
+                  </div>
+                </template>
+              </el-table-column>
               <el-table-column
                 v-for="field in columns(key)"
                 :key="field"
                 :prop="field"
                 :label="text(titles[field] || field)"
                 :min-width="
-                  ['content', 'title', 'objective', 'dependencies', 'body', 'criteria'].includes(field) ? 200 : 120
+                  [
+                    'content',
+                    'title',
+                    'objective',
+                    'dependencies',
+                    'body',
+                    'criteria',
+                    'task',
+                    'assignment_id',
+                    'subject_id',
+                    'project_id',
+                    'goal_id',
+                  ].includes(field)
+                    ? 200
+                    : 120
                 "
               >
-                <template #default="{ row }">{{ field === "status" ? status(row) : (row[field] ?? "—") }}</template>
+                <template #default="{ row }">
+                  <el-tag
+                    v-if="['status', 'verdict', 'role', 'pending'].includes(field) && row[field] != null"
+                    disable-transitions
+                    :type="tone(row[field])"
+                    >{{ display.cell(row, field) }}</el-tag
+                  >
+                  <span v-else>{{ display.cell(row, field) }}</span>
+                </template>
               </el-table-column>
             </el-table>
           </template>
@@ -323,12 +455,49 @@ watch(section, () => {
       :close-on-click-modal="false"
       :close-on-press-escape="!saving"
       :show-close="!saving"
-      @close="selected = undefined"
+      @close="close"
     >
       <p v-if="selected !== 'CreateProject'">{{ project?.title }} · {{ text("版本") }} {{ project?.rev }}</p>
       <el-form label-position="top" @submit.prevent="save">
-        <el-form-item v-for="(title, field) in commands[selected][2]" :key="field" :label="text(title)">
-          <el-switch v-if="field.endsWith(':bool')" v-model="form[field]" />
+        <el-form-item
+          v-for="[field, title] in fields"
+          :key="field"
+          :label="text(field === 'actor' && selected === 'ReassignWork' ? '新责任人' : (formLabels[field] ?? title))"
+        >
+          <el-select
+            v-if="field === 'actor' && selected === 'BindRole'"
+            v-model="form[field]"
+            filterable
+            remote
+            :remote-method="searchMembers"
+            :loading="searching"
+            :placeholder="text('按姓名搜索')"
+            :no-data-text="text('无匹配成员')"
+          >
+            <el-option
+              v-for="option in remoteOptions"
+              :key="option.value"
+              :value="option.value"
+              :label="option.label"
+            />
+          </el-select>
+          <el-select
+            v-else-if="options[field]"
+            :model-value="form[field]"
+            filterable
+            :allow-create="field === 'item'"
+            :default-first-option="field === 'item'"
+            :no-data-text="text('当前没有可选记录')"
+            @change="selectReference(form, field, $event, records)"
+          >
+            <el-option
+              v-for="option in options[field]"
+              :key="option.value"
+              :value="option.value"
+              :label="option.label"
+            />
+          </el-select>
+          <el-switch v-else-if="field.endsWith(':bool')" v-model="form[field]" />
           <el-input
             v-else
             :model-value="String(form[field])"
@@ -336,11 +505,15 @@ watch(section, () => {
             :rows="7"
             @update:model-value="form[field] = $event"
           />
+          <small v-if="field === 'item'">{{ text("选择默认成果或输入自定义成果项") }}</small>
+          <small v-if="field === 'plan:json'">{{
+            text("可用 @姓名 指定责任人和验收人，同名时请在技术详情中查看成员标识。")
+          }}</small>
         </el-form-item>
       </el-form>
       <el-alert v-if="formError" :title="formError" type="error" :closable="false" />
       <template #footer>
-        <el-button :disabled="saving" @click="selected = undefined">{{ text("取消") }}</el-button>
+        <el-button :disabled="saving" @click="close">{{ text("取消") }}</el-button>
         <el-button type="primary" :loading="saving" @click="save">{{ text("确认") }}</el-button>
       </template>
     </el-dialog>
@@ -377,8 +550,8 @@ h2 {
 .el-button + .el-button {
   margin-left: 0;
 }
-.el-select {
-  width: min(100%, 340px);
+.project-picker .el-select {
+  width: min(100%, 460px);
 }
 .project-picker {
   padding: 14px;
@@ -386,7 +559,29 @@ h2 {
   border-radius: 8px;
   font-size: 14px;
 }
-.project-id {
+.el-table :deep(.el-tag) {
+  height: auto;
+  min-height: 24px;
+  white-space: normal;
+  padding-block: 3px;
+  line-height: 1.3;
+}
+.technical {
+  padding: 12px 20px;
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.technical code,
+.reference code {
+  user-select: all;
+  color: var(--el-text-color-regular);
+}
+.reference summary {
+  cursor: pointer;
+}
+.reference {
+  margin-inline-start: auto;
   color: var(--el-text-color-secondary);
   overflow-wrap: anywhere;
   font-size: 12px;

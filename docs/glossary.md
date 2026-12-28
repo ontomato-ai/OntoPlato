@@ -26,6 +26,7 @@ This glossary is the canonical Chinese ↔ English terminology reference for `do
 | 开通 Taxis | Enable Taxis | `apps/workbench/web/src/taxis/text.ts` | Domain administrator. |
 | 创建项目 | Create project | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
 | 组织成员 | Members | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
+| 技术详情 | Technical details | `apps/workbench/web/src/taxis/text.ts` | Taxis project identifiers. |
 | 工作图 | Work graph | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
 | 应用广场 | Application gallery | `builtin-panels` (`workspace/application-gallery/panel.json`) | Sentence case in UI (`gallery`, not `Gallery`). |
 | 稷下 | Stoa | `apps/workbench/web/src/edition/ProductApplicationIdentity.vue` | Product identity of the Agent platform; distinct from the Data Agent named 探微. |

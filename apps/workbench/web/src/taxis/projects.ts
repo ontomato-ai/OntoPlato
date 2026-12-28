@@ -1,4 +1,8 @@
 import { text } from "./text";
+import {
+  principalDirectoryResponseSchema,
+  type PrincipalDirectoryRequest,
+} from "@ontomato/contracts/principal-directory";
 import { apiPost } from "@ontomato/platform-core/utils/api";
 import { randomId } from "@ontomato/contracts/random-id";
 import operations from "../../../../../services/taxis/opc/operations.json";
@@ -11,17 +15,62 @@ export type Command = keyof typeof operations;
 export const commands = operations as Record<Command, [string, string, Record<string, string>]>;
 export const titles: Record<string, string> = {
   ...views.fields,
-  project_id: "项目 ID",
-  goal_id: "目标 ID",
+  project_id: "项目",
+  work_id: "工作",
+  task: "工作",
+  subject_id: "决策对象",
+  assignment_id: "关联工作",
+  sent_at: "发送时间",
+  proposer_id: "提议人",
+  goal_id: "目标",
   period_key: "期次",
   on_time: "按时完成",
 };
+export type Records = Record<string, Row[]>;
 const tables: Record<string, string[]> = {
   ...views.lists,
+  history: ["graph", "work_key work_id title plan_no plan_status"],
+  goalNames: ["goal", "objective project_id"],
   edges: ["graph_edge", "producer_plan_work_id consumer_plan_work_id input_slot_key"],
   summary: ["goal_evaluation", "project_id goal_id period_key verdict on_time created_at"],
 };
-export const columns = (key: string) => tables[key][1].split(" ");
+const extra: Record<string, string[]> = {
+  projects: ["project_key"],
+  plans: ["proposer_id"],
+  assignments: ["work_id", "origin_plan_work_id"],
+  deliveries: ["work_id", "assignment_id"],
+  messages: ["assignment_id", "sent_at"],
+  reviews: ["revision_no", "assignment_id"],
+};
+const displayed: Record<string, string[]> = {
+  plans: ["plan_no", "status", "proposer_id", "draft_revision", "effective_at"],
+  assignments: ["task", "actor_id", "round", "status", "accept_by", "due_at"],
+  deliveries: ["task", "item_key", "revision_no", "submitted_by", "submitted_at"],
+  reviews: ["title", "item_key", "revision_no", "reviewer", "submitted_by", "content"],
+  messages: ["assignment_id", "sender", "recipient", "topic", "body", "pending", "sent_at"],
+};
+export const columns = (key: string) => displayed[key] ?? tables[key][1].split(" ").filter((f) => f !== "id");
+
+export async function directory(request: PrincipalDirectoryRequest, signal: AbortSignal) {
+  const response = await apiPost("/platform/identity/principals", request, { signal });
+  return principalDirectoryResponseSchema.parse(response).options;
+}
+
+export async function resolveMembers(records: Records, signal: AbortSignal) {
+  const ids = new Set<string>();
+  const fields = ["owner_id", "actor_id", "proposer_id", "assignee", "reviewer", "submitted_by", "sender", "recipient"];
+  for (const row of Object.values(records).flat()) {
+    for (const field of fields) if (row[field]) ids.add(String(row[field]));
+    if (row.verdict && ["reassign", "delegate"].includes(String(row.kind))) ids.add(String(row.verdict));
+  }
+  const members = new Map<string, string>();
+  const requested = [...ids];
+  for (let i = 0; i < requested.length; i += 100) {
+    const found = await directory({ kind: "member", ids: requested.slice(i, i + 100) }, signal);
+    for (const member of found) members.set(member.id, member.name);
+  }
+  return members;
+}
 
 export async function loadAccess(): Promise<Access> {
   return apiPost("/taxis/access", {});
@@ -33,11 +82,24 @@ export async function install() {
 
 // Filter in the ontology query before paging. A domain-wide result capped at 200
 // rows can otherwise hide a project's work or join unrelated plan versions.
-export async function rows(key: string, scope: string, signal: AbortSignal) {
+export async function rows(key: string, scope: string, signal: AbortSignal): Promise<Row[]> {
+  const base = tables[key][1].split(" ");
+  if (extra[key]) {
+    try {
+      return await queryRows(key, scope, signal, [...base, ...extra[key]]);
+    } catch (error) {
+      // Older field policies may allow the original list without its label references.
+      const status = error instanceof Error && "status" in error ? error.status : undefined;
+      if (signal.aborted || (status !== 400 && status !== 403 && status !== 404)) throw error;
+    }
+  }
+  return queryRows(key, scope, signal, base);
+}
+async function queryRows(key: string, scope: string, signal: AbortSignal, requested: string[]) {
   const [name] = tables[key];
   const variable = "r";
   const field = ["work", "edges"].includes(key) ? "plan_version_id" : "project_id";
-  const filtered = !["projects", "summary"].includes(key);
+  const filtered = !["projects", "summary", "goalNames"].includes(key);
   if (filtered && !scope) return [];
   const object = {
     idx: 0,
@@ -45,7 +107,7 @@ export async function rows(key: string, scope: string, signal: AbortSignal) {
     class: "taxis_" + name + "_v1",
     ...(filtered ? { conditions: { properties: { field, operator: "=", value: scope } } } : {}),
   };
-  const fields = [...new Set(["id", ...columns(key)])].map((field) => ({ variable, field, as: field }));
+  const fields = [...new Set(["id", ...requested])].map((field) => ({ variable, field, as: field }));
   const result: Row[] = [];
   const pageSize = 200;
   for (;;) {

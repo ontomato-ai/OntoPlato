@@ -42,6 +42,15 @@ describe("Taxis built-in project view", () => {
     post.mockResolvedValueOnce({ data: [{ answer: [{ title: "hidden" }] }] });
     await expect(rows("projects", "", signal)).rejects.toThrow("Incomplete");
   });
+  it("can still read the original fields when a label reference is restricted", async () => {
+    post
+      .mockRejectedValueOnce(Object.assign(new Error("field denied"), { status: 403 }))
+      .mockResolvedValueOnce({ data: [{ answer: [{ id: "a", status: "in_progress" }] }] });
+    expect(await rows("assignments", "p", signal)).toHaveLength(1);
+    const steps = post.mock.calls.map(([, body]) => body.dsl.answer.steps[0]);
+    expect(steps[1].graph).toEqual(steps[0].graph);
+    expect(steps[1].output.fields.map((f: { field: string }) => f.field)).not.toContain("work_id");
+  });
   it("reuses the command id only when retrying the same unconfirmed write", async () => {
     const send = commandSender();
     post.mockRejectedValueOnce(new Error("timeout")).mockImplementation(async (_path, { param }) => ({

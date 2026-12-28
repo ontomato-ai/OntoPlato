@@ -28,9 +28,10 @@ Read this page to open and verify existing applications, view dashboards, or fin
 ## Manage projects in Taxis
 
 1. Open **Taxis** (`/taxis`) from the **Application gallery**. Domain members get entry access by default. Project data and actions require separate grants. If prompted, ask the operator to finish [deployment configuration](../deployment/configuration.md). A domain administrator verifies the domain and business source and selects **Enable Taxis**. The existing single source becomes `primary`. Installation adds the read-only `taxis` source and registers the ontology, metrics and actions.
-2. Select **Create project** and enter a project key, name and delivery objective. In **Members**, assign project roles using member IDs from this domain. Project roles and platform data and action permissions apply independently.
-3. In **Work graph**, request a plan or save a draft as work graph JSON. Select a plan version to inspect inputs, tasks and reviewers. Propose the plan for approval by an authorized member. Once active, track assignments, submit deliverables and review work. Automated planning requires a configured adapter bound to a member.
-4. Refresh and check the project revision and decisions. If the revision conflicts, review the latest plan before submitting again. Domain permissions determine which buttons appear. The engine also checks project roles and progress at execution time.
+2. Select **Create project** and enter a project key, name and delivery objective. In **Members**, search for domain members by name and select a project role. Project roles and platform data and action permissions apply independently.
+3. In **Work graph**, request a plan or save a draft as work graph JSON. Use `@name` for a task’s `assignee` and `reviewer`. For duplicate names, expand the member row and use the original identifier. Select a plan version to inspect inputs, tasks and reviewers. Propose the plan for approval by an authorized member. Once active, track assignments, submit deliverables and review work. Automated planning requires a configured adapter bound to a member.
+4. Choose an assignment by work item, assignee and round when submitting a deliverable. Select the pending revision to review or the message to reply to. Project status, roles and decision outcomes follow the workbench language. Expand a table row to see original identifiers and status codes. Find the project identifier under **Technical details**.
+5. Refresh and check the project revision and decisions. If the revision conflicts, review the latest plan before submitting again. Domain permissions determine which buttons appear. The engine also checks project roles and progress at execution time.
 
 ## Find app-building and SDK references
 
