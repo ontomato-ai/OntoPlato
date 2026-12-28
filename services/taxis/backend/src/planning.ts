@@ -1,4 +1,13 @@
-import { commands, digest, requireThat, validatePlan, type Plan, type Payload } from "./contracts.js";
+import {
+  commands,
+  digest,
+  requireThat,
+  validatePlan,
+  type Plan,
+  type CandidatePlan,
+  type Payload,
+} from "./contracts.js";
+import { qualified, roster, staff } from "./staffing.js";
 import { advance, revoke } from "./dispatch.js";
 import type { Project } from "./project.js";
 
@@ -11,7 +20,7 @@ async function editDraft(p: Project, data: Extract<Payload<"SavePlanDraft">, { e
     )
   ).rows[0];
   requireThat(row, "STALE_DRAFT");
-  const plan: Plan = row.specification;
+  const plan: CandidatePlan = row.specification;
   const edit = data.edit;
   if (edit.kind === "addTask") {
     requireThat(!plan.tasks.some((t) => t.key === edit.task.key), "DUPLICATE_WORK_KEY", 422);
@@ -34,7 +43,7 @@ async function editDraft(p: Project, data: Extract<Payload<"SavePlanDraft">, { e
 export async function saveDraft(p: Project, data: Payload<"SavePlanDraft">) {
   await p.authorize("owner", "pm");
   const { draftId, draftRevision } = data;
-  const plan = "plan" in data ? data.plan : await editDraft(p, data);
+  const plan = await staff(p, "plan" in data ? data.plan : await editDraft(p, data));
   const hash = digest(plan);
   const result = draftId
     ? await p.db.query(
@@ -75,6 +84,7 @@ async function checkDiff(p: Project, plan: Plan) {
   }
   requireThat(existing.rows.length === changes.size, "UNKNOWN_DISPOSITION", 422);
   // Replacing an upstream work invalidates inherited consumers, even if their local text matches.
+  const members = await roster(p);
   for (const t of plan.tasks) {
     if (changes.get(t.key)?.action === "inherit") {
       requireThat(
@@ -84,7 +94,15 @@ async function checkDiff(p: Project, plan: Plan) {
         t.key,
       );
     }
-    requireThat(await p.binding(t.assignee, ["owner", "pm", "worker"]), "UNKNOWN_ASSIGNEE", 422, t.key);
+    requireThat(
+      qualified(
+        members.find((m) => m.actor === t.assignee),
+        t,
+      ),
+      "UNKNOWN_ASSIGNEE",
+      422,
+      t.key,
+    );
     requireThat(await p.binding(t.reviewer, ["owner", "pm", "reviewer"]), "UNKNOWN_REVIEWER", 422, t.key);
   }
   return existing.rows;
@@ -111,6 +129,15 @@ export async function propose(p: Project, data: Payload<"ProposePlan">) {
 
 export async function decidePlan(p: Project, data: Payload<"ApprovePlan">, rejection?: string) {
   await p.authorize("owner");
+  return activatePlan(p, data, undefined, rejection);
+}
+
+export async function activatePlan(
+  p: Project,
+  data: Payload<"ApprovePlan">,
+  delegatedBy?: string,
+  rejection?: string,
+) {
   const row = (
     await p.db.query(`SELECT * FROM plan_version WHERE id=$1 AND project_id=$2 AND status='proposed'`, [
       data.planId,
@@ -124,10 +151,18 @@ export async function decidePlan(p: Project, data: Payload<"ApprovePlan">, rejec
     p.emit("PlanRejected", { planId: row.id });
     return { planId: row.id };
   }
-  requireThat(row.base_plan_id === p.row.active_plan_id && row.base_revision === p.row.rev, "STALE_PLAN");
+  requireThat(
+    row.base_plan_id === p.row.active_plan_id && row.base_revision === p.row.rev + (delegatedBy ? 1 : 0),
+    "STALE_PLAN",
+  );
   const plan: Plan = row.specification;
   const prior = await checkDiff(p, plan);
-  const decisionId = await p.decision("plan", row.id, "approved", "Plan confirmed");
+  const decisionId = await p.decision(
+    "plan",
+    row.id,
+    "approved",
+    delegatedBy ? "Delegated by policy " + delegatedBy : "Plan confirmed",
+  );
   const ids = new Map<string, string>();
   const changes = new Map(plan.changes.map((c) => [c.key, c]));
   for (const t of plan.tasks) {
@@ -188,13 +223,6 @@ export async function decidePlan(p: Project, data: Payload<"ApprovePlan">, rejec
       [row.id, old.id, ids.get(old.work_key), old.assignment_id, decisionId, change.action, change.reason],
     );
     if (change.action === "inherit") continue;
-    const pending = await p.db.query(
-      `SELECT e.id FROM execution e JOIN assignment a ON a.id=e.assignment_id
-      WHERE a.work_id=$1 AND (e.status IN ('running','unknown') OR (e.status='queued' AND EXISTS
-        (SELECT 1 FROM outbox WHERE execution_id=e.id AND status='leased')))`,
-      [old.work_id],
-    );
-    for (const e of pending.rows) await p.openIssue("verify_external_effect:" + e.id, old.assignment_id);
     if (old.assignment_id) await revoke(p, old.assignment_id, change.reason);
     await p.db.query("UPDATE work SET status=$2, held=false WHERE id=$1", [
       old.work_id,

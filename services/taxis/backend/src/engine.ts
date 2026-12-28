@@ -1,6 +1,7 @@
 import type pg from "pg";
 import {
   commands,
+  internalCommands,
   digest,
   envelope,
   requireThat,
@@ -17,12 +18,17 @@ import { current, acknowledge, submit, review, revokeDecision } from "./delivery
 import { advance, revoke } from "./dispatch.js";
 import { checkDue, coordinate, evaluate, observe } from "./coordination.js";
 import { join, coordinateProjects, apply, reserve, settle, period, contribute } from "./program.js";
+import { control, applyPlan, configure, react, reassign, requestPlan, steer, wake } from "./autonomy.js";
+import { setProfile } from "./staffing.js";
+import { ask, answer } from "./messages.js";
 
 async function receive(p: Project, data: Payload<"ReceiveResult">) {
   requireThat(p.identity.system, "SYSTEM_ONLY", 403);
   const execution = (
     await p.db.query(
-      `SELECT e.*,b.actor_id,b.retired_at,a.round,a.status AS assignment_status
+      `SELECT e.*,b.actor_id,b.retired_at,a.round,a.status AS assignment_status,
+      (SELECT id FROM goal WHERE project_id=e.project_id AND active) AS goal_id,
+      EXISTS(SELECT 1 FROM work_message WHERE in_reply_to=(e.context->>'messageId')::uuid) AS answered
     FROM execution e JOIN runtime_binding b ON b.id=e.runtime_id
     LEFT JOIN assignment a ON e.assignment_id=a.id WHERE e.project_id=$1 AND e.id=$2 FOR UPDATE OF e`,
       [p.id, data.executionId],
@@ -45,12 +51,17 @@ async function receive(p: Project, data: Payload<"ReceiveResult">) {
   }
   const r = data.result;
   requireThat(execution.kind === r.kind, "WRONG_RESULT_TYPE", 422);
+  const settings = execution.context.policyId ? await control(p) : undefined;
   const stale =
+    (execution.context.policyId && settings?.policy_id !== execution.context.policyId) ||
+    (r.kind === "message" && execution.answered) ||
     execution.retired_at ||
     execution.status === "cancelled" ||
     ["closed", "revoked"].includes(execution.assignment_status) ||
     ["closed", "terminated"].includes(p.row.status) ||
-    (r.kind === "plan" && execution.context.basePlanId !== p.row.active_plan_id);
+    (["plan", "steer"].includes(r.kind) &&
+      (execution.context.basePlanId !== p.row.active_plan_id ||
+        (execution.context.goal?.id && execution.context.goal.id !== execution.goal_id)));
   const disposition = stale ? "historical" : "applied";
   const worker = new Project(p.db, p.row, { actor: execution.actor_id, domain: p.identity.domain });
   let result: object = {};
@@ -59,12 +70,26 @@ async function receive(p: Project, data: Payload<"ReceiveResult">) {
       p.row.status === "active" || (r.kind === "plan" && p.row.status === "planning"),
       "PROJECT_NOT_ACTIVE",
     );
+    if (settings) await worker.authorize("pm");
     if (r.kind === "plan") {
-      result = await saveDraft(worker, { plan: r.plan });
+      result = await applyPlan(worker, { plan: r.plan }, settings);
+    } else if (r.kind === "steer") {
+      requireThat(settings, "AUTONOMY_DISABLED");
+      result = await steer(worker, r, execution.id, settings);
+    } else if (r.kind === "message") {
+      requireThat(r.messageId === execution.context.messageId, "WRONG_MESSAGE");
+      result = await answer(worker, r);
     } else if (r.kind === "work") {
       const ref = { assignmentId: execution.assignment_id, round: execution.round };
       if (execution.assignment_status === "issued") await acknowledge(worker, ref, true);
-      result = await submit(worker, { ...ref, item: r.item, contentRef: r.contentRef, digest: r.digest });
+      if ("ask" in r) result = await ask(worker, { ...ref, ...r.ask }, execution.id);
+      else if ("blocker" in r)
+        result = { issueId: await worker.openIssue(r.blocker, ref.assignmentId, execution.id) };
+      else if ("outputs" in r) {
+        const delivered = [];
+        for (const output of r.outputs) delivered.push(await submit(worker, { ...ref, ...output }));
+        result = { delivered };
+      } else result = await submit(worker, { ...ref, ...r });
     } else {
       requireThat(r.revisionId === execution.context.revisionId, "WRONG_REVIEW_TARGET");
       result = await review(
@@ -97,11 +122,13 @@ async function handle(p: Project, cmd: Command): Promise<object> {
   const payload = <K extends Name>(name: K) => commands[name].parse(cmd.payload) as Payload<K>;
   const name = cmd.commandName;
   if (name === "ReceiveResult") return receive(p, payload(name));
+  if (name === "WakePM") return wake(p);
   if (name === "CheckDue") return checkDue(p, payload(name).timerId);
   requireThat(!["closed", "terminated"].includes(p.row.status), "PROJECT_ENDED");
   if (p.row.status === "paused") {
     requireThat(
       [
+        "SetAutonomy",
         "ResumeProject",
         "TerminateProject",
         "RevokeRole",
@@ -113,6 +140,51 @@ async function handle(p: Project, cmd: Command): Promise<object> {
     );
   }
   switch (name) {
+    case "AskMember":
+      return ask(p, payload(name));
+    case "ReplyMessage":
+      return answer(p, payload(name));
+    case "SetMemberProfile": {
+      const saved = await setProfile(p, payload(name));
+      await advance(p);
+      return saved;
+    }
+    case "SetAutonomy":
+      return configure(p, payload(name));
+    case "RetryExecution": {
+      await p.authorize("owner");
+      const data = payload(name);
+      const old = (
+        await p.db.query(
+          `SELECT e.*,r.actor_id FROM execution e JOIN runtime_binding r ON r.id=e.runtime_id
+        WHERE e.id=$1 AND e.project_id=$2 AND e.status IN ('failed','unknown') AND r.retired_at IS NULL
+        AND (e.assignment_id IS NULL OR EXISTS(SELECT 1 FROM assignment a WHERE a.id=e.assignment_id AND a.status NOT IN ('revoked','closed')))
+        FOR UPDATE OF e`,
+          [data.executionId, p.id],
+        )
+      ).rows[0];
+      requireThat(old, "INVALID_EXECUTION");
+      if (old.context.policyId)
+        requireThat((await control(p))?.policy_id === old.context.policyId, "POLICY_CHANGED");
+      let executionId = old.id;
+      if (old.status === "failed") {
+        requireThat(data.confirmedNoEffect, "VERIFY_EXTERNAL_EFFECT");
+        await p.db.query("UPDATE execution SET status='cancelled' WHERE id=$1", [old.id]);
+        executionId = await p.queue(old.kind, old.actor_id, old.context, old.assignment_id);
+      } else {
+        requireThat(old.external_ref || data.confirmedNoEffect, "VERIFY_EXTERNAL_EFFECT");
+        await p.db.query(
+          "UPDATE execution SET status=CASE WHEN external_ref IS NULL THEN 'queued' ELSE 'running' END WHERE id=$1",
+          [old.id],
+        );
+        await p.db.query(
+          "UPDATE outbox SET status='pending',next_attempt_at=now(),attempts=0,last_error=NULL WHERE execution_id=$1",
+          [old.id],
+        );
+      }
+      await p.decision("execution", old.id, "retry", data.reason);
+      return { executionId };
+    }
     case "SavePlanDraft":
       return saveDraft(p, payload(name));
     case "ProposePlan":
@@ -161,7 +233,8 @@ async function handle(p: Project, cmd: Command): Promise<object> {
       return { issueId: await p.openIssue(data.reason, a.id) };
     }
     case "WithdrawAssignment": {
-      await p.authorize("owner", "pm");
+      const role = await p.authorize("owner", "pm");
+      if (role.role !== "owner" && (await control(p))) throw new Refusal("OWNER_REQUIRED", 403);
       const data = payload(name);
       const row = await p.db.query(
         "SELECT work_id FROM assignment WHERE project_id=$1 AND id=$2 AND round=$3",
@@ -174,7 +247,8 @@ async function handle(p: Project, cmd: Command): Promise<object> {
       return { workId: row.rows[0].work_id };
     }
     case "DelegateWork": {
-      await p.authorize("owner", "pm");
+      const role = await p.authorize("owner", "pm");
+      if (role.role !== "owner" && (await control(p))) throw new Refusal("OWNER_REQUIRED", 403);
       const data = payload(name);
       const row = await p.db.query(
         "UPDATE work SET held=false WHERE project_id=$1 AND id=$2 AND status='planned'",
@@ -185,66 +259,10 @@ async function handle(p: Project, cmd: Command): Promise<object> {
       await advance(p, data);
       return { workId: data.workId };
     }
-    case "ReassignWork": {
-      await p.authorize("owner", "pm");
-      const data = payload(name);
-      const a = (
-        await p.db.query("SELECT * FROM assignment WHERE project_id=$1 AND id=$2 AND round=$3", [
-          p.id,
-          data.assignmentId,
-          data.round,
-        ])
-      ).rows[0];
-      requireThat(a, "STALE_ASSIGNMENT");
-      if (a.status === "revoked") {
-        const pending = await p.db.query(
-          `SELECT w.id FROM work w WHERE w.id=$1 AND w.status='planned'
-          AND NOT EXISTS (SELECT 1 FROM assignment WHERE work_id=w.id AND round>$2)`,
-          [a.work_id, a.round],
-        );
-        requireThat(pending.rowCount, "STALE_ASSIGNMENT");
-      } else await revoke(p, a.id, data.reason);
-      await p.db.query("UPDATE work SET held=false WHERE id=$1", [a.work_id]);
-      await p.decision("reassign", a.id, data.actor, data.reason);
-      await advance(p, { workId: a.work_id, actor: data.actor });
-      return { workId: a.work_id };
-    }
-    case "RequestPlan": {
-      await p.authorize("owner", "pm");
-      const data = payload(name);
-      requireThat(await p.binding(data.pm, ["owner", "pm"]), "INVALID_PLANNER");
-      const goal = (
-        await p.db.query("SELECT objective,kind,due_at FROM goal WHERE project_id=$1 AND active", [p.id])
-      ).rows[0];
-      const activePlan = await p.db.query(
-        "SELECT specification FROM plan_version WHERE id=$1 AND project_id=$2",
-        [p.row.active_plan_id, p.id],
-      );
-      const progress = await p.db.query(
-        `SELECT w.work_key,w.status,a.id AS assignment_id,a.round,a.actor_id,a.status AS assignment_status,
-          coalesce((SELECT jsonb_agg(jsonb_build_object('slot',i.slot_key,'revisionId',i.revision_id,
-            'acceptanceId',i.acceptance_id,'evidenceId',i.evidence_id) ORDER BY i.slot_key)
-            FROM input_binding i WHERE i.assignment_id=a.id),'[]') AS inputs
-        FROM work w JOIN plan_work n ON n.work_id=w.id LEFT JOIN assignment a ON a.work_id=w.id
-        AND a.status NOT IN ('revoked','closed') WHERE n.plan_version_id=$1 ORDER BY w.work_key`,
-        [p.row.active_plan_id],
-      );
-      const priorDecisions = await p.db.query(
-        `SELECT id,kind,subject_id,verdict,decided_at FROM decision WHERE project_id=$1
-          ORDER BY decided_at DESC,id LIMIT 100`,
-        [p.id],
-      );
-      const executionId = await p.queue("plan", data.pm, {
-        instruction: data.instruction,
-        goal,
-        basePlanId: p.row.active_plan_id,
-        activePlan: activePlan.rows[0]?.specification,
-        progress: progress.rows,
-        recentDecisions: priorDecisions.rows,
-      });
-      requireThat(executionId, "RUNTIME_UNAVAILABLE");
-      return { executionId };
-    }
+    case "ReassignWork":
+      return reassign(p, payload(name));
+    case "RequestPlan":
+      return requestPlan(p, payload(name));
   }
   await p.authorize("owner");
   switch (name) {
@@ -343,11 +361,7 @@ async function handle(p: Project, cmd: Command): Promise<object> {
 export async function execute(pool: pg.Pool, identity: Identity, input: unknown) {
   const cmd = envelope.parse(input);
   requireThat(Object.hasOwn(commands, cmd.commandName), "UNKNOWN_COMMAND", 422);
-  requireThat(
-    Boolean(identity.system) === ["ReceiveResult", "CheckDue"].includes(cmd.commandName),
-    "INVALID_SOURCE",
-    403,
-  );
+  requireThat(Boolean(identity.system) === internalCommands.has(cmd.commandName), "INVALID_SOURCE", 403);
   const hash = digest({ identity, cmd });
   return transaction(pool, async (db) => {
     await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1,1))", [cmd.commandId]);
@@ -369,6 +383,7 @@ export async function execute(pool: pg.Pool, identity: Identity, input: unknown)
       if (!identity.system) requireThat(cmd.expectedRevision === p.row.rev, "STALE_REVISION");
       result = await handle(p, cmd);
     }
+    await react(p);
     const rev = p.row.rev + 1;
     await db.query("UPDATE project SET rev=$2 WHERE id=$1", [p.id, rev]);
     for (const [ordinal, event] of p.events.entries()) {

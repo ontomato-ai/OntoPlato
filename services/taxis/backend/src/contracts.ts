@@ -69,6 +69,8 @@ export const task = z
     key,
     title: text,
     assignee: key,
+    requiredSkills: z.array(key).min(1).max(32).optional(),
+    criteria: text.optional(),
     reviewer: key,
     parent: key.optional(),
     inputs: z.array(input).max(100).default([]),
@@ -90,10 +92,21 @@ const spec = z
   })
   .strict();
 export type Plan = z.infer<typeof spec>;
+const candidateTask = task.extend({ assignee: key.optional() });
+const candidatePlan = spec.extend({ tasks: z.array(candidateTask).max(500) });
+export type CandidatePlan = z.infer<typeof candidatePlan>;
 const assignment = { assignmentId: id, round: version };
-const submission = z
-  .object({ ...assignment, item: key.default("result"), contentRef: text, digest: key })
-  .strict();
+const content = z
+  .string()
+  .min(1)
+  .max(64000)
+  .refine((value) => !value.includes("\0"));
+const item = key.default("result");
+const external = { contentRef: text, digest: key };
+const submission = z.union([
+  z.object({ ...assignment, item, content }).strict(),
+  z.object({ ...assignment, item, ...external }).strict(),
+]);
 const review = {
   revisionId: id,
   purpose: key.default("internal"),
@@ -104,20 +117,49 @@ const create = z
   .object({ projectKey: key, title: text, goal, members: z.array(member).max(500).default([]) })
   .strict();
 const edit = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("addTask"), task }).strict(),
+  z.object({ kind: z.literal("addTask"), task: candidateTask }).strict(),
   z.object({ kind: z.literal("setInput"), key, input }).strict(),
   z.object({ kind: z.literal("removeInput"), key, slot: key }).strict(),
   z.object({ kind: z.literal("changeAssignee"), key, actor: key }).strict(),
 ]);
 const draft = z.union([
-  z.object({ draftId: id.optional(), draftRevision: version.optional(), plan: spec }).strict(),
+  z.object({ draftId: id.optional(), draftRevision: version.optional(), plan: candidatePlan }).strict(),
   z.object({ draftId: id, draftRevision: version, edit }).strict(),
 ]);
 const candidate = { planId: id, contentDigest: key };
-const result = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("plan"), plan: spec }).strict(),
-  z.object({ kind: z.literal("work"), item: key.default("result"), contentRef: text, digest: key }).strict(),
+const ask = {
+  recipient: key,
+  topic: z.enum(["question", "supplement", "assistance", "objection", "reminder"]),
+  message: text,
+};
+const answer = { message: text, needsReply: z.boolean().default(false) };
+const steering = z.discriminatedUnion("action", [
   z
+    .object({ action: z.literal("wait"), afterSeconds: z.number().int().min(30).max(604800).optional() })
+    .strict(),
+  z.object({ action: z.literal("ask"), ...assignment, ...ask }).strict(),
+  z.object({ action: z.literal("escalate") }).strict(),
+  z.object({ action: z.literal("reassign"), ...assignment, actor: key }).strict(),
+  z.object({ action: z.literal("replan"), instruction: text }).strict(),
+]);
+export const results = {
+  plan: z.object({ kind: z.literal("plan"), plan: candidatePlan }).strict(),
+  work: z.union([
+    z.object({ kind: z.literal("work"), item, ...external }).strict(),
+    z.object({ kind: z.literal("work"), item, content }).strict(),
+    z
+      .object({
+        kind: z.literal("work"),
+        outputs: z
+          .array(z.object({ item: key, content }).strict())
+          .min(1)
+          .max(50),
+      })
+      .strict(),
+    z.object({ kind: z.literal("work"), ask: z.object(ask).strict() }).strict(),
+    z.object({ kind: z.literal("work"), blocker: text }).strict(),
+  ]),
+  review: z
     .object({
       kind: z.literal("review"),
       revisionId: id,
@@ -125,9 +167,43 @@ const result = z.discriminatedUnion("kind", [
       reason: text,
     })
     .strict(),
-]);
+  message: z.object({ kind: z.literal("message"), messageId: id, ...answer }).strict(),
+  steer: z.object({ kind: z.literal("steer"), reason: text, decision: steering }).strict(),
+};
+const result = z.union([results.plan, results.work, results.review, results.message, results.steer]);
 export type Result = z.infer<typeof result>;
+const policy = z
+  .object({
+    enabled: z.boolean(),
+    pm: key,
+    instruction: text,
+    allowMessages: z.boolean().default(true),
+    allowReassign: z.boolean().default(false),
+    initialTaskLimit: z.number().int().min(0).max(50).default(0),
+    additionalTaskLimit: z.number().int().min(0).max(50).default(0),
+    decisionLimit: z.number().int().min(1).max(500).default(30),
+    riskWindowSeconds: z.number().int().min(0).max(2592000).default(86400),
+  })
+  .strict();
+export type Policy = z.infer<typeof policy>;
+export const internalCommands = new Set(["ReceiveResult", "CheckDue", "WakePM"]);
 export const commands = {
+  SetMemberProfile: z
+    .object({
+      actor: key,
+      skills: z.array(key).max(100),
+      available: z.boolean().default(true),
+      loadPercent: z.number().int().min(0).max(100).default(0),
+      capacity: z.number().int().min(1).max(500).default(1),
+    })
+    .strict(),
+  SetAutonomy: policy,
+  AskMember: z.object({ ...assignment, ...ask }).strict(),
+  ReplyMessage: z.object({ messageId: id, ...answer }).strict(),
+  WakePM: z.object({}).strict(),
+  RetryExecution: z
+    .object({ executionId: id, reason: text, confirmedNoEffect: z.boolean().default(false) })
+    .strict(),
   JoinProgram: z.object({ programId: id.optional(), title: key }).strict(),
   CoordinateProjects: z
     .object({

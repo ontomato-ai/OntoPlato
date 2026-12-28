@@ -1,3 +1,5 @@
+import { react } from "./autonomy.js";
+import { hermesProfile, hermesAdapter } from "./hermes.js";
 import type pg from "pg";
 import { z } from "zod";
 import { transaction } from "./database.js";
@@ -17,6 +19,14 @@ export type Job = {
   context: Record<string, unknown>;
 };
 
+const executionRoles: Record<Job["kind"], string[]> = {
+  message: ["owner", "pm", "worker", "reviewer", "coordinator"],
+  steer: ["pm"],
+  plan: ["owner", "pm"],
+  review: ["owner", "reviewer", "pm"],
+  work: ["worker", "owner", "pm"],
+};
+
 const receipt = z.discriminatedUnion("state", [
   z.object({ state: z.literal("running"), ref: z.string().min(1) }),
   z.object({ state: z.literal("succeeded"), result: z.unknown() }),
@@ -24,6 +34,8 @@ const receipt = z.discriminatedUnion("state", [
 ]);
 type Response = z.infer<typeof receipt>;
 export interface AgentAdapter {
+  replaySafe?: boolean;
+  cancel?(ref: string, operationKey: string): Promise<"cancelled" | "terminal" | "pending">;
   submit(job: Job): Promise<Response>;
   status(ref: string, job: Job): Promise<Response>;
 }
@@ -32,10 +44,24 @@ export type Registry = Map<string, AgentAdapter>;
 // The gateway owns the remote protocol. Endpoints are operator configuration, never plan data.
 export function httpAdapters(settings: string): Registry {
   const profiles = z
-    .record(z.object({ url: z.string().url(), token: z.string().min(1) }))
+    .record(
+      z.union([
+        hermesProfile,
+        z.object({
+          url: z.string().url(),
+          token: z.string().min(1),
+          protocol: z.literal("gateway").optional(),
+        }),
+      ]),
+    )
     .parse(JSON.parse(settings || "{}"));
   const registry: Registry = new Map();
-  for (const [name, { url, token }] of Object.entries(profiles)) {
+  for (const [name, profile] of Object.entries(profiles)) {
+    if (profile.protocol === "hermes") {
+      registry.set(name, hermesAdapter(profile));
+      continue;
+    }
+    const { url, token } = profile;
     const base = url.replace(/\/$/, "");
     async function request(job: Job, ref?: string) {
       const path = ref ? "/runs/" + encodeURIComponent(ref) : "/runs";
@@ -76,9 +102,41 @@ export class Worker {
       .query(`SELECT t.id,a.project_id FROM timer t JOIN assignment a ON a.id=t.assignment_id
       WHERE t.status='pending' AND t.due_at<=now() ORDER BY t.due_at LIMIT 25`);
     for (const timer of due.rows) await this.internal(timer.project_id, "CheckDue", { timerId: timer.id });
+    const wake = await this.pool
+      .query(`SELECT a.project_id FROM autonomy a JOIN project p ON p.id=a.project_id
+      WHERE p.status IN ('planning','active') AND (a.risk_at<=now() OR a.follow_up_at<=now()) LIMIT 25`);
+    for (const item of wake.rows) await this.internal(item.project_id, "WakePM", {});
+    await this.cancelOne();
     return due.rowCount;
   }
 
+  private async cancelOne() {
+    const row = (
+      await this.pool.query(`WITH target AS (
+      SELECT c.execution_id FROM cancellation c WHERE state='pending' AND next_attempt_at<=now()
+      ORDER BY next_attempt_at FOR UPDATE SKIP LOCKED LIMIT 1)
+      UPDATE cancellation c SET attempts=attempts+1,next_attempt_at=now()+interval '45 seconds',lease_token=gen_random_uuid()
+      FROM target t JOIN execution e ON t.execution_id=e.id JOIN runtime_binding r ON r.id=e.runtime_id
+      WHERE c.execution_id=e.id RETURNING c.*,e.external_ref,e.operation_key,r.adapter`)
+    ).rows[0];
+    if (!row) return;
+    const adapter = this.adapters.get(row.adapter);
+    let outcome = "pending";
+    if (!adapter?.cancel) outcome = "unsupported";
+    else if (row.external_ref) {
+      try {
+        outcome = await adapter.cancel(row.external_ref, row.operation_key);
+      } catch {
+        outcome = "pending";
+      }
+    }
+    if (outcome === "pending" && row.attempts >= 8) outcome = "unknown";
+    await this.pool.query(
+      `UPDATE cancellation SET state=$2,outcome=$3,next_attempt_at=now()+interval '5 seconds'
+      WHERE execution_id=$1 AND lease_token=$4`,
+      [row.execution_id, outcome === "pending" ? "pending" : "done", outcome, row.lease_token],
+    );
+  }
   private async claim() {
     return transaction(this.pool, async (db) => {
       const claim = await db.query(`WITH candidate AS (
@@ -111,11 +169,20 @@ export class Worker {
         });
         const saved = await db.query(
           `UPDATE outbox SET status=$3,last_error=$4,lease_token=NULL,lease_until=NULL,
+          attempts=CASE WHEN $4::text IS NULL THEN 0 ELSE attempts END,
           next_attempt_at=now()+make_interval(secs=>least(120,attempts*2))
           WHERE id=$1 AND lease_token=$2 AND status='leased' AND lease_until>clock_timestamp() RETURNING id`,
           [claim.id, claim.lease_token, state, error],
         );
-        if (!saved.rowCount) return;
+        if (!saved.rowCount) {
+          // Revocation can win the race with admission by the provider.
+          if (ref)
+            await db.query(
+              "UPDATE execution SET external_ref=$2 WHERE id=$1 AND status='cancelled' AND external_ref IS NULL",
+              [e.id, ref],
+            );
+          return;
+        }
         const executionState = state === "pending" ? (ref ? "running" : "queued") : state;
         await db.query(
           `UPDATE execution SET status=$2,external_ref=coalesce($3,external_ref),updated_at=now()
@@ -125,12 +192,14 @@ export class Worker {
         if (state === "unknown" || state === "failed") {
           const issueId = await p.openIssue("execution_" + state + ":" + e.id, e.assignment_id);
           if (issueId) {
+            await react(p, Boolean(e.context.policyId));
             await db.query("UPDATE project SET rev=rev+1 WHERE id=$1", [p.id]);
-            await db.query(
-              `INSERT INTO domain_event(project_id,rev,ordinal,command_id,actor_id,event_type,detail)
-              VALUES ($1,$2,0,$3,'taxis-worker','IssueOpened',$4)`,
-              [p.id, p.row.rev + 1, claim.lease_token, { issueId, executionId: e.id }],
-            );
+            for (const [i, event] of p.events.entries())
+              await db.query(
+                `INSERT INTO domain_event(project_id,rev,ordinal,command_id,actor_id,event_type,detail)
+              VALUES($1,$2,$3,$4,'taxis-worker',$5,$6)`,
+                [p.id, p.row.rev + 1, i, claim.lease_token, event.type, event.detail],
+              );
           }
         }
       });
@@ -142,13 +211,21 @@ export class Worker {
           domain: this.domain,
           system: true,
         });
-        const roles =
-          e.kind === "plan"
-            ? ["owner", "pm"]
-            : e.kind === "review"
-              ? ["owner", "reviewer", "pm"]
-              : ["worker", "owner", "pm"];
+        const roles = executionRoles[e.kind as Job["kind"]];
         if (!(await p.binding(e.actor_id, roles))) return false;
+        if (e.context.policyId) {
+          const current = await db.query(
+            "SELECT 1 FROM autonomy WHERE project_id=$1 AND policy_id=$2 AND policy->>'enabled'='true'",
+            [p.id, e.context.policyId],
+          );
+          if (!current.rowCount || !(await p.binding(e.actor_id, ["pm"]))) return false;
+        }
+        if (e.kind === "message") {
+          const answered = await db.query("SELECT 1 FROM work_message WHERE in_reply_to=$1", [
+            e.context.messageId,
+          ]);
+          if (answered.rowCount) return false;
+        }
         if (e.assignment_id) {
           const valid = await db.query(
             `SELECT 1 FROM assignment WHERE id=$1 AND status NOT IN ('revoked','closed')`,
@@ -170,12 +247,16 @@ export class Worker {
         return true;
       }
       if (!allowed) {
-        await finish("cancelled", "STALE_EXECUTION");
+        await finish("cancelled", "STALE_EXECUTION", e.external_ref);
         return true;
       }
       const adapter = this.adapters.get(e.adapter);
       if (!adapter) {
-        await finish("failed", "ADAPTER_UNAVAILABLE");
+        await finish("failed", "ADAPTER_UNAVAILABLE", e.external_ref);
+        return true;
+      }
+      if (!e.external_ref && adapter.replaySafe === false && claim.attempts > 1) {
+        await finish("unknown", "CHECK_ADMISSION");
         return true;
       }
       const job: Job = {
@@ -190,6 +271,7 @@ export class Worker {
       };
       const result = e.external_ref ? await adapter.status(e.external_ref, job) : await adapter.submit(job);
       if (result.state === "running") {
+        if (e.external_ref && result.ref !== e.external_ref) throw new Refusal("RUN_MISMATCH");
         await finish("pending", undefined, result.ref);
       } else if (result.state === "failed") {
         await finish("failed", "EXECUTOR_REJECTED");
@@ -203,8 +285,9 @@ export class Worker {
     } catch (error) {
       if (error instanceof Refusal && error.code === "LEASE_LOST") return true;
       const invalid = error instanceof Refusal || error instanceof z.ZodError;
+      const unsafe = !e.external_ref && this.adapters.get(e.adapter)?.replaySafe === false;
       await finish(
-        invalid || claim.attempts >= 5 ? "unknown" : "pending",
+        unsafe || invalid || claim.attempts >= 5 ? "unknown" : "pending",
         invalid ? "RESULT_REFUSED" : "TRANSPORT_UNCERTAIN",
         e.external_ref,
       );

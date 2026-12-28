@@ -1,6 +1,7 @@
 import type pg from "pg";
 import { zodToJsonSchema } from "zod-to-json-schema";
-import { commands, requireThat, type Identity } from "./contracts.js";
+import { roster } from "./staffing.js";
+import { internalCommands, results, commands, requireThat, type Identity } from "./contracts.js";
 import { transaction } from "./database.js";
 import { loadProject } from "./project.js";
 
@@ -82,9 +83,7 @@ export async function catalogue(pool: pg.Pool) {
       { fromClass: view(from), toClass: view(to), fromField: field, toField: "id", type: "fk", desc },
     ]),
   );
-  const operations = Object.entries(commands).filter(
-    ([name]) => !["ReceiveResult", "CheckDue"].includes(name),
-  );
+  const operations = Object.entries(commands).filter(([name]) => !internalCommands.has(name));
   const commandSchemas = Object.fromEntries(
     operations.map(([name, schema]) => [name, zodToJsonSchema(schema, { target: "jsonSchema7" })]),
   );
@@ -95,10 +94,16 @@ export async function catalogue(pool: pg.Pool) {
     relationshipDefs,
     commands: Object.keys(commandSchemas),
     commandSchemas,
-    readers: Object.keys(readers),
+    readers: [...Object.keys(readers), "MemberProfiles"],
     adapterProtocol: {
       version: 1,
-      kinds: ["plan", "work", "review"],
+      kinds: Object.keys(results),
+      resultSchemas: Object.fromEntries(
+        Object.entries(results).map(([kind, schema]) => [
+          kind,
+          zodToJsonSchema(schema, { target: "jsonSchema7" }),
+        ]),
+      ),
       idempotency: "operationKey",
       supports: ["submit", "status"],
     },
@@ -108,6 +113,20 @@ export async function catalogue(pool: pg.Pool) {
 }
 
 const readers = {
+  Autonomy: `SELECT policy_id,policy,remaining,added,risk_at,follow_up_at,pending FROM autonomy WHERE project_id=$1`,
+  ExecutionQueue: `SELECT e.id,e.kind,e.status,e.assignment_id,r.actor_id,e.external_ref,e.updated_at,
+    o.last_error,c.state AS cancellation,c.outcome,
+    CASE WHEN e.kind='steer' THEN e.result END AS recommendation
+    FROM execution e JOIN runtime_binding r ON r.id=e.runtime_id JOIN outbox o ON o.execution_id=e.id
+    LEFT JOIN cancellation c ON c.execution_id=e.id WHERE e.project_id=$1 ORDER BY e.updated_at DESC`,
+  Messages: `SELECT m.id,m.assignment_id,m.in_reply_to,m.sender,m.recipient,m.topic,m.body,m.sent_at,
+    (m.needs_reply AND a.status NOT IN ('closed','revoked') AND NOT EXISTS
+      (SELECT 1 FROM work_message n WHERE n.in_reply_to=m.id)) AS pending
+    FROM work_message m JOIN assignment a ON a.id=m.assignment_id WHERE a.project_id=$1
+    AND $2 IN (m.sender,m.recipient) ORDER BY m.sent_at`,
+  MyDeliverables: `SELECT d.id,d.content_ref,d.content,d.digest,d.item_key,d.revision_no,d.submitted_at
+    FROM deliverable_revision d JOIN assignment a ON d.assignment_id=a.id
+    WHERE a.project_id=$1 AND d.submitted_by=$2 ORDER BY d.submitted_at DESC`,
   CoordinationItems: `SELECT id,decision_id,instruction,expected_revision,status,resolution FROM coordination_item WHERE project_id=$1`,
   GoalProgress: `SELECT g.id,g.objective,g.kind,g.due_at,g.revision,g.target_quantity,g.unit,e.period_key,e.verdict,e.on_time,e.created_at
     FROM goal g LEFT JOIN LATERAL (SELECT DISTINCT ON (period_key) * FROM goal_evaluation WHERE goal_id=g.id
@@ -125,14 +144,14 @@ const readers = {
     LEFT JOIN readiness r ON r.plan_work_id=n.id WHERE p.id=$1 ORDER BY w.work_key`,
   MyAssignments: `SELECT a.id,a.round,a.status,w.work_key,n.title,a.accept_by,a.due_at,c.spec->'outputs' AS outputs,
     coalesce((SELECT jsonb_agg(jsonb_build_object('slot',i.slot_key,'revisionId',i.revision_id,
-        'acceptanceId',i.acceptance_id,'evidenceId',i.evidence_id,'contentRef',d.content_ref))
+        'acceptanceId',i.acceptance_id,'evidenceId',i.evidence_id,'contentRef',d.content_ref,'content',d.content,'digest',d.digest))
        FROM input_binding i LEFT JOIN deliverable_revision d ON d.id=i.revision_id WHERE i.assignment_id=a.id),'[]') AS inputs
     FROM assignment a JOIN role_binding b ON b.id=a.role_binding_id JOIN work w ON w.id=a.work_id
     JOIN plan_work n ON n.id=a.origin_plan_work_id JOIN work_contract c ON c.id=a.contract_id
     WHERE a.project_id=$1 AND a.actor_id=$2 AND a.status NOT IN ('revoked','closed')
       AND b.revoked_at IS NULL AND (b.valid_until IS NULL OR b.valid_until>now())
       AND inputs_valid(a.id) ORDER BY a.issued_at`,
-  ReviewQueue: `SELECT d.id,d.item_key,d.revision_no,d.content_ref,d.digest,d.submitted_by,a.id AS assignment_id,w.work_key,c.spec->>'purpose' AS purpose
+  ReviewQueue: `SELECT d.id,d.item_key,d.revision_no,d.content_ref,d.content,d.digest,d.submitted_by,a.id AS assignment_id,w.work_key,c.spec->>'purpose' AS purpose
     FROM deliverable_revision d JOIN assignment a ON d.assignment_id=a.id JOIN work w ON w.id=a.work_id
     JOIN plan_work n ON a.origin_plan_work_id=n.id JOIN work_contract c ON c.id=a.contract_id
     WHERE a.project_id=$1 AND n.reviewer=$2 AND a.status NOT IN ('revoked','closed') AND inputs_valid(a.id)
@@ -142,18 +161,22 @@ const readers = {
 };
 
 export async function read(pool: pg.Pool, identity: Identity, projectId: string, name: string) {
-  requireThat(Object.hasOwn(readers, name), "UNKNOWN_READER", 404);
+  requireThat(name === "MemberProfiles" || Object.hasOwn(readers, name), "UNKNOWN_READER", 404);
   return transaction(pool, async (db) => {
     await db.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY");
     const p = await loadProject(db, projectId, identity, false);
     if (name === "CoordinationQueue" || name === "CoordinationItems")
       await p.authorize("owner", "coordinator", "pm");
-    if (name === "PlanImpact") await p.authorize("owner", "pm");
+    if (["PlanImpact", "Autonomy", "ExecutionQueue", "MemberProfiles"].includes(name))
+      await p.authorize("owner", "pm");
     if (name === "ReviewQueue") await p.authorize("owner", "pm", "reviewer");
-    const params = ["MyAssignments", "ReviewQueue"].includes(name)
+    const params = ["MyAssignments", "ReviewQueue", "Messages", "MyDeliverables"].includes(name)
       ? [projectId, identity.actor]
       : [projectId];
-    const result = await db.query(readers[name as keyof typeof readers], params);
+    const result =
+      name === "MemberProfiles"
+        ? { rows: await roster(p) }
+        : await db.query(readers[name as keyof typeof readers], params);
     return {
       projectId,
       revision: p.row.rev,

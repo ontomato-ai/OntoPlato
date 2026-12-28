@@ -1,4 +1,5 @@
-import { requireThat, type Identity, type Payload } from "./contracts.js";
+import { requireThat, type Identity, type Payload, type Result } from "./contracts.js";
+import { roster } from "./staffing.js";
 import type { Db } from "./database.js";
 
 export type ProjectRow = {
@@ -47,11 +48,11 @@ export class Project {
     );
     return res.rows[0]!.id;
   }
-  async openIssue(reason: string, assignmentId: string | null = null) {
+  async openIssue(reason: string, assignmentId: string | null = null, resumeExecutionId?: string) {
     const result = await this.db.query(
-      `INSERT INTO issue(project_id,assignment_id,reason,owner_id)
-      VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING id`,
-      [this.id, assignmentId, reason, this.row.owner_id],
+      `INSERT INTO issue(project_id,assignment_id,reason,owner_id,resume_execution_id)
+      VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id`,
+      [this.id, assignmentId, reason, this.row.owner_id, resumeExecutionId],
     );
     if (result.rowCount) this.emit("IssueOpened", { issueId: result.rows[0].id, assignmentId, reason });
     return result.rows[0]?.id;
@@ -79,17 +80,28 @@ export class Project {
     );
     return res.rows[0].id as string;
   }
-  async queue(kind: "plan" | "work" | "review", actor: string, context: object, assignmentId?: string) {
+  async queue(kind: Result["kind"], actor: string, context: object, assignmentId?: string) {
     const runtime = await this.db.query(
       `SELECT * FROM runtime_binding WHERE project_id=$1 AND actor_id=$2 AND retired_at IS NULL`,
       [this.id, actor],
     );
     if (!runtime.rowCount) return null;
+    const goal = (
+      await this.db.query(
+        "SELECT id,objective,kind,due_at,evidence_key,target_quantity,unit,revision FROM goal WHERE project_id=$1 AND active",
+        [this.id],
+      )
+    ).rows[0];
+    const members = await roster(this);
+    const organization =
+      kind === "plan" || kind === "steer"
+        ? members
+        : members.map(({ actor, roles, skills }) => ({ actor, roles, skills }));
     const operationKey = crypto.randomUUID();
     const result = await this.db.query(
       `INSERT INTO execution(project_id,assignment_id,runtime_id,kind,operation_key,context)
       VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,
-      [this.id, assignmentId, runtime.rows[0].id, kind, operationKey, context],
+      [this.id, assignmentId, runtime.rows[0].id, kind, operationKey, { ...context, goal, organization }],
     );
     const executionId = result.rows[0].id as string;
     await this.db.query("INSERT INTO outbox(execution_id) VALUES($1)", [executionId]);

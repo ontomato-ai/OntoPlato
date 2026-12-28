@@ -156,6 +156,26 @@ export async function coordinate(p: Project, issueId: string, reason: string, ta
     requireThat(issue.owner_id === p.actor || p.actor === p.row.owner_id, "FORBIDDEN", 403);
     const decisionId = await p.decision("coordination", issueId, "resolved", reason);
     await p.db.query("UPDATE issue SET status='closed',resolution=$2 WHERE id=$1", [issueId, reason]);
+    if (issue.resume_execution_id) {
+      const suspended = (
+        await p.db.query(
+          `SELECT e.context,a.actor_id FROM execution e
+        JOIN assignment a ON a.id=e.assignment_id
+        WHERE e.project_id=$1 AND e.id=$2 AND a.id=$3 AND e.kind='work'
+          AND a.status='in_progress' AND inputs_valid(a.id)
+          AND NOT EXISTS(SELECT 1 FROM execution pending WHERE pending.assignment_id=a.id
+            AND pending.kind='work' AND pending.status IN ('queued','running','unknown'))`,
+          [p.id, issue.resume_execution_id, issue.assignment_id],
+        )
+      ).rows[0];
+      if (suspended)
+        await p.queue(
+          "work",
+          suspended.actor_id,
+          { ...suspended.context, resolution: { issueId, blocker: issue.reason, answer: reason } },
+          issue.assignment_id,
+        );
+    }
     p.emit("IssueResolved", { issueId, decisionId });
   }
   return { issueId };

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { requireThat, type Payload, type Task } from "./contracts.js";
 import { advance, liveInputs, revoke } from "./dispatch.js";
 import type { Project } from "./project.js";
@@ -48,11 +49,14 @@ export async function submit(p: Project, data: Payload<"SubmitDeliverable">) {
     [a.id, data.item],
   );
   requireThat(!previous.rowCount || previous.rows[0].verdict === "rework", "ITEM_ALREADY_SUBMITTED");
+  const content = "content" in data ? data.content : undefined;
+  const reference = "contentRef" in data ? data.contentRef : "taxis:" + crypto.randomUUID();
+  const checksum = "digest" in data ? data.digest : createHash("sha256").update(data.content).digest("hex");
   const row = await p.db.query(
-    `INSERT INTO deliverable_revision(work_id,assignment_id,item_key,revision_no,submitted_by,content_ref,digest)
-    SELECT $1,$2,$3,coalesce(max(revision_no),0)+1,$4,$5,$6 FROM deliverable_revision
+    `INSERT INTO deliverable_revision(work_id,assignment_id,item_key,revision_no,submitted_by,content_ref,digest,content)
+    SELECT $1,$2,$3,coalesce(max(revision_no),0)+1,$4,$5,$6,$7 FROM deliverable_revision
     WHERE work_id=$1 AND item_key=$3 RETURNING id,revision_no`,
-    [a.work_id, a.id, data.item, p.actor, data.contentRef, data.digest],
+    [a.work_id, a.id, data.item, p.actor, reference, checksum, content],
   );
   const revisionId = row.rows[0].id as string;
   const delivered = await p.db.query(
@@ -77,8 +81,10 @@ export async function submit(p: Project, data: Payload<"SubmitDeliverable">) {
       revisionId,
       round: a.round,
       item: data.item,
-      contentRef: data.contentRef,
-      digest: data.digest,
+      contentRef: reference,
+      content,
+      digest: checksum,
+      contract: spec,
       ruleVersion: spec.ruleVersion,
       purpose: spec.purpose,
     },
@@ -144,7 +150,7 @@ export async function review(p: Project, data: Payload<"AcceptWork">, approve: b
     if (attempts.rows[0].n <= a.spec.automaticReworkLimit) {
       const inputs = await p.db.query(
         `SELECT i.slot_key AS slot,i.revision_id AS "revisionId",i.evidence_id AS "evidenceId",
-        d.content_ref AS "contentRef" FROM input_binding i LEFT JOIN deliverable_revision d ON d.id=i.revision_id WHERE i.assignment_id=$1`,
+        d.content_ref AS "contentRef",d.content,d.digest,i.acceptance_id AS "acceptanceId",i.purpose FROM input_binding i LEFT JOIN deliverable_revision d ON d.id=i.revision_id WHERE i.assignment_id=$1`,
         [a.id],
       );
       await p.queue(
@@ -155,11 +161,17 @@ export async function review(p: Project, data: Payload<"AcceptWork">, approve: b
           round: a.round,
           contract: a.spec,
           inputs: inputs.rows,
-          rework: { revisionId: revision.id, item: revision.item_key, reason: data.reason },
+          rework: {
+            revisionId: revision.id,
+            item: revision.item_key,
+            reason: data.reason,
+            content: revision.content,
+            contentRef: revision.content_ref,
+          },
         },
         a.id,
       );
-    }
+    } else p.emit("ReworkLimitReached", { assignmentId: a.id, revisionId: revision.id, reason: data.reason });
     return { decisionId };
   }
   const accepted = await p.db.query(
@@ -175,6 +187,7 @@ export async function review(p: Project, data: Payload<"AcceptWork">, approve: b
       a.id,
     ]);
     await p.db.query("UPDATE work SET status='fulfilled' WHERE id=$1", [a.work_id]);
+    p.emit("WorkFulfilled", { assignmentId: a.id });
   }
   await advance(p);
   return { decisionId };

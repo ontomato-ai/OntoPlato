@@ -1,4 +1,5 @@
 import { requireThat, type Task } from "./contracts.js";
+import { available, qualified, roster } from "./staffing.js";
 import { Project } from "./project.js";
 
 interface Entry {
@@ -11,6 +12,7 @@ interface Entry {
   reviewer: string;
   spec: Task;
   held: boolean;
+  previous_reasons: string[] | null;
 }
 interface BoundInput {
   slot: string;
@@ -20,6 +22,8 @@ interface BoundInput {
   acceptanceId?: string;
   evidenceId?: string;
   contentRef?: string;
+  content?: string;
+  digest?: string;
 }
 export async function revoke(p: Project, id: string, reason: string) {
   const ended = await p.db.query(
@@ -30,6 +34,15 @@ export async function revoke(p: Project, id: string, reason: string) {
   requireThat(ended.rowCount, "STALE_ASSIGNMENT");
   await p.db.query("UPDATE work SET status='planned' WHERE id=$1", [ended.rows[0].work_id]);
   await p.db.query("UPDATE timer SET status='cancelled' WHERE assignment_id=$1 AND status='pending'", [id]);
+  const external = await p.db.query(
+    `SELECT e.id FROM execution e JOIN outbox o ON e.id=o.execution_id
+    WHERE e.assignment_id=$1 AND (e.status IN ('running','unknown') OR (e.status='queued' AND o.status='leased'))`,
+    [id],
+  );
+  for (const e of external.rows) {
+    await p.db.query("INSERT INTO cancellation(execution_id) VALUES ($1) ON CONFLICT DO NOTHING", [e.id]);
+    await p.openIssue("verify_external_effect:" + e.id, id);
+  }
   await p.db.query(
     `UPDATE execution SET status='cancelled',updated_at=now()
       WHERE assignment_id=$1 AND status IN ('queued','running','waiting_input','unknown')`,
@@ -67,7 +80,7 @@ async function resolveInputs(p: Project, entry: Entry) {
       continue;
     }
     const accepted = await p.db.query(
-      `SELECT a.id AS acceptance_id,d.id AS revision_id,d.content_ref
+      `SELECT a.id AS acceptance_id,d.id AS revision_id,d.content_ref,d.content,d.digest
         FROM deliverable_revision d
         JOIN assignment s ON s.id=d.assignment_id
         JOIN acceptance a ON a.revision_id=d.id
@@ -86,6 +99,8 @@ async function resolveInputs(p: Project, entry: Entry) {
         revisionId: row.revision_id,
         acceptanceId: row.acceptance_id,
         contentRef: row.content_ref,
+        content: row.content ?? undefined,
+        digest: row.digest,
       });
   }
   return { inputs, reasons };
@@ -141,7 +156,7 @@ async function issue(p: Project, entry: Entry, actor: string, bindingId: string,
 export async function advance(p: Project, change?: { workId: string; actor: string }) {
   if (p.row.status !== "active") return;
   const candidates = await p.db.query<Entry>(
-    `SELECT n.*,w.work_key,w.status,w.held,c.spec FROM plan_work n
+    `SELECT n.*,w.work_key,w.status,w.held,c.spec,r.reasons AS previous_reasons FROM plan_work n LEFT JOIN readiness r ON r.plan_work_id=n.id
     JOIN work w ON w.id=n.work_id JOIN work_contract c ON c.id=n.contract_id
     WHERE n.plan_version_id=$1 AND w.status='planned' ORDER BY w.work_key`,
     [p.row.active_plan_id],
@@ -151,10 +166,14 @@ export async function advance(p: Project, change?: { workId: string; actor: stri
       candidates.rows.some((t) => t.work_id === change.workId),
       "WORK_NOT_IN_PLAN",
     );
+  const members = await roster(p);
   for (const entry of candidates.rows) {
     const actor = change?.workId === entry.work_id ? change.actor : entry.assignee;
     const binding = await p.binding(actor, ["worker", "pm", "owner"]);
     const { inputs, reasons } = await resolveInputs(p, entry);
+    const member = members.find((m) => m.actor === actor);
+    if (member && (!qualified(member, entry.spec) || !available(member)))
+      reasons.push("assignee_unavailable");
     if (entry.held) reasons.push("withdrawn");
     if (!binding) reasons.push("no_assignee");
     if (!(await p.binding(entry.reviewer, ["pm", "owner", "reviewer"]))) reasons.push("no_reviewer");
@@ -170,7 +189,16 @@ export async function advance(p: Project, change?: { workId: string; actor: stri
       ON CONFLICT(plan_work_id) DO UPDATE SET verdict=$2,reasons=$3,evaluated_at=now()`,
       [entry.id, verdict, reasons],
     );
+    const staffingProblem = reasons.find((reason) =>
+      ["no_assignee", "no_reviewer", "assignee_unavailable"].includes(reason),
+    );
+    if (staffingProblem && !entry.previous_reasons?.includes(staffingProblem)) {
+      p.emit("StaffingBlocked", { workKey: entry.work_key, actor, reason: staffingProblem });
+    }
     if (change?.workId === entry.work_id) requireThat(binding && !reasons.length, "REASSIGNMENT_BLOCKED");
-    if (binding && !reasons.length) await issue(p, entry, actor, binding.id, inputs);
+    if (binding && member && !reasons.length) {
+      await issue(p, entry, actor, binding.id, inputs);
+      member.assigned++;
+    }
   }
 }
