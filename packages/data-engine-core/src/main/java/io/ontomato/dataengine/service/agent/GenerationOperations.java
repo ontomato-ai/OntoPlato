@@ -289,7 +289,8 @@ public class GenerationOperations {
             }
             var query = com.alibaba.fastjson2.JSON.parseObject(
                 com.alibaba.fastjson2.JSON.toJSONString(rawDsl, com.alibaba.fastjson2.JSONWriter.Feature.WriteMapNullValue));
-            io.ontomato.dataengine.dataAdapter.DslGrammarValidator.validate(query, definitions);
+            io.ontomato.dataengine.dataAdapter.DslJoinGrainGate.validate(
+                query, definitions, QuerySourceAnalysis.relationships(rule));
             QueryPermissions.restrictRelations(query, rule, permission);
             QueryPermissions.resolveTextConditions(query, definitions, permission);
             var analysis = QuerySourceAnalysis.fromDsl(query, definitions, QuerySourceAnalysis.relationships(rule));
