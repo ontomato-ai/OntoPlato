@@ -135,7 +135,7 @@ const readers = {
     o.last_error,c.state AS cancellation,c.outcome,
     CASE WHEN e.kind='steer' THEN e.result END AS recommendation
     FROM execution e JOIN runtime_binding r ON r.id=e.runtime_id JOIN outbox o ON o.execution_id=e.id
-    LEFT JOIN cancellation c ON c.execution_id=e.id WHERE e.project_id=$1 ORDER BY e.updated_at DESC`,
+    LEFT JOIN cancellation c ON c.execution_id=e.id WHERE e.project_id=$1 AND e.kind<>'draft' ORDER BY e.updated_at DESC`,
   Messages: `SELECT m.id,m.assignment_id,m.in_reply_to,m.sender,m.recipient,m.topic,m.body,m.sent_at,
     (m.needs_reply AND a.status NOT IN ('closed','revoked') AND NOT EXISTS
       (SELECT 1 FROM work_message n WHERE n.in_reply_to=m.id)) AS pending

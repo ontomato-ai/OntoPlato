@@ -41,7 +41,7 @@ public class TaxisBridge implements NativeActionExecutor {
             "CreateProject", "BindRole", "RevokeRole", "SetMemberProfile", "SetRuntimeBinding",
             "SetAutonomy", "AskMember", "ReplyMessage", "RetryExecution", "RequestPlan", "SavePlanDraft",
             "ProposePlan", "ApprovePlan", "RejectPlan", "AcknowledgeAssignment", "StartWork",
-            "SubmitDeliverable", "AcceptWork", "RequestRework", "RevokeDecision", "ReassignWork",
+            "RequestDraft", "SubmitDeliverable", "AcceptWork", "RequestRework", "RevokeDecision", "ReassignWork",
             "WithdrawAssignment", "DelegateWork", "ReportBlocker", "RecordFeedback", "EscalateIssue",
             "ResolveIssue", "RecordObservation", "EvaluateGoal", "CloseProject", "PauseProject",
             "ResumeProject", "TerminateProject", "ReviseGoal", "RecordReservation", "SettleReservation",

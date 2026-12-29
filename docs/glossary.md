@@ -24,6 +24,10 @@ This glossary is the canonical Chinese ↔ English terminology reference for `do
 | 个人工作台 | Personal workspace | `workbench-server` (`builtins.ts`), `builtin-panels` (`workspace/personal-workspace/panel.json`) | Default landing page (`/home`). |
 | Taxis | Taxis | `applications/taxis.json` | Built-in application. |
 | 开通 Taxis | Enable Taxis | `apps/workbench/web/src/taxis/text.ts` | Domain administrator. |
+| 工作委派 | Assignments | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
+| 请助手起草 | Draft with assistant | `apps/workbench/web/src/taxis/text.ts` | Taxis manual assignment. |
+| 生成草稿 | Generate draft | `apps/workbench/web/src/taxis/text.ts` | Private suggestion. |
+| 确认提交 | Confirm and submit | `apps/workbench/web/src/taxis/text.ts` | Submit for independent review. |
 | 创建项目 | Create project | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
 | 目标类型 | Goal type | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
 | 达成判据 | Success criterion | `apps/workbench/web/src/taxis/text.ts` | Taxis. |

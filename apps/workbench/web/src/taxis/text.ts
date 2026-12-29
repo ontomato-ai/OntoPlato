@@ -9,6 +9,8 @@ const labels: Record<string, [string, string, string, string, string, string, st
   已关闭: ["Closed", "已關閉", "終了", "مغلق", "Clôturé", "Geschlossen", "Chiuso"],
   已终止: ["Terminated", "已終止", "中止", "منتهي", "Interrompu", "Beendet", "Terminato"],
   草稿: ["Draft", "草稿", "下書き", "مسودة", "Brouillon", "Entwurf", "Bozza"],
+  正在起草: ["Drafting", "正在起草", "下書き中", "جارٍ إعداد المسودة", "Rédaction en cours", "Entwurf in Arbeit", "Bozza in corso"],
+  起草未完成: ["Draft incomplete", "起草未完成", "下書き未完了", "المسودة غير مكتملة", "Brouillon incomplet", "Entwurf unvollständig", "Bozza incompleta"],
   待批准: [
     "Awaiting approval",
     "待核准",
@@ -644,6 +646,26 @@ const english: Record<string, string> = {
   允许同等资格换人: "Allow equivalent reassignment",
   开始工作: "Start work",
   提交成果: "Submit deliverable",
+  请助手起草: "Draft with assistant",
+  生成草稿: "Generate draft",
+  确认提交: "Confirm and submit",
+  退回意见: "Rework feedback",
+  起草要求: "Drafting instructions",
+  我的平台助手: "My OntoPlato assistant",
+  随附材料: "Include selected inputs",
+  "将在本域以你的身份调用所选 OntoPlato 助手。发送工作标题、成果项、验收标准、退回意见、起草要求和勾选的材料。":
+    "The selected OntoPlato assistant runs as you in this domain. It receives the title, item, criteria, feedback, instructions and checked inputs.",
+  "没有可用助手。可直接提交成果，或请管理员为本项目登记你的智能体。":
+    "No assistant available. Submit manually or ask an administrator to register your agent for this project.",
+  "请核对并修改正文。确认后以你的名义提交给验收人。":
+    "Review and edit the text. Confirm to submit it under your name for independent review.",
+  "可关闭窗口，稍后从这条委派查看草稿。":
+    "You can close this dialog and return to this assignment for your draft.",
+  "仅支持本人已接收且仍可提交的人工工作。请核对项目权限和委派状态。":
+    "Drafting requires a current manual assignment you have acknowledged. Check the project permissions and assignment status.",
+  "材料过长，请减少勾选的内容。": "Too much material. Select fewer inputs.",
+  "当前没有待提交的成果项。": "There are no items awaiting submission.",
+  "关闭将丢弃本次编辑，保留助手原稿。": "Closing discards your edits and keeps the original suggestion.",
   重新委派: "Reassign",
   "新责任人 ID": "New assignee ID",
   报告阻塞: "Report blocker",

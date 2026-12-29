@@ -33,6 +33,7 @@ import {
 import { text } from "./text";
 import ExecutionPicker from "./ExecutionPicker.vue";
 import EffectReviewDialog from "./EffectReviewDialog.vue";
+import DraftDialog from "./DraftDialog.vue";
 import PlanEditor from "./PlanEditor.vue";
 import {
   draftOf,
@@ -201,6 +202,16 @@ const formError = ref("");
 const project = computed(() => projects.value.find((row) => row.id === projectId.value));
 const owner = computed(() => Boolean(currentUser && currentUser === project.value?.owner_id));
 const effectDialog = ref<{ row: Row; action: string; retry: boolean }>();
+const draftAssignment = ref<Row>();
+const canDraft = computed(() =>
+  Boolean(project.value?.status === "active" && currentUser &&
+    access.value?.actions.RequestDraft && access.value.actions.SubmitDeliverable),
+);
+async function closeDraft(saved: boolean) {
+  draftAssignment.value = undefined;
+  feedback.value = saved ? text("操作成功") : "";
+  await refresh(true, projectId.value);
+}
 function effectAction(key: string) {
   if (!owner.value) return;
   if (key === "effects") return access.value?.actions.ResolveIssue;
@@ -629,6 +640,19 @@ watch(section, () => {
                   <span v-else>{{ display.cell(row, field) }}</span>
                 </template>
               </el-table-column>
+              <el-table-column v-if="key === 'assignments' && section === 'tasks' && canDraft" fixed="right" width="158">
+                <template #default="{ row }">
+                  <el-button
+                    v-if="row.actor_id === currentUser && ['acknowledged', 'in_progress'].includes(row.status)"
+                    link
+                    type="primary"
+                    :disabled="busy || saving"
+                    @click="draftAssignment = row"
+                  >
+                    {{ text("请助手起草") }}
+                  </el-button>
+                </template>
+              </el-table-column>
               <el-table-column v-if="effectAction(key)" fixed="right" width="146">
                 <template #default="{ row }">
                   <el-button v-if="key === 'effects' || Number(row.can_retry) === 1" link type="primary" :disabled="busy || saving" @click="reviewEffect(key, row)">
@@ -650,6 +674,13 @@ watch(section, () => {
         <el-button type="primary" :loading="saving" @click="enable">{{ text("开通 Taxis") }}</el-button>
       </template>
     </el-empty>
+    <draft-dialog
+      v-if="draftAssignment && project && access"
+      :assignment="draftAssignment"
+      :project="project"
+      :actions="access.actions"
+      @close="closeDraft"
+    />
     <effect-review-dialog
       v-if="effectDialog && project"
       v-bind="effectDialog"

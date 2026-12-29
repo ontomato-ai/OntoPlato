@@ -7,6 +7,7 @@ import { execute } from "../src/engine.js";
 import { read, catalogue } from "../src/read.js";
 import { httpAdapters, Worker, type AgentAdapter, type Job } from "../src/worker.js";
 import { http } from "../src/http.js";
+import { readDrafts } from "../src/drafts.js";
 
 const domain = "check_" + crypto.randomUUID().replaceAll("-", "").slice(0, 16);
 const admin = new pg.Pool();
@@ -326,6 +327,165 @@ function session(profiles?: import("../src/resources.js").Profiles) {
     },
   };
 }
+
+it("[assisted-draft] keeps suggestions private through rework and hands off only the accepted edit", async () => {
+  const profiles = parseProfiles("");
+  const s = session(profiles);
+  await s.create();
+  const profile = {
+    protocol: "ontoplato" as const,
+    actor: "alex",
+    projectIds: [s.id],
+    platformDomain: "site",
+    url: "https://example.invalid",
+    token: "private",
+    agents: { writer: { providerId: "ontology", agentId: "writer" } },
+  };
+  profiles.configured.assistant = profile;
+  profiles.configured.colleague = { ...profile, actor: "bea" };
+  await s.activate({ tasks: [{ ...A, criteria: "Cite sources", automaticReworkLimit: 1 }, B] });
+  const ref = await s.start("alex");
+  const query = { purpose: "draft", projectId: s.id, ...ref };
+  const options = (actor = "alex") => readDrafts(pool, profiles, { domain, actor }, query);
+  const request = { ...ref, item: "report", adapter: "assistant", agentRef: "writer" };
+  expect((await options()).resources.map((r) => r.adapter)).toEqual(["assistant"]);
+  await expect(options(owner)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  await expect(s.send("pm", "RequestDraft", request)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  await expect(s.send("alex", "RequestDraft", { ...request, adapter: "colleague" })).rejects.toMatchObject({
+    code: "RESOURCE_NOT_GRANTED",
+  });
+  await expect(s.send("alex", "RequestDraft", { ...request, slots: ["other"] })).rejects.toMatchObject({
+    code: "INVALID_DRAFT_INPUT",
+  });
+  const worker = new Worker(
+    pool,
+    domain,
+    new Map<string, AgentAdapter>([
+      [
+        "assistant",
+        {
+          async submit(job) {
+            expect(job.kind).toBe("draft");
+            expect(job.context).not.toHaveProperty("organization");
+            expect(job.context).not.toHaveProperty("goal");
+            return { state: "succeeded", result: { kind: "draft", content: "Suggestion" } };
+          },
+          async status() {
+            throw Error("Unexpected poll");
+          },
+        },
+      ],
+    ]),
+  );
+  const first = await s.send("alex", "RequestDraft", request);
+  await expect(s.send("alex", "RequestDraft", request)).rejects.toMatchObject({ code: "DRAFT_PENDING" });
+  const confirm = (draftId: string, content: string) =>
+    s.send("alex", "SubmitDeliverable", { ...ref, item: "report", draftId, content });
+  await expect(confirm(first.draftId, "early")).rejects.toMatchObject({ code: "INVALID_DRAFT" });
+  await worker.once();
+  expect((await options()).drafts).toMatchObject([{ id: first.draftId, content: "Suggestion" }]);
+  await expect(options("pm")).rejects.toMatchObject({ code: "FORBIDDEN" });
+  expect(await s.rows(owner, "ExecutionQueue")).toEqual([]);
+  expect(await s.rows("alex", "MyDeliverables")).toEqual([]);
+  expect(await s.rows("pm", "ReviewQueue")).toEqual([]);
+  expect(await s.assignments("bea")).toEqual([]);
+  profile.projectIds = [];
+  expect((await options()).drafts).toEqual([]);
+  await expect(confirm(first.draftId, "withdrawn")).rejects.toMatchObject({ code: "RESOURCE_NOT_GRANTED" });
+  profile.projectIds = [s.id];
+  const d1 = await confirm(first.draftId, "First edit");
+  expect(await s.rows("pm", "ReviewQueue")).toMatchObject([{ content: "First edit", submitted_by: "alex" }]);
+  await s.send("pm", "RequestRework", { revisionId: d1.revisionId, reason: "Missing totals" });
+  expect((await options()).outputs).toEqual([{ item: "report", rework: "Missing totals" }]);
+  await expect(confirm(first.draftId, "stale")).rejects.toMatchObject({ code: "INVALID_DRAFT" });
+  expect(await s.assignments("bea")).toEqual([]);
+  const second = await s.send("alex", "RequestDraft", request);
+  await worker.once();
+  const d2 = await confirm(second.draftId, "Second edit");
+  expect(d2.revisionNo).toBe(2);
+  expect(await s.assignments("bea")).toEqual([]);
+  await s.send("pm", "AcceptWork", { revisionId: d2.revisionId });
+  await expect(s.send("pm", "AcceptWork", { revisionId: d2.revisionId })).rejects.toThrow();
+  expect(await s.assignments("bea")).toMatchObject([
+    { inputs: [{ content: "Second edit", revisionId: d2.revisionId }] },
+  ]);
+  const next = await s.start("bea");
+  const suggestion = await s.send("bea", "RequestDraft", {
+    ...next,
+    adapter: "colleague",
+    agentRef: "writer",
+    slots: ["requirements"],
+  });
+  const context = (await pool.query("SELECT context FROM execution WHERE id=$1", [suggestion.draftId]))
+    .rows[0].context;
+  expect(context.inputs).toEqual([{ slot: "requirements", content: "Second edit" }]);
+  await s.submit("bea", next, "manual", "result");
+  const late = await execute(
+    pool,
+    { domain, actor: "worker", system: true },
+    {
+      schemaVersion: 1,
+      commandId: crypto.randomUUID(),
+      commandName: "ReceiveResult",
+      projectId: s.id,
+      payload: { executionId: suggestion.draftId, result: { kind: "draft", content: "Late suggestion" } },
+    },
+    profiles,
+  );
+  expect(late.disposition).toBe("historical");
+  expect(await s.rows("review", "ReviewQueue")).toMatchObject([{ content_ref: "manual" }]);
+});
+
+it("prevents a queued suggestion switching to a gateway or following a reassignment", async () => {
+  const profiles = parseProfiles("");
+  const s = session(profiles);
+  await s.create();
+  const profile = {
+    protocol: "ontoplato" as const,
+    actor: "alex",
+    projectIds: [s.id],
+    platformDomain: "site",
+    token: "private",
+    url: "https://example.invalid",
+    agents: { writer: { providerId: "ontology", agentId: "writer" } },
+  };
+  profiles.configured.writer = profile;
+  await s.activate();
+  const ref = await s.start("alex");
+  const request = { ...ref, item: "report", adapter: "writer", agentRef: "writer" };
+  const first = await s.send("alex", "RequestDraft", request);
+  profiles.configured.writer = { url: "https://example.invalid", token: "gateway" };
+  const registry = httpAdapters("");
+  registry.profiles = profiles;
+  await new Worker(pool, domain, registry).once();
+  const failed = await pool.query("SELECT status,last_error FROM outbox WHERE execution_id=$1", [
+    first.draftId,
+  ]);
+  expect(failed.rows).toEqual([{ status: "failed", last_error: "EXECUTOR_KIND_MISMATCH" }]);
+  await expect(
+    s.send(owner, "RetryExecution", { executionId: first.draftId, reason: "retry", confirmedNoEffect: true }),
+  ).rejects.toMatchObject({ code: "INVALID_EXECUTION" });
+  profiles.configured.writer = profile;
+  const second = await s.send("alex", "RequestDraft", request);
+  await s.send("pm", "ReassignWork", { ...ref, actor: "bea", reason: "Cover" });
+  await expect(
+    readDrafts(pool, profiles, { actor: "alex", domain }, { purpose: "draft", projectId: s.id, ...ref }),
+  ).rejects.toMatchObject({ code: "STALE_ASSIGNMENT" });
+  const late = await execute(
+    pool,
+    { domain, actor: "worker", system: true },
+    {
+      schemaVersion: 1,
+      commandId: crypto.randomUUID(),
+      commandName: "ReceiveResult",
+      projectId: s.id,
+      payload: { executionId: second.draftId, result: { kind: "draft", content: "Late suggestion" } },
+    },
+    profiles,
+  );
+  expect(late.disposition).toBe("historical");
+  expect(await s.rows("pm", "ReviewQueue")).toEqual([]);
+});
 
 it("[standalone] runs planning, delegation, timeout, coordination, replanning and goal checks without Paperclip", async () => {
   const s = session();

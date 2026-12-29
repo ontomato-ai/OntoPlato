@@ -26,8 +26,9 @@
 - `TAXIS_DB_PASSWORD`、`TAXIS_RUNTIME_PASSWORD`、`TAXIS_READER_PASSWORD` 和 `TAXIS_BRIDGE_KEY` 分别使用独立的 32 字节随机值，编码为十六进制。数据引擎通过 `TAXIS_DOMAINS` 连接指定域。运行服务与一次性迁移使用不同数据库身份。
 - 每个域自带 OntoPlato 智能体和工作流两个执行适配器。Compose 将 `TAXIS_PLATFORM_DOMAIN_ID` 和当前部署的内部网关地址 `TAXIS_PLATFORM_URL` 传给 Taxis。由域管理员登记资源、选择执行成员并授权给项目。管理入口需要 `taxis.executors` 权限和域管理员身份。项目查询还会校验动作范围及项目职责。
 - 可在 **系统设置 → 连接 → 执行适配器** 新增多套 Hermes 或外部网关实例。服务端可选的 `TAXIS_EXECUTORS` 保留已有连接、别名和授权范围，平台预置资源归入对应内置适配器。使用该配置预置的连接由部署人员维护。
-- 本次升级先备份数据库和站点配置，再用新镜像执行 `taxis-migrate` 至 `013_effect_decision.sql`，然后重新创建 Taxis 服务。资源执行凭据和外部令牌在私有表中加密保存。恢复时需使用原域别名和 `TAXIS_BRIDGE_KEY`。轮换桥接密钥后，在管理界面为外部实例重新填写令牌，并重新保存内置资源授权。
+- 本次升级先备份数据库和站点配置，再用新镜像执行 `taxis-migrate` 至 `014_assisted_drafts.sql`，然后重新创建 Taxis 服务。资源执行凭据和外部令牌在私有表中加密保存。恢复时需使用原域别名和 `TAXIS_BRIDGE_KEY`。轮换桥接密钥后，在管理界面为外部实例重新填写令牌，并重新保存内置资源授权。
 - 已开通的域升级后，由域管理员调用 `POST /api/data-query/taxis/install` 并提交 `{}`，登记只读视图 `taxis_goal_control_v1` 和 `taxis_effect_review_v1`。将外部操作核实视图限于获授权的项目负责人、经理和协调人。新增的 `taxis_effect_decision_v1` 包含凭据引用和说明，按项目仅授权给负责人。核实与重试分别检查 `ResolveIssue` 和 `RetryExecution` 动作权限。核对升级前未结的执行记录。按项目范围授权，将 `review_reason` 限于获授权的管理人员。升级后检查原有目标的达成判据和等待中的复查时间。
+- 重新登记后，按项目向需要起草的成员授权 `RequestDraft`，核对该成员的智能体登记及独立的 `SubmitDeliverable` 权限。起草授权包含查看本人当前委派的输入正文和草稿。草稿保存在 Taxis 私有执行记录中。
 - 启动 `taxis-db`，运行 `taxis-migrate`，确认成功退出，再启动 `taxis`。确认健康后重新创建 `data-engine`，从应用广场开通并检查原业务源及只读源。数据库使用独立卷 `taxis_data`。包含数据库变更的升级需要先备份并重新运行迁移，自动更新镜像时也要执行这一步。
 
 ## 挂载现场自备执行引擎

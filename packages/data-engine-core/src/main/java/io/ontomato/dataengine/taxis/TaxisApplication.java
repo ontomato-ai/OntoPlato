@@ -120,7 +120,8 @@ public class TaxisApplication {
         String domain = user.getDomainId();
         String project = TaxisBridge.uuid(body.getString("projectId"));
         boolean planning = "plan".equals(body.getString("purpose"));
-        String operation = planning ? "SavePlanDraft" : "SetRuntimeBinding";
+        boolean drafting = "draft".equals(body.getString("purpose"));
+        String operation = drafting ? "RequestDraft" : planning ? "SavePlanDraft" : "SetRuntimeBinding";
         var action = action(TaxisBridge.id(domain, operation));
         if (action == null || !executor.supports(action) || !domain.equals(action.getDomainId()))
             throw new OwnerRefusal("TAXIS_DISABLED", "Taxis actions are unavailable");
@@ -128,6 +129,11 @@ public class TaxisApplication {
         if (!grant.admitted() || !queries.actionTargetExists(action.getTarget(), project, grant, queryAccess.access(request)))
             throw new OwnerRefusal("TAXIS_FORBIDDEN", "Project outside the action scope");
         var query = JSONObject.of("projectId", project);
+        if (drafting) {
+            query.put("purpose", "draft");
+            query.put("assignmentId", TaxisBridge.uuid(body.getString("assignmentId")));
+            query.put("round", body.get("round"));
+        }
         if (planning && body.containsKey("planId")) query.put("planId", TaxisBridge.uuid(body.getString("planId")));
         return executor.resources(user, query);
     }

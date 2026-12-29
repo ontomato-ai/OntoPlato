@@ -42,7 +42,7 @@ const approval = {
     },
   ],
 };
-async function platform(handler: (url: string, data: Record<string, any>) => object) {
+async function platform(handler: (url: string, data: Record<string, any>, preview: boolean) => object) {
   const token = randomUUID();
   const server = createServer(async (req, res) => {
     if (req.headers["x-api-key"] !== token) {
@@ -63,7 +63,11 @@ async function platform(handler: (url: string, data: Record<string, any>) => obj
     const response =
       target.pathname === "/api/data-query/user/getCur"
         ? { success: true, data: { id: "user1", loginCode: "lia", domainId: "site" } }
-        : handler(target.pathname, raw ? JSON.parse(raw) : {});
+        : handler(
+            target.pathname,
+            raw ? JSON.parse(raw) : {},
+            req.headers["x-ontomato-execution-context"] === "preview",
+          );
     res.end(JSON.stringify(response));
   });
   server.listen(0, "127.0.0.1");
@@ -75,6 +79,48 @@ async function platform(handler: (url: string, data: Record<string, any>) => obj
     profile: { url: "http://127.0.0.1:" + address.port, actor: "user1", platformDomain: "site", token },
   };
 }
+
+it("starts a draft in preview and treats even a work-shaped reply as plain text", async () => {
+  const starts: unknown[] = [];
+  const taskId = randomUUID();
+  const content = JSON.stringify({ kind: "work", content: "Not submitted" });
+  const app = await platform((_url, body, preview) => {
+    if (body.op === "start") {
+      starts.push({ preview, message: body.message });
+      return { taskId, status: "starting" };
+    }
+    return { taskId, status: "completed", settled: true, content };
+  });
+  try {
+    const projectId = randomUUID();
+    const channel = {
+      ...app.profile,
+      projectIds: [projectId],
+      protocol: "ontoplato",
+      agents: { writer: { providerId: "ontology", agentId: "writer" } },
+    };
+    const adapter = httpAdapters(JSON.stringify({ channel })).get("channel")!;
+    const job: Job = {
+      kind: "draft",
+      operationKey: randomUUID(),
+      executionId: randomUUID(),
+      projectId,
+      domain: "local",
+      actor: "user1",
+      agentRef: "writer",
+      context: { title: "Write conclusions" },
+    };
+    await adapter.submit(job);
+    expect(starts).toEqual([{ preview: true, message: expect.stringContaining("Write conclusions") }]);
+    expect(JSON.stringify(starts)).not.toContain(projectId);
+    expect(await adapter.status(taskId, job)).toEqual({
+      state: "succeeded",
+      result: { kind: "draft", content },
+    });
+  } finally {
+    app.close();
+  }
+});
 
 it("[ontoplato] uses verified member identity and waits for settled Agent Channel output", async () => {
   const operations: string[] = [];

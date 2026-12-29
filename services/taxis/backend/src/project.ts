@@ -126,7 +126,7 @@ export class Project {
     return runtime.rows[0]?.id as string | undefined;
   }
   async queue(
-    kind: Result["kind"],
+    kind: Exclude<Result["kind"], "draft">,
     actor: string,
     context: object,
     assignmentId?: string,
@@ -161,11 +161,20 @@ export class Project {
       kind === "plan" || kind === "steer"
         ? members
         : members.map(({ actor, roles, skills }) => ({ actor, roles, skills }));
+    return this.enqueue(kind, actor, runtimeId, { ...context, goal, organization }, assignmentId);
+  }
+  async enqueue(
+    kind: Result["kind"],
+    actor: string,
+    runtimeId: string,
+    context: object,
+    assignmentId?: string,
+  ) {
     const operationKey = crypto.randomUUID();
     const result = await this.db.query(
       `INSERT INTO execution(project_id,assignment_id,runtime_id,kind,operation_key,context)
       VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,
-      [this.id, assignmentId, runtimeId, kind, operationKey, { ...context, goal, organization }],
+      [this.id, assignmentId, runtimeId, kind, operationKey, context],
     );
     const executionId = result.rows[0].id as string;
     await this.db.query("INSERT INTO outbox(execution_id) VALUES($1)", [executionId]);

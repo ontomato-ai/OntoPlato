@@ -52,6 +52,7 @@ export function hermesAdapter(profile: z.infer<typeof hermesProfile>): AgentAdap
     // Some Hermes releases accept this header but only deduplicate chat requests.
     replaySafe: false,
     async submit(job: Job) {
+      requireThat(job.kind !== "draft", "EXECUTOR_KIND_MISMATCH", 422);
       const agent = Object.hasOwn(profile.agents, job.agentRef) ? profile.agents[job.agentRef] : undefined;
       if (!agent) return { state: "failed", reason: "Unknown Hermes profile" };
       const schema = zodToJsonSchema(results[job.kind], { target: "jsonSchema7" });

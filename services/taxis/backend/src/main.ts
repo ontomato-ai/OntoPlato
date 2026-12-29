@@ -18,7 +18,7 @@ if (process.argv.includes("--migrate")) {
   await pool.query("SELECT criterion,late_policy FROM goal LIMIT 0");
   await pool.query("SELECT review_due_at FROM taxis_effect_review_v1 LIMIT 0");
   await pool.query("SELECT can_retry FROM taxis_effect_decision_v1 LIMIT 0");
-  await pool.query("SELECT assignment_id FROM runtime_binding LIMIT 0");
+  await pool.query("SELECT assignment_id,draft_item FROM runtime_binding LIMIT 0");
   await pool.query("SELECT revision,execution_actor FROM execution_resource LIMIT 0");
   await pool.query("SELECT revision FROM execution_adapter LIMIT 0");
   const worker = new Worker(

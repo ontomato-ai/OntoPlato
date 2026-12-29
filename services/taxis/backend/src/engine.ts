@@ -21,9 +21,10 @@ import { join, coordinateProjects, apply, reserve, settle, period, contribute } 
 import { control, applyPlan, configure, react, reassign, requestPlan, steer, wake } from "./autonomy.js";
 import { obsoleteDecision } from "./management.js";
 import { consume } from "./triggers.js";
-import { resolveProfile, verifyTarget, type Profiles } from "./resources.js";
+import { requireAssistant, resolveProfile, verifyTarget, type Profiles } from "./resources.js";
 import { setProfile } from "./staffing.js";
 import { ask, answer } from "./messages.js";
+import { requestDraft } from "./drafts.js";
 
 async function receive(p: Project, data: Payload<"ReceiveResult">) {
   requireThat(p.identity.system, "SYSTEM_ONLY", 403);
@@ -92,7 +93,9 @@ async function receive(p: Project, data: Payload<"ReceiveResult">) {
       "PROJECT_NOT_ACTIVE",
     );
     // A grant may be withdrawn while a remote submission or poll is in flight.
-    if (p.profiles)
+    if (r.kind === "draft" && p.profiles)
+      await requireAssistant(worker, { adapter: execution.adapter, agentRef: execution.agent_ref });
+    else if (p.profiles)
       await resolveProfile(
         p.db,
         p.profiles,
@@ -126,6 +129,14 @@ async function receive(p: Project, data: Payload<"ReceiveResult">) {
         for (const output of r.outputs) delivered.push(await submit(worker, { ...ref, ...output }, true));
         result = { delivered };
       } else result = await submit(worker, { ...ref, ...r }, true);
+    } else if (r.kind === "draft") {
+      // A private suggestion is only stored on the execution, never applied as work.
+      const a = await current(worker, execution.assignment_id, execution.round);
+      requireThat(
+        a.actor_id === worker.actor && ["acknowledged", "in_progress"].includes(a.status),
+        "STALE_ASSIGNMENT",
+      );
+      result = { draftId: execution.id };
     } else {
       requireThat(r.revisionId === execution.context.revisionId, "WRONG_REVIEW_TARGET");
       result = await review(
@@ -200,7 +211,7 @@ async function handle(p: Project, cmd: Command): Promise<object> {
         await p.db.query(
           `SELECT e.*,r.actor_id,r.adapter,r.agent_ref,a.work_id,a.round FROM execution e JOIN runtime_binding r ON r.id=e.runtime_id
         LEFT JOIN assignment a ON a.id=e.assignment_id
-        WHERE e.id=$1 AND e.project_id=$2 AND e.status IN ('failed','unknown') AND r.retired_at IS NULL
+        WHERE e.id=$1 AND e.project_id=$2 AND e.kind<>'draft' AND e.status IN ('failed','unknown') AND r.retired_at IS NULL
         AND (e.assignment_id IS NULL OR (a.status NOT IN ('revoked','closed') AND (e.kind<>'work' OR a.status<>'submitted')))
         FOR UPDATE OF e`,
           [data.executionId, p.id],
@@ -269,6 +280,8 @@ async function handle(p: Project, cmd: Command): Promise<object> {
     case "AcknowledgeAssignment":
     case "StartWork":
       return acknowledge(p, payload(name), name === "StartWork");
+    case "RequestDraft":
+      return requestDraft(p, payload(name));
     case "SubmitDeliverable":
       return submit(p, payload(name));
     case "RequestRework":

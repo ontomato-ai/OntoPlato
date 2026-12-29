@@ -1,7 +1,7 @@
 import { channelAdapter, workflowAdapter } from "./platform.js";
 import { react } from "./autonomy.js";
 import { obsoleteDecision } from "./management.js";
-import { parseProfiles, resolveProfile, type Profiles } from "./resources.js";
+import { checkAssistant, parseProfiles, resolveProfile, type Profiles } from "./resources.js";
 import { hermesAdapter } from "./hermes.js";
 import type pg from "pg";
 import { z } from "zod";
@@ -23,6 +23,7 @@ export type Job = {
 };
 
 const executionRoles: Record<Job["kind"], string[]> = {
+  draft: ["worker", "owner", "pm"],
   message: ["owner", "pm", "worker", "reviewer", "coordinator"],
   steer: ["pm"],
   plan: ["owner", "pm"],
@@ -115,7 +116,7 @@ export class Worker {
       ORDER BY next_attempt_at FOR UPDATE SKIP LOCKED LIMIT 1)
       UPDATE cancellation c SET attempts=attempts+1,next_attempt_at=now()+interval '45 seconds',lease_token=gen_random_uuid()
       FROM target t JOIN execution e ON t.execution_id=e.id JOIN runtime_binding r ON r.id=e.runtime_id
-      WHERE c.execution_id=e.id RETURNING c.*,e.external_ref,e.operation_key,e.project_id,r.adapter,r.agent_ref,r.actor_id`)
+      WHERE c.execution_id=e.id RETURNING c.*,e.kind,e.external_ref,e.operation_key,e.project_id,r.adapter,r.agent_ref,r.actor_id`)
     ).rows[0];
     if (!row) return;
     let outcome = "pending";
@@ -134,21 +135,21 @@ export class Worker {
     );
   }
   private async resolve(
-    row: { adapter: string; agent_ref: string; project_id: string; actor_id: string },
+    row: { adapter: string; agent_ref: string; project_id: string; actor_id: string; kind: Job["kind"] },
     cancelling = false,
   ) {
     if (!this.adapters.profiles) return this.adapters.get(row.adapter);
-    return adapterFor(
-      await resolveProfile(
-        this.pool,
-        this.adapters.profiles,
-        { adapter: row.adapter, agentRef: row.agent_ref },
-        row.project_id,
-        row.actor_id,
-        true,
-        cancelling,
-      ),
+    const profile = await resolveProfile(
+      this.pool,
+      this.adapters.profiles,
+      { adapter: row.adapter, agentRef: row.agent_ref },
+      row.project_id,
+      row.actor_id,
+      true,
+      cancelling,
     );
+    if (row.kind === "draft") checkAssistant(this.adapters.profiles, profile);
+    return adapterFor(profile);
   }
   private async claim() {
     return transaction(this.pool, async (db) => {
@@ -221,7 +222,7 @@ export class Worker {
           p.emit("DecisionOutdated", { executionId: e.id, policyId: e.context.policyId });
         } else if (e.kind === "work" && e.assignment_id && uncertain) {
           await p.verifyEffect(e.assignment_id, e.id);
-        } else if (state === "unknown" || state === "failed") {
+        } else if (e.kind !== "draft" && (state === "unknown" || state === "failed")) {
           await p.openIssue("execution_" + state + ":" + e.id, e.assignment_id);
         }
         if (p.events.length) {
@@ -262,8 +263,11 @@ export class Worker {
         }
         if (e.assignment_id) {
           const valid = await db.query(
-            `SELECT work_id FROM assignment WHERE id=$1 AND status NOT IN ('revoked','closed')`,
-            [e.assignment_id],
+            `SELECT a.work_id FROM assignment a JOIN role_binding b ON b.id=a.role_binding_id
+             WHERE a.id=$1 AND a.status NOT IN ('revoked','closed')
+             AND ($2 <> 'draft' OR (a.status IN ('in_progress','acknowledged') AND b.revoked_at IS NULL
+               AND (b.valid_until IS NULL OR b.valid_until>now())))`,
+            [e.assignment_id, e.kind],
           );
           if (!valid.rowCount || !(await liveInputs(p, e.assignment_id))) return false;
           if (e.kind === "work" && !e.external_ref) {

@@ -11,7 +11,7 @@ import views from "../../../../../services/taxis/opc/views.json";
 export type Row = Record<string, string | number | null> & { id: string };
 export type Access = { configured: boolean; installed: boolean; canInstall: boolean; actions: Record<string, string> };
 export type Command = keyof typeof operations;
-type Action = Command | "RetryExecution";
+type Action = Command | "RetryExecution" | "RequestDraft";
 
 export const commands = operations as Record<Command, [string, string, Record<string, string>]>;
 export const titles: Record<string, string> = {
@@ -173,7 +173,7 @@ export function byPeriod(kind: unknown) {
   return kind === "periodic" || kind === "continuous";
 }
 
-export function goalFieldVisible(command: Command, field: string, form: Form) {
+export function goalFieldVisible(command: Action, field: string, form: Form) {
   if (command !== "CreateProject" && command !== "ReviseGoal") return true;
   switch (field) {
     case "dueAt":
