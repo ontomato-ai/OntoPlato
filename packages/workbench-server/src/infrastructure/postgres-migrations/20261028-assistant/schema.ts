@@ -12,6 +12,7 @@ export async function ensureAssistantSchema(c: QueryableClient) {
     agent_id uuid NOT NULL,
     title text NOT NULL DEFAULT '', latest_run_id uuid, created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now());
+  ALTER TABLE ${t("assistant_sessions")} ADD COLUMN IF NOT EXISTS archived_at timestamptz;
   ALTER TABLE ${t("assistant_sessions")} ADD COLUMN IF NOT EXISTS origin text NOT NULL DEFAULT 'user' CHECK (origin IN ('user','scheduled','delegated'));
   ALTER TABLE ${t("assistant_sessions")} DROP CONSTRAINT IF EXISTS assistant_sessions_origin_check;
   ALTER TABLE ${t("assistant_sessions")} ADD CONSTRAINT assistant_sessions_origin_check CHECK (origin IN ('user','scheduled','delegated'));

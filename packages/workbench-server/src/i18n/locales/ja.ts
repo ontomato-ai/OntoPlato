@@ -1653,6 +1653,8 @@ export const ja = {
   "panels.agentSession.operationFailed": "操作を完了できませんでした。もう一度お試しください。",
   "panels.agentSession.rename": "セッション名を変更",
   "panels.agentSession.renamed": "セッション名を「{name}」に変更しました",
+  "panels.agentSession.archive": "会話をアーカイブ",
+  "panels.agentSession.restore": "会話を復元",
   "panels.agentSession.delete": "セッションを削除",
   "panels.agentSession.deleteImpact": "セッション「{name}」を削除しますか？",
   "panels.agentSession.deleted": "セッションを削除しました",
