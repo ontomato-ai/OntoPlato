@@ -1056,6 +1056,23 @@ it("stops replay, reassignment and a renamed operation while its effect is uncer
   expect(await s.rows(owner, "WorkReadiness")).toMatchObject([
     { work_key: other.key, reasons: ["verify_external_effect"] },
   ]);
+  const [review] = await s.rows(owner, "EffectReviews");
+  await s.send(owner, "ResolveIssue", {
+    issueId: review.id,
+    resolution: "Provider confirms original request expired",
+    effect: { outcome: "not_occurred", evidenceRef: "provider-log-24" },
+  });
+  await s.send(owner, "SetMemberProfile", { actor: "chris", skills: ["sales"] });
+  expect(await s.rows(owner, "WorkReadiness")).toMatchObject([{ reasons: ["effect_retry_requires_owner"] }]);
+  expect(await s.assignments("chris")).toHaveLength(0);
+  const [{ work_id: workId }] = await s.rows(owner, "WorkReadiness");
+  await expect(
+    s.send("pm", "DelegateWork", { workId, actor: "chris", reason: "Cover" }),
+  ).rejects.toMatchObject({ code: "REASSIGNMENT_BLOCKED" });
+  await s.send(owner, "DelegateWork", { workId, actor: "chris", reason: "Approved after verification" });
+  await worker.once();
+  expect(calls).toHaveLength(2);
+  expect(await s.rows(owner, "EffectReviews")).toHaveLength(1);
 });
 
 it("keeps one review when cancellation races with a provider accepting the request", async () => {
@@ -1154,6 +1171,18 @@ it("requires an owner decision with evidence before retrying a marked operation"
     ).rejects.toThrow();
     await s.send(owner, "ResolveIssue", resolution);
     expect(await s.rows(owner, "EffectReviews")).toHaveLength(0);
+    await expect(s.rows("pm", "EffectDecisions")).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(await s.rows(owner, "EffectDecisions")).toMatchObject([
+      {
+        id: hold.id,
+        actor_id: owner,
+        evidence_ref: resolution.effect.evidenceRef,
+        effect_outcome: resolution.effect.outcome,
+        execution_id: hold.execution_id,
+        can_retry: occurred ? 0 : 1,
+      },
+    ]);
+    await expect(s.send(owner, "ResolveIssue", resolution)).rejects.toMatchObject({ code: "ISSUE_NOT_OPEN" });
     const retry = {
       executionId: hold.execution_id,
       reason: "The original request can no longer run",
@@ -1177,8 +1206,46 @@ it("requires an owner decision with evidence before retrying a marked operation"
     }
     await worker.once();
     expect(attempts).toHaveLength(occurred ? 1 : 2);
+    expect(await s.rows(owner, "EffectDecisions")).toMatchObject([{ id: hold.id, can_retry: 0 }]);
     expect(await s.rows("pm", "ReviewQueue")).toHaveLength(1);
   }
+});
+
+it("withdraws retry eligibility after revocation even with an earlier no-effect decision", async () => {
+  const s = session();
+  await s.create();
+  await s.runtime("alex", "mail");
+  await s.activate({ tasks: [{ ...A, effectKey: "quote-77" }] });
+  let attempts = 0;
+  const mailer: AgentAdapter = {
+    async submit() {
+      attempts++;
+      throw Error("Receipt lost");
+    },
+    async status() {
+      throw Error("No ref");
+    },
+  };
+  const worker = new Worker(pool, domain, new Map([["mail", mailer]]));
+  await worker.once();
+  const [review] = await s.rows(owner, "EffectReviews");
+  await s.send(owner, "ResolveIssue", {
+    issueId: review.id,
+    resolution: "Expired",
+    effect: { outcome: "not_occurred", evidenceRef: "audit-77" },
+  });
+  expect(await s.rows(owner, "EffectDecisions")).toMatchObject([{ can_retry: 1 }]);
+  await s.send(owner, "SetRuntimeBinding", { actor: "alex", mode: "manual" });
+  expect(await s.rows(owner, "EffectDecisions")).toMatchObject([{ can_retry: 0 }]);
+  await expect(
+    s.send(owner, "RetryExecution", {
+      executionId: review.execution_id,
+      confirmedNoEffect: true,
+      reason: "Retry",
+    }),
+  ).rejects.toMatchObject({ code: "INVALID_EXECUTION" });
+  await worker.once();
+  expect(attempts).toBe(1);
 });
 
 it("[unblock] resumes exactly the suspended run after coordination and waits for external goal evidence", async () => {

@@ -44,6 +44,8 @@ Read this page to open and verify existing applications, view dashboards, or fin
 
 **Verify external operations.** For work that can change an external system, such as sending a quote by email, set a project-unique `effectKey` on the task in the work graph JSON (for example, `quote-42-send-v3`) and set the automatic rework limit to zero. Keep the same key across reassignments and plan changes. The default is the work key. Preserve the original identifier when renaming a node. For uncertain results, open **Coordination → External operations to verify**. Check the original business records using the work title, round, owner and **Review deadline**. Verification stays open after the 24-hour deadline. A cancellation receipt confirms only the run status.
 
+After checking the business system, the project owner selects **Verify outcome** on the matching row and enters the evidence reference and verification notes. If the operation occurred, Taxis records the original reference and prevents a repeat send. Work delivery and acceptance still apply. Before recording that the operation did not occur, confirm the original request can no longer take effect. Select **Record outcome** and check **External operation decisions**. For a valid assignment with active resource grants, select **Authorize retry** separately, enter the reason and confirm. If the outcome is unclear, select **Keep pending**.
+
 ## Find app-building and SDK references
 
 Application development details and the component catalog are maintained by the companion skills and the SDK-generated reference for the installed version; this page does not duplicate them. Before you start, go straight to the matching source:

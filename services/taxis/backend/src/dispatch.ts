@@ -121,7 +121,7 @@ export async function effectHolds(p: Project) {
     work_id: string;
     effect_key: string;
     execution_id: string;
-    effect_outcome: "occurred" | null;
+    effect_outcome: "occurred" | "not_occurred" | null;
     has_ref: boolean;
     explicit: boolean;
   }>(
@@ -132,8 +132,14 @@ export async function effectHolds(p: Project) {
      JOIN execution e ON e.id=i.effect_execution_id
      JOIN work w ON w.id=a.work_id JOIN work_contract c ON c.id=a.contract_id
      WHERE i.project_id=$1 AND i.effect_execution_id IS NOT NULL
-       AND (i.status='open' OR i.effect_outcome='occurred')
-     ORDER BY i.status='open' DESC, i.created_at`,
+       AND (i.status='open' OR i.effect_outcome='occurred' OR
+            (i.effect_outcome='not_occurred' AND NOT EXISTS (
+               SELECT 1 FROM decision d JOIN decision confirmation
+                 ON confirmation.project_id=d.project_id AND confirmation.subject_id=i.id
+                   AND confirmation.kind='coordination' AND confirmation.verdict='not_occurred'
+               WHERE d.project_id=i.project_id AND d.kind='execution'
+                 AND d.subject_id=e.id AND d.verdict='retry' AND d.decided_at>=confirmation.decided_at)))
+     ORDER BY i.status='open' DESC, i.effect_outcome='occurred' DESC, i.created_at`,
     [p.id],
   );
   return (workId: string, key: string) =>
@@ -224,8 +230,16 @@ export async function advance(p: Project, change?: { workId: string; actor: stri
     const held = holds(entry.work_id, effectKey);
     // An unmarked legacy task may still be handed to a human for investigation.
     const automated = entry.spec.execution ? "adapter" in entry.spec.execution : member?.automated;
-    if (held && (held.effect_outcome || held.explicit || !held.has_ref || entry.spec.effectKey || automated))
+    if (held?.effect_outcome === "not_occurred") {
+      if (change?.workId === entry.work_id && p.actor === p.row.owner_id) {
+        await p.decision("execution", held.execution_id, "retry", "Owner authorized replacement assignment");
+      } else reasons.push("effect_retry_requires_owner");
+    } else if (
+      held &&
+      (held.effect_outcome || held.explicit || !held.has_ref || entry.spec.effectKey || automated)
+    ) {
       reasons.push(held.effect_outcome ? "effect_already_occurred" : "verify_external_effect");
+    }
     if (member && (!qualified(member, entry.spec) || !available(member)))
       reasons.push("assignee_unavailable");
     if (entry.held) reasons.push("withdrawn");

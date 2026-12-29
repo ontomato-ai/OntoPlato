@@ -32,6 +32,7 @@ import {
 } from "./presentation";
 import { text } from "./text";
 import ExecutionPicker from "./ExecutionPicker.vue";
+import EffectReviewDialog from "./EffectReviewDialog.vue";
 import PlanEditor from "./PlanEditor.vue";
 import {
   draftOf,
@@ -82,6 +83,7 @@ const names: Record<string, string> = {
   work: "工作清单",
   issues: "待协调事项",
   effects: "待核实的外部操作",
+  effectDecisions: "外部操作核实记录",
   messages: "成员消息",
 };
 const references: Record<string, string[]> = {
@@ -197,6 +199,25 @@ const feedback = ref("");
 const selected = ref<Command>();
 const formError = ref("");
 const project = computed(() => projects.value.find((row) => row.id === projectId.value));
+const owner = computed(() => Boolean(currentUser && currentUser === project.value?.owner_id));
+const effectDialog = ref<{ row: Row; action: string; retry: boolean }>();
+function effectAction(key: string) {
+  if (!owner.value) return;
+  if (key === "effects") return access.value?.actions.ResolveIssue;
+  if (key === "effectDecisions") return access.value?.actions.RetryExecution;
+}
+function reviewEffect(key: string, row: Row) {
+  const action = effectAction(key);
+  if (action) {
+    feedback.value = "";
+    effectDialog.value = { row, action, retry: key === "effectDecisions" };
+  }
+}
+async function effectSaved(id: string) {
+  effectDialog.value = undefined;
+  feedback.value = text("操作成功");
+  await refresh(true, id);
+}
 const plan = computed(() => records.value.plans?.find((row) => row.id === planId.value));
 const graph = computed(() => workGraph(records.value.work ?? [], records.value.edges ?? []));
 const actions = computed(() =>
@@ -211,7 +232,10 @@ const actions = computed(() =>
 );
 const tables = computed(() => sections[section.value].slice(1));
 const visibleTables = computed(() => {
-  if (section.value === "coordination" && records.value.effects?.length) return ["effects", ...tables.value];
+  if (section.value === "coordination") {
+    const extra = ["effects", "effectDecisions"].filter((key) => records.value[key]?.length);
+    return [...extra, ...tables.value];
+  }
   if (section.value !== "goals") return tables.value;
   return [
     "goals",
@@ -274,8 +298,10 @@ async function refresh(refreshProjects = false, preferred = "") {
     }
     if (signal.aborted) return;
     // A missing optional lookup must not suppress a permitted table.
+    const lookups = [...(references[section.value] ?? [])];
+    if (section.value === "coordination" && owner.value) lookups.push("effectDecisions");
     await Promise.all(
-      (references[section.value] ?? []).map(async (key) => {
+      lookups.map(async (key) => {
         try {
           data[key] = await read(key);
         } catch {
@@ -284,9 +310,12 @@ async function refresh(refreshProjects = false, preferred = "") {
       }),
     );
     if (signal.aborted) return;
+    data.effectDecisions?.sort((a, b) => Date.parse(String(b.decided_at)) - Date.parse(String(a.decided_at)));
     if (data.effects?.length) {
       data.effects.sort((a, b) => Date.parse(String(a.review_due_at)) - Date.parse(String(b.review_due_at)));
-      const reviews = new Set(data.effects.map((row) => row.id));
+    }
+    if (data.effects?.length || data.effectDecisions?.length) {
+      const reviews = new Set([...(data.effects ?? []), ...(data.effectDecisions ?? [])].map((row) => row.id));
       data.issues = data.issues.filter((row) => !reviews.has(row.id));
     }
     data.evaluations?.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
@@ -600,6 +629,13 @@ watch(section, () => {
                   <span v-else>{{ display.cell(row, field) }}</span>
                 </template>
               </el-table-column>
+              <el-table-column v-if="effectAction(key)" fixed="right" width="146">
+                <template #default="{ row }">
+                  <el-button v-if="key === 'effects' || Number(row.can_retry) === 1" link type="primary" :disabled="busy || saving" @click="reviewEffect(key, row)">
+                    {{ text(key === "effects" ? "核实结果" : "授权重试") }}
+                  </el-button>
+                </template>
+              </el-table-column>
             </el-table>
           </template>
         </template>
@@ -614,6 +650,13 @@ watch(section, () => {
         <el-button type="primary" :loading="saving" @click="enable">{{ text("开通 Taxis") }}</el-button>
       </template>
     </el-empty>
+    <effect-review-dialog
+      v-if="effectDialog && project"
+      v-bind="effectDialog"
+      :project="project"
+      @close="effectDialog = undefined"
+      @saved="effectSaved"
+    />
     <el-dialog
       v-if="selected"
       :model-value="true"

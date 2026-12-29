@@ -42,6 +42,11 @@ This glossary is the canonical Chinese ↔ English terminology reference for `do
 | 待核实的外部操作 | External operations to verify | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
 | 业务操作 | Business operation | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
 | 复查期限 | Review deadline | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
+| 核实结果 | Verify outcome | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
+| 登记核实结果 | Record outcome | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
+| 外部操作核实记录 | External operation decisions | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
+| 授权重试 | Authorize retry | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
+| 继续核实 | Keep pending | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
 | 组织成员 | Members | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
 | 技术详情 | Technical details | `apps/workbench/web/src/taxis/text.ts` | Taxis project identifiers. |
 | 工作图 | Work graph | `apps/workbench/web/src/taxis/text.ts` | Taxis. |

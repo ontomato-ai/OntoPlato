@@ -78,6 +78,20 @@ describe("Taxis built-in project view", () => {
     expect(retry).toEqual(first);
     expect(next.command_id).not.toBe(first.command_id);
   });
+  it("separates evidence from retry authorization and keeps ordinary issue resolution compatible", () => {
+    const resolution = { issueId: "i", resolution: "Checked the provider's audit log" };
+    expect(payloadFor("ResolveIssue", resolution)).toEqual(resolution);
+    const verified = { ...resolution, outcome: "not_occurred", evidenceRef: " log-7 " };
+    expect(payloadFor("ResolveIssue", verified)).toEqual({
+      ...resolution,
+      effect: { outcome: "not_occurred", evidenceRef: "log-7" },
+    });
+    expect(() => payloadFor("ResolveIssue", { ...verified, evidenceRef: "  " })).toThrow();
+    expect(() => payloadFor("ResolveIssue", { ...verified, outcome: "unknown" })).toThrow();
+    const retry = { executionId: "run-7", reason: "Expired request", confirmedNoEffect: true };
+    expect(payloadFor("RetryExecution", retry)).toEqual(retry);
+    expect(() => payloadFor("RetryExecution", { ...retry, confirmedNoEffect: false })).toThrow();
+  });
   it("binds the project goal and parses nested plan and member inputs", () => {
     expect(payloadFor("CreateProject", { projectKey: "demo", title: "A", objective: "Ship", evidenceKey: "" })).toEqual(
       { projectKey: "demo", title: "A", goal: { objective: "Ship" } },

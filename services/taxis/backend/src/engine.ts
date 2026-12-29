@@ -161,6 +161,11 @@ async function handle(p: Project, cmd: Command): Promise<object> {
   if (name === "ConsumeTrigger") return consume(p, payload(name));
   if (name === "WakePM") return wake(p);
   if (name === "CheckDue") return checkDue(p, payload(name).timerId);
+  if (name === "ResolveIssue" && p.row.status === "terminated") {
+    const data = payload(name);
+    requireThat(data.effect, "PROJECT_ENDED");
+    return coordinate(p, data);
+  }
   requireThat(!["closed", "terminated"].includes(p.row.status), "PROJECT_ENDED");
   if (p.row.status === "paused") {
     requireThat(
@@ -193,7 +198,7 @@ async function handle(p: Project, cmd: Command): Promise<object> {
       const data = payload(name);
       const old = (
         await p.db.query(
-          `SELECT e.*,r.actor_id,a.work_id FROM execution e JOIN runtime_binding r ON r.id=e.runtime_id
+          `SELECT e.*,r.actor_id,r.adapter,r.agent_ref,a.work_id,a.round FROM execution e JOIN runtime_binding r ON r.id=e.runtime_id
         LEFT JOIN assignment a ON a.id=e.assignment_id
         WHERE e.id=$1 AND e.project_id=$2 AND e.status IN ('failed','unknown') AND r.retired_at IS NULL
         AND (e.assignment_id IS NULL OR (a.status NOT IN ('revoked','closed') AND (e.kind<>'work' OR a.status<>'submitted')))
@@ -203,12 +208,25 @@ async function handle(p: Project, cmd: Command): Promise<object> {
       ).rows[0];
       requireThat(old, "INVALID_EXECUTION");
       if (old.kind === "work") {
+        await current(p, old.assignment_id, old.round);
+        if (p.profiles)
+          await resolveProfile(
+            p.db,
+            p.profiles,
+            { adapter: old.adapter, agentRef: old.agent_ref },
+            p.id,
+            old.actor_id,
+            true,
+          );
         const holds = await effectHolds(p);
         const hold = holds(old.work_id, old.context.contract.effectKey ?? old.context.contract.key);
         if (hold) {
-          requireThat(!hold.effect_outcome && hold.execution_id === old.id, "VERIFY_EXTERNAL_EFFECT");
-          if (!old.external_ref || old.status === "failed") {
-            // Preserve the previous owner's explicit no-effect confirmation for unmarked work.
+          requireThat(
+            hold.effect_outcome !== "occurred" && hold.execution_id === old.id,
+            "VERIFY_EXTERNAL_EFFECT",
+          );
+          if (!hold.effect_outcome && (!old.external_ref || old.status === "failed")) {
+            // Preserve the existing owner confirmation path for unmarked work.
             requireThat(!hold.explicit && data.confirmedNoEffect, "VERIFY_EXTERNAL_EFFECT");
             await p.db.query(
               "UPDATE issue SET status='closed',resolution=$2 WHERE effect_execution_id=$1 AND status='open'",

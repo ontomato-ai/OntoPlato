@@ -56,6 +56,8 @@ const links = [
   ["issue", "assignment_id", "assignment", "涉及委派"],
   ["effect_review", "id", "issue", "核实事项"],
   ["effect_review", "execution_id", "execution", "核实执行"],
+  ["effect_decision", "id", "issue", "已核实事项"],
+  ["effect_decision", "execution_id", "execution", "原执行记录"],
   ["escalation", "issue_id", "issue", "升级问题"],
   ["goal_evaluation", "goal_id", "goal", "评估目标"],
   ["goal_evaluation", "decision_id", "decision", "依据核验决定"],
@@ -126,6 +128,7 @@ export async function catalogue(pool: pg.Pool) {
 }
 
 const readers = {
+  EffectDecisions: "SELECT * FROM taxis_effect_decision_v1 WHERE project_id=$1 ORDER BY decided_at DESC,id",
   EffectReviews: "SELECT * FROM taxis_effect_review_v1 WHERE project_id=$1 ORDER BY review_due_at,id",
   Autonomy: `SELECT policy_id,policy,remaining,added,risk_at,follow_up_at,expiry_at,review_actor,review_reason,review_condition,wait_count,pending FROM autonomy WHERE project_id=$1`,
   ExecutionQueue: `SELECT e.id,e.kind,e.status,e.assignment_id,r.actor_id,e.external_ref,e.updated_at,
@@ -179,6 +182,7 @@ export async function read(pool: pg.Pool, identity: Identity, projectId: string,
   return transaction(pool, async (db) => {
     await db.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY");
     const p = await loadProject(db, projectId, identity, false);
+    if (name === "EffectDecisions") await p.authorize("owner");
     if (name === "CoordinationQueue" || name === "CoordinationItems" || name === "EffectReviews")
       await p.authorize("owner", "coordinator", "pm");
     if (["PlanImpact", "Autonomy", "ExecutionQueue", "MemberProfiles"].includes(name))
