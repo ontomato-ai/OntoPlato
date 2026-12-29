@@ -170,6 +170,7 @@ public class OrganizationGovernancePanelSvc {
                 ? JSONObject.of(
                         "parentId", normalizeParentId(incomingValues.getString("parentId")),
                         "name", "",
+                        "code", "",
                         "description", "",
                         "sort", 0)
                 : unitFormValues(existing);
@@ -184,9 +185,7 @@ public class OrganizationGovernancePanelSvc {
         entity.setId(existing == null ? null : existing.getId());
         entity.setParentId(normalizeParentId(merged.getString("parentId")));
         entity.setName(nonBlank(merged.getString("name")));
-        if (existing != null) {
-            entity.setCode(nonBlank(merged.getString("code")));
-        }
+        entity.setCode(nonBlank(merged.getString("code")));
         entity.setDescription(merged.getString("description"));
         Object rawSort = merged.get("sort");
         entity.setSort(rawSort instanceof Number n ? n.intValue() : 0);
@@ -651,9 +650,17 @@ public class OrganizationGovernancePanelSvc {
         boolean editingRoot = !creating && SystemUtils.ROOT_PARENT_ID.equals(normalizeParentId(existing.getParentId()));
         JSONArray fields = new JSONArray();
         fields.add(textField("/name", copy.get("org.unit.field.name"), false, 100, null, true, false, null, null, null));
-        if (!creating) {
-            fields.add(textField("/code", copy.get("org.unit.field.code"), false, 255, null, true, false, null, null, null));
-        }
+        fields.add(textField(
+                "/code",
+                copy.get("org.unit.field.code"),
+                false,
+                255,
+                null,
+                !creating,
+                false,
+                null,
+                creating ? copy.get("org.unit.code.createHelp") : null,
+                null));
         fields.add(field(
                 "/parentId",
                 copy.get("org.unit.field.parentId"),
@@ -684,12 +691,10 @@ public class OrganizationGovernancePanelSvc {
 
         JSONObject bodyProperties = JSONObject.of(
                 "name", PanelFormFields.stringSchema(100),
+                "code", PanelFormFields.stringSchema(255),
                 "parentId", PanelFormFields.schema("string"),
                 "description", PanelFormFields.stringSchema(1000),
                 "sort", PanelFormFields.schema("integer"));
-        if (!creating) {
-            bodyProperties.put("code", PanelFormFields.stringSchema(255));
-        }
         JSONObject bodySchema = JSONObject.of(
                 "type", "object",
                 "properties", bodyProperties,
@@ -709,12 +714,21 @@ public class OrganizationGovernancePanelSvc {
         } else if (name.length() > 100) {
             errors.add(fieldError("/name", "value_too_long", PanelFormFields.valueTooLongMessage(copy.tag(), 100)));
         }
-        if (existing != null && values.containsKey("code")) {
+        if (values.containsKey("code")) {
             String code = nonBlank(values.getString("code"));
             if (code == null) {
-                errors.add(fieldError("/code", "required", copy.get("org.unit.error.codeBlank")));
+                if (existing != null) {
+                    errors.add(fieldError("/code", "required", copy.get("org.unit.error.codeBlank")));
+                }
             } else if (code.length() > 255) {
                 errors.add(fieldError("/code", "value_too_long", PanelFormFields.valueTooLongMessage(copy.tag(), 255)));
+            } else if (ctx.unitsById.values().stream()
+                    .anyMatch(unit -> !Objects.equals(unit.getId(), existing == null ? null : existing.getId())
+                            && code.equals(unit.getCode()))) {
+                errors.add(fieldError(
+                        "/code",
+                        "already_exists",
+                        copy.format("org.unit.error.codeExists", Map.of("code", code))));
             }
         }
         String description = values.getString("description");
@@ -1341,7 +1355,7 @@ public class OrganizationGovernancePanelSvc {
         } else {
             parentId = ctx.orderedUnits().getFirst().getId();
         }
-        return JSONObject.of("parentId", parentId, "name", "", "description", "", "sort", 0);
+        return JSONObject.of("parentId", parentId, "name", "", "code", "", "description", "", "sort", 0);
     }
 
     private JSONObject unitFormValues(SysOrgUnit unit) {
