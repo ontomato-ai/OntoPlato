@@ -64,6 +64,26 @@ describe("Taxis built-in project view", () => {
     expect(steps[1].graph).toEqual(steps[0].graph);
     expect(steps[1].output.fields.map((f: { field: string }) => f.field)).not.toContain("work_id");
   });
+  it.each([false, true])("keeps goal criteria visible when review reason access is %s", async (canReadReason) => {
+    const goal = { id: "g", criterion: "evidence", evidence_key: "signature", follow_up_at: "2027-01-01T12:00:00Z" };
+    post.mockImplementation(async (_path, { dsl }) => {
+      const { graph, output } = dsl.answer.steps[0];
+      expect(graph.patterns[0].objects[0]).toMatchObject({
+        class: "taxis_goal_control_v1",
+        conditions: { properties: { field: "project_id", operator: "=", value: "p" } },
+      });
+      const fields = output.fields.map(({ field }: { field: string }) => field);
+      if (fields.includes("review_reason") && !canReadReason) {
+        throw Object.assign(new Error("field denied"), { status: 403, code: "FIELD_FORBIDDEN" });
+      }
+      const values = { ...goal, review_reason: "Awaiting legal review" };
+      const row = Object.fromEntries(Object.entries(values).filter(([key]) => fields.includes(key)));
+      return { data: [{ answer: [row] }] };
+    });
+    const [row] = await rows("control", "p", signal);
+    expect(row).toMatchObject(goal);
+    expect(row.review_reason).toBe(canReadReason ? "Awaiting legal review" : undefined);
+  });
   it("reuses the command id only when retrying the same unconfirmed write", async () => {
     const send = commandSender();
     post.mockRejectedValueOnce(new Error("timeout")).mockImplementation(async (_path, { param }) => ({

@@ -39,7 +39,7 @@ const tables: Record<string, string[]> = {
   ...views.lists,
   control: [
     "goal_control",
-    "criterion evidence_key target_quantity unit late_policy review_actor review_reason review_condition follow_up_at risk_at expiry_at",
+    "criterion evidence_key target_quantity unit late_policy review_actor review_condition follow_up_at risk_at expiry_at",
   ],
   periods: ["goal_period", "goal_id period_key starts_at ends_at"],
   effects: ["effect_review", "title effect_key round owner_id review_due_at"],
@@ -54,6 +54,7 @@ const tables: Record<string, string[]> = {
   summary: ["goal_evaluation", "project_id goal_id period_key verdict on_time created_at"],
 };
 const extra: Record<string, string[]> = {
+  control: ["review_reason"],
   projects: ["project_key"],
   plans: ["proposer_id"],
   assignments: ["work_id", "origin_plan_work_id"],
@@ -118,7 +119,7 @@ export async function rows(key: string, scope: string, signal: AbortSignal): Pro
     try {
       return await queryRows(key, scope, signal, [...base, ...extra[key]]);
     } catch (error) {
-      // Older field policies may allow the original list without its label references.
+      // Field policies can allow the base columns while restricting optional details.
       const status = error instanceof Error && "status" in error ? error.status : undefined;
       if (signal.aborted || (status !== 400 && status !== 403 && status !== 404)) throw error;
     }
