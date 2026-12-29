@@ -16,7 +16,7 @@ import {
   provideUnsavedChanges,
   type PilotPageRegistry,
 } from "@ontomato/platform-shell";
-import { usePlatformHost, type PlatformPage } from "@ontomato/platform-admin";
+import { usePlatformHost, useSiteBrand, type PlatformPage } from "@ontomato/platform-admin";
 import PlatformLayout from "./PlatformLayout.vue";
 import { localeAutonyms } from "./locale-names";
 import type { PlatformShownPage } from "./PlatformLayout.vue";
@@ -57,6 +57,7 @@ const props = defineProps<{
 }>();
 
 const host = usePlatformHost();
+const siteBrand = useSiteBrand();
 const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
@@ -319,7 +320,7 @@ const labels = computed(() => ({
   applications: t("platform.apps"),
   home: t("ontology.productHomeTitle"),
   builtApplication: t("platform.builtApplication"),
-  brand: t("platform.serviceName"),
+  brand: siteBrand.value.name,
   account: t("platform.account"),
   language: t("platform.language"),
   theme: { light: t("platform.themeLight"), dark: t("platform.themeDark") },
@@ -354,7 +355,9 @@ function selectRailApp(id: string) {
 }
 provide(openApplicationKey, openApplication);
 provide(platformApplicationsKey, declarations);
-const shellBrand = computed<PlatformBrand>(() => ({ ...props.brand, name: props.brand?.name ?? t("platform.serviceName") }));
+const shellBrand = computed<PlatformBrand>(() =>
+  props.brand ? { ...props.brand, name: props.brand.name?.trim() || siteBrand.value.name } : siteBrand.value,
+);
 provide(platformBrandKey, shellBrand);
 
 const recentVisit = computed(() => {

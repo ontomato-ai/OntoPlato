@@ -76,6 +76,7 @@ const granted = { codes: [] as string[] };
 let favoriteApps: string[];
 let requests: { url: string; headers: Record<string, string> }[];
 let statusFor: (url: string) => number;
+let siteAppearance: { title: string; favicon: string };
 function stubFetch() {
   vi.stubGlobal("fetch", vi.fn(async (input: string | Request, init: { method?: string; headers?: Record<string, string>; body?: string } = {}) => {
     const url = typeof input === "string" ? input : input.url;
@@ -101,7 +102,7 @@ function stubFetch() {
       return Response.json({ success: true, data: { agents } });
     }
     if (parsedUrl.pathname.endsWith("/api/data-query/platform/site-appearance")) {
-      return Response.json({ success: true, data: { title: "", favicon: "" } });
+      return Response.json({ success: true, data: siteAppearance });
     }
     if (parsedUrl.pathname.endsWith("/api/data-query/model-options")) {
       return Response.json({ success: true, data: { models: [], defaultModel: null, embeddingModel: null } });
@@ -151,6 +152,14 @@ beforeEach(() => {
   favoriteApps = [];
   requests = [];
   statusFor = () => 200;
+  siteAppearance = { title: "", favicon: "" };
+  document.title = "OntoPlato";
+  document.head.querySelectorAll('link[rel~="icon"]').forEach((link) => link.remove());
+  const icon = document.createElement("link");
+  icon.rel = "icon";
+  icon.type = "image/svg+xml";
+  icon.setAttribute("href", "./ontoplato-mark.svg");
+  document.head.appendChild(icon);
   stubFetch();
   vi.spyOn(window.location, "replace").mockImplementation(replace);
   vi.spyOn(window.location, "reload").mockImplementation(reload);
@@ -320,6 +329,21 @@ describe("本体服务的一条侧栏", () => {
     const railLabels = [...document.querySelectorAll(".rail-row")].map((row) => row.getAttribute("aria-label"));
     expect(railLabels.length).toBeGreaterThan(0);
     expect(railLabels.every((label) => label?.trim())).toBe(true);
+  });
+
+  it("平台标题、页签外观和侧栏品牌统一跟随全局页签外观配置", async () => {
+    const icon = "data:image/png;base64,ZmF2aWNvbg==";
+    siteAppearance = { title: "化脉·本体智能平台", favicon: icon };
+    signIn();
+    granted.codes = ["ontology-modeling"];
+    start("/wenshu/ontology-manager/#/playground");
+    await settle();
+    await vi.waitFor(() => {
+      expect(document.title).toBe("化脉·本体智能平台");
+      expect(document.querySelector(".brand-name")?.textContent).toBe("化脉·本体智能平台");
+      expect(document.querySelector<HTMLImageElement>(".rail-brand .brand-logo")?.getAttribute("src")).toBe(icon);
+      expect(document.head.querySelector<HTMLLinkElement>('link[rel~="icon"]')?.getAttribute("href")).toBe(icon);
+    });
   });
 
   it("只有用户反馈权限时审计日志深链回到用户反馈", async () => {
