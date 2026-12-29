@@ -20,7 +20,7 @@ import { mkdir, chmod, readFile, rm } from "node:fs/promises";
 import { CodeExecutor } from "./code";
 import { removeWorkerFiles, type WorkerPolicy } from "./worker";
 import { randomUUID } from "node:crypto";
-import { bindPlatformTools } from "./platform-tools";
+import { bindPlatformTools, declarePlatformTools } from "./platform-tools";
 import path from "node:path";
 import {
   runtimeStartRunRequestSchema,
@@ -954,13 +954,21 @@ export class AgentRuntime {
         const services = await this.mcp.resolve(scope, request.definition.externalMcp.map(ref => ref.id));
         const knowledge = active.businessCallbacks?.knowledge;
         if (knowledge) services.push({
-          id: `knowledge-${run.id}`, name: "Ontology-enhanced knowledge",
+          id: `knowledge-${run.id}`, name: "Ontology-enhanced knowledge", fixedToolNames: true,
           url: knowledge.baseUrl,
           headers: { [knowledge.credentialHeader]: knowledge.credential, "X-Ontomato-Run-Id": run.id },
         });
-        const mcp = await connectMcp(services, run.correlationId, signal);
-        closeMcp = mcp.close;
         const { workspaceId } = await this.store.session(scope, run.sessionId);
+        const reserved = declarePlatformTools({
+          engineToolNames: plugin.nativeTools,
+          hasChannel: Boolean(run.channel),
+          hasWorkspaceCommit: Boolean(workspaceId),
+          hasPresentation: Boolean(presentationCallback),
+        });
+        const mcp = await connectMcp(services, run.correlationId, signal, [
+          ...plugin.nativeTools, ...reserved.tools.map(({ name }) => name),
+        ]);
+        closeMcp = mcp.close;
         const bound = bindPlatformTools({
           runId: run.id,
           engineToolNames: plugin.nativeTools,
