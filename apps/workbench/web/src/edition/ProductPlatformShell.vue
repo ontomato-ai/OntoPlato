@@ -1,23 +1,32 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import IngestionNotifications from "../episteme/IngestionNotifications.vue";
 import { PlatformShellLayout } from "@ontomato/platform-web";
+import { siteTabAppearance, useSiteBrand } from "@ontomato/platform-admin";
 import { useExternalApps } from "./external";
 import { citationPages } from "../episteme/citation-pages";
 import ProductApplicationIdentity from "./ProductApplicationIdentity.vue";
 
 /**
  * The product platform shell: the shared platform layout plus product external applications.
- * Permission administration is driven by catalog declarations and generic frame panels. Brand assets live in public/,
- * use page-relative paths so they follow the deployment prefix, and include a dark-theme variant.
+ * Permission administration is driven by catalog declarations and generic frame panels. The visible brand follows
+ * the deployment-wide site appearance; the public brand assets remain the default when no custom brand is saved.
  */
-const brand = { name: "OntoPlato", logo: "./ontoplato-mark.svg" };
+const brand = useSiteBrand();
+const usesDefaultBrand = computed(() => !siteTabAppearance.value.title.trim());
 
 const external = useExternalApps();
 </script>
 
 <template>
   <IngestionNotifications />
-  <PlatformShellLayout class="product-branded-shell" :brand="brand" :renderers="external" :conversation-pages="citationPages">
+  <PlatformShellLayout
+    class="product-branded-shell"
+    :class="{ 'brand-default-wordmark': usesDefaultBrand }"
+    :brand="brand"
+    :renderers="external"
+    :conversation-pages="citationPages"
+  >
     <template #application-identity="{ application }">
       <ProductApplicationIdentity :application="application" />
     </template>
@@ -29,7 +38,7 @@ const external = useExternalApps();
   max-block-size: 22px;
 }
 
-.product-branded-shell :deep(.brand-name) {
+.product-branded-shell.brand-default-wordmark :deep(.brand-name) {
   color: transparent;
   background: var(--el-text-color-primary);
   mask: url('../../public/ontoplato-wordmark.svg') left center / contain no-repeat;
