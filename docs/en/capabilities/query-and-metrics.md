@@ -24,6 +24,8 @@ When asking questions in **Agent platform** with default presets (such as Assist
 
 Before writing a query, do not guess table or field names: first pull the structure with target-domain credentials as described in [Quickstart](../quickstart.md#discover-a-class-and-read-sample-values), take the exact class names, attribute names, field types, and direct relationships from the response, then assemble the query following the DSL specification in `skills/en/ontoplato-query/SKILL.md`. Any class scope passed by the caller can only narrow access further and can never bypass the current user's data permissions.
 
+A one-to-many foreign-key join repeats fields from the unique end across matching detail rows. When relationship and primary-key metadata prove this cardinality, the server rejects directly summing, averaging, or counting a unique-end field from the joined temporary table. Calculate at the source grain or group by the unique-end key first. Measures from the many end can still be aggregated at their detail grain.
+
 The query catalog lists classes visible to the current identity and session. An expense claim class can appear in the management catalog yet be missing from the current query scope. To check whether the class is registered, consult the model definitions you are authorized to read.
 
 Before summarizing results, always check two things:

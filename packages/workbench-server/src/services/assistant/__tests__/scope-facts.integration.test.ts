@@ -13,6 +13,7 @@ vi.mock("../../../infrastructure/postgres", () => ({ getPostgresPool: () => stat
 
 import { ensureAssistantSchema } from "../../../infrastructure/postgres-migrations/20261028-assistant/schema";
 import { assistantStore } from "../store";
+import { ensureWorkspacesSchema } from "../../../infrastructure/postgres-migrations/20261109-workspaces/schema";
 import { ensureProductPanelsSchema } from "../../../infrastructure/postgres-migrations/20261118-product-panels/schema";
 
 const database = process.env.RUNTIME_TEST_DATABASE_URL;
@@ -30,6 +31,7 @@ beforeAll(async () => {
   state.pool = new pg.Pool({ connectionString: database });
   await state.pool.query(`CREATE SCHEMA "${state.schema}"`);
   await ensureAssistantSchema(state.pool);
+  await ensureWorkspacesSchema(state.pool);
   await ensureProductPanelsSchema(state.pool);
 
   const app = express();
@@ -109,4 +111,38 @@ it("tracks quality_pending on settled turns and clears it once quality finishes"
   await assistantStore.clearQualityPending(id);
   expect((await assistantStore.turn(id, owner)).quality_pending).toBe(false);
   expect((await assistantStore.qualityPending(50)).map(t => t.id)).not.toContain(id);
+});
+
+it("archives and restores only the caller's App Builder conversation, keeping its history", async () => {
+  const builder = randomUUID(), workspace = randomUUID(), target = randomUUID();
+  fakeStorage.seed({
+    domainId: owner.domainId, kind: "AGENT", id: builder, ownerId: null, name: "App Builder", status: "ACTIVE",
+    definition: {
+      kind: "app-builder", name: "App Builder", description: "", icon: null, enabled: true, systemPrompt: "",
+      engine: "pi", modelSelection: { modelId: null }, skills: [], classNames: [], enabledMcpServiceIds: [],
+      delegationTargets: null, sortOrder: 0, applicationId: "app-builder", executionUserId: null,
+    },
+  });
+  const table = `"${state.schema}".assistant_sessions`;
+  await state.pool!.query(
+    `INSERT INTO ${table}(id,domain_id,owner_id,agent_id,workspace_id) VALUES($1,$2,$3,$4,$5)`,
+    [target, owner.domainId, owner.userId, builder, workspace],
+  );
+  const turn = randomUUID();
+  await assistantStore.reserve(target, turn, "Keep this", owner, []);
+  const activeIds = async (archived: boolean) =>
+    (await assistantStore.listSessions(owner, { workspaceId: workspace, archived })).map(row => row.id);
+  expect(await activeIds(false)).toEqual([target]);
+  await expect(assistantStore.setBuilderSessionArchived({ ...owner, userId: "other" }, target, true)).rejects.toMatchObject({ status: 404 });
+  await expect(assistantStore.setBuilderSessionArchived(owner, session, true)).rejects.toMatchObject({ status: 404 });
+  expect(await activeIds(false)).toEqual([target]);
+
+  await assistantStore.setBuilderSessionArchived(owner, target, true);
+  expect(await activeIds(false)).toEqual([]);
+  expect(await activeIds(true)).toEqual([target]);
+  expect((await assistantStore.turn(turn, owner)).session_id).toBe(target);
+
+  await assistantStore.setBuilderSessionArchived(owner, target, false);
+  expect(await activeIds(true)).toEqual([]);
+  expect(await activeIds(false)).toEqual([target]);
 });

@@ -325,7 +325,15 @@ function makeFormDescription(kind: string, targetKey: string | null) {
     return {
       fields: [
         { path: "/name", label: "组织名称", control: { kind: "text" }, valueSchema: { type: "string" }, required: true, readOnly: false },
-        { path: "/code", label: "组织编码", control: { kind: "text" }, valueSchema: { type: "string" }, required: false, readOnly: !targetKey },
+        {
+          path: "/code",
+          label: "组织编码",
+          control: { kind: "text" },
+          valueSchema: { type: "string" },
+          required: false,
+          readOnly: false,
+          help: "可不填写；留空时由系统自动生成，填写后须在当前域内唯一。",
+        },
       ],
       values: targetKey ? { name: "e2e-研发部", code: "ORG-RD" } : { name: "", code: "" },
       errors: [],
@@ -858,6 +866,27 @@ describe("治理层「组织架构」内置面板渲染与交互", () => {
 
   it("支持标准弹窗新建/编辑组织、添加成员、点击岗位进入岗位编辑、查看权限跳到成员详情", async () => {
     const { element, mounted, navigateMock } = await mountOrganizationPanel();
+
+    // 创建组织时组织编码可手工输入，留空由系统生成
+    const createOrgBtn = element.querySelector<HTMLButtonElement>('button[aria-label="创建组织"]');
+    expect(createOrgBtn).not.toBeNull();
+    createOrgBtn!.click();
+    await vi.waitFor(
+      async () => {
+        await flushPromises();
+        expect(mounted.instance.state.values.value.unitDialog).toBe("create");
+        const dialog = document.body.querySelector(".el-dialog");
+        expect(dialog).not.toBeNull();
+        const inputs = [...dialog!.querySelectorAll<HTMLInputElement>('input[type="text"]')];
+        expect(inputs.length).toBeGreaterThanOrEqual(2);
+        expect(inputs[1]!.disabled).toBe(false);
+        expect(dialog!.textContent).toContain("可不填写；留空时由系统自动生成，填写后须在当前域内唯一。");
+      },
+      { timeout: 5000 },
+    );
+    mounted.instance.state.set("unitDialog", "");
+    await flushPromises();
+    await Vue.nextTick();
 
     mounted.instance.state.set("selectedOrg", { className: "platform:OrgUnit", primaryKey: "org-rd" });
     await vi.waitFor(

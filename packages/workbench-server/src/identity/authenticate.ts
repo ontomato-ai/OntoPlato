@@ -30,10 +30,14 @@ export function resolveLocaleFromRequest(req: Request): string {
 }
 
 export async function verifyRequestIdentity(req: Request): Promise<AuthenticationResult> {
+  return verifyPresentedCredential(req);
+}
+
+async function verifyPresentedCredential(req: Request, entryCredential = ""): Promise<AuthenticationResult> {
   const locale = resolveLocaleFromRequest(req);
-  const token = getTokenFromRequest(req);
-  const apiKey = getApiKeyFromRequest(req);
-  if (!token && !apiKey) {
+  let token = getTokenFromRequest(req);
+  let apiKey = getApiKeyFromRequest(req);
+  if (!token && !apiKey && !entryCredential) {
     return {
       ok: false,
       status: 401,
@@ -44,7 +48,19 @@ export async function verifyRequestIdentity(req: Request): Promise<Authenticatio
 
   let user: Awaited<ReturnType<typeof verifyCredentialIdentity>>;
   try {
-    user = await verifyCredentialIdentity(token || apiKey, token ? "token" : "apiKey");
+    if (token || apiKey) {
+      user = await verifyCredentialIdentity(token || apiKey, token ? "token" : "apiKey");
+    } else {
+      // The existing application entry cookie carries either kind of credential.
+      try {
+        user = await verifyCredentialIdentity(entryCredential, "token");
+        token = entryCredential;
+      } catch (error) {
+        if (!(error instanceof AuthFailedError)) throw error;
+        user = await verifyCredentialIdentity(entryCredential, "apiKey");
+        apiKey = entryCredential;
+      }
+    }
   } catch (error) {
     if (error instanceof AuthFailedError) {
       return { ok: false, status: 401, code: "AUTH_INVALID", error: tForLocale(locale, "auth.error.invalid") };
@@ -78,7 +94,23 @@ export async function verifyRequestIdentity(req: Request): Promise<Authenticatio
 }
 
 export async function authenticate(req: Request, res: Response, next: NextFunction): Promise<void> {
-  const result = await verifyRequestIdentity(req);
+  applyAuthentication(req, res, next, await verifyRequestIdentity(req));
+}
+
+/** Native media elements cannot attach the platform's authentication headers. */
+export async function authenticateMediaPlayback(req: Request, res: Response, next: NextFunction): Promise<void> {
+  const site = req.header("sec-fetch-site");
+  if (site && site !== "same-origin" && site !== "none") {
+    sendProblem(res, 403, { code: "FORBIDDEN", message: "Media playback requires a same-origin request" });
+    return;
+  }
+  const raw = req.header("cookie")?.match(/(?:^|;\s*)ontomato_app_entry=([^;]+)/)?.[1] ?? "";
+  let credential = "";
+  try { credential = decodeURIComponent(raw); } catch { /* A malformed cookie is not a credential. */ }
+  applyAuthentication(req, res, next, await verifyPresentedCredential(req, credential));
+}
+
+function applyAuthentication(req: Request, res: Response, next: NextFunction, result: AuthenticationResult): void {
   if (!result.ok) {
     const correlationId = getRequestId()?.trim() || undefined;
     sendProblem(res, result.status, {

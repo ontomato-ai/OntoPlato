@@ -51,6 +51,7 @@ interface SessionListOptions {
   workspaceId?: string | null;
   after?: { updatedAt: string; id: string };
   hasRun?: boolean;
+  archived?: boolean;
 }
 
 export interface TurnRow {
@@ -348,7 +349,7 @@ export const assistantStore = {
     const result = await db().query(
       `SELECT id AS "sessionId", agent_id AS "agentId", title, updated_at AS "updatedAt"
        FROM ${table("assistant_sessions")}
-       WHERE domain_id=$1 AND owner_id=$2 AND latest_run_id IS NOT NULL AND origin='user'
+       WHERE domain_id=$1 AND owner_id=$2 AND latest_run_id IS NOT NULL AND origin='user' AND archived_at IS NULL
        ORDER BY updated_at DESC, id DESC
        LIMIT 6`,
       [owner.domainId, owner.userId],
@@ -370,7 +371,7 @@ export const assistantStore = {
       || options.excludeAgentKinds !== undefined;
     const domainAgents = needsAllDomainAgents ? await this.channelAgents(owner.domainId) : undefined;
     const params: unknown[] = [owner.domainId, owner.userId];
-    const where = ["s.domain_id=$1", "s.owner_id=$2"];
+    const where = ["s.domain_id=$1", "s.owner_id=$2", options.archived ? "s.archived_at IS NOT NULL" : "s.archived_at IS NULL"];
     const bind = (value: unknown) => {
       params.push(value);
       return `$${params.length}`;
@@ -459,6 +460,18 @@ export const assistantStore = {
       title: row.title,
       updatedAt: row.updatedAt.toISOString(),
     }]));
+  },
+  /** Archive is a list filter; the underlying session and its files remain intact. */
+  async setBuilderSessionArchived(owner: AssistantOwner, sessionId: string, archived: boolean) {
+    const builder = await this.appBuilder(owner.domainId);
+    if (!builder) throw new HttpError(404, "Conversation not found", "NOT_FOUND");
+    const result = await db().query(
+      `UPDATE ${table("assistant_sessions")}
+          SET archived_at=CASE WHEN $5::boolean THEN COALESCE(archived_at, NOW()) ELSE NULL END
+        WHERE id=$1 AND domain_id=$2 AND owner_id=$3 AND agent_id=$4 AND workspace_id IS NOT NULL`,
+      [sessionId, owner.domainId, owner.userId, builder.id, archived],
+    );
+    if (!result.rowCount) throw new HttpError(404, "Conversation not found", "NOT_FOUND");
   },
   /** Updates the title of a session owned by the current user. */
   async renameSession(

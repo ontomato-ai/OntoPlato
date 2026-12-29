@@ -38,6 +38,7 @@ import io.ontomato.dataengine.service.identityplugin.IdentityPluginException;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginRegistry;
 import io.ontomato.dataengine.service.sys.SSOSvc;
 import io.ontomato.dataengine.service.sys.panel.GovernanceRefusals;
+import io.ontomato.dataengine.service.audit.PlatformAuditClient;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 
@@ -58,6 +59,12 @@ public class IdentityPluginRedirectController {
     private final Clock clock;
     private final URI publicOrigin;
     private final String trustedGateway;
+    private PlatformAuditClient audit;
+
+    @Autowired(required = false)
+    public void setAuditClient(PlatformAuditClient audit) {
+        this.audit = audit;
+    }
 
     @Autowired
     public IdentityPluginRedirectController(IdentityPluginRegistry plugins, SSOSvc sso, Environment environment) {
@@ -102,11 +109,13 @@ public class IdentityPluginRedirectController {
     @GetMapping("/callback")
     public ResponseEntity<Void> callback(@PathVariable("id") String id,
             @CookieValue(value = COOKIE, required = false) String browser,
-            @RequestParam MultiValueMap<String, String> parameters) {
+            @RequestParam MultiValueMap<String, String> parameters,
+            HttpServletRequest request) {
         Flow flow = browser == null ? null : flows.get(browser);
         if (flow == null || !flow.expiresAt().isAfter(clock.instant()) || !flow.pluginId().equals(id)
                 || !List.of(flow.flowId()).equals(parameters.get(flow.flowParameter()))
                 || !flows.remove(browser, flow)) {
+            if (audit != null) audit.loginFailed(null, "identity-provider", "INVALID_LOGIN_FLOW");
             return completeInBrowser(id, "errorCode=INVALID_LOGIN_FLOW");
         }
 
@@ -122,6 +131,7 @@ public class IdentityPluginRedirectController {
                 query += "&redirect=" + encode(flow.returnPath());
             }
         } catch (IdentityPluginException e) {
+            if (audit != null) audit.loginFailed(null, "identity-provider", e.errorCode());
             query = "errorCode=" + encode(e.errorCode());
         }
         return completeInBrowser(id, query);

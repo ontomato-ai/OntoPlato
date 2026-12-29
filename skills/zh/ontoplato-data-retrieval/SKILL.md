@@ -10,20 +10,21 @@ compatibility: 需要 Node.js 24+ 及已授权的 OntoPlato 本体服务凭据�
 
 先核对分组和计算所需的字段。若当前可查范围内缺少必要字段或等价依据，向主助手说明哪项无法计算，只交付有证据支持的部分。例如查不到性别字段时，不能用常量“未填写”给所有人员分组，也不能把总人数当作性别为空的人数。
 
-`deliver` 失败时，向主助手交回已交付的表、未完成的表，以及报错中的 HTTP 状态、`code`、`message` 和 `params`，不附 `detail`、HTML 或堆栈。查询成功但没有行（数据为空）、缺字段或关联（模型缺口）、权限不足（403）与一次性故障（5xx、超时、参数错误）是不同结论，不要互相替代，也不要把一次失败说成平台不支持。
+交付失败时，向主助手交回已交付的表、未完成的表，以及报错中的 HTTP 状态、`code`、`message` 和 `params`，不附 `detail`、HTML 或堆栈。查询成功但没有行（数据为空）、缺字段或关联（模型缺口）、权限不足（403）与一次性故障（5xx、超时、参数错误）是不同结论，不要互相替代，也不要把一次失败说成平台不支持。
 
-准备查询逻辑和表的说明，按表调用 `deliver`。服务端以当前用户身份执行并记录列级血缘与回执。从工作区根目录运行 `node <this-skill>/scripts/dataset.mjs <command>`。`<this-skill>` 指本 `SKILL.md` 所在目录，`@file` 相对于工作区根目录。
+准备查询逻辑和表的说明，单表用 `deliver`，多张独立表用 `deliver-batch`。服务端以当前用户身份执行并按表记录列级血缘与回执。从工作区根目录运行 `node <this-skill>/scripts/dataset.mjs <command>`。`<this-skill>` 指本 `SKILL.md` 所在目录，`@file` 相对于工作区根目录。
 
 ## 连接与命令
 
 脚本按运行环境自动适配连接：
 
-- **平台内托管取数**：宿主自动注入 `ONTOMATO_RETRIEVAL_CALLBACK_URL` 与 `ONTOMATO_EXECUTION_CALLBACK`，由平台管理本次取数生命周期。执行 `deliver` / `preview` 时加 `--active`，切勿调用 `begin` 或 `close`。
+- **平台内托管取数**：宿主自动注入 `ONTOMATO_RETRIEVAL_CALLBACK_URL` 与 `ONTOMATO_EXECUTION_CALLBACK`，由平台管理本次取数生命周期。执行 `deliver`、`deliver-batch` 或 `preview` 时加 `--active`，切勿调用 `begin` 或 `close`。
 - **平台外独立运行**：配置 `ONTOMATO_ONTOLOGY_URL`（或 `ONTOMATO_URL`，自动推导 `<ONTOMATO_URL>/api/data-query`）及 `ONTOMATO_API_KEY` / `ONTOMATO_TK`（缺省时回退读取当前目录或技能目录 `application.yml`），可选 `ONTOMATO_LANGUAGE`、`ONTOMATO_CORRELATION_ID`、`ONTOMATO_OUTPUT_DIR`（默认 `outputs`）。省略 `--active`，交付前先运行 `begin @work/question.json`（内容形如 `{"question":"..."}`），完成后运行 `close`，并保留 `work/.retrieval-*.json` 与 `work/.dataset-*.json` 供外部对账。
 
 | 命令 | 用途 |
 | --- | --- |
 | `deliver <work/files...> --meta @work/delivery.json [--params @work/parameters.json] [--out outputs/<name>.dataset.json] [--active]` | 在当前用户权限下重跑逻辑包，将正式结果写入 `outputs/`（默认 `outputs/result-<hash>.dataset.json`），输出 `{path,rowCount,columns,truncation,receiptId,filesSha256}`（行数 ≤ 10 时同时附带 `rows`） |
+| `deliver-batch @work/deliveries.json [--active]` | 按清单依次正式交付多张独立表，每张表各输出一行回执或错误 |
 | `preview <work/files...> --meta @work/delivery.json [--params @work/parameters.json] [--active]` | 以相同参数预演执行并打印完整数据集 JSON，不写输出文件；仅对结果确有疑问时使用 |
 | `begin @work/question.json` | 平台外开启或续接一次取数会话（平台内禁用） |
 | `close` | 平台外关闭当前取数会话（平台内禁用） |
@@ -61,10 +62,31 @@ Interface 查询同样使用纯 DSL 或 Python + DSL：对象节点 `class` 写 
 
 ## 交付规则
 
-- **一表一交付**：每次 `deliver` 产出一张表。需要多张表的问题分别多次 `deliver` 并指定不同 `--out`，不要用 Python 硬拼无关结果。
+- **一表一交付**：每张表独立提交、执行并产出回执。多张互不依赖的表用 `deliver-batch` 一次提交清单，不用 Python 硬拼无关结果。
 - **以实际交付为准**。逻辑准备好就调用 `deliver`。若需要排查单条查询，直接用 `ontoplato-query` 的 `execute-dsl` 运行同一份文件。要查看整包效果才用 `preview`。两者均不产生正式交付文件。
 - **复用小表回执**：交付回执已返回小表 `rows`（≤ 10 行）时直接使用，无需再打开文件复读。
 - **严禁篡改产物**：在最终交付说明中引用返回的正式 `.dataset.json` 路径，严禁手工修改其中的数据行或回执。
+
+### 批量交付清单
+
+`work/deliveries.json` 是数组。每项包含相对于工作区的源文件 `files`、与 `delivery.json` 同格式的内联 `meta`、可选的内联参数对象 `params`，以及唯一的输出路径 `out`。
+
+```json
+[
+  {
+    "files": ["work/staff-count.json"],
+    "meta": {
+      "title": "在职员工人数",
+      "columnLabels": {"headcount": "人数"},
+      "assumptions": ["仅统计在职员工。"],
+      "selfCheck": {"scope": "员工", "filters": "在职", "grain": "全体合计", "denominator": "不适用", "nullGroups": "不适用"}
+    },
+    "out": "outputs/staff-count.dataset.json"
+  }
+]
+```
+
+同一个 `work/main.py` 支持多张表时，在对应项里分别列出入口和所需文件，通过 `params` 传入不同参数。批量命令遇到单表错误会继续处理其余项，逐行返回正常回执或 `{path,error}`；任一表失败时退出码为 1。保留已成功的结果，只修正并补交失败项。
 
 ### 文件字段规则
 

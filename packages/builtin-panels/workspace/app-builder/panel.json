@@ -11,11 +11,16 @@
         "default": null,
         "deepLink": true
       },
+      "showArchived": { "type": { "kind": "scalar", "type": "boolean" }, "default": false },
       "agentTarget": {
         "type": { "kind": "object", "objectType": "platform:AgentDefinition" }
       },
       "selectedSession": {
         "type": { "kind": "object", "objectType": "platform:AgentSession" },
+        "default": null
+      },
+      "conversationArtifact": {
+        "type": { "kind": "json" },
         "default": null
       },
       "tab": {
@@ -140,15 +145,28 @@
         "component": "ObjectList",
         "type": "platform:Application",
         "target": { "fromSlot": true },
-        "data": { "rows": "builderSessions" },
+        "data": { "rows": { "read": "builderSessions", "params": { "archived": { "state": "showArchived" } } } },
         "state": { "selected": "selectedSession" },
+        "operations": {
+          "archiveConversation": { "operation": "agentSessions.archive", "type": "platform:AgentSession" },
+          "restoreConversation": { "operation": "agentSessions.restore", "type": "platform:AgentSession" },
+          "deleteConversation": { "operation": "agentSessions.delete", "type": "platform:AgentSession" }
+        },
         "config": {
           "layout": "list",
           "statusField": "runningDot",
           "statusStyle": "dot",
           "pagination": "load-more",
           "pageSize": 10,
-          "emptyText": "empty.noSessions"
+          "emptyText": "empty.noSessions",
+          "rowActions": {
+            "maxVisible": 0,
+            "items": [
+              { "kind": "operation", "operation": "archiveConversation", "labelKey": "action.archiveConversation", "when": { "field": "archived", "equals": false } },
+              { "kind": "operation", "operation": "restoreConversation", "labelKey": "action.restoreConversation", "when": { "field": "archived", "equals": true } },
+              { "kind": "operation", "operation": "deleteConversation", "labelKey": "action.deleteConversation", "tone": "danger", "disabledWhen": { "field": "running", "equals": true } }
+            ]
+          }
         }
       },
       "project": {
@@ -168,13 +186,20 @@
         "inputs": {
           "agentTarget": { "state": "agentTarget" },
           "sessionTarget": { "state": "selectedSession" },
-          "sessionId": { "state": "session" }
+          "sessionId": { "state": "session" },
+          "artifact": { "state": "conversationArtifact" }
         },
         "outputs": {
           "agentTarget": { "state": "agentTarget" },
           "sessionTarget": { "state": "selectedSession" },
-          "sessionId": { "state": "session" }
+          "sessionId": { "state": "session" },
+          "artifact": { "state": "conversationArtifact" }
         }
+      },
+      "conversationArtifactPreview": {
+        "target": { "projectionId": "builtin-product-app-builder-conversation-artifact-preview" },
+        "inputs": { "artifact": { "state": "conversationArtifact" } },
+        "outputs": { "artifact": { "state": "conversationArtifact" } }
       },
       "sourceFiles": {
         "id": "builtin-product-app-builder-source-files",
@@ -380,6 +405,10 @@
         "empty.noAppsHint": "Create an application to start building panels, views, and workflows with the agent.",
         "empty.noApps": "No editable applications yet",
         "empty.noSessions": "No conversations yet",
+        "rail.archivedConversations": "Archived conversations",
+        "action.archiveConversation": "Archive conversation",
+        "action.restoreConversation": "Restore conversation",
+        "action.deleteConversation": "Delete conversation",
         "empty.noFiles": "No source files yet",
         "empty.selectFile": "Select a file on the left to inspect its source",
         "empty.noDiff": "No changes to show",
@@ -451,6 +480,10 @@
         "empty.noAppsHint": "新建一个应用，通过对话生成页面、视图和交互并实时预览发布。",
         "empty.noApps": "暂无可编辑的应用",
         "empty.noSessions": "暂无对话",
+        "rail.archivedConversations": "已归档对话",
+        "action.archiveConversation": "归档对话",
+        "action.restoreConversation": "恢复对话",
+        "action.deleteConversation": "删除对话",
         "empty.noFiles": "还没有源文件",
         "empty.selectFile": "在左侧选择文件查看内容",
         "empty.noDiff": "暂无改动",
@@ -522,6 +555,10 @@
         "empty.noAppsHint": "新建一個應用，透過對話生成頁面與互動並即時預覽發布。",
         "empty.noApps": "暫無可編輯的應用",
         "empty.noSessions": "暫無對話",
+        "rail.archivedConversations": "已封存對話",
+        "action.archiveConversation": "封存對話",
+        "action.restoreConversation": "還原對話",
+        "action.deleteConversation": "刪除對話",
         "empty.noFiles": "還沒有源檔案",
         "empty.selectFile": "在左側選擇檔案檢視內容",
         "empty.noDiff": "暫無改動",
@@ -593,6 +630,10 @@
         "empty.noAppsHint": "アプリを作成してエージェントとの対話から構築・公開できます。",
         "empty.noApps": "編集可能なアプリがありません",
         "empty.noSessions": "会話がありません",
+        "rail.archivedConversations": "アーカイブ済みの会話",
+        "action.archiveConversation": "会話をアーカイブ",
+        "action.restoreConversation": "会話を復元",
+        "action.deleteConversation": "会話を削除",
         "empty.noFiles": "ソースファイルがありません",
         "empty.selectFile": "左側からファイルを選択してください",
         "empty.noDiff": "変更はありません",
@@ -664,6 +705,10 @@
         "empty.noAppsHint": "Erstellen Sie eine Anwendung, um sie im Dialog zu entwickeln und zu veröffentlichen.",
         "empty.noApps": "Keine bearbeitbaren Anwendungen",
         "empty.noSessions": "Noch keine Unterhaltungen",
+        "rail.archivedConversations": "Archivierte Unterhaltungen",
+        "action.archiveConversation": "Unterhaltung archivieren",
+        "action.restoreConversation": "Unterhaltung wiederherstellen",
+        "action.deleteConversation": "Unterhaltung löschen",
         "empty.noFiles": "Noch keine Quelldateien",
         "empty.selectFile": "Wählen Sie links eine Datei aus",
         "empty.noDiff": "Keine Änderungen vorhanden",
@@ -735,6 +780,10 @@
         "empty.noAppsHint": "Créez une application pour la concevoir et la publier par conversation.",
         "empty.noApps": "Aucune application modifiable",
         "empty.noSessions": "Aucune discussion",
+        "rail.archivedConversations": "Discussions archivées",
+        "action.archiveConversation": "Archiver la discussion",
+        "action.restoreConversation": "Restaurer la discussion",
+        "action.deleteConversation": "Supprimer la discussion",
         "empty.noFiles": "Aucun fichier source",
         "empty.selectFile": "Sélectionnez un fichier à gauche",
         "empty.noDiff": "Aucun changement",
@@ -806,6 +855,10 @@
         "empty.noAppsHint": "Crea un'applicazione per costruirla e pubblicarla tramite conversazione.",
         "empty.noApps": "Nessuna applicazione modificabile",
         "empty.noSessions": "Nessuna conversazione",
+        "rail.archivedConversations": "Conversazioni archiviate",
+        "action.archiveConversation": "Archivia conversazione",
+        "action.restoreConversation": "Ripristina conversazione",
+        "action.deleteConversation": "Elimina conversazione",
         "empty.noFiles": "Nessun file sorgente",
         "empty.selectFile": "Seleziona un file a sinistra",
         "empty.noDiff": "Nessuna modifica",
@@ -877,6 +930,10 @@
         "empty.noAppsHint": "أنشئ تطبيقاً للبدء في بنائه ونشره عبر المحادثة.",
         "empty.noApps": "لا توجد تطبيقات قابلة للتعديل",
         "empty.noSessions": "لا توجد محادثات بعد",
+        "rail.archivedConversations": "المحادثات المؤرشفة",
+        "action.archiveConversation": "أرشفة المحادثة",
+        "action.restoreConversation": "استعادة المحادثة",
+        "action.deleteConversation": "حذف المحادثة",
         "empty.noFiles": "لا توجد ملفات مصدرية",
         "empty.selectFile": "اختر ملفاً من القائمة لعرض محتواه",
         "empty.noDiff": "لا توجد تغييرات",

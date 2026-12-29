@@ -1742,6 +1742,8 @@ export const it = {
   "panels.agentSession.operationFailed": "Impossibile completare l’operazione. Riprova.",
   "panels.agentSession.rename": "Rinomina sessione",
   "panels.agentSession.renamed": "Sessione rinominata in «{name}»",
+  "panels.agentSession.archive": "Archivia conversazione",
+  "panels.agentSession.restore": "Ripristina conversazione",
   "panels.agentSession.delete": "Elimina sessione",
   "panels.agentSession.deleteImpact": "Eliminare la sessione «{name}»?",
   "panels.agentSession.deleted": "Sessione eliminata",

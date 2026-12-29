@@ -26,6 +26,121 @@ class DslGrammarValidatorTest {
 	private static final List<Map<String, Object>> CLASS_DEFS = List.of(Map.of("className", "/Sensor", "attrs",
 			List.of(Map.of("name", "id", "type", "varchar"), Map.of("name", "name", "type", "varchar"),
 					Map.of("name", "reading", "type", "bucket"))));
+	private static final List<Map<String, Object>> GRAIN_CLASS_DEFS = List.of(
+			Map.of("className", "/Parent", "attrs", List.of(
+					Map.of("name", "pid", "type", "varchar", "primaryKey", true),
+					Map.of("name", "amount", "type", "decimal"))),
+			Map.of("className", "/Child", "attrs", List.of(
+					Map.of("name", "id", "type", "varchar", "primaryKey", true),
+					Map.of("name", "parent_id", "type", "varchar"),
+					Map.of("name", "value", "type", "decimal"))));
+	private static final Map<String, Object> GRAIN_RELATIONSHIPS = Map.of("parent_has_child", Map.of(
+			"type", "fk", "fromclass", "/Parent", "toclass", "/Child", "fromField", "pid", "toField", "parent_id"));
+
+	private static JSONObject joinedAggregate(String sourceField, String function, boolean distinct) {
+		JSONObject aggregate = JSONObject.of("variable", "joined", "field", sourceField, "function", function, "as", "result");
+		if (distinct) aggregate.put("distinct", true);
+		return JSON.parseObject("""
+				{"answer":{"steps":[
+				  {"graph":{"patterns":[{"objects":[
+				    {"idx":0,"variable":"parent","class":"/Parent"},
+				    {"idx":1,"variable":"child","class":"/Child"}],
+				    "relationship":[{"from":0,"to":1,"type":["parent_has_child"],"min_hops":1,"max_hops":1}]}]},
+			   "output":{"to_user":false,"save_table":"joined","fields":[
+				     {"variable":"parent","field":"pid","as":"parent_id"},
+				     {"variable":"parent","field":"amount","as":"parent_amount"},
+				     {"variable":"child","field":"value","as":"child_value"}]}},
+			  {"graph":{"patterns":[{"objects":[{"idx":0,"variable":"joined","class":"joined"}]}]},
+			   "output":{"to_user":true,"fields":[%s]}}]}}""".formatted(aggregate));
+	}
+
+	@Test
+	void aParentMeasureCannotBeAggregatedAfterAProvenOneToManyJoin() {
+		for (String function : List.of("sum", "avg", "count")) {
+			var failure = assertThrows(DslContractViolationException.class,
+					() -> DslGrammarValidator.validate(joinedAggregate("parent_amount", function, false),
+							GRAIN_CLASS_DEFS, GRAIN_RELATIONSHIPS));
+			assertEquals("steps[1].output.fields[0].function", failure.getViolations().getFirst().getDslPath());
+			assertTrue(failure.getMessage().contains("/Parent"), failure.getMessage());
+		}
+	}
+
+	@Test
+	void childMeasureAndDistinctParentKeyCountRemainValidAfterAOneToManyJoin() {
+		assertDoesNotThrow(() -> DslGrammarValidator.validate(joinedAggregate("child_value", "sum", false),
+				GRAIN_CLASS_DEFS, GRAIN_RELATIONSHIPS));
+		assertDoesNotThrow(() -> DslGrammarValidator.validate(joinedAggregate("parent_id", "count", true),
+				GRAIN_CLASS_DEFS, GRAIN_RELATIONSHIPS));
+	}
+
+	@Test
+	void aReversedForeignKeyDeclarationStillFindsTheUniqueParentEndpoint() {
+		var reversed = Map.of("parent_has_child", Map.of("type", "fk", "fromclass", "/Child", "toclass", "/Parent",
+				"fromField", "parent_id", "toField", "pid"));
+		assertThrows(DslContractViolationException.class,
+				() -> DslGrammarValidator.validate(joinedAggregate("parent_amount", "sum", false),
+						GRAIN_CLASS_DEFS, reversed));
+	}
+
+	@Test
+	void groupingByTheUniqueEndKeyRestoresItsGrainBeforeAggregation() {
+		JSONObject query = joinedAggregate("parent_amount", "sum", false);
+		JSONObject output = query.getJSONObject("answer").getJSONArray("steps").getJSONObject(1).getJSONObject("output");
+		output.getJSONArray("fields").add(0, JSONObject.of("variable", "joined", "field", "parent_id", "as", "parent_id"));
+		output.put("save_table", "grouped");
+		output.put("group_by", JSONObject.of("fields", JSONArray.of(JSONObject.of("variable", "joined", "field", "parent_id"))));
+
+		assertDoesNotThrow(() -> DslGrammarValidator.validate(query, GRAIN_CLASS_DEFS, GRAIN_RELATIONSHIPS));
+	}
+
+	@Test
+	void arithmeticOfAGroupedParentFieldKeepsTheRestoredGrain() {
+		JSONObject query = joinedAggregate("parent_amount", "sum", false);
+		JSONArray steps = query.getJSONObject("answer").getJSONArray("steps");
+		JSONObject grouped = steps.getJSONObject(1);
+		grouped.getJSONObject("output").put("to_user", false);
+		grouped.getJSONObject("output").put("save_table", "grouped");
+		grouped.getJSONObject("output").put("fields", JSONArray.of(
+				JSONObject.of("variable", "joined", "field", "parent_id", "as", "parent_id"),
+				JSONObject.of("variable", "joined", "field", "parent_amount", "as", "parent_amount"),
+				JSONObject.of("expr", "joined.parent_amount * 2", "as", "double_amount")));
+		grouped.getJSONObject("output").put("group_by", JSONObject.of("fields", JSONArray.of(
+				JSONObject.of("variable", "joined", "field", "parent_id"),
+				JSONObject.of("variable", "joined", "field", "parent_amount"))));
+		steps.add(JSON.parseObject("""
+				{"graph":{"patterns":[{"objects":[{"idx":0,"variable":"grouped","class":"grouped"}]}]},
+				 "output":{"to_user":true,"fields":[{"variable":"grouped","field":"double_amount","function":"sum","as":"result"}]}}"""));
+
+		assertDoesNotThrow(() -> DslGrammarValidator.validate(query, GRAIN_CLASS_DEFS, GRAIN_RELATIONSHIPS));
+	}
+
+	@Test
+	void arithmeticProjectionCarriesJoinGrainRiskAcrossTemporaryTables() {
+		JSONObject query = joinedAggregate("parent_amount", "sum", false);
+		JSONArray steps = query.getJSONObject("answer").getJSONArray("steps");
+		JSONObject calculation = steps.getJSONObject(1);
+		calculation.getJSONObject("output").put("to_user", false);
+		calculation.getJSONObject("output").put("save_table", "calculated");
+		calculation.getJSONObject("output").put("fields", JSONArray.of(
+				JSONObject.of("expr", "joined.parent_amount * 2", "as", "doubled")));
+		steps.add(JSON.parseObject("""
+				{"graph":{"patterns":[{"objects":[{"idx":0,"variable":"calculated","class":"calculated"}]}]},
+				 "output":{"to_user":true,"fields":[{"variable":"calculated","field":"doubled","function":"sum","as":"result"}]}}"""));
+
+		var failure = assertThrows(DslContractViolationException.class,
+				() -> DslGrammarValidator.validate(query, GRAIN_CLASS_DEFS, GRAIN_RELATIONSHIPS));
+		assertEquals("steps[2].output.fields[0].function", failure.getViolations().getFirst().getDslPath());
+	}
+
+	@Test
+	void grainGuardDoesNotAssumeUnknownOrOneToOneRelationshipsMultiplyRows() {
+		JSONObject query = joinedAggregate("parent_amount", "sum", false);
+		assertDoesNotThrow(() -> DslGrammarValidator.validate(query, GRAIN_CLASS_DEFS,
+				Map.of("parent_has_child", Map.of("type", "graph", "fromclass", "/Parent", "toclass", "/Child"))));
+		assertDoesNotThrow(() -> DslGrammarValidator.validate(query, GRAIN_CLASS_DEFS,
+				Map.of("parent_has_child", Map.of("type", "fk", "fromclass", "/Parent", "toclass", "/Child",
+						"fromField", "id", "toField", "id"))));
+	}
 
 	private static JSONObject timeseriesDsl(String className, String field) {
 		return JSON.parseObject("""

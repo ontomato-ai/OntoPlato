@@ -56,6 +56,11 @@
     transition: background-color 120ms ease, color 120ms ease;
   }
 
+  .ab-nav-btn[aria-pressed="true"] {
+    background: var(--shell-panel-selected, var(--sdk-fill-color));
+    color: var(--sdk-text-color-primary);
+  }
+
   .ab-nav-btn:hover:not(:disabled) {
     background: var(--shell-panel-hover, var(--sdk-fill-color));
     color: var(--sdk-text-color-primary);
@@ -560,6 +565,11 @@
     flex: 1 1 auto;
   }
 
+  .ab-conversation-preview {
+    flex: 1;
+    min-height: 0;
+  }
+
   .ab-pane-header {
     display: flex;
     flex-shrink: 0;
@@ -984,6 +994,13 @@
       <span>{{ t("rail.newApp") }}</span>
     </button>
 
+    <button type="button" class="ab-nav-btn" :aria-pressed="showArchived" @click="toggleArchivedConversations">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="3" y="4" width="18" height="4" rx="1" />
+        <path d="M5 8v12h14V8m-9 4h4" />
+      </svg>
+      <span>{{ t("rail.archivedConversations") }}</span>
+    </button>
     <div class="ab-rail-section">{{ t("rail.appsSection") }}</div>
 
     <div class="ab-rail-list">
@@ -1002,6 +1019,7 @@
               class="ab-rail-sessions-list"
               :inputs="{ target: appRef }"
               @choose="onChooseSession(appRef, $event)"
+              @operation-done="onSessionOperationDone"
             >
               <template #item-leading>
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1032,9 +1050,9 @@
       <!-- Middle column: embedded AgentChat -->
       <section
         class="ab-chat-col"
-        :class="{ 'is-with-pane': paneMode === 'side', 'is-hidden': paneMode === 'full' }"
+        :class="{ 'is-with-pane': paneMode === 'side' || conversationArtifact, 'is-hidden': paneMode === 'full' && !conversationArtifact }"
       >
-        <sdk-tooltip v-if="paneMode === 'closed'" :content="t('action.expandPane')" placement="bottom-end">
+        <sdk-tooltip v-if="paneMode === 'closed' && !conversationArtifact" :content="t('action.expandPane')" placement="bottom-end">
           <button
             type="button"
             class="ab-reopen-pane"
@@ -1081,6 +1099,7 @@
       <!-- Right column: Preview / Files / Changes / History -->
       <section
         v-if="paneMode !== 'closed'"
+        v-show="!conversationArtifact"
         ref="paneElement"
         class="ab-pane"
         :class="{ 'is-full': paneMode === 'full' }"
@@ -1325,6 +1344,9 @@
             />
           </div>
         </div>
+      </section>
+      <section v-if="conversationArtifact" class="ab-pane">
+        <Projection slot="conversationArtifactPreview" class="ab-conversation-preview" />
       </section>
     </template>
   </main>

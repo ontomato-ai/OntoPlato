@@ -1738,6 +1738,8 @@ export const de = {
   "panels.agentSession.operationFailed": "Der Vorgang konnte nicht abgeschlossen werden. Versuchen Sie es erneut.",
   "panels.agentSession.rename": "Sitzung umbenennen",
   "panels.agentSession.renamed": "Sitzung in „{name}“ umbenannt",
+  "panels.agentSession.archive": "Unterhaltung archivieren",
+  "panels.agentSession.restore": "Unterhaltung wiederherstellen",
   "panels.agentSession.delete": "Sitzung löschen",
   "panels.agentSession.deleteImpact": "Sitzung „{name}“ löschen?",
   "panels.agentSession.deleted": "Sitzung gelöscht",
