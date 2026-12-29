@@ -117,6 +117,11 @@ export const WORKBENCH_NON_DOMAIN_TABLES: ReadonlySet<string> = new Set([
   "kv_store",
   "workbench_service_log",
   "workbench_service_log_cleanup",
+  // Compliance records outlive domain configuration deletion and expire only through the audited retention cycle.
+  "audit_events",
+  "audit_archive_batches",
+  "assistant_qa_records",
+  "compliance_retention_state",
 ]);
 
 export function assertValidDomainId(domainId: string): string {

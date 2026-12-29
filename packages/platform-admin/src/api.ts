@@ -21,6 +21,15 @@ import {
   type MarketUpgradeCandidatesResponse,
 } from "@ontomato/contracts/market";
 import { siteTabAppearanceSchema, type SiteTabAppearance } from "./site-appearance";
+import type {
+  AuditArchiveRow,
+  AuditEventPage,
+  AuditEventQuery,
+  ComplianceRetentionStatus,
+  QaRecordPage,
+  QaRecordQuery,
+} from "@ontomato/contracts/audit-trail";
+import type { ModelCallStats, ModelCallStatsQuery } from "@ontomato/contracts/model-call-usage";
 
 /**
  * Platform administration requests. The platform pages call the Java service through the gateway at `P/api/data-query/*`,
@@ -173,6 +182,8 @@ export function createPlatformClient(context: PlatformRequestContext) {
     delete: (path: string, scope?: PlatformScope) => read(path, { method: "DELETE" }, scope),
     download: (path: string, body?: unknown, scope?: PlatformScope) =>
       request(path, { method: "POST", body: JSON.stringify(body ?? {}) }, scope),
+    /** A GET whose response is a file rather than the JSON envelope. */
+    getFile: (path: string, scope?: PlatformScope) => request(path, { method: "GET" }, scope),
     dispose: () => {
       disposed = true;
     },
@@ -491,10 +502,44 @@ function attachmentFilename(header: string | null, fallback: string): string {
   return /filename="?([^";]+)"?/iu.exec(header)?.[1] ?? fallback;
 }
 
+function queryString(query: Record<string, unknown>): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value === undefined || value === null || value === "") continue;
+    params.set(key, String(value));
+  }
+  const encoded = params.toString();
+  return encoded ? `?${encoded}` : "";
+}
+
 /** Platform administration endpoints used by the native platform pages. */
 export function platformApi(client: PlatformClient) {
   return {
     getServiceInfo: () => client.get("/maintenance/getserviceinfo"),
+    getModelCallStats: (query: ModelCallStatsQuery = {}): Promise<ModelCallStats> =>
+      client.get(`/audit-trail/model-calls${queryString(query)}`, ""),
+    listAuditEvents: (query: AuditEventQuery): Promise<AuditEventPage> =>
+      client.get(`/audit-trail/events${queryString(query)}`, ""),
+    exportAuditEvents: async (filters: Omit<AuditEventQuery, "limit" | "offset">) => {
+      const response = await client.download("/audit-trail/export", filters, "");
+      return {
+        blob: await response.blob(),
+        filename: attachmentFilename(response.headers.get("content-disposition"), "audit-events.csv"),
+      };
+    },
+    listAuditArchives: (): Promise<{ items: AuditArchiveRow[] }> =>
+      client.get("/audit-trail/archives", ""),
+    downloadAuditArchive: async (id: string) => {
+      const response = await client.getFile(`/audit-trail/archives/${encodeURIComponent(id)}/download`, "");
+      return {
+        blob: await response.blob(),
+        filename: attachmentFilename(response.headers.get("content-disposition"), `${id}.jsonl.gz`),
+      };
+    },
+    getComplianceRetention: (): Promise<ComplianceRetentionStatus> =>
+      client.get("/audit-trail/retention", ""),
+    listQaRecords: (query: QaRecordQuery): Promise<QaRecordPage> =>
+      client.get(`/audit-trail/qa-records${queryString(query)}`, ""),
 
     // Super admin console: domains with their built-in domain administrators, and the global account list.
     listDomainsWithAdmins: () => client.post("/domain/listWithAdmins"),

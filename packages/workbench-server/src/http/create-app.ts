@@ -99,6 +99,10 @@ import {
 import { startArtifactCleanupScheduler } from "../platform/diagnosis/artifact-retention-cleanup";
 import { initializeConnection } from "../infrastructure/connection";
 import { requestLogger as accessLogger, errorHandler } from "../api/middleware";
+import { auditTrailMiddleware } from "../api/middleware/audit-trail";
+import auditTrailRouter from "../api/routes/audit-trail";
+import auditEventsInternalRouter from "../api/routes/audit-events-internal";
+import { startComplianceRetentionScheduler } from "../services/audit/retention";
 import { getDefaultLocale, tApp } from "../i18n/index";
 import { echartDir } from "../content/layout";
 import { mountWebDist } from "./web-dist";
@@ -137,6 +141,7 @@ export function createWorkbenchApp(): Express {
     next();
   });
   app.use(accessLogger);
+  app.use(auditTrailMiddleware);
   app.use(cors((req, callback) => callback(null, {
     exposedHeaders: [SERVER_NOW_HEADER, "X-Correlation-Id"],
     preflightContinue: req.headers["x-ontomato-callback-credential"] !== undefined,
@@ -229,6 +234,7 @@ export function createWorkbenchApp(): Express {
   app.use(unwrapCallbackCredential);
   app.use(["/api/observe/logs", "/api/observe/runtime-logs"], serviceLogAuthResponse);
   app.use("/internal/assistant", governanceStatusRouter, assistantQualityRouter);
+  app.use("/internal/audit", auditEventsInternalRouter);
   app.use("/internal/agent-channel", agentChannelRouter);
   app.post("/internal/schedule-applications/:appId/runs/status", scheduleExecutionStatus);
   app.use("/api/product-panels", productPanelOpeningRouter);
@@ -288,6 +294,7 @@ export function createWorkbenchApp(): Express {
   app.use("/api/platform-skills", platformSkillsRouter);
   app.use("/api/mcp", mcpRouter);
   app.use("/api/query-history", queryHistoryRouter);
+  app.use("/api/audit-trail", auditTrailRouter);
   app.use("/api/observe/retention", artifactRetentionRouter);
   app.use("/api/observe/autotest", autotestRouter);
   app.use("/api/observe", opsDiagnosisRouter);
@@ -331,6 +338,7 @@ export async function startWorkbench(
   await registerAssistantSkills();
 
   startArtifactCleanupScheduler();
+  startComplianceRetentionScheduler();
   startAssistantReconciliation();
   startOwnerAppMigration();
   logger.info(tApp("foundation.log.boot.cleanupStarted"));

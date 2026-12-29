@@ -1,6 +1,8 @@
 package io.ontomato.dataengine.controller.sys;
 
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
+import io.ontomato.dataengine.service.OwnerRefusal;
+import io.ontomato.dataengine.service.audit.PlatformAuditClient;
 
 import java.util.List;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -66,6 +68,12 @@ public class SSOController {
     final UserSvc userSvc;
     final io.ontomato.dataengine.service.sys.UserPermissionSvc userPermissionSvc;
     final IdentityPluginRegistry pluginRegistry;
+    private PlatformAuditClient audit;
+
+    @Autowired(required = false)
+    public void setAuditClient(PlatformAuditClient audit) {
+        this.audit = audit;
+    }
 
     public SSOController(SSOProps props, SSOSvc ssoSvc, UserSvc userSvc,
             io.ontomato.dataengine.service.sys.UserPermissionSvc userPermissionSvc) {
@@ -116,7 +124,15 @@ public class SSOController {
     @PostMapping("/doLogin")
     public R<LoginResult> doLogin(@RequestBody LoginAuthVo requestVo, HttpServletRequest request) {
         CredentialDelivery.requireHuman(request);
-        User user = ssoSvc.doLogin(requestVo.getLoginCode(), requestVo.getPassword(), requestVo.getDomainId());
+        User user;
+        try {
+            user = ssoSvc.doLogin(requestVo.getLoginCode(), requestVo.getPassword(), requestVo.getDomainId());
+        } catch (RuntimeException error) {
+            if (audit != null) {
+                audit.loginFailed(decodedLoginCode(requestVo.getLoginCode()), "password", failureCode(error));
+            }
+            throw error;
+        }
         if (!SystemUtils.SUPER_ADMIN.equals(user.getId()) && user.getDomainId() == null) {
             List<DomainOption> domains = userSvc.getDomainsByLoginCode(user.getLoginCode());
             if (user instanceof SSOSvc.RestrictedDomainLogin restricted && !restricted.allowedDomains().isEmpty()) {
@@ -125,6 +141,9 @@ public class SSOController {
                         .toList();
             }
             if (domains.isEmpty()) {
+                if (audit != null) {
+                    audit.loginFailed(user.getLoginCode(), "password", "AUTH_NO_ACCESSIBLE_DOMAIN");
+                }
                 throw GovernanceRefusals.authNoAccessibleDomain();
             }
             return R.of(new LoginResult(true, null, null, null, domains));
@@ -147,6 +166,7 @@ public class SSOController {
         SSOSvc.TicketRedemptionResult redeemed = ssoSvc.redeemTicket(
                 token.clientId, token.deviceId, token.ticket, token.domainId);
         if (!redeemed.valid()) {
+            if (audit != null) audit.loginFailed(null, "ticket", "TICKET_INVALID");
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(new R<>(
                     false, HttpStatus.UNAUTHORIZED.value(), GovernanceRefusals.currentCopy().get("auth.error.ticketInvalid")));
         }
@@ -260,6 +280,23 @@ public class SSOController {
     @GetMapping("/logout")
     public R<Object> logout() {
         return R.of(ssoSvc.logout());
+    }
+
+    private static String decodedLoginCode(String encrypted) {
+        if (encrypted == null || encrypted.isBlank()) return null;
+        try {
+            return UserEncryptUtil.decrypt(encrypted);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    private static String failureCode(RuntimeException error) {
+        if (error instanceof OwnerRefusal refusal) return refusal.code();
+        if (error instanceof org.springframework.web.server.ResponseStatusException status) {
+            return "HTTP_" + status.getStatusCode().value();
+        }
+        return "AUTH_FAILED";
     }
 
 }

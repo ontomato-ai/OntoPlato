@@ -7,6 +7,7 @@ import { ensureAppBuilderProjectsSchema } from "./20261125-app-builder-projects/
 import { ensureApplicationAssetsSchema } from "./20261130-application-assets/schema";
 import { ensureApplicationFilesSchema } from "./20261215-application-files/schema";
 import { ensureAgentSessionStatesSchema } from "./20261218-agent-session-states/schema";
+import { ensureAuditComplianceSchema } from "./20261226-audit-compliance/schema";
 import { ensureWorkspacesSchema } from "./20261109-workspaces/schema";
 import { ensurePlatformHomeSchema } from "./20261111-platform-home/schema";
 import {
@@ -138,6 +139,7 @@ export const POSTGRES_MIGRATION_REGISTRY: MigrationRegistration[] = [
   { directory: "20261130-application-assets", ensureSchema: ensureApplicationAssetsSchema },
   { directory: "20261215-application-files", ensureSchema: ensureApplicationFilesSchema },
   { directory: "20261218-agent-session-states", ensureSchema: ensureAgentSessionStatesSchema },
+  { directory: "20261226-audit-compliance", ensureSchema: ensureAuditComplianceSchema },
   { directory: "20261111-platform-home", ensureSchema: ensurePlatformHomeSchema },
   { directory: "20261218-personal-boards", ensureSchema: ensurePersonalBoardsSchema },
   {

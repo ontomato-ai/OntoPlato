@@ -13,11 +13,14 @@ import io.ontomato.dataengine.service.sys.impl.DomainConfigImportService.ImportR
 import io.ontomato.dataengine.service.sys.impl.DomainConfigImportService.ImportRequest;
 import io.ontomato.dataengine.service.sys.impl.DomainConfigPackage.Refusal;
 import io.ontomato.dataengine.service.sys.impl.DomainMembershipSvc;
+import io.ontomato.dataengine.service.audit.PlatformAuditClient;
 import io.ontomato.dataengine.util.SystemUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -39,6 +42,12 @@ public class DomainConfigController {
     private final SaTokenIdentityService identity;
     private final DomainMembershipSvc memberships;
     private final DomainConfigImportService imports;
+    private PlatformAuditClient audit;
+
+    @Autowired(required = false)
+    public void setAuditClient(PlatformAuditClient audit) {
+        this.audit = audit;
+    }
 
     public record Metadata(String domainId, String userId, String productVersion) {}
 
@@ -50,7 +59,13 @@ public class DomainConfigController {
 
     @GetMapping("/snapshot")
     public R<JsonNode> snapshot(@RequestParam String kind, HttpServletRequest request) throws JsonProcessingException {
-        return R.ok(imports.snapshot(requireAdministrator(request).getDomainId(), kind, language(request)));
+        User user = requireAdministrator(request);
+        JsonNode result = imports.snapshot(user.getDomainId(), kind, language(request));
+        if (audit != null) {
+            audit.operationEvent("operation", "backup".equals(kind) ? "backup_export" : "release_export",
+                    "success", request, Map.of("kind", kind, "resource", "domain-config"));
+        }
+        return R.ok(result);
     }
 
     @PostMapping("/preflight/version")
@@ -70,7 +85,12 @@ public class DomainConfigController {
     @PostMapping("/import")
     public R<ImportResult> replace(@RequestBody ImportRequest input, HttpServletRequest request) {
         User user = requireTarget(input, request);
-        return R.ok(imports.replace(input, user, language(request)));
+        ImportResult result = imports.replace(input, user, language(request));
+        if (audit != null) {
+            audit.operationEvent("operation", "domain_config_import", "success", request,
+                    Map.of("targetDomainId", input.targetDomainId()));
+        }
+        return R.ok(result);
     }
 
     private User requireTarget(ImportRequest input, HttpServletRequest request) {
