@@ -24,6 +24,17 @@ await mountPanel({
   setup() {
     const { instance, navigate, notify, t } = usePanelContext();
     const values = instance.state.values;
+    const showArchived = computed(() => values.value.showArchived === true);
+
+    function toggleArchivedConversations() {
+      instance.state.set("showArchived", !showArchived.value);
+    }
+
+    function onSessionOperationDone(operation, outcome, sessionRef) {
+      if (!["archiveConversation", "restoreConversation", "deleteConversation"].includes(operation)) return;
+      if (outcome?.kind !== "success" || !sessionRef?.primaryKey || values.value.session !== sessionRef.primaryKey) return;
+      instance.state.setState({ session: null, selectedSession: null, conversationArtifact: null });
+    }
 
     const projectsOutputs = usePanelOutputs("projects");
     const projectOutputs = usePanelOutputs("project");
@@ -611,6 +622,9 @@ await mountPanel({
       selectDiffMode,
       startNewConversation,
       onChooseSession,
+      onSessionOperationDone,
+      showArchived,
+      toggleArchivedConversations,
       openCreateDialog,
       onDraftCreated,
       onProjectsExpandedChange,

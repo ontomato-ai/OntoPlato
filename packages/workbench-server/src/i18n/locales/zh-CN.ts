@@ -1742,6 +1742,8 @@ export const zhCN = {
   "panels.agentSession.operationFailed": "操作未能完成，请重试。",
   "panels.agentSession.rename": "重命名会话",
   "panels.agentSession.renamed": "已将会话重命名为“{name}”",
+  "panels.agentSession.archive": "归档对话",
+  "panels.agentSession.restore": "恢复对话",
   "panels.agentSession.delete": "删除会话",
   "panels.agentSession.deleteImpact": "确定删除会话“{name}”吗？",
   "panels.agentSession.deleted": "已删除会话",

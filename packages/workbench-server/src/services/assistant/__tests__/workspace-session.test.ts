@@ -108,7 +108,8 @@ it("binds session filters inside the owner's query before applying the page limi
   });
   const [sql, params] = mocks.query.mock.lastCall!;
   expect(sql).not.toContain("assistant_agents");
-  expect(sql).toContain("s.domain_id=$1 AND s.owner_id=$2 AND s.origin=ANY($3::text[])");
+  expect(sql).toContain("s.domain_id=$1 AND s.owner_id=$2");
+  expect(sql).toContain("s.origin=ANY($3::text[])");
   expect(sql).toContain("(s.title ILIKE $4 ESCAPE '\\' OR s.agent_id=ANY($5::uuid[]))");
   expect(sql).toContain("s.agent_id=ANY($6::uuid[]) AND s.agent_id=ANY($7::uuid[])");
   expect(sql).toContain("s.workspace_id IS NULL AND (s.updated_at,s.id)<($8::timestamptz,$9::uuid)");

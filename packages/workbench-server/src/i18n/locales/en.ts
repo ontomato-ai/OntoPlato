@@ -1427,6 +1427,8 @@ export const en = {
   "panels.agentDefinition.inUse": "This agent cannot be deleted because it is still in use.",
   "panels.agentSession.rename": "Rename session",
   "panels.agentSession.renamed": "Renamed session to “{name}”",
+  "panels.agentSession.archive": "Archive conversation",
+  "panels.agentSession.restore": "Restore conversation",
   "panels.agentSession.delete": "Delete session",
   "panels.agentSession.deleteImpact": "Delete session “{name}”?",
   "panels.agentSession.deleted": "Session deleted",

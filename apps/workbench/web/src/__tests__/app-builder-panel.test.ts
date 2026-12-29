@@ -27,6 +27,9 @@ import {
   APPLICATION_UPDATE_BUILDER_META,
   APPLICATION_UPLOAD_BUILDER_ASSET,
   ANSWER_AGENT_SESSION,
+  ARCHIVE_AGENT_SESSION,
+  DELETE_AGENT_SESSION,
+  RESTORE_AGENT_SESSION,
   CANCEL_AGENT_SESSION,
   CREATE_AGENT_SESSION,
   SEND_AGENT_SESSION,
@@ -138,7 +141,13 @@ const members = Object.fromEntries(
       typeTable: {
         objectTypes: {
           [APPLICATION]: applicationTypeEntry,
-          [AGENT_SESSION]: platformTypeTableEntrySchema.parse({ ...platformObjectTypes[AGENT_SESSION], operations: [] }),
+          [AGENT_SESSION]: platformTypeTableEntrySchema.parse({
+            ...platformObjectTypes[AGENT_SESSION],
+            operations: [ARCHIVE_AGENT_SESSION, RESTORE_AGENT_SESSION, DELETE_AGENT_SESSION].map(id => ({
+              id, kind: "action", effect: "write", batch: false, inputSchema: { type: "object" },
+              target: { source: "input", input: "session" },
+            })),
+          }),
           [AGENT_DEFINITION]: platformTypeTableEntrySchema.parse({ ...platformObjectTypes[AGENT_DEFINITION], operations: [] }),
           [USER]: platformTypeTableEntrySchema.parse({ ...platformObjectTypes[USER], operations: [] }),
         },
@@ -401,6 +410,7 @@ interface ConcurrentPanelOptions {
   /** The application the link opens; null opens none. */
   openApp?: string | null;
   replyArtifact?: boolean;
+  sessionCleanup?: boolean;
 }
 
 function ownerOperation(handlerRef: string, target: Record<string, unknown>) {
@@ -419,12 +429,16 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
     { status: 502, headers: { "Content-Type": "text/html", "X-Request-ID": "req-builder-502" } },
   );
   let projectsReads = 0;
+  let sessionState: "active" | "archived" | "deleted" = "active";
   let listedApps = options.apps ?? ["app-orders"];
   const openApp = options.openApp === undefined ? "app-orders" : options.openApp;
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: use.path, component: { template: "<div />" } }],
   });
+  const confirmationFor = (operationId: string) => operationId === "sessions.deleteConversation"
+    ? { kind: "impact", impact: { summary: "Confirm deleting conversation", total: 1, objects: [] } }
+    : { kind: "none" };
   const preparations = new Map<string, { operationId: string; call: { input?: Record<string, unknown>; target?: { primaryKey?: string } } }>();
   const acceptedMessages = new Map<string, AcceptedChatMessage[]>();
   const acceptedRuns = new Map<string, AcceptedChatRun[]>();
@@ -481,7 +495,7 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
       }
       const intentId = randomUUID();
       preparations.set(intentId, body);
-      return Response.json({ intentId, operationId: body.operationId, label: body.operationId, confirmation: { kind: "none" } });
+      return Response.json({ intentId, operationId: body.operationId, label: body.operationId, confirmation: confirmationFor(body.operationId) });
     }
     if (request.method === "GET" && path.startsWith("/api/panel-operation-intents/")) {
       const intentId = path.split("/").at(-1)!;
@@ -491,7 +505,7 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
         intentId,
         operationId: preparation.operationId,
         label: preparation.operationId,
-        confirmation: { kind: "none" },
+        confirmation: confirmationFor(preparation.operationId),
       });
     }
     if (request.method === "POST" && path.startsWith("/api/panel-operations/intents/") && path.endsWith("/dispatch")) {
@@ -506,6 +520,16 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
       if (preparation.operationId === "projects.deleteDraft") {
         const deleted = (preparation.call as { target?: { primaryKey?: string } }).target?.primaryKey;
         listedApps = listedApps.filter((id) => id !== deleted);
+      }
+      if (preparation.operationId.startsWith("sessions.")) {
+        sessionState = preparation.operationId === "sessions.archiveConversation" ? "archived"
+          : preparation.operationId === "sessions.restoreConversation" ? "active" : "deleted";
+        return Response.json({
+          kind: "dispatched", intentId,
+          outcome: { kind: "success", data: { sessionId: SESSION_ID }, affected: {
+            objects: [{ objectType: AGENT_SESSION, primaryKey: SESSION_ID }], objectTypes: [AGENT_SESSION],
+          } },
+        });
       }
       const messageId = randomUUID();
       const runId = randomUUID();
@@ -552,6 +576,13 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
             }),
           } });
         }
+        if (member === "sessions" && options.sessionCleanup) {
+          return Response.json({ status: "ready", value: {
+            archiveConversation: ownerOperation(ARCHIVE_AGENT_SESSION, { source: "row" }),
+            restoreConversation: ownerOperation(RESTORE_AGENT_SESSION, { source: "row" }),
+            deleteConversation: ownerOperation(DELETE_AGENT_SESSION, { source: "row" }),
+          } });
+        }
         if (member === "projects" && options.deletable) {
           return Response.json({ status: "ready", value: {
             deleteDraft: ownerOperation("applications.deleteDraft", { source: "row" }),
@@ -576,16 +607,18 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
         });
       }
       if (member === "sessions") {
+        const archived = Object.values(body.inputs).some(value => value === true);
+        const visible = !options.sessionCleanup || sessionState === (archived ? "archived" : "active");
         return Response.json({
           status: "ready",
           sourceObjectTypes: [AGENT_SESSION],
           value: {
-            rows: [{
+            rows: visible ? [{
               className: AGENT_SESSION,
               primaryKey: SESSION_ID,
               label: "Build orders list",
-              fields: { runningDot: "Session is running" },
-            }],
+              fields: options.sessionCleanup ? { archived, running: false } : { runningDot: "Session is running" },
+            }] : [],
             hasMore: false,
           },
         });
@@ -671,6 +704,38 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
 }
 
 describe("builtin-product-app-builder three-column panel", () => {
+  it("moves a conversation between lists and deletes only that conversation", async () => {
+    const { mounted, preparations, router } = await mountConcurrentBuilderPanel(0, { sessionCleanup: true });
+    const row = () => mounted.element.querySelector(".ab-rail-sessions .sdk-object-list-item-btn");
+    const more = () => mounted.element.querySelector<HTMLButtonElement>('.ab-rail-sessions button[aria-label="More actions for Build orders list"]');
+    const filter = mounted.element.querySelector<HTMLButtonElement>('.ab-nav-btn[aria-pressed]')!;
+    async function action(label: string) {
+      await waitFor(() => more() !== null, "conversation row actions");
+      more()!.click();
+      const item = () => [...document.body.querySelectorAll<HTMLElement>("[role='menuitem']")]
+        .find((element) => element.textContent?.trim() === label);
+      await waitFor(() => item() !== undefined, "conversation action offered");
+      item()!.click();
+    }
+    await action("Archive conversation");
+    await waitFor(() => row() === null, "archived conversation removed from active list");
+    filter.click();
+    await waitFor(() => row() !== null, "archived conversation listed");
+    await action("Restore conversation");
+    await waitFor(() => row() === null, "restored conversation removed from archive");
+    filter.click();
+    await waitFor(() => row() !== null, "restored conversation listed");
+    await action("Delete conversation");
+    const confirmDelete = () => document.querySelector<HTMLButtonElement>(".el-message-box__btns .el-button--danger");
+    await waitFor(() => confirmDelete() !== null, "delete confirmation shown");
+    expect(row()).not.toBeNull();
+    confirmDelete()!.click();
+    await waitFor(() => row() === null, "deleted conversation removed");
+    expect([...preparations.values()].filter(({ operationId }) => operationId.startsWith("sessions."))
+      .map(({ call }) => call.target?.primaryKey)).toEqual([SESSION_ID, SESSION_ID, SESSION_ID]);
+    expect(router.currentRoute.value.fullPath).toContain("app-orders");
+  });
+
   it("opens a conversation file and restores the workspace tab when the preview is closed", async () => {
     const { mounted } = await mountConcurrentBuilderPanel(0, { replyArtifact: true });
     const root = mounted.element;
