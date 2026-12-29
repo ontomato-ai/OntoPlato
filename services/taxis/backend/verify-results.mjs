@@ -19,6 +19,7 @@ for (const scenario of [
   "hermes",
   "handover",
   "recovery",
+  "effect-hold",
   "unblock",
   "ontoplato",
   "praxis",

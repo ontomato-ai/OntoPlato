@@ -51,10 +51,22 @@ export class Project {
     return res.rows[0]!.id;
   }
   async openIssue(reason: string, assignmentId: string | null = null, resumeExecutionId?: string) {
+    return this.recordIssue(reason, assignmentId, { resumeExecutionId });
+  }
+  async verifyEffect(assignmentId: string, executionId: string) {
+    return this.recordIssue("verify_external_effect:" + executionId, assignmentId, {
+      effectExecutionId: executionId,
+    });
+  }
+  private async recordIssue(
+    reason: string,
+    assignmentId: string | null,
+    { resumeExecutionId, effectExecutionId }: { resumeExecutionId?: string; effectExecutionId?: string },
+  ) {
     const result = await this.db.query(
-      `INSERT INTO issue(project_id,assignment_id,reason,owner_id,resume_execution_id)
-      VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id`,
-      [this.id, assignmentId, reason, this.row.owner_id, resumeExecutionId],
+      `INSERT INTO issue(project_id,assignment_id,reason,owner_id,resume_execution_id,effect_execution_id)
+      VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING RETURNING id`,
+      [this.id, assignmentId, reason, this.row.owner_id, resumeExecutionId, effectExecutionId],
     );
     if (result.rowCount) this.emit("IssueOpened", { issueId: result.rows[0].id, assignmentId, reason });
     return result.rows[0]?.id;

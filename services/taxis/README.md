@@ -52,6 +52,14 @@ For deadlines set `dueAt` and choose `latePolicy`. The default `record` reports 
 
 Migration 011 adds the read-only `taxis_goal_control_v1` projection. Re-run the domain installer to register it on existing sites. Apply project-scoped read grants and restrict review reasons to authorized managers. The built-in page loads optional review and period details according to available permissions.
 
+## External operation reviews
+
+Use an optional project-scoped `effectKey` on a work node for a particular business operation, for example `quote-42-send-v3`. Preserve it across plan changes and actor changes. Without an explicit key, Taxis uses the original work key. Each plan must use distinct operation keys. Marked tasks require zero automatic rework. A marked submission is recorded before network I/O. An expired lease or a missing admission receipt leads to verification instead of automatic resubmission. The gateway still receives a per-execution `operationKey` for transport deduplication and the task under `context.contract`.
+
+Run migration `012_effect_review.sql` before starting the new service. Reinstall the domain catalogue and grant project-filtered access to `taxis_effect_review_v1` for the project owner, PM and coordinator. Those roles can also read `EffectReviews` via the private API. Each open review refers to its original execution, assignment and work. The owner can escalate the review to a coordinator. The 24-hour review deadline never releases a hold. A cancellation outcome alone cannot establish what happened in the business system.
+
+An unresolved review blocks repeat automated dispatch and delivery for that operation. A legacy unmarked run with a known reference can still be handed to a person for investigation. Continue polling an existing run with `RetryExecution` when it has an external reference and is uncertain. After independently checking the business system, the owner can use `ResolveIssue` with `issueId`, `resolution` and `effect: { outcome, evidenceRef }`. Use `occurred` to prevent another send and submit the original receipt for independent review on a valid assignment. Use `not_occurred` only after establishing that the old request cannot take effect. Retrying an active assignment then requires the owner's separate `RetryExecution` with `confirmedNoEffect: true` and a reason. Unmarked work retains the original owner confirmation path. Ordinary issues continue to use the existing resolution payload.
+
 ## Autonomous projects
 
 1. Create members with `CreateProject`. Bind a PM, workers and reviewers with `SetRuntimeBinding`. A planning actor needs the project PM role and a configured executor.
@@ -73,7 +81,7 @@ Submit inline text as `content` (up to 64,000 characters per item) for managed s
 
 Set a profile in `TAXIS_EXECUTORS` with `protocol` set to `hermes`, the server origin as `url`, a server-side `token` and an `agents` object keyed by the allowed `agentRef` values. Each entry provides role-specific `instructions` and optionally a server-configured `model` alias. The adapter submits the job and a result schema to `POST /v1/runs`, polls the returned run ID and requests `/stop` on revocation. Profiles with the default gateway protocol keep using `/runs`.
 
-When admission is uncertain, Hermes submissions are held for reconciliation. Use `ExecutionQueue` to inspect the run and stop outcome. `RetryExecution` requires the owner, execution ID and reason. With a known, uncertain run it resumes polling. After a failure or a lost admission receipt, verify external effects before setting `confirmedNoEffect` to true. Resolve related issues explicitly after reconciliation. A stop receipt alone cannot establish which effects already occurred.
+When admission is uncertain, Hermes submissions are held for reconciliation. Use `ExecutionQueue` to inspect the run and stop outcome. `RetryExecution` requires the owner, execution ID and reason. Follow [external operation reviews](#external-operation-reviews) before resubmitting work.
 
 ## Install in an OntoPlato domain
 

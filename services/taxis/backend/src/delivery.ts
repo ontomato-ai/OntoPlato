@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { requireThat, type Payload, type Task } from "./contracts.js";
-import { advance, liveInputs, revoke } from "./dispatch.js";
+import { advance, effectHolds, liveInputs, revoke } from "./dispatch.js";
 import type { Project } from "./project.js";
 
 export async function current(p: Project, assignmentId: string, round: number) {
@@ -40,6 +40,8 @@ export async function submit(p: Project, data: Payload<"SubmitDeliverable">, fro
   requireThat(a.actor_id === p.actor, "FORBIDDEN", 403);
   requireThat(["in_progress", "acknowledged"].includes(a.status), "INVALID_STATE");
   const spec: Task = a.spec;
+  const hold = (await effectHolds(p))(a.work_id, spec.effectKey ?? spec.key);
+  requireThat(!hold || hold.effect_outcome === "occurred", "VERIFY_EXTERNAL_EFFECT");
   requireThat(!spec.workflow || fromExecutor, "WORKFLOW_RECEIPT_REQUIRED", 403);
   requireThat(spec.outputs.includes(data.item), "UNKNOWN_OUTPUT", 422);
   const previous = await p.db.query(

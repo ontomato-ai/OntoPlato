@@ -113,6 +113,7 @@ const dates = [
   "starts_at",
   "ends_at",
   "follow_up_at",
+  "review_due_at",
   "risk_at",
   "expiry_at",
   "due_at",

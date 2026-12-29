@@ -946,6 +946,241 @@ it("[recovery] holds uncertain admissions and tolerates a failed poll after many
   expect((await s.rows("pm", "ReviewQueue"))[0].content).toBe("Recovered");
 });
 
+it("[effect-hold] prevents a lost mail receipt from triggering a second delivery after replanning", async () => {
+  const s = session();
+  await s.create();
+  await s.runtime("alex", "mail");
+  await s.runtime("chris", "mail");
+  const mail = { ...A, title: "Send the approved quote" };
+  const sent: string[] = [];
+  const adapter: AgentAdapter = {
+    replaySafe: false,
+    async submit(job) {
+      sent.push(job.operationKey);
+      throw new Error("Message accepted, receipt lost");
+    },
+    async status() {
+      throw new Error("No receipt");
+    },
+  };
+  const worker = () => new Worker(pool, domain, new Map([["mail", adapter]]));
+  await s.activate({ tasks: [mail] });
+  await worker().once();
+  const [assignment] = await s.assignments("alex");
+  const [run] = await s.rows(owner, "ExecutionQueue");
+  expect(run.status).toBe("unknown");
+  await s.activate({
+    tasks: [
+      { ...mail, assignee: "chris" },
+      { ...B, inputs: [] },
+    ],
+    changes: [{ key: "A", action: "replace", reason: "Cover absence" }],
+  });
+  await worker().once();
+  expect(sent).toHaveLength(1);
+  expect(await s.assignments("chris")).toHaveLength(0);
+  expect(await s.assignments("bea")).toHaveLength(1);
+  const [review] = await s.rows("coord", "EffectReviews");
+  expect(review).toMatchObject({
+    title: mail.title,
+    assignment_id: assignment.id,
+    execution_id: run.id,
+    owner_id: owner,
+    round: 1,
+  });
+  expect(review.review_due_at.getTime()).toBeGreaterThan(Date.now());
+  await expect(s.rows("observer", "EffectReviews")).rejects.toMatchObject({ code: "FORBIDDEN" });
+  await expect(
+    s.send(owner, "ResolveIssue", { issueId: review.id, resolution: "Ignore" }),
+  ).rejects.toMatchObject({ code: "VERIFY_EXTERNAL_EFFECT" });
+  await s.send("pm", "EscalateIssue", { issueId: review.id, target: "coord", reason: "Check the mail log" });
+  expect(await s.rows(owner, "EffectReviews")).toMatchObject([{ id: review.id, owner_id: "coord" }]);
+  const late = await execute(
+    pool,
+    { actor: "worker", system: true, domain },
+    {
+      schemaVersion: 1,
+      commandId: crypto.randomUUID(),
+      projectId: s.id,
+      commandName: "ReceiveResult",
+      payload: { executionId: run.id, result: { kind: "work", item: "report", content: "Accepted" } },
+    },
+  );
+  expect(late).toMatchObject({ disposition: "historical" });
+  expect(await s.rows(owner, "EffectReviews")).toHaveLength(1);
+  expect(await s.rows("pm", "ReviewQueue")).toHaveLength(0);
+});
+
+it("stops replay, reassignment and a renamed operation while its effect is uncertain", async () => {
+  const s = session();
+  await s.create();
+  await s.runtime("alex", "mail");
+  await s.runtime("chris", "mail");
+  const mail = { ...A, effectKey: "quote-42-v3" };
+  const other = { ...mail, key: "send-again", assignee: "chris" };
+  await expect(s.draft({ tasks: [mail, other] })).rejects.toMatchObject({ code: "DUPLICATE_EFFECT_KEY" });
+  await s.activate({ tasks: [mail] });
+  const calls: string[] = [];
+  const adapter: AgentAdapter = {
+    async submit(job) {
+      calls.push(job.operationKey);
+      throw Error("Receipt lost");
+    },
+    async status() {
+      throw Error("No ref");
+    },
+  };
+  const worker = new Worker(pool, domain, new Map([["mail", adapter]]));
+  await worker.once();
+  const [run] = await s.rows(owner, "ExecutionQueue");
+  const [original] = await s.assignments("alex");
+  await expect(
+    s.send(owner, "RetryExecution", { executionId: run.id, reason: "Repeat", confirmedNoEffect: true }),
+  ).rejects.toMatchObject({ code: "VERIFY_EXTERNAL_EFFECT" });
+  await expect(
+    s.send(owner, "ReassignWork", {
+      assignmentId: original.id,
+      round: original.round,
+      actor: "chris",
+      reason: "Cover",
+    }),
+  ).rejects.toMatchObject({ code: "REASSIGNMENT_BLOCKED" });
+  await s.activate({
+    tasks: [other],
+    changes: [{ key: "A", action: "withdraw", reason: "Move to new node" }],
+  });
+  await worker.once();
+  expect(calls).toHaveLength(1);
+  expect(await s.assignments("chris")).toHaveLength(0);
+  expect(await s.rows(owner, "EffectReviews")).toMatchObject([{ effect_key: mail.effectKey }]);
+  expect(await s.rows(owner, "WorkReadiness")).toMatchObject([
+    { work_key: other.key, reasons: ["verify_external_effect"] },
+  ]);
+});
+
+it("keeps one review when cancellation races with a provider accepting the request", async () => {
+  const s = session();
+  await s.create();
+  await s.runtime("alex", "mailer");
+  await s.activate({ tasks: [{ ...A, effectKey: "welcome-42" }] });
+  const [a] = await s.assignments("alex");
+  const adapter: AgentAdapter = {
+    async submit() {
+      await s.send(owner, "WithdrawAssignment", { assignmentId: a.id, round: a.round, reason: "Cancel" });
+      return { state: "running", ref: "remote-mail-42" };
+    },
+    async status() {
+      throw Error("Unexpected poll");
+    },
+  };
+  const worker = new Worker(pool, domain, new Map([["mailer", adapter]]));
+  await worker.once();
+  await pool.query(
+    `UPDATE cancellation SET next_attempt_at=now()-interval '1 day'
+     WHERE execution_id IN (SELECT id FROM execution WHERE project_id=$1)`,
+    [s.id],
+  );
+  await worker.due();
+  const [run] = await s.rows(owner, "ExecutionQueue");
+  expect(run).toMatchObject({ status: "cancelled", external_ref: "remote-mail-42", outcome: "unsupported" });
+  const reviews = await s.rows(owner, "EffectReviews");
+  expect(reviews).toMatchObject([{ execution_id: run.id, effect_key: "welcome-42" }]);
+  await expect(
+    s.send(owner, "DelegateWork", { workId: reviews[0].work_id, actor: "bea", reason: "Continue" }),
+  ).rejects.toMatchObject({ code: "REASSIGNMENT_BLOCKED" });
+});
+
+it("recovers a lost submission lease for a marked operation without resending it", async () => {
+  const s = session();
+  await s.create();
+  await s.runtime("alex", "mail");
+  await s.activate({ tasks: [{ ...A, effectKey: "quote-52" }] });
+  let sent = 0;
+  const adapter: AgentAdapter = {
+    async submit(job) {
+      sent++;
+      await pool.query("UPDATE outbox SET lease_until=now()-interval '1 second' WHERE execution_id=$1", [
+        job.executionId,
+      ]);
+      return { state: "succeeded", result: { kind: "work", item: "report", content: "Sent" } };
+    },
+    async status() {
+      throw Error("No ref");
+    },
+  };
+  const worker = () => new Worker(pool, domain, new Map([["mail", adapter]]));
+  await worker().once();
+  await worker().once();
+  expect(sent).toBe(1);
+  expect(await s.rows(owner, "EffectReviews")).toMatchObject([{ effect_key: "quote-52" }]);
+  const assignment = await s.start("alex");
+  await expect(s.submit("alex", assignment, "unverified")).rejects.toMatchObject({
+    code: "VERIFY_EXTERNAL_EFFECT",
+  });
+  expect(await s.rows("pm", "ReviewQueue")).toHaveLength(0);
+});
+
+it("requires an owner decision with evidence before retrying a marked operation", async () => {
+  for (const occurred of [true, false]) {
+    const s = session();
+    await s.create();
+    await s.runtime("alex", "test-mail");
+    await s.activate({ tasks: [{ ...A, effectKey: "quote-v4" }] });
+    const attempts: string[] = [];
+    const adapter: AgentAdapter = {
+      async submit(job) {
+        attempts.push(job.operationKey);
+        if (attempts.length === 1) throw Error("No receipt");
+        return { state: "succeeded", result: { kind: "work", item: "report", content: "Accepted" } };
+      },
+      async status() {
+        throw Error("No ref");
+      },
+    };
+    const worker = new Worker(pool, domain, new Map([["test-mail", adapter]]));
+    await worker.once();
+    const [hold] = await s.rows(owner, "EffectReviews");
+    const resolution = {
+      issueId: hold.id,
+      resolution: "Provider audit log",
+      effect: {
+        outcome: occurred ? "occurred" : "not_occurred",
+        evidenceRef: "audit-42",
+      },
+    };
+    await expect(s.send("pm", "ResolveIssue", resolution)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(
+      s.send(owner, "ResolveIssue", { ...resolution, effect: { outcome: resolution.effect.outcome } }),
+    ).rejects.toThrow();
+    await s.send(owner, "ResolveIssue", resolution);
+    expect(await s.rows(owner, "EffectReviews")).toHaveLength(0);
+    const retry = {
+      executionId: hold.execution_id,
+      reason: "The original request can no longer run",
+      confirmedNoEffect: true,
+    };
+    if (occurred) {
+      await expect(s.send(owner, "RetryExecution", retry)).rejects.toMatchObject({
+        code: "INVALID_EXECUTION",
+      });
+      const ref = await s.start("alex");
+      await expect(
+        s.send(owner, "ReassignWork", { ...ref, actor: "chris", reason: "Repeat" }),
+      ).rejects.toMatchObject({ code: "REASSIGNMENT_BLOCKED" });
+      await s.submit("alex", ref, "verified-original-receipt");
+    } else {
+      const tries = await Promise.allSettled([
+        s.send(owner, "RetryExecution", retry),
+        s.send(owner, "RetryExecution", retry),
+      ]);
+      expect(tries.filter((t) => t.status === "fulfilled")).toHaveLength(1);
+    }
+    await worker.once();
+    expect(attempts).toHaveLength(occurred ? 1 : 2);
+    expect(await s.rows("pm", "ReviewQueue")).toHaveLength(1);
+  }
+});
+
 it("[unblock] resumes exactly the suspended run after coordination and waits for external goal evidence", async () => {
   const s = session();
   await s.create({ objective: "Signed", evidenceKey: "signature" });

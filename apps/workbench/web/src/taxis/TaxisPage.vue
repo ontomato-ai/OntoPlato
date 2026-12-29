@@ -81,6 +81,7 @@ const names: Record<string, string> = {
   plans: "计划版本",
   work: "工作清单",
   issues: "待协调事项",
+  effects: "待核实的外部操作",
   messages: "成员消息",
 };
 const references: Record<string, string[]> = {
@@ -88,7 +89,7 @@ const references: Record<string, string[]> = {
   plan: ["members"],
   tasks: ["history", "members"],
   outputs: ["assignments", "history"],
-  coordination: ["assignments", "history", "members"],
+  coordination: ["assignments", "history", "members", "effects"],
   decisions: ["assignments", "history", "plans", "goals", "deliveries", "issues"],
   summary: ["goalNames"],
 };
@@ -210,6 +211,7 @@ const actions = computed(() =>
 );
 const tables = computed(() => sections[section.value].slice(1));
 const visibleTables = computed(() => {
+  if (section.value === "coordination" && records.value.effects?.length) return ["effects", ...tables.value];
   if (section.value !== "goals") return tables.value;
   return [
     "goals",
@@ -282,6 +284,11 @@ async function refresh(refreshProjects = false, preferred = "") {
       }),
     );
     if (signal.aborted) return;
+    if (data.effects?.length) {
+      data.effects.sort((a, b) => Date.parse(String(a.review_due_at)) - Date.parse(String(b.review_due_at)));
+      const reviews = new Set(data.effects.map((row) => row.id));
+      data.issues = data.issues.filter((row) => !reviews.has(row.id));
+    }
     data.evaluations?.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
     data.periods?.sort((a, b) => String(b.starts_at).localeCompare(String(a.starts_at)));
     data.decisions?.sort((a, b) => String(b.decided_at).localeCompare(String(a.decided_at)));
@@ -521,6 +528,7 @@ watch(section, () => {
               />
             </div>
             <h2 v-if="names[key]">{{ text(names[key]) }}</h2>
+            <p v-if="key === 'effects'">{{ text("请核对业务系统的原始记录，确认前暂停重复执行。") }}</p>
             <el-table
               :data="records[key]"
               row-key="id"

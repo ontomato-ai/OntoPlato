@@ -96,6 +96,7 @@ export const task = z
     assignee: key,
     requiredSkills: z.array(key).min(1).max(32).optional(),
     criteria: text.optional(),
+    effectKey: key.optional(),
     execution: z.union([manual, resource]).optional(),
     workflow: z
       .object({
@@ -317,7 +318,16 @@ export const commands = {
   ReportBlocker: z.object({ ...assignment, reason: text }).strict(),
   RecordFeedback: z.object({ ...assignment, message: text }).strict(),
   EscalateIssue: z.object({ issueId: id, target: key, reason: text }).strict(),
-  ResolveIssue: z.object({ issueId: id, resolution: text }).strict(),
+  ResolveIssue: z
+    .object({
+      issueId: id,
+      resolution: text,
+      effect: z
+        .object({ outcome: z.enum(["occurred", "not_occurred"]), evidenceRef: key })
+        .strict()
+        .optional(),
+    })
+    .strict(),
   RecordObservation: z
     .object({
       evidenceKey: key,
@@ -355,8 +365,11 @@ export type Identity = { actor: string; domain: string; system?: boolean };
 export function validatePlan(plan: Plan) {
   const tasks = new Map(plan.tasks.map((t) => [t.key, t]));
   requireThat(tasks.size > 0 && tasks.size === plan.tasks.length, "INVALID_WORK_KEYS", 422);
+  const effects = new Set(plan.tasks.map((t) => t.effectKey ?? t.key));
+  requireThat(effects.size === plan.tasks.length, "DUPLICATE_EFFECT_KEY", 422);
   requireThat(new Set(plan.changes.map((c) => c.key)).size === plan.changes.length, "DUPLICATE_CHANGE", 422);
   for (const t of tasks.values()) {
+    if (t.effectKey) requireThat(t.automaticReworkLimit === 0, "EFFECT_REWORK_REQUIRES_REVIEW", 422, t.key);
     if (t.workflow)
       requireThat(
         t.outputs.length === 1 && t.automaticReworkLimit === 0 && !(t.execution && "mode" in t.execution),

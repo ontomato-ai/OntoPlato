@@ -38,6 +38,10 @@ This glossary is the canonical Chinese ↔ English terminology reference for `do
 | 评估目标 | Evaluate goal | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
 | 修订目标 | Revise goal | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
 | 下次复查 | Next review | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
+| 协调 | Coordination | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
+| 待核实的外部操作 | External operations to verify | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
+| 业务操作 | Business operation | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
+| 复查期限 | Review deadline | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
 | 组织成员 | Members | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
 | 技术详情 | Technical details | `apps/workbench/web/src/taxis/text.ts` | Taxis project identifiers. |
 | 工作图 | Work graph | `apps/workbench/web/src/taxis/text.ts` | Taxis. |

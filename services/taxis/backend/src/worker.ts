@@ -8,7 +8,7 @@ import { z } from "zod";
 import { transaction } from "./database.js";
 import { execute } from "./engine.js";
 import { Refusal, type Result } from "./contracts.js";
-import { liveInputs } from "./dispatch.js";
+import { effectHolds, liveInputs } from "./dispatch.js";
 import { loadProject } from "./project.js";
 
 export type Job = {
@@ -173,6 +173,7 @@ export class Worker {
         [claim.execution_id],
       )
     ).rows[0];
+    const guarded = e.kind === "work" && Boolean(e.context.contract?.effectKey);
     const finish = async (state: string, error?: string, ref?: string) => {
       await transaction(this.pool, async (db) => {
         const p = await loadProject(db, e.project_id, {
@@ -210,8 +211,16 @@ export class Worker {
         if (outdated && ref) {
           await db.query("INSERT INTO cancellation(execution_id) VALUES ($1) ON CONFLICT DO NOTHING", [e.id]);
         }
+        const uncertain =
+          state === "unknown" ||
+          (state === "cancelled" &&
+            (e.external_ref || e.submit_started_at || claim.last_error === "TRANSPORT_UNCERTAIN")) ||
+          (state === "failed" &&
+            (e.external_ref || e.submit_started_at || (guarded && error === "EXECUTOR_REJECTED")));
         if (outdated && e.context.policyId) {
           p.emit("DecisionOutdated", { executionId: e.id, policyId: e.context.policyId });
+        } else if (e.kind === "work" && e.assignment_id && uncertain) {
+          await p.verifyEffect(e.assignment_id, e.id);
         } else if (state === "unknown" || state === "failed") {
           await p.openIssue("execution_" + state + ":" + e.id, e.assignment_id);
         }
@@ -253,10 +262,15 @@ export class Worker {
         }
         if (e.assignment_id) {
           const valid = await db.query(
-            `SELECT 1 FROM assignment WHERE id=$1 AND status NOT IN ('revoked','closed')`,
+            `SELECT work_id FROM assignment WHERE id=$1 AND status NOT IN ('revoked','closed')`,
             [e.assignment_id],
           );
           if (!valid.rowCount || !(await liveInputs(p, e.assignment_id))) return false;
+          if (e.kind === "work" && !e.external_ref) {
+            const key = e.context.contract?.effectKey ?? e.context.contract?.key;
+            const holds = await effectHolds(p);
+            if (holds(valid.rows[0].work_id, key)) return false;
+          }
         }
         const active = await db.query(
           `SELECT 1 FROM outbox o JOIN execution e ON e.id=o.execution_id
@@ -290,7 +304,19 @@ export class Worker {
         await finish("failed", "EXECUTOR_KIND_MISMATCH");
         return true;
       }
-      if (!e.external_ref && adapter.replaySafe === false && claim.attempts > 1) {
+      if (guarded && !e.external_ref) {
+        // Commit before calling the provider. Lease expiry cannot prove the request was never sent.
+        const started = await this.pool.query(
+          `UPDATE execution e SET submit_started_at=clock_timestamp() FROM outbox o
+           WHERE e.id=$1 AND e.status='queued' AND e.submit_started_at IS NULL
+             AND o.execution_id=e.id AND o.status='leased' AND o.lease_token=$2 AND o.lease_until>clock_timestamp()`,
+          [e.id, claim.lease_token],
+        );
+        if (!started.rowCount) {
+          await finish("unknown", "CHECK_ADMISSION");
+          return true;
+        }
+      } else if (!e.external_ref && adapter.replaySafe === false && claim.attempts > 1) {
         await finish("unknown", "CHECK_ADMISSION");
         return true;
       }
@@ -320,7 +346,7 @@ export class Worker {
     } catch (error) {
       if (error instanceof Refusal && error.code === "LEASE_LOST") return true;
       const invalid = error instanceof Refusal || error instanceof z.ZodError;
-      const unsafe = !e.external_ref && adapter?.replaySafe === false;
+      const unsafe = !e.external_ref && (guarded || adapter?.replaySafe === false);
       await finish(
         unsafe || invalid || claim.attempts >= 5 ? "unknown" : "pending",
         invalid ? "RESULT_REFUSED" : "TRANSPORT_UNCERTAIN",

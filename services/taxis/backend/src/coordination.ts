@@ -166,13 +166,15 @@ export async function checkDue(p: Project, timerId: string) {
   return { issueId };
 }
 
-export async function coordinate(p: Project, issueId: string, reason: string, target?: string) {
+export async function coordinate(p: Project, data: Payload<"EscalateIssue"> | Payload<"ResolveIssue">) {
+  const { issueId } = data;
   await p.authorize("owner", "pm", "coordinator");
   const issue = (
     await p.db.query("SELECT * FROM issue WHERE project_id=$1 AND id=$2 AND status='open'", [p.id, issueId])
   ).rows[0];
   requireThat(issue, "ISSUE_NOT_OPEN");
-  if (target) {
+  if ("target" in data) {
+    const { target, reason } = data;
     requireThat(await p.binding(target, ["owner", "coordinator"]), "INVALID_COORDINATOR");
     await p.db.query("INSERT INTO escalation(issue_id,target_id,reason) VALUES($1,$2,$3)", [
       issueId,
@@ -182,9 +184,25 @@ export async function coordinate(p: Project, issueId: string, reason: string, ta
     await p.db.query("UPDATE issue SET owner_id=$2 WHERE id=$1", [issueId, target]);
     p.emit("IssueEscalated", { issueId, target });
   } else {
+    const { resolution: reason, effect } = data;
     requireThat(issue.owner_id === p.actor || p.actor === p.row.owner_id, "FORBIDDEN", 403);
-    const decisionId = await p.decision("coordination", issueId, "resolved", reason);
-    await p.db.query("UPDATE issue SET status='closed',resolution=$2 WHERE id=$1", [issueId, reason]);
+    if (issue.effect_execution_id) {
+      await p.authorize("owner");
+      requireThat(effect, "VERIFY_EXTERNAL_EFFECT");
+      const run = await p.db.query("SELECT status FROM execution WHERE id=$1", [issue.effect_execution_id]);
+      requireThat(["unknown", "cancelled", "failed"].includes(run.rows[0].status), "EXECUTION_IN_PROGRESS");
+      // Fence late receipts. A verified retry gets a fresh execution instead of polling the old run.
+      await p.db.query(
+        `UPDATE execution SET status=$2,updated_at=now()
+         WHERE id=$1 AND status IN ('unknown','failed')`,
+        [issue.effect_execution_id, effect.outcome === "occurred" ? "cancelled" : "failed"],
+      );
+    } else requireThat(!effect, "NOT_EFFECT_REVIEW", 422);
+    const decisionId = await p.decision("coordination", issueId, effect?.outcome ?? "resolved", reason);
+    await p.db.query(
+      "UPDATE issue SET status='closed',resolution=$2,effect_outcome=$3,effect_evidence=$4 WHERE id=$1",
+      [issueId, reason, effect?.outcome, effect?.evidenceRef],
+    );
     if (issue.resume_execution_id) {
       const suspended = (
         await p.db.query(

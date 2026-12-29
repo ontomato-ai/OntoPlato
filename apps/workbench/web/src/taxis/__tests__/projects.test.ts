@@ -42,6 +42,19 @@ describe("Taxis built-in project view", () => {
     post.mockResolvedValueOnce({ data: [{ answer: [{ title: "hidden" }] }] });
     await expect(rows("projects", "", signal)).rejects.toThrow("Incomplete");
   });
+  it("scopes operation reviews to their project without exposing executor payloads", async () => {
+    post.mockResolvedValue({ data: [{ answer: [] }] });
+    await rows("effects", "p", signal);
+    const step = post.mock.calls[0][1].dsl.answer.steps[0];
+    expect(step.graph.patterns[0].objects[0]).toMatchObject({
+      class: "taxis_effect_review_v1",
+      conditions: { properties: { field: "project_id", operator: "=", value: "p" } },
+    });
+    const fields = step.output.fields.map(({ field }: { field: string }) => field);
+    expect(fields).toEqual(expect.arrayContaining(["effect_key", "title", "owner_id", "review_due_at"]));
+    expect(fields).not.toContain("external_ref");
+    expect(fields).not.toContain("context");
+  });
   it("can still read the original fields when a label reference is restricted", async () => {
     post
       .mockRejectedValueOnce(Object.assign(new Error("field denied"), { status: 403 }))

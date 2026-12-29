@@ -15,7 +15,7 @@ import { transaction } from "./database.js";
 import { create, loadProject, Project } from "./project.js";
 import { saveDraft, propose, decidePlan } from "./planning.js";
 import { current, acknowledge, submit, review, revokeDecision } from "./delivery.js";
-import { advance, revoke } from "./dispatch.js";
+import { advance, effectHolds, revoke } from "./dispatch.js";
 import { checkDue, coordinate, evaluate, observe } from "./coordination.js";
 import { join, coordinateProjects, apply, reserve, settle, period, contribute } from "./program.js";
 import { control, applyPlan, configure, react, reassign, requestPlan, steer, wake } from "./autonomy.js";
@@ -30,6 +30,7 @@ async function receive(p: Project, data: Payload<"ReceiveResult">) {
   const execution = (
     await p.db.query(
       `SELECT e.*,b.actor_id,b.adapter,b.agent_ref,b.retired_at,a.round,a.status AS assignment_status,
+      EXISTS(SELECT 1 FROM issue WHERE effect_execution_id=e.id AND effect_outcome IS NOT NULL) AS reconciled,
       EXISTS(SELECT 1 FROM work_message WHERE in_reply_to=(e.context->>'messageId')::uuid) AS answered
     FROM execution e JOIN runtime_binding b ON b.id=e.runtime_id
     LEFT JOIN assignment a ON e.assignment_id=a.id WHERE e.project_id=$1 AND e.id=$2 FOR UPDATE OF e`,
@@ -60,6 +61,7 @@ async function receive(p: Project, data: Payload<"ReceiveResult">) {
     (execution.context.policyId && settings?.policy_id !== execution.context.policyId) ||
     (r.kind === "message" && execution.answered) ||
     execution.retired_at ||
+    execution.reconciled ||
     execution.status === "cancelled" ||
     ["closed", "revoked"].includes(execution.assignment_status) ||
     ["closed", "terminated"].includes(p.row.status) ||
@@ -74,6 +76,9 @@ async function receive(p: Project, data: Payload<"ReceiveResult">) {
     p.emit("DecisionOutdated", { executionId: execution.id, policyId: settings.policy_id });
   }
   const disposition = stale ? "historical" : "applied";
+  if (stale && r.kind === "work" && execution.status !== "cancelled" && !execution.reconciled) {
+    await p.verifyEffect(execution.assignment_id, execution.id);
+  }
   const worker = new Project(
     p.db,
     p.row,
@@ -106,6 +111,11 @@ async function receive(p: Project, data: Payload<"ReceiveResult">) {
       requireThat(r.messageId === execution.context.messageId, "WRONG_MESSAGE");
       result = await answer(worker, r);
     } else if (r.kind === "work") {
+      await p.db.query(
+        `UPDATE issue SET status='closed', resolution='Original result received'
+         WHERE effect_execution_id=$1 AND status='open'`,
+        [execution.id],
+      );
       const ref = { assignmentId: execution.assignment_id, round: execution.round };
       if (execution.assignment_status === "issued") await acknowledge(worker, ref, true);
       if ("ask" in r) result = await ask(worker, { ...ref, ...r.ask }, execution.id);
@@ -183,14 +193,30 @@ async function handle(p: Project, cmd: Command): Promise<object> {
       const data = payload(name);
       const old = (
         await p.db.query(
-          `SELECT e.*,r.actor_id FROM execution e JOIN runtime_binding r ON r.id=e.runtime_id
+          `SELECT e.*,r.actor_id,a.work_id FROM execution e JOIN runtime_binding r ON r.id=e.runtime_id
+        LEFT JOIN assignment a ON a.id=e.assignment_id
         WHERE e.id=$1 AND e.project_id=$2 AND e.status IN ('failed','unknown') AND r.retired_at IS NULL
-        AND (e.assignment_id IS NULL OR EXISTS(SELECT 1 FROM assignment a WHERE a.id=e.assignment_id AND a.status NOT IN ('revoked','closed')))
+        AND (e.assignment_id IS NULL OR (a.status NOT IN ('revoked','closed') AND (e.kind<>'work' OR a.status<>'submitted')))
         FOR UPDATE OF e`,
           [data.executionId, p.id],
         )
       ).rows[0];
       requireThat(old, "INVALID_EXECUTION");
+      if (old.kind === "work") {
+        const holds = await effectHolds(p);
+        const hold = holds(old.work_id, old.context.contract.effectKey ?? old.context.contract.key);
+        if (hold) {
+          requireThat(!hold.effect_outcome && hold.execution_id === old.id, "VERIFY_EXTERNAL_EFFECT");
+          if (!old.external_ref || old.status === "failed") {
+            // Preserve the previous owner's explicit no-effect confirmation for unmarked work.
+            requireThat(!hold.explicit && data.confirmedNoEffect, "VERIFY_EXTERNAL_EFFECT");
+            await p.db.query(
+              "UPDATE issue SET status='closed',resolution=$2 WHERE effect_execution_id=$1 AND status='open'",
+              [old.id, data.reason],
+            );
+          }
+        }
+      }
       if (old.context.policyId)
         requireThat((await control(p))?.policy_id === old.context.policyId, "POLICY_CHANGED");
       let executionId = old.id;
@@ -240,14 +266,9 @@ async function handle(p: Project, cmd: Command): Promise<object> {
       payload(name);
       return evaluate(p, "once", true);
     }
-    case "EscalateIssue": {
-      const data = payload(name);
-      return coordinate(p, data.issueId, data.reason, data.target);
-    }
-    case "ResolveIssue": {
-      const data = payload(name);
-      return coordinate(p, data.issueId, data.resolution);
-    }
+    case "EscalateIssue":
+    case "ResolveIssue":
+      return coordinate(p, payload(name));
     case "RecordFeedback":
     case "ReportBlocker": {
       const data = payload(name);

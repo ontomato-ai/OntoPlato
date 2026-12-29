@@ -27,6 +27,8 @@ export const titles: Record<string, string> = {
   on_time: "按时完成",
   starts_at: "开始时间",
   ends_at: "结束时间（不含）",
+  effect_key: "业务操作",
+  review_due_at: "复查期限",
 };
 export type Records = Record<string, Row[]>;
 const tables: Record<string, string[]> = {
@@ -36,6 +38,7 @@ const tables: Record<string, string[]> = {
     "criterion evidence_key target_quantity unit late_policy review_actor review_reason review_condition follow_up_at risk_at expiry_at",
   ],
   periods: ["goal_period", "goal_id period_key starts_at ends_at"],
+  effects: ["effect_review", "title effect_key round owner_id review_due_at"],
   evaluations: ["goal_evaluation", "goal_id period_key verdict on_time created_at"],
   history: ["graph", "work_key work_id title plan_no plan_status"],
   goalNames: ["goal", "objective project_id"],

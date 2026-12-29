@@ -42,6 +42,8 @@ Read this page to open and verify existing applications, view dashboards, or fin
 8. With autonomy enabled, check the reviewer, reason and **Next review** under **Goals and evidence**. When the project manager waits without specifying a duration, the next review is due in 24 hours. The third consecutive wait on the same facts goes to the owner. The project manager can propose an investigation. Adding work beyond the delegated limit requires owner approval. Taxis rechecks the decision inputs before dispatch and when applying recommendations.
 9. Refresh and check the project revision and decisions. If the revision conflicts, review the latest plan before submitting again. Domain permissions determine which buttons appear. The engine also checks project roles and progress at execution time.
 
+**Verify external operations.** For work that can change an external system, such as sending a quote by email, set a project-unique `effectKey` on the task in the work graph JSON (for example, `quote-42-send-v3`) and set the automatic rework limit to zero. Keep the same key across reassignments and plan changes. The default is the work key. Preserve the original identifier when renaming a node. For uncertain results, open **Coordination → External operations to verify**. Check the original business records using the work title, round, owner and **Review deadline**. Verification stays open after the 24-hour deadline. A cancellation receipt confirms only the run status.
+
 ## Find app-building and SDK references
 
 Application development details and the component catalog are maintained by the companion skills and the SDK-generated reference for the installed version; this page does not duplicate them. Before you start, go straight to the matching source:
