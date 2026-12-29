@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -131,7 +131,7 @@ async function fixture(t, script, options = {}) {
   };
   const preload = join(cwd, "fetch.mjs");
   await writeFile(preload, `
-    globalThis.fetch = async url => {
+    globalThis.fetch = async (url, request) => {
       const { hostname, pathname } = new URL(url);
       if (hostname !== "platform.example.com") throw new Error("Unexpected fetch: " + url);
       if (pathname.endsWith("/user/getCur"))
@@ -141,7 +141,8 @@ async function fixture(t, script, options = {}) {
     };
   `);
   const entry = resolve("skills/en", script);
-  return (...args) => exec(process.execPath, ["--import", preload, entry, ...args], { cwd, env });
+  const run = (...args) => exec(process.execPath, ["--import", preload, entry, ...args], { cwd, env });
+  return Object.assign(run, { cwd });
 }
 
 const cases = [
@@ -338,6 +339,75 @@ test("retrieval terminal failures emit the structured error without reading outp
       return true;
     });
   }
+});
+
+test("hosted batch delivery keeps per-table receipts and continues after a permission error", async t => {
+  const files = ["work/main.py", "work/query.json"];
+  const batch = ["first", "denied", "last"].map(name => ({
+    files,
+    meta: { title: name, columnLabels: { total: "Total" } },
+    params: { name },
+    out: `outputs/${name}.dataset.json`,
+  }));
+  const run = await fixture(t, "ontoplato-data-retrieval/scripts/dataset.mjs", {
+    env: { ONTOMATO_RETRIEVAL_CALLBACK_URL: "https://platform.example.com/retrieval-callback" },
+    files: {
+      "work/main.py": "# ontomato-python:2\n",
+      "work/query.json": "{}",
+      "work/deliveries.json": JSON.stringify(batch),
+    },
+    response: `
+      const assert = (await import("node:assert/strict")).default;
+      if (pathname === "/retrieval-callback") {
+        assert.equal(request.headers["X-Ontomato-Callback-Credential"], "fixture-callback");
+        return Response.json({ id: "ret-1", runId: "run-1" });
+      }
+      assert.equal(request.headers.tk, "fixture-token");
+      const route = "/api/data-query/ontology/retrievals/ret-1/runs/run-1/outputs";
+      globalThis.outputs ??= new Map();
+      if (pathname === route) {
+        const body = JSON.parse(request.body);
+        assert.deepEqual(body.recipe.files.map(file => file.path), ["main.py", "query.json"]);
+        assert.deepEqual(body.recipe.columnLabels, { total: "Total" });
+        assert.equal(body.recipe.parameters.name, body.title);
+        if (body.title === "denied")
+          return Response.json(${JSON.stringify(problem)}, { status: 403 });
+        const key = request.headers["Idempotency-Key"];
+        assert.equal(outputs.has(key), false);
+        outputs.set(key, {
+          rows: [{ total: body.title === "first" ? 1 : 2 }],
+          columns: [{ key: "total" }],
+          truncation: null,
+          execution: { receiptId: "receipt-" + body.title },
+          recipe: { filesSha256: "file-hashes" },
+        });
+        return Response.json({ id: key });
+      }
+      assert.ok(pathname.startsWith(route + "/"));
+      const [key, operation] = pathname.slice(route.length + 1).split("/");
+      assert.ok(outputs.has(key));
+      const dataset = outputs.get(key);
+      return operation === "content" ? Response.json(dataset) : Response.json({ running: false, dataset });
+    `,
+  });
+  await assert.rejects(run("deliver-batch", "@work/deliveries.json", "--active"), error => {
+    assert.equal(error.code, 1);
+    assert.equal(error.stderr, "");
+    const [first, denied, last] = error.stdout.trim().split("\n").map(line => JSON.parse(line));
+    assert.equal(first.receiptId, "receipt-first");
+    assert.equal(last.receiptId, "receipt-last");
+    assert.deepEqual(denied, {
+      path: batch[1].out,
+      error: { status: 403, code: problem.code, message: problem.message, params: problem.params },
+    });
+    return true;
+  });
+  for (const [name, total] of [["first", 1], ["last", 2]]) {
+    const artifact = JSON.parse(await readFile(join(run.cwd, `outputs/${name}.dataset.json`), "utf8"));
+    assert.deepEqual(artifact.rows, [{ total }]);
+    assert.equal(artifact.execution.receiptId, `receipt-${name}`);
+  }
+  await assert.rejects(readFile(join(run.cwd, batch[1].out)), { code: "ENOENT" });
 });
 
 test("Praxis multisource check reports a domain readiness failure on stdout with exit 2", async t => {
