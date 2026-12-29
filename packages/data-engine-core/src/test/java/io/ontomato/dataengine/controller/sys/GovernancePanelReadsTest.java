@@ -364,8 +364,8 @@ class GovernancePanelReadsTest {
         var roleDao = mock(SysRoleDao.class);
         var owner = new OrganizationGovernancePanelSvc(organizationSvc, domainMemberships, users, roleDao);
         var copy = GovernancePanelCopy.of("en");
-        var root = SysOrgUnit.builder().id("root").parentId(SystemUtils.ROOT_PARENT_ID).name("Root").domainId(DOMAIN).sort(0).build();
-        var child = SysOrgUnit.builder().id("child").parentId("root").name("Child").domainId(DOMAIN).sort(0).build();
+        var root = SysOrgUnit.builder().id("root").parentId(SystemUtils.ROOT_PARENT_ID).name("Root").code("ORG-ROOT").domainId(DOMAIN).sort(0).build();
+        var child = SysOrgUnit.builder().id("child").parentId("root").name("Child").code("ORG-CHILD").domainId(DOMAIN).sort(0).build();
         var created = SysOrgUnit.builder().id("new-org").parentId("child").name("New").domainId(DOMAIN).sort(0).build();
         when(organizationSvc.getSnapshot(DOMAIN)).thenReturn(new OrganizationSnapshot(
                 List.of(root, child, created), List.of(), List.of(), List.of(), List.of(), List.of()));
@@ -375,6 +375,13 @@ class GovernancePanelReadsTest {
 
         var form = owner.unitCreateForm(DOMAIN, "child", null, copy);
         assertEquals("child", form.getJSONObject("values").getString("parentId"));
+        var createCode = form.getJSONArray("fields").stream()
+                .map(item -> (JSONObject) item)
+                .filter(item -> "/code".equals(item.getString("path")))
+                .findFirst().orElseThrow();
+        assertEquals(false, createCode.getBoolean("required"));
+        assertEquals(false, createCode.getBoolean("readOnly"));
+        assertEquals(copy.get("org.unit.code.createHelp"), createCode.getString("help"));
         var parentField = form.getJSONArray("fields").stream()
                 .map(item -> (JSONObject) item)
                 .filter(item -> "/parentId".equals(item.getString("path")))
@@ -398,13 +405,21 @@ class GovernancePanelReadsTest {
         assertEquals(true, implicitSecondRoot.fieldErrors().stream().anyMatch(error ->
                 "/parentId".equals(error.get("field").asText())
                         && copy.get("org.unit.error.singleRoot").equals(error.get("message").asText())));
+        var duplicateCode = assertThrows(GovernancePanelRefusal.class, () -> owner.saveUnit(DOMAIN, null, JSONObject.of(
+                "values", JSONObject.of("parentId", "child", "name", "New", "code", "ORG-CHILD", "description", "", "sort", 0),
+                "submittedFields", List.of("/name", "/code")), copy));
+        assertEquals(true, duplicateCode.fieldErrors().stream().anyMatch(error ->
+                "/code".equals(error.get("field").asText())
+                        && "already_exists".equals(error.get("code").asText())
+                        && copy.format("org.unit.error.codeExists", Map.of("code", "ORG-CHILD")).equals(error.get("message").asText())));
 
         owner.saveUnit(DOMAIN, null, JSONObject.of(
-                "values", JSONObject.of("parentId", "child", "name", "New", "description", "", "sort", 0),
-                "submittedFields", List.of("/name")), copy);
+                "values", JSONObject.of("parentId", "child", "name", "New", "code", "ORG-NEW", "description", "", "sort", 0),
+                "submittedFields", List.of("/name", "/code")), copy);
         var saved = org.mockito.ArgumentCaptor.forClass(SysOrgUnit.class);
         org.mockito.Mockito.verify(organizationSvc).saveOrgUnit(saved.capture(), eq(DOMAIN));
         assertEquals("child", saved.getValue().getParentId());
+        assertEquals("ORG-NEW", saved.getValue().getCode());
     }
 
     /**
