@@ -1429,6 +1429,56 @@ describe("GEWU-R6.1 formal ontology publish boundary", () => {
     expect(submit).toHaveBeenCalledTimes(1);
   });
 
+  it("only appends independent new definitions after an unknown receipt, including successive batches", async () => {
+    const { host, raw, submit, reads } = ruleFixture();
+    const source = structuredDraft();
+    setDraft(42, source);
+    const read = reads.getMockImplementation()!;
+    reads.mockImplementation(() => submit.mock.calls.length ? jsonResponse({}, 503) : read());
+    const bridge = await productionSyncPublishBridge(host);
+    await expect(publishPlatformOntologyThroughBridge(bridge, { ontologyId: 42 })).rejects.toMatchObject({ outcomeKind: "unknown" });
+    const original = structuredClone(platformPublishHistory.rows[0]);
+    for (const name of ["Parcel", "Store"]) {
+      source.classes.push({ ...source.classes[1]!, entity_id: source.classes.length + 1, class_name: name, entity_key: name });
+      setDraft(42, source);
+      if (name === "Parcel") {
+        expect((await inspectPlatformOntologyPublish(host, 42)).basis).toBeNull();
+        reads.mockImplementation(read);
+        const lost = structuredClone(source);
+        lost.relationships.pop();
+        setDraft(42, lost);
+        expect((await inspectPlatformOntologyPublish(host, 42)).basis).toBeNull();
+        const edited = structuredClone(source);
+        edited.classes[1]!.attributes[0]!.data_type = "integer";
+        setDraft(42, edited);
+        expect((await inspectPlatformOntologyPublish(host, 42)).basis).toBeNull();
+        setDraft(42, source);
+        const owner = host.executor.owner;
+        const user = owner.userId;
+        owner.userId = "someone-else";
+        expect((await inspectPlatformOntologyPublish(host, 42)).basis).toBeNull();
+        owner.userId = user;
+        platformPublishHistory.rows.push(structuredClone(original!));
+        expect((await inspectPlatformOntologyPublish(host, 42)).basis).toBeNull();
+        platformPublishHistory.rows.pop();
+      }
+      raw.datasetdesc = "unrelated change";
+      expect((await inspectPlatformOntologyPublish(host, 42)).basis).toBeNull();
+      raw.datasetdesc = "existing";
+      const preview = await inspectPlatformOntologyPublish(host, 42);
+      expect(preview.blockers).toEqual([]);
+      expect(preview.publishPlan.unknownAppendWitness).toMatch(/^[a-f0-9]{64}$/);
+      expect(preview.publishPlan.definitionKeys.sort()).toEqual(["attribute:" + name + ".code", "object:" + name]);
+      expect((await publishPlatformOntologyThroughBridge(bridge, { ontologyId: 42 })).status).toBe("executed");
+      const after = await inspectPlatformOntologyPublish(host, 42);
+      expect(after.currentRuleMatches).toBe(true);
+      expect(after.attribution.recordCount).toBe(source.classes.length - 2);
+      expect(after.attribution.unverifiedMatched).toContain("object:Slip");
+      expect(platformPublishHistory.rows[0]).toEqual(original);
+      expect(submit).toHaveBeenCalledTimes(source.classes.length - 1);
+    }
+  });
+
   it("compares only exact startup reference pairs for newly appended classes without resolving an unknown receipt", async () => {
     const { host, raw, state, submit, reads } = ruleFixture();
     const mention = "episteme_mention";
@@ -1461,7 +1511,16 @@ describe("GEWU-R6.1 formal ontology publish boundary", () => {
     expect(result).toMatchObject({ status: "blocked", preview: { currentRuleMatches: true, basis: null, zeroWrites: true,
       activePublish: { status: "unknown", canResume: false }, capability: { available: false }, attribution: { recordCount: 0 } } });
     expect(raw).toEqual(before);
+    const fresh = structuredDraft();
+    fresh.classes.push({ ...fresh.classes[1]!, entity_id: 3, entity_key: "Parcel", class_name: "Parcel" });
+    setDraft(42, fresh);
+    const preview = await inspectPlatformOntologyPublish(host, 42);
+    expect(preview.blockers).toEqual([]);
+    expect(preview.publishPlan.definitionKeys).toEqual(["object:Parcel", "attribute:Parcel.code"]);
+    expect(preview.attribution.recordCount).toBe(0);
     raw.datasetdesc = "unrelated change";
+    expect((await inspectPlatformOntologyPublish(host, 42)).basis).toBeNull();
+    setDraft(42, structuredDraft());
     expect((await inspectPlatformOntologyPublish(host, 42)).currentRuleMatches).toBeUndefined();
     raw.datasetdesc = before.datasetdesc;
     const relation = state.relationships.pop()!;

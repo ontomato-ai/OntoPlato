@@ -213,6 +213,7 @@ export interface PublishStep {
 }
 
 export interface PublishPlan {
+  unknownAppendWitness?: string;
   version: 1;
   mode: "blocked" | "noop" | "staged";
   hash: string;
@@ -2445,6 +2446,7 @@ function buildPublishPlan(
   owner: { domainId: string; userId: string },
   sourceDigest: string,
   rule?: RuleSnapshot,
+  unknownAppendWitness?: string,
 ): PublishPlan {
   const blockers = [...baseBlockers];
   const steps: PublishStep[] = [];
@@ -2474,6 +2476,7 @@ function buildPublishPlan(
     const core = {
       version: 1 as const,
       mode,
+      ...(unknownAppendWitness && mode === "staged" ? { unknownAppendWitness } : {}),
       projectId: draft.projectId,
       ontologyId: draft.ontologyId,
       ownerId: owner.userId,
@@ -3186,14 +3189,14 @@ function candidateIndex(...values: Array<number | undefined>): number {
   return values.find(value => typeof value === "number" && Number.isSafeInteger(value) && value >= 0) ?? -1;
 }
 
-function activePublishForTarget(
+function activePublishesForTarget(
   attempts: PublishPlanAttempt[],
   projectId: number,
   ontologyId: number,
   platformDigest: string,
   sourceDigest: string,
   owner: { domainId: string; userId: string },
-): { progress: PublishPlanProgress; plan: PublishPlan } | null {
+): { progress: PublishPlanProgress; plan: PublishPlan }[] {
   const plans = new Map<string, PublishPlan>();
   for (const attempt of attempts) {
     if (attempt.plan.projectId === projectId && attempt.plan.ontologyId === ontologyId) plans.set(attempt.plan.hash, attempt.plan);
@@ -3211,9 +3214,36 @@ function activePublishForTarget(
   }).map(plan => ({
     plan, progress: publishPlanProgress(plan, attempts, platformDigest, sourceDigest, owner),
   })).filter(item => item.progress.status !== "completed" && item.progress.status !== "stopped");
-  if (!active.length) return null;
   active.sort((a, b) => b.progress.attempts - a.progress.attempts || b.plan.hash.localeCompare(a.plan.hash));
-  return active[0]!;
+  return active;
+}
+
+// A new append may use the observed baseline, never the unknown receipt for
+// attribution. Bind successors to that proof inside their hashed plans.
+function verifiedAppendBaseline(
+  attempt: PublishPlanAttempt, history: PublishPlanAttempt[], draft: DraftModel,
+  platform: PlatformModel, rule: RuleSnapshot,
+): string | null {
+  const { plan, progress } = attempt;
+  const step = plan.steps[0];
+  if (plan.mode !== "staged" || plan.steps.length !== 1 || step?.kind !== "append_json_rule" ||
+      attempt.action !== "start" || attempt.attempt !== 0 || asRecord(attempt.outcome)?.kind !== "unknown" ||
+      progress?.status !== "unknown" || progress.action !== "start" || progress.attempt !== 0 ||
+      progress.currentStep?.state !== "unknown" || progress.completed.length ||
+      history.filter(item => item.plan.hash === plan.hash).length !== 1) return null;
+  const keys = new Set([...draft.objects.map(objectDefinitionKey), ...draft.attributes.map(attributeDefinitionKey),
+    ...draft.relationships.map(relationshipDefinitionKey)]);
+  if (!step.definitionKeys.length || step.definitionKeys.some(key => !keys.has(key)) ||
+      step.expectedDefinitions.some(def => stableJson(def.value) !== stableJson(ownershipDefinitionValue(platform, def.key)))) return null;
+  const witness = digest({ unknownIntentId: attempt.id, planHash: plan.hash });
+  const successors = history.filter(item => item.plan.unknownAppendWitness === witness);
+  if (!successors.length) return matchesCurrentAppend(rule, platform, step) ? witness : null;
+  const verified = successors.filter(item => item.plan.projectId === plan.projectId && item.plan.ontologyId === plan.ontologyId &&
+    item.plan.ownerId === plan.ownerId && item.plan.domainId === plan.domainId && item.plan.steps.length === 1 &&
+    item.plan.steps[0]?.kind === "append_json_rule" && asRecord(item.outcome)?.kind === "success" &&
+    item.progress?.status === "completed" && item.progress.completed.length === 1 &&
+    item.progress.completed[0]?.verifiedBy === "receipt" && item.progress.currentStep === null);
+  return verified.filter(item => matchesCurrentAppend(rule, platform, item.plan.steps[0]!)).length === 1 ? witness : null;
 }
 
 function buildWritePlan(
@@ -3464,33 +3494,45 @@ export async function inspectPlatformOntologyPublish(
     "发布计划历史中存在无法核验的计划正文，无法证明当前没有同目标未完成发布。",
     "请先核对发布记录与平台正式本体；无法核验时不会自动发布。");
   const owner = host.executor.owner;
-  const active = action === "start"
-    ? activePublishForTarget(history.attempts, source.projectId, source.ontologyId, platform.digest, source.source.digest, owner)
-    : null;
+  const pending = action === "start"
+    ? activePublishesForTarget(history.attempts, source.projectId, source.ontologyId, platform.digest, source.source.digest, owner)
+    : [];
+  let active: typeof pending[number] | undefined = pending[0];
   let selectedPlan: PublishPlan;
   let selectedProgress: PublishPlanProgress | null = null;
   let basis: PublishBasis | null = null;
   let actionBlocker: PublishBlocker | null = null;
   let currentRuleMatches = false;
   if (action === "start") {
+    let rule: RuleSnapshot | undefined;
+    let witness: string | null = null;
+    const append = useRuleAppend(source.model, diff);
+    const unchanged = !countsBase.added && !countsBase.modified && !countsBase.removed;
+    if (active && pending.length === 1 && active.progress.status === "unknown" &&
+        active.plan.ownerId === owner.userId && active.plan.domainId === owner.domainId &&
+        !baseBlockers.length && platform.complete && attribution.status !== "incomplete" && !attribution.conflictingKeys.length &&
+        active.plan.steps.length === 1 && active.plan.steps[0]?.kind === "append_json_rule" &&
+        (unchanged || (append && active.plan.sourceDigest !== source.source.digest))) {
+      const { plan, progress } = active;
+      const original = history.attempts.find(item => item.id === progress.latestIntentId && item.plan.hash === plan.hash);
+      if (original) {
+        try {
+          rule = await readScopedRule(host, platform);
+          witness = verifiedAppendBaseline(original, history.attempts, source.model, platform, rule);
+        } catch {
+          // Missing or ambiguous proof never clears a blocker.
+        }
+      }
+      if (witness && append) active = undefined;
+      else if (witness && unchanged) {
+        currentRuleMatches = history.attempts.some(item => (item === original || item.plan.unknownAppendWitness === witness) &&
+          item.plan.sourceDigest === source.source.digest && item.plan.sourceVersion === source.source.version);
+      }
+    }
     if (active) {
       selectedPlan = active.plan;
       selectedProgress = active.progress;
       const activeOwnedByCurrentUser = active.plan.ownerId === owner.userId && active.plan.domainId === owner.domainId;
-      // Report the current contents independently of any unresolved receipt.
-      // Keep the active plan, blockers and null basis even on an exact match.
-      const step = active.plan.steps[0];
-      if (activeOwnedByCurrentUser && active.progress.status === "unknown" && !baseBlockers.length &&
-          active.plan.steps.length === 1 && step?.kind === "append_json_rule" &&
-          active.plan.sourceDigest === source.source.digest && active.plan.sourceVersion === source.source.version &&
-          platform.complete &&
-          !countsBase.added && !countsBase.modified && !countsBase.removed) {
-        try {
-          currentRuleMatches = matchesCurrentAppend(await readScopedRule(host, platform), platform, step);
-        } catch {
-          // No authoritative rule readback: retain the original unknown state.
-        }
-      }
       actionBlocker = activeOwnedByCurrentUser
         ? issue("PLATFORM_ONTOLOGY_PUBLISH_ACTIVE_PLAN",
           `存在未完成的发布计划（已完成 ${active.progress.completedCount}/${active.progress.totalCount} 步，状态 ${active.progress.status}）。旧计划不会自动重放任何步骤，请使用“继续”“核对”或“停止”入口。`,
@@ -3500,13 +3542,13 @@ export async function inspectPlatformOntologyPublish(
           "请由原发起用户核对计划，或由具备权限的管理员只读核对平台正式定义；本次未写入任何内容。");
     } else {
       let rule: RuleSnapshot | undefined;
-      if (!baseBlockers.length && useRuleAppend(source.model, diff)) {
+      if (!rule && !baseBlockers.length && append) {
         try { rule = await readScopedRule(host, platform); } catch {
           addIssue(baseBlockers, "PLATFORM_ONTOLOGY_RULE_UNSAFE", "无法核实当前域的完整 JSONRule，未写入。",
             "请检查当前域读取权限，或检查是否有导入接口无法保留的扩展字段。");
         }
       }
-      selectedPlan = buildPublishPlan(source.model, platform, attribution, diff, baseBlockers, owner, source.source.digest, rule);
+      selectedPlan = buildPublishPlan(source.model, platform, attribution, diff, baseBlockers, owner, source.source.digest, rule, witness ?? undefined);
       if (selectedPlan.mode === "staged" && !dedupeBlockers(baseBlockers).length) {
         const priorAttempts = history.attempts.filter(attempt => attempt.plan.hash === selectedPlan.hash).length;
         basis = buildPublishPlanBasis(source.projectId, source.ontologyId, source, platform, attribution, selectedPlan,
@@ -3584,6 +3626,7 @@ export async function inspectPlatformOntologyPublish(
     "本流程是受控分步发布，平台没有原子批量提交或回滚能力；中断后可能部分生效，必须继续、核对或停止，不能视为整套原子成功。",
     "每一步仅在 Java 创建/修改/删除回执符合契约、平台正式定义同源回读和并发基线一致时才记为完成；未知步骤不会自动重放。",
   ];
+  if (selectedPlan.unknownAppendWitness) limitations.push("旧发布回执仍未知。已独立核对当前平台定义，本次仅追加新定义，不重放旧请求，也不认领历史定义。");
   if (selectedPlan.constraints.status !== "none_declared") limitations.push(selectedPlan.constraints.message);
   if (selectedPlan.destructive) limitations.push("计划包含修改或删除步骤；这些步骤需要单独的破坏性变更确认，且只允许处理已确认归属且有完整回读边界的定义。");
   if (attribution.status === "unavailable") limitations.push("未取得同域、同项目、同本体的正向发布确认与正式回读记录；无法确认归属的平台定义只列为未归属并保持未动，不推断删除。");
