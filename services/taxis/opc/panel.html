@@ -42,9 +42,12 @@
       <label v-if="selected !== 'CreateProject'">项目版本
         <sdk-input v-model="revision" placeholder="填写项目列表中的版本"></sdk-input>
       </label>
-      <label v-for="(label,field) in active[2]" :key="field">{{ label }}
-        <sdk-switch v-if="field.endsWith(':bool')" v-model="form[field]"></sdk-switch>
-        <sdk-input v-else v-model="form[field]" :type="field.endsWith(':json') || field === 'content' ? 'textarea' : 'text'" :rows="5"></sdk-input>
+      <label v-for="(label,field) in visibleFields" :key="field">{{ label }}
+        <sdk-select v-if="options[field]" v-model="form[field]">
+          <sdk-option v-for="(name,value) in options[field]" :key="value" :value="value" :label="name"></sdk-option>
+        </sdk-select>
+        <sdk-switch v-else-if="field.endsWith(':bool')" v-model="form[field]"></sdk-switch>
+        <sdk-input v-else v-model="form[field]" :placeholder="(field.endsWith('At') || field === 'validUntil') ? '2027-01-01T09:00:00+08:00' : ''" :type="field.endsWith(':json') || field === 'content' ? 'textarea' : 'text'" :rows="5"></sdk-input>
       </label>
       <p v-if="feedback || handles[selected].unavailableReason.value" role="status">{{ feedback || handles[selected].unavailableReason.value }}</p>
     </div>

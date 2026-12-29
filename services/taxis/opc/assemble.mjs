@@ -81,7 +81,9 @@ function query(key, filtered) {
     params: filtered ? { filters: { input: "filters" } } : {},
   };
 }
-const { lists, fields } = JSON.parse(await readFile(new URL("views.json", import.meta.url), "utf8"));
+const { lists, fields, goalOptions } = JSON.parse(
+  await readFile(new URL("views.json", import.meta.url), "utf8"),
+);
 const messages = { "zh-CN": {}, en: {} };
 for (const [key, zh] of Object.entries(fields)) {
   messages["zh-CN"]["field." + key] = zh;
@@ -195,7 +197,9 @@ await json(join(panelDirectory, "panel.json"), {
 const code = await readFile(new URL("panel.mjs", import.meta.url), "utf8");
 await writeFile(
   join(panelDirectory, "panel.mjs"),
-  code.replace(/\/\* OPERATIONS \*\/\s*\{\}/, () => JSON.stringify(operations, null, 2)),
+  code
+    .replace(/\/\* OPERATIONS \*\/\s*\{\}/, () => JSON.stringify(operations, null, 2))
+    .replace(/\/\* GOAL_OPTIONS \*\/\s*\{\}/, () => JSON.stringify(goalOptions, null, 2)),
 );
 for (const file of ["panel.html", "panel.css"])
   await copyFile(new URL(file, import.meta.url), join(panelDirectory, file));

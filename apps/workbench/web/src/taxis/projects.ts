@@ -25,10 +25,18 @@ export const titles: Record<string, string> = {
   goal_id: "目标",
   period_key: "期次",
   on_time: "按时完成",
+  starts_at: "开始时间",
+  ends_at: "结束时间（不含）",
 };
 export type Records = Record<string, Row[]>;
 const tables: Record<string, string[]> = {
   ...views.lists,
+  control: [
+    "goal_control",
+    "criterion evidence_key target_quantity unit late_policy review_actor review_reason review_condition follow_up_at risk_at expiry_at",
+  ],
+  periods: ["goal_period", "goal_id period_key starts_at ends_at"],
+  evaluations: ["goal_evaluation", "goal_id period_key verdict on_time created_at"],
   history: ["graph", "work_key work_id title plan_no plan_status"],
   goalNames: ["goal", "objective project_id"],
   edges: ["graph_edge", "producer_plan_work_id consumer_plan_work_id input_slot_key"],
@@ -58,7 +66,17 @@ export async function directory(request: PrincipalDirectoryRequest, signal: Abor
 
 export async function resolveMembers(records: Records, signal: AbortSignal) {
   const ids = new Set<string>();
-  const fields = ["owner_id", "actor_id", "proposer_id", "assignee", "reviewer", "submitted_by", "sender", "recipient"];
+  const fields = [
+    "review_actor",
+    "owner_id",
+    "actor_id",
+    "proposer_id",
+    "assignee",
+    "reviewer",
+    "submitted_by",
+    "sender",
+    "recipient",
+  ];
   for (const row of Object.values(records).flat()) {
     for (const field of fields) if (row[field]) ids.add(String(row[field]));
     if (row.verdict && ["reassign", "delegate"].includes(String(row.kind))) ids.add(String(row.verdict));
@@ -137,12 +155,41 @@ async function queryRows(key: string, scope: string, signal: AbortSignal, reques
   }
 }
 
-export function payloadFor(command: Command, form: Record<string, string | boolean>) {
+type Form = Record<string, string | boolean>;
+export function byPeriod(kind: unknown) {
+  return kind === "periodic" || kind === "continuous";
+}
+
+export function goalFieldVisible(command: Command, field: string, form: Form) {
+  if (command !== "CreateProject" && command !== "ReviseGoal") return true;
+  switch (field) {
+    case "dueAt":
+    case "latePolicy":
+      return form.kind === "deadline";
+    case "evidenceKey":
+      return (
+        !byPeriod(form.kind) &&
+        (form.criterion === "evidence" ||
+          form.criterion === "combined" ||
+          (!("criterion" in form) && !!form.evidenceKey))
+      );
+    case "targetQuantity":
+    case "unit":
+      return form.criterion === "quantity" || form.criterion === "combined";
+    default:
+      return true;
+  }
+}
+
+export function payloadFor(command: Command, form: Form) {
   const result: Record<string, unknown> = {};
   for (const [field, raw] of Object.entries(form)) {
     const [name, type] = field.split(":");
     const value = typeof raw === "string" ? raw.trim() : raw;
-    if (value === "" && name !== "evidenceKey") throw new Error(text("请填写所有必填项"));
+    if (!goalFieldVisible(command, name, form)) continue;
+    if (name === "periodKey" && value === "" && command !== "DefinePeriod") continue;
+    if (name === "validUntil" && value === "") continue;
+    if (value === "") throw new Error(text("请填写所有必填项"));
     if (type === "number") {
       if (!Number.isSafeInteger(Number(value))) throw new Error(text("请输入整数"));
       result[name] = Number(value);
@@ -159,12 +206,16 @@ export function payloadFor(command: Command, form: Record<string, string | boole
       }
     } else result[name] = value;
   }
-  if (command === "CreateProject")
-    return {
-      projectKey: result.projectKey,
-      title: result.title,
-      goal: { objective: result.objective, evidenceKey: result.evidenceKey || undefined },
-    };
+  if (command === "CreateProject" || command === "ReviseGoal") {
+    const { projectKey, title, reason, ...goal } = result;
+    if (byPeriod(goal.kind) && !["evidence", "combined"].includes(String(goal.criterion)))
+      throw new Error(text("周期和持续目标须按期提供业务证据"));
+    if (goal.criterion && (!goal.kind || !goal.objective)) throw new Error(text("请填写所有必填项"));
+    if ((goal.criterion === "evidence" || goal.criterion === "combined") && !byPeriod(goal.kind) && !goal.evidenceKey)
+      throw new Error(text("请填写所有必填项"));
+    if (goal.kind === "deadline" && (!goal.dueAt || !goal.latePolicy)) throw new Error(text("请填写所有必填项"));
+    return command === "CreateProject" ? { projectKey, title, goal } : { goal, reason };
+  }
   if (command === "AskMember") result.topic = "question";
   return result;
 }

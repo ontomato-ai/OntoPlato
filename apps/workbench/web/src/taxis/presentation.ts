@@ -1,5 +1,7 @@
 import type { Command, Records, Row } from "./projects";
 import { text } from "./text";
+import views from "../../../../../services/taxis/opc/views.json";
+import { byPeriod } from "./projects";
 import { currentWorkbenchLocale } from "@ontomato/platform-core/i18n";
 
 const roles = {
@@ -13,6 +15,18 @@ const roles = {
 const observations = { satisfied: "已达成", unsatisfied: "未达成", unknown: "待核实" };
 const labels: Record<string, Record<string, string>> = {
   role: roles,
+  criterion: views.goalOptions.criterion,
+  late_policy: views.goalOptions.latePolicy,
+  review_condition: {
+    review: "经理复查中",
+    wait: "等待复查",
+    escalated: "已转负责人",
+    limit: "自主额度已用完",
+    closure: "待负责人结项",
+    approval: "待负责人批准",
+    work: "跟进工作进展",
+    criteria: "待确认判据",
+  },
   status: {
     planning: "规划中",
     active: "生效中",
@@ -37,10 +51,7 @@ const labels: Record<string, Record<string, string>> = {
     open: "待处理",
   },
   kind: {
-    delivery: "交付型",
-    deadline: "限期型",
-    periodic: "周期型",
-    continuous: "持续型",
+    ...views.goalOptions.kind,
     plan: "计划审批",
     goal: "目标评估",
     acceptance: "成果验收",
@@ -73,6 +84,7 @@ const labels: Record<string, Record<string, string>> = {
     escalate: "升级处理",
     reassign: "改派",
     replan: "重新规划",
+    investigate: "发起调查",
   },
   topic: { question: "提问", supplement: "补充材料", assistance: "请求协助", objection: "异议", reminder: "提醒" },
   pending: { "0": "无需回复", "1": "待回复", true: "待回复", false: "无需回复" },
@@ -87,6 +99,7 @@ export function translated(field: string, value: unknown) {
 }
 
 const memberFields = [
+  "review_actor",
   "actor_id",
   "owner_id",
   "proposer_id",
@@ -97,6 +110,11 @@ const memberFields = [
   "recipient",
 ];
 const dates = [
+  "starts_at",
+  "ends_at",
+  "follow_up_at",
+  "risk_at",
+  "expiry_at",
   "due_at",
   "effective_at",
   "accept_by",
@@ -210,6 +228,23 @@ export function choices(command: Command, data: Records, display: ReturnType<typ
     Object.entries(entries).map(([value, label]) => ({ value, label: text(label) }));
   result.role = options(roles).filter((o) => o.value !== "owner");
   result.verdict = options(observations);
+  if (command === "CreateProject" || command === "ReviseGoal") {
+    for (const [key, values] of Object.entries(views.goalOptions)) result[key] = options(values);
+  }
+  const current = data.goals?.find((g) => Number(g.active) === 1);
+  if (
+    current &&
+    byPeriod(current.kind) &&
+    ["EvaluateGoal", "RecordContribution"].includes(command) &&
+    data.periods?.length
+  ) {
+    result.periodKey = data.periods
+      .filter((row) => row.goal_id === current.id)
+      .map((row) => ({
+        value: String(row.period_key),
+        label: [row.period_key, display.cell(row, "starts_at"), display.cell(row, "ends_at")].join(" · "),
+      }));
+  }
   const members = (roleFilter: string[], except?: string) => {
     const users = new Map<string, Choice>();
     for (const row of data.members ?? []) {
@@ -289,6 +324,8 @@ export function choices(command: Command, data: Records, display: ReturnType<typ
 
 export function selectReference(form: Record<string, string | boolean>, key: string, value: string, data: Records) {
   form[key] = value;
+  if (key === "kind" && byPeriod(value) && !["combined", "evidence"].includes(String(form.criterion)))
+    form.criterion = "";
   if (key === "assignmentId") form["round:number"] = String(data.assignments?.find((a) => a.id === value)?.round ?? "");
   if (key === "planId") form.contentDigest = String(data.plans?.find((p) => p.id === value)?.content_digest ?? "");
   if (key === "draftId")

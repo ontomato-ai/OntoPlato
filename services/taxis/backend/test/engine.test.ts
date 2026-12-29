@@ -651,7 +651,7 @@ function automationWorker(name: string, respond: (job: Job) => object) {
   const adapter: AgentAdapter = {
     async submit(job) {
       jobs.push(job);
-      return { state: "succeeded", result: respond(job) };
+      return { state: "succeeded", result: await respond(job) };
     },
     async status() {
       throw new Error("Unexpected poll");
@@ -1189,4 +1189,314 @@ it("provides both built-ins without settings and isolates multiple external adap
       ),
     ).rejects.toMatchObject({ code: "ADAPTER_CREDENTIAL_UNAVAILABLE" });
   }
+});
+
+const signedGoal = { objective: "Sign the contract", criterion: "evidence", evidenceKey: "signature" };
+const agreement = { sourceId: "crm", evidenceKey: "signature", sourceVersion: 1, verdict: "satisfied" };
+const timeFromNow = (milliseconds: number) => new Date(Date.now() + milliseconds).toISOString();
+const reportTask = { ...A, reviewer: "review" };
+
+async function finishReport(s: ReturnType<typeof session>) {
+  const ref = await s.start("alex");
+  const report = await s.submit("alex", ref, "proposal");
+  await s.send("review", "AcceptWork", { revisionId: report.revisionId });
+  return ref;
+}
+
+it("[goal-criteria] requires business evidence, preserves delivery defaults and distinguishes deadline policies", async () => {
+  const s = session();
+  await s.create({ objective: "Sign contract", criterion: "evidence" });
+  await s.activate({ tasks: [reportTask] });
+  await finishReport(s);
+  expect(await s.send(owner, "EvaluateGoal", {})).toMatchObject({ complete: true, verdict: "unknown" });
+  await expect(s.send(owner, "CloseProject", {})).rejects.toMatchObject({ code: "GOAL_NOT_CLOSABLE" });
+  const dueAt = timeFromNow(-60000);
+  const revise = (latePolicy: string) =>
+    s.send(owner, "ReviseGoal", {
+      goal: { ...signedGoal, kind: "deadline", dueAt, latePolicy },
+      reason: "Set signature policy",
+    });
+  await revise("strict");
+  await s.send(owner, "RecordObservation", { ...agreement, occurredAt: timeFromNow(-5000) });
+  expect(await s.send(owner, "EvaluateGoal", {})).toMatchObject({
+    complete: true,
+    verdict: "unsatisfied",
+    onTime: false,
+  });
+  await expect(s.send(owner, "CloseProject", {})).rejects.toMatchObject({ code: "GOAL_NOT_CLOSABLE" });
+  await revise("record");
+  expect(await s.send(owner, "CloseProject", {})).toMatchObject({ verdict: "satisfied", onTime: false });
+});
+
+it("[goal-period] credits only the actual period, including late reports, and preserves quantity reversals", async () => {
+  const s = session();
+  await s.create({ objective: "Ship", kind: "continuous", targetQuantity: "2", unit: "pcs" });
+  const boundary = timeFromNow(-86400000);
+  const prior = timeFromNow(-90000000);
+  await s.send(owner, "DefinePeriod", {
+    periodKey: "first",
+    evidenceKey: "first-check",
+    startsAt: timeFromNow(-172800000),
+    endsAt: boundary,
+  });
+  await s.send(owner, "DefinePeriod", {
+    periodKey: "second",
+    evidenceKey: "second-check",
+    startsAt: boundary,
+    endsAt: timeFromNow(86400000),
+  });
+  const credit = { periodKey: "second", unit: "pcs", quantity: "2", sourceLineKey: "batch" };
+  await expect(s.send(owner, "RecordContribution", { ...credit, occurredAt: prior })).rejects.toMatchObject({
+    code: "OUTSIDE_PERIOD",
+  });
+  const added = await s.send(owner, "RecordContribution", { ...credit, occurredAt: boundary });
+  const measure = async () => s.send(owner, "EvaluateGoal", { periodKey: "second" });
+  await s.send(owner, "RecordObservation", { ...agreement, evidenceKey: "second-check", occurredAt: prior });
+  expect((await measure()).verdict).toBe("unknown");
+  await s.send(owner, "RecordObservation", {
+    ...agreement,
+    evidenceKey: "second-check",
+    occurredAt: boundary,
+    sourceVersion: 2,
+  });
+  expect((await measure()).verdict).toBe("satisfied");
+  await s.send(owner, "RecordContribution", {
+    ...credit,
+    quantity: "1",
+    sourceLineKey: "return",
+    reversalOf: added.contributionId,
+  });
+  expect((await measure()).verdict).toBe("unsatisfied");
+  await s.send(owner, "RecordObservation", { ...agreement, evidenceKey: "first-check", occurredAt: prior });
+  await s.send(owner, "RecordContribution", {
+    ...credit,
+    periodKey: "first",
+    occurredAt: prior,
+    sourceLineKey: "late",
+  });
+  expect((await s.send(owner, "EvaluateGoal", { periodKey: "first" })).verdict).toBe("satisfied");
+});
+
+const waiting = { kind: "steer", reason: "Check for a signature", decision: { action: "wait" } };
+async function supervised(name: string) {
+  const s = session();
+  await s.create(signedGoal);
+  await s.activate({ tasks: [reportTask] });
+  await s.runtime("pm", name);
+  await s.send(owner, "SetAutonomy", { ...policy, additionalTaskLimit: 1 });
+  return s;
+}
+
+it("[goal-wait] schedules a bounded review and hands repeated unproductive waits to the owner", async () => {
+  const s = await supervised("bounds");
+  const { worker, drain, jobs } = automationWorker("bounds", () => waiting);
+  await drain();
+  await finishReport(s);
+  await drain();
+  expect(jobs.at(-1)?.context.signals).toContainEqual(
+    expect.objectContaining({ type: "GoalEvidenceMissing" }),
+  );
+  for (let i = 0; i < 2; i++) {
+    const [state] = await s.rows(owner, "Autonomy");
+    expect(state.follow_up_at).toBeTruthy();
+    expect(state.review_reason).toBe(waiting.reason);
+    expect(state.review_actor).toBe("pm");
+    await pool.query("UPDATE autonomy SET follow_up_at=now() WHERE project_id=$1", [s.id]);
+    await worker.due();
+    await drain();
+  }
+  expect(
+    (await s.rows(owner, "CoordinationQueue")).filter((r) => r.reason.startsWith("owner_decision:")),
+  ).toHaveLength(1);
+  expect((await s.rows(owner, "Autonomy"))[0]).toMatchObject({ review_actor: owner, follow_up_at: null });
+  await s.send(owner, "SetAutonomy", { ...policy, enabled: false });
+});
+
+it("[goal-stale] fences queued steering and in-flight plans when evidence arrives under the same goal", async () => {
+  for (const phase of ["queued", "steer", "plan"]) {
+    const s = await supervised("race");
+    const sign = () => s.send(owner, "RecordObservation", { ...agreement, occurredAt: timeFromNow(-1000) });
+    const { drain, jobs } = automationWorker("race", async (job) => {
+      if (job.kind === "steer" && jobs.length === 1) return waiting;
+      if (phase === job.kind) await sign();
+      if (job.kind === "steer")
+        return {
+          kind: "steer",
+          reason: "No contract yet",
+          decision: { action: "replan", instruction: "Investigate" },
+        };
+      return {
+        kind: "plan",
+        plan: { tasks: [reportTask, B], changes: [{ key: "A", action: "inherit", reason: "valid" }] },
+      };
+    });
+    await drain();
+    await finishReport(s);
+    if (phase === "queued") await sign();
+    await drain();
+    expect(jobs.map((j) => j.kind)).toEqual(
+      phase === "queued" ? ["steer"] : phase === "steer" ? ["steer", "steer"] : ["steer", "steer", "plan"],
+    );
+    expect(await s.rows(owner, "PlanImpact")).toHaveLength(1);
+    expect(await s.assignments("bea")).toHaveLength(0);
+    expect((await s.rows(owner, "GoalProgress"))[0].verdict).toBe("satisfied");
+    expect((await s.rows(owner, "ExecutionQueue"))[0].status).toBe("cancelled");
+    expect(await s.rows(owner, "CoordinationQueue")).toHaveLength(0);
+    await s.send(owner, "CloseProject", {});
+  }
+});
+
+it("[goal-unblocked] wakes on final settlement, follows up with a new assignment and rechecks expiring facts", async () => {
+  const s = await supervised("follow");
+  let expired = false;
+  const { drain, jobs, worker } = automationWorker("follow", (job) => {
+    if (expired && job.kind === "steer")
+      return { kind: "steer", reason: "Recover signature", decision: { action: "investigate", task: B } };
+    return waiting;
+  });
+  await drain();
+  const ref = await s.start("alex");
+  const r = await s.send(owner, "RecordReservation", {
+    ...ref,
+    source: "calendar",
+    resource: "meeting",
+    receipt: "reserved",
+    startsAt: timeFromNow(-10000),
+    endsAt: timeFromNow(10000),
+    unit: "seat",
+    quantity: "1",
+  });
+  const d = await s.submit("alex", ref, "file");
+  await s.send("review", "AcceptWork", { revisionId: d.revisionId });
+  await drain();
+  await s.send(owner, "SettleReservation", { reservationId: r.reservationId, status: "released" });
+  await drain();
+  expect(jobs.at(-1)?.context.signals).toContainEqual(
+    expect.objectContaining({ type: "GoalEvidenceMissing" }),
+  );
+  await s.send(owner, "RecordObservation", {
+    ...agreement,
+    occurredAt: timeFromNow(-5000),
+    validUntil: timeFromNow(60000),
+  });
+  const [state] = await s.rows(owner, "Autonomy");
+  expect(state.follow_up_at).toBeNull();
+  expect(state.expiry_at).toBeTruthy();
+  expired = true;
+  await pool.query("UPDATE evidence SET valid_until=now() WHERE project_id=$1", [s.id]);
+  await pool.query("UPDATE autonomy SET expiry_at=now() WHERE project_id=$1", [s.id]);
+  await worker.due();
+  await drain();
+  expect((await s.rows(owner, "GoalProgress"))[0].verdict).toBe("unknown");
+  expect(await s.assignments("alex")).toHaveLength(0);
+  expect(await s.assignments("bea")).toHaveLength(1);
+  expect((await s.rows(owner, "PlanImpact"))[0].status).toBe("active");
+  await s.send(owner, "SetAutonomy", { ...policy, enabled: false });
+});
+
+it("[goal-followup] keeps unrelated revisions valid and holds investigations outside delegated scope", async () => {
+  const s = session();
+  await s.create(signedGoal);
+  await s.activate({ tasks: [reportTask] });
+  await finishReport(s);
+  await s.runtime("pm", "review-only");
+  await s.send(owner, "SetAutonomy", policy);
+  await s.send(owner, "EvaluateGoal", {});
+  const { drain, jobs } = automationWorker("review-only", () => ({
+    kind: "steer",
+    reason: "Verify signature",
+    decision: { action: "investigate", task: B },
+  }));
+  await drain();
+  expect(jobs).toHaveLength(1);
+  expect((await s.rows(owner, "PlanImpact")).map((p) => p.status)).toEqual(["proposed", "active"]);
+  expect(await s.assignments("bea")).toHaveLength(0);
+  expect((await s.rows(owner, "Autonomy"))[0]).toMatchObject({
+    review_actor: owner,
+    review_condition: "approval",
+  });
+  const view = await pool.query(
+    "SELECT criterion,review_actor,review_condition FROM taxis_goal_control_v1 WHERE project_id=$1",
+    [s.id],
+  );
+  expect(view.rows).toEqual([{ criterion: "evidence", review_actor: owner, review_condition: "approval" }]);
+  await s.send(owner, "SetAutonomy", { ...policy, enabled: false });
+});
+
+it("uses the threshold crossing for strict quantitative goals and rejects contradictory criteria", async () => {
+  const s = session();
+  await expect(
+    s.create({ objective: "Ship", criterion: "delivery", evidenceKey: "invoice" }),
+  ).rejects.toThrow();
+  await expect(s.create({ objective: "Ship", criterion: "quantity" })).rejects.toThrow();
+  await s.create({
+    objective: "Ship",
+    kind: "deadline",
+    criterion: "quantity",
+    targetQuantity: "5.5",
+    unit: "kg",
+    dueAt: timeFromNow(-60000),
+    latePolicy: "strict",
+  });
+  const credit = { unit: "kg", quantity: "5.5", sourceLineKey: "first", occurredAt: timeFromNow(-120000) };
+  const initial = await s.send(owner, "RecordContribution", credit);
+  await s.send(owner, "RecordContribution", {
+    ...credit,
+    quantity: "1",
+    sourceLineKey: "top-up",
+    occurredAt: timeFromNow(-50000),
+  });
+  expect(await s.send(owner, "EvaluateGoal", {})).toMatchObject({ verdict: "satisfied", onTime: true });
+  await s.send(owner, "RecordContribution", {
+    ...credit,
+    sourceLineKey: "undo",
+    reversalOf: initial.contributionId,
+    occurredAt: timeFromNow(-40000),
+  });
+  await s.send(owner, "RecordContribution", {
+    ...credit,
+    sourceLineKey: "replacement",
+    occurredAt: timeFromNow(-30000),
+  });
+  expect(await s.send(owner, "EvaluateGoal", {})).toMatchObject({ verdict: "unsatisfied", onTime: false });
+});
+
+it("re-evaluates only the affected period on observation, expiry and correction", async () => {
+  const s = session();
+  await s.create({ objective: "Daily checks", kind: "periodic" });
+  await s.send(owner, "DefinePeriod", {
+    periodKey: "today",
+    startsAt: timeFromNow(-600000),
+    endsAt: timeFromNow(600000),
+    evidenceKey: "signature",
+  });
+  await s.activate({ tasks: [reportTask] });
+  await s.runtime("pm", "period-check");
+  const { worker, drain } = automationWorker("period-check", () => waiting);
+  await s.send(owner, "SetAutonomy", policy);
+  await drain();
+  await s.send(owner, "RecordObservation", {
+    ...agreement,
+    occurredAt: timeFromNow(-5000),
+    validUntil: timeFromNow(60000),
+  });
+  await drain();
+  expect((await s.rows(owner, "GoalProgress"))[0]).toMatchObject({
+    period_key: "today",
+    verdict: "satisfied",
+  });
+  await pool.query("UPDATE evidence SET valid_until=now() WHERE project_id=$1", [s.id]);
+  await pool.query("UPDATE autonomy SET expiry_at=now() WHERE project_id=$1", [s.id]);
+  await worker.due();
+  await drain();
+  expect((await s.rows(owner, "GoalProgress"))[0].verdict).toBe("unknown");
+  await s.send(owner, "RecordObservation", {
+    ...agreement,
+    occurredAt: timeFromNow(-1000),
+    sourceVersion: 2,
+    verdict: "unsatisfied",
+  });
+  await drain();
+  expect((await s.rows(owner, "GoalProgress"))[0].verdict).toBe("unsatisfied");
+  await s.send(owner, "SetAutonomy", { ...policy, enabled: false });
 });

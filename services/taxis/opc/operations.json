@@ -1,5 +1,5 @@
 {
-  "CreateProject": ["projects","创建项目",{"projectKey":"项目编号","title":"项目名称","objective":"交付目标","evidenceKey":"达成证据（可选）"}],
+  "CreateProject": ["projects","创建项目",{"projectKey":"项目编号","title":"项目名称","objective":"目标描述","kind":"目标类型","criterion":"达成判据","evidenceKey":"达成证据","targetQuantity":"目标数量","unit":"计量单位","dueAt":"截止时间","latePolicy":"逾期策略"}],
   "RequestPlan": ["plan","请求规划",{"pm":"项目经理 ID","instruction":"规划要求"}],
   "SavePlanDraft": ["plan","保存工作图",{"plan:json":"工作图 JSON（tasks、changes）"}],
   "ProposePlan": ["plan","提出计划",{"draftId":"草稿 ID","draftRevision:number":"草稿版本"}],
@@ -18,7 +18,10 @@
   "AskMember": ["coordination","向成员提问",{"assignmentId":"委派编号","round:number":"轮次","recipient":"收件人 ID","message":"问题"}],
   "ReplyMessage": ["coordination","回复",{"messageId":"消息编号","message":"答复","needsReply:bool":"继续追问"}],
   "ResolveIssue": ["coordination","解决问题",{"issueId":"问题编号","resolution":"解决办法"}],
-  "EvaluateGoal": ["goals","评估目标",{}],
-  "RecordObservation": ["goals","登记事实",{"evidenceKey":"证据名称","sourceId":"来源","sourceVersion:number":"来源版本","verdict":"结论（satisfied / unsatisfied / unknown）","occurredAt":"发生时间（ISO 8601）"}],
+  "ReviseGoal": ["goals","修订目标",{"objective":"目标描述","kind":"目标类型","criterion":"达成判据","evidenceKey":"达成证据","targetQuantity":"目标数量","unit":"计量单位","dueAt":"截止时间","latePolicy":"逾期策略","reason":"修订原因"}],
+  "DefinePeriod": ["goals","定义期次",{"periodKey":"期次","startsAt":"开始时间","endsAt":"结束时间（不含）","evidenceKey":"达成证据"}],
+  "RecordContribution": ["goals","登记贡献",{"periodKey":"期次（单次留空）","sourceLineKey":"来源明细编号","quantity":"贡献数量","unit":"计量单位","occurredAt":"发生时间（ISO 8601）"}],
+  "EvaluateGoal": ["goals","评估目标",{"periodKey":"期次（单次留空）"}],
+  "RecordObservation": ["goals","登记事实",{"evidenceKey":"证据名称","sourceId":"来源","sourceVersion:number":"来源版本","verdict":"结论（satisfied / unsatisfied / unknown）","occurredAt":"发生时间（ISO 8601）","validUntil":"有效期至（可选）"}],
   "CloseProject": ["goals","关闭项目",{}]
 }

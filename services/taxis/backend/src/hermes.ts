@@ -27,7 +27,7 @@ const hints = {
   review:
     "Judge this revision against the supplied contract, criteria and objective. Echo revisionId. Request rework when evidence is insufficient.",
   steer:
-    "Choose one permitted action based on the signals. Use replan for changed requirements, wait for normal progress and escalate for owner decisions.",
+    "Choose one permitted action. Use wait with afterSeconds for a timed review, investigate with a new task for a missing fact after delivery, replan for changed requirements or escalate for owner decisions. Ask only on a live assignment.",
   message: "Answer the latest question and echo messageId. Set needsReply only to ask a follow-up question.",
 };
 

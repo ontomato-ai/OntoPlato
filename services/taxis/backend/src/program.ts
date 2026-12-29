@@ -115,12 +115,15 @@ export async function period(p: Project, data: Payload<"DefinePeriod">) {
 export async function contribute(p: Project, data: Payload<"RecordContribution">) {
   const goal = (await p.db.query("SELECT * FROM goal WHERE project_id=$1 AND active", [p.id])).rows[0];
   requireThat(goal.unit === data.unit, "INCOMPATIBLE_UNIT", 422);
+  if (data.occurredAt) requireThat(Date.parse(data.occurredAt) <= Date.now(), "FUTURE_OBSERVATION", 422);
   if (["periodic", "continuous"].includes(goal.kind)) {
-    const period = await p.db.query("SELECT id FROM goal_period WHERE goal_id=$1 AND period_key=$2", [
-      goal.id,
-      data.periodKey,
-    ]);
+    const period = await p.db.query(
+      "SELECT $3::timestamptz >= starts_at AND $3::timestamptz < ends_at AS covered FROM goal_period WHERE goal_id=$1 AND period_key=$2",
+      [goal.id, data.periodKey, data.occurredAt],
+    );
     requireThat(period.rowCount, "UNKNOWN_PERIOD");
+    // Legacy callers explicitly attribute a ledger line to a period without an event timestamp.
+    if (data.occurredAt) requireThat(period.rows[0].covered, "OUTSIDE_PERIOD", 422);
   } else requireThat(data.periodKey === "once", "INVALID_PERIOD");
   if (data.reversalOf) {
     const valid = await p.db.query(
@@ -131,8 +134,8 @@ export async function contribute(p: Project, data: Payload<"RecordContribution">
     requireThat(valid.rowCount, "INVALID_REVERSAL");
   }
   const res = await p.db.query(
-    `INSERT INTO goal_contribution(goal_id,period_key,source_line_key,unit,quantity,reversal_of_id)
-    VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,
+    `INSERT INTO goal_contribution(goal_id,period_key,source_line_key,unit,quantity,reversal_of_id,occurred_at)
+    VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
     [
       goal.id,
       data.periodKey,
@@ -140,6 +143,7 @@ export async function contribute(p: Project, data: Payload<"RecordContribution">
       data.unit,
       data.reversalOf ? "-" + data.quantity : data.quantity,
       data.reversalOf,
+      data.occurredAt,
     ],
   );
   const contributionId = res.rows[0].id;

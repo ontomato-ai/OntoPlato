@@ -25,6 +25,19 @@ This glossary is the canonical Chinese ↔ English terminology reference for `do
 | Taxis | Taxis | `applications/taxis.json` | Built-in application. |
 | 开通 Taxis | Enable Taxis | `apps/workbench/web/src/taxis/text.ts` | Domain administrator. |
 | 创建项目 | Create project | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
+| 目标类型 | Goal type | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
+| 达成判据 | Success criterion | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
+| 交付验收完成 | Accepted delivery | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
+| 业务证据达成 | Business evidence | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
+| 逾期策略 | Deadline policy | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
+| 允许迟达并标记 | Allow and flag late completion | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
+| 逾期视为未达 | Missed if late | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
+| 目标与证据 | Goals and evidence | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
+| 定义期次 | Define period | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
+| 登记贡献 | Record contribution | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
+| 评估目标 | Evaluate goal | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
+| 修订目标 | Revise goal | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
+| 下次复查 | Next review | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
 | 组织成员 | Members | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
 | 技术详情 | Technical details | `apps/workbench/web/src/taxis/text.ts` | Taxis project identifiers. |
 | 工作图 | Work graph | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
