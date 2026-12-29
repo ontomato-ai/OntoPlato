@@ -10,7 +10,7 @@ export const PLATFORM_ONTOLOGY_CONTEXT_CHANGED_AFTER_DISPATCH = 'PLATFORM_ONTOLO
 const HASH = /^[a-f0-9]{64}$/
 const WRITE_PLANS = new Set(['create_object', 'create_attribute', 'create_relationship'])
 const STAGE_STEP_KINDS = new Set([
-  ...WRITE_PLANS, 'update_object', 'update_attribute', 'update_relationship',
+  ...WRITE_PLANS, 'append_json_rule', 'update_object', 'update_attribute', 'update_relationship',
   'delete_relationship', 'delete_attribute', 'delete_object',
 ])
 const PLAN_MODES = new Set(['blocked', 'noop', 'staged'])
@@ -28,6 +28,109 @@ export function platformOntologyBlockerMessage(value, fallback = '当前不能�
   return message && !/https?:\/\/|\/api\/|stack|exception|traceback/i.test(message) ? message : fallback
 }
 
+const waiting = '上次发布结果尚未确认，未重复提交。'
+
+function publishIssue(issue, progress) {
+  const code = String(issue?.code || '')
+  if (code === 'PLATFORM_ONTOLOGY_PUBLISH_IN_FLIGHT' || progress?.status === 'unknown' || progress?.status === 'in-flight' ||
+      progress?.unknownStepIds?.length || issue?.outcomeKind === 'unknown' ||
+      /OUTCOME_UNKNOWN|PUBLISH_UNVERIFIED|EMPTY_RECEIPT|UNSETTLED|AFTER_DISPATCH/.test(code)) return waiting
+  if (code === 'PLATFORM_ONTOLOGY_PUBLISH_PLAN_FORBIDDEN') return '其他用户发起的发布尚未结束，请联系发起人。'
+  if (code === 'PLATFORM_ONTOLOGY_TARGET_ATTRIBUTION_REQUIRED' || code === 'PLATFORM_ONTOLOGY_TARGET_ATTRIBUTION_CONFLICT') {
+    return '平台已有同名定义，无法确定归属。请联系管理员确认归属或更换技术名。'
+  }
+  if (code === 'PLATFORM_ONTOLOGY_EMPTY_DRAFT') return '当前工作稿为空，请先添加本体对象。'
+  if (code === 'PLATFORM_ONTOLOGY_OBJECT_GOVERNANCE_UNVERIFIED') return '部分对象的治理字段暂不支持发布到平台，请检查对象定义。'
+  const status = issue?.outcome?.details?.httpStatus ?? issue?.status
+  if (status === 403 || status === 401 || /FORBIDDEN|ACCESS_DENIED/.test(code) || /无权写入平台正式本体/.test(issue?.message || '')) {
+    return '当前账号没有本体发布权限。'
+  }
+  if (code === 'PLATFORM_ONTOLOGY_PUBLISH_BASIS_CHANGED' || code === 'PLATFORM_ONTOLOGY_BASIS_CHANGED' || progress?.status === 'drift') return '本体或平台定义已变化，请刷新后查看。'
+  if (progress?.status === 'failed') return progress.canResume ? '上次发布中断，可再次点击发布继续。' : '上次发布未完成，当前无法继续。'
+  if (code === 'PLATFORM_ONTOLOGY_PUBLISH_INVALID_PREVIEW') return '无法确认本体的当前版本，请刷新后重试。'
+  if (code.startsWith('PLATFORM_ONTOLOGY_')) {
+    const reason = platformOntologyBlockerMessage(issue, '').split(/[；。]/)[0]
+    if (reason && !/计划哈希|意图 |版本令牌|[0-9a-f]{32}/i.test(reason)) return reason.slice(0, 100) + '。'
+  }
+  return '暂时无法发布，请稍后查看状态。'
+}
+
+// Both views use this presentation boundary. A failed dispatch may refresh status but can never trigger another write.
+export async function runOntologyPublishAction({ publish, read, isCurrent, projectId, ontologyId, previous = null }) {
+  const notice = (type, message, progress = null, review = false) => ({ type, message, progress, review })
+  function status(preview, error) {
+    if (preview && (preview.projectId !== projectId || preview.ontologyId !== ontologyId)) {
+      return notice('warning', waiting, null, true)
+    }
+    const active = preview?.activePublish
+    const plan = preview?.publishPlan
+    const blockers = Array.isArray(preview?.blockers) ? preview.blockers : []
+    const issue = blockers.find(item => item?.code !== 'PLATFORM_ONTOLOGY_PUBLISH_ACTIVE_PLAN') ||
+      preview?.blocker || error || blockers[0]
+    if (active) {
+      const bound = plan?.mode === 'staged' && isHash(plan.hash) && plan.hash === active.planHash &&
+        plan.projectId === projectId && plan.ontologyId === ontologyId && active.projectId === projectId &&
+        active.ontologyId === ontologyId && active.domainId === plan.domainId && active.ownerId === plan.ownerId
+      const progress = bound ? active : null
+      if (bound && active.status === 'unknown' && preview.currentRuleMatches === true && preview.zeroWrites === true &&
+          preview.basis == null && preview.capability?.available === false && blockers.length === 1 &&
+          blockers[0]?.code === 'PLATFORM_ONTOLOGY_PUBLISH_ACTIVE_PLAN') {
+        return notice('info', '当前本体已是最新。', progress)
+      }
+      const resumable = bound && Array.isArray(plan.steps) && canContinuePublish(plan, active) &&
+        blockers.length === 1 && blockers[0]?.code === 'PLATFORM_ONTOLOGY_PUBLISH_ACTIVE_PLAN'
+      const message = publishIssue(issue, { ...active, canResume: resumable })
+      return notice('warning', message, progress, !resumable || message === waiting)
+    }
+    if (!blockers.length && !preview?.blocker && preview?.zeroWrites && preview?.plan?.kind === 'noop') {
+      return notice('info', '当前本体已是最新。')
+    }
+    if (issue) {
+      const message = publishIssue(issue)
+      return notice('warning', message, null, !preview || message === waiting || !issue.code)
+    }
+    if (preview?.zeroWrites && preview?.capability?.available) return notice('info', '当前本体有可发布的变更。')
+    return notice('warning', waiting, null, true)
+  }
+  if (!isCurrent()) return null
+  try {
+    if (!publish) {
+      const preview = await read()
+      return isCurrent() ? status(preview) : null
+    }
+    const outcome = await publish()
+    if (!isCurrent()) return null
+    if (outcome?.blocked || outcome?.status === 'blocked') return status(outcome.preview, outcome.blocker)
+    if (outcome?.status === 'noop' || outcome?.status === 'already_synchronized') return notice('info', '当前本体已是最新。')
+    if (outcome?.status === 'stopped') return notice('info', '已停止发布，已生效的定义保持不变。')
+    const result = outcome?.result
+    if (outcome?.status === 'executed' && result?.verification?.complete === true && result.verification.platformReadback === true &&
+        result.planState?.status === 'completed' && (result.attribution?.attributable === true ||
+        (result.attribution?.attributable === false && result.attribution.definitionKeys?.length === 0 &&
+          outcome.preview?.publishPlan?.steps?.every(step => step.kind.startsWith('delete_'))))) {
+      return notice('success', '本体已发布到 OntoPlato。')
+    }
+    // A partial receipt can only trigger a read. Never replay a write from this click.
+    if (outcome?.status === 'partial' || outcome?.status === 'needs_review') {
+      let preview
+      try { preview = await read() } catch { /* Leave the button in read-only mode. */ }
+      if (!isCurrent()) return null
+      if (preview?.activePublish || preview?.blockers?.length || preview?.plan?.kind === 'noop') return status(preview)
+    }
+    return notice('warning', '发布尚未完成，请稍后查看状态。', null, true)
+  } catch (error) {
+    if (!isCurrent()) return null
+    if (error?.code === 'USER_CANCELLED' || error?.outcomeKind === 'cancelled') return previous || notice('info', '已取消发布。')
+    if (!publish) return notice('warning', '暂时无法获取发布状态，请稍后再试。', previous?.progress, true)
+    if (error?.code === 'PLATFORM_ONTOLOGY_PUBLISH_INVALID_PREVIEW' || error?.code === 'PLATFORM_ONTOLOGY_PUBLISH_BASIS_CHANGED' ||
+        error?.code === 'PLATFORM_ONTOLOGY_PUBLISH_FORBIDDEN' || error?.status === 403) return notice('error', publishIssue(error))
+    let preview
+    try { preview = await read() } catch { /* Keep uncertain writes read-only. */ }
+    if (!isCurrent()) return null
+    return status(preview, error)
+  }
+}
+
 export function validatePlatformOntologySelection(ontologyId) {
   if (!Number.isSafeInteger(ontologyId) || ontologyId <= 0) {
     throw fixedError(PLATFORM_ONTOLOGY_SELECTION_REQUIRED, '请先明确选择要发布的格物本体；未写入任何内容。')
@@ -38,6 +141,18 @@ export function validatePlatformOntologySelection(ontologyId) {
 function invalidPreview(message) {
   throw fixedError(PLATFORM_ONTOLOGY_PUBLISH_INVALID_PREVIEW,
     `平台本体预检回执不符合确认契约：${message}；未写入任何内容。`)
+}
+
+function canContinuePublish(plan, progress) {
+  if (!plan || !progress || progress.status !== 'failed' || progress.canResume !== true ||
+      progress.resumeBlocker || progress.unknownStepIds?.length !== 0 || progress.planHash !== plan.hash ||
+      progress.ownerId !== plan.ownerId || progress.domainId !== plan.domainId ||
+      progress.ontologyId !== plan.ontologyId || progress.projectId !== plan.projectId ||
+      !isCount(progress.completedCount) || progress.totalCount !== plan.steps.length ||
+      progress.completedCount >= plan.steps.length || progress.completedStepIds?.length !== progress.completedCount ||
+      progress.pendingStepIds?.length !== plan.steps.length - progress.completedCount) return false
+  return progress.failedStepId === plan.steps[progress.completedCount].id && plan.steps.every((step, i) =>
+    step.id === (i < progress.completedCount ? progress.completedStepIds[i] : progress.pendingStepIds[i - progress.completedCount]))
 }
 
 function validateStagedPlan(preview, ontologyId, action, planId) {
@@ -66,7 +181,7 @@ function validateStagedPlan(preview, ontologyId, action, planId) {
       invalidPreview('新建分步计划与当前本体预检快照不一致')
     }
     if (action === 'resume' && (!sourceMatchesPlan || !currentPlatformIsPlanPrefix)) {
-      invalidPreview('继续分步发布所依据的冻结工作稿或当前回读前缀不一致')
+      invalidPreview('恢复发布时，工作稿或平台定义已变化')
     }
   }
   if (plan.definitionKeys.some(key => typeof key !== 'string' || !key) ||
@@ -78,13 +193,20 @@ function validateStagedPlan(preview, ontologyId, action, planId) {
   } else if (plan.mode === 'noop') {
     if (plan.blockers.length || plan.steps.length || plan.definitionKeys.length) invalidPreview('无需写入的计划结构不一致')
   } else {
-    if (!plan.steps.length || plan.blockers.length) invalidPreview('分步发布计划没有可执行步骤或仍含阻断')
+    // Active plans carry their blockers both on the preview and on the frozen steps.
+    const mirroredBlockers = preview.capability.available === false && preview.blockers.length > 0 &&
+      plan.blockers.length === preview.blockers.length && plan.blockers.every((item, i) =>
+        typeof item?.code === 'string' && item.code && item.code === preview.blockers[i]?.code)
+    if (!plan.steps.length || (plan.blockers.length && !mirroredBlockers)) invalidPreview('分步发布计划没有可执行步骤或仍含阻断')
     const seenIds = new Set()
     for (let index = 0; index < plan.steps.length; index += 1) {
       const step = plan.steps[index]
       if (!isRecord(step) || step.index !== index || typeof step.id !== 'string' || !step.id ||
           !STAGE_STEP_KINDS.has(step.kind) || typeof step.operation !== 'string' || !step.operation ||
-          typeof step.path !== 'string' || !step.path.startsWith('/ontology/model/') ||
+          typeof step.path !== 'string' || (step.kind === 'append_json_rule'
+            ? step.path !== '/admin/setSchema' || step.operation !== 'appendOntologyRule' || plan.steps.length !== 1 ||
+              step.destructive || !isHash(step.body?.beforeRule) || !isHash(step.body?.afterRule)
+            : !step.path.startsWith('/ontology/model/')) ||
           !isRecord(step.body) || !Array.isArray(step.definitionKeys) || !step.definitionKeys.length ||
           step.definitionKeys.some(key => typeof key !== 'string' || !plan.definitionKeys.includes(key)) ||
           !Array.isArray(step.expectedDefinitions) || step.expectedDefinitions.length !== step.definitionKeys.length ||
@@ -153,13 +275,13 @@ function validateStagedPlan(preview, ontologyId, action, planId) {
         !Array.isArray(progress.unknownStepIds)) {
       invalidPreview('继续或停止操作缺少同一计划的可核对进度')
     }
-    if (!blockedPreview && action === 'resume' && progress.canResume !== true) invalidPreview('当前进度不允许继续执行')
+    if (!blockedPreview && action === 'resume' && !canContinuePublish(plan, progress)) invalidPreview('当前进度不允许继续执行')
     if (!blockedPreview && action === 'stop' && progress.canStop !== true) invalidPreview('当前进度不允许标记停止')
   }
   return plan
 }
 
-function validatePreviewContract(preview, ontologyId) {
+function validatePreviewContract(preview, ontologyId, action = 'start', planId) {
   if (!isRecord(preview)) invalidPreview('未收到结构化预检结果')
   if (!isId(preview.projectId)) invalidPreview('缺少有效项目')
   if (!isId(preview.ontologyId) || preview.ontologyId !== ontologyId) invalidPreview('本体标识与当前选择不一致')
@@ -201,8 +323,6 @@ function validatePreviewContract(preview, ontologyId) {
   if (!isRecord(preview.capability) || typeof preview.capability.available !== 'boolean') invalidPreview('缺少能力状态')
   const staged = preview.publishPlan !== undefined
   if (staged) {
-    const action = arguments[2] || 'start'
-    const planId = arguments[3]
     validateStagedPlan(preview, ontologyId, action, planId)
   } else if (!WRITE_PLANS.has(preview.plan.kind) && preview.plan.kind !== 'blocked' && preview.plan.kind !== 'noop') {
     invalidPreview('缺少可识别的单次写入范围')
@@ -222,7 +342,10 @@ function validatePreviewContract(preview, ontologyId) {
   }
   if (staged && preview.publishPlan.mode === 'staged') {
     const completedCount = Number(preview.activePublish?.completedCount ?? 0)
-    const expectedStep = preview.publishPlan.steps[completedCount]
+    // Stop records an interrupted result even if the draft changed after the last verified step.
+    // The server supplies the first step as a descriptor in this case; it is never dispatched.
+    const descriptorIndex = action === 'stop' && completedCount === preview.publishPlan.steps.length ? 0 : completedCount
+    const expectedStep = preview.publishPlan.steps[descriptorIndex]
     if (!expectedStep || preview.plan.kind !== expectedStep.kind || preview.plan.operation !== expectedStep.operation ||
         preview.plan.path !== expectedStep.path || JSON.stringify(preview.plan.body) !== JSON.stringify(expectedStep.body) ||
         plannedKeys.length !== expectedStep.definitionKeys.length ||
@@ -282,7 +405,21 @@ export async function publishPlatformOntologyThroughBridge(bridge, options = {})
     : await bridge.previewPlatformOntologyPublish(ontologyId)
   validatePreviewContract(preview, ontologyId, action, planId)
   assertCurrentBeforeDispatch(isCurrent)
+  if (options.projectId !== undefined && preview.projectId !== options.projectId) invalidPreview('项目已切换')
   const stagedPlan = isRecord(preview.publishPlan) ? preview.publishPlan : null
+  // A new click may continue an explicitly refused step, but only after a second, plan-bound read.
+  // This branch runs before any write and is never entered from the error path.
+  if (action === 'start' && preview.activePublish) {
+    if (!preview.blockers.length || preview.capability.available !== false || preview.basis != null) {
+      invalidPreview('上次发布尚未结束')
+    }
+    if (preview.blockers.length === 1 && preview.blockers[0]?.code === 'PLATFORM_ONTOLOGY_PUBLISH_ACTIVE_PLAN' &&
+        canContinuePublish(stagedPlan, preview.activePublish)) {
+      return publishPlatformOntologyThroughBridge(bridge, {
+        ...options, projectId: preview.projectId, action: 'resume', planId: stagedPlan.hash,
+      })
+    }
+  }
   if (stagedPlan && action !== 'start' && preview.activePublish?.planHash !== stagedPlan.hash) {
     invalidPreview('继续或停止返回的计划与所选计划不一致')
   }
@@ -331,12 +468,38 @@ export async function publishPlatformOntologyThroughBridge(bridge, options = {})
     }
   }
   assertCurrentBeforeDispatch(isCurrent)
-  const result = previewOptions
-    ? await bridge.publishPlatformOntology(ontologyId, previewOptions)
+  // Bind the direct action to exactly the preview the person initiated. The server still computes its own basis.
+  const writeOptions = stagedPlan && action !== 'stop'
+    ? { action, ...previewOptions, expectedBasisDigest: preview.basis.basisDigest }
+    : previewOptions
+  const result = writeOptions
+    ? await bridge.publishPlatformOntology(ontologyId, writeOptions)
     : await bridge.publishPlatformOntology(ontologyId)
   assertCurrentAfterDispatch(isCurrent, ontologyId, result)
   if (!isRecord(result) || typeof result.status !== 'string') {
     throw fixedError(PLATFORM_ONTOLOGY_PUBLISH_EMPTY_RECEIPT, '平台未返回可核验的写入回执，请核对正式本体，不要重复提交。')
+  }
+  if ((action === 'stop') !== (result.status === 'stopped')) {
+    throw fixedError(PLATFORM_ONTOLOGY_PUBLISH_UNVERIFIED, '返回结果与本次发布动作不一致。')
+  }
+  if (stagedPlan) {
+    const state = result.planState
+    const wrongScope = result.projectId !== preview.projectId || result.ontologyId !== ontologyId ||
+      result.sourceVersion !== preview.sourceVersion || result.planHash !== stagedPlan.hash
+    const wrongProgress = result.status !== 'already_synchronized' && (!isRecord(state) ||
+      state.planHash !== stagedPlan.hash || state.ownerId !== stagedPlan.ownerId || state.domainId !== stagedPlan.domainId ||
+      state.projectId !== preview.projectId || state.ontologyId !== ontologyId || state.totalCount !== stagedPlan.steps.length ||
+      !isCount(state.completedCount) || state.completedCount > state.totalCount)
+    if (wrongScope || wrongProgress) {
+      throw fixedError(PLATFORM_ONTOLOGY_PUBLISH_UNVERIFIED, '返回结果与本次发布的本体或进度不一致。')
+    }
+    if (result.status === 'stopped' || result.status === 'already_synchronized') {
+      const attribution = result.attribution
+      if (attribution?.attributable !== false || attribution.basisDigest !== preview.basis.basisDigest ||
+          !Array.isArray(attribution.definitionKeys) || attribution.definitionKeys.length) {
+        throw fixedError(PLATFORM_ONTOLOGY_PUBLISH_UNVERIFIED, '未写入操作的返回结果与本次发布不一致。')
+      }
+    }
   }
   if (result.status === 'stopped') {
     const state = result.planState
@@ -344,15 +507,11 @@ export async function publishPlatformOntologyThroughBridge(bridge, options = {})
     const knownIds = new Set(planSteps.map(step => step.id))
     const completedIds = Array.isArray(state?.completedStepIds) ? state.completedStepIds : null
     const unknownIds = Array.isArray(state?.unknownStepIds) ? state.unknownStepIds : null
-    const attribution = result.attribution
-    if (result.applied !== false || !isRecord(state) || state.status !== 'stopped' ||
-        result.planHash !== stagedPlan?.hash || state.planHash !== stagedPlan?.hash ||
-        result.verification?.complete === true || !completedIds || !unknownIds ||
-        state.completedCount !== completedIds.length || state.completedCount > planSteps.length ||
+    if (!stagedPlan || result.applied !== false || state.status !== 'stopped' ||
+        result.verification?.complete !== false || !completedIds || !unknownIds ||
+        state.completedCount !== completedIds.length ||
         completedIds.some((id, index) => id !== planSteps[index]?.id) ||
-        unknownIds.some(id => completedIds.includes(id)) ||
-        completedIds.some(id => !knownIds.has(id)) || unknownIds.some(id => !knownIds.has(id)) ||
-        (isRecord(attribution) && (attribution.attributable === true || (Array.isArray(attribution.definitionKeys) && attribution.definitionKeys.length > 0)))) {
+        unknownIds.some(id => completedIds.includes(id) || !knownIds.has(id))) {
       throw fixedError(PLATFORM_ONTOLOGY_PUBLISH_UNVERIFIED, '平台停止回执与当前计划不一致或把未知步骤计为完成，请刷新核对，不要重复提交。')
     }
     return {
@@ -361,7 +520,8 @@ export async function publishPlatformOntologyThroughBridge(bridge, options = {})
     }
   }
   if (result.status === 'already_synchronized') {
-    if (result.applied !== false || result.verification?.platformReadback !== true || result.verification?.complete !== true) {
+    if (result.applied !== false || result.verification?.platformReadback !== true || result.verification?.complete !== true ||
+        (stagedPlan && result.verification.sourceReadback !== true)) {
       throw fixedError(PLATFORM_ONTOLOGY_PUBLISH_UNVERIFIED, '平台只返回了未核验的已匹配状态，请核对正式本体，不要重复提交。')
     }
     return {
@@ -378,10 +538,6 @@ export async function publishPlatformOntologyThroughBridge(bridge, options = {})
   }
   if (stagedPlan) {
     const state = result.planState
-    if (result.planHash !== stagedPlan.hash || !isRecord(state) || state.planHash !== stagedPlan.hash ||
-        state.completedCount > state.totalCount || state.totalCount !== stagedPlan.steps.length) {
-      throw fixedError(PLATFORM_ONTOLOGY_PUBLISH_UNVERIFIED, '平台分步回执缺少与当前计划一致的进度，请只读核对，不要重复提交。')
-    }
     if (result.verification.complete !== true || state.status !== 'completed' || state.completedCount !== stagedPlan.steps.length) {
       return {
         preview,
@@ -401,16 +557,17 @@ export async function publishPlatformOntologyThroughBridge(bridge, options = {})
       .filter(step => !step.kind.startsWith('delete_'))
       .flatMap(step => step.definitionKeys).filter(key => !deletedKeys.has(key)))].sort()
     const completedIds = Array.isArray(state.completedStepIds) ? state.completedStepIds : []
-    const unknownIds = Array.isArray(state.unknownStepIds) ? state.unknownStepIds : []
     const actualAttributionKeys = isRecord(attribution) && Array.isArray(attribution.definitionKeys)
       ? [...attribution.definitionKeys].sort() : null
-    if (!isRecord(attribution) || attribution.attributable !== expectedAttributionKeys.length > 0 ||
+    if (result.applied !== true || result.verification.sourceReadback !== true ||
+        !isRecord(attribution) || attribution.attributable !== (expectedAttributionKeys.length > 0) ||
         !actualAttributionKeys || attribution.basisDigest !== preview.basis.basisDigest ||
         actualAttributionKeys.length !== expectedAttributionKeys.length ||
         actualAttributionKeys.some((key, index) => key !== expectedAttributionKeys[index]) ||
         completedIds.length !== stagedPlan.steps.length ||
         stagedPlan.steps.some((step, index) => completedIds[index] !== step.id) ||
-        unknownIds.length > 0 || state.failedStepId != null) {
+        !Array.isArray(state.unknownStepIds) || state.unknownStepIds.length || state.failedStepId !== null ||
+        !Array.isArray(state.pendingStepIds) || state.pendingStepIds.length) {
       throw fixedError(PLATFORM_ONTOLOGY_PUBLISH_UNVERIFIED, '整套步骤已回读一致，但无法按当前定义回读建立完成归属；未建立完成归属，请只读核对，不要重复提交。')
     }
     return { preview, status: 'executed', blocked: false, result, activePublish: state }

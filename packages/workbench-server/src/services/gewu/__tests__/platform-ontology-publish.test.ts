@@ -351,6 +351,63 @@ function customerPlatform(postBehavior: PlatformState["postBehavior"] = "apply")
   };
 }
 
+function structuredDraft() {
+  const identity = { datasource_id: 1, id_expression: "source_no", object_id_algorithm: "object_id_v2",
+    object_type_uid: "inspection", primary_source_table: "slips", source_key_fields: ["source_no"] };
+  const amount = { attr_key: "qty", data_type: "decimal", alias: "合格数量", constraint_spec: { schema_version: "attribute_contract/v1" } };
+  return {
+    classes: [
+      { entity_id: 1, entity_key: "Slip", class_name: "Slip", identity_rule: identity, primary_key: identity,
+        primary_key_fields: ["source_no"], attributes: [
+          { attr_key: "id", is_primary_key: true, data_type: "string", alias: "唯一标识", description: "系统生成",
+            generation_rule_ref: "identity_rule", generation_spec: { system_generated: true, identity_attribute_contract: "identity-attribute-rid/v1" } },
+          amount, { ...amount, attr_key: "rejected", data_type: "numeric", alias: "拒收数量" },
+        ] },
+      { entity_id: 2, entity_key: "Batch", class_name: "Batch", identity_rule: {}, primary_key: {}, primary_key_fields: [],
+        attributes: [{ attr_key: "code", data_type: "string" }] },
+    ],
+    relationships: ["deferred", "semantic_only"].map((mode, i) => ({
+      relationship_key: "edge_" + i, from_class: i ? "Slip" : "Batch", to_class: i ? "Batch" : "Slip",
+      predicate_zh: "归入", edge_alias: "归入", predicate_en: "grouped_under", edge_name: "grouped_under",
+      direction: "forward", cardinality: "many_to_one", materialization_mode: mode,
+      relationship_definition: { version: "object-relationship/v1", realization: mode, match: {} },
+    })),
+  };
+}
+
+function ruleFixture() {
+  const state = customerPlatform();
+  const { host } = fixtureHost(state);
+  const fallback = host.request;
+  const raw: JsonObject = { datasetdesc: "existing", classlist: ["Customer"], relationship_rule: {},
+    classDef: [{ className: "Customer", classDesc: "客户对象", showName: "客户", classToCard: true,
+      attrs: [{ name: "id", type: "varchar", showName: "id", enable: true, bizzkey: false, primaryKey: true }] }] };
+  const reads = vi.fn(() => jsonResponse({ success: true, data: raw }));
+  const submit = vi.fn((body: any) => {
+    raw.classlist = body.classList;
+    raw.classDef = body.classDefs.map(({ name, desc, attrs, ...c }: any) => ({ ...c, className: name, classDesc: desc,
+      attrs: attrs.map(({ desc, bizzKey, ...a }: any) => ({ ...a, attrDesc: desc, bizzkey: bizzKey })) }));
+    raw.relationship_rule = Object.fromEntries(Object.entries(body.relationshipDefs).map(([key, item]) => {
+      const { fromClass, toClass, ...rest } = item as JsonObject;
+      // The Java importer explicitly sets both optional join fields to null.
+      return [key, { fromField: null, toField: null, ...rest, fromclass: fromClass, toclass: toClass, fromdesc: "", todesc: "" }];
+    }));
+    state.objects = body.classDefs.map((c: any) => ({ className: c.name, showName: c.showName, description: c.desc }));
+    state.attributes = body.classDefs.flatMap((c: any) => c.attrs.map((a: any) => ({ ...a, className: c.name,
+      description: a.desc, enabled: a.enable, businessKey: a.bizzKey, options: [], governance: emptyGovernance })));
+    state.relationships = Object.entries(body.relationshipDefs).map(([relationship, edge]: [string, any]) => ({
+      ...edge, relationship, description: edge.desc, fromField: "", toField: "", owner: "", synonyms: "", designDecisions: "",
+    }));
+    return jsonResponse({ success: true });
+  });
+  host.request = async (url, init) => {
+    if (url.endsWith("/admin/getMetas") && init.method === "POST") return reads();
+    if (url.endsWith("/admin/setSchema") && init.method === "POST") return submit(JSON.parse(String(init.body)));
+    return fallback(url, init);
+  };
+  return { host, raw, state, reads, submit };
+}
+
 function documentDraft(extraAttribute = false) {
   return {
     namespace: "document_ontology", version: "v3.2", status: "draft",
@@ -1201,7 +1258,7 @@ describe("GEWU-R6.1 formal ontology publish boundary", () => {
     const syncOutcome = await publishPlatformOntologyThroughBridge(createSyncPlatformOntologyBridge(syncMember, writeResultData), { ontologyId: 42 });
     expect(syncOutcome).toMatchObject({ status: "executed", blocked: false });
     expect(syncCalls).toEqual(["sync.previewPlatformOntologyPublish", "sync.publishPlatformOntology"]);
-    expect(syncWriteArguments).toEqual([[42]]);
+    expect(syncWriteArguments).toEqual([[42, { action: "start", expectedBasisDigest: expect.stringMatching(/^[a-f0-9]{64}$/) }]]);
     expect(stateSync.writeAttempts).toBe(1);
 
     expect(modelingPreview?.basis?.ontologyId).toBe(42);
@@ -1244,8 +1301,10 @@ describe("GEWU-R6.1 formal ontology publish boundary", () => {
       async previewPlatformOntologyPublish() { return modelingPreview; },
       async publishPlatformOntology() { return {
         status: "already_synchronized", applied: false,
+        projectId: modelingPreview.projectId, ontologyId: modelingPreview.ontologyId,
+        planHash: modelingPreview.publishPlan.hash, sourceVersion: modelingPreview.sourceVersion,
         verification: { platformReadback: true, complete: true, sourceReadback: true },
-        attribution: { attributable: false, definitionKeys: [] },
+        attribution: { attributable: false, definitionKeys: [], basisDigest: modelingPreview.basis.basisDigest },
       }; },
     }, { ontologyId: 42 });
     expect(matched.status).toBe("already_synchronized");
@@ -1311,6 +1370,117 @@ describe("GEWU-R6.1 formal ontology publish boundary", () => {
     expect(preDispatchError.code).toBe("PLATFORM_ONTOLOGY_CONTEXT_CHANGED");
     expect(preDispatchError.message).toContain("未写入任何内容");
   });
+  it("merges structured additions in one JSONRule write through the sync bridge, then no-ops", async () => {
+    const { host, state, submit, raw } = ruleFixture();
+    const source = structuredDraft();
+    const copy = structuredClone(source);
+    setDraft(42, source);
+    const preview = await inspectPlatformOntologyPublish(host, 42);
+    expect(preview.blockers).toEqual([]);
+    expect(preview.publishPlan.steps).toHaveLength(1);
+    expect(preview.publishPlan.steps[0]).toMatchObject({ kind: "append_json_rule", destructive: false });
+    expect(preview.publishPlan.definitionKeys).not.toContain("object:Customer");
+    expect(preview.publishPlan.definitionKeys).toHaveLength(8);
+    const args = [42, { action: "start", expectedBasisDigest: preview.basis!.basisDigest }];
+    const impact = await operation("publishPlatformOntology").inspectImpact!.inspect(host, [{ target: null, input: { args } }]);
+    expect(impact?.directHumanAction).toBe(true);
+    expect(submit).not.toHaveBeenCalled();
+    const bridge = await productionSyncPublishBridge(host);
+    const first = await publishPlatformOntologyThroughBridge(bridge, { ontologyId: 42 });
+    expect(first.status).toBe("executed");
+    expect(submit).toHaveBeenCalledTimes(1);
+    const rule = submit.mock.calls[0]![0];
+    expect(rule.classList).toEqual(["Customer", "Slip", "Batch"]);
+    expect(rule.classDefs[0]).toMatchObject({ name: "Customer", classToCard: true });
+    expect(rule.classDefs[1].attrs.map((a: any) => a.type)).toEqual(["varchar", "double", "double"]);
+    expect(rule.classDefs[1].attrs[0]).toMatchObject({ showName: "唯一标识", primaryKey: true });
+    expect(rule.classDefs[2].attrs).toHaveLength(1);
+    expect(rule.relationshipDefs.edge_0.fromField).toBeUndefined();
+    expect(raw.relationship_rule).toMatchObject({ edge_0: { fromField: null, toField: null } });
+    expect(rule.relationshipDefs.edge_0.desc).not.toBe(rule.relationshipDefs.edge_1.desc);
+    expect((await publishPlatformOntologyThroughBridge(bridge, { ontologyId: 42 })).status).toBe("noop");
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(state.writeAttempts).toBe(0);
+    expect(source).toEqual(copy);
+  });
+
+  it("distinguishes a matching current JSONRule from an unknown receipt without changing history or retrying", async () => {
+    const { host, raw, submit, reads } = ruleFixture();
+    setDraft(42, structuredDraft());
+    // Hide only the post-write rule read, leaving the Java success and actual rule intact.
+    const read = reads.getMockImplementation()!;
+    reads.mockImplementation(() => submit.mock.calls.length ? jsonResponse({}, 503) : read());
+    const bridge = await productionSyncPublishBridge(host);
+    await expect(publishPlatformOntologyThroughBridge(bridge, { ontologyId: 42 }))
+      .rejects.toMatchObject({ outcomeKind: "unknown" });
+    const original = structuredClone(platformPublishHistory.rows);
+    expect(original).toHaveLength(1);
+    expect((await inspectPlatformOntologyPublish(host, 42)).currentRuleMatches).toBeUndefined();
+    reads.mockImplementation(read);
+    const result = await publishPlatformOntologyThroughBridge(bridge, { ontologyId: 42 });
+    expect(result).toMatchObject({ status: "blocked", preview: {
+      currentRuleMatches: true, basis: null, zeroWrites: true, capability: { available: false },
+      activePublish: { status: "unknown", canResume: false }, attribution: { recordCount: 0, definitionKeyCount: 0 },
+    } });
+    raw.datasetdesc = "unrelated metadata changed";
+    expect((await inspectPlatformOntologyPublish(host, 42)).currentRuleMatches).toBeUndefined();
+    expect(platformPublishHistory.rows).toEqual(original);
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not normalize one-sided join metadata or unrelated drift after a successful JSONRule receipt", async () => {
+    for (const drift of [
+      (raw: any) => { delete raw.relationship_rule.edge_0.fromField; },
+      (raw: any) => { raw.relationship_rule.edge_0.fromField = "id"; },
+      (raw: any) => { raw.datasetdesc = "changed"; },
+    ]) {
+      resetPublishHistory();
+      const { host, raw, submit, reads } = ruleFixture();
+      setDraft(42, structuredDraft());
+      const read = reads.getMockImplementation()!;
+      reads.mockImplementation(() => {
+        if (submit.mock.calls.length) drift(raw);
+        return read();
+      });
+      await expect(publishPlatformOntologyThroughBridge(await productionSyncPublishBridge(host), { ontologyId: 42 }))
+        .rejects.toMatchObject({ outcomeKind: "unknown" });
+      expect((await inspectPlatformOntologyPublish(host, 42)).currentRuleMatches).toBeUndefined();
+      expect(submit).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("never discards unsupported metadata, explicit precision, validation constraints or real joins", async () => {
+    for (const change of [
+      (s: any) => { s.classes[0].attributes[1].precision = 12; },
+      (s: any) => { s.classes[0].attributes[1].constraint_spec.enum = [0, 1]; },
+      (s: any) => { s.relationships[0].relationship_definition.match = { field: "code" }; },
+      (s: any) => { s.classes[0].identity_rule.custom = true; },
+      (_: any, raw: any) => { raw.classDef[0].owner = "owner"; },
+    ]) {
+      const { host, raw, submit } = ruleFixture();
+      const draft = structuredDraft();
+      change(draft, raw);
+      setDraft(42, draft);
+      expect((await inspectPlatformOntologyPublish(host, 42)).plan.kind).toBe("blocked");
+      expect(submit).not.toHaveBeenCalled();
+    }
+  });
+
+  it("binds existing rule metadata to inspection and rejects drift or a negative HTTP 200 receipt", async () => {
+    const { host, raw, submit } = ruleFixture();
+    setDraft(42, structuredDraft());
+    const preview = await inspectPlatformOntologyPublish(host, 42);
+    raw.datasetdesc = "changed outside the visible definitions";
+    const publish = operation("publishPlatformOntology");
+    const args = [42, { action: "start", expectedBasisDigest: preview.basis!.basisDigest }];
+    await expect(publish.inspectImpact!.inspect(host, [{ target: null, input: { args } }])).rejects.toMatchObject({ code: "PLATFORM_ONTOLOGY_PUBLISH_BASIS_CHANGED" });
+    expect(submit).not.toHaveBeenCalled();
+    submit.mockImplementationOnce(() => jsonResponse({ success: false }));
+    await expect(publishPlatformOntologyThroughBridge(await productionSyncPublishBridge(host), { ontologyId: 42 }))
+      .rejects.toMatchObject({ code: "PLATFORM_ONTOLOGY_WRITE_REFUSED" });
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+
   it("publishes a pure-document multi-object, multi-attribute, multi-relationship ontology step by step, then increments and stays idempotent", async () => {
     const state = emptyPlatform();
     const { host, calls } = fixtureHost(state);
@@ -1464,6 +1634,42 @@ describe("GEWU-R6.1 formal ontology publish boundary", () => {
       "object:DocB", "attribute:DocA.title", "attribute:DocB.doc_b_id", "relationship:references",
     ]));
   });
+  it("permits a single direct action only for a fresh server-inspected additive basis", async () => {
+    const state = emptyPlatform();
+    const { host } = fixtureHost(state);
+    setDraft(42, multiObjectDocumentDraft(), "v4.0");
+    const publish = operation("publishPlatformOntology");
+    const preview = await inspectPlatformOntologyPublish(host, 42);
+    const args = [42, { action: "start", expectedBasisDigest: preview.basis!.basisDigest }];
+    const inspect = (input: unknown[]) => publish.inspectImpact!.inspect(host, [{ target: null, input: { args: input } }]);
+    expect(await inspect(args)).toMatchObject({ directHumanAction: true, basis: preview.basis });
+    expect(await inspect([42])).not.toHaveProperty("directHumanAction");
+    await expect(inspect([42, { directHumanAction: true }])).rejects.toThrow();
+    setDraft(42, documentDraft(), "v3.2");
+    await expect(inspect(args)).rejects.toMatchObject({ code: "PLATFORM_ONTOLOGY_PUBLISH_BASIS_CHANGED" });
+    expect(state.writeAttempts).toBe(0);
+  });
+
+  it("continues only a verified refusal on a new click, never a pending or unknown write", async () => {
+    for (const makeBridge of [productionSyncPublishBridge, productionModelingPublishBridge]) {
+      resetPublishHistory();
+      const state = emptyPlatform("refuse-422");
+      state.failOnWriteAttempt = 2;
+      const { host } = fixtureHost(state);
+      setDraft(42, multiObjectDocumentDraft(), "v4.0");
+      const bridge = await makeBridge(host);
+      await expect(publishPlatformOntologyThroughBridge(bridge, { ontologyId: 42 })).rejects.toMatchObject({ code: "PLATFORM_ONTOLOGY_WRITE_REFUSED" });
+      expect(state.writeAttempts).toBe(2);
+      state.failOnWriteAttempt = undefined;
+      state.postBehavior = "apply";
+      const result = await publishPlatformOntologyThroughBridge(bridge, { ontologyId: 42 });
+      expect(result.status).toBe("executed");
+      expect(state.writeAttempts).toBe(6);
+      expect((await publishPlatformOntologyThroughBridge(bridge, { ontologyId: 42 })).status).toBe("noop");
+      expect(state.writeAttempts).toBe(6);
+    }
+  });
+
   it("stops on an explicit safe failure and resumes only the failed and remaining steps", async () => {
     const state = emptyPlatform("refuse-422");
     state.failOnWriteAttempt = 2;
@@ -1685,6 +1891,11 @@ describe("GEWU-R6.1 formal ontology publish boundary", () => {
     expect(basis.publishPlan.destructive).toBe(true);
     expect(basis.publishPlan.steps.map((step: any) => step.kind)).toEqual(["create_object", "delete_object"]);
     expect(impact?.option).toMatchObject({ checked: false });
+    const bound = await publish.inspectImpact!.inspect(host, [{ target: null, input: {
+      args: [42, { action: "start", expectedBasisDigest: basis.basisDigest }],
+    } }]);
+    expect(bound).not.toHaveProperty("directHumanAction");
+    expect(bound?.option).toMatchObject({ checked: false });
     expect(state.writeAttempts).toBe(0);
 
     const refused = await publish.execute(host, null, { args: [42] }, "intent-destructive-no-option", basis);

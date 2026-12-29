@@ -575,8 +575,8 @@ function concreteCalls(invocation: CheckedInvocation): readonly PanelOperationCa
 async function ownerImpact(inspector: PanelImpactInspector, host: PanelOperationHost, calls: readonly PanelOperationCall[]) {
   const inspected = await inspector.inspect(host, calls);
   if (!inspected) return null;
-  const { basis, ...impact } = inspected;
-  return { impact: panelOperationImpactSchema.parse(impact), basis: basis === undefined ? undefined : runtimeJsonValueSchema.parse(basis) };
+  const { basis, directHumanAction, ...impact } = inspected;
+  return { impact: panelOperationImpactSchema.parse(impact), directHumanAction, basis: basis === undefined ? undefined : runtimeJsonValueSchema.parse(basis) };
 }
 
 /**
@@ -699,6 +699,7 @@ export async function projectPanelOperationIntent(
 /** The confirmation to show and, for a single call, the owner facts it was decided on, kept for its execution. */
 async function humanConfirmation(
   handler: PanelWriteServerOperation, host: PanelOperationHost, invocation: CheckedInvocation, stagedUploads?: readonly PanelUploadFile[],
+  liveHuman = false,
 ): Promise<{ confirmation: PanelHumanOperationConfirmation; basis?: RuntimeJsonValue }> {
   if ("call" in invocation) {
     // A call whose owner finds nothing to confirm goes ahead; an inspected upload also names the files it hands over.
@@ -706,6 +707,11 @@ async function humanConfirmation(
     const confirmationUploads = stagedUploads?.length
       ? [stagedUploads[0]!, ...stagedUploads.slice(1)] as [PanelUploadFile, ...PanelUploadFile[]]
       : undefined;
+    // Only a live, direct, single publish may use the inspector's additive decision. Retain the frozen basis.
+    if (liveHuman && handler.handlerRef === "gewu.publishPlatformOntology" && details?.directHumanAction === true &&
+        details.basis != null && !details.impact.option && !confirmationUploads) {
+      return { confirmation: { kind: "none" }, basis: details.basis };
+    }
     return details
       ? {
           confirmation: { kind: "impact", impact: details.impact, ...(confirmationUploads && { uploads: confirmationUploads }) },
@@ -901,6 +907,7 @@ export async function prepareHumanPanelOperation(owner: AssistantOwner, credenti
     operationHost({ owner, credentials: confirmationCredentials }),
     staged.invocation,
     staged.uploads.map(item => item.file),
+    !preview && !secrets.paths.length && current.projection.id === "builtin-product-gewu-data-sync-state",
   );
   const intent: PanelHumanOperationIntent = {
     intentId: randomUUID(),

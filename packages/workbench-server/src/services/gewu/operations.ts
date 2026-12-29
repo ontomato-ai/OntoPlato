@@ -44,6 +44,7 @@ const argsSchema = z.object({ args: z.array(runtimeJsonValueSchema).max(8) }).st
 const platformPublishOptionsSchema = z.object({
   action: z.enum(["start", "resume", "stop"]).optional(),
   planId: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  expectedBasisDigest: z.string().regex(/^[a-f0-9]{64}$/).optional(),
 }).strict();
 type PlatformPublishOptions = z.infer<typeof platformPublishOptionsSchema>;
 function parsePlatformPublishInvocation(args: unknown[]): { ontologyId: number; options: PlatformPublishOptions } {
@@ -63,7 +64,8 @@ function assertPlatformPublishConfirmationMatchesBasis(basis: unknown, options: 
   const expectedAction = record.action === "resume" || record.action === "stop" ? record.action : "start";
   const expectedPlan = typeof record.planHash === "string" ? record.planHash : "";
   const requestedAction = options.action ?? "start";
-  if (requestedAction !== expectedAction || (requestedAction !== "start" && options.planId !== expectedPlan) ||
+  if ((options.expectedBasisDigest !== undefined && options.expectedBasisDigest !== record.basisDigest) ||
+      requestedAction !== expectedAction || (requestedAction !== "start" && options.planId !== expectedPlan) ||
       (requestedAction === "start" && options.planId !== undefined)) {
     throw new HttpError(409, "本次确认与当前分步发布动作或计划不一致，请重新核对后确认；未写入任何内容",
       "PLATFORM_ONTOLOGY_PUBLISH_BASIS_CHANGED");
@@ -1581,10 +1583,24 @@ function operation(name: string, write: boolean): PanelServerOperation {
           const { ontologyId, options } = parsePlatformPublishInvocation(argsSchema.parse(calls[0]!.input).args);
           const preview = await inspectPlatformOntologyPublish(host, ontologyId, { action: options.action, ...(options.planId ? { planId: options.planId } : {}) });
           if (preview.plan.kind === "blocked" || !preview.basis || preview.blockers.length) throw platformOntologyPublishBlocked(preview);
-          const warning = options.action !== "stop" && preview.publishPlan.destructive
-            ? "该分步计划包含修改或删除步骤，平台没有原子回滚，可能部分生效；确认仅授权当前计划中的破坏性步骤，不会删除未归属或不可见定义。"
+          assertPlatformPublishConfirmationMatchesBasis(preview.basis, options);
+          const plan = preview.publishPlan;
+          const warning = options.action !== "stop" && plan.destructive
+            ? "确认修改或删除以上正式定义。已生效的变更不能自动撤销。"
             : undefined;
-          return { summary: preview.summary, total: 0, objects: [], basis: runtimeJsonValueSchema.parse(JSON.parse(JSON.stringify(preview.basis))),
+          const additive = options.expectedBasisDigest === preview.basis.basisDigest &&
+            (options.action === "start" || (options.action === "resume" && preview.activePublish?.canResume === true &&
+              preview.activePublish.status === "failed" && !preview.activePublish.unknownStepIds.length)) &&
+            preview.capability.available && preview.platform.complete && !preview.destructive &&
+            preview.counts.modified === 0 && preview.counts.removed === 0 &&
+            plan.mode === "staged" && !plan.destructive && !plan.destructiveDefinitionKeys.length && !plan.blockers.length &&
+            plan.steps.length > 0 && plan.steps.every(step => !step.destructive &&
+              ["create_object", "create_attribute", "create_relationship", "append_json_rule"].includes(step.kind));
+          const summary = options.action === "stop" ? "停止本次发布，不撤销已生效的定义。"
+            : warning ? `将修改或删除 ${plan.destructiveDefinitionKeys.length} 项正式定义：${plan.destructiveDefinitionKeys.slice(0, 8).join("、")}${plan.destructiveDefinitionKeys.length > 8 ? " 等" : ""}。`
+            : preview.summary;
+          return { summary, total: 0, objects: [], basis: runtimeJsonValueSchema.parse(JSON.parse(JSON.stringify(preview.basis))),
+            ...(additive ? { directHumanAction: true as const } : {}),
             ...(warning ? { option: { label: warning, checked: false } } : {}) };
         }
         if (name === "writeOntology") {

@@ -1,3 +1,4 @@
+/* global window, URLSearchParams, setTimeout */
 import { createApp, defineComponent, h, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, shallowReactive, useSlots } from 'vue'
 import { bindFeature, sections } from './feature-members'
 export { GewuSyncApiSources, GewuSyncFlows, GewuSyncTools } from './feature-members'
@@ -178,7 +179,8 @@ export default defineComponent({
     }
 
     function writeResultData(result, what) {
-      if (!result || result.decision !== 'confirm') throw new Error(`${what}已取消`)
+      if (result?.decision === 'cancel') throw Object.assign(new Error(`${what}已取消`), { code: 'USER_CANCELLED', outcomeKind: 'cancelled' })
+      if (!result || result.decision !== 'confirm') throw Object.assign(new Error(`${what}未收到回执`), { outcomeKind: 'unknown' })
       const response = result.response
       if (!response || response.kind !== 'dispatched') throw new Error(response?.message || `${what}未执行`)
       const outcome = response.outcome
@@ -258,7 +260,7 @@ export default defineComponent({
             throw Object.assign(new Error('分步发布动作无法识别；未写入任何内容'), { code: 'PLATFORM_ONTOLOGY_PUBLISH_INVALID_PREVIEW' })
           }
           return await publishPlatformOntologyThroughBridge(ontologyBridge, {
-            ontologyId, action, ...(planId ? { planId: String(planId) } : {}), isCurrent: stillCurrent,
+            ontologyId, projectId: project, action, ...(planId ? { planId: String(planId) } : {}), isCurrent: stillCurrent,
           })
         }
         if (method === 'POST' && path === '/v1/analytics-semantics/publish-native') {

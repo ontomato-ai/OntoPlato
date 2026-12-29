@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { embedSyncView } from './sync-layout.mjs'
-import { publishPlatformOntologyThroughBridge } from '../shared/platform-ontology-publish.mjs'
+import { publishPlatformOntologyThroughBridge, runOntologyPublishAction } from '../shared/platform-ontology-publish.mjs'
 import { createSyncPlatformOntologyBridge } from './src/platform-ontology-bridge.mjs'
 
 const here = new URL('.', import.meta.url)
@@ -62,19 +62,23 @@ test('GEWU-R6.1 fused sync overview keeps the original page, exposes explicit on
   assert.equal((transformed.match(/<article class="v2-task-card/g) || []).length, 3)
   assert.match(transformed, /ontologyChoice/)
   assert.match(transformed, /placeholder="请选择本次发布的本体"/)
-  assert.match(transformed, /data: \{ project_id: project, ontology_id: ontologyId, action, \.\.\.\(planId \? \{ plan_id: planId \} : \{\}\) \}/)
+  assert.match(transformed, /data: \{ project_id: project, ontology_id: ontologyId, action: 'start' \}/)
   assert.match(transformed, /request\(\{ url: '\/v1\/ontology\/', method: 'GET', projectId: project \}\)/)
-  assert.match(transformed, /@click="publishPlatformOntologyDefinition"/)
+  assert.match(transformed, /@click="publishPlatformOntologyDefinition\(\)"/)
   assert.match(transformed, /@click="publishNativeSemantics"/)
   assert.match(transformed, /let ontologyPublishContextEpoch/)
   assert.match(transformed, /epoch === ontologyPublishContextEpoch/)
   assert.match(transformed, /context: stillCurrent/)
-  assert.match(transformed, /分步发布可能部分生效/)
-  assert.match(transformed, /平台没有原子回滚/)
-  assert.match(transformed, /继续分步发布/)
-  assert.match(transformed, /停止分步发布/)
-  assert.match(transformed, /checkPlatformOntologyPlan/)
-  assert.match(transformed, /计划哈希/)
+  const card = transformed.slice(ontology, transformed.indexOf('</article>', ontology))
+  assert.doesNotMatch(card, /继续分步发布|停止分步发布|核对|计划哈希|技术限制|limitations/)
+  assert.equal((card.match(/type="primary"/g) || []).length, 1)
+  assert.equal((card.match(/<a-button\b/g) || []).length, 1)
+  assert.doesNotMatch(card, /停止本次发布|查看发布状态|canStop/)
+  assert.match(transformed, /'发布中…' : '一键发布'/)
+  assert.doesNotMatch(transformed, /刷新发布状态/)
+  assert.match(card, /ontologyButtonLabel[\s\S]*decimal \/ numeric）按 double 发布，可能损失精度。工作稿不变。/)
+  assert.match(transformed, /publish: previous\?\.review \? null :/)
+  assert.match(transformed, /void loadOntologyModels\(projectId.value\)/)
   assert.doesNotMatch(transformed, /<h3>问数语义发布<\/h3>/)
 })
 
@@ -151,9 +155,9 @@ const stagedFixture = (action = 'start') => {
     publishPlan: plan,
     activePublish: action === 'start' ? null : {
       planHash: hashB, planOwnerIntentId: 'intent-start', ownerId: 'user-fixture', domainId: 'domain-fixture',
-      projectId: 7, ontologyId: 42, status: action === 'stop' ? 'failed' : 'unknown', attempts: 1,
+      projectId: 7, ontologyId: 42, status: 'failed', attempts: 1,
       latestIntentId: 'intent-start', completedStepIds: [], completedDefinitionKeys: [],
-      pendingStepIds: [step.id], pendingDefinitionKeys: definitionKeys, unknownStepIds: [], failedStepId: null,
+      pendingStepIds: [step.id], pendingDefinitionKeys: definitionKeys, unknownStepIds: [], failedStepId: step.id,
       remainingDestructiveKeys: [], canResume: action === 'resume', canStop: true, resumeBlocker: null,
       lastError: null, platformVersion: { available: false, digest: hashA }, completedCount: 0,
       totalCount: 1, summary: '待核对。',
@@ -205,7 +209,7 @@ test('GEWU-R7 shared gate forwards resume plan identity and accepts only complet
   assert.equal(result.status, 'executed')
   assert.deepEqual(calls, [
     ['preview', 42, { action: 'resume', planId: hashB }],
-    ['publish', 42, { action: 'resume', planId: hashB }],
+    ['publish', 42, { action: 'resume', planId: hashB, expectedBasisDigest: hashB }],
   ])
 })
 
@@ -277,6 +281,131 @@ test('GEWU-R7 shared gate returns a blocked resume when plan drift or unknown pr
   assert.equal(activeBlocked.status, 'blocked')
   assert.equal(activeBlocked.activePublish.planHash, hashB)
   assert.equal(writes, 0)
+})
+
+test('one click never replays an unknown, in-flight, foreign, drifted or inconsistent active publish', async () => {
+  for (const [status, patch] of [['unknown', {}], ['in-flight', {}], ['drift', {}],
+    ['failed', { unknownStepIds: ['unverified'] }], ['failed', { ownerId: 'other' }],
+    ['failed', { canResume: false }], ['failed', { failedStepId: 'other' }]]) {
+    const preview = stagedFixture('resume')
+    Object.assign(preview.activePublish, { status }, patch)
+    preview.basis = preview.plan.basis = null
+    preview.capability.available = false
+    preview.publishPlan.blockers = preview.blockers = [{ code: 'PLATFORM_ONTOLOGY_PUBLISH_ACTIVE_PLAN', message: '计划哈希' }]
+    let reads = 0
+    const result = await publishPlatformOntologyThroughBridge({
+      previewPlatformOntologyPublish() { reads++; return preview },
+      publishPlatformOntology() { assert.fail('unexpected write') },
+    }, { projectId: 7, ontologyId: 42 })
+    assert.equal(result.status, 'blocked')
+    assert.equal(reads, 1)
+  }
+  const unsafe = stagedFixture('resume')
+  unsafe.activePublish.status = 'unknown'
+  await assert.rejects(publishPlatformOntologyThroughBridge({
+    previewPlatformOntologyPublish: () => unsafe,
+    publishPlatformOntology: () => assert.fail('unsafe resume'),
+  }, { ontologyId: 42, action: 'resume', planId: hashB }), { code: 'PLATFORM_ONTOLOGY_PUBLISH_INVALID_PREVIEW' })
+})
+
+test('an exact current rule match is read-only information, never a historical success', async () => {
+  const preview = stagedFixture('resume')
+  preview.activePublish.status = 'unknown'
+  preview.activePublish.canResume = false
+  preview.basis = preview.plan.basis = null
+  preview.capability.available = false
+  preview.publishPlan.blockers = preview.blockers = [{ code: 'PLATFORM_ONTOLOGY_PUBLISH_ACTIVE_PLAN' }]
+  const check = () => runOntologyPublishAction({ projectId: 7, ontologyId: 42, isCurrent: () => true,
+    publish: () => ({ blocked: true, preview }) })
+  assert.equal((await check()).review, true)
+  preview.currentRuleMatches = true
+  const notice = await check()
+  assert.equal(notice.message, '当前本体已是最新。')
+  assert.equal(notice.type, 'info')
+  assert.equal(notice.progress.status, 'unknown')
+  preview.blockers.push({ code: 'PLATFORM_ONTOLOGY_PUBLISH_HISTORY_INCOMPLETE' })
+  assert.equal((await check()).review, true)
+})
+
+test('one click rejects inconsistent receipts even when the platform reports completion', async () => {
+  for (const patch of [{ projectId: 8 }, { ontologyId: 43 }, { applied: false },
+    { verification: { complete: true, platformReadback: true, sourceReadback: false } }]) {
+    await assert.rejects(publishPlatformOntologyThroughBridge({
+      previewPlatformOntologyPublish: () => stagedFixture('start'),
+      publishPlatformOntology: () => ({ ...stagedResult(), ...patch }),
+    }, { ontologyId: 42, projectId: 7 }), { code: 'PLATFORM_ONTOLOGY_PUBLISH_UNVERIFIED' })
+  }
+})
+
+test('one click cannot mark incomplete or unrelated step receipts as published', async () => {
+  for (const change of [{ unknownStepIds: undefined }, { unknownStepIds: 'unknown' }, { pendingStepIds: ['unconfirmed'] },
+    { failedStepId: undefined }, { ownerId: 'someone-else' }, { domainId: 'different' }, { projectId: 9 }, { ontologyId: 99 }]) {
+    const result = stagedResult()
+    Object.assign(result.planState, change)
+    await assert.rejects(publishPlatformOntologyThroughBridge({
+      previewPlatformOntologyPublish: () => stagedFixture(),
+      publishPlatformOntology: () => result,
+    }, { ontologyId: 42, projectId: 7 }), { code: 'PLATFORM_ONTOLOGY_PUBLISH_UNVERIFIED' })
+  }
+})
+
+test('stop and publish receipts cannot be interchanged or attached to another model', async () => {
+  for (const [action, status, change] of [
+    ['start', 'stopped', {}], ['stop', 'executed', {}], ['stop', 'stopped', { ontologyId: 41 }],
+    ['stop', 'stopped', { projectId: 8 }], ['stop', 'stopped', { attribution: null }],
+    ['start', 'already_synchronized', { ontologyId: 43, applied: false }],
+  ]) {
+    await assert.rejects(publishPlatformOntologyThroughBridge({
+      previewPlatformOntologyPublish: () => stagedFixture(action),
+      publishPlatformOntology: () => ({ ...stagedResult(status === 'already_synchronized' ? 'executed' : status), status, ...change }),
+    }, { ontologyId: 42, projectId: 7, action, ...(action === 'stop' ? { planId: hashB } : {}) }),
+    { code: 'PLATFORM_ONTOLOGY_PUBLISH_UNVERIFIED' })
+  }
+})
+
+test('one click shows concise outcomes; unknown results are read-only and cancellation does not submit again', async () => {
+  const context = { projectId: 7, ontologyId: 42, isCurrent: () => true }
+  let reads = 0, writes = 0
+  const read = () => { reads++; throw Error('offline') }
+  const action = error => runOntologyPublishAction({ ...context, read, publish: () => { writes++; throw error } })
+  assert.match((await action({ code: 'USER_CANCELLED' })).message, /已取消/)
+  assert.match((await action({ status: 403 })).message, /权限/)
+  assert.equal(reads, 0)
+  const unknown = await action({ outcomeKind: 'unknown', message: '计划哈希' })
+  assert.equal(unknown.review, true)
+  assert.match(unknown.message, /尚未确认/)
+  assert.equal(reads, 1)
+  assert.equal((await runOntologyPublishAction({ ...context, read, previous: unknown })).review, true)
+  assert.equal(reads, 2)
+  assert.equal(writes, 3)
+  for (const status of ['noop', 'already_synchronized']) {
+    const notice = await runOntologyPublishAction({ ...context, read, publish: () => ({ status, message: '手动核对' }) })
+    assert.equal(notice.message, '当前本体已是最新。')
+  }
+  const incomplete = await runOntologyPublishAction({ ...context, read, publish: () => ({ status: 'executed', result: { verification: { complete: false } } }) })
+  assert.equal(incomplete.review, true)
+  assert.notEqual(incomplete.type, 'success')
+})
+
+test('partial results only read back; stale results never replace the current selection', async () => {
+  let current = true, writes = 0, reads = 0
+  const context = { projectId: 7, ontologyId: 42, isCurrent: () => current,
+    publish() { writes++; return { status: 'partial' } } }
+  const preview = stagedFixture('start')
+  const read = () => { reads++; return preview }
+  const partial = await runOntologyPublishAction({ ...context, read })
+  assert.equal(partial.review, true)
+  assert.notEqual(partial.type, 'success')
+  assert.deepEqual([writes, reads], [1, 1])
+  const stale = await runOntologyPublishAction({ ...context, read() { current = false; return read() } })
+  assert.equal(stale, null)
+  assert.deepEqual([writes, reads], [2, 2])
+  current = true
+  const blocked = async code => runOntologyPublishAction({ ...context, read,
+    publish: () => ({ blocked: true, preview: { ...preview, blockers: [{ code }] } }) })
+  assert.match((await blocked('PLATFORM_ONTOLOGY_TARGET_ATTRIBUTION_REQUIRED')).message, /同名/)
+  assert.match((await blocked('PLATFORM_ONTOLOGY_OBJECT_GOVERNANCE_UNVERIFIED')).message, /治理字段/)
+  assert.deepEqual([writes, reads], [2, 2])
 })
 
 test('GEWU-R7 staged A-B-A context switch discards an old preview before confirmation or write', async () => {
@@ -378,7 +507,7 @@ test('GEWU-R7 sync production bridge forwards resume action and plan identity to
     ['operationIdOf', 'previewPlatformOntologyPublish'],
     ['readOperation', 'sync.previewPlatformOntologyPublish', [42, options]],
     ['operationIdOf', 'publishPlatformOntology'],
-    ['writeOperation', 'sync.publishPlatformOntology', [42, options]],
+    ['writeOperation', 'sync.publishPlatformOntology', [42, { ...options, expectedBasisDigest: hashB }]],
   ])
 })
 

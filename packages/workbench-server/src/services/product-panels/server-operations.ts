@@ -61,7 +61,11 @@ export interface PanelImpactInspector {
    */
   inspect(host: PanelOperationHost, calls: readonly PanelOperationCall[]): Promise<PanelOwnerImpact | null>;
 }
-export type PanelOwnerImpact = z.infer<typeof panelOperationImpactSchema> & { basis?: RuntimeJsonValue };
+export type PanelOwnerImpact = z.infer<typeof panelOperationImpactSchema> & {
+  basis?: RuntimeJsonValue;
+  // Server-only decision for a direct human action. Never part of the public impact or call input.
+  directHumanAction?: true;
+};
 export interface PanelOperationActor {
   owner: AssistantOwner;
   credentials: AssistantCredentials;

@@ -90,6 +90,7 @@ interface DraftConstraint {
 }
 
 interface DraftModel {
+  structuredSnapshot: boolean;
   projectId: number;
   ontologyId: number;
   version: string;
@@ -177,6 +178,7 @@ interface PublishBasis {
 }
 
 export type PublishStepKind =
+  | "append_json_rule"
   | "create_object"
   | "create_attribute"
   | "create_relationship"
@@ -310,6 +312,8 @@ export interface PlatformOntologyPublishPreview {
   destructive: boolean;
   publishPlan: PublishPlan;
   activePublish: PublishPlanProgress | null;
+  /** Current state only. Never a receipt or evidence of ownership. */
+  currentRuleMatches?: true;
   plan: WritePlan;
   capability: { available: boolean; code: string | null; required: string | null };
   blocker: PublishBlocker | null;
@@ -748,7 +752,13 @@ function draftAttribute(
       "请将属性技术名改为字母或下划线开头、仅含字母数字和下划线的名称后重新核对；本次未写入。");
   }
   const primaryKey = bool(raw.primaryKey ?? raw.primary_key ?? raw.is_primary_key, primaryKeyFields.has(name));
-  const type = normalizeType(raw.data_type ?? raw.type ?? raw.attribute_type ?? raw.attr_type);
+  const sourceType = normalizeType(raw.data_type ?? raw.type ?? raw.attribute_type ?? raw.attr_type);
+  // Match DataGov's numeric projection only on draft input. Never coerce the
+  // platform readback or drop an explicit precision/scale contract.
+  const approximate = (sourceType === "decimal" || sourceType === "numeric") &&
+    [raw.precision, raw.scale, raw.numeric_precision, raw.numeric_scale].every(value => value == null);
+  const type = approximate ? "double" : sourceType;
+  if (approximate) metadata.add("定点小数的原类型（平台使用 double，可能损失精度）");
   if (!ATTRIBUTE_TYPES.has(type)) {
     addIssue(blockers, "PLATFORM_ONTOLOGY_ATTRIBUTE_TYPE_UNSUPPORTED",
       `属性 ${className}.${name} 的类型无法由平台正式属性接口无损保存。`,
@@ -789,7 +799,8 @@ function draftAttribute(
   };
   normalized.aliases = attributeAliases(raw, normalized, synonymsOf(governance.synonyms));
   validateDraftOptions(normalized, blockers);
-  if (nonEmptyRecord(raw.constraint_spec)) {
+  const constraint = nonEmptyRecord(raw.constraint_spec);
+  if (constraint && !(constraint.schema_version === "attribute_contract/v1" && Object.keys(constraint).length === 1)) {
     constraints.push({ key: `attribute:${className}.${name}:constraint`, kind: "attribute_constraint", value: raw.constraint_spec });
   }
   if (nonEmptyRecord(raw.generation_spec)) {
@@ -939,6 +950,48 @@ function checkAliasAmbiguities<T>(
   }
 }
 
+// Source identity expressions compute values in DataGov. They are not platform
+// composite keys. Keep the declared id (including its label) and the original
+// snapshot digest; remove only the recognized source-generation envelope.
+function projectSourceIdentity(raw: JsonObject, metadata: Set<string>): JsonObject {
+  const rule = asRecord(raw.identity_rule)!;
+  const fields = nonEmptyStringArray(rule.source_key_fields);
+  const allowed = new Set(["datasource_id", "id_expression", "object_id_algorithm", "object_type_uid",
+    "primary_source_table", "source_key_fields", "row_policy"]);
+  if (rule.object_id_algorithm !== "object_id_v2" || !rule.datasource_id || !text(rule.id_expression) ||
+      !text(rule.object_type_uid) || !text(rule.primary_source_table) || !fields.length ||
+      Object.keys(rule).some(k => !allowed.has(k)) || stableJson(fields) !== stableJson(raw.primary_key_fields) ||
+      stableJson(rule) !== stableJson(raw.primary_key)) return raw;
+  const attrs = asArray(raw.attributes);
+  const generated = recordArray(attrs).find(a => technicalAttributeName(a) === "id" && a.is_primary_key === true &&
+    a.generation_rule_ref === "identity_rule" && normalizeType(a.data_type) === "varchar" &&
+    stableJson(a.generation_spec) === stableJson({ system_generated: true, identity_attribute_contract: "identity-attribute-rid/v1" }));
+  if (!generated || generated.primaryKey === false || generated.primary_key === false) return raw;
+  metadata.add("来源标识表达式与主键生成算法");
+  return { ...raw, primary_key_fields: [], identity_rule: {}, primary_key: {},
+    attributes: attrs.map(a => a === generated ? { ...generated, generation_spec: {} } : a) };
+}
+
+// A fieldless semantic edge is part of JSONRule, not an instruction to join
+// tables. Only the exact empty-match contract has this interpretation.
+function projectSemanticEdge(raw: JsonObject, metadata: Set<string>): JsonObject {
+  const mode = text(raw.materialization_mode);
+  const key = text(raw.relationship_key);
+  const zh = text(raw.predicate_zh);
+  const en = text(raw.predicate_en);
+  const cardinality = text(raw.cardinality);
+  if (!["deferred", "semantic_only"].includes(mode) || !key || !zh || !en ||
+      text(raw.edge_name) !== en || text(raw.edge_alias) !== zh || text(raw.direction) !== "forward" ||
+      firstText(raw.description, raw.desc, raw.fromField, raw.from_field, raw.toField, raw.to_field,
+        raw.fromFieldName, raw.from_field_name, raw.toFieldName, raw.to_field_name) ||
+      !["one_to_one", "one_to_many", "many_to_one", "many_to_many"].includes(cardinality) ||
+      stableJson(raw.relationship_definition) !== stableJson({ version: "object-relationship/v1", realization: mode, match: {} }) ||
+      nonEmptyRecord(raw.relationship_rule) || nonEmptyRecord(raw.relationship_mapping) || nonEmptyRecord(raw.relationship_compilation)) return raw;
+  metadata.add("语义关系的实现状态与基数");
+  return { ...raw, description: zh + "（" + en + " · " + key + "）", predicate_zh: "", predicate_en: "",
+    edge_alias: "", edge_name: "", cardinality: "", relationship_definition: {} };
+}
+
 function normalizeDraftModel(
   model: JsonObject,
   scope: { projectId: number; ontologyId: number; version: string; status: string; updatedAt: string; namespace: string },
@@ -949,7 +1002,11 @@ function normalizeDraftModel(
   const objects: NormalizedObject[] = [];
   const attributes: NormalizedAttribute[] = [];
   const relationships: NormalizedRelationship[] = [];
-  const classRecords = recordArray(model.classes ?? model.entities);
+  const records = recordArray(model.classes ?? model.entities);
+  const structuredSnapshot = records.length > 0 && records.every(raw => Number.isInteger(raw.entity_id) &&
+    text(raw.entity_key) && raw.entity_key === raw.class_name && Array.isArray(raw.attributes) &&
+    Array.isArray(raw.primary_key_fields) && asRecord(raw.identity_rule) && asRecord(raw.primary_key));
+  const classRecords = structuredSnapshot ? records.map(raw => projectSourceIdentity(raw, metadata)) : records;
   const classPrimaryKeyFields = new Map<string, Set<string>>();
   const identityRules: Array<{ className: string; rule: JsonObject }> = [];
   const nestedAttributes = classRecords.some(raw => Array.isArray(raw.attributes) || Array.isArray(raw.attrs) || Array.isArray(raw.properties));
@@ -1042,10 +1099,11 @@ function normalizeDraftModel(
     }
   }
   for (const raw of recordArray(model.relationships ?? model.relations ?? model.relationshipDefs)) {
-    const relationship = draftRelationship(raw, blockers, constraints, metadata);
+    const projected = structuredSnapshot ? projectSemanticEdge(raw, metadata) : raw;
+    const relationship = draftRelationship(projected, blockers, constraints, metadata);
     if (relationship) relationships.push(relationship);
   }
-  for (const raw of recordArray(model.actions ?? model.functions)) {
+  for (const raw of [...recordArray(model.actions), ...recordArray(model.functions)]) {
     addIssue(blockers, "PLATFORM_ONTOLOGY_CAPABILITIES_UNSUPPORTED",
       "工作稿包含动作或函数定义；当前发布范围只覆盖对象、属性与关系，不能静默丢弃其余定义。",
       "请先将动作/函数从本次正式本体发布范围中拆分；本次未写入。");
@@ -1066,6 +1124,7 @@ function normalizeDraftModel(
   checkAliasAmbiguities(attributes, item => JSON.stringify([item.className, item.name]), item => item.className, item => item.aliases, "属性", blockers);
   checkAliasAmbiguities(relationships, item => item.relationship, () => "relationships", item => item.aliases, "关系", blockers);
   return {
+    structuredSnapshot,
     projectId: scope.projectId,
     ontologyId: scope.ontologyId,
     version: scope.version,
@@ -1948,6 +2007,10 @@ function validateCreatedReceipt(plan: WritePlan, value: unknown): CreatedReceipt
 }
 
 function validateStepReceipt(step: PublishStep, value: unknown): CreatedReceiptCheck {
+  if (step.kind === "append_json_rule") {
+    const success = asRecord(value)?.success;
+    return success === true ? { ok: true, reason: null } : receiptFailure(success === false ? "schema_refused" : "schema_unverified");
+  }
   if (step.kind === "create_object" || step.kind === "create_attribute" || step.kind === "create_relationship") {
     const writePlan: WritePlan = {
       kind: step.kind, operation: step.operation, path: step.path, body: step.body,
@@ -2059,6 +2122,7 @@ function buildBasis(
 
 function planStepMeta(kind: PublishStepKind): { operation: string; path: string; destructive: boolean; label: string } {
   switch (kind) {
+    case "append_json_rule": return { operation: "appendOntologyRule", path: "/admin/setSchema", destructive: false, label: "追加本体定义" };
     case "create_object": return { operation: "createObjectType", path: "/ontology/model/object-type/create", destructive: false, label: "创建对象及其默认主键" };
     case "create_attribute": return { operation: "createAttribute", path: "/ontology/model/attribute/create", destructive: false, label: "追加属性" };
     case "create_relationship": return { operation: "createRelationship", path: "/ontology/model/relationship/create", destructive: false, label: "追加关系" };
@@ -2220,6 +2284,119 @@ function targetAttributionIssue(
   return null;
 }
 
+// /admin/setSchema replaces the domain rule. Never send a draft as the entire
+// rule. Read the raw, permission-scoped metadata (not just getSchema, which
+// omits governance fields) and reject anything its Java importer would drop.
+interface RuleSnapshot {
+  datasetDesc?: unknown;
+  classList: string[];
+  classDefs: Array<JsonObject & { name: string; attrs: JsonObject[] }>;
+  relationshipDefs: Record<string, JsonObject>;
+  interfaceList: unknown[];
+  interfaceDefs: unknown[];
+  interfaceImplementations: unknown[];
+}
+
+function ruleGuard(ok: unknown): asserts ok {
+  if (!ok) throw new Error("JSONRule cannot be round-tripped safely");
+}
+
+function ruleRecord(value: unknown, keys: string): JsonObject {
+  const record = asRecord(value);
+  const allowed = new Set(keys.split(" "));
+  ruleGuard(record && Object.keys(record).every(key => allowed.has(key)));
+  return record;
+}
+
+function readRuleSnapshot(value: unknown, platform: PlatformModel): RuleSnapshot {
+  const raw = ruleRecord(value, "datasetdesc classlist classDef relationship_rule interfaceList interfaceDefs interfaceImplementations");
+  ruleGuard(platform.complete && Array.isArray(raw.classlist) && Array.isArray(raw.classDef));
+  const relations = asRecord(raw.relationship_rule);
+  ruleGuard(relations);
+  const relationshipDefs = Object.fromEntries(Object.entries(relations).map(([key, item]) => {
+    const { fromclass, toclass, fromdesc, todesc, ...rest } = ruleRecord(item,
+      "fromclass toclass fromdesc todesc desc fromField toField type linkTable linkTableFromField linkTableToField");
+    ruleGuard(!fromdesc && !todesc && typeof fromclass === "string" && typeof toclass === "string");
+    // Java materializes both omitted join fields as null for a semantic edge.
+    // Preserve real joins, asymmetric values and all other rule metadata.
+    if (rest.fromField === null && rest.toField === null) {
+      delete rest.fromField;
+      delete rest.toField;
+    }
+    return [key, { ...rest, fromClass: fromclass, toClass: toclass }];
+  }));
+  const attributes: JsonObject[] = [];
+  const classDefs = raw.classDef.map(item => {
+    const c = ruleRecord(item, "className showName classDesc classToCard instanceToCard attrs displayLabel primaryKeyField");
+    ruleGuard(typeof c.className === "string" && Array.isArray(c.attrs));
+    const attrs = c.attrs.map(item => {
+      const { attrDesc, bizzkey, ...rest } = ruleRecord(item,
+        "name showName attrDesc type bizzkey enable primaryKey options indicators");
+      if (rest.indicators != null) {
+        ruleGuard(Array.isArray(rest.indicators));
+        for (const indicator of rest.indicators) ruleRecord(indicator, "name desc unit");
+      }
+      attributes.push({ ...rest, attrDesc, bizzkey, className: c.className });
+      return { ...rest, desc: attrDesc, bizzKey: bizzkey };
+    });
+    return { name: c.className, showName: c.showName, desc: c.classDesc, classToCard: c.classToCard,
+      instanceToCard: c.instanceToCard, attrs };
+  });
+  ruleGuard(stableJson(classDefs.map(c => c.name).sort()) === stableJson([...raw.classlist].sort()));
+  const edges = Object.entries(relationshipDefs).map(([relationship, def]) => ({ ...def, relationship }));
+  const objects = classDefs.map(c => ({ className: c.name, showName: c.showName, classDesc: c.desc,
+    attributeCount: c.attrs.length, relationshipCount: edges.filter(r => r.fromClass === c.name || r.toClass === c.name).length }));
+  const actual = normalizePlatformModel(objects, attributes, edges, platform.interfaceTypes, platform.counts);
+  ruleGuard(actual.complete && actual.digest === platform.digest);
+  const { interfaceList = [], interfaceDefs = [], interfaceImplementations = [] } = raw;
+  ruleGuard(Array.isArray(interfaceList) && Array.isArray(interfaceDefs) && Array.isArray(interfaceImplementations));
+  return { datasetDesc: raw.datasetdesc, classList: [...raw.classlist], classDefs, relationshipDefs,
+    interfaceList, interfaceDefs, interfaceImplementations };
+}
+
+async function readScopedRule(host: PanelOperationHost, platform: PlatformModel): Promise<RuleSnapshot> {
+  const response = await host.request(DATA_QUERY_GATEWAY + "/admin/getMetas", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+  });
+  ruleGuard(response.ok);
+  const payload = asRecord(await response.json());
+  ruleGuard(payload?.success === true);
+  return readRuleSnapshot(payload.data, platform);
+}
+
+function appendRule(rule: RuleSnapshot, diff: PlatformOntologyPublishDiff): RuleSnapshot {
+  const next = structuredClone(rule);
+  const classes = new Map(next.classDefs.map(c => [c.name, c]));
+  for (const o of diff.objects.added) {
+    ruleGuard(!classes.has(o.className));
+    const c = { name: o.className, showName: o.showName, desc: o.description, classToCard: false, instanceToCard: false, attrs: [] };
+    next.classList.push(c.name);
+    next.classDefs.push(c);
+    classes.set(c.name, c);
+  }
+  for (const a of diff.attributes.added) {
+    const c = classes.get(a.className);
+    ruleGuard(c && !c.attrs.some(existing => existing.name === a.name) &&
+      !Object.values(a.governance).some(Boolean) && (!a.primaryKey || (a.enabled && !a.options.length &&
+        diff.objects.added.some(o => o.className === a.className))));
+    c.attrs.push({ name: a.name, showName: a.showName, desc: a.description, type: a.type, enable: a.enabled,
+      bizzKey: a.businessKey, primaryKey: a.primaryKey, ...(a.options.length ? { options: a.options } : {}) });
+  }
+  for (const r of diff.relationships.added) {
+    ruleGuard(!Object.hasOwn(next.relationshipDefs, r.relationship) && r.relationship !== "__proto__" &&
+      !r.owner && !r.synonyms && !r.designDecisions && classes.has(r.fromClass) && classes.has(r.toClass) &&
+      Boolean(r.fromField) === Boolean(r.toField));
+    next.relationshipDefs[r.relationship] = { fromClass: r.fromClass, toClass: r.toClass, desc: r.description,
+      ...(r.fromField ? { fromField: r.fromField, toField: r.toField } : {}) };
+  }
+  return next;
+}
+
+function useRuleAppend(draft: DraftModel, diff: PlatformOntologyPublishDiff): boolean {
+  const counts = diffCounts(diff);
+  return draft.structuredSnapshot && counts.added > 0 && !counts.modified && !counts.removed;
+}
+
 function buildPublishPlan(
   draft: DraftModel,
   platform: PlatformModel,
@@ -2228,6 +2405,7 @@ function buildPublishPlan(
   baseBlockers: PublishBlocker[],
   owner: { domainId: string; userId: string },
   sourceDigest: string,
+  rule?: RuleSnapshot,
 ): PublishPlan {
   const blockers = [...baseBlockers];
   const steps: PublishStep[] = [];
@@ -2299,7 +2477,13 @@ function buildPublishPlan(
     const index = steps.length;
     const id = planStepId(index, kind, definitionKeys);
     const beforeDigest = stablePlatformDigest(simulated);
-    applyPlanStepToModel(simulated, kind, body, draft);
+    if (kind === "append_json_rule") {
+      simulated.objects.push(...diff.objects.added);
+      simulated.attributes.push(...diff.attributes.added);
+      simulated.relationships.push(...diff.relationships.added);
+    } else {
+      applyPlanStepToModel(simulated, kind, body, draft);
+    }
     const afterDigest = stablePlatformDigest(simulated);
     const uniqueDefinitionKeys = [...new Set(definitionKeys)];
     const expectedDefinitions: PublishExpectedDefinition[] = uniqueDefinitionKeys.map(key => {
@@ -2317,6 +2501,49 @@ function buildPublishPlan(
     return step;
   };
 
+  if (useRuleAppend(draft, diff)) {
+    // Only add to new or positively owned definitions. Never claim the rest of
+    // the domain in a receipt, even though setSchema consumes the whole rule.
+    const addedClasses = new Set(diff.objects.added.map(o => o.className));
+    const addedFields = new Set(diff.attributes.added.map(attributeDefinitionKey));
+    const referenced = new Set(diff.attributes.added.map(a => a.className));
+    for (const r of diff.relationships.added) {
+      referenced.add(r.fromClass);
+      referenced.add(r.toClass);
+      for (const [c, field] of [[r.fromClass, r.fromField], [r.toClass, r.toField]] as const) {
+        if (!field) continue;
+        const key = "attribute:" + c + "." + field;
+        if (!addedFields.has(key)) {
+          const failure = targetAttributionIssue(attribution, key, "关联字段 " + c + "." + field);
+          if (failure) blockers.push(failure);
+          if (!platformAttributes.has(key)) addIssue(blockers, "PLATFORM_ONTOLOGY_RELATIONSHIP_FIELD_MISSING",
+            "关系引用了不存在的属性 " + c + "." + field, "请补齐关联属性后再发布。");
+        }
+      }
+    }
+    for (const name of referenced) {
+      if (addedClasses.has(name)) continue;
+      const failure = targetAttributionIssue(attribution, "object:" + name, "对象 " + name);
+      if (failure) blockers.push(failure);
+    }
+    if (blockers.length) return finish();
+    try {
+      ruleGuard(rule);
+      const merged = appendRule(rule, diff);
+      const keys = [...diff.objects.added.map(objectDefinitionKey), ...addedFields, ...diff.relationships.added.map(relationshipDefinitionKey)];
+      addStep("append_json_rule", { beforeRule: digest(rule), afterRule: digest(merged) }, keys, [],
+        "合并新增的 JSONRule 定义，不建表、不写入实例数据。");
+    } catch {
+      addIssue(blockers, "PLATFORM_ONTOLOGY_RULE_UNSAFE", "现有本体定义无法完整保留，未写入。",
+        "请核对本体读取范围、主键及治理字段，不能用工作稿替换整域定义。");
+    }
+    return finish();
+  }
+  if (draft.structuredSnapshot && [...diff.relationships.added, ...diff.relationships.modified].some(r => !r.fromField || !r.toField)) {
+    addIssue(blockers, "PLATFORM_ONTOLOGY_RULE_MIXED_CHANGES", "语义关系和修改或删除不能合并为一次纯新增发布。",
+      "请先单独处理已有定义的修改或删除，未写入任何内容。");
+    return finish();
+  }
   for (const object of [...diff.objects.added].sort((a, b) => a.className.localeCompare(b.className))) {
     const attrs = draft.attributes.filter(item => item.className === object.className);
     const primaryKeys = attrs.filter(item => item.primaryKey);
@@ -2671,8 +2898,14 @@ function validPublishPlan(value: unknown): value is PublishPlan {
         typeof step.requestKey !== "string" || !BASIS_HASH.test(step.requestKey) ||
         typeof step.beforeDigest !== "string" || !BASIS_HASH.test(step.beforeDigest) ||
         typeof step.afterDigest !== "string" || !BASIS_HASH.test(step.afterDigest) ||
-        typeof step.summary !== "string" || !["create_object", "create_attribute", "create_relationship", "update_object",
+        typeof step.summary !== "string" || !["append_json_rule", "create_object", "create_attribute", "create_relationship", "update_object",
           "update_attribute", "update_relationship", "delete_relationship", "delete_attribute", "delete_object"].includes(step.kind)) return false;
+    if (step.kind === "append_json_rule") {
+      const body = asRecord(step.body)!;
+      if (plan.steps.length !== 1 || step.path !== "/admin/setSchema" || step.operation !== "appendOntologyRule" ||
+          step.destructive || plan.destructive || plan.destructiveDefinitionKeys.length ||
+          !BASIS_HASH.test(text(body.beforeRule)) || !BASIS_HASH.test(text(body.afterRule))) return false;
+    }
     if (step.expectedDefinitions.length !== step.definitionKeys.length) return false;
     const expectedKeys = new Set<string>();
     const expectedState = step.kind.startsWith("delete_") ? "removed" : "present";
@@ -3199,11 +3432,26 @@ export async function inspectPlatformOntologyPublish(
   let selectedProgress: PublishPlanProgress | null = null;
   let basis: PublishBasis | null = null;
   let actionBlocker: PublishBlocker | null = null;
+  let currentRuleMatches = false;
   if (action === "start") {
     if (active) {
       selectedPlan = active.plan;
       selectedProgress = active.progress;
       const activeOwnedByCurrentUser = active.plan.ownerId === owner.userId && active.plan.domainId === owner.domainId;
+      // Report the current contents independently of any unresolved receipt.
+      // Keep the active plan, blockers and null basis even on an exact match.
+      const step = active.plan.steps[0];
+      if (activeOwnedByCurrentUser && active.progress.status === "unknown" && !baseBlockers.length &&
+          active.plan.steps.length === 1 && step?.kind === "append_json_rule" &&
+          active.plan.sourceDigest === source.source.digest && active.plan.sourceVersion === source.source.version &&
+          platform.complete && platform.digest === step.afterDigest &&
+          !countsBase.added && !countsBase.modified && !countsBase.removed) {
+        try {
+          currentRuleMatches = digest(await readScopedRule(host, platform)) === step.body.afterRule;
+        } catch {
+          // No authoritative rule readback: retain the original unknown state.
+        }
+      }
       actionBlocker = activeOwnedByCurrentUser
         ? issue("PLATFORM_ONTOLOGY_PUBLISH_ACTIVE_PLAN",
           `存在未完成的发布计划（已完成 ${active.progress.completedCount}/${active.progress.totalCount} 步，状态 ${active.progress.status}）。旧计划不会自动重放任何步骤，请使用“继续”“核对”或“停止”入口。`,
@@ -3212,7 +3460,14 @@ export async function inspectPlatformOntologyPublish(
           `同一本体存在其他用户发起的未完成发布计划（意图 ${active.progress.latestIntentId ?? "-"}，状态 ${active.progress.status}）；当前身份不能继续、停止或覆盖。`,
           "请由原发起用户核对计划，或由具备权限的管理员只读核对平台正式定义；本次未写入任何内容。");
     } else {
-      selectedPlan = buildPublishPlan(source.model, platform, attribution, diff, baseBlockers, owner, source.source.digest);
+      let rule: RuleSnapshot | undefined;
+      if (!baseBlockers.length && useRuleAppend(source.model, diff)) {
+        try { rule = await readScopedRule(host, platform); } catch {
+          addIssue(baseBlockers, "PLATFORM_ONTOLOGY_RULE_UNSAFE", "无法核实当前域的完整 JSONRule，未写入。",
+            "请检查当前域读取权限，或检查是否有导入接口无法保留的扩展字段。");
+        }
+      }
+      selectedPlan = buildPublishPlan(source.model, platform, attribution, diff, baseBlockers, owner, source.source.digest, rule);
       if (selectedPlan.mode === "staged" && !dedupeBlockers(baseBlockers).length) {
         const priorAttempts = history.attempts.filter(attempt => attempt.plan.hash === selectedPlan.hash).length;
         basis = buildPublishPlanBasis(source.projectId, source.ontologyId, source, platform, attribution, selectedPlan,
@@ -3331,6 +3586,7 @@ export async function inspectPlatformOntologyPublish(
     destructive: selectedPlan.destructive || diff.objects.removed.length + diff.attributes.removed.length + diff.relationships.removed.length > 0,
     publishPlan: previewPlan,
     activePublish: selectedProgress,
+    ...(currentRuleMatches ? { currentRuleMatches: true } : {}),
     plan: effectivePlan,
     capability: {
       available: Boolean(basis) && effectivePlan.kind !== "blocked" && blockers.length === 0 && !actionBlocker,
@@ -3954,6 +4210,24 @@ async function publishStagedPlatformOntologyDefinition(
         "PLATFORM_ONTOLOGY_PUBLISH_PLAN_DRIFT", { planHash: plan.hash, planState: state, stepId: step.id });
     }
 
+    // Reconstruct from the latest trusted reads, never from a client-supplied
+    // rule. Both digests include presentation and non-owned domain metadata.
+    let requestBody: JsonObject | RuleSnapshot = step.body;
+    if (step.kind === "append_json_rule") {
+      try {
+        const original = await readScopedRule(host, before.platform);
+        const delta = buildPlatformOntologyDiff(before.source.model, before.platform);
+        ruleGuard(plan.steps.length === 1 && step.path === "/admin/setSchema" && useRuleAppend(before.source.model, delta));
+        const merged = appendRule(original, delta);
+        ruleGuard(digest(original) === step.body.beforeRule && digest(merged) === step.body.afterRule);
+        requestBody = merged;
+      } catch {
+        const message = "平台 JSONRule 已变化或无法安全合并，未执行写入，请刷新后重试。";
+        await savePublishProgress(host, intentId, persistedPublishProgress(plan, basis, "failed", completed, null,
+          { code: PLATFORM_ONTOLOGY_BASIS_CHANGED, message, stepId: step.id }, before.platform.digest));
+        throw new HttpError(409, message, PLATFORM_ONTOLOGY_BASIS_CHANGED);
+      }
+    }
     const started = persistedPublishProgress(plan, basis, "running", completed, startedCurrentStep(step), null, before.platform.digest);
     if (!await savePublishProgress(host, intentId, started)) {
       throw new HttpError(409, "未能记录步骤开始状态，未派发该步骤；请刷新核对", "PLATFORM_ONTOLOGY_PUBLISH_PLAN_INCOMPLETE");
@@ -3967,7 +4241,7 @@ async function publishStagedPlatformOntologyDefinition(
       response = await host.request(`${DATA_QUERY_GATEWAY}${step.path}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(step.body),
+        body: JSON.stringify(requestBody),
       });
     } catch {
       transportFailed = true;
@@ -3987,13 +4261,17 @@ async function publishStagedPlatformOntologyDefinition(
     let after: { source: DraftRecord; platform: PlatformModel } | null = null;
     try {
       after = await readPlanExecutionState(host, ontologyId);
+      if (step.kind === "append_json_rule") {
+        const readback = digest(await readScopedRule(host, after.platform));
+        ruleGuard(readback === (after.platform.digest === step.afterDigest ? step.body.afterRule : step.body.beforeRule));
+      }
     } catch {
       after = null;
     }
     const afterSourceSame = Boolean(after && after.source.source.digest === basis.sourceDigest && after.source.source.version === basis.sourceVersion);
     const platformApplied = Boolean(after && after.platform.complete && after.platform.digest === step.afterDigest);
     const baselineIntact = Boolean(after && after.platform.complete && after.platform.digest === step.beforeDigest && afterSourceSame);
-    const definiteRefusal = response !== null && DEFINITE_REFUSAL_STATUSES.has(response.status);
+    const definiteRefusal = response !== null && (DEFINITE_REFUSAL_STATUSES.has(response.status) || receiptCheck.reason === "schema_refused");
     const facts = writeLogFacts(intentId, basis, step.operation, basis.sourceVersion, after?.source.source.version ?? "",
       after?.platform.digest ?? "", after?.source.source.digest ?? "", httpStatus);
     const stepLog = `plan=${plan.hash.slice(0, 12)} step=${step.id} index=${index + 1}/${plan.steps.length}`;
@@ -4065,7 +4343,7 @@ async function publishStagedPlatformOntologyDefinition(
       const state = await planStateAfterAttempt(host, plan, basis, failedProgress, "failure",
         after!.platform.digest, after!.source.source.digest, intentId);
       logger.warn(`platform ontology publish step refused ${facts} ${stepLog} status=${response!.status} attributable=false`);
-      throw new HttpError(response!.status, failureMessage, PLATFORM_ONTOLOGY_WRITE_REFUSED,
+      throw new HttpError(receiptCheck.reason === "schema_refused" ? 409 : response!.status, failureMessage, PLATFORM_ONTOLOGY_WRITE_REFUSED,
         { verifiedNotApplied: true, attributable: false, httpStatus: response!.status, planHash: plan.hash, stepId: step.id, planState: state });
     }
 
