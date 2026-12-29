@@ -150,10 +150,28 @@
             "id": "gewu.readMappings"
           }
         },
+        "gewu_previewObjectComposition": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.previewObjectComposition"
+          }
+        },
+        "gewu_materializeObjectComposition": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.materializeObjectComposition"
+          }
+        },
         "gewu_previewStructure": {
           "operation": {
             "kind": "PlatformOperation",
             "id": "gewu.previewStructure"
+          }
+        },
+        "gewu_ensureWorkspace": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.ensureWorkspace"
           }
         },
         "gewu_writeOntology": {
@@ -232,6 +250,12 @@
           "operation": {
             "kind": "PlatformOperation",
             "id": "gewu.saveBusinessQuestion"
+          }
+        },
+        "gewu_deleteBusinessQuestion": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.deleteBusinessQuestion"
           }
         },
         "gewu_searchQuestionSupportPaths": {
@@ -1013,6 +1037,18 @@
             "id": "gewu.publishOntology"
           }
         },
+        "gewu_previewPlatformOntologyPublish": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.previewPlatformOntologyPublish"
+          }
+        },
+        "gewu_publishPlatformOntology": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.publishPlatformOntology"
+          }
+        },
         "gewu_initializeDestination": {
           "operation": {
             "kind": "PlatformOperation",
@@ -1338,6 +1374,27 @@
           "operation": {
             "kind": "PlatformOperation",
             "id": "gewu.directMappingCommit"
+          }
+        }
+      },
+      "config": {}
+    }
+  },
+  {
+    "id": "builtin-product-gewu-business-questions",
+    "input": {
+      "name": "格物 · 业务问题",
+      "description": "业务问题清单、需求卡保存、编辑与当前本体校验。",
+      "visibility": "platform",
+      "componentId": "@ontomato/sdk:GewuBusinessQuestions",
+      "inputs": {},
+      "outputs": {},
+      "data": {},
+      "operations": {
+        "gewu_readQuestionValidations": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.readQuestionValidations"
           }
         }
       },

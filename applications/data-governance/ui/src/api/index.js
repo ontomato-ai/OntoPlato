@@ -4608,10 +4608,55 @@ export const modelLibrary = {
 
 
 
+async function listBusinessQuestionsAll(params = {}) {
+  const { limit, offset, ...query } = params || {}
+  if (limit !== undefined || offset !== undefined) {
+    return request({ url: '/v1/knowledge/questions', method: 'GET', params })
+  }
+  const pageSize = 200
+  const items = []
+  const seen = new Set()
+  let start = 0
+  let total = 0
+  let exhausted = false
+  for (let pageIndex = 0; pageIndex < 1000; pageIndex += 1) {
+    const page = await request({
+      url: '/v1/knowledge/questions',
+      method: 'GET',
+      params: { ...query, offset: start, limit: pageSize },
+    })
+    const rows = Array.isArray(page?.items) ? page.items : []
+    for (const row of rows) {
+      const key = String(row?.question_id ?? row?.questionId ?? row?.id ?? '').trim()
+      if (key) {
+        if (seen.has(key)) continue
+        seen.add(key)
+      }
+      items.push(row)
+    }
+    total = Math.max(total, Number(page?.total ?? 0))
+    if (!rows.length) {
+      exhausted = true
+      break
+    }
+    if (total > 0 && items.length >= total) break
+    const next = Number(page?.next_offset)
+    const nextOffset = Number.isFinite(next) && next > start
+      ? next
+      : (rows.length < pageSize ? null : start + pageSize)
+    if (nextOffset == null || nextOffset <= start) {
+      exhausted = true
+      break
+    }
+    start = nextOffset
+  }
+  if (exhausted && total > items.length) throw new Error('QUESTION_LIST_INCOMPLETE')
+  return { items, total: Math.max(total, items.length), offset: 0, limit: pageSize }
+}
 // ========== Business Question API ==========
 export const businessQuestion = {
   generate: (data) => request({ url: '/v1/knowledge/questions/generate', method: 'POST', data }),
-  list: (params) => request({ url: '/v1/knowledge/questions', method: 'GET', params }),
+  list: (params) => listBusinessQuestionsAll(params),
   get: (questionId) => request({ url: `/v1/knowledge/questions/${questionId}`, method: 'GET' }),
   create: (data) => request({ url: '/v1/knowledge/questions', method: 'POST', data }),
   update: (questionId, data) => request({ url: `/v1/knowledge/questions/${questionId}`, method: 'PUT', data }),

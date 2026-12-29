@@ -26,7 +26,9 @@ test('each native member has one placement and a reachable SDK component in the 
   const records = new Map(items.map(item => [item.id, item]))
   const workbench = records.get('builtin-product-datagov-workbench')
   const entries = read('packages/apps-sdk/src/entries/gewu-modeling.ts')
-  assert.equal(projections.size, 14)
+  const mounted = Object.values(manifest.members).map(row => row.target.projectionId).filter(Boolean)
+  assert.deepEqual(new Set(mounted), new Set(projections.keys()))
+  assert.equal(new Set(mounted).size, mounted.length)
   assert.equal(Object.keys(manifest.members).length, projections.size + 1)
   for (const [slot, member] of Object.entries(manifest.members)) {
     const id = member.target.projectionId || member.target.panelId
@@ -60,7 +62,16 @@ test('modeling cannot discover platform schema records or use manual drafts as p
 
 test('bridge resolves reads, writes and uploads to the declaring member, with no transport', async () => {
   // Local contract stub only. No connection, no server and no real side effects.
+  // Skills invoke the server-owned operations directly, not the mounted human form bridge.
+  const skills = ['zh', 'en'].map(lang => new Set(
+    read('skills/'+lang+'/ontoplato-gewu-modeling/scripts/modeling.mjs').match(/[a-zA-Z]+[.]gewu_[a-zA-Z]+/g) || []
+  ))
+  for (const calls of skills) for (const binding of calls) {
+    const [slot, key] = binding.split('.')
+    assert.equal(owners.get(key)?.slot, slot, binding)
+  }
   const registered = new Set()
+  const bindings = new Map()
   let bridge
   const instance = {
     operationIdOf(slot, key) {
@@ -75,7 +86,11 @@ test('bridge resolves reads, writes and uploads to the declaring member, with no
   await new AsyncFunction('mountPanel','usePanelContext','usePanelOperation','provide','shallowRef',
     panel.replace(/^import .*$/gm, '')
   )(view => view.setup(), () => ({instance}),
-    (slot,key) => registered.add(instance.operationIdOf(slot,key)),
+    (slot,key,options) => {
+      const id = instance.operationIdOf(slot,key)
+      registered.add(id)
+      bindings.set(id,options)
+    },
     (name,value) => { if (name==='gewu.modeling.ops.v1') bridge=value },
     value => ({value}))
   for (const [key, {slot,id}] of owners) {
@@ -84,15 +99,23 @@ test('bridge resolves reads, writes and uploads to the declaring member, with no
     assert.equal(id, 'gewu.'+name)
     const call = bridge[name] || bridge.sourceChanges[name]
     if (!call) {
-      assert(registered.has(slot+'.'+key), name)
+      assert(registered.has(slot+'.'+key) || skills.every(calls => calls.has(slot+'.'+key)), name)
       continue
     }
     assert.equal(await call({}), slot+'.'+key)
   }
+  assert.equal(await bridge.ensureWorkspace(), 'modeling.gewu_ensureWorkspace')
   for (const name of ['directMappingProposal','modelingPrescan','writeOntology','reviewOntologyRemoval','sourceOverview','tableSchema','readOntologyModel','readMappings']) {
     assert(registered.has('modeling.gewu_'+name),name)
   }
-  assert(![...registered].some(name => /publish|rollback|unlock|delete|ModelingDraft/i.test(name)))
+  const removal = 'sources.gewu_deleteDatasources'
+  const prepare = bindings.get(removal)?.prepareInput
+  assert.equal(typeof prepare, 'function')
+  assert.throws(() => prepare({args:[{op:'delete',user_confirmed:true}]}))
+  assert.throws(() => prepare({args:[{op:'replace',user_confirmed:false}]}))
+  const request = {args:[{op:'delete',user_confirmed:false}]}
+  assert.deepEqual(prepare(request), request)
+  assert(![...registered].some(name => name !== removal && /publish|rollback|unlock|delete|ModelingDraft/i.test(name)))
   assert(!/fetch\s*\(|XMLHttpRequest|datagov-session/.test(panel))
 })
 

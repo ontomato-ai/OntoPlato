@@ -173,6 +173,12 @@ def _file_connector_config(datasource: Any, project_id: int) -> dict[str, Any]:
         file_path = Path(str(config["file_path"]))
         if not file_path.is_absolute():
             config["file_path"] = str(file_storage.base_path / file_path)
+        # The upload detector may label a .tsv upload as generic csv. The
+        # structure snapshot still reads it with Tab, but the SmartCSV row
+        # materializer defaults to comma unless given the delimiter. Keep both
+        # passes on the same physical file contract.
+        if Path(str(config["file_path"])).suffix.lower() in {".tsv", ".tab"}:
+            config.setdefault("delimiter", "\t")
     return config
 
 _TECHNICAL_NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
@@ -577,6 +583,12 @@ def _looks_like_data_value(value: Any) -> bool:
     if len(text_value) > 64:
         return True
     if re.fullmatch(r"\d+(?:\.\d+)?", text_value):
+        return True
+    # Short business identifiers such as PAY-3001 or SHP-4001 are data, not
+    # display-name labels. Without this, the two-row-header heuristic drops the
+    # first data row of an ordinary single-header CSV/TSV and uses its cell
+    # values as column labels.
+    if re.fullmatch(r"[A-Za-z][A-Za-z0-9]*[-_]\d{3,}", text_value):
         return True
     if re.search(r"\d{6,}", text_value):
         return True
@@ -1409,7 +1421,7 @@ def _build_auto_excel_layout_decisions(
 ) -> list[Dict[str, Any]]:
     """Build deterministic layout decisions from a real workbook."""
     return _build_auto_excel_layout_decisions_from_snapshots(
-        _load_excel_sheet_snapshots(file_path),
+        load_sheet_snapshots(file_path),
         header_layout=header_layout,
     )
 
@@ -1644,7 +1656,7 @@ def build_excel_source_schema_evidence(
     sheet/header labels therefore remain unchanged, while physical column refs,
     detected header rows and bounded type evidence are attached explicitly.
     """
-    snapshots = _load_excel_sheet_snapshots(file_path)
+    snapshots = load_sheet_snapshots(file_path)
     decisions = _build_auto_excel_layout_decisions_from_snapshots(snapshots)
     snapshots_by_sheet = {
         _first_scalar_text(item.get("sheet_name")): item
@@ -1771,7 +1783,7 @@ def _align_excel_layout_decisions_with_auto_detected_rows(
     if not layout_decisions:
         return []
     try:
-        snapshots = _load_excel_sheet_snapshots(file_path)
+        snapshots = load_sheet_snapshots(file_path)
         auto_decisions = _build_auto_excel_layout_decisions_from_snapshots(snapshots)
     except Exception as exc:
         logger.warning("[Activity] Excel 自动行号校验失败，沿用 Agent 布局: %s", exc)

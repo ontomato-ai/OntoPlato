@@ -88,3 +88,62 @@ def effective_entity_identity(entity: Any) -> dict[str, Any]:
         return prepare_platform_identity(rule, uid)
     except ValueError as exc:
         return {**rule, 'identity_resolution_error': str(exc)}
+
+
+def prepare_new_source_identities(entities, schemas):
+    """Derive only declared single-table SQL primary keys, never sampled uniqueness."""
+    from services.ontology_identity_applicability import object_identity_rule, object_requires_identity_rule
+
+    decisions = []
+    for item in entities:
+        if not object_requires_identity_rule(item) or object_identity_rule(item):
+            continue
+        name = item.get("entity_key") or item.get("class_name") or item.get("name_en")
+        refs = item.get("source_refs") or []
+        refs = [refs] if isinstance(refs, dict) else refs
+        sources = {(str(r.get("datasource_id") or ""), str(r.get("table_name") or r.get("table") or ""))
+                   for r in refs if isinstance(r, dict)}
+        candidates = [s for s in schemas if (str(s["datasource_id"]), s["table_name"]) in sources]
+        if len(sources) == 1 and len(candidates) == 1 and len(refs) == 1:
+            schema = candidates[0]
+            keys = schema.get("physical_primary_key")
+            if (isinstance(keys, list) and keys and all(isinstance(k, str) and k and k in schema["physical_fields"] for k in keys)
+                    and len(set(keys)) == len(keys) and schema.get("source_object_kind") in {None, "", "none", "table"}
+                    and item.get("source_tables") in (None, [], [schema["table_name"]]) and not item.get("primary_key_fields")):
+                item["identity_rule"] = {"primary_source_table": schema["table_name"],
+                                         "datasource_id": schema["datasource_id"], "source_key_fields": list(keys)}
+                decisions.append({"entity_key": name, "action": "compile_declared_primary_key", "fields": list(keys)})
+                continue
+        decisions.append({"entity_key": name, "action": "resolve_multi_source" if len(sources) > 1 else "confirm_business_key",
+                          "recommendation": ("先核对多表是否为同一粒度；同构分表可按来源标识和业务键联合，异构来源先确认关联或拆分。"
+                                             if len(sources) > 1 else "请核对来源表和有序唯一键，勿使用行号或随机标识。"),
+                          "sources": [{"datasource_id": s["datasource_id"], "table_name": s["table_name"],
+                                       "candidate_key": s.get("candidate_primary_key") or []} for s in candidates]})
+    return decisions
+
+
+def instance_source_coverage(entities, attributes, mappings):
+    """Expose absent writers to AI without synthesizing nulls or changing the virtual model."""
+    from app.schemas.field_mapping import mapping_definition_is_inactive
+    from services.generated_identity_attribute_contract import is_generated_identity_attribute
+    from services.ontology_identity_applicability import object_requires_identity_rule
+
+    writers = {(m.entity_id, m.attribute_id) for m in mappings if not mapping_definition_is_inactive(m)
+               and getattr(m, "status", None) != "superseded"}
+    by_id = {e.id: e for e in entities}
+    coverage = []
+    for attr in attributes:
+        entity = by_id.get(attr.entity_id)
+        if (entity is None or getattr(attr, "enabled", True) is False or is_generated_identity_attribute(attr)
+                or (attr.entity_id, attr.id) in writers):
+            continue
+        if not object_requires_identity_rule({"source_refs": entity.source_refs}):
+            continue
+        refs = getattr(attr, "source_field_refs", None) or {}
+        fields = refs.get("fields") if isinstance(refs, dict) else []
+        candidates = [{k: f.get(k) for k in ("datasource_id", "table_name", "field_name")} for f in fields or []
+                      if isinstance(f, dict) and f.get("field_name") and f.get("table_name") and f.get("datasource_id")]
+        coverage.append({"entity_key": entity.entity_key, "attribute_key": attr.attr_key,
+                         "required": bool(getattr(attr, "required", False)), "source_candidates": candidates,
+                         "action": "verify_mapping" if candidates else "confirm_source"})
+    return coverage

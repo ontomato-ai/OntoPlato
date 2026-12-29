@@ -12,6 +12,7 @@ import hashlib
 import hmac
 import re
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import func, select, update
@@ -27,7 +28,7 @@ from app.models import (
 from app.models.mapping_rule_canvas import OntologyMappingRuleVersion
 from app.time_utils import utc_now
 from app.services.mapping_value_executor import canonical_type
-from services.object_composition import CompositionError, _target_mapping_state, plan_digest, view_key
+from services.object_composition import CompositionError, _target_mapping_state, mapping_is_active, plan_digest, view_key
 from services.ontology_repository import _is_generated_identity_attribute, _stable_object_type_uid
 from services.platform_object_id import platform_identity_rule
 
@@ -126,6 +127,62 @@ def join_preview_plan_digest(plan: Mapping[str, Any], *, project_id: int, ontolo
 
     body = f"object-composition-join-preview/v1:{project_id}:{ontology_id}:{plan_digest(dict(plan))}"
     return hmac.new(_signing_key(), body.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def _normalize_union_plan(plan, key_fields):
+    sources = plan.get("sources")
+    if not isinstance(sources, list) or not 2 <= len(sources) <= 16 or any(not isinstance(s, str) for s in sources):
+        raise CompositionError("逻辑合并需要 2 至 16 张明确的来源表")
+    if len(set(map(_source_parts, sources))) != len(sources):
+        raise CompositionError("来源表不能重复")
+    if plan.get("joins") or plan.get("grouping"):
+        raise CompositionError("逻辑 UNION 不支持连接条件或聚合")
+    declared_keys = plan.get("key_fields")
+    if declared_keys and key_fields and declared_keys != key_fields:
+        raise CompositionError("组合计划与请求声明的 key_fields 不一致")
+    keys = declared_keys or key_fields
+    if not isinstance(keys, list) or not keys or any(not isinstance(k, str) or not k.strip() for k in keys):
+        raise CompositionError("逻辑合并必须声明非空 key_fields")
+    keys = [k.strip() for k in keys]
+    if len(keys) != len(set(keys)):
+        raise CompositionError("逻辑合并的 key_fields 不得重复")
+    columns = plan.get("columns")
+    if not isinstance(columns, list) or not 1 <= len(columns) <= 512:
+        raise CompositionError("缺少中间表字段或列数超过 512")
+    normalized = []
+    for column in columns:
+        if not isinstance(column, Mapping) or not isinstance(column.get("name"), str) or not _text(column["name"]):
+            raise CompositionError("合并输出列必须有明确名称")
+        inputs = column.get("inputs")
+        rules = column.get("inputRules") or [None] * len(sources)
+        if not isinstance(inputs, list) or len(inputs) != len(sources) or any(
+            value is not None and not isinstance(value, str) for value in inputs
+        ):
+            raise CompositionError("每个合并列必须按来源表顺序声明输入")
+        if not isinstance(rules, list) or len(rules) != len(sources) or any(
+            rule is not None and (not _text(value) or not isinstance(rule, Mapping))
+            for value, rule in zip(inputs, rules)
+        ) or (column.get("outputRule") is not None and not isinstance(column["outputRule"], Mapping)):
+            raise CompositionError("合并输出列的规则与来源分支不一致")
+        normalized.append({**column, "name": _text(column["name"]),
+                           "inputs": [_text(value) or None for value in inputs], "inputRules": rules})
+    constants = plan.get("constants") or {}
+    if not isinstance(constants, Mapping) or any(
+        not _text(name) or not isinstance(values, list) or len(values) != len(sources)
+        or any(value is not None and type(value) not in (str, int, float, bool) for value in values)
+        for name, values in constants.items()
+    ):
+        raise CompositionError("合并常量必须为与来源顺序对应的标量")
+    names = [column["name"] for column in normalized] + list(constants)
+    if len({name.casefold() for name in names}) != len(names) or "composition_source" in {name.casefold() for name in names}:
+        raise CompositionError("合并输出列重复或使用保留名称 composition_source")
+    result = {**plan, "kind": "union", "columns": normalized, "constants": constants, "key_fields": keys}
+    for col in normalized:
+        if col["name"] in keys and (col.get("outputRule") or {}).get("mode") not in (None, "direct"):
+            raise CompositionError(f"业务键 {col['name']} 不得使用计算结果")
+    for index in range(len(sources)):
+        _branch_key_fields(result, index)
+    return result
 
 
 def _branch_key_fields(plan: Mapping[str, Any], branch_index: int) -> list[str]:
@@ -268,7 +325,8 @@ def _join_column_steps(column: Mapping[str, Any], branch: int, *, target_type: s
     return steps
 
 
-def _composition_rule_rows(plan: Mapping[str, Any], *, target_entity: OntologyEntity, attributes: list[OntologyAttribute]) -> list[dict[str, Any]]:
+def _composition_rule_rows(plan: Mapping[str, Any], *, target_entity: OntologyEntity, attributes: list[OntologyAttribute],
+                           preserve_unwired_nulls: bool = False) -> list[dict[str, Any]]:
     sources = [_text(item) for item in (plan.get("sources") or []) if _text(item)]
     if len(sources) < 2:
         raise CompositionError("逻辑合并至少需要两个来源表")
@@ -348,11 +406,10 @@ def _composition_rule_rows(plan: Mapping[str, Any], *, target_entity: OntologyEn
                 if attribute is None:
                     continue
                 inputs = column.get("inputs") if isinstance(column.get("inputs"), list) else []
-                rules = column.get("inputRules") if isinstance(column.get("inputRules"), list) else []
                 source_field = _text(inputs[branch_index]) if branch_index < len(inputs) else ""
-                steps = []
-                for rule in (rules[branch_index] if branch_index < len(rules) else None, column.get("outputRule")):
-                    steps.extend(_steps_for_rule(rule, target_type=canonical_type(attribute.data_type)))
+                steps = _union_column_steps(column, branch_index, target_type=canonical_type(attribute.data_type))
+                if not source_field and preserve_unwired_nulls:
+                    steps = [{"type": "fixed_value", "params": {"value": None}}, *steps]
                 source_field = source_field or _branch_key_fields(plan, branch_index)[0]
                 seen_targets.add((branch_index, attr_key))
                 append_rule(branch=branch, attr_key=attr_key, attribute=attribute,
@@ -393,6 +450,222 @@ def _composition_rule_rows(plan: Mapping[str, Any], *, target_entity: OntologyEn
     if not rows:
         raise CompositionError("合并计划没有可落到本体属性的输出字段")
     return rows
+
+
+def _union_column_steps(column, index, *, target_type):
+    rules = column.get("inputRules") or []
+    steps = []
+    for rule in (rules[index] if index < len(rules) else None, column.get("outputRule")):
+        steps.extend(_steps_for_rule(rule, target_type=target_type))
+    return steps
+
+
+async def _validate_native_sources(db, project_id, plan, rows):
+    from services.datasource_types import LOCAL_STRUCTURED_SOURCE_TYPES, ONLINE_STRUCTURED_SOURCE_TYPES, normalize_datasource_type
+    from services.mapping_lookup import table_lookup_source
+    from services.ontology_modeling_source_evidence import OntologyModelingScopeGuard
+    from services.relationship_key_projection import projection_fields
+
+    sources = plan["sources"]
+    join = plan["kind"] == "join"
+    refs = set()
+
+    def collect(source, field=None, steps=()):
+        ds, table = _source_parts(source)
+        refs.update((ds, table, name) for name in projection_fields(field, steps) if name)
+        for step in steps:
+            lookup = table_lookup_source(step["params"]) if step["type"] == "lookup_map" else None
+            if lookup:
+                refs.update((lookup.datasource_id, lookup.table_ref or lookup.table, name)
+                            for name in (*lookup.match_fields, lookup.return_field))
+
+    driver = _join_driver_index(plan, sources) if join else 0
+    for index, source in enumerate(sources):
+        ds, table = _source_parts(source)
+        refs.add((ds, table, ""))
+        if not join or index == driver:
+            for field in _branch_key_fields(plan, index):
+                collect(source, field)
+    if join:
+        for condition in _normalized_joins(plan, sources):
+            for side in ("left", "right"):
+                projection = condition.get(side + "_projection") or {}
+                collect(condition[side + "Table"], condition[side + "Field"], projection.get("execution_plan") or [])
+    for column in plan["columns"]:
+        for index, source in enumerate(sources):
+            field = column["inputs"][index]
+            if join and not field:
+                continue
+            compiler = _join_column_steps if join else _union_column_steps
+            steps = compiler(column, index, target_type=canonical_type(column.get("type") or "string"))
+            collect(source, field, steps)
+    for row in rows:
+        collect(f"{row['datasource_id']}::{row['table_name']}", row["field_name"], row["steps"])
+    scope = await OntologyModelingScopeGuard(db).validate_refs(
+        project_id=project_id, read_only=True,
+        refs=[{"datasource_id": ds, "table_name": table, "field_name": field} for ds, table, field in sorted(refs)],
+    )
+    structured = LOCAL_STRUCTURED_SOURCE_TYPES | ONLINE_STRUCTURED_SOURCE_TYPES
+    allowed_ids = {item.datasource_id for item in scope.inventory if item.target_type == "datasource"
+                   and normalize_datasource_type(item.resource_snapshot.get("datasource_type")) in structured}
+    if any(ds not in allowed_ids for ds, _, _ in refs):
+        raise CompositionError("逻辑组合仅支持已登记的结构化数据源")
+    return scope
+
+
+def _is_composition_mapping(mapping):
+    semantic = (mapping.raw_payload or {}).get("semantic_mapping") or {}
+    return semantic.get("source_lineage_type") == "object_composition"
+
+
+@dataclass
+class _NativePlanState:
+    model: Any
+    plan: dict
+    entity: OntologyEntity | None
+    attributes: list[OntologyAttribute]
+    mappings: list[OntologyFieldMapping]
+    rows: list[dict]
+    stale_keys: list[str]
+    feedback: dict
+
+
+async def _native_plan_state(db, payload, conversation, *, lock=False):
+    from app.models import Project
+    from services.active_ontology import resolve_active_ontology
+    from services.modeling_identity_feedback import preview_identity_edits
+    from services.modeling_operation_feedback import _signing_key, lock_modeling_write
+    from services.ontology_locks import ATTRIBUTE, ENTITY, assert_not_locked, attribute_target_key
+
+    project_id, ontology_id, actor = conversation.project_id, payload["ontology_id"], conversation.user_id
+    target = payload["composition_target"]
+    key = view_key(target)
+    if lock:
+        await lock_modeling_write(db, project_id, ontology_id)
+        await db.get(Project, project_id, populate_existing=True)
+    active = await resolve_active_ontology(db, project_id)
+    if lock and active:
+        await db.refresh(active)
+    if active is None or active.id != ontology_id or active.status not in {"draft", "approved", "published"}:
+        raise CompositionError("当前可编辑本体已变化，请刷新后核对")
+    query = select(OntologyGraphLayout).where(
+        OntologyGraphLayout.project_id == project_id, OntologyGraphLayout.ontology_id == ontology_id,
+        OntologyGraphLayout.view_key == key,
+    )
+    stored = await db.scalar(query.with_for_update().execution_options(populate_existing=True) if lock else query)
+    prior = (stored.node_positions or {}).get("union") if stored else None
+    stored_digest = plan_digest(prior) if prior else None
+    plan = payload.get("composition_plan")
+    if plan is None:
+        plan = prior
+    if not isinstance(plan, Mapping) or plan.get("target") != target:
+        raise CompositionError("缺少目标对象对应的组合计划")
+    if lock and prior and plan != prior and payload.get("expected_composition_digest") != stored_digest:
+        raise CompositionError("共享组合草稿已变化，请读取最新草稿后再修改")
+    kind = plan.get("kind", "union")
+    if kind not in ("union", "join"):
+        raise CompositionError("逻辑组合仅支持 UNION 或 JOIN")
+    normalizer = normalize_join_plan if kind == "join" else _normalize_union_plan
+    if kind == "join":
+        from services.canvas_composition_dataset import MAX_SOURCES
+
+        if not isinstance(plan.get("sources"), list) or len(plan["sources"]) > MAX_SOURCES:
+            raise CompositionError(f"逻辑连接最多支持 {MAX_SOURCES} 张表")
+        if not isinstance(plan.get("columns"), list) or len(plan["columns"]) > 128 or plan.get("grouping"):
+            raise CompositionError("逻辑连接最多支持 128 列且不支持聚合")
+    plan = normalizer(plan, payload.get("key_fields"))
+    targets = [column["target"] for column in plan["columns"] if column.get("target")] + list(plan.get("constants") or {})
+    if not targets or any(not isinstance(item, str) or not item.strip() or item.strip().casefold() == "object_id" for item in targets):
+        raise CompositionError("至少连接一个业务属性，不能映射平台生成的 object_id")
+    if len({item.strip().casefold() for item in targets}) != len(targets):
+        raise CompositionError("每个目标属性只能接一次")
+    entity, attributes, mappings = await _target_mapping_state(
+        db, project_id=project_id, ontology_id=ontology_id, target=target, lock=lock,
+    )
+    rows = _composition_rule_rows(plan, target_entity=entity, attributes=attributes,
+                                  preserve_unwired_nulls=True) if entity else []
+    affected_ids = {row["attribute"].id for row in rows}
+    if entity and any(_is_generated_identity_attribute(row["attribute"]) for row in rows):
+        raise CompositionError("平台生成的身份属性不能作为业务映射目标")
+    binding_keys = {(row["composition"]["branch_index"] if kind == "union" else 0, row["attribute"].id) for row in rows}
+    if len(binding_keys) != len(rows):
+        raise CompositionError("每个目标属性只能接一次")
+    if entity:
+        aliases = {_text(alias).casefold() for attr in attributes for alias in (attr.attr_key, attr.name_en, attr.name_zh)}
+        if any(item.strip().casefold() not in aliases for item in targets):
+            raise CompositionError("组合计划引用不存在的目标属性")
+    scope = await _validate_native_sources(db, project_id, plan, rows)
+    affected = [item for item in mappings if item.attribute_id in affected_ids or _is_composition_mapping(item)]
+    stale_keys = sorted({_text(item.mapping_key) for item in affected if item.attribute_id in affected_ids
+                         and not item.scope_suppressed and not _is_composition_mapping(item)})
+    attr_by_id = {attr.id: attr for attr in attributes}
+    visible_fields = {(item.datasource_id, table, item.field_name)
+                      for item in scope.inventory if item.target_type == "field" and not scope.is_excluded(item.resource_key)
+                      for table in (item.table_name, item.table_ref)}
+    details = []
+    for item in affected:
+        entry = {"mapping_key": item.mapping_key, "attribute_key": attr_by_id[item.attribute_id].attr_key,
+                 "active": mapping_is_active(item)}
+        if (item.datasource_id, item.table_name, item.field_name) in visible_fields:
+            entry.update(datasource_id=item.datasource_id, table_name=item.table_name, field_name=item.field_name)
+        details.append(entry)
+    identity_impact, branch_refs, touched = None, None, set()
+    if entity:
+        touched = affected_ids | {item.attribute_id for item in affected} | {
+            attr.id for attr in attributes if _is_generated_identity_attribute(attr)
+            or _text(attr.attr_key or attr.name_en).casefold() in {"composition_source", "source_branch"}
+        }
+        await assert_not_locked(db, ontology_id=ontology_id, targets=[(ENTITY, target), *(
+            (ATTRIBUTE, attribute_target_key(target, attr_by_id[attr_id].attr_key)) for attr_id in sorted(touched)
+        )])
+        if (entity.governance_spec or {}).get("core_locked"):
+            raise CompositionError("目标对象核心已锁定")
+        _rule, branch_refs = _build_identity(plan, entity=entity, target=target, project_id=project_id)
+        identity_impact = await preview_identity_edits(db, project_id, ontology_id, [
+            {"entity_key": target, "source_refs": branch_refs, "_replace_source_refs": True},
+        ])
+    replace = bool(payload.get("replace_existing_mappings"))
+    effect = plan_digest({
+        "project": project_id, "ontology": ontology_id, "actor": actor, "status": active.status,
+        "plan": plan_digest(plan), "stored": stored_digest, "replace": replace,
+        "scope": scope.scope_hash, "entity": [entity.id, entity.platform_identity_uid, entity.source_refs] if entity else None,
+        "mappings": [[item.id, item.datasource_id, item.table_name, item.field_name, item.status, item.scope_suppressed, item.raw_payload,
+                      item.updated_at.isoformat() if item.updated_at else None] for item in affected],
+        "details": details, "rows": [[row["mapping_key"], row["attribute"].id, row["target_type"], row["steps"]] for row in rows],
+        "attributes": [[attr.id, attr.attr_key, attr.data_type, attr.source_field_refs] for attr in attributes if attr.id in touched],
+        "identity_impact": identity_impact, "identity_proposal": branch_refs,
+    })
+    receipt = hmac.new(_signing_key(), f"native-object-composition-preview/v1:{effect}".encode(), hashlib.sha256).hexdigest()
+    feedback = {
+        "kind": kind, "evidence_scope": "metadata_only" if kind == "union" else "bounded_execution",
+        "plan_digest": plan_digest(plan), "stored_digest": stored_digest, "preview_plan_digest": receipt,
+        "source_tables": [{"datasource_id": ds, "table_name": table} for ds, table in map(_source_parts, plan["sources"])],
+        "key_fields": plan["key_fields"], "object_exists": entity is not None,
+        "disposition": "needs_object" if entity is None else "needs_decision" if stale_keys and not replace else "ready",
+        "affected_mappings": [item["mapping_key"] for item in details], "affected_mapping_details": details,
+        "requires_existing_mapping_replacement": bool(stale_keys), "identity_impact": identity_impact,
+    }
+    return _NativePlanState(active, plan, entity, attributes, mappings, rows, stale_keys, feedback)
+
+
+async def _save_native_logical_composition(db, payload, conversation):
+    state = await _native_plan_state(db, payload, conversation, lock=True)
+    receipt = payload.get("expected_preview_plan_digest")
+    if not isinstance(receipt, str) or not hmac.compare_digest(receipt.encode(), state.feedback["preview_plan_digest"].encode()):
+        raise CompositionError("组合计划或影响已变化，须重新预览并确认")
+    target = payload["composition_target"]
+    if state.stale_keys and not payload.get("replace_existing_mappings"):
+        return ({"success": True, "op": COMPOSITION_LINEAGE_OPERATION, "outcome": "needs_confirmation",
+                 "target": target, "plan_digest": plan_digest(state.plan), "stale_mapping_keys": state.stale_keys,
+                 "requires_existing_mapping_replacement": True,
+                 "effects": {"logical_plan": "not_saved", "existing_mappings": "active"},
+                 "message": "替换已有直接映射需要预览并取得用户确认。"}, "needs_action", True)
+    if state.model.status != "draft":
+        state.model.status = "draft"
+    return await _persist_logical_composition(
+        db, payload, conversation, conversation.project_id, state.model.id, target, state.plan,
+        state.entity, state.attributes, state.mappings, state.rows,
+    )
 
 
 async def _save_layout(db, *, project_id: int, ontology_id: int, target: str, plan: Mapping[str, Any]) -> None:
@@ -488,13 +761,9 @@ async def save_logical_composition(
     rows = _composition_rule_rows(plan, target_entity=entity, attributes=list(attributes))
     affected_attributes = {row["attribute"].id for row in rows}
 
-    def is_composition_mapping(mapping):
-        semantic = (mapping.raw_payload or {}).get("semantic_mapping") or {}
-        return semantic.get("source_lineage_type") == "object_composition"
-
     active_non_composition = [
         item for item in mappings
-        if not item.scope_suppressed and item.attribute_id in affected_attributes and not is_composition_mapping(item)
+        if not item.scope_suppressed and item.attribute_id in affected_attributes and not _is_composition_mapping(item)
     ]
     if active_non_composition and not replace_existing:
         keys = sorted({_text(getattr(item, "mapping_key", "")) for item in active_non_composition} - {""})
@@ -504,6 +773,24 @@ async def save_logical_composition(
                  "stale_mapping_keys": keys, "requires_existing_mapping_replacement": True,
                  "effects": {"logical_plan": "saved", "existing_mappings": "active", "replacement": "awaiting_confirmation"},
                  "message": "逻辑合并已保存；替换已有直接映射需要用户确认。"}, "needs_action", True)
+    return await _persist_logical_composition(
+        db, payload, conversation, project_id, ontology_id, target, plan, entity, attributes, mappings, rows,
+        layout_saved=True,
+    )
+
+
+async def _persist_logical_composition(
+    db, payload, conversation, project_id, ontology_id, target, plan, entity, attributes, mappings, rows,
+    *, layout_saved=False,
+):
+    if not layout_saved:
+        await _save_layout(db, project_id=project_id, ontology_id=ontology_id, target=target, plan=plan)
+    if entity is None:
+        return ({"success": True, "op": COMPOSITION_LINEAGE_OPERATION, "outcome": "needs_object",
+                 "target": target, "plan_digest": plan_digest(plan),
+                 "effects": {"logical_plan": "saved", "field_mappings": "not_created", "target_object": "missing"},
+                 "message": "合并血缘已保存；目标对象尚不存在，尚未生成对象映射。"}, "needs_action", True)
+    affected_attributes = {row["attribute"].id for row in rows}
     objects = {int(attribute.id): attribute for attribute in attributes}
     mapping_rows: list[OntologyFieldMapping] = []
     rule_versions: list[OntologyMappingRuleVersion] = []
@@ -612,13 +899,61 @@ async def save_logical_composition(
     new_keys = {item["mapping_key"] for item in rows}
     for mapping in mappings:
         if _text(mapping.mapping_key) in new_keys or (
-            mapping.attribute_id not in affected_attributes and not is_composition_mapping(mapping)
+            mapping.attribute_id not in affected_attributes and not _is_composition_mapping(mapping)
         ):
             continue
         if not bool(mapping.scope_suppressed):
             mapping.scope_suppressed = True
             mapping.scope_suppressed_reason = "已由逻辑合并中间表血缘接管"
             mapping.scope_suppressed_at = now
+    identity_rule, branch_refs = _build_identity(plan, entity=entity, target=target, project_id=project_id)
+    primary_ds = identity_rule["datasource_id"]
+    primary_table = identity_rule["primary_source_table"]
+    primary_keys = identity_rule["source_key_fields"]
+    entity.platform_identity_uid = identity_rule["object_type_uid"]
+    entity.source_refs = branch_refs
+    sources = [_text(item) for item in plan["sources"] if _text(item)]
+    entity.source_datasource_ids = sorted({_source_parts(source)[0] for source in sources})
+    branch_datasource_ids = set(entity.source_datasource_ids)
+    for attribute in attributes:
+        attr_key = _text(attribute.attr_key or attribute.name_en).casefold()
+        if _is_generated_identity_attribute(attribute):
+            attribute.source_field_refs = {
+                "datasource_id": primary_ds,
+                "table_name": primary_table,
+                "field_name": primary_keys[0],
+                "field_type": attribute.data_type,
+                "identity_rule": identity_rule,
+                "source_lineage_type": "object_composition",
+                "composition": identity_rule["composition"],
+            }
+            continue
+        if attr_key in {"composition_source", "source_branch"}:
+            refs = attribute.source_field_refs if isinstance(attribute.source_field_refs, Mapping) else {}
+            fields = refs.get("fields") if isinstance(refs.get("fields"), list) else [refs]
+            referenced_ids = set()
+            for ref in fields:
+                if not isinstance(ref, Mapping):
+                    continue
+                try:
+                    referenced_ids.add(int(ref.get("datasource_id") or ref.get("data_source_id") or 0))
+                except (TypeError, ValueError):
+                    continue
+            if referenced_ids - branch_datasource_ids:
+                attribute.source_field_refs = None
+    db.add(AuditLog(user_id=payload.get("current_user_id") or getattr(conversation, "user_id", None),
+                     action="ontology.composition.lineage_save", module="ontology", resource_type="ontology",
+                     resource_id=ontology_id, new_value={"target": target, "plan_digest": plan_digest(plan),
+                     "mapping_keys": sorted(new_keys), "branch_ids": [_branch_id(source) for source in sources]}))
+    await db.flush()
+    return ({"success": True, "op": COMPOSITION_LINEAGE_OPERATION, "outcome": "applied", "target": target,
+             "plan_digest": plan_digest(plan), "branch_ids": [_branch_id(source) for source in sources],
+             "mapping_count": len(mapping_rows), "rule_version_count": len(rule_versions),
+             "identity_rule": identity_rule,
+             "next_step": "逻辑合并血缘已保存，未创建持久化中间表数据源。请编译规则并创建发布候选；数据同步时会直接读取 A/B 来源行写入本体。"}, "completed", True)
+
+
+def _build_identity(plan, *, entity, target, project_id):
     sources = [_text(item) for item in (plan.get("sources") or []) if _text(item)]
     kind = _text(plan.get('kind') or 'union').lower()
     driver_index = _join_driver_index(plan, sources) if kind == 'join' else 0
@@ -654,7 +989,6 @@ async def save_logical_composition(
                         "joins": _normalized_joins(plan, sources) if kind == "join" else []},
     }
     identity_rule = platform_identity_rule(identity_rule, uid)
-    entity.platform_identity_uid = uid
     branch_refs = []
     joins = _normalized_joins(plan, sources) if kind == "join" else []
     for index, source in enumerate(sources):
@@ -678,45 +1012,7 @@ async def save_logical_composition(
     for index, ref in enumerate(branch_refs):
         ref["branch_id"] = _branch_id(sources[index])
         ref["branch_alias"] = f"c{index}"
-    entity.source_refs = branch_refs
-    entity.source_datasource_ids = sorted({*[_source_parts(source)[0] for source in sources]})
-    branch_datasource_ids = set(entity.source_datasource_ids)
-    for attribute in attributes:
-        attr_key = _text(attribute.attr_key or attribute.name_en).casefold()
-        if _is_generated_identity_attribute(attribute):
-            attribute.source_field_refs = {
-                "datasource_id": primary_ds,
-                "table_name": primary_table,
-                "field_name": primary_keys[0],
-                "field_type": attribute.data_type,
-                "identity_rule": identity_rule,
-                "source_lineage_type": "object_composition",
-                "composition": identity_rule["composition"],
-            }
-            continue
-        if attr_key in {"composition_source", "source_branch"}:
-            refs = attribute.source_field_refs if isinstance(attribute.source_field_refs, Mapping) else {}
-            fields = refs.get("fields") if isinstance(refs.get("fields"), list) else [refs]
-            referenced_ids = set()
-            for ref in fields:
-                if not isinstance(ref, Mapping):
-                    continue
-                try:
-                    referenced_ids.add(int(ref.get("datasource_id") or ref.get("data_source_id") or 0))
-                except (TypeError, ValueError):
-                    continue
-            if referenced_ids - branch_datasource_ids:
-                attribute.source_field_refs = None
-    db.add(AuditLog(user_id=payload.get("current_user_id") or getattr(conversation, "user_id", None),
-                    action="ontology.composition.lineage_save", module="ontology", resource_type="ontology",
-                    resource_id=ontology_id, new_value={"target": target, "plan_digest": plan_digest(plan),
-                    "mapping_keys": sorted(new_keys), "branch_ids": [_branch_id(source) for source in sources]}))
-    await db.flush()
-    return ({"success": True, "op": COMPOSITION_LINEAGE_OPERATION, "outcome": "applied", "target": target,
-             "plan_digest": plan_digest(plan), "branch_ids": [_branch_id(source) for source in sources],
-             "mapping_count": len(mapping_rows), "rule_version_count": len(rule_versions),
-             "identity_rule": identity_rule,
-             "next_step": "逻辑合并血缘已保存，未创建持久化中间表数据源。请编译规则并创建发布候选；数据同步时会直接读取 A/B 来源行写入本体。"}, "completed", True)
+    return identity_rule, branch_refs
 
 
 __all__ = ["COMPOSITION_LINEAGE_OPERATION", "save_logical_composition"]

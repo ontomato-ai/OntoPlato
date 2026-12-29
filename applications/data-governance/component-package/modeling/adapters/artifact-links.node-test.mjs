@@ -6,9 +6,10 @@ import { artifactLinkTarget, artifactPathFromHref, artifactPreviewFailure } from
 test('artifact paths follow the platform contract and preserve Chinese names', () => {
   assert.equal(artifactPathFromHref('outputs/数据源语义识别清单.md'), 'outputs/数据源语义识别清单.md')
   assert.equal(artifactPathFromHref('./outputs/a%20b.csv'), 'outputs/a b.csv')
-  assert.equal(artifactPathFromHref('/outputs/数据源语义识别清单.md'), null)
+  assert.equal(artifactPathFromHref('/outputs/数据源语义识别清单.md'), 'outputs/数据源语义识别清单.md')
   assert.equal(artifactPathFromHref('https://example.test/outputs/a.md'), null)
   assert.equal(artifactPathFromHref('outputs/../secret.txt'), null)
+  assert.equal(artifactPathFromHref('/outputs/../secret.txt'), null)
   assert.equal(artifactPathFromHref('outputs//a.md'), null)
   assert.equal(artifactPathFromHref('outputs/./a.md'), null)
   assert.equal(artifactPathFromHref('outputs/'), null)
@@ -25,7 +26,8 @@ test('artifact targets bind only the referencing session and run', () => {
   assert.equal(new Set([first.target.sessionId, second.target.sessionId, third.target.sessionId]).size, 3)
   assert.match(artifactLinkTarget({href, sessionId:'session-A', runId:''}).error, /无法确认/)
   assert.match(artifactLinkTarget({href, sessionId:'', runId:'run-A'}).error, /无法确认/)
-  assert.match(artifactLinkTarget({href:'/outputs/数据源语义识别清单.md', sessionId:'session-A', runId:'run-A'}).error, /格式无效/)
+  assert.equal(artifactLinkTarget({href:'/outputs/数据源语义识别清单.md', sessionId:'session-A', runId:'run-A'}).target.path, 'outputs/数据源语义识别清单.md')
+  assert.match(artifactLinkTarget({href:'/outputs/../secret.md', sessionId:'session-A', runId:'run-A'}).error, /格式无效/)
   assert.equal(artifactLinkTarget({href:'https://example.test/a', sessionId:'session-A', runId:'run-A'}), null)
 })
 

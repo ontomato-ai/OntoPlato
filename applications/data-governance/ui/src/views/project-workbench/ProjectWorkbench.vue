@@ -1106,6 +1106,9 @@ watch(governanceTodoSummary, summary => {
 const workbenchCoverageSummary = ref({})
 const workbenchCoverageLoading = ref(false)
 let workbenchCoverageRequestId = 0
+let workbenchQualityRequestId = 0
+let workbenchQuestionRequestId = 0
+let workbenchRailGeneration = 0
 const workbenchQuestionSummary = ref({})
 const workbenchQuestionLoading = ref(false)
 const modelingDecisionTrace = ref(null)
@@ -1120,6 +1123,11 @@ let backgroundHydrationState = { key: '', promise: null }
 
 function isWorkbenchProjectCurrent(pid, lifecycle = null) {
   return Number(projectId.value) === pid && (!lifecycle || lifecycle.isCurrent())
+}
+
+function isWorkbenchContextCurrent(pid, ontologyId = 0, lifecycle = null) {
+  return isWorkbenchProjectCurrent(pid, lifecycle)
+    && (!ontologyId || Number(currentOntologyId.value) === Number(ontologyId))
 }
 
 function normalizeWorkbenchModule(view) {
@@ -1198,6 +1206,22 @@ const loadingWorkbenchTreeTabs = reactive({
   knowledge: false,
   analyticsSemantics: false,
   questions: false,
+})
+
+// Switching ontology or business version invalidates every in-flight resource
+// read. Late A responses must not populate B's tree, validation state or
+// version-derived summary, even when the UI returns to A quickly.
+watch(currentOntologyId, () => {
+  workbenchRailGeneration += 1
+  workbenchCoverageRequestId += 1
+  workbenchQuestionRequestId += 1
+  workbenchQualityRequestId += 1
+  for (const key of Object.keys(loadedWorkbenchTreeTabs)) loadedWorkbenchTreeTabs[key] = false
+  for (const key of Object.keys(loadingWorkbenchTreeTabs)) loadingWorkbenchTreeTabs[key] = false
+  backgroundHydrationState = { key: '', promise: null }
+  if (['knowledge', 'questions', 'analyticsSemantics'].includes(activeRailTab.value)) {
+    void ensureWorkbenchRailTabLoaded(activeRailTab.value, { force: true })
+  }
 })
 
 const expandedKeysByTab = ref({
@@ -2713,7 +2737,8 @@ const buildQuestionTree = () => workbenchResourceBuilders.value.buildQuestionTre
 async function loadWorkbenchQualitySummary(projectIdValue = projectId.value, ontologyIdValue = currentOntologyId.value, lifecycle = null) {
   const pid = Number(projectIdValue || 0)
   const ontologyId = Number(ontologyIdValue || 0)
-  const isCurrent = () => isWorkbenchProjectCurrent(pid, lifecycle)
+  const requestId = ++workbenchQualityRequestId
+  const isCurrent = () => requestId === workbenchQualityRequestId && isWorkbenchContextCurrent(pid, ontologyId, lifecycle)
   if (!pid || !ontologyId) {
     if (isCurrent()) workbenchQualitySummary.value = {}
     return
@@ -2749,9 +2774,9 @@ async function loadWorkbenchQualitySummary(projectIdValue = projectId.value, ont
 async function loadWorkbenchCoverageSummary(projectIdValue = projectId.value, ontologyIdValue = currentOntologyId.value, lifecycle = null) {
   const pid = Number(projectIdValue || 0)
   const ontologyId = Number(ontologyIdValue || 0)
-  if (!isWorkbenchProjectCurrent(pid, lifecycle)) return
+  if (!isWorkbenchContextCurrent(pid, ontologyId, lifecycle)) return
   const requestId = ++workbenchCoverageRequestId
-  const isCurrent = () => requestId === workbenchCoverageRequestId && isWorkbenchProjectCurrent(pid, lifecycle)
+  const isCurrent = () => requestId === workbenchCoverageRequestId && isWorkbenchContextCurrent(pid, ontologyId, lifecycle)
   if (!pid || !ontologyId) {
     workbenchCoverageSummary.value = {}
     workbenchCoverageLoading.value = false
@@ -3001,7 +3026,8 @@ async function handleModelingScopeLocateMapping(conflict = {}) {
 async function loadWorkbenchQuestionSummary(projectIdValue = projectId.value, ontologyIdValue = currentOntologyId.value, lifecycle = null) {
   const pid = Number(projectIdValue || 0)
   const ontologyId = Number(ontologyIdValue || 0)
-  const isCurrent = () => isWorkbenchProjectCurrent(pid, lifecycle)
+  const requestId = ++workbenchQuestionRequestId
+  const isCurrent = () => requestId === workbenchQuestionRequestId && isWorkbenchContextCurrent(pid, ontologyId, lifecycle)
   if (!pid || !ontologyId) {
     if (isCurrent()) workbenchQuestionSummary.value = {}
     return
@@ -3374,7 +3400,8 @@ async function ensureWorkbenchRailTabLoaded(key = activeRailTab.value, options =
   const pid = Number(options.projectId ?? projectId.value ?? 0)
   const ontologyId = Number(options.ontologyId ?? currentOntologyId.value ?? 0)
   const lifecycle = options.lifecycle || null
-  const isCurrent = () => isWorkbenchProjectCurrent(pid, lifecycle)
+  const generation = workbenchRailGeneration
+  const isCurrent = () => generation === workbenchRailGeneration && isWorkbenchContextCurrent(pid, ontologyId, lifecycle)
   if (!pid || !localStorage.getItem('accessToken') || !isCurrent()) return
   /**
    * 跳过的条件必须是"已加载过**且树上真的有内容**"（用户 2026-09-25 报的必现 BUG）：

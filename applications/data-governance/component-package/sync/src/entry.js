@@ -1,3 +1,4 @@
+/* global window, URLSearchParams, setTimeout */
 import { createApp, defineComponent, h, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, shallowReactive, useSlots } from 'vue'
 import { bindFeature, sections } from './feature-members'
 export { GewuSyncApiSources, GewuSyncFlows, GewuSyncTools } from './feature-members'
@@ -19,6 +20,8 @@ import StartSyncV2 from '@/views/v2/StartSyncV2.vue'
 import SyncWizardV2 from '@/views/v2/SyncWizardV2.vue'
 import { useProjectStore } from '@/stores/project'
 import { clearSyncPlatformBridge, setSyncPlatformBridge } from './bridge.js'
+import { publishPlatformOntologyThroughBridge } from '../../shared/platform-ontology-publish.mjs'
+import { createSyncPlatformOntologyBridge } from './platform-ontology-bridge.mjs'
 
 // Replaced at build time with every CSS asset emitted by Vite (the original
 // scoped styles of the sync Vue components).
@@ -176,19 +179,24 @@ export default defineComponent({
     }
 
     function writeResultData(result, what) {
-      if (!result || result.decision !== 'confirm') throw new Error(`${what}已取消`)
+      if (result?.decision === 'cancel') throw Object.assign(new Error(`${what}已取消`), { code: 'USER_CANCELLED', outcomeKind: 'cancelled' })
+      if (!result || result.decision !== 'confirm') throw Object.assign(new Error(`${what}未收到回执`), { outcomeKind: 'unknown' })
       const response = result.response
       if (!response || response.kind !== 'dispatched') throw new Error(response?.message || `${what}未执行`)
       const outcome = response.outcome
       if (outcome?.kind === 'success') return outcome.data ?? {}
-      throw new Error(outcome?.message || `${what}失败`)
+      const failure = new Error(outcome?.message || `${what}失败`)
+      failure.code = outcome?.code || response?.code || ''
+      failure.outcomeKind = outcome?.kind || response?.kind || ''
+      failure.outcome = outcome || null
+      throw failure
     }
 
 
     // Route the original views' axios-shaped calls onto the member's platform reads and named operations.
     // No synchronization request leaves the browser from this component.
     const platformBridge = {
-      async request({ method, url, params, body }) {
+      async request({ method, url, params, body, isCurrent }) {
         const path = String(url || '').split('?')[0]
         if (!router) throw Error('数据同步面板已关闭')
         if (placement.value && !/^\/v1\/(application\/targets$|ontology\/)/.test(path)) {
@@ -228,6 +236,32 @@ export default defineComponent({
             targetWarning.value = '目标系统读取失败，请刷新重试。'
             throw cause
           }
+        }
+        if (method === 'GET' && path === '/v1/ontology/publish-platform') {
+          const ontologyId = Number(params?.ontology_id || params?.ontologyId || 0)
+          if (!Number.isSafeInteger(ontologyId) || ontologyId <= 0) {
+            throw Object.assign(new Error('请先明确选择要核对的本体；未写入任何内容'), { code: 'PLATFORM_ONTOLOGY_SELECTION_REQUIRED' })
+          }
+          const ontologyBridge = createSyncPlatformOntologyBridge(member, writeResultData)
+          return await ontologyBridge.previewPlatformOntologyPublish(ontologyId)
+        }
+        if (method === 'POST' && path === '/v1/ontology/publish-platform') {
+          const ontologyId = Number(body?.ontology_id || 0)
+          if (!Number.isSafeInteger(ontologyId) || ontologyId <= 0) {
+            throw Object.assign(new Error('请先明确选择要发布的本体；未写入任何内容'), { code: 'PLATFORM_ONTOLOGY_SELECTION_REQUIRED' })
+          }
+          const project = Number(params?.project_id || body?.project_id || context.projectId || 0)
+          const stillCurrent = () => !!router && Number(context.projectId) === project &&
+            (typeof isCurrent !== 'function' || isCurrent() === true)
+          const ontologyBridge = createSyncPlatformOntologyBridge(member, writeResultData)
+          const action = body?.action === undefined ? 'start' : body.action
+          const planId = body?.plan_id ?? body?.planId
+          if (!['start', 'resume', 'stop'].includes(action)) {
+            throw Object.assign(new Error('分步发布动作无法识别；未写入任何内容'), { code: 'PLATFORM_ONTOLOGY_PUBLISH_INVALID_PREVIEW' })
+          }
+          return await publishPlatformOntologyThroughBridge(ontologyBridge, {
+            ontologyId, projectId: project, action, ...(planId ? { planId: String(planId) } : {}), isCurrent: stillCurrent,
+          })
         }
         if (method === 'POST' && path === '/v1/analytics-semantics/publish-native') {
           // Targetless platform operations cannot use useMemberOperation: that

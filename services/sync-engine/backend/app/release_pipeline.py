@@ -125,6 +125,7 @@ async def execute_publication_target(
     include_related_classes: bool = True,
     plan_prevalidated: bool = False,
     issue_skip_scope: dict[str, Any] | None = None,
+    native_session=None,
 ) -> dict[str, Any]:
     require_target_ready(plan, publication_target_key(target))
     target_type = str(target.get("target_type") or "").strip().lower()
@@ -172,7 +173,12 @@ async def execute_publication_target(
     else:
         if not target_plugin_registry.publishable(target_type):
             raise ValueError(target_plugin_registry.unavailable_reason(target_type))
-        sink_factory = lambda: target_plugin_registry.build_sink(target)
+        if target_type == "platform":
+            if not native_session or write_data is False or any((issue_skip_scope or {}).values()) or execution_policy:
+                raise ValueError("原生目标仅支持单独授权的手动实例写入")
+            sink_factory = lambda: target_plugin_registry.build_sink(target, native_session=native_session)
+        else:
+            sink_factory = lambda: target_plugin_registry.build_sink(target)
 
     # 源读连接池大小由主服务性能调度动态下发（每次执行新建池，即时生效）。
     from app.runtime_config import get_int as _runtime_get_int
@@ -217,8 +223,8 @@ async def execute_publication_target(
         source_batch_max_bytes=source_batch_max_bytes,
         sink_batch_size=sink_batch_size,
         # Reuse the pinned plan for both single-scan microbatches and closed-scope writes.
-        stream_objects=bool(settings.DATA_SYNC_STREAMING_OBJECT_FLUSH),
-        stream_sealed_scopes=bool(settings.DATA_SYNC_STREAMING_OBJECT_FLUSH),
+        stream_objects=target_type != "platform" and bool(settings.DATA_SYNC_STREAMING_OBJECT_FLUSH),
+        stream_sealed_scopes=target_type != "platform" and bool(settings.DATA_SYNC_STREAMING_OBJECT_FLUSH),
         verify_source_window=verify_source_window if settings.DATA_SYNC_CONTEXT_MODE == 'host' else None,
         reconcile_target_relations=target_type == 'postgresql',
         llm_runner=build_llm_structuring_runner(control_runtime.connection),

@@ -51,10 +51,11 @@ def test_preflight_projects_unique_scoped_skips_without_changing_execution_scope
     assert '来源 7.orders 缺少修订号。' in source_warnings[0]['message']
     assert [(warning['relationship_key'], warning['relationship_title'], warning['code'])
             for warning in warnings if warning.get('relationship_key')] == [
-        ('a_c', '发生退货', 'relationship_endpoint_skipped'),
+        ('a_c', '发生退货', 'relationship_instances_skipped'),
     ]
     assert resolution == frozen_resolution
-    assert resolution['skip_scope']['relationships'] == ['a_b', 'a_c', 'c_c']
+    # 暂缓物化关系不是执行缺口，即使它的端点对象被跳过也不产生关系级 skip。
+    assert resolution['skip_scope']['relationships'] == ['a_b', 'c_c']
 
 
 def test_preflight_relationship_warning_explains_actual_realization():

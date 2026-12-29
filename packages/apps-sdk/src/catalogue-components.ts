@@ -23,6 +23,7 @@ const LAZY: Record<string, () => Promise<Component>> = {
   AgentChat: () => import("./chat/AgentChat.vue").then((module) => module.default),
   AgentPicker: () => import("./chat/AgentPicker.vue").then((module) => module.default),
   AgentAvatar: () => import("@ontomato/agent-shell-ui").then((module) => module.AgentAvatar),
+  GewuBusinessQuestions: () => import("./entries/gewu-modeling").then((module) => module.GewuBusinessQuestions),
   GewuSessionList: () => import("./entries/gewu-modeling").then((module) => module.GewuSessionList),
   GewuSourceBrowser: () => import("./entries/gewu-modeling").then((module) => module.GewuSourceBrowser),
   GewuOntologyGraph: () => import("./entries/gewu-modeling").then((module) => module.GewuOntologyGraph),

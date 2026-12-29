@@ -997,14 +997,37 @@ function optionOwner(option?: { label: string; checked: boolean }) {
   return { handler, basis };
 }
 
-async function optionRequest(handler: { binding: { kind: "PlatformOperation"; id: string }; targetType: string }) {
+async function optionRequest(handler: { binding: { kind: "PlatformOperation"; id: string }; targetType: string }, projectionId = "run") {
   const panel = await mocks.panel(); panel.manifest.state.task.type.objectType = "test:Thing";
-  mocks.projection.mockResolvedValue({ id: "run", name: "Perform", componentId: "run", binding: handler.binding,
+  mocks.projection.mockResolvedValue({ id: projectionId, name: "Perform", componentId: "run", binding: handler.binding,
     inputs: { task: { kind: "object", objectType: handler.targetType } } });
   const { intentId: _unused, ...request } = { ...action(), operationId: "run.perform",
     call: { target: { kind: "object" as const, objectType: handler.targetType, primaryKey: "opaque-key" }, input: { value: 7 } } };
   return request;
 }
+
+it("keeps the frozen publish basis without another prompt only on a live direct ontology action", async () => {
+  const { handler, basis } = optionOwner();
+  handler.handlerRef = "gewu.publishPlatformOntology";
+  const additive = { summary: "Create", total: 0, objects: [], basis, directHumanAction: true as const };
+  handler.inspectImpact.inspect.mockResolvedValue(additive);
+  const other = await optionRequest(handler);
+  expect((await prepareHumanPanelOperation(owner, credentials, other)).confirmation.kind).toBe("impact");
+  const request = await optionRequest(handler, "builtin-product-gewu-data-sync-state");
+  const prepared = await prepareHumanPanelOperation(owner, credentials, request);
+  expect(prepared.confirmation).toEqual({ kind: "none" });
+  expect(prepared).not.toHaveProperty("basis");
+  expect(intents.get(prepared.intentId)).toMatchObject({ basis, dispatched: false });
+  await dispatchHumanPanelOperation(owner, credentials, prepared.intentId);
+  expect(handler.execute).toHaveBeenCalledWith(expect.anything(), request.call.target, request.call.input, prepared.intentId, basis);
+  const preview = await prepareHumanPanelOperation(owner, { ...credentials, executionKind: "preview" }, request);
+  expect(preview.confirmation.kind).toBe("impact");
+  const agent = await prepareLiveAction({ ...request, intentId: uuid(44) });
+  expect(agent.confirmation.kind).toBe("impact");
+  expect(agent.autoMode).toBe(false);
+  handler.handlerRef = "test.perform";
+  expect((await prepareHumanPanelOperation(owner, credentials, request)).confirmation.kind).toBe("impact");
+});
 
 it("hands the person's answer to the owner's option to execute, or the option's starting value when none is given", async () => {
   const option = { label: "Also delete these panels and projections", checked: true };
@@ -2827,3 +2850,23 @@ it("resolves an unmapped input to a localized unavailable description and refuse
     .rejects.toMatchObject({ status: 422, code: "MARKET_INPUT_UNMAPPED", message: reason });
   expect(intents.size).toBe(0);
 });
+
+it.each(["gewu.materializeObjectComposition", "gewu.createCanvasCompositionDataset"])(
+  "requires a person to confirm %s even with the session toggle off", async handlerRef => {
+    automatic = true;
+    const { handler } = optionOwner();
+    handler.handlerRef = handlerRef;
+    const registration = mockRegisteredOperation(handler);
+    try {
+      const request = await optionRequest(handler);
+      const prepared = await prepareLiveAction({ ...request, intentId: uuid(62) });
+      expect(intents.get(prepared.intentId)?.source).toMatchObject({ kind: "agent-page", autoMode: false });
+      expect(mocks.request.mock.calls.some(([path]) => path === "/v1/channel/user-questions")).toBe(true);
+      expect(handler.execute).not.toHaveBeenCalled();
+      await dispatchHumanPanelOperation(owner, credentials, prepared.intentId);
+      expect(handler.execute).toHaveBeenCalledTimes(1);
+    } finally {
+      registration.mockRestore();
+    }
+  },
+);

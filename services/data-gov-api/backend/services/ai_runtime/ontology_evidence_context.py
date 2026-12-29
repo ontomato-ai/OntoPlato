@@ -547,7 +547,7 @@ async def build_ontology_evidence_context(
                 "project_id": project_id,
                 "query": knowledge_query,
                 "intent": "ontology_modeling",
-                "limit": 8,
+                "limit": 30,
             })
         except Exception:
             knowledge_result = None
@@ -555,7 +555,7 @@ async def build_ontology_evidence_context(
         db=db,
         project_id=project_id,
         query=knowledge_query,
-        limit=8,
+        limit=30,
     )
     business_questions = await _collect_business_questions(
         db,

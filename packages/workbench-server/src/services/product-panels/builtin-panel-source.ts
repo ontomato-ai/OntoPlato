@@ -42,7 +42,7 @@ export interface BuiltinPanelSourceEntry {
 
 export async function optionalTextFile(file: string): Promise<string | undefined> {
   try {
-    return await readFile(file, "utf8");
+    return (await readFile(file, "utf8")).replace(/\r\n/g, "\n");
   } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "ENOENT") return undefined;
     throw error;
@@ -71,7 +71,7 @@ export async function parseBuiltinPanelCollection(
       const [registration, descriptor, html, module, recipes, projectionFile] = await Promise.all([
         readFile(path.join(dir, "registration.json"), "utf8"),
         readFile(path.join(dir, "panel.json"), "utf8"),
-        readFile(path.join(dir, "panel.html"), "utf8"),
+        readFile(path.join(dir, "panel.html"), "utf8").then(text => text.replace(/\r\n/g, "\n")),
         optionalTextFile(path.join(dir, "panel.mjs")),
         optionalTextFile(path.join(dir, "recipes.md")),
         optionalTextFile(path.join(dir, "projections.json")),

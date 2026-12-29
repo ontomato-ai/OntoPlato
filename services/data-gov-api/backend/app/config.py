@@ -267,6 +267,8 @@ class Settings(BaseSettings):
     ONTOLOGY_MANAGER_PLUGIN_AUTO_ENABLE: bool = False
     PLUGIN_RUNTIME_CONTEXT_BASE_URL: Optional[str] = None
     DATA_SYNC_INTERNAL_TOKEN: str = ""
+    GEWU_NATIVE_PROJECT_ID: int = 0
+    GEWU_NATIVE_APPROVAL: str = ""
     # 关系上下文（在线关系型数据源的「多表/跨跳关系」）的内部硬上限。
     # 2026-10-23 终态：不再有用户可调的 relation_context_max_*；这三个 env 只给
     # 运维在容量评估后调整平台安全边界，data-sync 不再下发每批预算。

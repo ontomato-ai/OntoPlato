@@ -41,7 +41,7 @@ test('reconnect only reconciles history and model; explicit continuation needs s
   const run=stoppedWrite(),state=interruptedModeling(run)
   const log=[],ctx={id:ref('s'),recovery:ref(state),busy:ref(false),loading:ref(false),switching:ref(false),submittingTurn:ref(false),
     backgroundRunning:ref(false),listLoading:ref(false),reloadList:()=>log.push('directory'),
-    question:ref(null),modelingSession:ref(true),savingMode:ref(false),modeError:ref(false),readSessionMode:async()=>{},
+    question:ref(null),modelingSession:ref(true),nativeSession:ref(true),savingMode:ref(false),modeError:ref(false),readSessionMode:async()=>{},
     input:ref(''),notice:ref(''),nativeModelContext:ref({projectId:7,ontologyId:0,emptyProject:true}),
     manualOpen:ref(false),directMappingOpen:ref(false),directPreview:ref(null),document:{visibilityState:'visible'},
     canvasEvidence,scheduleModelRead:()=>log.push('scheduleRead'),editableModel:()=>ctx.liveCanvas.ready(),nextTick:async()=>{},refreshHistory:async()=>{log.push('history');return run.id},liveCanvas:{ready:()=>true},
@@ -279,7 +279,7 @@ test('only an explicit current-session choice changes host settings, never repli
   const id=ref('first'),busy=ref(false),sessionRun=ref({id:'r'}),session=ref(true)
   let change,dispose
   const ctx={inject:()=>port,ref,computed:fn=>({get value(){return fn()}}),watch:(_,fn)=>{change=fn;fn()},
-    onBeforeUnmount:fn=>{dispose=fn},id,modelingSession:session,sessionRun,busy,switching:ref(false),askSubmittingId:ref('')}
+    onBeforeUnmount:fn=>{dispose=fn},id,modelingSession:session,nativeSession:session,sessionRun,busy,switching:ref(false),askSubmittingId:ref('')}
   const mode=Function(...Object.keys(ctx),setting+';return {confirmBeforeExecute,changeSessionMode}')(...Object.values(ctx))
   const switchTo=async key=>{id.value=key;change();await Promise.resolve()}
   await switchTo('second');pending.resolve(false);await pending.promise
