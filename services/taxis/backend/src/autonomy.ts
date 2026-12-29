@@ -407,7 +407,7 @@ export async function applyPlan(p: Project, plan: Payload<"SavePlanDraft">, sett
       added > 0 &&
       settings.added + added <= policy.additionalTaskLimit
     : actual.tasks.length <= policy.initialTaskLimit;
-  if (!safe || actual.tasks.some((t) => !prior.has(t.key) && (t.workflow || t.execution))) {
+  if (!safe || actual.tasks.some((t) => !prior.has(t.key) && (t.workflow || t.execution || t.effectKey))) {
     await p.decision(
       "delegation",
       candidate.planId,

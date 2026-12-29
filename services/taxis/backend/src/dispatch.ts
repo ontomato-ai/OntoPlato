@@ -1,7 +1,7 @@
 import { requireThat, type Task } from "./contracts.js";
 import { available, qualified, roster } from "./staffing.js";
 import { verifyTarget } from "./resources.js";
-import { Project } from "./project.js";
+import type { Project } from "./project.js";
 
 interface Entry {
   id: string;
@@ -36,13 +36,15 @@ export async function revoke(p: Project, id: string, reason: string) {
   await p.db.query("UPDATE work SET status='planned' WHERE id=$1", [ended.rows[0].work_id]);
   await p.db.query("UPDATE timer SET status='cancelled' WHERE assignment_id=$1 AND status='pending'", [id]);
   const external = await p.db.query(
-    `SELECT e.id FROM execution e JOIN outbox o ON e.id=o.execution_id
-    WHERE e.assignment_id=$1 AND (e.status IN ('running','unknown') OR (e.status='queued' AND o.status='leased'))`,
+    `SELECT e.id,e.kind FROM execution e JOIN outbox o ON e.id=o.execution_id
+    WHERE e.assignment_id=$1 AND (e.status IN ('running','unknown') OR
+      (e.status='queued' AND (e.submit_started_at IS NOT NULL OR o.status='leased' OR o.last_error='TRANSPORT_UNCERTAIN')))`,
     [id],
   );
   for (const e of external.rows) {
     await p.db.query("INSERT INTO cancellation(execution_id) VALUES ($1) ON CONFLICT DO NOTHING", [e.id]);
-    await p.openIssue("verify_external_effect:" + e.id, id);
+    if (e.kind === "work") await p.verifyEffect(id, e.id);
+    else await p.openIssue("verify_external_effect:" + e.id, id);
   }
   await p.db.query(
     `UPDATE execution SET status='cancelled',updated_at=now()
@@ -110,6 +112,38 @@ async function resolveInputs(p: Project, entry: Entry) {
 export async function liveInputs(p: Project, assignmentId: string) {
   const check = await p.db.query("SELECT inputs_valid($1) AS valid", [assignmentId]);
   return Boolean(check.rows[0].valid);
+}
+
+// Project commands and worker admission both hold the project lock. A changed
+// assignee, node key, or adapter must not create a new route around an open review.
+export async function effectHolds(p: Project) {
+  const result = await p.db.query<{
+    work_id: string;
+    effect_key: string;
+    execution_id: string;
+    effect_outcome: "occurred" | "not_occurred" | null;
+    has_ref: boolean;
+    explicit: boolean;
+  }>(
+    `SELECT a.work_id,coalesce(c.spec->>'effectKey',w.work_key) AS effect_key,
+       i.effect_execution_id AS execution_id,i.effect_outcome, e.external_ref IS NOT NULL AS has_ref,
+       c.spec ? 'effectKey' AS explicit
+     FROM issue i JOIN assignment a ON a.id=i.assignment_id
+     JOIN execution e ON e.id=i.effect_execution_id
+     JOIN work w ON w.id=a.work_id JOIN work_contract c ON c.id=a.contract_id
+     WHERE i.project_id=$1 AND i.effect_execution_id IS NOT NULL
+       AND (i.status='open' OR i.effect_outcome='occurred' OR
+            (i.effect_outcome='not_occurred' AND NOT EXISTS (
+               SELECT 1 FROM decision d JOIN decision confirmation
+                 ON confirmation.project_id=d.project_id AND confirmation.subject_id=i.id
+                   AND confirmation.kind='coordination' AND confirmation.verdict='not_occurred'
+               WHERE d.project_id=i.project_id AND d.kind='execution'
+                 AND d.subject_id=e.id AND d.verdict='retry' AND d.decided_at>=confirmation.decided_at)))
+     ORDER BY i.status='open' DESC, i.effect_outcome='occurred' DESC, i.created_at`,
+    [p.id],
+  );
+  return (workId: string, key: string) =>
+    result.rows.find((h) => h.effect_key === key || (!h.effect_outcome && h.work_id === workId));
 }
 
 async function issue(p: Project, entry: Entry, actor: string, bindingId: string, inputs: BoundInput[]) {
@@ -186,11 +220,26 @@ export async function advance(p: Project, change?: { workId: string; actor: stri
       "WORK_NOT_IN_PLAN",
     );
   const members = await roster(p);
+  const holds = await effectHolds(p);
   for (const entry of candidates.rows) {
     const actor = change?.workId === entry.work_id ? change.actor : entry.assignee;
     const binding = await p.binding(actor, ["worker", "pm", "owner"]);
     const { inputs, reasons } = await resolveInputs(p, entry);
     const member = members.find((m) => m.actor === actor);
+    const effectKey = entry.spec.effectKey ?? entry.work_key;
+    const held = holds(entry.work_id, effectKey);
+    // An unmarked legacy task may still be handed to a human for investigation.
+    const automated = entry.spec.execution ? "adapter" in entry.spec.execution : member?.automated;
+    if (held?.effect_outcome === "not_occurred") {
+      if (change?.workId === entry.work_id && p.actor === p.row.owner_id) {
+        await p.decision("execution", held.execution_id, "retry", "Owner authorized replacement assignment");
+      } else reasons.push("effect_retry_requires_owner");
+    } else if (
+      held &&
+      (held.effect_outcome || held.explicit || !held.has_ref || entry.spec.effectKey || automated)
+    ) {
+      reasons.push(held.effect_outcome ? "effect_already_occurred" : "verify_external_effect");
+    }
     if (member && (!qualified(member, entry.spec) || !available(member)))
       reasons.push("assignee_unavailable");
     if (entry.held) reasons.push("withdrawn");

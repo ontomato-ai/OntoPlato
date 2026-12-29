@@ -42,6 +42,19 @@ describe("Taxis built-in project view", () => {
     post.mockResolvedValueOnce({ data: [{ answer: [{ title: "hidden" }] }] });
     await expect(rows("projects", "", signal)).rejects.toThrow("Incomplete");
   });
+  it("scopes operation reviews to their project without exposing executor payloads", async () => {
+    post.mockResolvedValue({ data: [{ answer: [] }] });
+    await rows("effects", "p", signal);
+    const step = post.mock.calls[0][1].dsl.answer.steps[0];
+    expect(step.graph.patterns[0].objects[0]).toMatchObject({
+      class: "taxis_effect_review_v1",
+      conditions: { properties: { field: "project_id", operator: "=", value: "p" } },
+    });
+    const fields = step.output.fields.map(({ field }: { field: string }) => field);
+    expect(fields).toEqual(expect.arrayContaining(["effect_key", "title", "owner_id", "review_due_at"]));
+    expect(fields).not.toContain("external_ref");
+    expect(fields).not.toContain("context");
+  });
   it("can still read the original fields when a label reference is restricted", async () => {
     post
       .mockRejectedValueOnce(Object.assign(new Error("field denied"), { status: 403 }))
@@ -50,6 +63,26 @@ describe("Taxis built-in project view", () => {
     const steps = post.mock.calls.map(([, body]) => body.dsl.answer.steps[0]);
     expect(steps[1].graph).toEqual(steps[0].graph);
     expect(steps[1].output.fields.map((f: { field: string }) => f.field)).not.toContain("work_id");
+  });
+  it.each([false, true])("keeps goal criteria visible when review reason access is %s", async (canReadReason) => {
+    const goal = { id: "g", criterion: "evidence", evidence_key: "signature", follow_up_at: "2027-01-01T12:00:00Z" };
+    post.mockImplementation(async (_path, { dsl }) => {
+      const { graph, output } = dsl.answer.steps[0];
+      expect(graph.patterns[0].objects[0]).toMatchObject({
+        class: "taxis_goal_control_v1",
+        conditions: { properties: { field: "project_id", operator: "=", value: "p" } },
+      });
+      const fields = output.fields.map(({ field }: { field: string }) => field);
+      if (fields.includes("review_reason") && !canReadReason) {
+        throw Object.assign(new Error("field denied"), { status: 403, code: "FIELD_FORBIDDEN" });
+      }
+      const values = { ...goal, review_reason: "Awaiting legal review" };
+      const row = Object.fromEntries(Object.entries(values).filter(([key]) => fields.includes(key)));
+      return { data: [{ answer: [row] }] };
+    });
+    const [row] = await rows("control", "p", signal);
+    expect(row).toMatchObject(goal);
+    expect(row.review_reason).toBe(canReadReason ? "Awaiting legal review" : undefined);
   });
   it("reuses the command id only when retrying the same unconfirmed write", async () => {
     const send = commandSender();
@@ -64,6 +97,20 @@ describe("Taxis built-in project view", () => {
     expect(first).toMatchObject({ project_id: "p", expected_revision: "2" });
     expect(retry).toEqual(first);
     expect(next.command_id).not.toBe(first.command_id);
+  });
+  it("separates evidence from retry authorization and keeps ordinary issue resolution compatible", () => {
+    const resolution = { issueId: "i", resolution: "Checked the provider's audit log" };
+    expect(payloadFor("ResolveIssue", resolution)).toEqual(resolution);
+    const verified = { ...resolution, outcome: "not_occurred", evidenceRef: " log-7 " };
+    expect(payloadFor("ResolveIssue", verified)).toEqual({
+      ...resolution,
+      effect: { outcome: "not_occurred", evidenceRef: "log-7" },
+    });
+    expect(() => payloadFor("ResolveIssue", { ...verified, evidenceRef: "  " })).toThrow();
+    expect(() => payloadFor("ResolveIssue", { ...verified, outcome: "unknown" })).toThrow();
+    const retry = { executionId: "run-7", reason: "Expired request", confirmedNoEffect: true };
+    expect(payloadFor("RetryExecution", retry)).toEqual(retry);
+    expect(() => payloadFor("RetryExecution", { ...retry, confirmedNoEffect: false })).toThrow();
   });
   it("binds the project goal and parses nested plan and member inputs", () => {
     expect(payloadFor("CreateProject", { projectKey: "demo", title: "A", objective: "Ship", evidenceKey: "" })).toEqual(

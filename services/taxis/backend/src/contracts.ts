@@ -96,6 +96,7 @@ export const task = z
     assignee: key,
     requiredSkills: z.array(key).min(1).max(32).optional(),
     criteria: text.optional(),
+    effectKey: key.optional(),
     execution: z.union([manual, resource]).optional(),
     workflow: z
       .object({
@@ -141,7 +142,7 @@ const content = z
 const item = key.default("result");
 const external = { contentRef: text, digest: key };
 const submission = z.union([
-  z.object({ ...assignment, item, content }).strict(),
+  z.object({ ...assignment, item, content, draftId: id.optional() }).strict(),
   z.object({ ...assignment, item, ...external }).strict(),
 ]);
 const review = {
@@ -181,6 +182,7 @@ const steering = z.discriminatedUnion("action", [
   z.object({ action: z.literal("investigate"), task: candidateTask }).strict(),
 ]);
 export const results = {
+  draft: z.object({ kind: z.literal("draft"), content: content.refine((v) => !!v.trim()) }).strict(),
   plan: z.object({ kind: z.literal("plan"), plan: candidatePlan }).strict(),
   work: z.union([
     z.object({ kind: z.literal("work"), item, ...external }).strict(),
@@ -208,7 +210,14 @@ export const results = {
   message: z.object({ kind: z.literal("message"), messageId: id, ...answer }).strict(),
   steer: z.object({ kind: z.literal("steer"), reason: text, decision: steering }).strict(),
 };
-const result = z.union([results.plan, results.work, results.review, results.message, results.steer]);
+const result = z.union([
+  results.plan,
+  results.work,
+  results.review,
+  results.message,
+  results.steer,
+  results.draft,
+]);
 export type Result = z.infer<typeof result>;
 const policy = z
   .object({
@@ -307,6 +316,12 @@ export const commands = {
   RejectPlan: z.object({ ...candidate, reason: text }).strict(),
   AcknowledgeAssignment: z.object(assignment).strict(),
   StartWork: z.object(assignment).strict(),
+  RequestDraft: resource.extend({
+    ...assignment,
+    item,
+    slots: z.array(key).max(100).default([]),
+    instruction: text.optional(),
+  }),
   SubmitDeliverable: submission,
   AcceptWork: z.object({ ...review, reason: text.default("accepted") }).strict(),
   RequestRework: z.object({ ...review, reason: text }).strict(),
@@ -317,7 +332,16 @@ export const commands = {
   ReportBlocker: z.object({ ...assignment, reason: text }).strict(),
   RecordFeedback: z.object({ ...assignment, message: text }).strict(),
   EscalateIssue: z.object({ issueId: id, target: key, reason: text }).strict(),
-  ResolveIssue: z.object({ issueId: id, resolution: text }).strict(),
+  ResolveIssue: z
+    .object({
+      issueId: id,
+      resolution: text,
+      effect: z
+        .object({ outcome: z.enum(["occurred", "not_occurred"]), evidenceRef: key })
+        .strict()
+        .optional(),
+    })
+    .strict(),
   RecordObservation: z
     .object({
       evidenceKey: key,
@@ -355,8 +379,11 @@ export type Identity = { actor: string; domain: string; system?: boolean };
 export function validatePlan(plan: Plan) {
   const tasks = new Map(plan.tasks.map((t) => [t.key, t]));
   requireThat(tasks.size > 0 && tasks.size === plan.tasks.length, "INVALID_WORK_KEYS", 422);
+  const effects = new Set(plan.tasks.map((t) => t.effectKey ?? t.key));
+  requireThat(effects.size === plan.tasks.length, "DUPLICATE_EFFECT_KEY", 422);
   requireThat(new Set(plan.changes.map((c) => c.key)).size === plan.changes.length, "DUPLICATE_CHANGE", 422);
   for (const t of tasks.values()) {
+    if (t.effectKey) requireThat(t.automaticReworkLimit === 0, "EFFECT_REWORK_REQUIRES_REVIEW", 422, t.key);
     if (t.workflow)
       requireThat(
         t.outputs.length === 1 && t.automaticReworkLimit === 0 && !(t.execution && "mode" in t.execution),

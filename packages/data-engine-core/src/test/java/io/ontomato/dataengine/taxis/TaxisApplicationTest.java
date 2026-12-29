@@ -62,6 +62,29 @@ class TaxisApplicationTest {
         verify(bridge).manage(user, command);
     }
 
+    @Test void readsDraftsWithTheScopedDraftActionAndTheAuthenticatedActor() throws Exception {
+        var action = TaxisCatalogue.action("site", "creator", "RequestDraft", List.of(TaxisBridge.PROJECT));
+        when(actions.queryById(action.getId())).thenReturn(new Object[]{action, "function"});
+        when(functions.queryById("function")).thenReturn(action.getFunction());
+        when(bridge.supports(action)).thenReturn(true);
+        when(authorization.standalone(subject, action, ExecutionTarget.LIVE)).thenReturn(Admission.ALL);
+        var project = UUID.randomUUID().toString();
+        var assignment = UUID.randomUUID().toString();
+        var expected = JSONObject.of("purpose", "draft", "projectId", project, "assignmentId", assignment, "round", 2);
+        var body = new JSONObject(expected);
+        body.put("actor", "other");
+        body.put("planId", project);
+        var context = mock(QueryAccessService.Access.class);
+        when(access.access(request)).thenReturn(context);
+        assertThrows(OwnerRefusal.class, () -> controller.resources(request, body));
+        verify(bridge, never()).resources(any(), any());
+        when(queries.actionTargetExists(action.getTarget(), project, Admission.ALL, context)).thenReturn(true);
+        controller.resources(request, body);
+        verify(bridge).resources(user, expected);
+        when(request.getHeader(PreviewExecution.HEADER)).thenReturn("preview");
+        assertThrows(OwnerRefusal.class, () -> controller.resources(request, body));
+    }
+
     @Test void enforcesTheProjectScopeAndForwardsOnlyTheSelectedIdentifiers() throws Exception {
         var action = TaxisCatalogue.action("site", "creator", "SavePlanDraft", List.of(TaxisBridge.PROJECT));
         when(actions.queryById(action.getId())).thenReturn(new Object[]{action, "function"});

@@ -15,21 +15,23 @@ import { transaction } from "./database.js";
 import { create, loadProject, Project } from "./project.js";
 import { saveDraft, propose, decidePlan } from "./planning.js";
 import { current, acknowledge, submit, review, revokeDecision } from "./delivery.js";
-import { advance, revoke } from "./dispatch.js";
+import { advance, effectHolds, revoke } from "./dispatch.js";
 import { checkDue, coordinate, evaluate, observe } from "./coordination.js";
 import { join, coordinateProjects, apply, reserve, settle, period, contribute } from "./program.js";
 import { control, applyPlan, configure, react, reassign, requestPlan, steer, wake } from "./autonomy.js";
 import { obsoleteDecision } from "./management.js";
 import { consume } from "./triggers.js";
-import { resolveProfile, verifyTarget, type Profiles } from "./resources.js";
+import { requireAssistant, resolveProfile, verifyTarget, type Profiles } from "./resources.js";
 import { setProfile } from "./staffing.js";
 import { ask, answer } from "./messages.js";
+import { requestDraft } from "./drafts.js";
 
 async function receive(p: Project, data: Payload<"ReceiveResult">) {
   requireThat(p.identity.system, "SYSTEM_ONLY", 403);
   const execution = (
     await p.db.query(
       `SELECT e.*,b.actor_id,b.adapter,b.agent_ref,b.retired_at,a.round,a.status AS assignment_status,
+      EXISTS(SELECT 1 FROM issue WHERE effect_execution_id=e.id AND effect_outcome IS NOT NULL) AS reconciled,
       EXISTS(SELECT 1 FROM work_message WHERE in_reply_to=(e.context->>'messageId')::uuid) AS answered
     FROM execution e JOIN runtime_binding b ON b.id=e.runtime_id
     LEFT JOIN assignment a ON e.assignment_id=a.id WHERE e.project_id=$1 AND e.id=$2 FOR UPDATE OF e`,
@@ -60,6 +62,7 @@ async function receive(p: Project, data: Payload<"ReceiveResult">) {
     (execution.context.policyId && settings?.policy_id !== execution.context.policyId) ||
     (r.kind === "message" && execution.answered) ||
     execution.retired_at ||
+    execution.reconciled ||
     execution.status === "cancelled" ||
     ["closed", "revoked"].includes(execution.assignment_status) ||
     ["closed", "terminated"].includes(p.row.status) ||
@@ -74,6 +77,9 @@ async function receive(p: Project, data: Payload<"ReceiveResult">) {
     p.emit("DecisionOutdated", { executionId: execution.id, policyId: settings.policy_id });
   }
   const disposition = stale ? "historical" : "applied";
+  if (stale && r.kind === "work" && execution.status !== "cancelled" && !execution.reconciled) {
+    await p.verifyEffect(execution.assignment_id, execution.id);
+  }
   const worker = new Project(
     p.db,
     p.row,
@@ -87,7 +93,9 @@ async function receive(p: Project, data: Payload<"ReceiveResult">) {
       "PROJECT_NOT_ACTIVE",
     );
     // A grant may be withdrawn while a remote submission or poll is in flight.
-    if (p.profiles)
+    if (r.kind === "draft" && p.profiles)
+      await requireAssistant(worker, { adapter: execution.adapter, agentRef: execution.agent_ref });
+    else if (p.profiles)
       await resolveProfile(
         p.db,
         p.profiles,
@@ -106,6 +114,11 @@ async function receive(p: Project, data: Payload<"ReceiveResult">) {
       requireThat(r.messageId === execution.context.messageId, "WRONG_MESSAGE");
       result = await answer(worker, r);
     } else if (r.kind === "work") {
+      await p.db.query(
+        `UPDATE issue SET status='closed', resolution='Original result received'
+         WHERE effect_execution_id=$1 AND status='open'`,
+        [execution.id],
+      );
       const ref = { assignmentId: execution.assignment_id, round: execution.round };
       if (execution.assignment_status === "issued") await acknowledge(worker, ref, true);
       if ("ask" in r) result = await ask(worker, { ...ref, ...r.ask }, execution.id);
@@ -116,6 +129,14 @@ async function receive(p: Project, data: Payload<"ReceiveResult">) {
         for (const output of r.outputs) delivered.push(await submit(worker, { ...ref, ...output }, true));
         result = { delivered };
       } else result = await submit(worker, { ...ref, ...r }, true);
+    } else if (r.kind === "draft") {
+      // A private suggestion is only stored on the execution, never applied as work.
+      const a = await current(worker, execution.assignment_id, execution.round);
+      requireThat(
+        a.actor_id === worker.actor && ["acknowledged", "in_progress"].includes(a.status),
+        "STALE_ASSIGNMENT",
+      );
+      result = { draftId: execution.id };
     } else {
       requireThat(r.revisionId === execution.context.revisionId, "WRONG_REVIEW_TARGET");
       result = await review(
@@ -151,6 +172,11 @@ async function handle(p: Project, cmd: Command): Promise<object> {
   if (name === "ConsumeTrigger") return consume(p, payload(name));
   if (name === "WakePM") return wake(p);
   if (name === "CheckDue") return checkDue(p, payload(name).timerId);
+  if (name === "ResolveIssue" && p.row.status === "terminated") {
+    const data = payload(name);
+    requireThat(data.effect, "PROJECT_ENDED");
+    return coordinate(p, data);
+  }
   requireThat(!["closed", "terminated"].includes(p.row.status), "PROJECT_ENDED");
   if (p.row.status === "paused") {
     requireThat(
@@ -183,14 +209,43 @@ async function handle(p: Project, cmd: Command): Promise<object> {
       const data = payload(name);
       const old = (
         await p.db.query(
-          `SELECT e.*,r.actor_id FROM execution e JOIN runtime_binding r ON r.id=e.runtime_id
-        WHERE e.id=$1 AND e.project_id=$2 AND e.status IN ('failed','unknown') AND r.retired_at IS NULL
-        AND (e.assignment_id IS NULL OR EXISTS(SELECT 1 FROM assignment a WHERE a.id=e.assignment_id AND a.status NOT IN ('revoked','closed')))
+          `SELECT e.*,r.actor_id,r.adapter,r.agent_ref,a.work_id,a.round FROM execution e JOIN runtime_binding r ON r.id=e.runtime_id
+        LEFT JOIN assignment a ON a.id=e.assignment_id
+        WHERE e.id=$1 AND e.project_id=$2 AND e.kind<>'draft' AND e.status IN ('failed','unknown') AND r.retired_at IS NULL
+        AND (e.assignment_id IS NULL OR (a.status NOT IN ('revoked','closed') AND (e.kind<>'work' OR a.status<>'submitted')))
         FOR UPDATE OF e`,
           [data.executionId, p.id],
         )
       ).rows[0];
       requireThat(old, "INVALID_EXECUTION");
+      if (old.kind === "work") {
+        await current(p, old.assignment_id, old.round);
+        if (p.profiles)
+          await resolveProfile(
+            p.db,
+            p.profiles,
+            { adapter: old.adapter, agentRef: old.agent_ref },
+            p.id,
+            old.actor_id,
+            true,
+          );
+        const holds = await effectHolds(p);
+        const hold = holds(old.work_id, old.context.contract.effectKey ?? old.context.contract.key);
+        if (hold) {
+          requireThat(
+            hold.effect_outcome !== "occurred" && hold.execution_id === old.id,
+            "VERIFY_EXTERNAL_EFFECT",
+          );
+          if (!hold.effect_outcome && (!old.external_ref || old.status === "failed")) {
+            // Preserve the existing owner confirmation path for unmarked work.
+            requireThat(!hold.explicit && data.confirmedNoEffect, "VERIFY_EXTERNAL_EFFECT");
+            await p.db.query(
+              "UPDATE issue SET status='closed',resolution=$2 WHERE effect_execution_id=$1 AND status='open'",
+              [old.id, data.reason],
+            );
+          }
+        }
+      }
       if (old.context.policyId)
         requireThat((await control(p))?.policy_id === old.context.policyId, "POLICY_CHANGED");
       let executionId = old.id;
@@ -225,6 +280,8 @@ async function handle(p: Project, cmd: Command): Promise<object> {
     case "AcknowledgeAssignment":
     case "StartWork":
       return acknowledge(p, payload(name), name === "StartWork");
+    case "RequestDraft":
+      return requestDraft(p, payload(name));
     case "SubmitDeliverable":
       return submit(p, payload(name));
     case "RequestRework":
@@ -240,14 +297,9 @@ async function handle(p: Project, cmd: Command): Promise<object> {
       payload(name);
       return evaluate(p, "once", true);
     }
-    case "EscalateIssue": {
-      const data = payload(name);
-      return coordinate(p, data.issueId, data.reason, data.target);
-    }
-    case "ResolveIssue": {
-      const data = payload(name);
-      return coordinate(p, data.issueId, data.resolution);
-    }
+    case "EscalateIssue":
+    case "ResolveIssue":
+      return coordinate(p, payload(name));
     case "RecordFeedback":
     case "ReportBlocker": {
       const data = payload(name);

@@ -13,7 +13,9 @@ const roles = {
   coordinator: "协调人",
 };
 const observations = { satisfied: "已达成", unsatisfied: "未达成", unknown: "待核实" };
+const effectOutcomes = { occurred: "已发生", not_occurred: "未发生" };
 const labels: Record<string, Record<string, string>> = {
+  effect_outcome: effectOutcomes,
   role: roles,
   criterion: views.goalOptions.criterion,
   late_policy: views.goalOptions.latePolicy,
@@ -67,6 +69,7 @@ const labels: Record<string, Record<string, string>> = {
     coordination: "协调",
   },
   verdict: {
+    ...effectOutcomes,
     ...observations,
     approved: "已批准",
     rejected: "已退回",
@@ -113,6 +116,7 @@ const dates = [
   "starts_at",
   "ends_at",
   "follow_up_at",
+  "review_due_at",
   "risk_at",
   "expiry_at",
   "due_at",

@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { requireThat, type Payload, type Task } from "./contracts.js";
-import { advance, liveInputs, revoke } from "./dispatch.js";
+import { advance, effectHolds, liveInputs, revoke } from "./dispatch.js";
 import type { Project } from "./project.js";
+import { requireAssistant } from "./resources.js";
 
 export async function current(p: Project, assignmentId: string, round: number) {
   const record = await p.db.query(
@@ -40,6 +41,8 @@ export async function submit(p: Project, data: Payload<"SubmitDeliverable">, fro
   requireThat(a.actor_id === p.actor, "FORBIDDEN", 403);
   requireThat(["in_progress", "acknowledged"].includes(a.status), "INVALID_STATE");
   const spec: Task = a.spec;
+  const hold = (await effectHolds(p))(a.work_id, spec.effectKey ?? spec.key);
+  requireThat(!hold || hold.effect_outcome === "occurred", "VERIFY_EXTERNAL_EFFECT");
   requireThat(!spec.workflow || fromExecutor, "WORKFLOW_RECEIPT_REQUIRED", 403);
   requireThat(spec.outputs.includes(data.item), "UNKNOWN_OUTPUT", 422);
   const previous = await p.db.query(
@@ -50,14 +53,30 @@ export async function submit(p: Project, data: Payload<"SubmitDeliverable">, fro
     [a.id, data.item],
   );
   requireThat(!previous.rowCount || previous.rows[0].verdict === "rework", "ITEM_ALREADY_SUBMITTED");
+  const draftId = "draftId" in data ? data.draftId : undefined;
+  if (draftId) {
+    const draft = await p.db.query(
+      `SELECT b.adapter,b.agent_ref AS "agentRef" FROM execution e JOIN runtime_binding b ON b.id=e.runtime_id
+       WHERE e.id=$1 AND e.project_id=$2 AND e.assignment_id=$3 AND b.draft_item=$4 AND b.actor_id=$5
+       AND b.retired_at IS NULL AND e.kind='draft' AND e.status='succeeded'`,
+      [draftId, p.id, a.id, data.item, p.actor],
+    );
+    requireThat(!fromExecutor && draft.rowCount && "content" in data && data.content.trim(), "INVALID_DRAFT");
+    await requireAssistant(p, draft.rows[0]);
+  }
+  // A manual submission also supersedes any in-flight suggestion for this output.
+  await p.db.query(
+    "UPDATE runtime_binding SET retired_at=now() WHERE assignment_id=$1 AND draft_item=$2 AND retired_at IS NULL",
+    [a.id, data.item],
+  );
   const content = "content" in data ? data.content : undefined;
   const reference = "contentRef" in data ? data.contentRef : "taxis:" + crypto.randomUUID();
   const checksum = "digest" in data ? data.digest : createHash("sha256").update(data.content).digest("hex");
   const row = await p.db.query(
-    `INSERT INTO deliverable_revision(work_id,assignment_id,item_key,revision_no,submitted_by,content_ref,digest,content)
-    SELECT $1,$2,$3,coalesce(max(revision_no),0)+1,$4,$5,$6,$7 FROM deliverable_revision
+    `INSERT INTO deliverable_revision(work_id,assignment_id,item_key,revision_no,submitted_by,content_ref,digest,content,draft_execution_id)
+    SELECT $1,$2,$3,coalesce(max(revision_no),0)+1,$4,$5,$6,$7,$8 FROM deliverable_revision
     WHERE work_id=$1 AND item_key=$3 RETURNING id,revision_no`,
-    [a.work_id, a.id, data.item, p.actor, reference, checksum, content],
+    [a.work_id, a.id, data.item, p.actor, reference, checksum, content, draftId],
   );
   const revisionId = row.rows[0].id as string;
   const delivered = await p.db.query(

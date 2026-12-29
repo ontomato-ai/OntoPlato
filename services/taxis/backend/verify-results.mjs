@@ -19,8 +19,10 @@ for (const scenario of [
   "hermes",
   "handover",
   "recovery",
+  "effect-hold",
   "unblock",
   "ontoplato",
+  "assisted-draft",
   "praxis",
 ]) {
   const results = cases.filter((test) => test.title.startsWith("[" + scenario + "]"));

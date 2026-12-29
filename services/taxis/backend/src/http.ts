@@ -4,6 +4,7 @@ import { z } from "zod";
 import type pg from "pg";
 import { manageResources, parseProfiles, projectResources, type Profiles } from "./resources.js";
 import { execute } from "./engine.js";
+import { readDrafts } from "./drafts.js";
 import { catalogue, projects, read } from "./read.js";
 import { Refusal, requireThat } from "./contracts.js";
 
@@ -51,7 +52,8 @@ export function http(
       .catch(next);
   });
   app.post("/v1/executors", (req, res, next) => {
-    projectResources(pool, profiles, actor(req), req.body)
+    const lookup = req.body?.purpose === "draft" ? readDrafts : projectResources;
+    lookup(pool, profiles, actor(req), req.body)
       .then((result) => res.json(result))
       .catch(next);
   });

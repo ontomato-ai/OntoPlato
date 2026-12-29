@@ -15,7 +15,7 @@ import {
   type Profiles,
 } from "./adapters.js";
 export { parseProfiles, type Profiles } from "./adapters.js";
-import { loadProject } from "./project.js";
+import { loadProject, type Project } from "./project.js";
 
 const key = z.string().trim().min(1).max(128);
 const description = z.string().trim().max(1000);
@@ -223,6 +223,32 @@ async function catalogue(db: pg.Pool | pg.PoolClient, list: Profiles, projectId?
     }
   }
   return { resources, connections };
+}
+
+export async function assistants(db: pg.PoolClient, list: Profiles, projectId: string, actor: string) {
+  const { resources } = await catalogue(db, list, projectId);
+  return resources
+    .filter((r) => {
+      if (r.protocol !== "ontoplato" || r.actor !== actor) return false;
+      const profile = list.configured[r.adapter];
+      return (
+        !list.platformDomain ||
+        !profile ||
+        (profile.protocol === "ontoplato" && profile.platformDomain === list.platformDomain)
+      );
+    })
+    .map(({ adapter, agentRef, label, description }) => ({ adapter, agentRef, label, description }));
+}
+
+export function checkAssistant(list: Profiles, profile: Profile) {
+  requireThat(profile.protocol === "ontoplato", "EXECUTOR_KIND_MISMATCH", 422);
+  requireThat(!list.platformDomain || profile.platformDomain === list.platformDomain, "DOMAIN_MISMATCH", 403);
+}
+
+export async function requireAssistant(p: Project, target: Target) {
+  requireThat(p.profiles, "RESOURCE_UNAVAILABLE", 422);
+  const profile = await resolveProfile(p.db, p.profiles, target, p.id, p.actor);
+  checkAssistant(p.profiles, profile);
 }
 
 export async function projectResources(pool: pg.Pool, list: Profiles, identity: Identity, input: unknown) {
