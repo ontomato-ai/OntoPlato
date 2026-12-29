@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { computed, readonly, ref, type ComputedRef } from "vue";
 
 export const siteTabAppearanceSchema = z.object({
   title: z.string().trim().max(60),
@@ -13,6 +14,31 @@ interface DefaultTabAppearance {
 }
 
 let defaults: DefaultTabAppearance | null = null;
+const currentAppearance = ref<SiteTabAppearance>({ title: "", favicon: "" });
+const FALLBACK_BRAND_NAME = "OntoPlato";
+const FALLBACK_BRAND_LOGO = "./ontoplato-mark.svg";
+
+/** The saved deployment-wide appearance, reactive so open shells and the sign-in page update after a save. */
+export const siteTabAppearance = readonly(currentAppearance);
+
+export interface SiteBrand {
+  name: string;
+  logo: string;
+}
+
+/**
+ * The platform's brand, derived from the same global appearance as the browser tab. Empty configured values keep
+ * the edition defaults captured from the document; every visible platform brand consumes this one computed source.
+ */
+export function useSiteBrand(): ComputedRef<SiteBrand> {
+  return computed(() => {
+    const captured = getDefaultSiteTabAppearance();
+    return {
+      name: currentAppearance.value.title.trim() || captured.title.trim() || FALLBACK_BRAND_NAME,
+      logo: currentAppearance.value.favicon || captured.favicon || FALLBACK_BRAND_LOGO,
+    };
+  });
+}
 
 function captureDefaults(): DefaultTabAppearance {
   if (defaults) return defaults;
@@ -32,14 +58,16 @@ export function getDefaultSiteTabAppearance(): SiteTabAppearance {
 }
 
 function renderSiteTabAppearance(appearance: SiteTabAppearance): void {
+  const parsed = siteTabAppearanceSchema.parse(appearance);
+  currentAppearance.value = parsed;
   const captured = captureDefaults();
-  document.title = appearance.title.trim() || captured.title;
+  document.title = parsed.title.trim() || captured.title;
   document.head.querySelectorAll('link[rel~="icon"]').forEach((node) => node.remove());
   const link = document.createElement("link");
   link.rel = "icon";
-  if (appearance.favicon) link.type = "image/png";
+  if (parsed.favicon) link.type = "image/png";
   else if (captured.iconType) link.type = captured.iconType;
-  link.href = appearance.favicon || captured.iconHref;
+  link.href = parsed.favicon || captured.iconHref;
   document.head.appendChild(link);
 }
 
@@ -75,4 +103,5 @@ export async function loadAndApplySiteTabAppearance(apiBase: string): Promise<vo
 /** Test-only reset of the captured document defaults. */
 export function resetSiteTabAppearanceStateForTest(): void {
   defaults = null;
+  currentAppearance.value = { title: "", favicon: "" };
 }

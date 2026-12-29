@@ -3,6 +3,7 @@ import { authorizeBuilderProject, ensureMaterializedWorkspace } from "../app-bui
 import { requireAgent } from "./authorization";
 import { closeGovernanceWindow } from "./governance";
 import { closeAuthoringRun } from "./authoring";
+import { recordSettledQaTurnSafely } from "../audit/qa-records";
 import { pageSkillContextSchema } from "@ontomato/contracts/page-context";
 import { agentHostSendResultSchema, type AgentHostCreateSession, type AgentHostSendRequest } from "@ontomato/contracts/agent-host";
 import { resolveLocale, t } from "../../i18n";
@@ -124,6 +125,7 @@ export const assistantService = {
     input: {
       agentId?: string;
       workspaceId?: string;
+      archived?: boolean;
       limit: number;
       cursor?: string;
     },
@@ -137,6 +139,7 @@ export const assistantService = {
             id: z.string().uuid(),
             agentId: z.string().optional(),
             workspaceId: z.string().optional(),
+            archived: z.literal(true).optional(),
           })
           .strict()
           .parse(JSON.parse(Buffer.from(input.cursor, "base64url").toString()));
@@ -144,11 +147,12 @@ export const assistantService = {
         throw new HttpError(400, "Invalid session cursor", "INVALID_REQUEST");
       }
     }
-    if (cursor && (cursor.agentId !== input.agentId || cursor.workspaceId !== input.workspaceId))
+    if (cursor && (cursor.agentId !== input.agentId || cursor.workspaceId !== input.workspaceId || Boolean(cursor.archived) !== Boolean(input.archived)))
       throw new HttpError(400, "Cursor filters differ");
     const { items, next } = await readOwnedSessionDirectoryPage(owner, {
       agentId: input.agentId,
       workspaceId: input.workspaceId,
+      ...(input.archived ? { archived: true } : {}),
       limit: input.limit,
       paginate: true,
       after: cursor ? { updatedAt: cursor.updatedAt, id: cursor.id } : undefined,
@@ -161,6 +165,7 @@ export const assistantService = {
           id: next.id,
           agentId: input.agentId,
           workspaceId: input.workspaceId,
+          ...(input.archived ? { archived: true } : {}),
         })).toString("base64url")
         : null,
     };
@@ -229,6 +234,7 @@ export const assistantService = {
       ),
     );
     await assistantStore.settled(id);
+    await recordSettledQaTurnSafely(id, owner, sessionId);
   },
   /**
    * The datasets a normally finished answer cites: links and images of its own text that name a stored `.dataset.json`,

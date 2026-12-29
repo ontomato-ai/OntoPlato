@@ -8,7 +8,7 @@ import { PREVIEW_WRITE_FORBIDDEN, PREVIEW_WRITE_MESSAGE } from "@ontomato/contra
 import { panelDownloadReceiptSchema } from "@ontomato/contracts/panel-download";
 import { panelFileInputSchema } from "@ontomato/contracts/panel-upload";
 import {
-  AGENT_SESSION, ANSWER_AGENT_SESSION, CANCEL_AGENT_SESSION, CREATE_REPORT_DASHBOARD, DASHBOARD, DELETE_AGENT_SESSION,
+  AGENT_SESSION, ANSWER_AGENT_SESSION, ARCHIVE_AGENT_SESSION, RESTORE_AGENT_SESSION, CANCEL_AGENT_SESSION, CREATE_REPORT_DASHBOARD, DASHBOARD, DELETE_AGENT_SESSION,
   DOWNLOAD_REPORT_PDF, FAVORITE, RENAME_AGENT_SESSION, SEND_AGENT_SESSION, STAGE_SESSION_FILE,
 } from "@ontomato/contracts/platform-object-types";
 import { stagedSessionFileSchema } from "@ontomato/contracts/session-file";
@@ -189,7 +189,7 @@ const createReportDashboardResultSchema = z.object({
 const sendMessageInputSchema = messageInput.omit({ replyTo: true, selectedOption: true });
 const answerMessageInputSchema = messageInput.required({ replyTo: true });
 const stageFileInputSchema = z.object({ file: panelFileInputSchema }).strict();
-const deleteSessionResultSchema = renameResultSchema.pick({ sessionId: true });
+const sessionMutationResultSchema = renameResultSchema.pick({ sessionId: true });
 
 function sessionRefresh(sessionId: string) {
   return {
@@ -198,7 +198,28 @@ function sessionRefresh(sessionId: string) {
   };
 }
 
+function builderSessionArchiveOperation(archived: boolean): PanelServerOperation {
+  const id = archived ? ARCHIVE_AGENT_SESSION : RESTORE_AGENT_SESSION;
+  return {
+    ...sessionAction,
+    handlerRef: id,
+    binding: { kind: "PlatformOperation", id },
+    labelKey: archived ? "panels.agentSession.archive" : "panels.agentSession.restore",
+    inputSchema: emptyInputSchema,
+    resultSchema: sessionMutationResultSchema,
+    execute(host: PanelOperationHost, target: PanelOperationTarget) {
+      return runWithHttpRefusal(async () => {
+        const { primaryKey } = target as PanelRecordTarget;
+        await assistantStore.setBuilderSessionArchived(host.executor.owner, primaryKey, archived);
+        return { kind: "success", data: { sessionId: primaryKey }, affected: sessionRefresh(primaryKey) };
+      }, codeRefusal("SESSION_ARCHIVE_CHANGE_REFUSED"));
+    },
+  };
+}
+
 export const agentSessionOperations: readonly PanelServerOperation[] = [
+  builderSessionArchiveOperation(true),
+  builderSessionArchiveOperation(false),
   {
     handlerRef: DOWNLOAD_REPORT_PDF,
     binding: { kind: "PlatformOperation", id: DOWNLOAD_REPORT_PDF },
@@ -343,13 +364,13 @@ export const agentSessionOperations: readonly PanelServerOperation[] = [
     done: doneMessage("panels.agentSession.deleted"),
     inspectImpact: inspectImpact(DELETE_AGENT_SESSION, inspectDelete),
     inputSchema: emptyInputSchema,
-    resultSchema: deleteSessionResultSchema,
+    resultSchema: sessionMutationResultSchema,
     execute(host: PanelOperationHost, target: PanelOperationTarget) {
       return runWithHttpRefusal(async () => {
         const { primaryKey } = target as PanelRecordTarget;
         const { assistantService } = await import("./service");
         await assistantService.delete(primaryKey, host.executor.owner);
-        const data = deleteSessionResultSchema.parse({ sessionId: primaryKey });
+        const data = sessionMutationResultSchema.parse({ sessionId: primaryKey });
         return { kind: "success", data, affected: sessionRefresh(data.sessionId) };
       }, codeRefusal("SESSION_DELETE_REFUSED"));
     },

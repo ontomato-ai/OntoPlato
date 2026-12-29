@@ -340,7 +340,8 @@ public class OrganizationSvcImpl implements OrganizationSvc {
             requireDomain(domainId);
             SystemUtils.assertParamNotEmpty(unit, "organization");
             if (SystemUtils.isEmpty(unit.getId())) {
-                unit.setCode(SysOrgUnit.newCode());
+                String requestedCode = unit.getCode() == null ? null : unit.getCode().trim();
+                unit.setCode(SystemUtils.isEmpty(requestedCode) ? SysOrgUnit.newCode() : requestedCode);
             } else if (unit.getCode() != null) {
                 unit.setCode(unit.getCode().trim());
             }

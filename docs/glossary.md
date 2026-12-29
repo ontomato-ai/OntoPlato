@@ -211,6 +211,10 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | 移入回收站 | Move to recycle bin | `apps/workbench/web/src/episteme/EpistemePage.vue` | Recoverable document deletion. |
 | 文档回收站 | Document recycle bin | `apps/workbench/web/src/episteme/EpistemePage.vue` | Restore deleted documents. |
 | 来源已删除 | Source deleted | `apps/workbench/web/src/episteme/KnowledgeConversation.vue` | Unavailable historical citation. |
+| 已归档对话 | Archived conversations | `packages/builtin-panels/workspace/app-builder/panel.json` | App Builder conversation list. |
+| 归档对话 | Archive conversation | `packages/builtin-panels/workspace/app-builder/panel.json` | App Builder conversation list. |
+| 恢复对话 | Restore conversation | `packages/builtin-panels/workspace/app-builder/panel.json` | App Builder conversation list. |
+| 删除对话 | Delete conversation | `packages/builtin-panels/workspace/app-builder/panel.json` | App Builder conversation list. |
 | 相关知识 | Related knowledge | `packages/builtin-panels/ontology/object-detail/panel.json` | Object knowledge projection |
 | 新建知识空间 | New knowledge space | `apps/workbench/web/src/episteme/KnowledgeWorkspaceNav.vue` | Creates and selects a knowledge space. |
 | 个人知识空间 | Personal | `apps/workbench/web/src/episteme/KnowledgeSpaceFields.vue` | Private to the creator unless shared. |
