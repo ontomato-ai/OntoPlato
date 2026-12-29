@@ -10,20 +10,21 @@ When a new dataset is needed, use the question, agreed definitions and business 
 
 Check that the fields needed for grouping and calculation are available. If a required field has no accessible equivalent, explain to the caller which calculation is unavailable and deliver only supported results. For example, an unavailable gender field cannot justify assigning everyone a constant “unfilled” label or reporting total headcount as a null count.
 
-When `deliver` fails, return to the caller the tables already delivered, the tables still missing, and the HTTP status, `code`, `message`, and `params` from the error, without `detail`, HTML, or stack traces. A successful query with no rows (empty data), a missing field or link (model gap), insufficient permission (403), and a one-off failure (5xx, timeout, bad argument) are different findings. Do not substitute one for another, and do not present a single failure as a platform limitation.
+When a delivery fails, return to the caller the tables already delivered, the tables still missing, and the HTTP status, `code`, `message`, and `params` from the error, without `detail`, HTML, or stack traces. A successful query with no rows (empty data), a missing field or link (model gap), insufficient permission (403), and a one-off failure (5xx, timeout, bad argument) are different findings. Do not substitute one for another, and do not present a single failure as a platform limitation.
 
-Prepare the query logic and table description, then call `deliver` once per table. The server runs it as the current user and records column lineage and a receipt. Run `node <this-skill>/scripts/dataset.mjs <command>` from the workspace root. `<this-skill>` is the directory containing this `SKILL.md`. Resolve `@file` from the workspace root.
+Prepare the query logic and table description, then use `deliver` for one table or `deliver-batch` for independent tables. The server runs each table as the current user and records its column lineage and receipt. Run `node <this-skill>/scripts/dataset.mjs <command>` from the workspace root. `<this-skill>` is the directory containing this `SKILL.md`. Resolve `@file` from the workspace root.
 
 ## Connection and Commands
 
 The script adapts automatically to the runtime environment:
 
-- **Platform-hosted retrieval**: The host injects `ONTOMATO_RETRIEVAL_CALLBACK_URL` and `ONTOMATO_EXECUTION_CALLBACK` and owns the retrieval lifecycle. Pass `--active` to `deliver` / `preview`; never call `begin` or `close`.
+- **Platform-hosted retrieval**: The host injects `ONTOMATO_RETRIEVAL_CALLBACK_URL` and `ONTOMATO_EXECUTION_CALLBACK` and owns the retrieval lifecycle. Pass `--active` to `deliver`, `deliver-batch` or `preview`. Never call `begin` or `close`.
 - **External standalone runs**: Set `ONTOMATO_ONTOLOGY_URL` (or `ONTOMATO_URL`, deriving `<ONTOMATO_URL>/api/data-query`) and `ONTOMATO_API_KEY` or `ONTOMATO_TK` (falling back to `application.yml` in the current working directory or skill directory), plus optional `ONTOMATO_LANGUAGE`, `ONTOMATO_CORRELATION_ID`, and `ONTOMATO_OUTPUT_DIR` (default `outputs`). Omit `--active`, run `begin @work/question.json` (with `{"question":"..."}`) before delivering, and run `close` when finished. Retain `work/.retrieval-*.json` and `work/.dataset-*.json` for external reconciliation.
 
 | Command | Purpose |
 | --- | --- |
 | `deliver <work/files...> --meta @work/delivery.json [--params @work/parameters.json] [--out outputs/<name>.dataset.json] [--active]` | Reruns the logic package under the user's authorization, writes the formal file under `outputs/` (default `outputs/result-<hash>.dataset.json`), and prints `{path,rowCount,columns,truncation,receiptId,filesSha256}` (plus `rows` when rowCount ≤ 10) |
+| `deliver-batch @work/deliveries.json [--active]` | Delivers independent tables in manifest order and prints a receipt or error line for each table |
 | `preview <work/files...> --meta @work/delivery.json [--params @work/parameters.json] [--active]` | Runs with the same arguments and prints the full dataset JSON without writing an output file; use only when you have a real doubt about the result |
 | `begin @work/question.json` | Starts or resumes an external retrieval session (forbidden inside platform runs) |
 | `close` | Closes the current external retrieval session (forbidden inside platform runs) |
@@ -61,10 +62,31 @@ The host adds the original question, decisions, column lineage, file hashes and 
 
 ## Delivery Rules
 
-- **One table per delivery**: Each `deliver` produces one table. A question needing multiple tables gets multiple `deliver` calls with distinct `--out` paths; do not merge unrelated results with Python.
+- **One table per delivery**: Each table is submitted and executed independently and gets its own receipt. Use one `deliver-batch` manifest for independent tables. Do not merge unrelated results with Python.
 - **Use the delivered result.** Call `deliver` once the logic is ready. To investigate a single query use `execute-dsl` from `ontoplato-query` on the same file. Use `preview` to inspect the whole package if needed. Neither command produces a formal delivery file.
 - **Reuse small-table receipts**: When the receipt includes `rows` (≤ 10 rows), use them directly without reopening the file.
 - **Never edit delivered artifacts**: Reference the returned formal `.dataset.json` path; never hand-edit its rows or receipt.
+
+### Batch Delivery Manifest
+
+`work/deliveries.json` is an array. Each entry contains workspace-relative source `files`, inline `meta` in the same format as `delivery.json`, an optional inline `params` object, and a distinct output path `out`.
+
+```json
+[
+  {
+    "files": ["work/staff-count.json"],
+    "meta": {
+      "title": "Active employees",
+      "columnLabels": {"headcount": "Headcount"},
+      "assumptions": ["Counts only active employees."],
+      "selfCheck": {"scope": "Employees", "filters": "Active", "grain": "Overall total", "denominator": "not applicable", "nullGroups": "not applicable"}
+    },
+    "out": "outputs/staff-count.dataset.json"
+  }
+]
+```
+
+When several tables share `work/main.py`, list the entry point and its required files for each table and pass different values through `params`. A table failure prints `{path,error}` and the command continues processing the remaining entries. It exits with status 1 if any table fails. Keep successful results and correct and redeliver only the failed entries.
 
 ### File Fields
 
