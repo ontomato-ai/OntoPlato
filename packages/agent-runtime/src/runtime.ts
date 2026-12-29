@@ -44,7 +44,7 @@ import type {
   RuntimeStreamFrame,
   RuntimeToolResult,
 } from "@ontomato/contracts/agent-runtime-events";
-import type { RuntimeStopReason } from "@ontomato/contracts/agent-runtime-values";
+import type { RuntimeJsonObject, RuntimeStopReason } from "@ontomato/contracts/agent-runtime-values";
 import { RuntimeStore, digest, canonical, type Scope } from "./store";
 import { sanitizeJsonb } from "./jsonb";
 import {
@@ -925,8 +925,60 @@ export class AgentRuntime {
     const { scope, run, controller } = active;
     const signal = controller.signal;
     const timings = new RunPerformance();
+    let openModelCall: { id: string; startedAt: number } | null = null;
+    const modelBase = {
+      model: config.name,
+      provider: config.provider,
+      upstream: config.upstream,
+      engine: plugin.id,
+    };
+    const beginModelCall = async () => {
+      if (openModelCall) {
+        // A second start before an end means the previous call never reported its boundary.
+        await endModelCall("failed", { errorMessage: "Model call ended without an end marker" });
+      }
+      const id = randomUUID(), startedAt = Date.now();
+      openModelCall = { id, startedAt };
+      try {
+        await this.store.startModelCall(scope, run.id, {
+          id,
+          sessionId: run.sessionId,
+          startedAt: new Date(startedAt).toISOString(),
+          ...modelBase,
+        });
+      } catch (error) {
+        openModelCall = null;
+        runtimeLogger.error("Model call ledger start failed", runtimeDiagnostic(error));
+      }
+    };
+    const endModelCall = async (
+      status: "completed" | "failed" | "aborted",
+      meta: { stopReason?: string | null; errorMessage?: string | null; usage?: unknown; model?: string | null; api?: string | null } = {},
+    ) => {
+      const call = openModelCall;
+      if (!call) return;
+      openModelCall = null;
+      const endedAt = Date.now();
+      const patch: RuntimeJsonObject = {
+        status,
+        endedAt: new Date(endedAt).toISOString(),
+        durationMs: Math.max(0, endedAt - call.startedAt),
+        stopReason: meta.stopReason ?? null,
+        errorMessage: meta.errorMessage ?? null,
+        usage: meta.usage && typeof meta.usage === "object" ? meta.usage as RuntimeJsonObject : null,
+        ...(meta.model ? { reportedModel: meta.model } : {}),
+        ...(meta.api ? { api: meta.api } : {}),
+      };
+      try {
+        await this.store.finishModelCall(scope, run.id, call.id, patch);
+      } catch (error) {
+        runtimeLogger.error("Model call ledger finish failed", runtimeDiagnostic(error));
+      }
+    };
+    const statusForStop = (value: RuntimeStopReason | string | null | undefined): "completed" | "failed" | "aborted" =>
+      value === "error" ? "failed" : value === "aborted" ? "aborted" : "completed";
     let reason: RuntimeStopReason = "error";
-    let failure: string | null;
+    let failure: string | null | undefined;
     let closeMcp: (() => Promise<void>) | undefined;
     let releaseExecution: (() => void) | undefined;
     try {
@@ -1042,8 +1094,19 @@ export class AgentRuntime {
           context: [handoff, run.definition.context].filter(Boolean).join("\n\n") || null,
           input: { id: openingInputId, message: input, context: null },
           host: {
-            emit: fact => {
+            emit: async fact => {
               timings.fact(fact);
+              if (fact.type === "model_call_start") await beginModelCall();
+              else if (fact.type === "model_call_end") {
+                const meta = fact.meta;
+                await endModelCall(statusForStop(meta.stopReason), {
+                  stopReason: meta.stopReason ?? null,
+                  errorMessage: meta.errorMessage ?? null,
+                  usage: meta.usage,
+                  model: meta.model ?? null,
+                  api: meta.api ?? null,
+                });
+              }
               return turn.fact(fact);
             },
             invokeTool: call => bound.invoke({ ...call, signal: AbortSignal.any([signal, call.signal]) }),
@@ -1064,6 +1127,10 @@ export class AgentRuntime {
       reason = active.inputError ? "error" : signal.aborted ? stopReason(signal) : "error";
       failure = active.inputError?.message ?? (signal.aborted ? stopMessage(signal) : safeMessage(error));
     } finally {
+      if (openModelCall) await endModelCall(statusForStop(reason), {
+        stopReason: reason,
+        errorMessage: failure ?? null,
+      });
       active.sealed = true;
       active.steering.abort();
       try {

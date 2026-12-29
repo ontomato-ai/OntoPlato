@@ -226,6 +226,14 @@ export class RuntimeStore {
         CREATE INDEX IF NOT EXISTS artifacts_session_idx ON ${this.table("artifacts")}(host_id,domain_id,session_id);
         CREATE INDEX IF NOT EXISTS artifacts_sha256_idx ON ${this.table("artifacts")}(sha256);
       `);
+      // Model call usage is counted from the persisted call ledger, not from transient run events.
+      await c.query(`
+        ALTER TABLE ${this.table("model_calls")} ADD COLUMN IF NOT EXISTS started_at timestamptz;
+        CREATE INDEX IF NOT EXISTS model_calls_domain_started_idx
+          ON ${this.table("model_calls")}(host_id,domain_id,started_at);
+        CREATE INDEX IF NOT EXISTS model_calls_run_idx
+          ON ${this.table("model_calls")}(host_id,domain_id,run_id);
+      `);
       await c.query(`
         CREATE TABLE IF NOT EXISTS ${this.table("artifact_references")} (
           host_id text NOT NULL, domain_id text NOT NULL, id uuid NOT NULL, session_id uuid NOT NULL,
@@ -1276,6 +1284,110 @@ export class RuntimeStore {
         "Runtime restarted; unfinished tool outcomes are unknown",
       );
     }
+  }
+  /** Opens one model call ledger row before the engine talks to the model. */
+  async startModelCall(
+    scope: Scope,
+    runId: string,
+    call: {
+      id: string;
+      sessionId: string;
+      startedAt: string;
+      model: string;
+      provider: string;
+      upstream: string;
+      engine: string;
+    },
+  ) {
+    const record = sanitizeJsonb({
+      ...call,
+      status: "running",
+      endedAt: null,
+      durationMs: null,
+      stopReason: null,
+      errorMessage: null,
+      usage: null,
+    });
+    await this.pool.query(
+      `INSERT INTO ${this.table("model_calls")} (id,host_id,domain_id,run_id,record,started_at)
+       VALUES ($1,$2,$3,$4,$5::jsonb,$6)`,
+      [call.id, scope.hostId, scope.domainId, runId, record, call.startedAt],
+    );
+  }
+  /** Completes a model call row with the engine's reported outcome and usage. */
+  async finishModelCall(scope: Scope, runId: string, id: string, patch: RuntimeJsonObject) {
+    await this.pool.query(
+      `UPDATE ${this.table("model_calls")}
+       SET record = record || $5::jsonb
+       WHERE host_id=$1 AND domain_id=$2 AND run_id=$3 AND id=$4`,
+      [...values(scope), runId, id, sanitizeJsonb(patch)],
+    );
+  }
+  /** Aggregated model call counts for one domain, grouped by model and UTC day. */
+  async modelCallStats(scope: Scope, range: { from?: string; to?: string }) {
+    const conditions = ["host_id=$1", "domain_id=$2"];
+    const params: unknown[] = values(scope);
+    if (range.from) {
+      params.push(range.from);
+      conditions.push(`started_at >= $${params.length}::timestamptz`);
+    }
+    if (range.to) {
+      params.push(range.to);
+      conditions.push(`started_at <= $${params.length}::timestamptz`);
+    }
+    const where = conditions.join(" AND ");
+    const byModel = await this.pool.query(
+      `SELECT coalesce(record->>'model','unknown') AS model,
+              coalesce(record->>'provider','') AS provider,
+              coalesce(record->>'engine','') AS engine,
+              count(*)::int AS calls,
+              count(*) FILTER (WHERE record->>'status'='failed')::int AS failures,
+              count(*) FILTER (WHERE record->>'status'='aborted')::int AS aborted,
+              coalesce(sum((record->>'durationMs')::bigint),0)::bigint AS duration_ms,
+              coalesce(sum((record->'usage'->>'input')::bigint),0)::bigint AS input_tokens,
+              coalesce(sum((record->'usage'->>'output')::bigint),0)::bigint AS output_tokens,
+              coalesce(sum((record->'usage'->>'totalTokens')::bigint),0)::bigint AS total_tokens
+       FROM ${this.table("model_calls")}
+       WHERE ${where}
+       GROUP BY 1,2,3
+       ORDER BY calls DESC, model ASC`,
+      params,
+    );
+    const byDay = await this.pool.query(
+      `SELECT to_char(started_at AT TIME ZONE 'UTC','YYYY-MM-DD') AS date,
+              count(*)::int AS calls,
+              count(*) FILTER (WHERE record->>'status'='failed')::int AS failures,
+              coalesce(sum((record->>'durationMs')::bigint),0)::bigint AS duration_ms,
+              coalesce(sum((record->'usage'->>'totalTokens')::bigint),0)::bigint AS total_tokens
+       FROM ${this.table("model_calls")}
+       WHERE ${where} AND started_at IS NOT NULL
+       GROUP BY 1 ORDER BY 1`,
+      params,
+    );
+    return {
+      domainId: scope.domainId,
+      from: range.from ?? null,
+      to: range.to ?? null,
+      byModel: byModel.rows.map((row) => ({
+        model: String(row.model),
+        provider: String(row.provider),
+        engine: String(row.engine),
+        calls: Number(row.calls),
+        failures: Number(row.failures),
+        aborted: Number(row.aborted),
+        durationMs: Number(row.duration_ms),
+        inputTokens: Number(row.input_tokens),
+        outputTokens: Number(row.output_tokens),
+        totalTokens: Number(row.total_tokens),
+      })),
+      byDay: byDay.rows.map((row) => ({
+        date: String(row.date),
+        calls: Number(row.calls),
+        failures: Number(row.failures),
+        durationMs: Number(row.duration_ms),
+        totalTokens: Number(row.total_tokens),
+      })),
+    };
   }
   async finish(
     scope: Scope,

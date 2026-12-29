@@ -8,7 +8,9 @@ import { createRouter, createWebHashHistory, type Router, type RouteRecordRaw } 
 import App from "./App.vue";
 import { installWorkbenchI18n, workbenchLanguage, type WorkbenchI18n } from "@ontomato/platform-core/i18n";
 import {
+  API_BASE,
   startWorkbenchSessionWatcher,
+  workbenchAuth,
 } from "@ontomato/platform-core";
 import { installWorkbenchGuards } from "./workbench-guard";
 import { installWorkbenchContent, type WorkbenchContent } from "./content";
@@ -55,6 +57,9 @@ export function startWorkbenchWeb(options: WorkbenchWebOptions): void {
   installCatalogueEntryGuard(router);
   // An address nothing serves for this reader, after every guard above: the landing.
   router.beforeResolve(addressLandingGuard(router));
+  router.afterEach((to, _from, failure) => {
+    if (!failure) reportPageView(to.path);
+  });
 
   const app = createApp(App);
   const followPreferences = (event: StorageEvent) => {
@@ -72,4 +77,27 @@ export function startWorkbenchWeb(options: WorkbenchWebOptions): void {
   startWorkbenchSessionWatcher();
   installProductEmbedding(app);
   app.mount("#app");
+}
+
+/**
+ * Page visits are reported after navigation with the current browser credential. The request is fire-and-forget and
+ * keeps no query string, so opening a page never blocks or leaks its parameters into the audit trail.
+ */
+function reportPageView(pagePath: string): void {
+  const token = workbenchAuth.getToken();
+  const apiKey = workbenchAuth.getApiKey();
+  if (!token && !apiKey) return;
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "X-Requested-With": "XMLHttpRequest",
+  };
+  if (token) headers.tk = token;
+  else if (apiKey) headers["x-api-key"] = apiKey;
+  void fetch(`${API_BASE}/audit-trail/page-views`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ path: pagePath }),
+    credentials: "same-origin",
+    keepalive: true,
+  }).catch(() => undefined);
 }
