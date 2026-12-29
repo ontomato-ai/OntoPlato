@@ -5,6 +5,7 @@ import {
   getDefaultSiteTabAppearance,
   loadAndApplySiteTabAppearance,
   resetSiteTabAppearanceStateForTest,
+  useSiteBrand,
 } from "../site-appearance";
 import { convertFaviconFileToDataUrl } from "../site-appearance/favicon";
 
@@ -58,6 +59,20 @@ describe("site tab appearance", () => {
 
     expect(document.title).toBe("OntoPlato");
     expect(document.head.querySelector<HTMLLinkElement>('link[rel~="icon"]')?.getAttribute("href")).toBe("./ontoplato-mark.svg");
+  });
+
+  it("derives the shared platform brand reactively from the global appearance", () => {
+    const brand = useSiteBrand();
+    expect(brand.value).toEqual({ name: "OntoPlato", logo: "./ontoplato-mark.svg" });
+
+    applySiteTabAppearance({ title: " 化脉·本体智能平台 ", favicon: "data:image/png;base64,ZmF2aWNvbg==" });
+    expect(brand.value).toEqual({
+      name: "化脉·本体智能平台",
+      logo: "data:image/png;base64,ZmF2aWNvbg==",
+    });
+
+    applySiteTabAppearance({ title: "", favicon: "" });
+    expect(brand.value).toEqual({ name: "OntoPlato", logo: "./ontoplato-mark.svg" });
   });
 
   it("rejects unsupported, oversized and non-square icons and rasterizes a square bitmap to 128x128 PNG", async () => {
