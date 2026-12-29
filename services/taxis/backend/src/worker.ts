@@ -1,5 +1,6 @@
 import { channelAdapter, workflowAdapter } from "./platform.js";
 import { react } from "./autonomy.js";
+import { obsoleteDecision } from "./management.js";
 import { parseProfiles, resolveProfile, type Profiles } from "./resources.js";
 import { hermesAdapter } from "./hermes.js";
 import type pg from "pg";
@@ -99,7 +100,9 @@ export class Worker {
     for (const timer of due.rows) await this.internal(timer.project_id, "CheckDue", { timerId: timer.id });
     const wake = await this.pool
       .query(`SELECT a.project_id FROM autonomy a JOIN project p ON p.id=a.project_id
-      WHERE p.status IN ('planning','active') AND (a.risk_at<=now() OR a.follow_up_at<=now()) LIMIT 25`);
+      WHERE p.status IN ('planning','active') AND a.policy->>'enabled'='true'
+      AND (a.risk_at<=now() OR a.follow_up_at<=now() OR a.expiry_at<=now())
+      ORDER BY least(a.risk_at,a.follow_up_at,a.expiry_at),a.project_id LIMIT 25`);
     for (const item of wake.rows) await this.internal(item.project_id, "WakePM", {});
     await this.cancelOne();
     return due.rowCount;
@@ -177,6 +180,11 @@ export class Worker {
           domain: this.domain,
           system: true,
         });
+        const outdated = (e.kind === "plan" || e.kind === "steer") && (await obsoleteDecision(p, e.context));
+        if (outdated) {
+          state = "cancelled";
+          error = "STALE_DECISION";
+        }
         const saved = await db.query(
           `UPDATE outbox SET status=$3,last_error=$4,lease_token=NULL,lease_until=NULL,
           attempts=CASE WHEN $4::text IS NULL THEN 0 ELSE attempts END,
@@ -199,18 +207,23 @@ export class Worker {
           WHERE id=$1 AND status NOT IN ('succeeded','cancelled')`,
           [e.id, executionState, ref],
         );
-        if (state === "unknown" || state === "failed") {
-          const issueId = await p.openIssue("execution_" + state + ":" + e.id, e.assignment_id);
-          if (issueId) {
-            await react(p, Boolean(e.context.policyId));
-            await db.query("UPDATE project SET rev=rev+1 WHERE id=$1", [p.id]);
-            for (const [i, event] of p.events.entries())
-              await db.query(
-                `INSERT INTO domain_event(project_id,rev,ordinal,command_id,actor_id,event_type,detail)
+        if (outdated && ref) {
+          await db.query("INSERT INTO cancellation(execution_id) VALUES ($1) ON CONFLICT DO NOTHING", [e.id]);
+        }
+        if (outdated && e.context.policyId) {
+          p.emit("DecisionOutdated", { executionId: e.id, policyId: e.context.policyId });
+        } else if (state === "unknown" || state === "failed") {
+          await p.openIssue("execution_" + state + ":" + e.id, e.assignment_id);
+        }
+        if (p.events.length) {
+          await react(p, !outdated && Boolean(e.context.policyId));
+          await db.query("UPDATE project SET rev=rev+1 WHERE id=$1", [p.id]);
+          for (const [i, event] of p.events.entries())
+            await db.query(
+              `INSERT INTO domain_event(project_id,rev,ordinal,command_id,actor_id,event_type,detail)
               VALUES($1,$2,$3,$4,'taxis-worker',$5,$6)`,
-                [p.id, p.row.rev + 1, i, claim.lease_token, event.type, event.detail],
-              );
-          }
+              [p.id, p.row.rev + 1, i, claim.lease_token, event.type, event.detail],
+            );
         }
       });
     };
@@ -231,6 +244,7 @@ export class Worker {
           );
           if (!current.rowCount || !(await p.binding(e.actor_id, ["pm"]))) return false;
         }
+        if ((e.kind === "plan" || e.kind === "steer") && (await obsoleteDecision(p, e.context))) return false;
         if (e.kind === "message") {
           const answered = await db.query("SELECT 1 FROM work_message WHERE in_reply_to=$1", [
             e.context.messageId,

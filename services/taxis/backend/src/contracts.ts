@@ -45,6 +45,8 @@ const member = z
 const goal = z
   .object({
     objective: text,
+    criterion: z.enum(["delivery", "evidence", "quantity", "combined"]).optional(),
+    latePolicy: z.enum(["record", "strict"]).default("record"),
     kind: z.enum(["delivery", "deadline", "periodic", "continuous"]).default("delivery"),
     evidenceKey: key.optional(),
     dueAt: timestamp.optional(),
@@ -53,7 +55,27 @@ const goal = z
   })
   .strict()
   .refine((g) => g.kind !== "deadline" || g.dueAt, "Deadline required")
-  .refine((g) => Boolean(g.targetQuantity) === Boolean(g.unit), "Specify both quantity and unit");
+  .refine((g) => Boolean(g.targetQuantity) === Boolean(g.unit), "Specify both quantity and unit")
+  .transform((g) => {
+    const periodic = g.kind === "periodic" || g.kind === "continuous";
+    const evidence = Boolean(g.evidenceKey) || periodic;
+    const base = evidence ? "evidence" : "delivery";
+    const measured = evidence ? "combined" : "quantity";
+    return { ...g, criterion: g.criterion ?? (g.targetQuantity ? measured : base) };
+  })
+  .refine(
+    (g) => Boolean(g.targetQuantity) === ["quantity", "combined"].includes(g.criterion),
+    "Invalid quantity criterion",
+  )
+  .refine((g) => !g.evidenceKey || ["evidence", "combined"].includes(g.criterion), "Unexpected evidence key")
+  .refine(
+    (g) => !["periodic", "continuous"].includes(g.kind) || ["evidence", "combined"].includes(g.criterion),
+    "Each period requires evidence",
+  )
+  .refine(
+    (g) => g.latePolicy !== "strict" || g.dueAt || ["periodic", "continuous"].includes(g.kind),
+    "Strict deadlines require a time limit",
+  );
 const input = z
   .object({
     slot: key,
@@ -156,6 +178,7 @@ const steering = z.discriminatedUnion("action", [
   z.object({ action: z.literal("escalate") }).strict(),
   z.object({ action: z.literal("reassign"), ...assignment, actor: key }).strict(),
   z.object({ action: z.literal("replan"), instruction: text }).strict(),
+  z.object({ action: z.literal("investigate"), task: candidateTask }).strict(),
 ]);
 export const results = {
   plan: z.object({ kind: z.literal("plan"), plan: candidatePlan }).strict(),
@@ -267,6 +290,7 @@ export const commands = {
     .object({
       periodKey: key.default("once"),
       sourceLineKey: key,
+      occurredAt: timestamp.optional(),
       quantity,
       unit: key,
       reversalOf: id.optional(),

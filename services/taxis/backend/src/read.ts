@@ -16,6 +16,7 @@ const links = [
   ["platform_event", "project_id", "project", "归属项目"],
   ["platform_event", "evidence_id", "evidence", "登记事实"],
   ["project", "program_id", "program", "归属项目群"],
+  ["goal_control", "id", "goal", "目标判据"],
   ["goal_period", "goal_id", "goal", "履行目标"],
   ["goal_contribution", "goal_id", "goal", "贡献目标"],
   ["role_binding", "project_id", "project", "任职于"],
@@ -123,7 +124,7 @@ export async function catalogue(pool: pg.Pool) {
 }
 
 const readers = {
-  Autonomy: `SELECT policy_id,policy,remaining,added,risk_at,follow_up_at,pending FROM autonomy WHERE project_id=$1`,
+  Autonomy: `SELECT policy_id,policy,remaining,added,risk_at,follow_up_at,expiry_at,review_actor,review_reason,review_condition,wait_count,pending FROM autonomy WHERE project_id=$1`,
   ExecutionQueue: `SELECT e.id,e.kind,e.status,e.assignment_id,r.actor_id,e.external_ref,e.updated_at,
     o.last_error,c.state AS cancellation,c.outcome,
     CASE WHEN e.kind='steer' THEN e.result END AS recommendation
@@ -138,7 +139,7 @@ const readers = {
     FROM deliverable_revision d JOIN assignment a ON d.assignment_id=a.id
     WHERE a.project_id=$1 AND d.submitted_by=$2 ORDER BY d.submitted_at DESC`,
   CoordinationItems: `SELECT id,decision_id,instruction,expected_revision,status,resolution FROM coordination_item WHERE project_id=$1`,
-  GoalProgress: `SELECT g.id,g.objective,g.kind,g.due_at,g.revision,g.target_quantity,g.unit,e.period_key,e.verdict,e.on_time,e.created_at
+  GoalProgress: `SELECT g.id,g.objective,g.kind,g.due_at,g.revision,g.criterion,g.late_policy,g.evidence_key,g.target_quantity,g.unit,e.period_key,e.verdict,e.on_time,e.created_at
     FROM goal g LEFT JOIN LATERAL (SELECT DISTINCT ON (period_key) * FROM goal_evaluation WHERE goal_id=g.id
       ORDER BY period_key,created_at DESC) e ON true WHERE g.project_id=$1 AND g.active`,
   PlanImpact: `SELECT v.id,v.plan_no,v.base_plan_id,v.base_revision,v.draft_revision,v.status,v.content_digest,v.specification,

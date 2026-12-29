@@ -4,6 +4,7 @@ import {
   ElAlert,
   ElButton,
   ElDialog,
+  ElDatePicker,
   ElEmpty,
   ElForm,
   ElFormItem,
@@ -44,6 +45,8 @@ import {
 } from "./execution";
 import {
   columns,
+  byPeriod,
+  goalFieldVisible,
   directory,
   resolveMembers,
   type Records,
@@ -72,6 +75,8 @@ const sections = {
 } as const;
 const names: Record<string, string> = {
   goals: "项目目标",
+  periods: "目标期次",
+  evaluations: "目标评估",
   evidence: "达成证据",
   plans: "计划版本",
   work: "工作清单",
@@ -79,6 +84,7 @@ const names: Record<string, string> = {
   messages: "成员消息",
 };
 const references: Record<string, string[]> = {
+  goals: ["control", "periods", "evaluations"],
   plan: ["members"],
   tasks: ["history", "members"],
   outputs: ["assignments", "history"],
@@ -123,10 +129,19 @@ function visibleColumns(key: string) {
   if (key === "work" && catalogue.value?.plan) return [...columns(key), "execution"];
   return columns(key);
 }
+const currentGoal = computed(() => records.value.goals?.find((row) => Number(row.active) === 1));
+const goalControl = computed(() => records.value.control?.find((row) => row.id === currentGoal.value?.id));
+const recurring = computed(() => byPeriod(currentGoal.value?.kind));
+const goalForm = computed(() => selected.value === "CreateProject" || selected.value === "ReviseGoal");
+const dateFields = new Set(["dueAt", "startsAt", "endsAt", "occurredAt", "validUntil"]);
 const fields = computed(() =>
   selected.value
     ? Object.entries(commands[selected.value][2]).filter(
-        ([key]) => !automaticFields.has(key) && !["adapter", "agentRef", "plan:json"].includes(key),
+        ([key]) =>
+          !automaticFields.has(key) &&
+          !["adapter", "agentRef", "plan:json"].includes(key) &&
+          goalFieldVisible(selected.value!, key, form.value) &&
+          (key !== "periodKey" || recurring.value || !currentGoal.value),
       )
     : [],
 );
@@ -134,6 +149,9 @@ const options = computed<Record<string, Choice[]>>(() => {
   if (!selected.value) return {};
   const list = choices(selected.value, records.value, display.value, currentUser);
   if (selected.value === "BindRole") list.actor = remoteOptions.value;
+  if (goalForm.value && byPeriod(form.value.kind)) {
+    list.criterion = list.criterion.filter((c) => ["combined", "evidence"].includes(c.value));
+  }
   return list;
 });
 async function searchMembers(keyword: string) {
@@ -182,10 +200,24 @@ const plan = computed(() => records.value.plans?.find((row) => row.id === planId
 const graph = computed(() => workGraph(records.value.work ?? [], records.value.edges ?? []));
 const actions = computed(() =>
   (Object.keys(commands) as Command[]).filter(
-    (key) => commands[key][0] === section.value && access.value?.actions[key],
+    (key) =>
+      commands[key][0] === section.value &&
+      access.value?.actions[key] &&
+      (key !== "DefinePeriod" || recurring.value || !currentGoal.value) &&
+      (key !== "CloseProject" || !recurring.value) &&
+      (key !== "RecordContribution" || !goalControl.value || !!goalControl.value.target_quantity),
   ),
 );
 const tables = computed(() => sections[section.value].slice(1));
+const visibleTables = computed(() => {
+  if (section.value !== "goals") return tables.value;
+  return [
+    "goals",
+    ...(recurring.value && records.value.periods?.length ? ["periods"] : []),
+    ...(records.value.evaluations?.length ? ["evaluations"] : []),
+    "evidence",
+  ];
+});
 const send = commandSender();
 let pending: AbortController | undefined;
 
@@ -250,6 +282,8 @@ async function refresh(refreshProjects = false, preferred = "") {
       }),
     );
     if (signal.aborted) return;
+    data.evaluations?.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    data.periods?.sort((a, b) => String(b.starts_at).localeCompare(String(a.starts_at)));
     data.decisions?.sort((a, b) => String(b.decided_at).localeCompare(String(a.decided_at)));
     data.messages?.sort((a, b) => String(b.sent_at).localeCompare(String(a.sent_at)));
     data.deliveries?.sort((a, b) => String(b.submitted_at).localeCompare(String(a.submitted_at)));
@@ -308,7 +342,7 @@ function selectPlan(row: Row) {
   void refresh();
 }
 function open(command: Command) {
-  const defaults: Record<string, string> = { item: "result" };
+  const defaults: Record<string, string> = { item: "result", kind: "delivery", latePolicy: "record" };
   form.value = {};
   for (const field of Object.keys(commands[command][2])) {
     const [name, type] = field.split(":");
@@ -317,6 +351,23 @@ function open(command: Command) {
   feedback.value = "";
   formError.value = "";
   selected.value = command;
+  if (command === "ReviseGoal" && currentGoal.value) {
+    form.value.objective = String(currentGoal.value.objective ?? "");
+    form.value.kind = String(currentGoal.value.kind ?? "delivery");
+    const dueAt = String(currentGoal.value.due_at ?? "");
+    form.value.dueAt = dueAt && Number.isFinite(Date.parse(dueAt)) ? new Date(dueAt).toISOString() : "";
+    const control = goalControl.value;
+    if (control) {
+      form.value.criterion = String(control.criterion ?? "");
+      form.value.evidenceKey = String(control.evidence_key ?? "");
+      form.value.targetQuantity = String(control.target_quantity ?? "");
+      form.value.unit = String(control.unit ?? "");
+      form.value.latePolicy = String(control.late_policy ?? "record");
+    }
+  }
+  if (command === "RecordObservation" && !recurring.value)
+    form.value.evidenceKey = String(goalControl.value?.evidence_key ?? "");
+  if (command === "RecordContribution") form.value.unit = String(goalControl.value?.unit ?? "");
   if (command === "BindRole") void searchMembers("");
   if (command === "SetRuntimeBinding") execution.value = undefined;
   if (command === "SavePlanDraft") {
@@ -348,6 +399,8 @@ async function save() {
   formError.value = "";
   try {
     const input = { ...form.value };
+    if (recurring.value && ["EvaluateGoal", "RecordContribution"].includes(command) && !String(input.periodKey).trim())
+      throw Error(text("请选择目标期次"));
     const resources = catalogue.value?.resources ?? [];
     if (command === "SetRuntimeBinding") {
       const target = execution.value;
@@ -433,7 +486,26 @@ watch(section, () => {
             text(commands[key][1])
           }}</el-button>
         </div>
-        <template v-for="key in tables" :key="key">
+        <div v-if="section === 'goals' && goalControl" class="goal-control">
+          <span>{{ text("达成判据") }} · {{ display.cell(goalControl, "criterion") }}</span>
+          <span v-if="goalControl.evidence_key">{{ text("达成证据") }} · {{ goalControl.evidence_key }}</span>
+          <span v-if="goalControl.target_quantity"
+            >{{ text("目标数量") }} · {{ goalControl.target_quantity }} {{ goalControl.unit }}</span
+          >
+          <span v-if="currentGoal?.due_at">{{ display.cell(goalControl, "late_policy") }}</span>
+          <span v-if="goalControl.review_actor"
+            >{{ display.cell(goalControl, "review_actor") }} · {{ display.cell(goalControl, "review_condition") }}</span
+          >
+          <span v-if="goalControl.follow_up_at"
+            >{{ text("下次复查") }} · {{ display.cell(goalControl, "follow_up_at") }}</span
+          >
+          <span v-if="goalControl.risk_at">{{ text("期限提醒") }} · {{ display.cell(goalControl, "risk_at") }}</span>
+          <span v-if="goalControl.expiry_at"
+            >{{ text("有效期复核") }} · {{ display.cell(goalControl, "expiry_at") }}</span
+          >
+          <span v-if="goalControl.review_reason">{{ goalControl.review_reason }}</span>
+        </div>
+        <template v-for="key in visibleTables" :key="key">
           <template v-if="records[key]">
             <div v-if="key === 'work' && graph.nodes.length" class="work-graph">
               <h2>
@@ -545,6 +617,8 @@ watch(section, () => {
       @close="close"
     >
       <p v-if="selected !== 'CreateProject'">{{ project?.title }} · {{ text("版本") }} {{ project?.rev }}</p>
+      <p v-if="goalForm && byPeriod(form.kind)">{{ text("周期和持续目标须按期提供业务证据") }}</p>
+      <p v-if="selected === 'ReviseGoal'">{{ text("修订将创建新目标版本，期次和数量贡献按新版本重新登记。") }}</p>
       <el-form label-position="top" @submit.prevent="save">
         <el-form-item
           v-for="[field, title] in fields"
@@ -584,6 +658,13 @@ watch(section, () => {
               :label="option.label"
             />
           </el-select>
+          <el-date-picker
+            v-else-if="dateFields.has(field)"
+            type="datetime"
+            :model-value="String(form[field])"
+            value-format="YYYY-MM-DDTHH:mm:ssZ"
+            @update:model-value="form[field] = $event || ''"
+          />
           <el-switch v-else-if="field.endsWith(':bool')" v-model="form[field]" />
           <el-input
             v-else
@@ -627,6 +708,13 @@ watch(section, () => {
 </template>
 
 <style scoped>
+.goal-control {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
 .taxis-page {
   height: 100%;
   box-sizing: border-box;

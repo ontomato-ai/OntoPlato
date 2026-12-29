@@ -19,6 +19,7 @@ import { advance, revoke } from "./dispatch.js";
 import { checkDue, coordinate, evaluate, observe } from "./coordination.js";
 import { join, coordinateProjects, apply, reserve, settle, period, contribute } from "./program.js";
 import { control, applyPlan, configure, react, reassign, requestPlan, steer, wake } from "./autonomy.js";
+import { obsoleteDecision } from "./management.js";
 import { consume } from "./triggers.js";
 import { resolveProfile, verifyTarget, type Profiles } from "./resources.js";
 import { setProfile } from "./staffing.js";
@@ -29,7 +30,6 @@ async function receive(p: Project, data: Payload<"ReceiveResult">) {
   const execution = (
     await p.db.query(
       `SELECT e.*,b.actor_id,b.adapter,b.agent_ref,b.retired_at,a.round,a.status AS assignment_status,
-      (SELECT id FROM goal WHERE project_id=e.project_id AND active) AS goal_id,
       EXISTS(SELECT 1 FROM work_message WHERE in_reply_to=(e.context->>'messageId')::uuid) AS answered
     FROM execution e JOIN runtime_binding b ON b.id=e.runtime_id
     LEFT JOIN assignment a ON e.assignment_id=a.id WHERE e.project_id=$1 AND e.id=$2 FOR UPDATE OF e`,
@@ -54,6 +54,8 @@ async function receive(p: Project, data: Payload<"ReceiveResult">) {
   const r = data.result;
   requireThat(execution.kind === r.kind, "WRONG_RESULT_TYPE", 422);
   const settings = execution.context.policyId ? await control(p) : undefined;
+  const outdated =
+    (r.kind === "plan" || r.kind === "steer") && (await obsoleteDecision(p, execution.context));
   const stale =
     (execution.context.policyId && settings?.policy_id !== execution.context.policyId) ||
     (r.kind === "message" && execution.answered) ||
@@ -61,9 +63,16 @@ async function receive(p: Project, data: Payload<"ReceiveResult">) {
     execution.status === "cancelled" ||
     ["closed", "revoked"].includes(execution.assignment_status) ||
     ["closed", "terminated"].includes(p.row.status) ||
-    (["plan", "steer"].includes(r.kind) &&
-      (execution.context.basePlanId !== p.row.active_plan_id ||
-        (execution.context.goal?.id && execution.context.goal.id !== execution.goal_id)));
+    outdated;
+  if (
+    outdated &&
+    settings &&
+    settings.policy_id === execution.context.policyId &&
+    !execution.retired_at &&
+    execution.status !== "cancelled"
+  ) {
+    p.emit("DecisionOutdated", { executionId: execution.id, policyId: settings.policy_id });
+  }
   const disposition = stale ? "historical" : "applied";
   const worker = new Project(
     p.db,

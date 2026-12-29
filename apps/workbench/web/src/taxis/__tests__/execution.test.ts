@@ -3,7 +3,7 @@ import { apiPost, nodeApiGet } from "@ontomato/platform-core/utils/api";
 import AdapterForm from "../AdapterForm.vue";
 import TaxisPage from "../TaxisPage.vue";
 import ExecutionAdapters from "../ExecutionAdapters.vue";
-import { ElSelect } from "element-plus";
+import { ElSelect, ElDatePicker, ElFormItem } from "element-plus";
 import { describe, expect, it, vi } from "vitest";
 import ExecutionPicker from "../ExecutionPicker.vue";
 import {
@@ -76,6 +76,37 @@ describe("Taxis execution selection", () => {
     expect(protocols).not.toContain("ontoplato");
     expect(protocols).not.toContain("praxis");
     settings.unmount();
+  });
+
+  it("requires an explicit goal criterion and switches deadline and period controls on the project form", async () => {
+    const post = vi.mocked(apiPost);
+    post.mockReset();
+    post
+      .mockResolvedValueOnce({ configured: true, installed: true, actions: { CreateProject: "create" } })
+      .mockResolvedValueOnce({ data: [{ answer: [] }] });
+    const page = mount(TaxisPage);
+    await flushPromises();
+    await page.get("header .el-button--primary").trigger("click");
+    await flushPromises();
+    const select = async (label: string, value: string) => {
+      const item = page.findAllComponents(ElFormItem).find((row) => row.props("label") === label)!;
+      item.getComponent(ElSelect).vm.$emit("change", value);
+      await flushPromises();
+    };
+    const labels = () => page.findAllComponents(ElFormItem).map((row) => row.props("label"));
+    expect(labels()).toContain("Success criterion");
+    await select("Goal type", "deadline");
+    await select("Success criterion", "combined");
+    expect(page.findComponent(ElDatePicker).exists()).toBe(true);
+    expect(labels()).toContain("Deadline policy");
+    expect(labels()).toContain("Target quantity");
+    expect(labels()).toContain("Evidence");
+    await select("Goal type", "continuous");
+    expect(labels()).not.toContain("Deadline policy");
+    expect(labels()).not.toContain("Evidence");
+    expect(labels()).toContain("Target quantity");
+    expect(post).toHaveBeenCalledTimes(2);
+    page.unmount();
   });
 
   it("discovers platform resources in the current domain and selects published versions", async () => {

@@ -2,6 +2,7 @@ import { computed, ref, watch } from "vue";
 import { mountPanel, usePanelContext, usePanelOperation } from "@ontomato/sdk/panel";
 
 const commands = /* OPERATIONS */ {};
+const goalOptions = /* GOAL_OPTIONS */ {};
 const tabs = {
   goals: "目标与证据",
   plan: "工作图",
@@ -27,6 +28,35 @@ await mountPanel({
     const handles = {};
     const actions = computed(() => Object.keys(commands).filter((key) => commands[key][0] === section.value));
     const active = computed(() => commands[selected.value]);
+    const recurring = computed(() => ["periodic", "continuous"].includes(form.value.kind));
+    const options = computed(() => {
+      if (!recurring.value) return goalOptions;
+      const { evidence, combined } = goalOptions.criterion;
+      return { ...goalOptions, criterion: { evidence, combined } };
+    });
+    watch(
+      () => form.value.kind,
+      () => {
+        if (recurring.value && !["combined", "evidence"].includes(form.value.criterion))
+          form.value.criterion = "";
+      },
+    );
+    const visibleFields = computed(() => {
+      if (!active.value) return {};
+      const fields = { ...active.value[2] };
+      if (!("criterion" in fields)) return fields;
+      const { kind, criterion } = form.value;
+      if (kind !== "deadline") {
+        delete fields.dueAt;
+        delete fields.latePolicy;
+      }
+      if (recurring.value || !["evidence", "combined"].includes(criterion)) delete fields.evidenceKey;
+      if (!["quantity", "combined"].includes(criterion)) {
+        delete fields.targetQuantity;
+        delete fields.unit;
+      }
+      return fields;
+    });
     const submitting = computed(() => !!handles[selected.value]?.running.value);
     let lastRequest;
     function close() {
@@ -39,8 +69,9 @@ await mountPanel({
       revision.value = "";
       lastRequest = null;
       form.value = {};
+      const defaults = { item: "result", kind: "delivery", latePolicy: "record" };
       for (const name of Object.keys(commands[key][2])) {
-        form.value[name] = name.endsWith(":bool") ? false : name === "item" ? "result" : "";
+        form.value[name] = name.endsWith(":bool") ? false : (defaults[name] ?? "");
       }
     }
     watch(
@@ -73,9 +104,13 @@ await mountPanel({
     }
     function payloadFor(key) {
       const values = {};
-      for (const [field, value] of Object.entries(form.value)) {
+      for (const field of Object.keys(visibleFields.value)) {
+        const raw = form.value[field];
+        const value = typeof raw === "string" ? raw.trim() : raw;
         const [name, type] = field.split(":");
-        if (value === "" && name !== "evidenceKey") throw new Error("请填写所有必填项");
+        if (name === "periodKey" && value === "" && key !== "DefinePeriod") continue;
+        if (name === "validUntil" && value === "") continue;
+        if (value === "") throw new Error("请填写所有必填项");
         if (type === "number") {
           if (!Number.isSafeInteger(Number(value))) throw new Error("请输入整数");
           values[name] = Number(value);
@@ -87,12 +122,10 @@ await mountPanel({
         else if (type === "json") values[name] = JSON.parse(value);
         else values[name] = value;
       }
-      if (key === "CreateProject")
-        return {
-          projectKey: values.projectKey,
-          title: values.title,
-          goal: { objective: values.objective, evidenceKey: values.evidenceKey || undefined },
-        };
+      if (key === "CreateProject" || key === "ReviseGoal") {
+        const { projectKey, title, reason, ...goal } = values;
+        return key === "CreateProject" ? { projectKey, title, goal } : { goal, reason };
+      }
       if (key === "AskMember") values.topic = "question";
       return values;
     }
@@ -118,6 +151,8 @@ await mountPanel({
       tabs,
       section,
       actions,
+      options,
+      visibleFields,
       handles,
       commands,
       selected,

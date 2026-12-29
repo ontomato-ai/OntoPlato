@@ -75,6 +75,47 @@ describe("Taxis built-in project view", () => {
       capacity: 2,
     });
   });
+  it("requires a criterion and discards hidden fields when switching goal types", () => {
+    const form = {
+      projectKey: "crm",
+      title: "Renew",
+      objective: "Sign",
+      kind: "deadline",
+      criterion: "evidence",
+      evidenceKey: "signature",
+      latePolicy: "strict",
+      dueAt: "2027-01-01T00:00:00+08:00",
+      targetQuantity: "9",
+      unit: "pcs",
+    };
+    expect(() => payloadFor("CreateProject", { ...form, criterion: "" })).toThrow("required");
+    expect(() => payloadFor("CreateProject", { ...form, evidenceKey: "" })).toThrow("required");
+    expect(payloadFor("CreateProject", form)).toEqual({
+      projectKey: "crm",
+      title: "Renew",
+      goal: {
+        objective: "Sign",
+        kind: "deadline",
+        criterion: "evidence",
+        evidenceKey: "signature",
+        latePolicy: "strict",
+        dueAt: form.dueAt,
+      },
+    });
+    expect(
+      payloadFor("ReviseGoal", { ...form, kind: "continuous", criterion: "combined", reason: "Quarterly" }),
+    ).toEqual({
+      goal: { objective: "Sign", kind: "continuous", criterion: "combined", targetQuantity: "9", unit: "pcs" },
+      reason: "Quarterly",
+    });
+    expect(payloadFor("CreateProject", { ...form, kind: "delivery", criterion: "delivery" })).toEqual({
+      projectKey: "crm",
+      title: "Renew",
+      goal: { objective: "Sign", kind: "delivery", criterion: "delivery" },
+    });
+    expect(payloadFor("EvaluateGoal", { periodKey: " Q1 " })).toEqual({ periodKey: "Q1" });
+    expect(payloadFor("EvaluateGoal", { periodKey: "" })).toEqual({});
+  });
   it("lays out joins and cyclic drafts without pulling in absent work", () => {
     const work = ["a", "b", "c", "d", "e"].map((id) => ({ id, title: id }));
     const links = [

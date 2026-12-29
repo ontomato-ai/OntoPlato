@@ -44,6 +44,24 @@ it("resolves only referenced member identities and never displays an unresolved 
   expect(show.cell({ id: "x", kind: "reassign", verdict: "bb" }, "verdict")).toBe("Bo");
 });
 
+it("filters periods by the current goal, clears incompatible criteria and translates review codes", () => {
+  const records = {
+    goals: [{ id: "new", kind: "periodic", active: 1 }],
+    periods: [
+      { id: "one", goal_id: "old", period_key: "Q4" },
+      { id: "two", goal_id: "new", period_key: "Q1" },
+    ],
+  };
+  expect(choices("EvaluateGoal", records, show).periodKey.map((p) => p.value)).toEqual(["Q1"]);
+  const form = { kind: "deadline", criterion: "quantity" };
+  selectReference(form, "kind", "continuous", records);
+  expect(form.criterion).toBe("");
+  expect(translated("review_condition", "wait")).toBe("等待复查");
+  expect(translated("criterion", "combined")).toBe("业务证据与数量均达标");
+  expect(translated("late_policy", "strict")).toBe("逾期视为未达");
+  expect(show.cell({ id: "c", review_actor: "aa" }, "review_actor")).toBe("Alex");
+});
+
 it("uses the historical assignment when a later plan renames work", () => {
   expect(show.cell(data.assignments[0], "task")).toBe("A · Earlier scope");
   expect(show.cell({ id: "x", subject_id: "d" }, "subject_id")).toBe("A · Earlier scope · 版本 2");

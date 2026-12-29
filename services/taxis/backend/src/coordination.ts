@@ -35,12 +35,14 @@ export async function observe(p: Project, data: Payload<"RecordObservation">) {
 
 async function measure(p: Project, period: string) {
   const goal = (await p.db.query("SELECT * FROM goal WHERE project_id=$1 AND active", [p.id])).rows[0];
+  let startsAt: Date | undefined;
   if (["periodic", "continuous"].includes(goal.kind)) {
     const scope = (
       await p.db.query("SELECT * FROM goal_period WHERE goal_id=$1 AND period_key=$2", [goal.id, period])
     ).rows[0];
     requireThat(scope, "UNKNOWN_PERIOD");
     goal.evidence_key = scope.evidence_key;
+    startsAt = scope.starts_at;
     goal.due_at = scope.ends_at;
   } else requireThat(period === "once", "INVALID_PERIOD");
   const works = await p.db.query(
@@ -74,24 +76,50 @@ async function measure(p: Project, period: string) {
     ? (
         await p.db.query(
           `SELECT *,valid_until<=now() AS expired FROM evidence
-      WHERE project_id=$1 AND evidence_key=$2 ORDER BY source_version DESC LIMIT 1`,
-          [p.id, goal.evidence_key],
+           WHERE project_id=$1 AND evidence_key=$2
+           AND ($3::timestamptz IS NULL OR (occurred_at >= $3 AND occurred_at < $4))
+           ORDER BY source_version DESC LIMIT 1`,
+          [p.id, goal.evidence_key, startsAt, goal.due_at],
         )
       ).rows[0]
     : null;
   let verdict = complete ? "satisfied" : "unsatisfied";
-  if (goal.evidence_key) verdict = !fact || fact.expired ? "unknown" : fact.verdict;
+  let effectiveAt: Date | undefined;
+  if (goal.criterion === "evidence" || goal.criterion === "combined") {
+    verdict = !fact || fact.expired ? "unknown" : fact.verdict;
+    effectiveAt = fact?.occurred_at;
+  }
   if (goal.target_quantity) {
+    // Use the last upward crossing. A later top-up must not turn timely delivery into a miss.
     const reached = await p.db.query(
-      `SELECT coalesce(sum(quantity),0)>=$3::numeric AS enough
-      FROM goal_contribution WHERE goal_id=$1 AND period_key=$2`,
+      `WITH ledger AS (
+        SELECT quantity, coalesce(occurred_at,created_at) AS at,
+          sum(quantity) OVER (ORDER BY coalesce(occurred_at,created_at),created_at,id) AS running
+        FROM goal_contribution WHERE goal_id=$1 AND period_key=$2
+      )
+      SELECT coalesce(sum(quantity),0)>=$3::numeric AS enough,
+        max(at) FILTER (WHERE running >= $3 AND running - quantity < $3) AS reached_at
+      FROM ledger`,
       [goal.id, period, goal.target_quantity],
     );
-    if (!reached.rows[0].enough) verdict = "unsatisfied";
-    else if (!goal.evidence_key) verdict = "satisfied";
+    const { enough, reached_at } = reached.rows[0];
+    if (!enough) verdict = "unsatisfied";
+    else if (goal.criterion === "quantity") verdict = "satisfied";
+    if (reached_at && (!effectiveAt || reached_at > effectiveAt)) effectiveAt = reached_at;
   }
-  const effectiveAt = fact?.occurred_at ?? new Date();
-  const onTime = goal.due_at && verdict === "satisfied" ? effectiveAt <= goal.due_at : null;
+  if (goal.due_at && verdict === "satisfied" && goal.criterion === "delivery") {
+    const delivery = await p.db.query(
+      `SELECT max(k.decided_at) AS delivered_at FROM plan_work n
+       JOIN assignment a ON a.work_id=n.work_id AND a.contract_id=n.contract_id
+       JOIN deliverable_revision d ON d.assignment_id=a.id
+       JOIN acceptance ac ON ac.revision_id=d.id JOIN decision k ON k.id=ac.id
+       WHERE n.plan_version_id=$1 AND a.status='closed' AND k.verdict='accepted' AND decision_valid(ac.id)`,
+      [p.row.active_plan_id],
+    );
+    effectiveAt = delivery.rows[0].delivered_at;
+  }
+  const onTime = goal.due_at && effectiveAt && verdict === "satisfied" ? effectiveAt <= goal.due_at : null;
+  if (onTime === false && goal.late_policy === "strict") verdict = "unsatisfied";
   return { goal, verdict, fact, complete, onTime };
 }
 
@@ -104,6 +132,7 @@ export async function evaluate(p: Project, period: string, closing = false) {
       "GOAL_NOT_CLOSABLE",
     );
     await p.db.query("UPDATE project SET status='closed' WHERE id=$1", [p.id]);
+    p.row.status = "closed";
     p.emit("ProjectClosed");
   }
   const decisionId = await p.decision("goal", goal.id, verdict, period);

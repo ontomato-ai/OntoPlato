@@ -29,7 +29,7 @@ A task has one assignee and one independent reviewer. An input slot refers to a 
 
 ## Execution resources
 
-Run the migration service through `010_adapters.sql` before upgrading. The private adapter registry preserves existing aliases, grants and bindings. Back up the domain alias and `TAXIS_BRIDGE_KEY` with the database. Credentials are encrypted per domain and bound to the endpoint or execution identity. After rotating the bridge key, enter external tokens again and resave native grants.
+Run the migration service through `011_goal_control.sql` before upgrading. The private adapter registry preserves existing aliases, grants and bindings. Back up the domain alias and `TAXIS_BRIDGE_KEY` with the database. Credentials are encrypted per domain and bound to the endpoint or execution identity. After rotating the bridge key, enter external tokens again and resave native grants.
 
 - Each integrated domain exposes one built-in agent adapter and one built-in workflow adapter under **System settings → Connections → Execution adapters**, even with an empty `TAXIS_EXECUTORS`. Discovery uses the current operator’s platform permissions. On an explicit grant the data engine prepares a background credential for the chosen member. Taxis validates the resource through the trusted `TAXIS_PLATFORM_URL` and verifies the member and domain on dispatch. Each member can have separate resources under the same adapter.
 - Administrators with `taxis.executors` can add multiple named HTTPS Hermes and gateway instances. Register resources and grant projects separately on each. A disabled instance blocks its resources. Keep endpoints stable for in-flight work and create a new instance to change destinations. Omit a token when editing to preserve it. Operator-defined profiles continue to work.
@@ -44,6 +44,14 @@ The gateway accepts POST /runs with a stable Idempotency-Key and the job defined
 
 Runtime inputs and outcomes use [contracts.ts](backend/src/contracts.ts). A manual planning request returns a draft. An autonomous planning request follows the current project policy. Work yields a controlled content reference and digest. A review applies only to its assigned revision. A database-backed worker polls accepted runs, recovers expired leases and tracks uncertain effects. A local revocation stops downstream authorization. Check external effects with the owning system before issuing replacements.
 
+## Goal criteria and review
+
+Choose a success criterion when creating or revising a goal. Use `delivery` for accepted work, `evidence` for a business fact, `quantity` for a target and unit, or `combined` for both evidence and quantity. For a contract signature submit `{"objective":"Sign contract","criterion":"evidence","evidenceKey":"signature"}`. A missing business evidence key keeps an explicit evidence goal unverified until the owner revises it. Older callers may omit `criterion`. The engine infers it from the evidence key, goal kind and quantity, preserving delivery semantics for a plain objective.
+
+For deadlines set `dueAt` and choose `latePolicy`. The default `record` reports late success with `onTime=false`. The `strict` policy counts late fulfillment as unsatisfied. Quantities use the last upward threshold crossing, including reversals. Periodic and continuous goals use a distinct evidence key per period. Evidence must occur within the half-open interval `[startsAt, endsAt)`. Specify `occurredAt` for quantity contributions including late reports. Legacy untimed contributions use the explicitly selected period.
+
+Migration 011 adds the read-only `taxis_goal_control_v1` projection. Re-run the domain installer to register it on existing sites. Apply project-scoped read grants and restrict review reasons to authorized managers. The built-in page loads optional review and period details according to available permissions.
+
 ## Autonomous projects
 
 1. Create members with `CreateProject`. Bind a PM, workers and reviewers with `SetRuntimeBinding`. A planning actor needs the project PM role and a configured executor.
@@ -53,7 +61,9 @@ Runtime inputs and outcomes use [contracts.ts](backend/src/contracts.ts). A manu
 
 A policy ID fences old PM runs. Automatic plan approval defaults to zero tasks. The initial task limit applies to the first plan. The additional task allowance is cumulative per grant and only covers additions retaining every approved contract. Replacement, removal and changes to acceptance rules require owner approval. Delegated reassignment requires explicit permission, an active assignment with required skills, and an available, qualified replacement. Messages are enabled by default. Only the owner can change the goal, the policy or the runtime bindings. Project-level autonomy starts disabled.
 
-Goal risk, assignment timers, changed facts, blockers, exhausted rework and member feedback can wake the PM. A `steer` response can wait, ask, reassign, request planning or escalate. Each grant permits 30 autonomous planning and steering calls by default. Renew the policy after reviewing an exhausted budget. The deadline risk window defaults to one day. Delivery and deadline goals are evaluated on progress, with explicit period evaluation for recurring goals.
+Goal risk, timers, validity changes, resource settlement, blockers, exhausted rework and member feedback can wake the PM. Each grant permits 30 autonomous planning and steering calls by default. The deadline risk window defaults to one day. Evidence updates and expirations trigger reassessment of affected periods under supervision.
+
+A `steer` response can wait, ask, reassign, request planning, escalate or investigate. Use `investigate` with a new `task` to append a follow-up with an independent reviewer. Normal plan approval limits apply. Waiting without `afterSeconds` schedules a review in 24 hours. A third consecutive wait on the same facts passes the decision to the owner. Inspect `Autonomy` for the review actor, condition, reason and timers. The worker and result handler recheck decision inputs against current goals, plans, evidence, quantities, work and outstanding obligations. Obsolete PM results are historical. Planning requests queued before migration lack a checkable snapshot and require fresh planning.
 
 Use `AskMember` with the active assignment, round, recipient, topic and message. `ReplyMessage` addresses a pending message ID. A reply with `needsReply` continues the thread. A bound recipient gets a `message` run. A final answer resumes the requesting work agent with its conversation. The `Messages` reader is participant-scoped. Taxis escalates long automated conversations for human attention. If a work agent reports a blocker, resolving its issue resumes that assignment with the resolution, provided it is still active and its inputs are valid.
 

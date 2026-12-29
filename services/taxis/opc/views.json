@@ -1,4 +1,9 @@
 {
+  "goalOptions": {
+    "kind": {"delivery":"交付型","deadline":"限期型","periodic":"周期型","continuous":"持续型"},
+    "criterion": {"delivery":"交付验收完成","evidence":"业务证据达成","quantity":"数量达标","combined":"业务证据与数量均达标"},
+    "latePolicy": {"record":"允许迟达并标记","strict":"逾期视为未达"}
+  },
   "lists": {
     "projects": [
       "project",

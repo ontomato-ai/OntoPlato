@@ -76,9 +76,19 @@ export class Project {
   async addGoal(goal: Payload<"ReviseGoal">["goal"]) {
     await this.db.query("UPDATE goal SET active=false WHERE project_id=$1 AND active", [this.id]);
     const res = await this.db.query(
-      `INSERT INTO goal(project_id,objective,kind,evidence_key,due_at,revision,target_quantity,unit)
-      SELECT $1,$2,$3,$4,$5,coalesce(max(revision),0)+1,$6,$7 FROM goal WHERE project_id=$1 RETURNING id`,
-      [this.id, goal.objective, goal.kind, goal.evidenceKey, goal.dueAt, goal.targetQuantity, goal.unit],
+      `INSERT INTO goal(project_id,objective,kind,evidence_key,due_at,revision,target_quantity,unit,criterion,late_policy)
+      SELECT $1,$2,$3,$4,$5,coalesce(max(revision),0)+1,$6,$7,$8,$9 FROM goal WHERE project_id=$1 RETURNING id`,
+      [
+        this.id,
+        goal.objective,
+        goal.kind,
+        goal.evidenceKey,
+        goal.dueAt,
+        goal.targetQuantity,
+        goal.unit,
+        goal.criterion,
+        goal.latePolicy,
+      ],
     );
     return res.rows[0].id as string;
   }
@@ -130,7 +140,7 @@ export class Project {
     if (!runtimeId) return null;
     const goal = (
       await this.db.query(
-        "SELECT id,objective,kind,due_at,evidence_key,target_quantity,unit,revision FROM goal WHERE project_id=$1 AND active",
+        "SELECT id,objective,kind,due_at,evidence_key,target_quantity,unit,revision,criterion,late_policy FROM goal WHERE project_id=$1 AND active",
         [this.id],
       )
     ).rows[0];

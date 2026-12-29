@@ -3,6 +3,12 @@ import { readFileSync } from "node:fs";
 const report = JSON.parse(readFileSync("/tmp/taxis-report.json", "utf8"));
 const cases = report.testResults.flatMap((suite) => suite.assertionResults);
 for (const scenario of [
+  "goal-criteria",
+  "goal-period",
+  "goal-wait",
+  "goal-followup",
+  "goal-stale",
+  "goal-unblocked",
   "standalone",
   "switch",
   "mixed",
