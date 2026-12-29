@@ -978,7 +978,7 @@ export class AgentRuntime {
     const statusForStop = (value: RuntimeStopReason | string | null | undefined): "completed" | "failed" | "aborted" =>
       value === "error" ? "failed" : value === "aborted" ? "aborted" : "completed";
     let reason: RuntimeStopReason = "error";
-    let failure: string | null = null;
+    let failure: string | null | undefined;
     let closeMcp: (() => Promise<void>) | undefined;
     let releaseExecution: (() => void) | undefined;
     try {
