@@ -56,6 +56,7 @@ class Settings(BaseSettings):
     HOST_PLATFORM_API_BASE: str = "http://localhost:18181/api"
     MAIN_BACKEND_API_BASE: str = "http://backend:8080/api/v1"
     DATA_SYNC_INTERNAL_TOKEN: str = ""
+    GEWU_NATIVE_PROJECT_ID: int = 0
     # Outbound API source guardrails.  The main service should issue a grant
     # whose host is already approved; these limits remain enforced at the data
     # plane in case a grant or DNS answer is malformed.

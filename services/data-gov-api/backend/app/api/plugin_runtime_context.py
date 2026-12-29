@@ -52,6 +52,11 @@ from services.quality_report_artifacts import refresh_project_quality_report_art
 router = APIRouter(prefix="/plugins/runtime-context", tags=["插件运行上下文"])
 logger = logging.getLogger(__name__)
 
+if settings.GEWU_NATIVE_PROJECT_ID > 0 and settings.GEWU_NATIVE_APPROVAL:
+    from app.api.native_sync import native_batch
+
+    router.add_api_route("/native-batch", native_batch, methods=["POST"], include_in_schema=False)
+
 
 async def _authorize_runtime_context_request(
     *,
@@ -1295,6 +1300,8 @@ async def _resolve_target_eligibility_from_control_plane(
             normalized_type = "m3"
         elif target_type in {"smart_qa", "smartqa"}:
             normalized_type = "smartqa"
+        elif target_type == "platform" and project_id == settings.GEWU_NATIVE_PROJECT_ID:
+            normalized_type = "platform"
         elif target_type in {"postgresql", "mysql", "dm", "dameng"}:
             # 数据库目标（含达梦）同样按「连接测试成功 + 发布校验通过」逐目标判定资格，
             # 否则永远停在 not_evaluated，数据同步发布批次会被 release_target_not_ready 阻断。
