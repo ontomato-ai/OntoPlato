@@ -45,15 +45,15 @@ export interface AgentAdapter {
 export type Registry = Map<string, AgentAdapter> & { profiles?: Profiles };
 
 // The gateway owns the remote protocol. Endpoints are operator configuration, never plan data.
-export function httpAdapters(settings: string): Registry {
-  const profiles = parseProfiles(settings);
+export function httpAdapters(settings: string, site?: Parameters<typeof parseProfiles>[1]): Registry {
+  const profiles = parseProfiles(settings, site);
   const registry: Registry = new Map();
   registry.profiles = profiles;
-  for (const [name, profile] of Object.entries(profiles)) registry.set(name, adapterFor(profile));
+  for (const [name, profile] of Object.entries(profiles.configured)) registry.set(name, adapterFor(profile));
   return registry;
 }
 
-function adapterFor(profile: Profiles[string]): AgentAdapter {
+function adapterFor(profile: Profiles["configured"][string]): AgentAdapter {
   if (profile.protocol === "ontoplato") return channelAdapter(profile);
   if (profile.protocol === "praxis") return workflowAdapter(profile);
   if (profile.protocol === "hermes") return hermesAdapter(profile);
@@ -112,24 +112,39 @@ export class Worker {
       ORDER BY next_attempt_at FOR UPDATE SKIP LOCKED LIMIT 1)
       UPDATE cancellation c SET attempts=attempts+1,next_attempt_at=now()+interval '45 seconds',lease_token=gen_random_uuid()
       FROM target t JOIN execution e ON t.execution_id=e.id JOIN runtime_binding r ON r.id=e.runtime_id
-      WHERE c.execution_id=e.id RETURNING c.*,e.external_ref,e.operation_key,r.adapter`)
+      WHERE c.execution_id=e.id RETURNING c.*,e.external_ref,e.operation_key,e.project_id,r.adapter,r.agent_ref,r.actor_id`)
     ).rows[0];
     if (!row) return;
-    const adapter = this.adapters.get(row.adapter);
     let outcome = "pending";
-    if (!adapter?.cancel) outcome = "unsupported";
-    else if (row.external_ref) {
-      try {
-        outcome = await adapter.cancel(row.external_ref, row.operation_key);
-      } catch {
-        outcome = "pending";
-      }
+    try {
+      const adapter = await this.resolve(row, true);
+      if (!adapter?.cancel) outcome = "unsupported";
+      else if (row.external_ref) outcome = await adapter.cancel(row.external_ref, row.operation_key);
+    } catch {
+      outcome = "pending";
     }
     if (outcome === "pending" && row.attempts >= 8) outcome = "unknown";
     await this.pool.query(
       `UPDATE cancellation SET state=$2,outcome=$3,next_attempt_at=now()+interval '5 seconds'
       WHERE execution_id=$1 AND lease_token=$4`,
       [row.execution_id, outcome === "pending" ? "pending" : "done", outcome, row.lease_token],
+    );
+  }
+  private async resolve(
+    row: { adapter: string; agent_ref: string; project_id: string; actor_id: string },
+    cancelling = false,
+  ) {
+    if (!this.adapters.profiles) return this.adapters.get(row.adapter);
+    return adapterFor(
+      await resolveProfile(
+        this.pool,
+        this.adapters.profiles,
+        { adapter: row.adapter, agentRef: row.agent_ref },
+        row.project_id,
+        row.actor_id,
+        true,
+        cancelling,
+      ),
     );
   }
   private async claim() {
@@ -199,6 +214,7 @@ export class Worker {
         }
       });
     };
+    let adapter: AgentAdapter | undefined;
     try {
       const allowed = await transaction(this.pool, async (db) => {
         const p = await loadProject(db, e.project_id, {
@@ -245,24 +261,12 @@ export class Worker {
         await finish("cancelled", "STALE_EXECUTION", e.external_ref);
         return true;
       }
-      let adapter = this.adapters.get(e.adapter);
-      if (adapter && this.adapters.profiles) {
-        try {
-          adapter = adapterFor(
-            await resolveProfile(
-              this.pool,
-              this.adapters.profiles,
-              { adapter: e.adapter, agentRef: e.agent_ref },
-              e.project_id,
-              e.actor_id,
-              true,
-            ),
-          );
-        } catch (error) {
-          if (!(error instanceof Refusal)) throw error;
-          await finish(e.external_ref ? "unknown" : "failed", error.code, e.external_ref);
-          return true;
-        }
+      try {
+        adapter = await this.resolve(e);
+      } catch (error) {
+        if (!(error instanceof Refusal)) throw error;
+        await finish(e.external_ref ? "unknown" : "failed", error.code, e.external_ref);
+        return true;
       }
       if (!adapter) {
         await finish("failed", "ADAPTER_UNAVAILABLE", e.external_ref);
@@ -302,7 +306,7 @@ export class Worker {
     } catch (error) {
       if (error instanceof Refusal && error.code === "LEASE_LOST") return true;
       const invalid = error instanceof Refusal || error instanceof z.ZodError;
-      const unsafe = !e.external_ref && this.adapters.get(e.adapter)?.replaySafe === false;
+      const unsafe = !e.external_ref && adapter?.replaySafe === false;
       await finish(
         unsafe || invalid || claim.attempts >= 5 ? "unknown" : "pending",
         invalid ? "RESULT_REFUSED" : "TRANSPORT_UNCERTAIN",

@@ -23,8 +23,16 @@ const emit = defineEmits<{ "update:modelValue": [value: Execution | undefined] }
 const kinds = Object.keys(protocols) as Protocol[];
 const kind = ref<Protocol | "manual" | "member" | "">("");
 const selected = computed(() => resourceFor(props.resources, props.modelValue));
-const available = computed(() =>
+const instance = ref("");
+const eligible = computed(() =>
   props.resources.filter((r) => r.protocol === kind.value && (!r.actor || r.actor === props.actor)),
+);
+const instances = computed(() => {
+  if (kind.value !== "gateway" && kind.value !== "hermes") return [];
+  return [...new Map(eligible.value.map((item) => [item.adapter, item.adapterLabel ?? item.adapter])).entries()];
+});
+const available = computed(() =>
+  instances.value.length < 2 ? eligible.value : eligible.value.filter((r) => r.adapter === instance.value),
 );
 const active = computed(() => available.value.findIndex((r) => r === selected.value));
 watch(
@@ -33,15 +41,23 @@ watch(
     const choice = props.modelValue;
     if (!choice) kind.value = props.node ? "member" : "manual";
     else if ("mode" in choice) kind.value = "manual";
-    else if (choice.adapter) kind.value = selected.value?.protocol ?? "";
+    else if (choice.adapter) {
+      kind.value = selected.value?.protocol ?? "";
+      instance.value = choice.adapter;
+    }
   },
   { immediate: true },
 );
 function chooseKind(value: typeof kind.value) {
   kind.value = value;
+  instance.value = "";
   if (value === "manual") emit("update:modelValue", { mode: "manual" });
   else if (value === "member") emit("update:modelValue", undefined);
   else emit("update:modelValue", { adapter: "", agentRef: "" });
+}
+function chooseInstance(value: string) {
+  instance.value = value;
+  emit("update:modelValue", { adapter: "", agentRef: "" });
 }
 function chooseResource(index: number) {
   const { adapter, agentRef } = available.value[index];
@@ -61,7 +77,15 @@ function chooseResource(index: number) {
       />
     </el-select>
   </el-form-item>
-  <el-form-item v-if="kind && kind !== 'manual' && kind !== 'member'" :label="text(protocols[kind])">
+  <el-form-item v-if="instances.length > 1" :label="text('执行适配器')">
+    <el-select :model-value="instance" filterable @change="chooseInstance">
+      <el-option v-for="[id, label] in instances" :key="id" :value="id" :label="label" />
+    </el-select>
+  </el-form-item>
+  <el-form-item
+    v-if="kind && kind !== 'manual' && kind !== 'member' && (instances.length < 2 || instance)"
+    :label="text(protocols[kind])"
+  >
     <el-select
       :model-value="active < 0 ? undefined : active"
       filterable

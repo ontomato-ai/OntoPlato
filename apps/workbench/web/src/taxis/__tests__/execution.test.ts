@@ -1,11 +1,15 @@
 import { flushPromises, mount } from "@vue/test-utils";
-import { apiPost } from "@ontomato/platform-core/utils/api";
+import { apiPost, nodeApiGet } from "@ontomato/platform-core/utils/api";
+import AdapterForm from "../AdapterForm.vue";
 import TaxisPage from "../TaxisPage.vue";
 import ExecutionAdapters from "../ExecutionAdapters.vue";
 import { ElSelect } from "element-plus";
 import { describe, expect, it, vi } from "vitest";
 import ExecutionPicker from "../ExecutionPicker.vue";
 import {
+  discoverResources,
+  approvalOptions,
+  resourceTitle,
   draftOf,
   editNode,
   memberDefault,
@@ -16,7 +20,7 @@ import {
 } from "../execution";
 import { payloadFor } from "../projects";
 
-vi.mock("@ontomato/platform-core/utils/api", () => ({ apiPost: vi.fn() }));
+vi.mock("@ontomato/platform-core/utils/api", () => ({ apiPost: vi.fn(), nodeApiGet: vi.fn() }));
 vi.mock("@ontomato/platform-auth", () => ({ getUserInfo: () => ({ userId: "a" }) }));
 vi.mock("@ontomato/foundation-ui/graph", () => ({ GraphCanvas: { template: "<div/>" } }));
 vi.mock("@ontomato/platform-core/i18n", () => ({ currentWorkbenchLocale: () => "en" }));
@@ -45,12 +49,59 @@ describe("Taxis execution selection", () => {
     await flushPromises();
     expect(page.text()).toContain("No projects to display");
     page.unmount();
-    post.mockResolvedValueOnce({ connections: [], projects: [], resources: [] });
+    post.mockResolvedValueOnce({
+      connections: [
+        { adapter: "builtin:ontoplato", protocol: "ontoplato", builtin: true },
+        { adapter: "builtin:praxis", protocol: "praxis", builtin: true },
+      ],
+      projects: [],
+      resources: [],
+    });
     const settings = mount(ExecutionAdapters);
     await flushPromises();
-    expect(settings.text()).toContain("TAXIS_EXECUTORS");
+    const choices = settings.findAll("nav button");
+    expect(choices[0].attributes("aria-pressed")).toBe("true");
+    await choices[1].trigger("click");
+    expect(choices[1].attributes("aria-pressed")).toBe("true");
     expect(post).toHaveBeenLastCalledWith("/taxis/executors/manage", { op: "list" });
+    await settings.get("header .el-button--primary").trigger("click");
+    const form = settings.getComponent(AdapterForm);
+    expect(form.props("connection")).toBeUndefined();
+    const protocols = form
+      .getComponent(ElSelect)
+      .findAllComponents({ name: "ElOption" })
+      .map((option) => option.props("value"));
+    expect(protocols).toContain("hermes");
+    expect(protocols).toContain("gateway");
+    expect(protocols).not.toContain("ontoplato");
+    expect(protocols).not.toContain("praxis");
     settings.unmount();
+  });
+
+  it("discovers platform resources in the current domain and selects published versions", async () => {
+    vi.mocked(apiPost).mockResolvedValueOnce({
+      agents: [{ name: "Draft", ref: { providerId: "workbench", agentId: "agent" } }],
+    });
+    const native = await discoverResources({ adapter: "builtin:ontoplato", protocol: "ontoplato", builtin: true });
+    expect(native?.[0].ref).toEqual({ providerId: "workbench", agentId: "agent" });
+    vi.mocked(apiPost).mockResolvedValueOnce({ success: true, data: [{ id: "sign", version: 3, name: "Review" }] });
+    const workflows = await discoverResources({ adapter: "builtin:praxis", protocol: "praxis", builtin: true });
+    expect(apiPost).toHaveBeenLastCalledWith("/workflow/query", { status: "ACTIVE" });
+    expect(workflows?.[0].ref).toEqual({ workflowId: "sign", version: 3 });
+    vi.mocked(nodeApiGet).mockResolvedValueOnce({
+      version: 3,
+      ref: "workflow:sign",
+      model: {
+        nodes: [
+          { id: "auto", performer: "agent" },
+          { id: "approval", performer: "human" },
+        ],
+      },
+    });
+    expect(await approvalOptions({ workflowId: "sign", version: 3 })).toEqual([{ id: "approval", name: "approval" }]);
+    expect(resourceTitle({ ...resources[0], adapterLabel: "West" })).not.toBe(
+      resourceTitle({ ...resources[0], adapterLabel: "East" }),
+    );
   });
 
   it("offers only a member's eligible agents and keeps workflow choices on nodes", async () => {
@@ -70,6 +121,24 @@ describe("Taxis execution selection", () => {
     expect(view.emitted("update:modelValue")?.at(-1)).toEqual([{ mode: "manual" }]);
     await view.setProps({ node: true, actor: "a", modelValue: workflow });
     expect(select()[0].props("modelValue")).toBe("praxis");
+    view.unmount();
+  });
+
+  it("selects a named instance before resolving identical external agent references", async () => {
+    const east = { adapter: "external:east", agentRef: "writer" };
+    const west = { adapter: "external:west", agentRef: "writer" };
+    const resources: Resource[] = [
+      { ...east, adapterLabel: "East", label: "Writer", description: "", protocol: "gateway" },
+      { ...west, adapterLabel: "West", label: "Writer", description: "", protocol: "gateway" },
+    ];
+    const view = mount(ExecutionPicker, { props: { actor: "a", resources, modelValue: east } });
+    const selects = () => view.findAllComponents(ElSelect);
+    expect(selects()[1].props("modelValue")).toBe(east.adapter);
+    selects()[1].vm.$emit("change", west.adapter);
+    await view.setProps({ modelValue: { adapter: "", agentRef: "" } });
+    expect(selects()[2].props("modelValue")).toBeUndefined();
+    selects()[2].vm.$emit("change", 0);
+    expect(view.emitted("update:modelValue")?.at(-1)).toEqual([west]);
     view.unmount();
   });
 

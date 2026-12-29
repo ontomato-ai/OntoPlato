@@ -343,8 +343,23 @@ const english: Record<string, string> = {
   "保存失败，请核对资源和项目授权，刷新后重试。":
     "Could not save. Check the resource and project grants, then refresh.",
   服务器默认范围: "Server defaults",
-  "尚无受信连接，请联系部署人员配置 TAXIS_EXECUTORS。":
-    "No trusted connections. Ask the operator to configure TAXIS_EXECUTORS.",
+  新增适配器: "Add adapter",
+  编辑适配器: "Edit adapter",
+  外部网关: "External gateway",
+  服务地址: "Service URL",
+  "健康检查路径（可选）": "Health check path (optional)",
+  访问令牌: "Access token",
+  留空沿用原凭据: "Leave blank to keep the current credential",
+  "请填写 HTTPS 服务地址，凭据在单独的字段中填写。": "Enter an HTTPS URL. Use the separate field for credentials.",
+  "保存失败，请核对同类型名称、服务地址和版本。": "Could not save. Check the name, endpoint and revision.",
+  平台内置: "Built in",
+  连接由服务端预置: "Provisioned by the operator",
+  "按当前账号发现资源，登记时会校验执行成员的访问权限。":
+    "Discovery uses your account. Registration checks the selected member’s access.",
+  "选择授权项目中的成员，确认后由平台为其准备后台执行凭据。":
+    "Choose a member of the authorized projects. Confirm to provision their background execution credential.",
+  "暂无适配器，请检查 Taxis 服务版本。": "No adapters available. Check the Taxis service version.",
+  工作流版本已变更: "The workflow version has changed.",
   检查并发现资源: "Check and discover resources",
   检查连接: "Check connection",
   登记资源: "Register resource",
