@@ -39,6 +39,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -50,6 +51,7 @@ import org.springframework.http.converter.json.MappingJackson2HttpMessageConvert
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.server.ResponseStatusException;
 
 class AdminCountBoundaryTest {
@@ -57,6 +59,12 @@ class AdminCountBoundaryTest {
     private final KnowledgeService knowledge = mock(KnowledgeService.class);
     private MockMvc mvc;
     private AdminController controller;
+
+    @AfterEach
+    void clearRequestContext() {
+        // MockMvc can leave request attributes on the test thread when dispatch throws.
+        RequestContextHolder.resetRequestAttributes();
+    }
 
     @BeforeEach
     void wire() {
