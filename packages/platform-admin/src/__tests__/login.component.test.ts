@@ -4,6 +4,7 @@ import type { LoginOutcome, PlatformAuth, PublicAuthProviders } from "@ontomato/
 import LoginPage from "../sign-in/LoginPage.vue";
 import { getLastDomain, rememberLastDomain } from "../sign-in/last-domain";
 import { platformAdminI18n, mountInApp } from "./harness";
+import { applySiteTabAppearance, resetSiteTabAppearanceStateForTest } from "../site-appearance";
 
 const login = vi.fn<Parameters<PlatformAuth["login"]>, Promise<LoginOutcome>>();
 const completeSignIn = vi.fn(async () => {});
@@ -53,6 +54,9 @@ const submittedDomains = () => login.mock.calls.map((call) => call[2]);
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resetSiteTabAppearanceStateForTest();
+  document.title = "OntoPlato";
+  document.head.innerHTML = '<link rel="icon" type="image/svg+xml" href="./ontoplato-mark.svg" />';
   login.mockReset();
   getAuthProviders.mockReset();
   getAuthProviders.mockResolvedValue(emptyProviders);
@@ -60,6 +64,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   (document.querySelector("#app") as (Element & { __vue_app__?: { unmount(): void } }) | null)?.__vue_app__?.unmount();
+  resetSiteTabAppearanceStateForTest();
   vi.restoreAllMocks();
 });
 
@@ -274,6 +279,15 @@ describe("platform login page", () => {
     expect(root.querySelector<HTMLInputElement>("#login-password")?.placeholder).toBe("请输入密码");
 
     i18n.global.locale.value = "en";
+  });
+
+  it("uses the saved global appearance for the login header icon and product name", async () => {
+    const icon = "data:image/png;base64,ZmF2aWNvbg==";
+    applySiteTabAppearance({ title: "化脉·本体智能平台", favicon: icon });
+    const root = mountLogin();
+    await flushPromises();
+    expect(root.querySelector(".login-header p")?.textContent?.trim()).toBe("化脉·本体智能平台");
+    expect(root.querySelector(".login-brand-logo")?.getAttribute("src")).toBe(icon);
   });
 
   it("notes an unconfirmed server logout", async () => {

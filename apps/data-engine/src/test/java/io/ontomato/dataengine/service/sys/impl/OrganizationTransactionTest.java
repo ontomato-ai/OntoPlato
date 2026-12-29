@@ -1014,6 +1014,18 @@ class OrganizationTransactionTest {
         var unit = SysOrgUnit.builder().id(id).parentId("west").name("Moved").code(" 001 ").build();
         service.saveOrgUnit(unit, "A");
         assertEquals("001", jdbc.queryForObject("SELECT code FROM sys_org_unit WHERE id=?", String.class, id));
+        String customId = service.saveOrgUnit(
+                SysOrgUnit.builder().parentId("sales").name("Custom").code(" 002 ").build(), "A");
+        assertEquals("002", jdbc.queryForObject("SELECT code FROM sys_org_unit WHERE id=?", String.class, customId));
+        var duplicate = assertThrows(OwnerRefusal.class, () -> service.saveOrgUnit(
+                SysOrgUnit.builder().parentId("sales").name("Duplicate").code("002").build(), "A"));
+        assertEquals("ORG_UNIT_CODE_EXISTS", duplicate.code());
+        String blankCodeId = service.saveOrgUnit(
+                SysOrgUnit.builder().parentId("sales").name("Generated").code("   ").build(), "A");
+        String generatedFromBlank = jdbc.queryForObject(
+                "SELECT code FROM sys_org_unit WHERE id=?", String.class, blankCodeId);
+        assertTrue(generatedFromBlank.startsWith("org-"));
+        assertNotEquals(blankCodeId, generatedFromBlank);
         assertThrows(org.springframework.dao.DuplicateKeyException.class,
                 () -> jdbc.update("UPDATE sys_org_unit SET code='001' WHERE id='west'"));
         jdbc.update("INSERT INTO sys_org_unit (id,domain_id,parent_id,name,code) VALUES ('other','B','0','Other','001')");
