@@ -378,7 +378,13 @@ class GovernancePanelCopyAndHelperTest {
                 .map(JSONObject.class::cast)
                 .map(f -> f.getString("path"))
                 .toList();
-        assertEquals(List.of("/name", "/parentId", "/description", "/sort"), createPaths);
+        assertEquals(List.of("/name", "/code", "/parentId", "/description", "/sort"), createPaths);
+        JSONObject createCode = createUnit.getJSONArray("fields").getJSONObject(1);
+        assertEquals("/code", createCode.getString("path"));
+        assertEquals(false, createCode.getBoolean("required"));
+        assertEquals(false, createCode.getBoolean("readOnly"));
+        assertEquals(copy.get("org.unit.code.createHelp"), createCode.getString("help"));
+        assertEquals("", createUnit.getJSONObject("values").getString("code"));
 
         JSONObject editRoot = svc.unitForm("d1", "org-root", null, copy);
         List<String> editPaths = editRoot.getJSONArray("fields").stream()
