@@ -43,6 +43,7 @@ import { EMBEDDING_MAX_BATCH_SIZE } from "./gateway-client";
 import { chatModelSelectionCheckRequestSchema, reasoningSelectionSchema } from "@ontomato/contracts/model-settings";
 import { runtimeEmbeddingsRequestSchema } from "@ontomato/contracts/runtime-embeddings";
 import { litellmEntry } from "./model";
+import { modelCallStatsQuerySchema } from "@ontomato/contracts/model-call-usage";
 import { userAttachmentSchema } from "@ontomato/contracts/user-attachments";
 import {
   ENGINE_PLUGIN_MAX_PACKAGE_BYTES,
@@ -522,6 +523,33 @@ export function createRuntimeHttp(runtime: AgentRuntime) {
   app.get("/v1/logs", route(async (req, res) => {
     identity(req);
     res.json(await runtime.logs.query(req.query));
+  }));
+  app.get("/v1/model-calls/stats", route(async (req, res) => {
+    const ctx = scope(req);
+    const query = modelCallStatsQuerySchema.parse(req.query);
+    const stats = await runtime.store.modelCallStats(ctx.scope, query);
+    const total = stats.byModel.reduce(
+      (sum, row) => ({
+        calls: sum.calls + row.calls,
+        failures: sum.failures + row.failures,
+        aborted: sum.aborted + row.aborted,
+        durationMs: sum.durationMs + row.durationMs,
+        totalTokens: sum.totalTokens + row.totalTokens,
+      }),
+      { calls: 0, failures: 0, aborted: 0, durationMs: 0, totalTokens: 0 },
+    );
+    res.json({
+      domainId: stats.domainId,
+      from: stats.from,
+      to: stats.to,
+      totalCalls: total.calls,
+      totalFailures: total.failures,
+      totalAborted: total.aborted,
+      totalDurationMs: total.durationMs,
+      totalTokens: total.totalTokens,
+      byModel: stats.byModel,
+      byDay: stats.byDay,
+    });
   }));
   app.get("/v1/engines", route(async (req, res) => {
     identity(req);

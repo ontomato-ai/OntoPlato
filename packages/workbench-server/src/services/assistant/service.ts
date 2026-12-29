@@ -3,6 +3,7 @@ import { authorizeBuilderProject, ensureMaterializedWorkspace } from "../app-bui
 import { requireAgent } from "./authorization";
 import { closeGovernanceWindow } from "./governance";
 import { closeAuthoringRun } from "./authoring";
+import { recordSettledQaTurnSafely } from "../audit/qa-records";
 import { pageSkillContextSchema } from "@ontomato/contracts/page-context";
 import { agentHostSendResultSchema, type AgentHostCreateSession, type AgentHostSendRequest } from "@ontomato/contracts/agent-host";
 import { resolveLocale, t } from "../../i18n";
@@ -233,6 +234,7 @@ export const assistantService = {
       ),
     );
     await assistantStore.settled(id);
+    await recordSettledQaTurnSafely(id, owner, sessionId);
   },
   /**
    * The datasets a normally finished answer cites: links and images of its own text that name a stored `.dataset.json`,

@@ -17,6 +17,7 @@ import { usePlatformHost } from "../context";
 import { useI18n } from "vue-i18n";
 import { formatReaderDateTime } from "@ontomato/foundation-ui/time";
 import { formatMemoryGB, formatUptime, type SystemStatus } from "../system-monitor";
+import ComplianceMonitorPanel from "../components/ComplianceMonitorPanel.vue";
 
 const { t, locale } = useI18n();
 const { api } = usePlatformHost();
@@ -301,6 +302,7 @@ onUnmounted(() => {
         </div>
       </el-card>
     </template>
+    <ComplianceMonitorPanel />
   </div>
 </template>
 
