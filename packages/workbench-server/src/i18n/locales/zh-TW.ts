@@ -1690,6 +1690,8 @@ export const zhTW = {
   "panels.agentSession.operationFailed": "操作未能完成，請重試。",
   "panels.agentSession.rename": "重新命名對話",
   "panels.agentSession.renamed": "已將對話重新命名為「{name}」",
+  "panels.agentSession.archive": "封存對話",
+  "panels.agentSession.restore": "還原對話",
   "panels.agentSession.delete": "刪除對話",
   "panels.agentSession.deleteImpact": "確定刪除對話「{name}」嗎？",
   "panels.agentSession.deleted": "已刪除對話",
