@@ -1725,6 +1725,8 @@ export const fr = {
   "panels.agentSession.operationFailed": "L’opération n’a pas pu aboutir. Réessayez.",
   "panels.agentSession.rename": "Renommer la session",
   "panels.agentSession.renamed": "Session renommée en « {name} »",
+  "panels.agentSession.archive": "Archiver la discussion",
+  "panels.agentSession.restore": "Restaurer la discussion",
   "panels.agentSession.delete": "Supprimer la session",
   "panels.agentSession.deleteImpact": "Supprimer la session « {name} » ?",
   "panels.agentSession.deleted": "Session supprimée",

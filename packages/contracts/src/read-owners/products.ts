@@ -299,7 +299,7 @@ export const productCatalogueTypes: Readonly<Record<string, OwnerObjectDeclarati
       builderSessions: {
         source: "object",
         parameterMode: "fixed",
-        params: { cursor: "cursor", size: "size", limit: "limit" },
+        params: { cursor: "cursor", size: "size", limit: "limit", archived: "builderSessionArchived" },
         result: sdkResults.panelRecordQuery,
         rowType: AGENT_SESSION,
         rereadOnObjectTypes: true,

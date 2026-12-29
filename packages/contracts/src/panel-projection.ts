@@ -353,6 +353,7 @@ export const panelReadParameterSchemas = {
   applicationGalleryCategory: z.enum(["all", "business", "agents", "build", "admin"]),
   favoriteTargetGroup: z.enum(["all", "apps", "applications", "agents", "sessions", "objects"]),
   favoritesOnly: z.boolean(),
+  builderSessionArchived: z.boolean(),
   applicationFormSection: applicationFormSectionSchema.exclude(["create"]),
   applicationEntryId: z.string().min(1),
   formValues: formValuesSchema,
@@ -494,6 +495,7 @@ export function panelReadInputMatches(parameter: PanelReadParameterId, input: Re
     case "productTemplate":
     case "productProjectionStandalone":
     case "favoritesOnly":
+    case "builderSessionArchived":
     case "syncRefresh":
       return input?.kind === "scalar" && input.type === "boolean";
     case "size":

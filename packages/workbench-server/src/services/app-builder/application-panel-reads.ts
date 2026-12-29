@@ -187,7 +187,10 @@ export class ApplicationBuilderReadAdapter {
       ?? paramsSchema.limit.optional().parse(params.limit)
       ?? 10;
     const { assistantService } = await import("../assistant/service");
-    const page = await assistantService.list(this.owner, { workspaceId: project.workspaceId, cursor, limit });
+    const archived = paramsSchema.builderSessionArchived.optional().parse(params.archived) === true;
+    const page = await assistantService.list(this.owner, {
+      workspaceId: project.workspaceId, cursor, limit, ...(archived ? { archived } : {}),
+    });
     const rows: PanelRecord[] = page.sessions.map(session => {
       const status = session.latestRun?.status ?? "idle";
       const running = status === "running";
@@ -202,6 +205,7 @@ export class ApplicationBuilderReadAdapter {
           agentId: session.agentId,
           status,
           running,
+          archived,
           runningDot: running ? this.text("statusBusy") : "",
           statusLabel: this.text(running ? "statusBusy" : `session.${status}`),
           updatedAt: session.updatedAt,

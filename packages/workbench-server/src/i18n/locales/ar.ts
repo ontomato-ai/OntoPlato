@@ -1636,6 +1636,8 @@ export const ar = {
   "panels.agentSession.operationFailed": "تعذّر إكمال العملية. حاول مرة أخرى.",
   "panels.agentSession.rename": "إعادة تسمية الجلسة",
   "panels.agentSession.renamed": "تمت إعادة تسمية الجلسة إلى «{name}»",
+  "panels.agentSession.archive": "أرشفة المحادثة",
+  "panels.agentSession.restore": "استعادة المحادثة",
   "panels.agentSession.delete": "حذف الجلسة",
   "panels.agentSession.deleteImpact": "هل تريد حذف الجلسة «{name}»؟",
   "panels.agentSession.deleted": "تم حذف الجلسة",
