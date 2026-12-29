@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { PanelOperationHost } from "../../product-panels/server-operations";
 
@@ -1425,6 +1426,56 @@ describe("GEWU-R6.1 formal ontology publish boundary", () => {
     raw.datasetdesc = "unrelated metadata changed";
     expect((await inspectPlatformOntologyPublish(host, 42)).currentRuleMatches).toBeUndefined();
     expect(platformPublishHistory.rows).toEqual(original);
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+
+  it("compares only exact startup reference pairs for newly appended classes without resolving an unknown receipt", async () => {
+    const { host, raw, state, submit, reads } = ruleFixture();
+    const mention = "episteme_mention";
+    (raw.classlist as string[]).push(mention);
+    (raw.classDef as JsonObject[]).push({ className: mention, showName: "知识提及", classDesc: "", attrs: [] });
+    state.objects.push({ className: mention, showName: "知识提及", description: "" });
+    setDraft(42, structuredDraft());
+    const read = reads.getMockImplementation()!;
+    reads.mockImplementation(() => submit.mock.calls.length ? jsonResponse({}, 503) : read());
+    const bridge = await productionSyncPublishBridge(host);
+    await expect(publishPlatformOntologyThroughBridge(bridge, { ontologyId: 42 })).rejects.toMatchObject({ outcomeKind: "unknown" });
+    const history = structuredClone(platformPublishHistory.rows);
+    reads.mockImplementation(read);
+    const classes = raw.classDef as Array<{ className: string; attrs: JsonObject[] }>;
+    const attrs = classes.find(c => c.className === mention)!.attrs;
+    for (const name of ["Slip", "Batch"]) {
+      const field = "ref_" + createHash("sha256").update(name).digest("hex").slice(0, 16);
+      const key = "episteme_business_" + field;
+      const label = state.objects.find(c => c.className === name)!.showName || name;
+      const attr = { name: field, showName: "关联" + label, type: "varchar", attrDesc: null, bizzkey: null, enable: true, primaryKey: false };
+      attrs.push(attr);
+      state.attributes.push({ ...attr, className: mention, enabled: true, description: "", businessKey: false, governance: emptyGovernance, options: [] });
+      const edge = { fromField: field, toField: "id", desc: "知识提及关联" + label };
+      (raw.relationship_rule as JsonObject)[key] = { ...edge, fromclass: mention, toclass: name, fromdesc: "", todesc: "" };
+      state.relationships.push({ ...edge, fromClass: mention, toClass: name, relationship: key, description: edge.desc,
+        owner: "", synonyms: "", designDecisions: "" });
+    }
+    const before = structuredClone(raw);
+    const result = await publishPlatformOntologyThroughBridge(bridge, { ontologyId: 42 });
+    expect(result).toMatchObject({ status: "blocked", preview: { currentRuleMatches: true, basis: null, zeroWrites: true,
+      activePublish: { status: "unknown", canResume: false }, capability: { available: false }, attribution: { recordCount: 0 } } });
+    expect(raw).toEqual(before);
+    raw.datasetdesc = "unrelated change";
+    expect((await inspectPlatformOntologyPublish(host, 42)).currentRuleMatches).toBeUndefined();
+    raw.datasetdesc = before.datasetdesc;
+    const relation = state.relationships.pop()!;
+    const rules = raw.relationship_rule as JsonObject;
+    const saved = rules[relation.relationship];
+    delete rules[relation.relationship];
+    expect((await inspectPlatformOntologyPublish(host, 42)).currentRuleMatches).toBeUndefined();
+    state.relationships.push(relation);
+    rules[relation.relationship] = saved;
+    expect((await inspectPlatformOntologyPublish(host, 42)).currentRuleMatches).toBe(true);
+    attrs[0]!.options = ["non-system"];
+    state.attributes.find(a => a.name === attrs[0]!.name)!.options = ["non-system"];
+    expect((await inspectPlatformOntologyPublish(host, 42)).currentRuleMatches).toBeUndefined();
+    expect(platformPublishHistory.rows).toEqual(history);
     expect(submit).toHaveBeenCalledTimes(1);
   });
 

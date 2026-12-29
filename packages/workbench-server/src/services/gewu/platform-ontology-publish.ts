@@ -2354,6 +2354,45 @@ function readRuleSnapshot(value: unknown, platform: PlatformModel): RuleSnapshot
     interfaceList, interfaceDefs, interfaceImplementations };
 }
 
+// Read-only display for an unresolved append. EpistemeSchema.addRelationships may
+// add a reference pair for each new business class on restart. Never use this
+// projection for write preconditions, receipt verification, retries or ownership.
+function matchesCurrentAppend(rule: RuleSnapshot, platform: PlatformModel, step: PublishStep): boolean {
+  if (platform.digest === step.afterDigest) return digest(rule) === step.body.afterRule;
+  const mention = rule.classDefs.find(c => c.name === "episteme_mention");
+  if (!mention) return false;
+  const added = new Set(step.definitionKeys);
+  const fields = new Set<string>();
+  const edges = new Set<string>();
+  const attrs = new Map(mention.attrs.map(a => [a.name, a]));
+  for (const c of rule.classDefs) {
+    if (!added.has("object:" + c.name) || c.name.startsWith("episteme_") || c.name.startsWith("platform:")) continue;
+    const field = "ref_" + createHash("sha256").update(c.name).digest("hex").slice(0, 16);
+    const edge = "episteme_business_" + field;
+    const label = text(c.showName) || c.name;
+    const primary = c.attrs.find(a => a.enable !== false && a.primaryKey === true)?.name ?? "id";
+    const attribute = attrs.get(field);
+    if (!attribute || stableJson(attribute) !== stableJson({ name: field, showName: "关联" + label,
+      type: "varchar", enable: true, primaryKey: false, desc: null, bizzKey: null })) return false;
+    if (stableJson(rule.relationshipDefs[edge]) !== stableJson({ fromClass: mention.name, fromField: field,
+      toClass: c.name, toField: primary, desc: "知识提及关联" + label })) return false;
+    fields.add(field);
+    edges.add(edge);
+  }
+  if (!fields.size) return false;
+  // Require BOTH original digests. Any other metadata or business drift fails closed.
+  const projected = {
+    ...platform,
+    attributes: platform.attributes.filter(a => a.className !== mention.name || !fields.has(a.name)),
+    relationships: platform.relationships.filter(r => !edges.has(r.relationship)),
+  };
+  return stablePlatformDigest(projected) === step.afterDigest && digest({
+    ...rule,
+    classDefs: rule.classDefs.map(c => c !== mention ? c : { ...c, attrs: c.attrs.filter(a => !fields.has(String(a.name))) }),
+    relationshipDefs: Object.fromEntries(Object.entries(rule.relationshipDefs).filter(([key]) => !edges.has(key))),
+  }) === step.body.afterRule;
+}
+
 async function readScopedRule(host: PanelOperationHost, platform: PlatformModel): Promise<RuleSnapshot> {
   const response = await host.request(DATA_QUERY_GATEWAY + "/admin/getMetas", {
     method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
@@ -3444,10 +3483,10 @@ export async function inspectPlatformOntologyPublish(
       if (activeOwnedByCurrentUser && active.progress.status === "unknown" && !baseBlockers.length &&
           active.plan.steps.length === 1 && step?.kind === "append_json_rule" &&
           active.plan.sourceDigest === source.source.digest && active.plan.sourceVersion === source.source.version &&
-          platform.complete && platform.digest === step.afterDigest &&
+          platform.complete &&
           !countsBase.added && !countsBase.modified && !countsBase.removed) {
         try {
-          currentRuleMatches = digest(await readScopedRule(host, platform)) === step.body.afterRule;
+          currentRuleMatches = matchesCurrentAppend(await readScopedRule(host, platform), platform, step);
         } catch {
           // No authoritative rule readback: retain the original unknown state.
         }
