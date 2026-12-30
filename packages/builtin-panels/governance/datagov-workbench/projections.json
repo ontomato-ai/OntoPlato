@@ -168,6 +168,12 @@
             "id": "gewu.previewStructure"
           }
         },
+        "gewu_ensureWorkspace": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.ensureWorkspace"
+          }
+        },
         "gewu_writeOntology": {
           "operation": {
             "kind": "PlatformOperation",
@@ -238,12 +244,6 @@
           "operation": {
             "kind": "PlatformOperation",
             "id": "gewu.readBusinessQuestions"
-          }
-        },
-        "gewu_readQuestionValidations": {
-          "operation": {
-            "kind": "PlatformOperation",
-            "id": "gewu.readQuestionValidations"
           }
         },
         "gewu_saveBusinessQuestion": {
@@ -1390,7 +1390,14 @@
       "inputs": {},
       "outputs": {},
       "data": {},
-      "operations": {},
+      "operations": {
+        "gewu_readQuestionValidations": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.readQuestionValidations"
+          }
+        }
+      },
       "config": {}
     }
   }

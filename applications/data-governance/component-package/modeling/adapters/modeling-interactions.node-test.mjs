@@ -208,10 +208,13 @@ test('ontology and business-version switches isolate late question and resource 
   assert.match(view, /sequence !== validationSequence \|\| !sameBusinessValidationContext/)
   assert.match(view, /selectedIds\.value = \[\]/)
 })
-test('business questions are wired into the existing GeWu shell as a right-hand module', () => {
-  assert.match(build, /'GewuBusinessQuestions'/)
-  assert.match(build, /panelKey: 'ontology\.questions'/)
-  assert.match(build, /<GewuBusinessQuestions :context="viewPorts\.questions"/)
+test('business questions are wired into the existing GeWu shell as a right-hand module', async () => {
+  const { fusionWorkbenchPanelMetadata } = await import('./fusion-panels.mjs')
+  const panel = fusionWorkbenchPanelMetadata(text => text).find(entry => entry.key === 'ontology.questions')
+  assert.equal(panel?.layout, 'workbench')
+  assert.equal(panel?.routeBacked, true)
+  assert.match(build, /<GewuBusinessQuestions :context="viewPorts[.]questions"/)
+  assert.match(build, /<slot name="questions" :context="viewPorts[.]questions"/)
 })
 
 test('business questions use the shared chat bridge for answerability validation and reload persisted results', async () => {

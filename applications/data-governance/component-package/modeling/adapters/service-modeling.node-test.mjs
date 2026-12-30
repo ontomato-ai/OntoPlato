@@ -282,7 +282,7 @@ function fixture(options={}) {
       assert.equal(body.call.target,null)
       assert.equal(body.call.input.args.length,method==='publishAnalyticsSemantics'?0:1)
     }else if(method==='startQualityRun'||method==='configureQualityIdentity'||method==='updateQualityFindingStatus'){
-      assert.equal(body.operationId,method==='startQualityRun'?'modeling.gewu_startQualityRun':method==='configureQualityIdentity'?'modeling.gewu_configureQualityIdentity':'modeling.gewu_updateQualityFindingStatus')
+      assert.equal(body.operationId,method==='startQualityRun'?'modeling.gewu_startQualityRun':method==='configureQualityIdentity'?'modeling.gewu_configureQualityIdentity':'checks.gewu_updateQualityFindingStatus')
       assert.equal(body.call.target,null)
       assert.ok(method==='updateQualityFindingStatus'?body.call.input.args.length>=2&&body.call.input.args.length<=3:body.call.input.args.length===1)
     }else if(method==='applyKnowledgeExtraction'){

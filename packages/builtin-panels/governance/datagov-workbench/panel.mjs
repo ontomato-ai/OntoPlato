@@ -140,7 +140,7 @@ await mountPanel({ setup(){
    readWorkbenchCoverage:read('readWorkbenchCoverage','report'),
    readWorkbenchChecks:read('readWorkbenchChecks','checks'),
    readBusinessQuestions:read('readBusinessQuestions'),
-   readQuestionValidations:read('readQuestionValidations'),
+   readQuestionValidations:read('readQuestionValidations','questions'),
    saveBusinessQuestion:write('saveBusinessQuestion'),
    deleteBusinessQuestion:write('deleteBusinessQuestion'),
    searchQuestionSupportPaths:read('searchQuestionSupportPaths'),
