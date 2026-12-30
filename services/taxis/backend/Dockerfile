@@ -1,4 +1,5 @@
-FROM public.ecr.aws/docker/library/node:24-alpine AS dependencies
+ARG NODE_REGISTRY=public.ecr.aws/docker/library
+FROM ${NODE_REGISTRY}/node:24-alpine AS dependencies
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund

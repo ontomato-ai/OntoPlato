@@ -76,6 +76,10 @@ function chooseResource(index: number) {
         :label="text(protocols[key])"
       />
     </el-select>
+    <small v-if="kind === 'manual'">{{ text("由本人提交。获授权的成员可以先请助手起草。") }}</small>
+    <small v-else-if="kind === 'member'">{{ text("派发时采用责任人的默认方式。此处可以单独改选。") }}</small>
+    <small v-else-if="kind === 'praxis'">{{ text("工作流完成审批后，审批回执还要交给项目验收人。") }}</small>
+    <small v-else-if="kind">{{ text("派发后自动办理并提交成果，责任仍由所选成员承担。") }}</small>
   </el-form-item>
   <el-form-item v-if="instances.length > 1" :label="text('执行适配器')">
     <el-select :model-value="instance" filterable @change="chooseInstance">

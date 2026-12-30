@@ -51,6 +51,8 @@ class TaxisLocalIntegrationTest {
         assertEquals(created, bridge.execute(create, inputs, "en", user, ExecutionTarget.LIVE, null));
         var project = JSONObject.of("projectId", created.getString("projectId"));
         assertNotNull(bridge.resources(user, project).getJSONArray("resources"));
+        var threads = bridge.conversations(user, JSONObject.of("projectId", project.getString("projectId"), "op", "list"));
+        assertTrue(threads.getJSONArray("threads").isEmpty());
         var directory = bridge.manage(user, JSONObject.of("op", "list"));
         var builtins = directory.getList("connections", JSONObject.class).stream()
                 .filter(entry -> entry.getBooleanValue("builtin")).map(entry -> entry.getString("protocol")).toList();

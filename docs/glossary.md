@@ -25,6 +25,11 @@ This glossary is the canonical Chinese ↔ English terminology reference for `do
 | Taxis | Taxis | `applications/taxis.json` | Built-in application. |
 | 开通 Taxis | Enable Taxis | `apps/workbench/web/src/taxis/text.ts` | Domain administrator. |
 | 工作委派 | Assignments | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
+| 项目会话 | Project chat | `apps/workbench/web/src/taxis/text.ts` | Private project conversations. |
+| 核对并办理 | Review action | `apps/workbench/web/src/taxis/text.ts` | Open a confirmation form. |
+| 查看并验收 | Inspect and review | `apps/workbench/web/src/taxis/text.ts` | Assigned reviewer. |
+| 修改成果 | Revise deliverable | `apps/workbench/web/src/taxis/text.ts` | Returned work. |
+| 查看凭据 | View source | `apps/workbench/web/src/taxis/text.ts` | Business evidence. |
 | 请助手起草 | Draft with assistant | `apps/workbench/web/src/taxis/text.ts` | Taxis manual assignment. |
 | 生成草稿 | Generate draft | `apps/workbench/web/src/taxis/text.ts` | Private suggestion. |
 | 确认提交 | Confirm and submit | `apps/workbench/web/src/taxis/text.ts` | Submit for independent review. |

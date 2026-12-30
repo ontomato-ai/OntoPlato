@@ -1,0 +1,241 @@
+import { apiPost } from "@ontomato/platform-core/utils/api";
+import { EXECUTION_CONTEXT_HEADER } from "@ontomato/contracts/execution-context";
+import type { Command, Row } from "./projects";
+import { rows, returnedAssignments } from "./projects";
+import { translated } from "./presentation";
+import { text } from "./text";
+
+export const conversationCommands = [
+  "BindRole",
+  "SetRuntimeBinding",
+  "SavePlanDraft",
+  "ProposePlan",
+  "ApprovePlan",
+  "RejectPlan",
+  "StartWork",
+  "SubmitDeliverable",
+  "AcceptWork",
+  "RequestRework",
+  "EvaluateGoal",
+  "RecordObservation",
+  "CloseProject",
+] as const satisfies readonly Command[];
+export type Suggestion = {
+  command: (typeof conversationCommands)[number];
+  title?: string;
+  assignee?: string;
+  reviewer?: string;
+  criteria?: string;
+  reason?: string;
+  role?: string;
+};
+export type Reply = { response: string; suggestion?: Suggestion };
+export type Turn = Reply & { id: string; position: number; revision: number; prompt: string; confirmed?: boolean };
+export type Thread = { id: string; title: string; updatedAt: string };
+export type Agent = { ref: { providerId: string; agentId: string }; name: string };
+
+const requests: [RegExp, Suggestion["command"]][] = [
+  [/添加成员|加人|邀请|加入项目|add (a )?member|invite/i, "BindRole"],
+  [/执行方式|绑定执行器|设置助手|bind (an? )?agent/i, "SetRuntimeBinding"],
+  [/退回计划|拒绝计划|reject plan/i, "RejectPlan"],
+  [/批准计划|通过计划|approve (the )?plan/i, "ApprovePlan"],
+  [/提交计划|提交审批|提出计划|propose (the )?plan/i, "ProposePlan"],
+  [/安排|分配|交给|编排|制定计划|添加工作|assign|plan (a )?task/i, "SavePlanDraft"],
+  [/开始工作|接单|开工|start work/i, "StartWork"],
+  [/提交成果|提交报告|交付成果|submit (a )?deliverable/i, "SubmitDeliverable"],
+  [/退回|返工|要求修改|request rework/i, "RequestRework"],
+  [/验收通过|通过验收|同意验收|accept work/i, "AcceptWork"],
+  [/登记事实|登记证据|补充证据|补证|record evidence/i, "RecordObservation"],
+  [/评估目标|重新评估|重评|evaluate goal/i, "EvaluateGoal"],
+  [/结项|关闭项目|close project/i, "CloseProject"],
+];
+
+function assignment(input: string, previous?: Suggestion): Suggestion {
+  const change = input.match(/^(责任人|验收人|验收标准|工作名称)(?:改成|改为|换成|是|为|[：:])\s*(.+)$/);
+  if (change && previous?.command === "SavePlanDraft") {
+    const key: Record<string, string> = {
+      责任人: "assignee",
+      验收人: "reviewer",
+      验收标准: "criteria",
+      工作名称: "title",
+    };
+    return { ...previous, [key[change[1]]]: change[2] };
+  }
+  const parts = input.split(/[，,；;。]/).map((p) => p.trim());
+  const first = parts[0].match(/^(?:请)?(?:把|将)?(.+?)\s*(?:交给|分配给)\s*(.+?)(?:负责|办理|执行)?$/);
+  const alternate = parts[0].match(/^(?:请)?(?:安排|让)(.+?)(?:负责|办理|执行)(.+)$/);
+  const title = first?.[1] ?? alternate?.[2];
+  const assignee = first?.[2] ?? alternate?.[1];
+  const reviewer =
+    parts[1]?.match(/^(?:由)?(.+?)(?:负责)?验收$/)?.[1] ?? parts[1]?.match(/^验收人[：:是为]?(.+)$/)?.[1];
+  const criteria = input.match(/(?:^|[，,；;。])\s*验收标准[：:是为]?\s*([\s\S]+)/)?.[1].trim();
+  return {
+    command: "SavePlanDraft",
+    title: title?.trim(),
+    assignee: assignee?.trim(),
+    reviewer: reviewer?.trim(),
+    criteria,
+  };
+}
+
+export function interpret(prompt: string, previous?: Suggestion): Suggestion | undefined {
+  if (/^(?:请)?(?:不要|别|暂不|先不|取消|不用|别再)|\b(?:do not|don't|cancel)\b/i.test(prompt)) return;
+  if (
+    previous?.command === "SavePlanDraft" &&
+    /^(责任人|验收人|工作名称|验收标准)(改成|改为|换成|是|为|[：:])/.test(prompt)
+  )
+    return assignment(prompt, previous);
+  if (/^(?:请)?让.+负责/.test(prompt)) return assignment(prompt);
+  const command = requests.find(([re]) => re.test(prompt))?.[1];
+  if (!command) return;
+  if (command === "SavePlanDraft") return assignment(prompt);
+  if (command === "BindRole") {
+    const found = prompt.match(
+      /^(?:邀请|添加成员|添加)\s*(.+?)(?:担任|作为|当|加入项目|做)(执行人|项目经理|验收人|协调人|观察员)?$/,
+    );
+    return { command, assignee: found?.[1], role: found?.[2] };
+  }
+  if (["RequestRework", "AcceptWork", "RejectPlan"].includes(command))
+    return { command, reason: prompt.match(/[：:]\s*(.+)/)?.[1] };
+  return { command };
+}
+
+const channelPath = "/platform/agent-channel/commands";
+async function channel(body: object, signal: AbortSignal) {
+  const reply = await apiPost(channelPath, body, { signal, headers: { [EXECUTION_CONTEXT_HEADER]: "preview" } });
+  return reply.data ?? reply;
+}
+
+export async function availableAgents(signal: AbortSignal): Promise<Agent[]> {
+  return (await channel({ op: "list" }, signal)).agents;
+}
+
+function parseReply(content: string): Reply {
+  let value;
+  try {
+    value = JSON.parse(content.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ""));
+  } catch {
+    return { response: content.slice(0, 4000) };
+  }
+  const response =
+    typeof value?.reply === "string" && value.reply.trim() ? value.reply.slice(0, 4000) : text("请换一种说法。");
+  const draft = value?.suggestion;
+  if (!conversationCommands.includes(draft?.command)) return { response };
+  const suggestion: Suggestion = { command: draft.command };
+  for (const key of ["title", "assignee", "reviewer", "criteria", "reason", "role"] as const)
+    if (typeof draft[key] === "string" && draft[key].trim()) suggestion[key] = draft[key].trim().slice(0, 2000);
+  return { response, suggestion };
+}
+
+export async function askAgent(
+  agent: Agent,
+  project: Row,
+  prompt: string,
+  turns: Turn[],
+  available: string[],
+  signal: AbortSignal,
+): Promise<Reply> {
+  const message = [
+    "Help the user plan this Taxis project in their language. Use only the supplied conversation and project. Do not call tools or perform actions. Never claim a change has been made.",
+    "Return JSON {reply:string, suggestion?:{command:string, title?:string, assignee?:string, reviewer?:string, criteria?:string, reason?:string, role?:string}}. Names are display names. SavePlanDraft proposes a single task for confirmation. Omit the suggestion if there is no request to act.",
+    JSON.stringify({
+      project: project.title,
+      status: project.status,
+      available,
+      history: turns.slice(-6).map((t) => ({ question: t.prompt, answer: t.response, confirmed: !!t.confirmed })),
+      prompt,
+    }),
+  ].join("\n");
+  const run = await channel(
+    { op: "start", agent: agent.ref, title: String(project.title).slice(0, 100), message },
+    signal,
+  );
+  if (!run.taskId) throw Error(text("助手暂时无法回答，请稍后再试。"));
+  for (let attempt = 0; attempt < 90; attempt++) {
+    if (signal.aborted) throw signal.reason;
+    const result = await channel({ op: "read", taskId: run.taskId, view: "result" }, signal);
+    if (result.taskId !== run.taskId || ["failed", "cancelled"].includes(result.status)) break;
+    if (result.status === "completed" && result.settled && result.content) return parseReply(result.content);
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+  }
+  throw Error(text("助手暂时无法回答，请稍后再试。"));
+}
+
+export async function localReply(
+  project: Row,
+  prompt: string,
+  turns: Turn[],
+  actor: string,
+  signal: AbortSignal,
+): Promise<Reply> {
+  if (/待我验收|需要我验收|my reviews/i.test(prompt)) {
+    const reviews = (await rows("reviews", project.id, signal)).filter((r) => r.reviewer === actor);
+    if (!reviews.length) return { response: text("当前没有需要你验收的成果。") };
+    return {
+      response: [text("待我验收") + " " + reviews.length, ...reviews.slice(0, 8).map((r) => String(r.title))]
+        .join("\n")
+        .slice(0, 4000),
+      suggestion: { command: "AcceptWork" },
+    };
+  }
+  if (/进展|进度|怎么样|什么状态|progress|status/i.test(prompt)) {
+    const goals = await rows("goals", project.id, signal);
+    const objective = goals.find((g) => Number(g.active) === 1)?.objective;
+    const summary = [String(project.title) + " · " + translated("status", project.status), objective];
+    const plans = await rows("plans", project.id, signal);
+    const active = plans.find((p) => p.status === "active");
+    if (active) {
+      const work = await rows("work", active.id, signal);
+      summary.push(text("已完成") + " " + work.filter((w) => w.status === "fulfilled").length + " / " + work.length);
+      for (const w of work.slice(0, 8)) summary.push(w.title + " · " + translated("status", w.status));
+    } else if (plans.length)
+      summary.push(
+        text("计划") +
+          " · " +
+          translated("status", plans.sort((a, b) => Number(b.plan_no) - Number(a.plan_no))[0].status),
+      );
+    else if (project.status === "planning") summary.push(text("还没有计划。请添加成员后安排第一项工作。"));
+    return { response: summary.filter(Boolean).join("\n").slice(0, 4000) };
+  }
+  const reworkQuestion = /为什么.*(没过|不通过|退回|返工)|退回意见|返工原因|哪里.*改|what.*change|why.*returned/i.test(
+    prompt,
+  );
+  if (reworkQuestion || /待办|我(要|该)做|我的工作|my tasks/i.test(prompt)) {
+    const tasks = (await rows("assignments", project.id, signal)).filter(
+      (a) => a.actor_id === actor && ["acknowledged", "issued", "in_progress"].includes(String(a.status)),
+    );
+    if (!tasks.length) return { response: text("目前没有需要你接单或提交的工作。") };
+    const [graph, deliveries, decisions] = await Promise.all(
+      ["history", "deliveries", "decisions"].map((key) => rows(key, project.id, signal).catch(() => [])),
+    );
+    const returned = returnedAssignments({ deliveries, decisions });
+    const first = tasks.find((t) => returned.has(t.id)) ?? tasks[0];
+    const task = graph.find((t) => t.id === first.origin_plan_work_id);
+    return {
+      response: [
+        text("待我办理") +
+          " " +
+          tasks.length +
+          " · " +
+          (task?.title ?? text("工作")) +
+          " · " +
+          (returned.has(first.id) ? text("退回返工") : translated("status", first.status)),
+        task?.criteria,
+        (returned.has(first.id) || reworkQuestion) && text("打开办理表单，核对退回意见和上次原稿。"),
+      ]
+        .filter(Boolean)
+        .join("\n")
+        .slice(0, 4000),
+      suggestion: {
+        command: first.status === "issued" ? "StartWork" : "SubmitDeliverable",
+        title: task?.title ? String(task.title) : undefined,
+      },
+    };
+  }
+  const latest = turns.at(-1);
+  const previous = latest?.revision === Number(project.rev) && !latest.confirmed ? latest.suggestion : undefined;
+  const suggestion = interpret(prompt, previous);
+  if (!suggestion)
+    return { response: text("我可以查询进度、安排工作或打开办理表单。试试“把用电分析交给陈晓，林越验收”。") };
+  return { response: text("请核对下方建议。打开表单后可以修改，确认后才会生效。"), suggestion };
+}

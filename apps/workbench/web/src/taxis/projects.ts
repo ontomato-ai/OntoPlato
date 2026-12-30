@@ -33,8 +33,25 @@ export const titles: Record<string, string> = {
   effect_outcome: "核实结论",
   evidence_ref: "凭据编号",
   resolution: "核实说明",
+  review_actor: "复查人",
+  review_reason: "复查理由",
+  follow_up_at: "下次复查",
+  quantity: "贡献数量",
+  unit: "计量单位",
 };
 export type Records = Record<string, Row[]>;
+export function returnedAssignments(data: Records) {
+  const latest = new Map<string, Row>();
+  for (const version of data.deliveries ?? []) {
+    if (!version.assignment_id) continue;
+    const key = JSON.stringify([version.assignment_id, version.item_key]);
+    if (Number(version.revision_no) > Number(latest.get(key)?.revision_no ?? 0)) latest.set(key, version);
+  }
+  const returned = new Set(
+    data.decisions?.filter((d) => d.kind === "acceptance" && d.verdict === "rework").map((d) => d.subject_id),
+  );
+  return new Set([...latest.values()].filter((v) => returned.has(v.id)).map((v) => String(v.assignment_id)));
+}
 const tables: Record<string, string[]> = {
   ...views.lists,
   control: [
@@ -48,26 +65,38 @@ const tables: Record<string, string[]> = {
     "title effect_key round effect_outcome evidence_ref resolution actor_id decided_at execution_id can_retry",
   ],
   evaluations: ["goal_evaluation", "goal_id period_key verdict on_time created_at"],
+  contributions: ["goal_contribution", "goal_id period_key quantity unit"],
+  bindings: ["evidence_binding", "decision_id evidence_id"],
   history: ["graph", "work_key work_id title plan_no plan_status"],
   goalNames: ["goal", "objective project_id"],
   edges: ["graph_edge", "producer_plan_work_id consumer_plan_work_id input_slot_key"],
   summary: ["goal_evaluation", "project_id goal_id period_key verdict on_time created_at"],
 };
 const extra: Record<string, string[]> = {
+  history: ["status", "criteria", "reviewer"],
   control: ["review_reason"],
   projects: ["project_key"],
   plans: ["proposer_id"],
   assignments: ["work_id", "origin_plan_work_id"],
   deliveries: ["work_id", "assignment_id"],
   messages: ["assignment_id", "sent_at"],
-  reviews: ["revision_no", "assignment_id"],
+  reviews: ["revision_no", "assignment_id", "digest"],
 };
 const displayed: Record<string, string[]> = {
-  effectDecisions: ["title", "effect_key", "round", "effect_outcome", "evidence_ref", "resolution", "actor_id", "decided_at"],
+  effectDecisions: [
+    "title",
+    "effect_key",
+    "round",
+    "effect_outcome",
+    "evidence_ref",
+    "resolution",
+    "actor_id",
+    "decided_at",
+  ],
   plans: ["plan_no", "status", "proposer_id", "draft_revision", "effective_at"],
   assignments: ["task", "actor_id", "round", "status", "accept_by", "due_at"],
   deliveries: ["task", "item_key", "revision_no", "submitted_by", "submitted_at"],
-  reviews: ["title", "item_key", "revision_no", "reviewer", "submitted_by", "content"],
+  reviews: ["title", "submitted_by", "revision_no", "item_key", "reviewer", "content"],
   messages: ["assignment_id", "sender", "recipient", "topic", "body", "pending", "sent_at"],
 };
 export const columns = (key: string) => displayed[key] ?? tables[key][1].split(" ").filter((f) => f !== "id");
@@ -247,15 +276,15 @@ export function payloadFor(command: Action, form: Form) {
 
 export function commandSender() {
   let previous: { signature: string; id: string } | undefined;
-  return async (id: string, command: Action, form: Form, project?: Row) => {
+  return async (id: string, command: Action, form: Form, project?: Row, turnId?: string) => {
     if (!id) throw new Error(text("当前用户无权执行此操作"));
     if (command !== "CreateProject" && !project?.rev) throw new Error(text("请刷新项目版本"));
     const input = {
       payload: JSON.stringify(payloadFor(command, form)),
       ...(command === "CreateProject" ? {} : { project_id: project!.id, expected_revision: String(project!.rev) }),
     };
-    const signature = JSON.stringify([id, input]);
-    if (previous?.signature !== signature) previous = { signature, id: randomId() };
+    const signature = JSON.stringify([id, input, turnId]);
+    if (previous?.signature !== signature) previous = { signature, id: turnId ?? randomId() };
     const commandId = previous.id;
     const response = await apiPost("/action/execute", { id, param: { ...input, command_id: commandId } });
     const receipt = JSON.parse(response.data.result).answer;

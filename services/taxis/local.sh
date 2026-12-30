@@ -10,8 +10,12 @@ fi
 case "${1:-up}" in
   up) docker compose up --build -d --wait service ;;
   check)
-    docker compose --profile test build checks
     # Shared GitHub runners can exhaust the public ECR pull quota.
+    if ! docker compose --profile test build checks; then
+      [ "${GITHUB_ACTIONS:-}" = true ] || exit 1
+      echo 'Taxis test build failed. Retrying with the Node image from Docker Hub.' >&2
+      docker compose --profile test build --build-arg NODE_REGISTRY=docker.io/library checks
+    fi
     if [ "${GITHUB_ACTIONS:-}" = true ] && ! docker compose pull db; then
       echo 'PostgreSQL pull failed. Retrying from Docker Hub.' >&2
       export TAXIS_POSTGRES_REGISTRY=docker.io/library

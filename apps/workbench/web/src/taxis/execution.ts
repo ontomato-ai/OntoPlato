@@ -54,12 +54,23 @@ export interface Discovery {
   ref: { providerId: string; agentId: string } | { workflowId: string; version: number };
 }
 export type Execution = { mode: "manual" } | Target;
+export interface WorkInput {
+  from?: string;
+  evidenceKey?: string;
+  item?: string;
+  purpose?: string;
+  slot?: string;
+}
 export interface WorkNode {
   key: string;
   title: string;
   assignee?: string;
   reviewer: string;
-  inputs?: { from?: string }[];
+  criteria?: string;
+  effectKey?: string;
+  purpose?: string;
+  requiredSkills?: string[];
+  inputs?: WorkInput[];
   outputs?: string[];
   automaticReworkLimit?: number;
   execution?: Execution;
@@ -144,15 +155,50 @@ export function draftOf(plan: Plan, active: boolean): Plan {
   return { ...plan, changes: plan.tasks.map((t) => ({ key: t.key, action: "inherit", reason: text("沿用原约定") })) };
 }
 
+export function newTask(plan: Plan) {
+  const reserved = new Set([...plan.tasks.map((t) => t.key), ...(plan.changes ?? []).map((c) => c.key)]);
+  let order = plan.tasks.length + 1;
+  while (reserved.has("W" + order)) order++;
+  return { key: "W" + order, title: "", assignee: "", reviewer: "" };
+}
+
+// All downstream consumers must remain ineligible as prerequisites, even through multiple hops.
+function downstream(tasks: WorkNode[], key: string) {
+  const changed = new Set([key]);
+  for (const producer of changed) {
+    for (const item of tasks) if (item.inputs?.some((input) => input.from === producer)) changed.add(item.key);
+  }
+  return changed;
+}
+
+export function predecessors(tasks: WorkNode[], node: WorkNode) {
+  const blocked = downstream(tasks, node.key);
+  return tasks.filter((task) => !blocked.has(task.key) && task.title.trim());
+}
+
+export function prerequisiteInputs(tasks: WorkNode[], node: WorkNode, selected: string[]) {
+  const chosen = new Set(selected);
+  const inputs = (node.inputs ?? []).filter((i) => !i.from || chosen.has(i.from));
+  const slots = new Set(inputs.map((i) => i.slot));
+  for (const from of chosen) {
+    if (inputs.some((i) => i.from === from)) continue;
+    const source = tasks.find((t) => t.key === from);
+    if (!source) continue;
+    let slot = from;
+    let suffix = 1;
+    while (slots.has(slot)) slot = from.slice(0, 120) + "-" + suffix++;
+    slots.add(slot);
+    inputs.push({ from, slot, item: source.outputs?.[0] ?? "result", purpose: source.purpose ?? "internal" });
+  }
+  return inputs;
+}
+
 // Inheriting a consumer after changing its producer violates the engine's plan contract.
 export function editNode(plan: Plan, index: number, patch: Partial<WorkNode>): Plan {
   const tasks = plan.tasks.slice();
   const current = tasks[index];
   tasks[index] = { ...current, ...patch };
-  const changed = new Set([current.key]);
-  for (const key of changed) {
-    for (const item of tasks) if (item.inputs?.some((input) => input.from === key)) changed.add(item.key);
-  }
+  const changed = downstream(tasks, current.key);
   return {
     ...plan,
     tasks,

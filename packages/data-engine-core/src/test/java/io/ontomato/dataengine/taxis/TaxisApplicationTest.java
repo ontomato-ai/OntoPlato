@@ -62,15 +62,58 @@ class TaxisApplicationTest {
         verify(bridge).manage(user, command);
     }
 
-    @Test void readsDraftsWithTheScopedDraftActionAndTheAuthenticatedActor() throws Exception {
-        var action = TaxisCatalogue.action("site", "creator", "RequestDraft", List.of(TaxisBridge.PROJECT));
+    @Test void conversationRequiresLiveProjectVisibilityAndIgnoresCallerSuppliedIdentity() throws Exception {
+        var context = mock(QueryAccessService.Access.class);
+        when(access.access(request)).thenReturn(context);
+        var project = UUID.randomUUID().toString();
+        var body = JSONObject.of("op", "list", "projectId", project, "actor", "other");
+        assertThrows(OwnerRefusal.class, () -> controller.conversations(request, body));
+        verifyNoInteractions(bridge);
+        when(queries.actionTargetExists(TaxisBridge.PROJECT_TARGET, project, Admission.ALL, context)).thenReturn(true);
+        controller.conversations(request, body);
+        verify(bridge).conversations(user, JSONObject.of("op", "list", "projectId", project));
+        when(request.getHeader(PreviewExecution.HEADER)).thenReturn("preview");
+        assertThrows(OwnerRefusal.class, () -> controller.conversations(request, body));
+    }
+
+    @Test void detailsRequireBothProjectAndExactRowAndCannotChooseAnArbitraryClass() throws Exception {
+        var context = mock(QueryAccessService.Access.class);
+        when(access.access(request)).thenReturn(context);
+        var project = UUID.randomUUID().toString();
+        var id = UUID.randomUUID().toString();
+        var body = JSONObject.of("kind", "delivery", "projectId", project, "id", id, "actor", "other");
+        var target = TaxisBridge.DETAIL_TARGETS.get("delivery");
+        when(queries.actionTargetExists(target, id, Admission.ALL, context)).thenReturn(true);
+        assertThrows(OwnerRefusal.class, () -> controller.details(request, body));
+        when(queries.actionTargetExists(TaxisBridge.PROJECT_TARGET, project, Admission.ALL, context)).thenReturn(true);
+        for (String kind : List.of("review", "issue", "plan", "evidence", "arbitrary")) {
+            body.put("kind", kind);
+            assertThrows(OwnerRefusal.class, () -> controller.details(request, body));
+        }
+        verifyNoInteractions(bridge);
+        body.put("kind", "delivery");
+        controller.details(request, body);
+        verify(bridge).details(user, JSONObject.of("kind", "delivery", "id", id, "projectId", project));
+        when(request.getHeader(PreviewExecution.HEADER)).thenReturn("preview");
+        assertThrows(OwnerRefusal.class, () -> controller.details(request, body));
+    }
+
+    @Test void checksDraftAndDeliveryVisibilityAgainstTheirOwnActions() throws Exception {
+        checkAssignmentScope("draft","RequestDraft");
+        when(request.getHeader(PreviewExecution.HEADER)).thenReturn(null);
+        clearInvocations(bridge);
+        checkAssignmentScope("delivery","SubmitDeliverable");
+    }
+
+    private void checkAssignmentScope(String purpose, String operation) throws Exception {
+        var action = TaxisCatalogue.action("site", "creator", operation, List.of(TaxisBridge.PROJECT));
         when(actions.queryById(action.getId())).thenReturn(new Object[]{action, "function"});
         when(functions.queryById("function")).thenReturn(action.getFunction());
         when(bridge.supports(action)).thenReturn(true);
         when(authorization.standalone(subject, action, ExecutionTarget.LIVE)).thenReturn(Admission.ALL);
         var project = UUID.randomUUID().toString();
         var assignment = UUID.randomUUID().toString();
-        var expected = JSONObject.of("purpose", "draft", "projectId", project, "assignmentId", assignment, "round", 2);
+        var expected = JSONObject.of("purpose", purpose, "projectId", project, "assignmentId", assignment, "round", 2);
         var body = new JSONObject(expected);
         body.put("actor", "other");
         body.put("planId", project);

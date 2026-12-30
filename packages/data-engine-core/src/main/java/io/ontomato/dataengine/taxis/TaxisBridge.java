@@ -33,6 +33,13 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "taxis.domains")
 public class TaxisBridge implements NativeActionExecutor {
     static final String PROJECT = "taxis_project_v1";
+    static final ActionTarget PROJECT_TARGET = new ActionTarget(PROJECT, "project_id");
+    static final Map<String, ActionTarget> DETAIL_TARGETS = Map.of(
+            "delivery", new ActionTarget("taxis_deliverable_revision_v1", "revision_id"),
+            "review", new ActionTarget("taxis_review_v1", "revision_id"),
+            "evidence", new ActionTarget("taxis_evidence_v1", "evidence_id"),
+            "issue", new ActionTarget("taxis_issue_v1", "issue_id"),
+            "plan", new ActionTarget("taxis_plan_version_v1", "plan_id"));
     static final List<FunctionFile> FILES = List.of(new FunctionFile("main.py",
             "# ontomato-python:2\nraise RuntimeError('Requires the native Taxis executor')\n"));
     // Each command has one platform permission. Multi-project coordination requires separate
@@ -96,7 +103,7 @@ public class TaxisBridge implements NativeActionExecutor {
     }
 
     static ActionTarget target(String operation) {
-        return "CreateProject".equals(operation) ? null : new ActionTarget(PROJECT, "project_id");
+        return "CreateProject".equals(operation) ? null : PROJECT_TARGET;
     }
 
     @Override public boolean supports(Action action) {
@@ -155,6 +162,16 @@ public class TaxisBridge implements NativeActionExecutor {
                 || !result.getJSONArray("commands").containsAll(OPERATIONS))
             throw new IllegalStateException("Incompatible Taxis catalogue");
         return result;
+    }
+
+    JSONObject details(User user, JSONObject query) throws Exception {
+        identities.requireTarget(user.getDomainId(), user.getId());
+        return call(site(user.getDomainId()), user.getId(), "/v1/details", query);
+    }
+
+    JSONObject conversations(User user, JSONObject query) throws Exception {
+        identities.requireTarget(user.getDomainId(), user.getId());
+        return call(site(user.getDomainId()), user.getId(), "/v1/conversations", query);
     }
 
     JSONObject resources(User user, JSONObject query) throws Exception {
