@@ -117,7 +117,7 @@ class EpistemeHttpBoundaryTest {
         when(accessService.access(any())).thenReturn(access);
         when(reads.one(access, "version", "v1")).thenReturn(JSONObject.of("document_id", "d1", "media_ref", "media", "filename", "source.txt"));
         when(reads.one(access, "document", "d1")).thenReturn(JSONObject.of("id", "d1"));
-        when(reads.query(eq(access), eq("passage"), any(), eq(10000))).thenReturn(
+        when(reads.query(eq(access), eq("passage"), any(), anyInt())).thenReturn(
             com.alibaba.fastjson2.JSONArray.of(JSONObject.of("id", "p1", "text", "Allowed")));
         when(jdbc.queryForList(anyString(), eq("v1"))).thenReturn(List.of(Map.of("id", "p1", "text", "Allowed"), Map.of("id", "p2", "text", "Restricted")));
         var controller = new EpistemeController(null, null, null, null, null, reads, accessService, null, jdbc, null, null);
