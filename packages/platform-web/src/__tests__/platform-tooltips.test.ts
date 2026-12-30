@@ -31,3 +31,32 @@ it("replaces a dynamically inserted native hint and exposes it on keyboard focus
     root.remove();
   }
 });
+
+it.each([
+  { name: "visible full label", scrollWidth: 90, hidden: false, hint: null },
+  { name: "truncated label", scrollWidth: 130, hidden: false, hint: "Ontology Manager" },
+  { name: "collapsed label", scrollWidth: 90, hidden: true, hint: "Ontology Manager" },
+])("shows the full name only when needed for a $name", async ({ scrollWidth, hidden, hint }) => {
+  vi.useFakeTimers();
+  const root = document.createElement("div");
+  document.body.append(root);
+  const wrapper = mount(PlatformTooltips, { attachTo: root, global: { stubs: { ElTooltip: Tooltip } } });
+  const row = document.createElement("button");
+  row.dataset.tooltip = "Ontology Manager";
+  row.dataset.tooltipOverflow = ".rail-label";
+  const label = document.createElement("span");
+  label.className = "rail-label";
+  if (hidden) label.setAttribute("aria-hidden", "true");
+  Object.defineProperties(label, { clientWidth: { value: 100 }, scrollWidth: { value: scrollWidth } });
+  row.append(label);
+  root.append(row);
+  try {
+    row.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+    await vi.runAllTimersAsync();
+    expect(root.querySelector('[role="tooltip"]')?.textContent ?? null).toBe(hint);
+  } finally {
+    wrapper.unmount();
+    root.remove();
+    vi.useRealTimers();
+  }
+});

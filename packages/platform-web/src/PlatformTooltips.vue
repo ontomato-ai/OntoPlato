@@ -49,19 +49,30 @@ function hide() {
   anchor.value = undefined;
   previousDescription = null;
 }
+function tooltipText(element?: TooltipAnchor) {
+  const text = element?.dataset.tooltip?.trim();
+  const overflowSelector = element?.dataset.tooltipOverflow;
+  if (!overflowSelector) return text;
+  const label = element.querySelector<HTMLElement>(overflowSelector);
+  return label && (label.getAttribute("aria-hidden") === "true" || label.scrollWidth > label.clientWidth)
+    ? text
+    : undefined;
+}
 function update() {
   const next = hovered ?? focused;
-  const text = next?.dataset.tooltip?.trim();
+  const text = tooltipText(next);
   if (next === anchor.value && text === content.value) return;
   hide();
-  if (!next || !text || !next.isConnected) return;
+  if (!next || !next.dataset.tooltip?.trim() || !next.isConnected) return;
   if (next.closest("[aria-describedby]")?.getAttribute("aria-describedby")?.split(/\s+/)
       .some(id => document.getElementById(id)?.getAttribute("role") === "tooltip")) return;
   timer = setTimeout(async () => {
     if (!next.isConnected || (hovered ?? focused) !== next) return;
+    const currentText = tooltipText(next);
+    if (!currentText) return;
     overlayRoot.value = next.closest<HTMLElement>("dialog[open]") ?? document.body;
     anchor.value = next;
-    content.value = text;
+    content.value = currentText;
     await nextTick();
     if (anchor.value !== next) return;
     previousDescription = next.getAttribute("aria-describedby");
@@ -99,7 +110,7 @@ onMounted(() => {
     }
     if (hovered && !hovered.isConnected) hovered = undefined;
     if (focused && !focused.isConnected) focused = undefined;
-    if (anchor.value && (!anchor.value.isConnected || anchor.value.dataset.tooltip?.trim() !== content.value)) update();
+    if (anchor.value && (!anchor.value.isConnected || tooltipText(anchor.value) !== content.value)) update();
   });
   observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["title", "data-tooltip"] });
   document.addEventListener("pointerover", pointerOver, true);
@@ -128,6 +139,7 @@ onBeforeUnmount(() => {
     :visible="visible"
     :virtual-ref="anchor"
     :append-to="overlayRoot"
+    :popper-style="{ pointerEvents: 'none' }"
     :show-after="0"
     :hide-after="0"
     virtual-triggering
