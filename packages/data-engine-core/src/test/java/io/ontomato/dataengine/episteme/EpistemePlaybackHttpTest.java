@@ -11,7 +11,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
@@ -31,7 +34,7 @@ class EpistemePlaybackHttpTest {
         when(accessService.access(any())).thenReturn(access);
         when(reads.one(access, "version", "v1")).thenReturn(JSONObject.of(
             "id", "v1", "filename", "source.mp4", "document_id", "doc", "media_ref", "media"));
-        when(reads.query(eq(access), eq("passage"), any(), eq(10000))).thenReturn(new JSONArray());
+        when(reads.query(eq(access), eq("passage"), any(), anyInt())).thenReturn(new JSONArray());
         when(jdbc.queryForList(contains("octet_length"), eq(Integer.class), eq("media"))).thenReturn(List.of(media.length));
         when(jdbc.queryForObject(contains("substring(bytes"), eq(byte[].class), anyInt(), anyInt(), eq("media")))
             .thenAnswer(call -> {
@@ -73,5 +76,42 @@ class EpistemePlaybackHttpTest {
         mvc.perform(get("/episteme/files/v1/playback").header("Range", "bytes=0-0"))
             .andExpect(status().isNotFound()).andExpect(header().doesNotExist("Content-Range"));
         verify(jdbc, never()).queryForList(contains("octet_length"), eq(Integer.class), anyString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {10_000, 10_001})
+    void opensTheOriginalPdfWhenAllPassagesAreReadable(int count) throws Exception {
+        mockPdfPassages(count, false);
+
+        mvc.perform(get("/episteme/files/v1"))
+            .andExpect(status().isOk())
+            .andExpect(content().bytes(media));
+    }
+
+    @Test void keepsTheOriginalUnavailableWhenTheLastPassageIsMasked() throws Exception {
+        mockPdfPassages(10_001, true);
+
+        mvc.perform(get("/episteme/files/v1")).andExpect(status().isForbidden());
+        verify(jdbc, never()).queryForObject(contains("SELECT bytes FROM"), eq(byte[].class), eq("media"));
+    }
+
+    private void mockPdfPassages(int count, boolean maskLast) {
+        when(reads.one(access, "version", "v1")).thenReturn(JSONObject.of(
+            "id", "v1", "filename", "source.pdf", "document_id", "doc", "media_ref", "media"));
+        var stored = IntStream.range(100_000, 100_000 + count)
+            .mapToObj(i -> Map.<String, Object>of("id", Integer.toString(i), "text", "passage " + i)).toList();
+        when(jdbc.queryForList(contains("SELECT id,text"), eq("v1"))).thenReturn(stored);
+        when(jdbc.queryForObject(contains("SELECT bytes FROM"), eq(byte[].class), eq("media"))).thenReturn(media);
+        when(reads.query(eq(access), eq("passage"), any(), anyInt())).thenAnswer(call -> {
+            JSONObject condition = call.getArgument(2);
+            JSONArray filters = condition.getJSONArray("and");
+            String after = filters == null ? "" : filters.getJSONObject(1).getString("value");
+            int limit = call.getArgument(3);
+            var visible = new JSONArray();
+            stored.stream().filter(row -> ((String) row.get("id")).compareTo(after) > 0).limit(limit)
+                .forEach(row -> visible.add(maskLast && row == stored.getLast()
+                    ? JSONObject.of("id", row.get("id"), "text", "****") : row));
+            return visible;
+        });
     }
 }

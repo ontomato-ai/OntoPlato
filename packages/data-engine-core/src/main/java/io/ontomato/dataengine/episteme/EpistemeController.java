@@ -10,9 +10,11 @@ import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owne
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.dao.ActionDao;
 import java.io.IOException;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.springframework.stereotype.Component;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -410,16 +412,35 @@ public class EpistemeController {
         return ResponseEntity.ok().contentType(MediaType.parseMediaType(mime)).header("Cache-Control", "private, no-store").body(bytes);
     }
 
+    private static final int SOURCE_PASSAGE_PAGE_SIZE = 1000;
+
     private JSONObject readableSource(QueryAccessService.Access access, String id) {
         var version = reads.one(access, "version", id);
         reads.one(access, "document", version.getString("document_id"));
-        var visible = reads.query(access, "passage", EpistemeReadService.eq("version_id", id), 10000);
+        var scope = EpistemeReadService.eq("version_id", id);
+        var texts = new HashMap<String, String>();
+        String after = null;
+        while (true) {
+            // The permission-aware query returns passages in ID order.
+            var filter = after == null ? scope : EpistemeReadService.and(scope,
+                JSONObject.of("field", "id", "operator", ">", "value", after));
+            var page = reads.query(access, "passage", filter, SOURCE_PASSAGE_PAGE_SIZE);
+            for (Object item : page) {
+                var row = JSONObject.from(item);
+                after = row.getString("id");
+                if (after == null || texts.containsKey(after)) throw unreadableSource();
+                texts.put(after, row.getString("text"));
+            }
+            if (page.size() < SOURCE_PASSAGE_PAGE_SIZE) break;
+        }
         var raw = jdbc.queryForList("SELECT id,text FROM " + EpistemeSchema.table(access.user().getDomainId(), "episteme_passage") + " WHERE version_id=?", id);
-        var texts = new java.util.HashMap<String, String>();
-        for (Object item : visible) { var row = JSONObject.from(item); texts.put(row.getString("id"), row.getString("text")); }
-        if (raw.stream().anyMatch(row -> !java.util.Objects.equals(row.get("text"), texts.get(row.get("id")))))
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The source contains passages outside your permissions");
+        if (raw.stream().anyMatch(row -> !texts.containsKey(row.get("id")) || !Objects.equals(row.get("text"), texts.get(row.get("id")))))
+            throw unreadableSource();
         return version;
+    }
+
+    private static ResponseStatusException unreadableSource() {
+        return new ResponseStatusException(HttpStatus.FORBIDDEN, "The source contains passages outside your permissions");
     }
 
     @GetMapping("/episteme/files/{id}")
