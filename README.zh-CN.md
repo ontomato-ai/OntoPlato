@@ -20,6 +20,7 @@
 </p>
 
 <p align="center">
+  <a href="#分支与版本">分支与版本</a> ·
   <a href="#快速上手">快速上手</a> ·
   <a href="#主要能力">主要能力</a> ·
   <a href="#系统架构">系统架构</a> ·
@@ -36,6 +37,16 @@
 - **答案有据可查**：复用已发布指标，或由取数员提交 DSL / Python 配方，经过正式重跑后交付数据集和执行回执，便于核对来源、范围和计算逻辑。
 - **权限由服务端执行**：按业务域组织资产，统一裁决管理操作、入口与对象访问、行列数据权限。智能体和外部接口同样受约束。
 - **业务能力可持续复用**：将本体与计算逻辑用于对话、对象详情、仪表盘和应用，通过技能、SDK、插件和 MCP 扩展。
+
+## 分支与版本
+
+| 你的目标 | 对应分支 | 从哪里开始 |
+| --- | --- | --- |
+| 部署稳定版本 | [`main`](https://github.com/ontomato-ai/OntoPlato/tree/main) 是正式发布分支，在正式版本发布时更新。 | 从 [Releases](https://github.com/ontomato-ai/OntoPlato/releases) 选择 `v5.0.x` 这类正式版本，使用对应的固定版本镜像。 |
+| 试用 OntoPlato 5.0 或跟进 5.0 修复 | [`release/5.0`](https://github.com/ontomato-ai/OntoPlato/tree/release/5.0) 用于验证和修复 5.0 候选版本，以及维护 5.0 补丁。 | 试用时从 [Tags](https://github.com/ontomato-ai/OntoPlato/tags) 选择已发布的 `v5.0.x-rc.N` 标签，使用同版本镜像。 |
+| 跟进日常开发或参与贡献 | [`develop`](https://github.com/ontomato-ai/OntoPlato/tree/develop) 是日常开发分支。 | 从 `develop` 创建工作分支，并向 `develop` 提交 PR。参见[贡献指南](CONTRIBUTING.md)。 |
+
+如果目标版本尚未正式发布，可选一个 RC 在测试环境试用。需要复现安装时，请使用同一固定版本的部署文件和镜像。`latest`、`rc`、`dev` 为滚动镜像标签，会随各自通道的新构建更新。参见[构建与发布](docs/zh/deployment/build-and-release.md)。
 
 ## 快速上手
 
