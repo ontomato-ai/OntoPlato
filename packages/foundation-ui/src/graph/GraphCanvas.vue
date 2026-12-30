@@ -108,11 +108,11 @@ onBeforeUnmount(() => resized?.disconnect());
         :tabindex="selection === 'none' ? undefined : 0"
         :aria-pressed="selection === 'none' ? undefined : chosen.has(node.id)"
         :aria-label="node.title ?? node.label"
+        :data-tooltip="node.title ?? node.label"
         @click="choose(node.id)"
         @keydown.enter.prevent="choose(node.id)"
         @keydown.space.prevent="choose(node.id)"
       >
-        <title>{{ node.title ?? node.label }}</title>
         <rect :x="node.x" :y="node.y" :width="NODE_WIDTH" :height="NODE_HEIGHT" rx="10" />
         <text :x="node.x + NODE_WIDTH / 2" :y="node.y + NODE_HEIGHT / 2 + 4" text-anchor="middle">{{ shownLabel(node.label) }}</text>
       </g>

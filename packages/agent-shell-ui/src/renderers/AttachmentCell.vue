@@ -15,7 +15,7 @@ watch(() => props.text, () => { viewing.value = null; });
 </script>
 
 <template>
-  <div v-if="attachments.length" class="cell-attachments" :class="{ 'has-files': hasFileLinks }" title="">
+  <div v-if="attachments.length" class="cell-attachments" :class="{ 'has-files': hasFileLinks }" data-tooltip="">
     <template v-for="(item, index) in attachments" :key="`${index}:${item.url}`">
       <figure v-if="item.kind === 'image'" class="cell-image">
         <button type="button" class="image-open" :aria-label="item.caption" @click.stop="viewing = images.indexOf(item.url)">
@@ -25,7 +25,7 @@ watch(() => props.text, () => { viewing.value = null; });
         </button>
         <figcaption :title="item.caption">{{ item.caption }}</figcaption>
       </figure>
-      <a v-else :href="item.url" target="_blank" rel="noopener noreferrer" class="cell-file" :title="item.caption" @click.stop>
+      <a v-else :href="item.url" target="_blank" rel="noopener noreferrer" class="cell-file" :data-tooltip="item.caption" @click.stop>
         <component :is="item.kind === 'pdf' ? FileText : File" :size="18" aria-hidden="true" />
         <span class="file-caption">{{ item.caption }}</span>
         <span v-if="item.kind === 'pdf'" class="file-kind">PDF</span>

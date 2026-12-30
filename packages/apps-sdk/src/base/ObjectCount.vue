@@ -209,7 +209,7 @@ const badgeAccessibleLabel = computed<string | undefined>(() => {
     class="sdk-object-count sdk-object-count-badge"
     data-appearance="badge"
     :data-state="parsedData.kind"
-    :title="parsedData.notice"
+    :data-tooltip="parsedData.notice"
     :aria-busy="parsedData.kind === 'loading' ? 'true' : undefined"
     :aria-label="badgeAccessibleLabel"
   >{{ displayValue }}</span>
@@ -217,7 +217,7 @@ const badgeAccessibleLabel = computed<string | undefined>(() => {
     v-else-if="visible"
     class="sdk-object-count"
     :data-state="parsedData.kind"
-    :title="parsedData.notice"
+    :data-tooltip="parsedData.notice"
     :aria-busy="parsedData.kind === 'loading' ? 'true' : undefined"
     :aria-label="accessibleLabel"
   >

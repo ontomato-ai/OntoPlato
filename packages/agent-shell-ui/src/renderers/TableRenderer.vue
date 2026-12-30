@@ -89,7 +89,7 @@ watch(() => props.artifact.id, () => {
         :fit-content="hasImageCells"
       >
         <template #cell="{ text: cellText, rowIndex }">
-          <span v-if="displayDate(cellText)" :title="cellText">{{ displayDate(cellText) }}</span>
+          <span v-if="displayDate(cellText)" :data-tooltip="cellText">{{ displayDate(cellText) }}</span>
           <AttachmentCell v-else :text="cellText ?? ''" :gallery="rowGalleries[rowIndex]" />
         </template>
       </TablePreview>

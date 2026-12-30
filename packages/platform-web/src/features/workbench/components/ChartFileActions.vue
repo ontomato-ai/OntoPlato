@@ -20,7 +20,7 @@ const pinning = ref(false);
     <button
       type="button"
       class="chart-action"
-      :title="t('conversationResults.pinToBoard')"
+      :data-tooltip="t('conversationResults.pinToBoard')"
       :aria-label="t('conversationResults.pinToBoard')"
       data-testid="chart-pin-to-board"
       @click="pinning = true"

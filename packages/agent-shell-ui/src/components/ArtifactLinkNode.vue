@@ -81,9 +81,9 @@ const linkSlotScope = computed<ArtifactLinkSlotScope>(() => {
     :path="path"
     :title="label"
   />
-  <a v-else-if="openPage && citation" :href="node.href" class="page-link knowledge-citation" :title="citation.title" :aria-label="citation.title" @click.prevent="openPage()">{{ citation.number }}</a>
+  <a v-else-if="openPage && citation" :href="node.href" class="page-link knowledge-citation" :data-tooltip="citation.title" :aria-label="citation.title" @click.prevent="openPage()">{{ citation.number }}</a>
   <a v-else-if="openPage" :href="node.href" class="page-link" @click.prevent="openPage()">{{ node.text }}</a>
-  <a v-else-if="safeHref" :href="safeHref" :title="node.title ?? undefined" target="_blank" rel="noopener noreferrer">{{
+  <a v-else-if="safeHref" :href="safeHref" :data-tooltip="node.title ?? undefined" target="_blank" rel="noopener noreferrer">{{
     node.text
   }}</a>
   <span v-else>{{ node.text }}</span>

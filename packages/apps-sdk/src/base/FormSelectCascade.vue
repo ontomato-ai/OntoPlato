@@ -157,7 +157,7 @@ function close() {
         :aria-label="label"
         aria-haspopup="listbox"
         :aria-expanded="open"
-        :title="current ? note(current) || undefined : undefined"
+        :data-tooltip="current ? note(current) || undefined : undefined"
       >
         <span v-if="shown" class="sdk-form-cascade-value" :class="{ 'is-unavailable': current?.disabled || !current }">{{ shown }}</span>
         <span v-else class="sdk-form-cascade-placeholder">{{ placeholder }}</span>
@@ -175,7 +175,7 @@ function close() {
             :class="{ 'is-active': active === entry.name, 'is-unavailable': !groupAvailable(entry) }"
             :data-group="entry.name"
             :aria-selected="currentGroup === entry.name"
-            :title="groupAvailable(entry) ? undefined : note(entry.options[0]!) || undefined"
+            :data-tooltip="groupAvailable(entry) ? undefined : note(entry.options[0]!) || undefined"
             @mouseenter="active = entry.name"
             @focus="active = entry.name"
             @click="enterGroup(entry)"
@@ -191,7 +191,7 @@ function close() {
             class="sdk-form-cascade-item"
             :disabled="disabled || entry.option.disabled"
             :aria-selected="current === entry.option"
-            :title="note(entry.option) || undefined"
+            :data-tooltip="note(entry.option) || undefined"
             @mouseenter="active = undefined"
             @focus="active = undefined"
             @click="choose(entry.option)"
@@ -220,7 +220,7 @@ function close() {
           class="sdk-form-cascade-item"
           :disabled="disabled || option.disabled"
           :aria-selected="current === option"
-          :title="note(option) || undefined"
+          :data-tooltip="note(option) || undefined"
           @click="choose(option)"
           @keydown="onSecondKey"
         >

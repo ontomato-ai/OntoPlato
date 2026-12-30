@@ -235,9 +235,10 @@ describe("AgentArtifactPreview projection member", () => {
     await flushPromises();
     await vi.waitFor(() => expect(reportWithPpt.find(".sdk-report-actions button").exists()).toBe(true));
     const pptButton = reportWithPpt.get(".sdk-report-actions button");
-    expect(pptButton.text()).toBe("Create PPT");
+    expect(pptButton.attributes("aria-label")).toBe("Create PPT");
+    expect(pptButton.text()).toBe("");
     await pptButton.trigger("click");
-    expect(createPpt).toHaveBeenCalledWith(expect.stringContaining("outputs/reports/q4/report.md"));
+    expect(createPpt).toHaveBeenCalledWith(expect.stringContaining("outputs/reports/q4/report.md"), expect.objectContaining({ path: "outputs/reports/q4/report.md" }));
     reportWithPpt.unmount();
   });
 });

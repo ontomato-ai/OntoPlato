@@ -402,7 +402,7 @@ defineExpose({ refresh, truncationHint: currentTruncationHint });
     ]"
     :style="gridStyle"
     :data-state="effectiveSource.state"
-    :title="effectiveSource.notice"
+    :data-tooltip="effectiveSource.notice"
     :aria-busy="parsedSource.state === 'loading' || isRefreshing ? 'true' : undefined"
     :aria-label="accessibleSummary"
   >
@@ -422,7 +422,7 @@ defineExpose({ refresh, truncationHint: currentTruncationHint });
           v-if="index === 0 && currentTruncationHint && truncationDisplay === 'icon'"
           class="sdk-metric-card-truncation-icon"
           role="note"
-          :title="currentTruncationHint"
+          :data-tooltip="currentTruncationHint"
           :aria-label="currentTruncationHint"
         >
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -435,7 +435,7 @@ defineExpose({ refresh, truncationHint: currentTruncationHint });
           v-else-if="index === 0 && currentTruncationHint && truncationDisplay === 'badge'"
           class="sdk-metric-card-truncation"
           role="note"
-          :title="currentTruncationHint"
+          :data-tooltip="currentTruncationHint"
           :aria-label="currentTruncationHint"
         >!</span>
       </div>

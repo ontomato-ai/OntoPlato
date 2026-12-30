@@ -36,7 +36,7 @@ function resolveCandidateTarget(candidate: PersonalBoardSavePanelInput) {
     <button
       type="button"
       class="board-action"
-      :title="t('personalBoard.edit.review')"
+      :data-tooltip="t('personalBoard.edit.review')"
       :aria-label="t('personalBoard.edit.review')"
       data-testid="board-candidate-review"
       @click="reviewing = true"

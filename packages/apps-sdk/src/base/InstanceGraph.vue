@@ -2401,7 +2401,7 @@ onMounted(() => {
           class="sdk-ontology-graph-tool"
           data-graph-action="load-more-neighbors"
           :disabled="!canExpandSelectedNode"
-          :title="selectedNodeNeighborPage.total != null ? `${t('platform.graphLoadMoreNeighbors')} (${t('platform.graphNeighborsProgress', { loaded: selectedNodeNeighborPage.loaded, total: selectedNodeNeighborPage.total })})` : t('platform.graphLoadMoreNeighbors')"
+          :data-tooltip="selectedNodeNeighborPage.total != null ? `${t('platform.graphLoadMoreNeighbors')} (${t('platform.graphNeighborsProgress', { loaded: selectedNodeNeighborPage.loaded, total: selectedNodeNeighborPage.total })})` : t('platform.graphLoadMoreNeighbors')"
           :aria-label="t('platform.graphLoadMoreNeighbors')"
           @click.stop="expandSelectedNodeAction"
         >
@@ -2418,7 +2418,7 @@ onMounted(() => {
           class="sdk-ontology-graph-tool"
           data-graph-action="explore-neighbors"
           :disabled="!canExpandSelectedNode"
-          :title="t('platform.graphExploreNeighbors')"
+          :data-tooltip="t('platform.graphExploreNeighbors')"
           :aria-label="t('platform.graphExploreNeighbors')"
           @click.stop="expandSelectedNodeAction"
         >
@@ -2435,7 +2435,7 @@ onMounted(() => {
           class="sdk-ontology-graph-tool"
           data-graph-action="direct-neighbors"
           :disabled="expanding || rendering || versionChanged"
-          :title="t('platform.graphDirectNeighbors')"
+          :data-tooltip="t('platform.graphDirectNeighbors')"
           :aria-label="t('platform.graphDirectNeighbors')"
           @click.stop="focusDirectNeighbors(activeSelectedNode)"
         >
@@ -2459,7 +2459,7 @@ onMounted(() => {
           type="button"
           class="sdk-ontology-graph-tool"
           data-graph-action="zoom-in"
-          :title="t('platform.graphZoomIn')"
+          :data-tooltip="t('platform.graphZoomIn')"
           :aria-label="t('platform.graphZoomIn')"
           @click="zoomIn"
         >
@@ -2472,7 +2472,7 @@ onMounted(() => {
           type="button"
           class="sdk-ontology-graph-tool"
           data-graph-action="zoom-out"
-          :title="t('platform.graphZoomOut')"
+          :data-tooltip="t('platform.graphZoomOut')"
           :aria-label="t('platform.graphZoomOut')"
           @click="zoomOut"
         >
@@ -2484,7 +2484,7 @@ onMounted(() => {
           type="button"
           class="sdk-ontology-graph-tool"
           data-graph-action="fit"
-          :title="t('platform.graphFit')"
+          :data-tooltip="t('platform.graphFit')"
           :aria-label="t('platform.graphFit')"
           @click="fitView"
         >
@@ -2510,7 +2510,7 @@ onMounted(() => {
               class="sdk-ontology-graph-tool"
               :aria-expanded="displaySettingsVisible"
               data-graph-action="display-settings"
-              :title="t('platform.graphDisplaySettings')"
+              :data-tooltip="t('platform.graphDisplaySettings')"
               :aria-label="t('platform.graphDisplaySettings')"
             >
               <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
@@ -2536,7 +2536,7 @@ onMounted(() => {
             <label
               v-if="showAggregateToggle && activeMode === 'overview'"
               class="sdk-ontology-graph-setting-row"
-              :title="t('platform.graphAggregateHint')"
+              :data-tooltip="t('platform.graphAggregateHint')"
             >
               <span>{{ t("platform.graphAggregateEdges") }}</span>
               <el-switch
@@ -2572,7 +2572,7 @@ onMounted(() => {
               :class="{ 'is-active': neighborFiltersDirty || Boolean(appliedNeighborTargetGroup || appliedNeighborRelationKind || appliedNeighborDirection !== 'both') }"
               :aria-expanded="neighborPopoverVisible"
               data-graph-action="neighbor-filters"
-              :title="t('platform.graphNeighborFilters')"
+              :data-tooltip="t('platform.graphNeighborFilters')"
               :aria-label="t('platform.graphNeighborFilters')"
             >
               <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
@@ -2651,7 +2651,7 @@ onMounted(() => {
           type="button"
           class="sdk-ontology-graph-tool"
           data-graph-action="download"
-          :title="t('common.download')"
+          :data-tooltip="t('common.download')"
           :aria-label="t('common.download')"
           @click="downloadPng"
         >
@@ -2665,7 +2665,7 @@ onMounted(() => {
           class="sdk-ontology-graph-tool"
           data-graph-action="refresh"
           :disabled="expanding"
-          :title="t('platform.graphRefresh')"
+          :data-tooltip="t('platform.graphRefresh')"
           :aria-label="t('platform.graphRefresh')"
           @click="reload"
         >

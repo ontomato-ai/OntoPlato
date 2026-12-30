@@ -413,7 +413,7 @@ function handleClick() {
       :class="[`is-${buttonType}`, `is-size-${buttonSize}`, { 'is-interactive': isInteractive }]"
       :disabled="!isInteractive"
       :data-state="resolved.state"
-      :title="resolved.notice || resolved.title || undefined"
+      :data-tooltip="resolved.notice || resolved.title || undefined"
       :aria-busy="resolved.state === 'loading' ? 'true' : undefined"
       @click="handleClick"
     >

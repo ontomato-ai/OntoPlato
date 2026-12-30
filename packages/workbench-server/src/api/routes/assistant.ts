@@ -1,3 +1,7 @@
+import express from "express";
+import { knowledgeEditorBinding } from "../../services/episteme/document-editor";
+import { openReportEditor, reportEditLimit, saveReportEdit } from "../../services/assistant/report-editor";
+import { refuseAgentExecution } from "../../utils/request-identity";
 import { workbenchManagement, workbenchRoutePath } from "@ontomato/contracts/workbench-management";
 import { agentChainStatusSchema } from "@ontomato/contracts/agent-channel";
 import { panelFormRequestSchema } from "@ontomato/contracts/panel-projection";
@@ -87,6 +91,26 @@ router.get("/sessions/:sessionId/runs/:runId/authoring/:kind/tests/:executionId"
     { executionId: id(req, "executionId") }, id(req, "sessionId"));
   res.json(authoringTestRecordSchema.parse(result));
 }));
+router.get("/report-editor", wrap(async (req, res) => {
+  const { owner, credentials } = context(req);
+  res.set("Cache-Control", "private, no-store").json({ available: !!knowledgeEditorBinding(owner.domainId, credentials.locale) });
+}));
+router.get("/sessions/:sessionId/artifacts/:artifactId/report-editor", wrap(async (req, res) => {
+  refuseAgentExecution(req);
+  const { owner, credentials } = context(req);
+  res.set("Cache-Control", "private, no-store").json(
+    await openReportEditor({ ...owner, credentials }, id(req, "sessionId"), id(req, "artifactId")),
+  );
+}));
+router.put("/sessions/:sessionId/artifacts/:artifactId/report-editor",
+  express.raw({ type: "text/markdown", limit: reportEditLimit }),
+  wrap(async (req, res) => {
+    refuseAgentExecution(req);
+    const { owner, credentials } = context(req);
+    const revision = z.coerce.number().int().min(0).max(2_147_483_646).parse(req.header("X-Report-Revision"));
+    const bytes = z.instanceof(Buffer).parse(req.body);
+    res.json(await saveReportEdit({ ...owner, credentials }, id(req, "sessionId"), id(req, "artifactId"), revision, bytes));
+  }));
 router.get("/sessions/:sessionId/artifacts/:artifactId/analysis-scope", wrap(async (req, res) => {
   res.json(await readAnalysisScope(id(req, "sessionId"), id(req, "artifactId"), context(req).owner, z.string().max(35).optional().parse(req.query.locale)));
 }));

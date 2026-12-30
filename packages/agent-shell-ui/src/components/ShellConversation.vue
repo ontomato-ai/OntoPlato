@@ -352,7 +352,7 @@ async function send(text: string, skills?: RuntimeSkillRef[]) {
             :key="referencedSkillKey(skill.skill)"
             type="button"
             class="skill-hint-pill"
-            :title="skill.description"
+            :data-tooltip="skill.description"
             :aria-label="`${skill.title}: ${skill.description}`"
             :disabled="!agent?.enabled || sending"
             @click="pickSkillHint(skill)"

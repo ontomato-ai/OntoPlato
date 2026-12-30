@@ -254,7 +254,7 @@ async function submit(value: ShellFeedbackValue) {
 
     <div v-if="!item.running && (hasActions || finishedTimestamp || usageSummary)" class="response-footer">
       <div v-if="hasActions" class="actions">
-        <button type="button" class="shell-message-action" :title="labels.copy" :aria-label="labels.copy" @click="copy">
+        <button type="button" class="shell-message-action" :data-tooltip="labels.copy" :aria-label="labels.copy" @click="copy">
           <Check v-if="copied" :size="15" />
           <Copy v-else :size="15" />
         </button>
@@ -265,7 +265,7 @@ async function submit(value: ShellFeedbackValue) {
             type="button"
             class="shell-message-action"
             :class="{ on: rating?.rating === 'like' }"
-            :title="labels.like"
+            :data-tooltip="labels.like"
             :aria-label="labels.like"
             :aria-pressed="rating?.rating === 'like'"
             @click="rate('like')"
@@ -276,7 +276,7 @@ async function submit(value: ShellFeedbackValue) {
             type="button"
             class="shell-message-action"
             :class="{ on: rating?.rating === 'dislike' }"
-            :title="labels.dislike"
+            :data-tooltip="labels.dislike"
             :aria-label="labels.dislike"
             :aria-pressed="rating?.rating === 'dislike'"
             @click="rate('dislike')"
@@ -299,7 +299,7 @@ async function submit(value: ShellFeedbackValue) {
           type="button"
           class="usage-entry"
           :aria-expanded="usageOpen"
-          :title="usageSummary.title"
+          :data-tooltip="usageSummary.title"
           @click="usageOpen = !usageOpen"
         >
           <span>{{ usageSummary.label }}</span>

@@ -387,7 +387,7 @@ function navigateToChild(reference: PlatformChildFieldReference, fieldName: stri
           >
             <template v-for="name in articleExtraFields" :key="name">
               <dt>{{ current.fieldLabels?.[name] ?? name }}</dt>
-              <dd :title="fieldTitle(current, name)">
+              <dd :data-tooltip="fieldTitle(current, name)">
                 <RecordFileList v-if="isRecordFiles(current.fields[name])" :files="current.fields[name].files" />
                 <details v-else-if="isRecordDetails(current.fields[name])" class="sdk-object-summary-details">
                   <summary class="sdk-object-summary-details-toggle">
@@ -399,7 +399,7 @@ function navigateToChild(reference: PlatformChildFieldReference, fieldName: stri
                         type="button"
                         class="sdk-object-summary-copy-btn"
                         :class="{ copied: copiedField === name }"
-                        :title="copiedField === name ? t('common.copied') : t('common.copy')"
+                        :data-tooltip="copiedField === name ? t('common.copied') : t('common.copy')"
                         :aria-label="copiedField === name ? t('common.copied') : t('common.copy')"
                         @click="void copyFieldValue(name, current.fields[name].content)"
                       >
@@ -421,7 +421,7 @@ function navigateToChild(reference: PlatformChildFieldReference, fieldName: stri
                     type="button"
                     class="sdk-object-summary-copy-btn"
                     :class="{ copied: copiedField === name }"
-                    :title="copiedField === name ? t('common.copied') : t('common.copy')"
+                    :data-tooltip="copiedField === name ? t('common.copied') : t('common.copy')"
                     :aria-label="copiedField === name ? t('common.copied') : t('common.copy')"
                     @click="void copyFieldValue(name, resolvedFieldText(current, name))"
                   >
@@ -461,7 +461,7 @@ function navigateToChild(reference: PlatformChildFieldReference, fieldName: stri
           >
             <template v-for="name in shown" :key="name">
               <dt>{{ current.fieldLabels?.[name] ?? name }}</dt>
-              <dd :title="fieldTitle(current, name)">
+              <dd :data-tooltip="fieldTitle(current, name)">
                 <RecordFileList v-if="isRecordFiles(current.fields[name])" :files="current.fields[name].files" />
                 <details v-else-if="isRecordDetails(current.fields[name])" class="sdk-object-summary-details">
                   <summary class="sdk-object-summary-details-toggle">
@@ -473,7 +473,7 @@ function navigateToChild(reference: PlatformChildFieldReference, fieldName: stri
                         type="button"
                         class="sdk-object-summary-copy-btn"
                         :class="{ copied: copiedField === name }"
-                        :title="copiedField === name ? t('common.copied') : t('common.copy')"
+                        :data-tooltip="copiedField === name ? t('common.copied') : t('common.copy')"
                         :aria-label="copiedField === name ? t('common.copied') : t('common.copy')"
                         @click="void copyFieldValue(name, current.fields[name].content)"
                       >
@@ -579,7 +579,7 @@ function navigateToChild(reference: PlatformChildFieldReference, fieldName: stri
                     type="button"
                     class="sdk-object-summary-copy-btn"
                     :class="{ copied: copiedField === name }"
-                    :title="copiedField === name ? t('common.copied') : t('common.copy')"
+                    :data-tooltip="copiedField === name ? t('common.copied') : t('common.copy')"
                     :aria-label="copiedField === name ? t('common.copied') : t('common.copy')"
                     @click="void copyFieldValue(name, resolvedFieldText(current, name))"
                   >

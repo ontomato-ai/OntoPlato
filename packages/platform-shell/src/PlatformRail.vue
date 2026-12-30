@@ -451,7 +451,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
                 :href="app.href"
                 target="_blank"
                 rel="noopener noreferrer"
-                :title="app.built ? newTabLabel(app) : app.label"
+                :data-tooltip="app.built ? newTabLabel(app) : app.label"
                 :aria-label="app.built ? newTabLabel(app) : !visuallyExpanded ? app.label : undefined"
               >
                 <component :is="resolveIcon(app.icon)" class="rail-icon" :size="16" aria-hidden="true" />
@@ -471,7 +471,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
                 v-else
                 type="button"
                 class="rail-row external"
-                :title="app.label"
+                :data-tooltip="app.label"
                 :aria-label="!visuallyExpanded ? app.label : undefined"
                 @click="openExternal(app)"
               >
@@ -512,7 +512,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
               v-else-if="app.unavailableHint"
               class="rail-row unavailable"
               aria-disabled="true"
-              :title="app.unavailableHint"
+              :data-tooltip="app.unavailableHint"
               :aria-label="!visuallyExpanded ? app.label : undefined"
             >
               <component :is="resolveIcon(app.icon)" class="rail-icon" :size="16" aria-hidden="true" />
@@ -534,7 +534,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
                 class="rail-row"
                 :class="{ active: app.id === activeAppId }"
                 :aria-current="app.id === activeAppId ? 'page' : undefined"
-                :title="appLabel(app)"
+                :data-tooltip="appLabel(app)"
                 :aria-label="!visuallyExpanded || app.built ? appLabel(app) : undefined"
                 @click="selectApp(app)"
               >
@@ -596,7 +596,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
               type="button"
               class="rail-row rail-more-toggle"
               :aria-expanded="section.expanded"
-              :title="moreToggleAriaLabel(section)"
+              :data-tooltip="moreToggleAriaLabel(section)"
               :aria-label="!visuallyExpanded ? moreToggleAriaLabel(section) : undefined"
               @click="toggleExpanded(section.key)"
             >
@@ -626,7 +626,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
           :href="app.href"
           target="_blank"
           rel="noopener noreferrer"
-          :title="app.label"
+          :data-tooltip="app.label"
           :aria-label="!visuallyExpanded ? app.label : undefined"
         >
           <component :is="resolveIcon(app.icon)" class="rail-icon" :size="16" aria-hidden="true" />
@@ -643,7 +643,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
           v-else-if="app.open"
           type="button"
           class="rail-row external"
-          :title="app.label"
+          :data-tooltip="app.label"
           :aria-label="!visuallyExpanded ? app.label : undefined"
           @click="app.open()"
         >
@@ -654,7 +654,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
           v-else-if="app.unavailableHint"
           class="rail-row unavailable"
           aria-disabled="true"
-          :title="app.unavailableHint"
+          :data-tooltip="app.unavailableHint"
           :aria-label="!visuallyExpanded ? app.label : undefined"
         >
           <component :is="resolveIcon(app.icon)" class="rail-icon" :size="16" aria-hidden="true" />
@@ -676,7 +676,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
             class="rail-row"
             :class="{ active: app.id === activeAppId }"
             :aria-current="app.id === activeAppId ? 'page' : undefined"
-            :title="app.label"
+            :data-tooltip="app.label"
             :aria-label="!visuallyExpanded ? app.label : undefined"
             @click="selectApp(app)"
           >
@@ -734,7 +734,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
         aria-haspopup="menu"
         :aria-expanded="menuOpen"
         :aria-label="labels.account"
-        :title="account?.userName || labels.account"
+        :data-tooltip="account?.userName || labels.account"
         @click="menuOpen ? onMenuClose() : openMenu()"
         @keydown.escape="onMenuClose"
       >

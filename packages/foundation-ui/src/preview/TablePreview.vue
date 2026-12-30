@@ -188,7 +188,7 @@ function headerClass(column: number) {
                 <button
                   type="button"
                   class="table-preview-heading-button"
-                  :title="column"
+                  :data-tooltip="column"
                   @click="cycleSort(index)"
                 >
                   <span class="table-preview-heading">{{ column }}</span>
@@ -215,7 +215,7 @@ function headerClass(column: number) {
                   />
                 </span>
               </div>
-              <span v-else class="table-preview-heading" :title="column">{{ column }}</span>
+              <span v-else class="table-preview-heading" :data-tooltip="column">{{ column }}</span>
             </th>
           </tr>
         </thead>
@@ -232,7 +232,7 @@ function headerClass(column: number) {
               class="table-preview-td"
               :class="{ 'is-right': rightAligned[index] }"
             >
-              <div class="table-preview-cell" :title="wrap ? undefined : (row.cells[index] || undefined)">
+              <div class="table-preview-cell" :data-tooltip="wrap ? undefined : (row.cells[index] || undefined)">
                 <slot name="cell" :text="row.cells[index]" :row-index="row.source" :column-index="index">{{ row.cells[index] }}</slot>
               </div>
             </td>
