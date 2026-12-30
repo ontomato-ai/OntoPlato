@@ -3491,6 +3491,27 @@
           "items" : {
             "type" : "string"
           }
+        },
+        "owner" : {
+          "type" : "string"
+        },
+        "synonyms" : {
+          "type" : "string"
+        },
+        "modelTier" : {
+          "type" : "string"
+        },
+        "coreLocked" : {
+          "type" : "boolean"
+        },
+        "capabilityTags" : {
+          "type" : "string"
+        },
+        "lifecycleNotes" : {
+          "type" : "string"
+        },
+        "designDecisions" : {
+          "type" : "string"
         }
       },
       "required" : [ "className", "showName", "displayLabel", "classDesc", "attributeCount", "businessKeyCount", "relationshipCount", "primaryKey" ],
@@ -3617,6 +3638,24 @@
             "required" : [ "value", "label" ],
             "additionalProperties" : false
           }
+        },
+        "owner" : {
+          "type" : "string"
+        },
+        "synonyms" : {
+          "type" : "string"
+        },
+        "businessValue" : {
+          "type" : "string"
+        },
+        "exposureRule" : {
+          "type" : "string"
+        },
+        "retirementCondition" : {
+          "type" : "string"
+        },
+        "designDecisions" : {
+          "type" : "string"
         }
       },
       "required" : [ "className", "name", "showName", "type", "attrDesc", "enable", "businessKey", "primaryKey" ],
@@ -3721,6 +3760,15 @@
           "type" : "string"
         },
         "toShowName" : {
+          "type" : "string"
+        },
+        "owner" : {
+          "type" : "string"
+        },
+        "synonyms" : {
+          "type" : "string"
+        },
+        "designDecisions" : {
           "type" : "string"
         }
       },
@@ -4077,6 +4125,24 @@
                   "required" : [ "value", "label" ],
                   "additionalProperties" : false
                 }
+              },
+              "owner" : {
+                "type" : "string"
+              },
+              "synonyms" : {
+                "type" : "string"
+              },
+              "businessValue" : {
+                "type" : "string"
+              },
+              "exposureRule" : {
+                "type" : "string"
+              },
+              "retirementCondition" : {
+                "type" : "string"
+              },
+              "designDecisions" : {
+                "type" : "string"
               }
             },
             "required" : [ "className", "name", "showName", "type", "attrDesc", "enable", "businessKey", "primaryKey" ],
