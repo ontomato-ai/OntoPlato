@@ -16,40 +16,82 @@ const query = z
   })
   .strict();
 
-async function materials(p: Project, assignmentId: string, round: number) {
+async function materials(p: Project, assignmentId: string, round: number, forDraft = true) {
   const a = await current(p, assignmentId, round);
   requireThat(p.actor === a.actor_id, "FORBIDDEN", 403);
   requireThat(
-    p.row.status === "active" && ["in_progress", "acknowledged"].includes(a.status),
+    p.row.status === "active" &&
+      (["in_progress", "acknowledged"].includes(a.status) || (!forDraft && a.status === "issued")),
     "INVALID_STATE",
   );
   const spec: Task = a.spec;
-  const automated = await p.db.query("SELECT 1 FROM execution WHERE assignment_id=$1 AND kind='work'", [
-    a.id,
-  ]);
-  requireThat(
-    !automated.rowCount && !spec.workflow && !spec.effectKey && !(await effectHolds(p))(a.work_id, spec.key),
-    "MANUAL_WORK_REQUIRED",
-    422,
-  );
+  if (forDraft) {
+    const automated = await p.db.query("SELECT 1 FROM execution WHERE assignment_id=$1 AND kind='work'", [
+      a.id,
+    ]);
+    requireThat(
+      !automated.rowCount &&
+        !spec.workflow &&
+        !spec.effectKey &&
+        !(await effectHolds(p))(a.work_id, spec.key),
+      "MANUAL_WORK_REQUIRED",
+      422,
+    );
+  }
   const latest = await p.db.query(
-    `SELECT DISTINCT ON (d.item_key) d.item_key,k.verdict,k.reason FROM deliverable_revision d
+    `SELECT DISTINCT ON (d.item_key) d.item_key,k.verdict,k.reason,d.revision_no,
+      CASE WHEN d.content IS NULL AND d.submitted_by=$3 THEN d.content_ref END AS ref,
+      CASE WHEN d.content IS NULL AND d.submitted_by=$3 THEN d.digest END AS digest,
+      CASE WHEN $2::boolean AND d.submitted_by=$3 THEN d.content END AS previous
+     FROM deliverable_revision d
      LEFT JOIN acceptance ac ON ac.revision_id=d.id AND ac.invalidated_by_id IS NULL
      LEFT JOIN decision k ON k.id=ac.id WHERE d.assignment_id=$1 ORDER BY d.item_key,d.revision_no DESC`,
-    [a.id],
+    [a.id, !forDraft, p.actor],
   );
   const outputs = spec.outputs.flatMap((item) => {
     const previous = latest.rows.find((row) => row.item_key === item);
     if (previous && previous.verdict !== "rework") return [];
-    return [{ item, rework: previous?.reason as string | undefined }];
+    return [
+      {
+        item,
+        rework: previous?.reason as string | undefined,
+        ...(!forDraft && previous && { previous: previous.previous, revision: previous.revision_no }),
+        ...(!forDraft && previous?.ref && { content_ref: previous.ref, digest: previous.digest }),
+      },
+    ];
   });
-  // Inline inputs already visible in MyAssignments. Never dereference an external artifact.
+  // Only explicitly selected inline texts may enter an assistant's context.
+  if (!forDraft) {
+    const inputs = await p.db.query(
+      `SELECT i.slot_key AS slot,n.title,d.item_key,d.revision_no,d.content,
+       CASE WHEN d.content IS NULL THEN d.content_ref END AS content_ref,
+       CASE WHEN d.content IS NULL THEN d.digest END AS digest,
+       e.evidence_key,e.source_version,e.verdict,e.occurred_at
+       FROM input_binding i LEFT JOIN deliverable_revision d ON d.id=i.revision_id
+       LEFT JOIN assignment upstream ON upstream.id=d.assignment_id
+       LEFT JOIN plan_work n ON n.id=upstream.origin_plan_work_id LEFT JOIN evidence e ON e.id=i.evidence_id
+       WHERE i.assignment_id=$1 ORDER BY i.slot_key`,
+      [a.id],
+    );
+    return { title: spec.title, criteria: spec.criteria, outputs, inputs: inputs.rows };
+  }
   const inputs = await p.db.query<{ slot: string; content: string }>(
     `SELECT i.slot_key AS slot,d.content FROM input_binding i JOIN deliverable_revision d ON d.id=i.revision_id
      WHERE i.assignment_id=$1 AND d.content IS NOT NULL ORDER BY i.slot_key`,
     [a.id],
   );
   return { title: spec.title, criteria: spec.criteria, outputs, inputs: inputs.rows };
+}
+
+const deliveryQuery = query.extend({ purpose: z.literal("delivery") });
+export async function readDelivery(pool: pg.Pool, identity: Identity, input: unknown) {
+  const { projectId, assignmentId, round } = deliveryQuery.parse(input);
+  return transaction(pool, async (db) => {
+    await db.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY");
+    const p = await loadProject(db, projectId, identity, false);
+    const preview = await materials(p, assignmentId, round, false);
+    return { ...preview, revision: p.row.rev };
+  });
 }
 
 export async function readDrafts(pool: pg.Pool, profiles: Profiles, identity: Identity, input: unknown) {
@@ -83,7 +125,14 @@ export async function requestDraft(p: Project, data: Payload<"RequestDraft">) {
   await requireAssistant(p, { adapter, agentRef });
   const inputs = preview.inputs.filter((i) => slots.includes(i.slot));
   requireThat(inputs.length === slots.length, "INVALID_DRAFT_INPUT", 422);
-  const context = { title: preview.title, criteria: preview.criteria, ...output, inputs, instruction };
+  const context = {
+    title: preview.title,
+    criteria: preview.criteria,
+    item: output.item,
+    rework: output.rework,
+    inputs,
+    instruction,
+  };
   requireThat(JSON.stringify(context).length <= 64000, "PAYLOAD_LIMIT", 413);
   const pending = await p.db.query(
     `SELECT 1 FROM runtime_binding b JOIN execution e ON e.runtime_id=b.id

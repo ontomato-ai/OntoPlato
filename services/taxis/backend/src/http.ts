@@ -4,7 +4,9 @@ import { z } from "zod";
 import type pg from "pg";
 import { manageResources, parseProfiles, projectResources, type Profiles } from "./resources.js";
 import { execute } from "./engine.js";
-import { readDrafts } from "./drafts.js";
+import { readDelivery, readDrafts } from "./drafts.js";
+import { conversation } from "./conversation.js";
+import { details } from "./details.js";
 import { catalogue, projects, read } from "./read.js";
 import { Refusal, requireThat } from "./contracts.js";
 
@@ -51,7 +53,23 @@ export function http(
       .then((rows) => res.json({ rows }))
       .catch(next);
   });
+  app.post("/v1/conversations", (req, res, next) => {
+    conversation(pool, actor(req), req.body)
+      .then((result) => res.json(result))
+      .catch(next);
+  });
+  app.post("/v1/details", (req, res, next) => {
+    details(pool, actor(req), req.body)
+      .then((result) => res.json(result))
+      .catch(next);
+  });
   app.post("/v1/executors", (req, res, next) => {
+    if (req.body?.purpose === "delivery") {
+      readDelivery(pool, actor(req), req.body)
+        .then((result) => res.json(result))
+        .catch(next);
+      return;
+    }
     const lookup = req.body?.purpose === "draft" ? readDrafts : projectResources;
     lookup(pool, profiles, actor(req), req.body)
       .then((result) => res.json(result))

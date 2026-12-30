@@ -16,6 +16,7 @@ import io.ontomato.dataengine.service.authorization.ManagementEndpoint;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess;
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
+import io.ontomato.dataengine.service.sys.impl.MemberCapabilityGrantLookup.Admission;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -112,6 +113,38 @@ public class TaxisApplication {
         return executor.manage(user, command);
     }
 
+    @PostMapping("/taxis/details")
+    public JSONObject details(HttpServletRequest request, @RequestBody JSONObject body) throws Exception {
+        var executor = live(request);
+        var user = identity.getCurrentUser();
+        applications.resolveEntry("taxis", "taxis", user);
+        var project = TaxisBridge.uuid(body.getString("projectId"));
+        var id = TaxisBridge.uuid(body.getString("id"));
+        String kind = body.getString("kind");
+        var target = kind == null ? null : TaxisBridge.DETAIL_TARGETS.get(kind);
+        var context = queryAccess.access(request);
+        if (target == null || !queries.actionTargetExists(TaxisBridge.PROJECT_TARGET, project, Admission.ALL, context)
+                || !queries.actionTargetExists(target, id, Admission.ALL, context))
+            throw new OwnerRefusal("TAXIS_FORBIDDEN", "Project record is not visible");
+        return executor.details(user, JSONObject.of("kind", kind, "id", id, "projectId", project));
+    }
+
+    @PostMapping("/taxis/conversations")
+    public JSONObject conversations(HttpServletRequest request, @RequestBody JSONObject body) throws Exception {
+        var executor = live(request);
+        var user = identity.getCurrentUser();
+        applications.resolveEntry("taxis", "taxis", user);
+        String project = TaxisBridge.uuid(body.getString("projectId"));
+        // Private notes require visibility of this project row. Business actions have their own admission.
+        if (!queries.actionTargetExists(TaxisBridge.PROJECT_TARGET, project, Admission.ALL, queryAccess.access(request)))
+            throw new OwnerRefusal("TAXIS_FORBIDDEN", "Project is not visible");
+        var query = JSONObject.of("projectId", project);
+        for (String key : List.of("op", "threadId", "before", "turn")) {
+            if (body.containsKey(key)) query.put(key, body.get(key));
+        }
+        return executor.conversations(user, query);
+    }
+
     @PostMapping("/taxis/executors")
     public JSONObject resources(HttpServletRequest request, @RequestBody JSONObject body) throws Exception {
         var executor = live(request);
@@ -121,7 +154,11 @@ public class TaxisApplication {
         String project = TaxisBridge.uuid(body.getString("projectId"));
         boolean planning = "plan".equals(body.getString("purpose"));
         boolean drafting = "draft".equals(body.getString("purpose"));
-        String operation = drafting ? "RequestDraft" : planning ? "SavePlanDraft" : "SetRuntimeBinding";
+        boolean delivery = "delivery".equals(body.getString("purpose"));
+        String operation = "SetRuntimeBinding";
+        if (planning) operation = "SavePlanDraft";
+        if (drafting) operation = "RequestDraft";
+        if (delivery) operation = "SubmitDeliverable";
         var action = action(TaxisBridge.id(domain, operation));
         if (action == null || !executor.supports(action) || !domain.equals(action.getDomainId()))
             throw new OwnerRefusal("TAXIS_DISABLED", "Taxis actions are unavailable");
@@ -129,8 +166,8 @@ public class TaxisApplication {
         if (!grant.admitted() || !queries.actionTargetExists(action.getTarget(), project, grant, queryAccess.access(request)))
             throw new OwnerRefusal("TAXIS_FORBIDDEN", "Project outside the action scope");
         var query = JSONObject.of("projectId", project);
-        if (drafting) {
-            query.put("purpose", "draft");
+        if (drafting || delivery) {
+            query.put("purpose", drafting ? "draft" : "delivery");
             query.put("assignmentId", TaxisBridge.uuid(body.getString("assignmentId")));
             query.put("round", body.get("round"));
         }
