@@ -1396,6 +1396,8 @@ export const de = {
   "panels.dashboard.metricSource.status": "Status",
   "panels.dashboard.metricSource.parameters": "Parameter",
   "panels.dashboard.metricSource.noParameters": "Keine Parameter",
+  "assistant.default.taxis-project.name": "Taxis-Projektassistent",
+  "assistant.default.taxis-project.description": "Projektfortschritt prüfen und Aufgaben zur Bestätigung vorbereiten.",
   "assistant.default.analysis.name": "探微 Analysis",
   "assistant.default.knowledge-governance.description": "Geschäftswissen anhand nachvollziehbarer Belege prüfen",
   "assistant.default.knowledge-governance.name": "Wissensverwaltung",

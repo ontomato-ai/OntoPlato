@@ -637,6 +637,34 @@
         "executionUserId": null
       },
       "references": []
+    },
+    {
+      "id": "dbbe24d1-f22b-4c37-ae5e-0ef281a59bd4",
+      "kind": "taxis-project",
+      "name": "Taxis project assistant",
+      "sortOrder": 8,
+      "applicationId": "taxis",
+      "definition": {
+        "kind": "taxis-project",
+        "name": "Taxis project assistant",
+        "description": "Check project progress and prepare work for your confirmation.",
+        "icon": "{\"key\":\"ClipboardList\",\"color\":\"#EAF3FF\"}",
+        "enabled": true,
+        "systemPrompt": null,
+        "engine": null,
+        "modelSelection": {
+          "modelId": null
+        },
+        "skills": [],
+        "classNames": [],
+        "enabledMcpServiceIds": [],
+        "delegationTargets": [],
+        "starterPrompts": [],
+        "sortOrder": 8,
+        "applicationId": "taxis",
+        "executionUserId": null
+      },
+      "references": []
     }
   ]
 }

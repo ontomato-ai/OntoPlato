@@ -1404,6 +1404,8 @@ export const fr = {
   "panels.dashboard.metricSource.status": "Statut",
   "panels.dashboard.metricSource.parameters": "Paramètres",
   "panels.dashboard.metricSource.noParameters": "Aucun paramètre",
+  "assistant.default.taxis-project.name": "Assistant de projet Taxis",
+  "assistant.default.taxis-project.description": "Consultez l’avancement et préparez les tâches à confirmer.",
   "assistant.default.analysis.name": "探微 Analysis",
   "assistant.default.knowledge-governance.description": "Examiner les connaissances métier à partir de preuves traçables",
   "assistant.default.knowledge-governance.name": "Gouvernance des connaissances",

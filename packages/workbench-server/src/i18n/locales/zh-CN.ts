@@ -806,6 +806,8 @@ export const zhCN = {
   "assistant.default.knowledge-governance.name": "知识治理",
   "assistant.default.knowledge-governance.description": "审阅业务知识，保留可追溯依据",
   "assistant.default.regular.name": "智能助手",
+  "assistant.default.taxis-project.name": "Taxis 项目指令",
+  "assistant.default.taxis-project.description": "查询项目进展，整理分工和验收要求，由你确认办理。",
   "assistant.default.analysis.name": "探微 Analysis",
   "assistant.skills.report.title": "分析报告",
   "assistant.skills.report.description": "仅在用户要求时基于已核实的数据撰写分析报告，或将报告做成 PPT。",

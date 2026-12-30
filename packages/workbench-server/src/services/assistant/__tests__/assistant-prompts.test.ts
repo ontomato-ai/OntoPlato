@@ -1,6 +1,5 @@
 import path from "node:path";
 import { readFileSync } from "node:fs";
-import { en } from "../../../i18n/locales/en";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { __test__ as promptLoaderTest, getPromptTemplate } from "../../../core/prompts/loader";
 import {
@@ -17,6 +16,15 @@ describe("default assistant prompts", () => {
     });
   });
   afterAll(() => promptLoaderTest.setPromptDirectories(null));
+
+  it("uses the installed project agent protocol for both supported prompt languages", () => {
+    for (const locale of ["en", "zh-CN"]) {
+      const prompt = effectiveSystemPrompt({ kind: "taxis-project", system_prompt: null }, locale);
+      expect(prompt).toContain('"intent":"SavePlanDraft"');
+      expect(prompt).toContain('"intent":"query"');
+      expect(prompt).toContain("@me");
+    }
+  });
 
   it("reads the current template when the stored prompt is NULL", () => {
     const template = getPromptTemplate("assistant.regular.system");

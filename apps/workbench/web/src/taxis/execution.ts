@@ -1,4 +1,5 @@
 import { apiPost, nodeApiGet } from "@ontomato/platform-core/utils/api";
+import { TAXIS_PROJECT_AGENT_ID } from "@ontomato/contracts/product-governance";
 import { text } from "./text";
 import type { Row } from "./projects";
 
@@ -113,7 +114,10 @@ export async function discoverResources(connection: Connection): Promise<Discove
   }
   if (connection.protocol === "ontoplato") {
     const reply = await apiPost("/platform/agent-channel/commands", { op: "list" });
-    return (reply.data ?? reply).agents;
+    return (reply.data ?? reply).agents.filter(
+      ({ ref }: Discovery) =>
+        !("agentId" in ref) || ref.providerId !== "workbench" || ref.agentId !== TAXIS_PROJECT_AGENT_ID,
+    );
   }
   const response = await apiPost("/workflow/query", { status: "ACTIVE" });
   return response.data.map((w: { id: string; version: number; name: string; description?: string }) => ({

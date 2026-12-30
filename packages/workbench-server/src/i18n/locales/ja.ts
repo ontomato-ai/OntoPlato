@@ -1314,6 +1314,8 @@ export const ja = {
   "panels.dashboard.metricSource.status": "ステータス",
   "panels.dashboard.metricSource.parameters": "パラメーター",
   "panels.dashboard.metricSource.noParameters": "パラメーターなし",
+  "assistant.default.taxis-project.name": "Taxis プロジェクトアシスタント",
+  "assistant.default.taxis-project.description": "プロジェクトの進捗を確認し、担当や受け入れ条件を提案します。",
   "assistant.default.analysis.name": "探微 Analysis",
   "assistant.default.knowledge-governance.description": "追跡可能な根拠に基づいて業務知識を確認する",
   "assistant.default.knowledge-governance.name": "ナレッジガバナンス",

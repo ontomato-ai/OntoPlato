@@ -1400,6 +1400,8 @@ export const it = {
   "panels.dashboard.metricSource.status": "Stato",
   "panels.dashboard.metricSource.parameters": "Parametri",
   "panels.dashboard.metricSource.noParameters": "Nessun parametro",
+  "assistant.default.taxis-project.name": "Assistente di progetto Taxis",
+  "assistant.default.taxis-project.description": "Verifica l’avanzamento e prepara le attività da confermare.",
   "assistant.default.analysis.name": "探微 Analysis",
   "assistant.default.knowledge-governance.description": "Esaminare le conoscenze aziendali con evidenze tracciabili",
   "assistant.default.knowledge-governance.name": "Governance delle conoscenze",

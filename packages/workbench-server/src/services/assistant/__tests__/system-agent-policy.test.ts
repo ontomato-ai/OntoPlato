@@ -16,7 +16,10 @@ import { RETRIEVAL_BUILT_IN_SKILLS, RETRIEVAL_KIND } from "../preset-definitions
 import { assistantDescription, assistantName, storedAssistantDescription, storedAssistantName } from "../labels";
 
 describe("system-agent-policy", () => {
-  it("recognizes exactly the three system agent kinds and maps category and provider", () => {
+  it("recognizes system agent kinds and maps category and provider", () => {
+    expect(agentDefinitionCategory("taxis-project")).toBe("system");
+    expect(agentDelegationProviderId("taxis-project")).toBe("workbench");
+    expect(systemAgentDeletionRestriction("taxis-project", "en")).toBeTruthy();
     expect(isSystemAgentKind("app-builder")).toBe(true);
     expect(isSystemAgentKind("ops-diagnosis")).toBe(true);
     expect(isSystemAgentKind(RETRIEVAL_KIND)).toBe(true);

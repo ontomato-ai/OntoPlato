@@ -687,6 +687,8 @@ export const en = {
   "assistant.default.knowledge-governance.name": "Knowledge governance",
   "assistant.default.knowledge-governance.description": "Review business knowledge with traceable evidence",
   "assistant.default.regular.name": "Assistant",
+  "assistant.default.taxis-project.name": "Taxis project assistant",
+  "assistant.default.taxis-project.description": "Check project progress and prepare work for your confirmation.",
   "assistant.default.analysis.name": "探微 Analysis",
   "assistant.default.regular.description": "Ask questions about your data",
   "assistant.default.analysis.description": "Investigate questions and produce reports",
