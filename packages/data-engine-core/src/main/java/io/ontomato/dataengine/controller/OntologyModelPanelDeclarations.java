@@ -133,7 +133,9 @@ public final class OntologyModelPanelDeclarations {
                         "attributeCount", NUMBER, "businessKeyCount", NUMBER, "relationshipCount", NUMBER,
                         "primaryKey", shape(of("status", TEXT, "count", of("type", "integer", "minimum", 0),
                                 "name", TEXT, "showName", TEXT), "status", "count"),
-                        "searchableAttributes", array(TEXT)),
+                        "searchableAttributes", array(TEXT), "owner", TEXT, "synonyms", TEXT,
+                        "modelTier", TEXT, "coreLocked", BOOLEAN, "capabilityTags", TEXT, "lifecycleNotes", TEXT,
+                        "designDecisions", TEXT),
                 "className", "showName", "displayLabel", "classDesc", "attributeCount", "businessKeyCount",
                 "relationshipCount", "primaryKey");
     }
@@ -148,13 +150,15 @@ public final class OntologyModelPanelDeclarations {
                 "value", "label");
         return shape(of("className", TEXT, "name", TEXT, "showName", TEXT, "type", TEXT,
                         "attrDesc", TEXT, "enable", BOOLEAN, "businessKey", BOOLEAN, "primaryKey", BOOLEAN,
-                        "options", array(option)),
+                        "options", array(option), "owner", TEXT, "synonyms", TEXT, "businessValue", TEXT,
+                        "exposureRule", TEXT, "retirementCondition", TEXT, "designDecisions", TEXT),
                 "className", "name", "showName", "type", "attrDesc", "enable", "businessKey", "primaryKey");
     }
 
     private static JSONObject relationshipView() {
         return schema(of("relationship", TEXT, "fromclass", TEXT, "toclass", TEXT, "desc", TEXT, "fromField", TEXT,
-                        "toField", TEXT, "fromShowName", TEXT, "toShowName", TEXT),
+                        "toField", TEXT, "fromShowName", TEXT, "toShowName", TEXT, "owner", TEXT, "synonyms", TEXT,
+                        "designDecisions", TEXT),
                 "relationship", "fromclass", "toclass", "desc", "fromField", "toField");
     }
 

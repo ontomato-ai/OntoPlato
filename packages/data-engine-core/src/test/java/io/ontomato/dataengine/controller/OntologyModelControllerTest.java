@@ -39,6 +39,8 @@ import org.springframework.web.server.ResponseStatusException;
 import com.alibaba.fastjson2.JSON;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.networknt.schema.JsonSchemaFactory;
+import com.networknt.schema.SpecVersion;
 
 import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.productstorage.CoreAssetProductReferences;
@@ -425,6 +427,7 @@ class OntologyModelControllerTest {
 		assertTrue(panel(access, "platform:Attribute.save/impact", object("calls", List.of(ordinaryEdit)), 200).get("data").isNull());
 		verify(access, never()).require(OntologyModelController.Operations.READ);
 		var saved = panel(access, "platform:Attribute.save/write", ordinaryEdit, 200).get("data");
+		assertPanelResultValid("platform:Attribute.save", saved);
 		assertEquals("Small", saved.at("/value/options/0/label").asText());
 		var update = ArgumentCaptor.forClass(AttributeUpdate.class);
 		verify(service).updateAttribute(eq("Device"), eq("size"), update.capture(), eq(user), eq("en"));
@@ -525,19 +528,23 @@ class OntologyModelControllerTest {
 	@Test
 	void panelObjectTypeSaveUsesTheDraftIdentityAndTheSelectedIdentity() throws Exception {
 		var access = mock(ManagementRequestAccess.class);
-		var view = new ObjectTypeView("Device", "Device display", "Stored", 2, 0, 1, Map.of(), List.of());
+		var view = new ObjectTypeView("Device", "Device display", "Stored", 2, 0, 1,
+				Map.of("status", "ok", "count", 1, "name", "id"), List.of("id"));
 		when(service.objectType("Device", DOMAIN, "en")).thenReturn(view);
 		when(service.createObjectType(any(), eq(user), eq("en"))).thenReturn(view);
 		when(service.updateObjectType(eq("Device"), any(), eq(user), eq("en"))).thenReturn(view);
 		var draft = object("target", object("kind", "draft"), "input", object(
 				"values", object("className", "Device", "primaryKeyName", "id", "showName", "Device display")));
 		var created = panel(access, "platform:ObjectType.save/write", draft, 200).get("data");
+		assertPanelResultValid("platform:ObjectType.save", created);
 		verify(service).createObjectType(new ObjectTypeCreate("Device", "id", "Device display", null), user, "en");
 		assertEquals("Device", created.at("/created/primaryKey").asText());
 		assertEquals("Device", created.at("/changed/0/primaryKey").asText());
 		var edit = object("target", object("kind", "object", "objectType", "platform:ObjectType", "primaryKey", "Device"),
 				"input", object("values", object("className", "Site", "showName", "New"), "submittedFields", List.of("/showName")));
-		assertTrue(panel(access, "platform:ObjectType.save/write", edit, 200).at("/data/created").isMissingNode());
+		var updated = panel(access, "platform:ObjectType.save/write", edit, 200).get("data");
+		assertPanelResultValid("platform:ObjectType.save", updated);
+		assertTrue(updated.path("created").isMissingNode());
 		verify(service).updateObjectType("Device", new ObjectTypeUpdate("New", "Stored", "", "", "", false, "", "", ""),
 				user, "en");
 	}
@@ -545,14 +552,17 @@ class OntologyModelControllerTest {
 	@Test
 	void panelObjectTypeSaveCarriesGovernanceFieldsToTheOwner() throws Exception {
 		var access = mock(ManagementRequestAccess.class);
-		var view = new ObjectTypeView("Instrument", "Instrument display", "仪器", 1, 0, 0, Map.of(), List.of());
+		var view = new ObjectTypeView("Instrument", "Instrument display", "仪器", 1, 0, 0,
+				Map.of("status", "ok", "count", 1, "name", "instrument_no"), List.of("instrument_no"),
+				"设备管理部", "设备,仪器", "core", true, "可巡检,有生命周期",
+				"状态线：运行状态；历史来源：审计表", "业务方确认");
 		when(service.createObjectType(any(), eq(user), eq("en"))).thenReturn(view);
 		var draft = object("target", object("kind", "draft"), "input", object("values",
 				object("className", "Instrument", "primaryKeyName", "instrument_no", "showName", "Instrument",
 						"classDesc", "仪器", "owner", "设备管理部", "synonyms", "设备,仪器",
 						"modelTier", "core", "coreLocked", true, "capabilityTags", "可巡检,有生命周期",
 						"lifecycleNotes", "状态线：运行状态；历史来源：审计表", "designDecisions", "业务方确认")));
-		panel(access, "platform:ObjectType.save/write", draft, 200);
+		assertPanelResultValid("platform:ObjectType.save", panel(access, "platform:ObjectType.save/write", draft, 200).get("data"));
 		var captured = ArgumentCaptor.forClass(ObjectTypeCreate.class);
 		verify(service).createObjectType(captured.capture(), eq(user), eq("en"));
 		assertEquals("设备管理部", captured.getValue().owner());
@@ -580,6 +590,7 @@ class OntologyModelControllerTest {
 		var preview = panel(access, "platform:Attribute.save/impact", object("calls", List.of(call)), 200).get("data");
 		assertEquals("[\"Device\",\"id\"]", preview.at("/objects/1/target/primaryKey").asText());
 		var saved = panel(access, "platform:Attribute.save/write", call, 200).get("data");
+		assertPanelResultValid("platform:Attribute.save", saved);
 		assertEquals("[\"Device\",\"size\"]", saved.at("/created/primaryKey").asText());
 		assertEquals("[\"Device\",\"id\"]", saved.at("/changed/2/primaryKey").asText());
 		verify(service).createAttribute("Device", new AttributeCreate("size", "Size", "int", null, null, null, true, options),
@@ -590,6 +601,7 @@ class OntologyModelControllerTest {
 		var selected = object("target", object("kind", "object", "objectType", "platform:Attribute",
 				"primaryKey", "[\"Device\",\"size\"]"), "input", object());
 		var result = panel(access, "attributes.setPrimaryKey/write", selected, 200).get("data");
+		assertPanelResultValid("attributes.setPrimaryKey", result);
 		assertTrue(result.at("/value/attributes/0/primaryKey").asBoolean());
 		assertFalse(result.at("/value/attributes/1/primaryKey").asBoolean());
 		assertEquals("Device", result.at("/changed/2/primaryKey").asText());
@@ -606,13 +618,14 @@ class OntologyModelControllerTest {
 				object("relationship", "owns", "fromclass", "Device", "toclass", "Site",
 						"desc", "Owns", "fromField", "site_id", "toField", "id")));
 		var created = panel(access, "platform:Relationship.save/write", draft, 200).get("data");
+		assertPanelResultValid("platform:Relationship.save", created);
 		verify(service).createRelationship(new RelationshipCreate("owns", "Device", "Site", "Owns", "site_id", "id"), user, "en");
 		assertEquals("Site", created.at("/changed/2/primaryKey").asText());
 
 		var target = object("kind", "object", "objectType", "platform:Relationship", "primaryKey", "owns");
 		var edit = object("target", target, "input", object("values", object("relationship", "runs", "desc", "Updated"),
 				"submittedFields", List.of("/desc")));
-		panel(access, "platform:Relationship.save/write", edit, 200);
+		assertPanelResultValid("platform:Relationship.save", panel(access, "platform:Relationship.save/write", edit, 200).get("data"));
 		verify(service).updateRelationship("owns", new RelationshipUpdate("Updated", "site_id", "id", "", "", ""),
 				user, "en");
 		var deleted = panel(access, "relationships.delete/write", object("target", target, "input", object()), 200);
@@ -719,6 +732,16 @@ class OntologyModelControllerTest {
 				assertEquals("namedAttributeNotFound".equals(key) ? List.of("name") : List.of(), names, locale + " " + key);
 			}
 		}
+	}
+
+	private static void assertPanelResultValid(String operation, JsonNode receipt) {
+		var declaration = OntologyModelPanelDeclarations.declarations().stream()
+				.map(item -> item.operation()).filter(item -> operation.equals(item.get("id"))).findFirst().orElseThrow();
+		var mapper = new MappingJackson2HttpMessageConverter().getObjectMapper();
+		var schema = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V7)
+				.getSchema(mapper.<JsonNode>valueToTree(declaration.get("resultSchema")));
+		var errors = schema.validate(receipt.path("value"));
+		assertTrue(errors.isEmpty(), () -> operation + " returned a value rejected by its result schema: " + errors);
 	}
 
 	private JsonNode panel(ManagementRequestAccess access, String operation, ObjectNode body, int expectedStatus)
