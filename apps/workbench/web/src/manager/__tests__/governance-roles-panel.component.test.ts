@@ -944,7 +944,7 @@ describe("governance-roles list built-in panel component", () => {
     const descCell = thirdRow.querySelector<HTMLTableCellElement>("td:nth-child(3)");
     expect(thirdRow.querySelector(".roles-desc-text")).toBeNull();
     expect(descCell?.classList.contains("sdk-object-list-col-shrink")).toBe(true);
-    expect(descCell?.getAttribute("title")).toBe(
+    expect(descCell?.getAttribute("data-tooltip")).toBe(
       "被组织授权引用的角色，长描述用于验证单行省略和悬停全文展示是否完整保留",
     );
 
@@ -1565,7 +1565,7 @@ describe("governance-role-detail built-in panel component", () => {
     await vi.waitFor(() => {
       const createBtn = list.element.querySelector<HTMLButtonElement>('[data-test="create-role-btn"]');
       expect(createBtn?.disabled).toBe(true);
-      expect(createBtn?.title).toBe(reason);
+      expect(createBtn?.closest(".sdk-unavailable-trigger")?.getAttribute("aria-label")).toContain(reason);
     }, { timeout: 5000 });
 
     const detail = await mountRoleDetailPanel({ saveUnavailableReason: reason });
@@ -1574,11 +1574,11 @@ describe("governance-role-detail built-in panel component", () => {
       const addPoliciesBtn = detail.element.querySelector<HTMLButtonElement>('[data-test="add-policies-btn"]');
       const removePolicyBtn = detail.element.querySelector<HTMLButtonElement>('[data-test="remove-policy-btn"]');
       expect(editBtn?.disabled).toBe(true);
-      expect(editBtn?.title).toBe(reason);
+      expect(editBtn?.closest(".sdk-unavailable-trigger")?.getAttribute("aria-label")).toContain(reason);
       expect(addPoliciesBtn?.disabled).toBe(true);
-      expect(addPoliciesBtn?.title).toBe(reason);
+      expect(addPoliciesBtn?.closest(".sdk-unavailable-trigger")?.getAttribute("aria-label")).toContain(reason);
       expect(removePolicyBtn?.disabled).toBe(true);
-      expect(removePolicyBtn?.title).toBe(reason);
+      expect(removePolicyBtn?.closest(".sdk-unavailable-trigger")?.getAttribute("aria-label")).toContain(reason);
     }, { timeout: 5000 });
   }, 20_000);
 });

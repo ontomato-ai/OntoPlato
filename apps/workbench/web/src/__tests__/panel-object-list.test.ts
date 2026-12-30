@@ -1028,9 +1028,9 @@ it("keeps short columns on one line, ends long text in an ellipsis, and wraps on
   const [source, long, answer] = [...element.querySelectorAll<HTMLElement>("tbody td")];
   expect(element.querySelector(".sdk-object-list-table")?.parentElement?.classList.contains("sdk-object-list-table-wrap")).toBe(true);
   expect(source!.classList.contains("sdk-object-list-col-shrink")).toBe(true);
-  expect(source!.title).toBe("问答");
+  expect(source!.getAttribute("data-tooltip")).toBe("问答");
   expect(long!.classList.contains("sdk-object-list-col-shrink")).toBe(true);
-  expect(long!.title).toBe(question);
+  expect(long!.getAttribute("data-tooltip")).toBe(question);
   expect(answer!.classList.contains("sdk-object-list-col-wrap")).toBe(true);
   expect([...element.querySelectorAll<HTMLElement>("thead th")].map((th) => th.className)).toEqual(["sdk-object-list-col-shrink", "sdk-object-list-col-shrink", "sdk-object-list-col-wrap"]);
 });
@@ -1065,11 +1065,11 @@ it("applies shrink sizing and full title when a column's subtitleKey runs long e
   await vi.waitFor(() => expect(element.querySelectorAll("tbody td")).toHaveLength(3));
   const [nameCell, ownerCell, scopeCell] = [...element.querySelectorAll<HTMLElement>("tbody td")];
   expect(nameCell!.classList.contains("sdk-object-list-col-shrink")).toBe(true);
-  expect(nameCell!.title).toBe(`Panels\n${subtitle}`);
+  expect(nameCell!.getAttribute("data-tooltip")).toBe(`Panels\n${subtitle}`);
   expect(ownerCell!.classList.contains("sdk-object-list-col-shrink")).toBe(true);
-  expect(ownerCell!.title).toBe(`Platform\n${detail}`);
+  expect(ownerCell!.getAttribute("data-tooltip")).toBe(`Platform\n${detail}`);
   expect(scopeCell!.classList.contains("sdk-object-list-col-shrink")).toBe(true);
-  expect(scopeCell!.title).toBe("Domain");
+  expect(scopeCell!.getAttribute("data-tooltip")).toBe("Domain");
   expect([...element.querySelectorAll<HTMLElement>("thead th")].map((th) => th.className)).toEqual([
     "sdk-object-list-col-shrink",
     "sdk-object-list-col-shrink",
@@ -1123,7 +1123,7 @@ it("shows a time column so neighbouring times keep their order, the whole time i
       "not a time",
       "—",
     ]);
-    expect(cells.slice(0, 5).map((cell) => cell.title)).toEqual(times.map((time) => time.toLocaleString("en")));
+    expect(cells.slice(0, 5).map((cell) => cell.getAttribute("data-tooltip"))).toEqual(times.map((time) => time.toLocaleString("en")));
     expect(cells.map((cell) => cell.className)).toEqual(values.map(() => ""));
   } finally {
     vi.useRealTimers();
@@ -1813,13 +1813,13 @@ it("formats kind='time' columns according to timeFormat ('datetime' and 'date') 
   expect(cells[0]!.textContent?.trim()).toBe(parsed.toLocaleString("en", {
     year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
   }));
-  expect(cells[0]!.title).toBe(parsed.toLocaleString("en"));
+  expect(cells[0]!.getAttribute("data-tooltip")).toBe(parsed.toLocaleString("en"));
   expect(cells[1]!.textContent?.trim()).toBe(parsed.toLocaleDateString("en", {
     year: "numeric", month: "2-digit", day: "2-digit",
   }));
-  expect(cells[1]!.title).toBe(parsed.toLocaleString("en"));
+  expect(cells[1]!.getAttribute("data-tooltip")).toBe(parsed.toLocaleString("en"));
   expect(cells[2]!.textContent?.trim()).toBe("invalid-ts");
-  expect(cells[2]!.title).toBe("");
+  expect(cells[2]!.getAttribute("data-tooltip")).toBeNull();
   expect(cells[3]!.textContent?.trim()).toBe("—");
 });
 
@@ -3292,10 +3292,10 @@ it("keeps primary rows usable when supplement errors or is forbidden and exposes
   const errRow = errMount.element.querySelector<HTMLTableRowElement>('tbody tr[data-row-item="true"]')!;
   const nameCell = errRow.querySelector<HTMLTableCellElement>("td:nth-child(1)")!;
   const metricCell = errRow.querySelector<HTMLTableCellElement>("td:nth-child(2)")!;
-  expect(nameCell.getAttribute("title")).toBe("Class 101");
+  expect(nameCell.getAttribute("data-tooltip")).toBe("Class 101");
   expect(metricCell.textContent?.trim()).toBe("—");
   expect(metricCell.textContent).not.toContain("0");
-  expect(metricCell.getAttribute("title")).toBe("Enrollment metrics service timed out");
+  expect(metricCell.getAttribute("data-tooltip")).toBe("Enrollment metrics service timed out");
   errRow.click();
   await vi.waitFor(() => {
     expect(errMount.instance.state.values.value.selected).toEqual({ className: "ClassRoom", primaryKey: "cls-101" });
@@ -3310,7 +3310,7 @@ it("keeps primary rows usable when supplement errors or is forbidden and exposes
   });
   const forbiddenCell = forbiddenMount.element.querySelector<HTMLTableCellElement>('tbody tr[data-row-item="true"] td:nth-child(2)')!;
   expect(forbiddenCell.textContent?.trim()).toBe("—");
-  expect(forbiddenCell.getAttribute("title")).toBe("Missing enrollment statistics permission");
+  expect(forbiddenCell.getAttribute("data-tooltip")).toBe("Missing enrollment statistics permission");
 });
 
 it("renders pending ellipsis in #cell slot fallback while supplement is loading", async () => {

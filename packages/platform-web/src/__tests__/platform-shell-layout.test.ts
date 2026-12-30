@@ -50,7 +50,7 @@ const topSection = '.rail-section[data-section="top"]';
 const applicationsSection = '.rail-section[data-section="applications"]';
 const agentsSection = '.rail-section[data-section="agents"]';
 const retry = `${topSection} button[aria-label*="${publicEn.common.retry}"]`;
-const sales = `${applicationsSection} button[title="Sales"]`;
+const sales = `${applicationsSection} button[data-tooltip="Sales"]`;
 const agentId = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
 const agent = (n: number, name: string, enabled = true) => ({
   id: agentId(n), name, description: "", icon: null, enabled, applicationId: "agents",
@@ -162,7 +162,7 @@ describe("PlatformShellLayout home shortcuts refresh", () => {
         expect(tip).not.toContain(failureReason);
       });
 
-      await wrapper.get(`${topSection} button[title="Gallery"]`).trigger("click");
+      await wrapper.get(`${topSection} button[data-tooltip="Gallery"]`).trigger("click");
       await flushPromises();
       expect(router.currentRoute.value.path).toBe("/applications");
 
@@ -199,7 +199,7 @@ describe("PlatformShellLayout home shortcuts refresh", () => {
       window.dispatchEvent(new Event(HOME_PREFERENCES_CHANGED));
       await flushPromises();
       expect(homeRequests).toHaveLength(2);
-      expect(wrapper.find(`${applicationsSection} button[title="Inventory"]`).exists()).toBe(true);
+      expect(wrapper.find(`${applicationsSection} button[data-tooltip="Inventory"]`).exists()).toBe(true);
     } finally {
       wrapper.unmount();
     }
@@ -234,14 +234,14 @@ describe("PlatformShellLayout home shortcuts refresh", () => {
     favorites = [{ kind: "application", id: "app-a" }, { kind: "application", id: "app-b" }, { kind: "agent", id: agentId(2) }, { kind: "agent", id: agentId(3) }];
     const { wrapper, router } = await mountShell();
     try {
-      const titles = (section: string) => wrapper.findAll(`${section} .rail-row`).map(row => row.attributes("title"));
+      const titles = (section: string) => wrapper.findAll(`${section} .rail-row`).map(row => row.attributes("data-tooltip"));
       expect(titles(applicationsSection)).toEqual(["Inventory", "Sales"]);
       // A disabled agent is not offered, so a favorite naming it is not shown.
       expect(titles(agentsSection)).toEqual(["Analyst", "Writer"]);
       // Only the reader's own rows can be dragged.
       expect(wrapper.get('li[data-app-id="app-b"]').attributes("draggable")).toBe("false");
 
-      await wrapper.get(`${agentsSection} button[title="Writer"]`).trigger("click");
+      await wrapper.get(`${agentsSection} button[data-tooltip="Writer"]`).trigger("click");
       await flushPromises();
       expect(router.currentRoute.value.fullPath).toBe(`/agents/chat?agentId=${agentId(3)}`);
     } finally {
@@ -529,8 +529,8 @@ describe("PlatformShellLayout home shortcuts refresh", () => {
 
     const { wrapper, host } = await mountShell();
     try {
-      expect(wrapper.get(`${applicationsSection} .rail-row`).attributes("title")).toBe("Sales");
-      expect(wrapper.get(`${agentsSection} .rail-row`).attributes("title")).toBe("Analyst");
+      expect(wrapper.get(`${applicationsSection} .rail-row`).attributes("data-tooltip")).toBe("Sales");
+      expect(wrapper.get(`${agentsSection} .rail-row`).attributes("data-tooltip")).toBe("Analyst");
       const initialCatalogFetches = catalogFetches;
       const initialAgentFetches = agentFetches;
       const initialHomeFetches = homeRequests.length;
@@ -543,8 +543,8 @@ describe("PlatformShellLayout home shortcuts refresh", () => {
       expect(agentFetches).toBe(initialAgentFetches + 1);
       // Home shortcuts carry ID references only, so switching locale must not race with in-flight favorite saves.
       expect(homeRequests.length).toBe(initialHomeFetches);
-      expect(wrapper.get(`${applicationsSection} .rail-row`).attributes("title")).toBe("銷售");
-      expect(wrapper.get(`${agentsSection} .rail-row`).attributes("title")).toBe("分析助手");
+      expect(wrapper.get(`${applicationsSection} .rail-row`).attributes("data-tooltip")).toBe("銷售");
+      expect(wrapper.get(`${agentsSection} .rail-row`).attributes("data-tooltip")).toBe("分析助手");
 
       // A transient catalog failure during locale refresh keeps the active page mounted instead of blocking the shell.
       vi.spyOn(console, "error").mockImplementation(() => {});
@@ -557,8 +557,8 @@ describe("PlatformShellLayout home shortcuts refresh", () => {
       expect(agentFetches).toBe(initialAgentFetches + 2);
       expect(homeRequests.length).toBe(initialHomeFetches);
       expect(wrapper.find(".platform-blocked").exists()).toBe(false);
-      expect(wrapper.get(`${applicationsSection} .rail-row`).attributes("title")).toBe("المبيعات");
-      expect(wrapper.get(`${agentsSection} .rail-row`).attributes("title")).toBe("مساعد التحليل");
+      expect(wrapper.get(`${applicationsSection} .rail-row`).attributes("data-tooltip")).toBe("المبيعات");
+      expect(wrapper.get(`${agentsSection} .rail-row`).attributes("data-tooltip")).toBe("مساعد التحليل");
     } finally {
       wrapper.unmount();
     }

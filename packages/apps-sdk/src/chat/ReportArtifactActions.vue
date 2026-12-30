@@ -30,7 +30,9 @@ const props = defineProps<{
   pinOperation?: boolean;
   downloadPdf?: (artifactId: string) => Promise<void>;
   pinToBoard?: (input: PersonalBoardPinInput) => Promise<PersonalBoardPinResult | null>;
-  createPpt?: (message: string) => Promise<void>;
+  createPpt?: (message: string, artifact: RuntimeArtifact) => Promise<void>;
+  editReport?: () => void;
+  editLabel?: string;
 }>();
 
 const emit = defineEmits<{ openBoard: [panelId: string] }>();
@@ -40,7 +42,8 @@ const panel = inject(panelContextKey, null);
 const downloading = ref(false);
 const pinning = ref(false);
 const creatingPpt = ref(false);
-const downloadIcon = appIcon("download");
+const pdfIcon = appIcon("fileDown");
+const editIcon = appIcon("pencil");
 const pinIcon = appIcon("dashboards");
 const pptIcon = appIcon("presentation");
 
@@ -59,7 +62,7 @@ const pinKind = computed<PersonalBoardPinInput["kind"] | null>(() => {
 const showPdf = computed(() => isReport.value && Boolean(props.pdfOperation || props.downloadPdf));
 const showPin = computed(() => pinKind.value !== null && Boolean(props.pinOperation || props.pinToBoard));
 const showPpt = computed(() => isReport.value && Boolean(props.createPpt));
-const hasAnyAction = computed(() => showPdf.value || showPin.value || showPpt.value);
+const hasAnyAction = computed(() => showPdf.value || showPin.value || showPpt.value || (isReport.value && Boolean(props.editReport)));
 const pinLabel = computed(() => text("conversationResults.pinToBoard", "Pin to board"));
 const pinInput = computed<PersonalBoardPinInput>(() => {
   const title = props.title.trim();
@@ -140,7 +143,7 @@ async function handleCreatePpt() {
   if (!props.createPpt || creatingPpt.value) return;
   creatingPpt.value = true;
   try {
-    await props.createPpt(t("conversationResults.pptRequest", { source: props.artifact.path }));
+    await props.createPpt(t("conversationResults.pptRequest", { source: props.artifact.path }), props.artifact);
   } catch (error) {
     // Dispatched send failures are owned by the conversation composer and resolved by the host;
     // pre-send guards (such as a busy session) or standalone callback rejections report one readable notice here.
@@ -159,13 +162,23 @@ async function handleCreatePpt() {
 
 <template>
   <div v-if="hasAnyAction" class="sdk-report-actions">
+    <ElButton
+      v-if="isReport && editReport"
+      size="small"
+      :data-tooltip="editLabel || 'Edit report'"
+      :aria-label="editLabel || 'Edit report'"
+      @click="editReport"
+    >
+      <component :is="editIcon" :size="15" aria-hidden="true" />
+    </ElButton>
     <template v-if="showPdf">
       <OperationButton
         v-if="pdfOperation"
         :key="`pdf-${artifact.id}`"
         operation="downloadReportPdf"
         :label="t('conversationResults.pdf')"
-        icon="download"
+        icon="fileDown"
+        icon-only
         size="small"
         :parameters="{ artifactId: artifact.id }"
         :notify-success="false"
@@ -175,12 +188,12 @@ async function handleCreatePpt() {
       <ElButton
         v-else
         size="small"
+        :data-tooltip="t('conversationResults.pdf')"
+        :aria-label="t('conversationResults.pdf')"
         :loading="downloading"
-        :disabled="downloading"
         @click="handleDownloadPdf"
       >
-        <component v-if="!downloading" :is="downloadIcon" class="sdk-report-action-icon" :size="14" aria-hidden="true" />
-        <span>{{ t("conversationResults.pdf") }}</span>
+        <component :is="pdfIcon" v-if="!downloading" :size="15" aria-hidden="true" />
       </ElButton>
     </template>
     <template v-if="showPin">
@@ -190,6 +203,7 @@ async function handleCreatePpt() {
         operation="pinToBoard"
         :label="pinLabel"
         icon="dashboards"
+        icon-only
         size="small"
         :parameters="pinInput"
         :notify-success="false"
@@ -200,23 +214,23 @@ async function handleCreatePpt() {
       <ElButton
         v-else
         size="small"
+        :data-tooltip="pinLabel"
+        :aria-label="pinLabel"
         :loading="pinning"
-        :disabled="pinning"
         @click="handlePin"
       >
-        <component v-if="!pinning" :is="pinIcon" class="sdk-report-action-icon" :size="14" aria-hidden="true" />
-        <span>{{ pinLabel }}</span>
+        <component :is="pinIcon" v-if="!pinning" :size="15" aria-hidden="true" />
       </ElButton>
     </template>
     <ElButton
       v-if="showPpt"
       size="small"
+      :data-tooltip="t('conversationResults.ppt')"
+      :aria-label="t('conversationResults.ppt')"
       :loading="creatingPpt"
-      :disabled="creatingPpt"
       @click="handleCreatePpt"
     >
-      <component v-if="!creatingPpt" :is="pptIcon" class="sdk-report-action-icon" :size="14" aria-hidden="true" />
-      <span>{{ t("conversationResults.ppt") }}</span>
+      <component :is="pptIcon" v-if="!creatingPpt" :size="15" aria-hidden="true" />
     </ElButton>
   </div>
 </template>
@@ -234,8 +248,10 @@ async function handleCreatePpt() {
 .sdk-report-actions :deep(.sdk-operation-button > p) {
   display: none;
 }
-.sdk-report-action-icon {
-  margin-inline-end: 6px;
-  flex-shrink: 0;
+.sdk-report-actions :deep(.el-button) {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  margin-inline-start: 0;
 }
 </style>

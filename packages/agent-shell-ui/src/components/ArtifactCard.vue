@@ -56,7 +56,7 @@ function open() {
     >
       <span class="artifact-card__icon" :data-kind="fileKind(path)"><component :is="icon" :size="18" /></span>
       <span class="artifact-card__text">
-        <span class="artifact-card__title" :title="title || fileName(path)">{{ title || fileName(path) }}</span>
+        <span class="artifact-card__title" :data-tooltip="title || fileName(path)">{{ title || fileName(path) }}</span>
         <span class="artifact-card__meta">
           <template v-if="missing">{{ shell.labels.value.artifactMissing }}</template>
           <template v-else>
@@ -72,7 +72,7 @@ function open() {
       class="artifact-card__download"
       :disabled="!artifact || saving"
       :aria-busy="saving"
-      :title="shell.labels.value.download"
+      :data-tooltip="shell.labels.value.download"
       @click="artifact && download(artifact)"
     >
       <Download :size="16" aria-hidden="true" />

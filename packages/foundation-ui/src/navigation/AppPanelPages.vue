@@ -29,7 +29,7 @@ defineSlots<{
           v-if="page.unavailableHint"
           class="page-row unavailable"
           aria-disabled="true"
-          :title="page.unavailableHint"
+          :data-tooltip="page.unavailableHint"
         >
           <component :is="resolveIcon(page.icon)" v-if="page.icon" class="page-icon" :size="16" aria-hidden="true" />
           <span class="page-label">{{ page.label }}</span>
@@ -56,7 +56,7 @@ defineSlots<{
         v-if="foot.unavailableHint"
         class="page-row unavailable"
         aria-disabled="true"
-        :title="foot.unavailableHint"
+        :data-tooltip="foot.unavailableHint"
       >
         <component :is="resolveIcon(foot.icon)" v-if="foot.icon" class="page-icon" :size="16" aria-hidden="true" />
         <span class="page-label">{{ foot.label }}</span>

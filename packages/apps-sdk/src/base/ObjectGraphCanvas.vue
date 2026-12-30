@@ -857,7 +857,7 @@ async function download() {
       data-graph-path-banner
       :data-graph-path-status="pathResult.status"
       :data-graph-path-hops="pathResult.hops ?? undefined"
-      :title="pathBannerText"
+      :data-tooltip="pathBannerText"
     >
       <span class="sdk-object-graph-canvas-highlight-badge">{{ t("platform.graphPathHighlightLabel") }}</span>
       <span v-if="pathResult.status === 'found'" class="sdk-object-graph-canvas-path-hops">{{ pathHopsLabel }}</span>
@@ -868,7 +868,7 @@ async function download() {
       class="sdk-object-graph-canvas-highlight sdk-object-graph-canvas-search"
       role="status"
       data-graph-search-banner
-      :title="searchBannerTitle"
+      :data-tooltip="searchBannerTitle"
     >
       <span class="sdk-object-graph-canvas-highlight-badge">
         {{ t("platform.graphSearchHighlightLabel") }} ({{ searchHighlightItems.length }})
@@ -881,17 +881,17 @@ async function download() {
       data-graph-top-toolbar
     >
       <div class="sdk-object-graph-canvas-top-tools" role="toolbar" :aria-label="t('platform.graphFit')" data-graph-toolbar>
-        <button type="button" data-graph-action="zoom-in" :disabled="!showGraph" :title="t('platform.graphZoomIn')" :aria-label="t('platform.graphZoomIn')" @click="canvas?.zoomBy(ZOOM_STEP)">
+        <button type="button" data-graph-action="zoom-in" :disabled="!showGraph" :data-tooltip="t('platform.graphZoomIn')" :aria-label="t('platform.graphZoomIn')" @click="canvas?.zoomBy(ZOOM_STEP)">
           <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
             <path d="M8 3.5v9M3.5 8h9" />
           </svg>
         </button>
-        <button type="button" data-graph-action="zoom-out" :disabled="!showGraph" :title="t('platform.graphZoomOut')" :aria-label="t('platform.graphZoomOut')" @click="canvas?.zoomBy(1 / ZOOM_STEP)">
+        <button type="button" data-graph-action="zoom-out" :disabled="!showGraph" :data-tooltip="t('platform.graphZoomOut')" :aria-label="t('platform.graphZoomOut')" @click="canvas?.zoomBy(1 / ZOOM_STEP)">
           <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
             <path d="M3.5 8h9" />
           </svg>
         </button>
-        <button type="button" data-graph-action="fit" :disabled="!showGraph" :title="t('platform.graphFit')" :aria-label="t('platform.graphFit')" @click="fit">
+        <button type="button" data-graph-action="fit" :disabled="!showGraph" :data-tooltip="t('platform.graphFit')" :aria-label="t('platform.graphFit')" @click="fit">
           <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
             <path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" />
           </svg>
@@ -975,7 +975,7 @@ async function download() {
             class="sdk-object-graph-canvas-legend-item"
             :class="{ 'is-hidden': hiddenCategories.has(entry.category) }"
             :aria-pressed="!hiddenCategories.has(entry.category)"
-            :title="entry.label"
+            :data-tooltip="entry.label"
             :data-graph-category="entry.category"
             @click="toggleCategory(entry.category)"
           >
@@ -1045,28 +1045,28 @@ async function download() {
           </p>
         </div>
         <div v-if="toolbarPlacement === 'floating'" class="sdk-object-graph-canvas-tools" data-graph-toolbar>
-          <button type="button" data-graph-action="zoom-in" :title="t('platform.graphZoomIn')" :aria-label="t('platform.graphZoomIn')" @click="canvas?.zoomBy(ZOOM_STEP)">
+          <button type="button" data-graph-action="zoom-in" :data-tooltip="t('platform.graphZoomIn')" :aria-label="t('platform.graphZoomIn')" @click="canvas?.zoomBy(ZOOM_STEP)">
             <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
               <path d="M8 3.5v9M3.5 8h9" />
             </svg>
           </button>
-          <button type="button" data-graph-action="zoom-out" :title="t('platform.graphZoomOut')" :aria-label="t('platform.graphZoomOut')" @click="canvas?.zoomBy(1 / ZOOM_STEP)">
+          <button type="button" data-graph-action="zoom-out" :data-tooltip="t('platform.graphZoomOut')" :aria-label="t('platform.graphZoomOut')" @click="canvas?.zoomBy(1 / ZOOM_STEP)">
             <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
               <path d="M3.5 8h9" />
             </svg>
           </button>
-          <button type="button" data-graph-action="fit" :title="t('platform.graphFit')" :aria-label="t('platform.graphFit')" @click="fit">
+          <button type="button" data-graph-action="fit" :data-tooltip="t('platform.graphFit')" :aria-label="t('platform.graphFit')" @click="fit">
             <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
               <path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" />
             </svg>
           </button>
-          <button v-if="showFocusButton" type="button" data-graph-action="focus-selected" :disabled="drawnChosen === null" :title="t('platform.graphFocusSelected')" :aria-label="t('platform.graphFocusSelected')" @click="focusChosen">
+          <button v-if="showFocusButton" type="button" data-graph-action="focus-selected" :disabled="drawnChosen === null" :data-tooltip="t('platform.graphFocusSelected')" :aria-label="t('platform.graphFocusSelected')" @click="focusChosen">
             <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
               <circle cx="8" cy="8" r="2.5" /><path d="M8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3" />
             </svg>
           </button>
           <GraphRelayoutButton :positions="positions.value.value" @click="relayout" />
-          <button type="button" data-graph-action="download" :title="t('common.download')" :aria-label="t('common.download')" @click="download">
+          <button type="button" data-graph-action="download" :data-tooltip="t('common.download')" :aria-label="t('common.download')" @click="download">
             <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
               <path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M2.5 13.5h11" />
             </svg>

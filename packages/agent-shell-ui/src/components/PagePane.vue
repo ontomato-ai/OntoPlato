@@ -51,7 +51,7 @@ const paneStyle = computed(() => props.view === "side" ? { "--panel-width": `${w
           <Maximize v-else :size="16" aria-hidden="true" />
         </button>
       </ActionTooltip>
-      <button type="button" class="pane-button" :title="labels.close" :aria-label="labels.close" @click="emit('close')">
+      <button type="button" class="pane-button" :data-tooltip="labels.close" :aria-label="labels.close" @click="emit('close')">
         <X :size="17" />
       </button>
     </header>

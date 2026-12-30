@@ -22,7 +22,7 @@ const titleOf = (item: ReferencedSkill) => referencedSkillTitle(item);
         v-if="removable && removeLabel"
         type="button"
         class="skill-chip-remove"
-        :title="removeLabel(titleOf(item))"
+        :data-tooltip="removeLabel(titleOf(item))"
         :aria-label="removeLabel(titleOf(item))"
         @click="emit('remove', index)"
       >

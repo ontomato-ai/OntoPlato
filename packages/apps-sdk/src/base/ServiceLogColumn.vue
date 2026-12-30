@@ -179,7 +179,7 @@ function formatLogLine(entry: LogEntry): string {
       <span
         class="status-dot"
         :class="connected ? 'is-connected' : 'is-disconnected'"
-        :title="connected ? t('common.connected') : t('common.notConnected')"
+        :data-tooltip="connected ? t('common.connected') : t('common.notConnected')"
       />
     </div>
 

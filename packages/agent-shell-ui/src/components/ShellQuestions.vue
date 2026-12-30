@@ -140,7 +140,7 @@ function onKeydown(event: KeyboardEvent) {
             type="button"
             class="questions-step"
             :disabled="index === 0"
-            :title="labels.questionPrevious"
+            :data-tooltip="labels.questionPrevious"
             :aria-label="labels.questionPrevious"
             @click="move(-1)"
           >
@@ -151,7 +151,7 @@ function onKeydown(event: KeyboardEvent) {
             type="button"
             class="questions-step"
             :disabled="index === questions.length - 1"
-            :title="labels.questionNext"
+            :data-tooltip="labels.questionNext"
             :aria-label="labels.questionNext"
             @click="move(1)"
           >

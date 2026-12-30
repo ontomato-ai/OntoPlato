@@ -547,9 +547,10 @@ defineExpose({ fit, zoomIn, zoomOut, actualSize, scale });
               v-for="(edge, index) in layout.validEdges"
               :key="`${edge.source}:${edge.target}:${edge.relation}`"
               :class="{ 'related-edge': isRelatedEdge(edge), 'muted-edge': focusedNode !== null && !isRelatedEdge(edge) }"
+              :aria-label="edgeLabel(edge)"
+              :data-tooltip="edgeLabel(edge)"
               :data-product-graph-edge="`${edge.source}:${edge.target}:${edge.relation}`"
             >
-              <title>{{ edgeLabel(edge) }}</title>
               <path
                 :id="`${graphId}-edge-${index}`"
                 :d="edgePath(edge)"
@@ -567,6 +568,8 @@ defineExpose({ fit, zoomIn, zoomOut, actualSize, scale });
               :class="['node', { 'is-asset': isNodeOpenable(node) }]"
               :role="isNodeOpenable(node) ? 'link' : undefined"
               :tabindex="isNodeOpenable(node) ? 0 : undefined"
+              :aria-label="`${node.name} · ${nodeKindLabel(node)} · ${node.assetId ?? node.id}`"
+              :data-tooltip="`${node.name} · ${nodeKindLabel(node)} · ${node.assetId ?? node.id}`"
               :data-product-graph-node="node.id"
               :data-product-graph-asset-id="node.assetId ?? undefined"
               @mouseenter="focusedNode = node.id"
@@ -576,7 +579,6 @@ defineExpose({ fit, zoomIn, zoomOut, actualSize, scale });
               @click="isNodeOpenable(node) ? activateNode(node) : undefined"
               @keydown.enter.prevent="isNodeOpenable(node) ? activateNode(node) : undefined"
             >
-              <title>{{ node.name }} · {{ nodeKindLabel(node) }} · {{ node.assetId ?? node.id }}</title>
               <rect :width="PRODUCT_ASSET_CARD_WIDTH" :height="PRODUCT_ASSET_CARD_HEIGHT" rx="6" />
               <svg x="10" y="6" :width="PRODUCT_ASSET_CARD_WIDTH - 20" height="24">
                 <text x="0" y="16">{{ node.name }}</text>

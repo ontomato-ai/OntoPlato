@@ -264,7 +264,7 @@ onBeforeUnmount(() => {
         v-else-if="feature.availability === 'unavailable'"
         class="nav-item unavailable"
         aria-disabled="true"
-        :title="feature.hint || labels.unavailable"
+        :data-tooltip="feature.hint || labels.unavailable"
       >
         <component :is="featureIcon(feature.icon)" :size="16" aria-hidden="true" />
         <span class="nav-label">{{ feature.label }}</span>
@@ -309,7 +309,7 @@ onBeforeUnmount(() => {
                 v-if="session.origin === 'scheduled'"
                 class="session-origin"
                 role="img"
-                :title="labels.scheduledSession"
+                :data-tooltip="labels.scheduledSession"
                 :aria-label="labels.scheduledSession"
               >
                 <CalendarClock :size="13" aria-hidden="true" />
@@ -317,7 +317,7 @@ onBeforeUnmount(() => {
               <span
                 v-if="panelChoice(session)?.confirmBeforeExecute === false"
                 class="badge session-automatic"
-                :title="labels.panelAutomaticHint"
+                :data-tooltip="labels.panelAutomaticHint"
               >{{ labels.panelAutomatic }}</span>
             </button>
             <button v-if="editingSession !== session.id" type="button" class="session-more" :aria-label="labels.sessionActions || labels.more" aria-haspopup="menu" :aria-expanded="sessionMenu === session.id" @click="toggleSessionMenu(session.id, $event)" @keydown.escape="closeSessionMenu"><MoreHorizontal :size="16" /></button>

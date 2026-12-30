@@ -88,7 +88,7 @@ function open(file: SentAttachment) {
         type="button"
         class="message-attachment"
         :class="{ image: isUserAttachmentImage(file.artifact.mediaType), active: shell.openArtifactKey.value === key(file) }"
-        :title="file.name"
+        :data-tooltip="file.name"
         :aria-pressed="shell.openArtifactKey.value === key(file)"
         @click="open(file)"
       >

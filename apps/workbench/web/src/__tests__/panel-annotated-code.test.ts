@@ -355,7 +355,7 @@ describe("AnnotatedCode", () => {
 
     const refButton = details.querySelector<HTMLButtonElement>(".sdk-annotated-code-ref")!;
     expect(refButton.textContent?.trim()).toBe("paramB");
-    expect(refButton.getAttribute("title")).toBe("Jump to parameter");
+    expect(refButton.getAttribute("data-tooltip")).toBe("Jump to parameter");
     refButton.click();
 
     await vi.waitFor(() => expect(instance.outputs.code?.selectedRef).toBe("paramB"));

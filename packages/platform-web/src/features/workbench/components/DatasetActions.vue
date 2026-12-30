@@ -28,7 +28,7 @@ onMounted(async () => {
 
 <template>
   <template v-if="source">
-    <button type="button" class="dataset-action" :title="t('assistant.adjustScope')" :aria-label="t('assistant.adjustScope')" @click="adjusting = true">
+    <button type="button" class="dataset-action" :data-tooltip="t('assistant.adjustScope')" :aria-label="t('assistant.adjustScope')" @click="adjusting = true">
       <SlidersHorizontal :size="14" />
     </button>
     <AnalysisScopeDialog v-model="adjusting" :artifact="artifact" :title="title" />
@@ -36,7 +36,7 @@ onMounted(async () => {
       <button
         type="button"
         class="dataset-action"
-        :title="t('conversationResults.pinToBoard')"
+        :data-tooltip="t('conversationResults.pinToBoard')"
         :aria-label="t('conversationResults.pinToBoard')"
         data-testid="dataset-pin-to-board"
         @click="adding = true"

@@ -435,7 +435,7 @@ describe("Gap 5 + Gap 2 + D2-1 + D3-4: ObjectList", () => {
       expect(element.querySelectorAll(".sdk-object-list-draft-dot").length).toBe(1);
     });
     const dot = element.querySelector<HTMLElement>(".sdk-object-list-draft-dot");
-    expect(dot?.getAttribute("title")).toBe(publicEn.platform.formDraftIndicator);
+    expect(dot?.getAttribute("data-tooltip")).toBe(publicEn.platform.formDraftIndicator);
 
     // Writing a draft for k-2 adds a second dot reactively; removing k-1 removes its dot.
     draftStore.write(objectDraftKey(BUSINESS_KNOWLEDGE, "k-2", "edit"), {
@@ -577,7 +577,7 @@ describe("Gap 2 + fallbackToFirst: ReferencePicker", () => {
     await vi.waitFor(() => {
       const selectedDot = element.querySelector<HTMLElement>(".sdk-reference-selected-draft-dot");
       expect(selectedDot).not.toBeNull();
-      expect(selectedDot?.getAttribute("title")).toBe(publicEn.platform.formDraftIndicator);
+      expect(selectedDot?.getAttribute("data-tooltip")).toBe(publicEn.platform.formDraftIndicator);
     });
 
     // Clearing draft removes the selected warning dot reactively.

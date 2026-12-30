@@ -178,7 +178,7 @@ describe("conversation skill hints and message chips", () => {
 
     expect([...host.querySelectorAll(".skill-hint-pill")].map(button => button.textContent)).toHaveLength(1);
     expect(host.querySelector(".skill-hint-pill")?.textContent).toContain("Deep analysis");
-    expect(host.querySelector(".skill-hint-pill")?.getAttribute("title")).toBe("Analyze deeply");
+    expect(host.querySelector(".skill-hint-pill")?.getAttribute("data-tooltip")).toBe("Analyze deeply");
     expect(host.querySelector(".starter-prompt")?.textContent).toBe("Summarize revenue");
 
     host.querySelector<HTMLButtonElement>(".skill-hint-pill")!.click();

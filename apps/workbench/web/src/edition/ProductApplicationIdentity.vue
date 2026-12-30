@@ -77,7 +77,7 @@ onBeforeUnmount(() => {
           <span class="product-identity-chinese">{{ chineseName }}</span>
           <span class="product-identity-english" lang="en">{{ identity.english }}</span>
         </span>
-        <span v-if="navigationKinds.has(target.dataset.applicationIdentityHost ?? '')" class="product-identity-caption" :title="application.label">{{ application.label }}</span>
+        <span v-if="navigationKinds.has(target.dataset.applicationIdentityHost ?? '')" class="product-identity-caption" :data-tooltip="application.label">{{ application.label }}</span>
       </span>
     </Teleport>
   </template>

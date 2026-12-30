@@ -486,7 +486,7 @@ describe("PickerDialog", () => {
     const notice = document.querySelector("[data-picker-truncated]");
     expect(notice?.textContent).toContain("请搜索缩小范围");
     expect(getSelectAllButton().disabled).toBe(true);
-    expect(getSelectAllButton().title).toContain("先搜索缩小范围");
+    expect(getSelectAllButton().getAttribute("data-tooltip")).toContain("先搜索缩小范围");
 
     setSearchValue("zoe");
     await vi.waitFor(() => {
@@ -545,7 +545,7 @@ describe("PickerDialog", () => {
     });
     expect(document.querySelector("[data-picker-truncated]")?.textContent).toContain("Search to narrow results");
     expect(getSelectAllButton().disabled).toBe(true);
-    expect(getSelectAllButton().title).toContain("Search to narrow results before selecting all");
+    expect(getSelectAllButton().getAttribute("data-tooltip")).toContain("Search to narrow results before selecting all");
 
     setSearchValue("david");
     await vi.waitFor(() => {
@@ -744,7 +744,7 @@ describe("PickerDialog", () => {
       const selectedCount = document.querySelector("[data-picker-selected-count]")?.textContent?.trim() ?? "";
       const confirmLabel = getConfirmButton().textContent?.trim() ?? "";
       const selectAllLabel = getSelectAllButton().textContent?.trim() ?? "";
-      const selectAllTitle = getSelectAllButton().title.trim();
+      const selectAllTitle = (getSelectAllButton().getAttribute("data-tooltip") ?? "").trim();
       const truncated = document.querySelector("[data-picker-truncated]")?.textContent?.trim() ?? "";
       for (const text of [title, selectedCount, confirmLabel, selectAllLabel, selectAllTitle, truncated]) {
         expect(text.length, `${loc}: empty text`).toBeGreaterThan(0);
