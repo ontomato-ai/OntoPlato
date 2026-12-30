@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { ActionTooltip } from "@ontomato/foundation-ui/overlay";
 import { ElButton } from "element-plus/es/components/button/index";
 import { ElMessage } from "element-plus/es/components/message/index";
 import { conversationSendErrorHeadline } from "@ontomato/agent-shell-ui";
@@ -163,11 +162,15 @@ async function handleCreatePpt() {
 
 <template>
   <div v-if="hasAnyAction" class="sdk-report-actions">
-    <ActionTooltip v-if="isReport && editReport" :content="editLabel || 'Edit report'">
-      <ElButton size="small" :aria-label="editLabel || 'Edit report'" @click="editReport">
-        <component :is="editIcon" :size="15" aria-hidden="true" />
-      </ElButton>
-    </ActionTooltip>
+    <ElButton
+      v-if="isReport && editReport"
+      size="small"
+      :data-tooltip="editLabel || 'Edit report'"
+      :aria-label="editLabel || 'Edit report'"
+      @click="editReport"
+    >
+      <component :is="editIcon" :size="15" aria-hidden="true" />
+    </ElButton>
     <template v-if="showPdf">
       <OperationButton
         v-if="pdfOperation"
@@ -182,11 +185,16 @@ async function handleCreatePpt() {
         :show-result="false"
         @error="reportError"
       />
-      <ActionTooltip v-else :content="t('conversationResults.pdf')">
-        <ElButton size="small" :aria-label="t('conversationResults.pdf')" :loading="downloading" @click="handleDownloadPdf">
-          <component :is="pdfIcon" v-if="!downloading" :size="15" aria-hidden="true" />
-        </ElButton>
-      </ActionTooltip>
+      <ElButton
+        v-else
+        size="small"
+        :data-tooltip="t('conversationResults.pdf')"
+        :aria-label="t('conversationResults.pdf')"
+        :loading="downloading"
+        @click="handleDownloadPdf"
+      >
+        <component :is="pdfIcon" v-if="!downloading" :size="15" aria-hidden="true" />
+      </ElButton>
     </template>
     <template v-if="showPin">
       <OperationButton
@@ -203,17 +211,27 @@ async function handleCreatePpt() {
         @done="pinned"
         @error="reportError"
       />
-      <ActionTooltip v-else :content="pinLabel">
-        <ElButton size="small" :aria-label="pinLabel" :loading="pinning" @click="handlePin">
-          <component :is="pinIcon" v-if="!pinning" :size="15" aria-hidden="true" />
-        </ElButton>
-      </ActionTooltip>
-    </template>
-    <ActionTooltip v-if="showPpt" :content="t('conversationResults.ppt')">
-      <ElButton size="small" :aria-label="t('conversationResults.ppt')" :loading="creatingPpt" @click="handleCreatePpt">
-        <component :is="pptIcon" v-if="!creatingPpt" :size="15" aria-hidden="true" />
+      <ElButton
+        v-else
+        size="small"
+        :data-tooltip="pinLabel"
+        :aria-label="pinLabel"
+        :loading="pinning"
+        @click="handlePin"
+      >
+        <component :is="pinIcon" v-if="!pinning" :size="15" aria-hidden="true" />
       </ElButton>
-    </ActionTooltip>
+    </template>
+    <ElButton
+      v-if="showPpt"
+      size="small"
+      :data-tooltip="t('conversationResults.ppt')"
+      :aria-label="t('conversationResults.ppt')"
+      :loading="creatingPpt"
+      @click="handleCreatePpt"
+    >
+      <component :is="pptIcon" v-if="!creatingPpt" :size="15" aria-hidden="true" />
+    </ElButton>
   </div>
 </template>
 

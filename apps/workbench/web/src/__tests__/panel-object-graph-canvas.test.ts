@@ -550,7 +550,7 @@ it("distinguishes search hits from path results visually, in banners, and in pag
   const searchBanner = element.querySelector<HTMLElement>("[data-graph-search-banner]")!;
   expect(stage.contains(searchBanner)).toBe(false);
   expect(searchBanner.textContent?.split(publicEn.platform.graphSearchHighlightLabel).length).toBe(2);
-  expect(searchBanner.getAttribute("title")).toBe("Search matches (1): Person");
+  expect(searchBanner.getAttribute("data-tooltip")).toBe("Search matches (1): Person");
   expect(element.querySelector("[data-graph-highlight-kind]")?.getAttribute("data-graph-highlight-kind")).toBe("search");
   expect(element.querySelector("[data-graph-path-banner]")).toBeNull();
   expect(canvas.nodes.map(({ id, tone }) => [id, tone])).toEqual([["org", "muted"], ["person", "accent"]]);

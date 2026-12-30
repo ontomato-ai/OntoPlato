@@ -707,7 +707,7 @@ it("disables inline picker with readable tooltip when rows or options data is fo
   await vi.waitFor(() => {
     const root = first.container.querySelector(".sdk-inline-reference-picker");
     expect(root?.getAttribute("data-state")).toBe("forbidden");
-    expect(root?.getAttribute("title")).toBeTruthy();
+    expect(root?.getAttribute("data-tooltip")).toBeTruthy();
     expect(root?.querySelector(".el-select__wrapper")?.classList.contains("is-disabled")).toBe(true);
   });
   cleanup?.();
@@ -746,7 +746,7 @@ it("disables inline picker with readable tooltip when rows or options data is fo
   await vi.waitFor(() => {
     const root = second.container.querySelector(".sdk-inline-reference-picker");
     expect(root?.getAttribute("data-state")).toBe("error");
-    expect(root?.getAttribute("title")).toBe("Option catalogue offline");
+    expect(root?.getAttribute("data-tooltip")).toBe("Option catalogue offline");
     expect(root?.querySelector(".el-select__wrapper")?.classList.contains("is-disabled")).toBe(true);
   });
 });

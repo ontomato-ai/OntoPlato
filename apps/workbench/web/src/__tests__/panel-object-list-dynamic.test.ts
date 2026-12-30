@@ -413,6 +413,6 @@ describe("ObjectList dynamicColumns, showColumnToggle, and exportable", () => {
     // Empty state disables the export button with a readable hint.
     instance.state.set("emptyMode", true);
     await vi.waitFor(() => expect(exportBtn.disabled).toBe(true));
-    expect(exportBtn.title).toBe("No rows on the current page to export");
+    expect(exportBtn.getAttribute("data-tooltip")).toBe("No rows on the current page to export");
   });
 });

@@ -169,7 +169,7 @@ it("ObjectList layout='tabs' renders selectable horizontal tabs, #tabs-extra slo
   expect(tabs).toHaveLength(3);
   expect(tabs[0]!.classList.contains("chosen")).toBe(true);
   expect(tabs[0]!.getAttribute("aria-selected")).toBe("true");
-  expect(tabs[2]!.querySelector(".sdk-object-list-tab-label")?.getAttribute("title")).toBe(
+  expect(tabs[2]!.querySelector(".sdk-object-list-tab-label")?.getAttribute("data-tooltip")).toBe(
     "Very Long Tab Label That Truncates Cleanly",
   );
 
@@ -721,7 +721,7 @@ it("MetricCard supports ChartDisplay formats, truncation tooltip, and exposed re
 
   await flush();
   expect(el.querySelector(".sdk-metric-card-value")?.textContent).toBe("25.6%");
-  expect(el.querySelector(".sdk-metric-card-truncation")?.getAttribute("title")).toBe("Truncated to 1000 rows");
+  expect(el.querySelector(".sdk-metric-card-truncation")?.getAttribute("data-tooltip")).toBe("Truncated to 1000 rows");
 
   cardRef.value!.refresh();
   expect(refreshSpy).toHaveBeenCalledTimes(1);

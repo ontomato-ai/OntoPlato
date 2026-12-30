@@ -99,6 +99,11 @@ describe("ReportArtifactActions", () => {
       en.conversationResults.pinToBoard,
       en.conversationResults.ppt,
     ]);
+    for (const button of buttons) {
+      expect(button.text().trim()).toBe("");
+      expect(button.attributes("title")).toBeUndefined();
+      expect(button.attributes("data-tooltip")).toBe(button.attributes("aria-label"));
+    }
 
     await buttons[0]!.trigger("click");
     expect(downloadPdf).toHaveBeenCalledWith("art-1");

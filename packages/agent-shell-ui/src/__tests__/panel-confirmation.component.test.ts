@@ -82,7 +82,7 @@ it("shows the owner whether agents ask before panel operations, and lets the own
   expect(writes).toEqual([[sessionId, false]]);
   expect(root.querySelector(".session-menu")).toBeNull();
   expect(row().querySelector(".session-automatic")?.textContent).toBe("Automatic");
-  expect(row().querySelector(".session-automatic")?.getAttribute("title")).toBe("Agents run panel operations without asking");
+  expect(row().querySelector(".session-automatic")?.getAttribute("data-tooltip")).toBe("Agents run panel operations without asking");
 
   item = await menuItem();
   expect(item.getAttribute("aria-pressed")).toBe("false");
