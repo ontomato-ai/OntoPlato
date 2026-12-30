@@ -20,6 +20,7 @@
 </p>
 
 <p align="center">
+  <a href="#branches-and-releases">Branches and Releases</a> ·
   <a href="#get-started">Get Started</a> ·
   <a href="#capabilities">Capabilities</a> ·
   <a href="#architecture">Architecture</a> ·
@@ -36,6 +37,16 @@ It is built for engineering teams, delivery teams and application builders conne
 - **Traceable answers**: Reuse published metrics or have the Data retrieval agent submit a DSL / Python recipe for a formal rerun, producing a dataset and execution receipt for inspecting sources, scope and calculations.
 - **Server-side permissions**: Organize assets by domain and centrally enforce management operations, entry/object access and row/column data permissions. Agents and external interfaces follow the same rules.
 - **Reusable business capabilities**: Use the ontology and calculations in chat, object details, dashboards and applications; extend them through skills, the SDK, plugins and MCP.
+
+## Branches and releases
+
+| Goal | Branch | Where to start |
+| --- | --- | --- |
+| Deploy a stable version | [`main`](https://github.com/ontomato-ai/OntoPlato/tree/main) tracks formal releases and advances when a release is finalized. | Pick a formal tag such as `v5.0.x` and use the matching fixed image version. See [Releases](https://github.com/ontomato-ai/OntoPlato/releases). |
+| Try OntoPlato 5.0 or follow 5.0 fixes | [`release/5.0`](https://github.com/ontomato-ai/OntoPlato/tree/release/5.0) is the stabilization and patch branch for 5.0. | For an evaluation install, choose a published tag of the form `v5.0.x-rc.N` from [Tags](https://github.com/ontomato-ai/OntoPlato/tags) and use its matching images. |
+| Follow day-to-day development or contribute | [`develop`](https://github.com/ontomato-ai/OntoPlato/tree/develop) is the daily development branch. | Start your contribution from `develop` and target it in your pull request. See the [contribution guide](CONTRIBUTING.md). |
+
+If your target version has no formal release yet, you can try an RC in a test environment. For a reproducible installation, use the deployment files and images from the same fixed version. The `latest`, `rc`, and `dev` image tags move as their respective channels publish new builds. See [Build and release](docs/en/deployment/build-and-release.md).
 
 ## Get Started
 
