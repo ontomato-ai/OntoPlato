@@ -84,6 +84,13 @@
     "value": "Embedding"
   },
   { "key": "panels.modelSettings.types.rerank", "value": "Neusortierung" },
+  { "key": "panels.modelSettings.types.transcription", "value": "Transkription" },
+  { "key": "panels.modelSettings.types.vision", "value": "Bildmodell" },
+  { "key": "panels.modelSettings.fields.transcriptionModel", "value": "Transkriptionsmodell der Wissensbasis" },
+  { "key": "panels.modelSettings.fields.transcriptionModelHelp", "value": "Erforderlich für Audio und Videos mit Tonspur." },
+  { "key": "panels.modelSettings.fields.knowledgeVisionModel", "value": "Bildmodell der Wissensbasis" },
+  { "key": "panels.modelSettings.fields.knowledgeVisionModelHelp", "value": "Für Videos erforderlich. Wählen Sie ein Chatmodell mit Bildeingabe." },
+  { "key": "panels.modelSettings.usage.noMediaModel", "value": "Nicht konfiguriert" },
   {
     "key": "panels.modelSettings.tags.defaultChat",
     "value": "Standard-Chat"

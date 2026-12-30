@@ -70,7 +70,9 @@ export interface ResolvedEmbeddingModel extends ResolvedBase {
 
 export interface ResolvedRerankModel extends ResolvedBase { type: "rerank"; }
 
-export type ResolvedModel = ResolvedChatModel | ResolvedEmbeddingModel | ResolvedRerankModel;
+export interface ResolvedTranscriptionModel extends ResolvedBase { type: "transcription"; }
+
+export type ResolvedModel = ResolvedChatModel | ResolvedEmbeddingModel | ResolvedRerankModel | ResolvedTranscriptionModel;
 
 /** The data-plane address one lease may call, and the token that identifies it there. */
 export interface ModelLease {
@@ -81,7 +83,8 @@ export interface ModelLease {
 
 /** The resolved shape of one entry: its type decides whether it has a context length or dimensions. */
 export type ResolvedOf<M extends ModelEntry> = M extends ModelEntryEmbedding ? ResolvedEmbeddingModel
-  : M extends { type: "rerank" } ? ResolvedRerankModel : ResolvedChatModel;
+  : M extends { type: "rerank" } ? ResolvedRerankModel
+  : M extends { type: "transcription" } ? ResolvedTranscriptionModel : ResolvedChatModel;
 
 /** A stored model and the connection it calls through, flattened into what the gateway is given. */
 export function resolvedModel<M extends ModelEntry>(name: string, connectionName: string,
@@ -105,7 +108,7 @@ export function resolvedModel<M extends ModelEntry>(name: string, connectionName
       dimensions: model.dimensions,
       ...(model.sendDimensions === undefined ? {} : { sendDimensions: model.sendDimensions }),
     } as ResolvedOf<M>;
-  if (model.type === "rerank") return { ...base, type: "rerank" } as ResolvedOf<M>;
+  if (model.type === "rerank" || model.type === "transcription") return { ...base, type: model.type } as ResolvedOf<M>;
   const reasoning = resolveModelReasoning(connection.provider, apiBase, model.model, model.overrides ?? {}, selection);
   return {
     ...base, type: "chat",
@@ -138,7 +141,7 @@ export function litellmEntry(model: ResolvedModel): LitellmEntry {
         dimensions: model.dimensions,
         ...(model.sendDimensions === false ? { send_dimensions: false } : {}),
       }
-      : model.type === "rerank" ? { mode: "rerank" } : {
+      : model.type !== "chat" ? { mode: model.type } : {
         mode: "chat",
         max_input_tokens: model.contextWindow,
         ...(model.maxOutputTokens === undefined ? {} : { max_output_tokens: model.maxOutputTokens }),

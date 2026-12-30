@@ -84,6 +84,13 @@
     "value": "Vectorisation"
   },
   { "key": "panels.modelSettings.types.rerank", "value": "Reclassement" },
+  { "key": "panels.modelSettings.types.transcription", "value": "Transcription" },
+  { "key": "panels.modelSettings.types.vision", "value": "Modèle visuel" },
+  { "key": "panels.modelSettings.fields.transcriptionModel", "value": "Modèle de transcription de la base de connaissances" },
+  { "key": "panels.modelSettings.fields.transcriptionModelHelp", "value": "Requis pour l’audio et les vidéos avec piste audio." },
+  { "key": "panels.modelSettings.fields.knowledgeVisionModel", "value": "Modèle visuel de la base de connaissances" },
+  { "key": "panels.modelSettings.fields.knowledgeVisionModelHelp", "value": "Requis pour les vidéos. Choisissez un modèle de conversation acceptant des images." },
+  { "key": "panels.modelSettings.usage.noMediaModel", "value": "Non configuré" },
   {
     "key": "panels.modelSettings.tags.defaultChat",
     "value": "Discussion par défaut"

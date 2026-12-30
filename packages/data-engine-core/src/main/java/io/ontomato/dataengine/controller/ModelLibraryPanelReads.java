@@ -75,7 +75,7 @@ final class ModelLibraryPanelReads {
             return Map.<String, Object>of(
                     "primaryKey", modelName, "className", "platform:ModelEntry", "label", modelName, "subtitle", upstream,
                     "fields", Map.of("nameParts", List.of(modelName, upstream, tag), "upstreamModel", upstream,
-                            "type", type, "typeLabel", text(language, "types." + type), "defaultTag", tag,
+                            "type", type, "typeLabel", typeLabel(modelName, type, settings, language), "defaultTag", tag,
                             "specs", specs(modelName, model, settings, language)),
                     "fieldLabels", Map.of("nameParts", text(language, "fields.modelName"),
                             "upstreamModel", text(language, "fields.upstreamModel"), "typeLabel", text(language, "fields.modelType"),
@@ -90,16 +90,23 @@ final class ModelLibraryPanelReads {
         return Map.of(
                 "primaryKey", name, "label", name, "subtitle", upstream,
                 "fields", Map.of("connection", model.getString("connection"), "upstreamModel", upstream,
-                        "typeLabel", text(language, "types." + model.getString("type")),
+                        "typeLabel", typeLabel(name, model.getString("type"), settings, language),
                         "specs", specs(name, model, settings, language)),
                 "fieldLabels", Map.of("connection", text(language, "fields.connectionName"),
                         "upstreamModel", text(language, "fields.upstreamModel"), "typeLabel", text(language, "fields.modelType"),
                         "specs", text(language, "fields.specs")));
     }
 
+    private String typeLabel(String name, String type, JSONObject settings, String language) {
+        String displayType = "chat".equals(type) && ModelSettingsPanelValues.supportsVision(settings, name) ? "vision" : type;
+        return text(language, "types." + displayType);
+    }
+
     private Map<String, Object> specs(String name, JSONObject model, JSONObject settings, String language) {
-        if ("rerank".equals(model.getString("type"))) {
-            return Map.of("kind", "json", "value", Map.of("text", text(language, "specs.rerank")));
+        String type = model.getString("type");
+        if ("rerank".equals(type) || "transcription".equals(type)) {
+            String key = "rerank".equals(type) ? "specs.rerank" : "types.transcription";
+            return Map.of("kind", "json", "value", Map.of("text", text(language, key)));
         }
         if ("embedding".equals(model.getString("type"))) {
             return Map.of("kind", "json", "value", Map.of("text",

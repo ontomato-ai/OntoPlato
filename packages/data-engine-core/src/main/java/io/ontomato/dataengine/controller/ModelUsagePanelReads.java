@@ -19,6 +19,7 @@ import org.springframework.stereotype.Component;
 final class ModelUsagePanelReads {
     private static final String MODEL_SETTINGS = "panels.modelSettings.";
     private static final String NO_MODEL = "@none";
+    static final List<String> MEDIA_FIELDS = List.of("transcriptionModel", "knowledgeVisionModel");
     private static final List<String> LEVELS = reasoningLevels();
 
     private final LangService messages;
@@ -50,6 +51,10 @@ final class ModelUsagePanelReads {
         if (names.contains(embeddingModel)) {
             String label = selectionLabel("/embeddingModel", language);
             rows.add(usage("embedding:" + embeddingModel, label, embeddingModel, labels));
+        }
+        for (String field : MEDIA_FIELDS) {
+            String model = settings.getString(field);
+            if (names.contains(model)) rows.add(usage(field + ":" + model, selectionLabel("/" + field, language), model, labels));
         }
         var agents = agentModels.getJSONArray("agents");
         for (int index = 0; index < agents.size(); index++) {
@@ -109,6 +114,25 @@ final class ModelUsagePanelReads {
         embeddingField.put("help", embeddingHelp);
         if (embeddingMissing) embeddingField.put("warning", missing(embeddingModel, language));
         fields.add(embeddingField);
+        for (String key : MEDIA_FIELDS) {
+            String selected = selectedModel(values.get(key));
+            String unset = text(language, "usage.noMediaModel");
+            var options = new ArrayList<JSONObject>();
+            options.add(option(NO_MODEL, unset, null, null));
+            for (String name : models.keySet()) {
+                if (!mediaModelAllowed(settings, key, name)) continue;
+                var entry = models.getJSONObject(name);
+                options.add(option(name, name, entry.getString("connection") + " · " + entry.getString("model"), null));
+            }
+            boolean unavailable = selected != null && !mediaModelAllowed(settings, key, selected);
+            if (unavailable) options.add(option(selected, text(language, "usage.unavailable").replace("{name}", selected),
+                    null, text(language, "usage.unavailableReason")));
+            var mediaField = field("/" + key, "defaults", selectionLabel("/" + key, language), false, false,
+                    schema(JSONObject.of("type", "string")), JSONObject.of("kind", "select", "options", options, "placeholder", unset));
+            mediaField.put("help", text(language, "fields." + key + "Help"));
+            if (unavailable) mediaField.put("warning", missing(selected, language));
+            fields.add(mediaField);
+        }
 
         var sections = new ArrayList<JSONObject>();
         sections.add(JSONObject.of("key", "defaults", "title", text(language, "usage.sections.defaults")));
@@ -155,7 +179,16 @@ final class ModelUsagePanelReads {
         if (settings.containsKey("defaultReasoningLevel")) defaultSelection.put("reasoningLevel", settings.get("defaultReasoningLevel"));
         return JSONObject.of("defaultSelection", defaultSelection,
                 "embeddingModel", Objects.requireNonNullElse(settings.getString("embeddingModel"), NO_MODEL),
+                "transcriptionModel", Objects.requireNonNullElse(settings.getString("transcriptionModel"), NO_MODEL),
+                "knowledgeVisionModel", Objects.requireNonNullElse(settings.getString("knowledgeVisionModel"), NO_MODEL),
                 "taskSelections", tasks);
+    }
+
+    static boolean mediaModelAllowed(JSONObject settings, String field, String name) {
+        var entry = settings.getJSONObject("models").getJSONObject(name);
+        if (entry == null) return false;
+        if ("transcriptionModel".equals(field)) return "transcription".equals(entry.getString("type"));
+        return "chat".equals(entry.getString("type")) && ModelSettingsPanelValues.supportsVision(settings, name);
     }
 
     private static String selectedModel(Object value) {
@@ -200,6 +233,8 @@ final class ModelUsagePanelReads {
     private static JSONObject bodySchema() {
         return schema(JSONObject.of("type", "object", "additionalProperties", false, "properties", JSONObject.of(
                 "defaultSelection", selectionSchema(), "embeddingModel", JSONObject.of("type", List.of("string", "null")),
+                "transcriptionModel", JSONObject.of("type", List.of("string", "null")),
+                "knowledgeVisionModel", JSONObject.of("type", List.of("string", "null")),
                 "taskSelections", JSONObject.of("type", "object", "additionalProperties", selectionSchema()))));
     }
 
@@ -215,6 +250,7 @@ final class ModelUsagePanelReads {
         return switch (path) {
             case "/defaultSelection" -> text(language, "fields.defaultModel");
             case "/embeddingModel" -> text(language, "fields.embeddingModel");
+            case "/transcriptionModel", "/knowledgeVisionModel" -> text(language, "fields." + path.substring(1));
             default -> agentLabel(path.substring("/taskSelections/".length()), language);
         };
     }

@@ -959,6 +959,21 @@ class ModelSettingsControllerTest {
     assertEquals("complete", entry.getString("responseMode"));
   }
 
+  @Test void panelCreatesVisionModelWithoutDroppingDirectoryCapabilities() throws Exception {
+    var mvc = modelOperations();
+    when(runtime.json(eq(DOMAIN), eq("model-describe"), eq("/v1/models/describe"), eq("POST"), any(), isNull()))
+        .thenReturn(JSONObject.parseObject("""
+            {"description":{"directoryCapabilities":["toolUse"],"capabilities":["toolUse"]},"preview":[]}
+            """));
+    mvc.perform(panelRequest("add-model", """
+        {"target":{"kind":"object","objectType":"platform:ModelConnection","primaryKey":"provider"},
+         "input":{"values":{"name":"visual","model":"image-capable-upstream","type":"vision"}}}
+        """)).andExpect(status().isOk()).andExpect(jsonPath("$.data.id").value("visual"));
+    var entry = savedSettings().getJSONObject("models").getJSONObject("visual");
+    assertEquals("chat", entry.getString("type"));
+    assertEquals(List.of("toolUse", "vision"), entry.getJSONObject("overrides").getJSONArray("capabilities"));
+  }
+
   @Test void panelDeleteModelKeepsOtherModelsAndReturnsTheConnectionToRefresh() throws Exception {
     var mvc = modelOperations();
     mvc.perform(panelRequest("delete-model", """

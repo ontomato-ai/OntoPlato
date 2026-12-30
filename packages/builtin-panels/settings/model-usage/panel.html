@@ -30,6 +30,9 @@
   .mu-form-wrap .sdk-owner-form-body {
     overflow: visible;
   }
+  .mu-form-wrap .sdk-owner-form-section .sdk-owner-form-field-list > .sdk-form-row-item:last-child {
+    border-bottom: 0;
+  }
   .mu-vector-section {
     display: flex;
     flex-direction: column;
@@ -44,6 +47,10 @@
     align-items: center;
     gap: var(--spacing-sm);
     min-width: 0;
+  }
+  .mu-vector-label {
+    font-size: var(--text-sm);
+    font-weight: var(--font-semibold);
   }
   .mu-vector-state {
     font-size: var(--text-sm);
@@ -75,7 +82,10 @@
           <projection slot="vectorStatus"></projection>
         </div>
         <div class="mu-vector-row">
-          <span v-if="vectorStateLabel" class="mu-vector-state">{{ vectorStateLabel }}</span>
+          <span class="mu-vector-label">{{ t('vector.title') }}</span>
+          <span v-if="vectorStateLabel" class="mu-vector-state">
+            <span aria-hidden="true">·</span> {{ vectorStateLabel }}
+          </span>
           <div class="mu-vector-actions">
             <projection
               v-if="rebuildAlive"
