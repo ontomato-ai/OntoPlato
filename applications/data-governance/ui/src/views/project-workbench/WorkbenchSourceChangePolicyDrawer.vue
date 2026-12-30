@@ -1,7 +1,7 @@
 <template>
   <a-drawer
     :open="open"
-    :title="datasourceId ? $t('数据源变更监测策略') : $t('项目变更监测策略')"
+    :title="datasourceId ? $t('数据来源变更监测策略') : $t('项目变更监测策略')"
     width="min(680px, 92vw)"
     @close="emit('update:open', false)"
   >
@@ -10,7 +10,7 @@
       type="info"
       show-icon
       class="policy-scope-banner"
-      :message="$t('正在编辑数据源「\u007b0\u007d」的覆盖策略', [datasourceName || datasourceId])"
+      :message="$t('正在编辑数据来源「\u007b0\u007d」的覆盖策略', [datasourceName || datasourceId])"
       :description="$t('未覆盖的字段自动跟随项目默认策略；只保存你主动覆盖的字段，之后项目策略调整时未覆盖字段会同步变化。')"
     />
     <a-alert
@@ -19,7 +19,7 @@
       show-icon
       class="policy-scope-banner"
       :message="$t('正在编辑项目默认策略')"
-      :description="$t('这里是所有数据源的基线；单个数据源可以在自己的策略中只覆盖与默认不同的部分。')"
+      :description="$t('这里是所有数据来源的基线；单个数据来源可以在自己的策略中只覆盖与默认不同的部分。')"
     />
     <a-alert
       :message="$t('策略只控制监测和响应，不会直接修改本体或目标系统。')"
@@ -110,7 +110,7 @@
             <div class="source-change-policy-grid">
               <a-form-item
                 class="field-span-12"
-                :label="withTip($t('纳入表范围'), $t('只监测这些表；留空表示监测全部表。关系型数据源可从下拉选择具体表，也可以直接输入 * 通配（如 crm_*）后回车添加。'))"
+                :label="withTip($t('纳入表范围'), $t('只监测这些表；留空表示监测全部表。关系型数据来源可从下拉选择具体表，也可以直接输入 * 通配（如 crm_*）后回车添加。'))"
               >
                 <OverrideRow
                   :show-toggle="Boolean(datasourceId)"
@@ -133,7 +133,7 @@
               </a-form-item>
               <a-form-item
                 class="field-span-12"
-                :label="withTip($t('排除表范围'), $t('不监测这些表。关系型数据源可从下拉选择具体表，也可以直接输入 * 通配（如 audit_*、tmp_*）后回车添加。'))"
+                :label="withTip($t('排除表范围'), $t('不监测这些表。关系型数据来源可从下拉选择具体表，也可以直接输入 * 通配（如 audit_*、tmp_*）后回车添加。'))"
               >
                 <OverrideRow
                   :show-toggle="Boolean(datasourceId)"
@@ -338,7 +338,7 @@
 
       <a-tab-pane key="data" :tab="$t('数据变更监测')">
         <div class="policy-tab-body">
-          <!-- 能力说明：本数据源支持哪些变更监测（事实源=后端连接器能力块） -->
+          <!-- 能力说明：本数据来源支持哪些变更监测（事实源=后端连接器能力块） -->
           <div
             v-if="datasourceId && capabilitySummaryRows.length"
             class="policy-capability-panel"
@@ -362,8 +362,8 @@
             <a-alert
               type="info"
               show-icon
-              :message="$t('API 数据源的数据变更监测')"
-              :description="$t('API 接口数据源使用「定时增量同步策略」：系统按 Cron 计划读取增量窗口，能力认证通过后写入 Checkpoint，并生成发布批次同步到目标系统。请打开下方策略进行配置。')"
+              :message="$t('API 数据来源的数据变更监测')"
+              :description="$t('API 接口数据来源使用「定时增量同步策略」：系统按 Cron 计划读取增量窗口，能力认证通过后写入 Checkpoint，并生成发布批次同步到目标系统。请打开下方策略进行配置。')"
             />
             <div class="api-sync-policy-entry">
               <a-button type="primary" ghost block @click="emit('open-api-sync-policy')"> {{ $t('打开 API 增量同步策略') }} </a-button>
@@ -382,13 +382,13 @@
               v-if="datasourceId && isRelationalDatasource"
               :type="capabilityReport.certified ? 'success' : 'warning'"
               show-icon
-              :message="capabilityReport.certified ? (capabilityReport.native_cdc ? $t('原生 CDC 能力已认证') : $t('游标增量能力已认证')) : (nativeModeActive ? (nativeCdcSupported ? $t('原生 CDC 能力尚未认证') : $t('当前数据源类型不支持原生 CDC')) : $t('游标增量能力尚未认证'))"
+              :message="capabilityReport.certified ? (capabilityReport.native_cdc ? $t('原生 CDC 能力已认证') : $t('游标增量能力已认证')) : (nativeModeActive ? (nativeCdcSupported ? $t('原生 CDC 能力尚未认证') : $t('当前数据来源类型不支持原生 CDC')) : $t('游标增量能力尚未认证'))"
               :description="capabilityReport.certified_at
                 ? $t('最近认证：') + capabilityReport.certified_at + (capabilityReport.native_cdc ? $t('（{0}）', [nativeCdcDescription]) : $t('（按水位字段轮询）'))
                 : (nativeModeActive
                   ? (nativeCdcSupported
                     ? $t('配置监测表和稳定身份字段后执行能力认证，平台会探测数据库是否开启 binlog/逻辑复制。')
-                    : $t('当前数据源类型未实现原生 CDC，认证无法通过；请把「数据变更模式」改为「游标轮询」（按水位字段）。目前支持原生 CDC 的只有 \u007b0\u007d。', [nativeCdcConnectorsLabel(changeMonitoring)]))
+                    : $t('当前数据来源类型未实现原生 CDC，认证无法通过；请把「数据变更模式」改为「游标轮询」（按水位字段）。目前支持原生 CDC 的只有 \u007b0\u007d。', [nativeCdcConnectorsLabel(changeMonitoring)]))
                   : $t('配置监测表、水位字段和稳定身份字段后执行能力认证。'))"
             />
             <a-alert
@@ -453,7 +453,7 @@
                   />
                 </a-form-item>
                 <a-form-item
-                  :label="withTip($t('水位字段'), $t('判断“哪些行是新的”的游标字段（如 updated_at），只用于轮询/CDC 模式。数据源级策略可直接从字段列表中选择。'))"
+                  :label="withTip($t('水位字段'), $t('判断“哪些行是新的”的游标字段（如 updated_at），只用于轮询/CDC 模式。数据来源级策略可直接从字段列表中选择。'))"
                 >
                   <OverrideRow
                     :show-toggle="Boolean(datasourceId)"
@@ -487,7 +487,7 @@
                 </a-form-item>
                 <a-form-item
                   class="field-span-12"
-                  :label="withTip($t('稳定身份字段'), $t('跨批次识别同一行记录的字段组合（如主键），用于去重和增量对齐。数据源级策略可直接从字段列表多选。'))"
+                  :label="withTip($t('稳定身份字段'), $t('跨批次识别同一行记录的字段组合（如主键），用于去重和增量对齐。数据来源级策略可直接从字段列表多选。'))"
                 >
                   <OverrideRow
                     :show-toggle="Boolean(datasourceId)"
@@ -597,8 +597,8 @@
                 type="warning"
                 show-icon
                 class="policy-concept-alert"
-                :message="$t('当前数据源不具备删除事件能力')"
-                :description="$t('\u007b0\u007d 未实现原生 CDC，删除只能靠全量同步/对账发现（游标轮询认证固定 delete_events=false）；这里的删除策略只在数据源能上报删除事件时生效，不会因为配置了「墓碑/软删除」就凭空捕获删除。', [connectorMeta?.label || datasourceType || $t('当前类型')])"
+                :message="$t('当前数据来源不具备删除事件能力')"
+                :description="$t('\u007b0\u007d 未实现原生 CDC，删除只能靠全量同步/对账发现（游标轮询认证固定 delete_events=false）；这里的删除策略只在数据来源能上报删除事件时生效，不会因为配置了「墓碑/软删除」就凭空捕获删除。', [connectorMeta?.label || datasourceType || $t('当前类型')])"
               />
               <div class="source-change-policy-grid">
                 <a-form-item
@@ -845,7 +845,7 @@
               <a-form-item :label="withTip($t('重试退避（秒）'), $t('每次重试之间的等待时间，避免连续冲击目标系统。'))">
                 <a-input-number v-model:value="syncForm.retry.backoff_seconds" :min="0" :max="3600" style="width: 100%" />
               </a-form-item>
-              <a-form-item :label="withTip($t('来源过期处理'), $t('源表或数据源被删除/重建后如何处理：阻断或人工复核。'))">
+              <a-form-item :label="withTip($t('来源过期处理'), $t('源表或数据来源被删除/重建后如何处理：阻断或人工复核。'))">
                 <a-select v-model:value="syncForm.stale_source_behavior" :options="staleBehaviorOptions" />
               </a-form-item>
               <a-form-item :label="withTip($t('映射过期处理'), $t('映射目标失效时如何处理：阻断或人工复核。'))">
@@ -877,7 +877,7 @@
                     <tr><td>{{ $t('关系数据') }}</td><td class="ok">{{ $t('✅ 生成关系数据') }}</td><td class="no">{{ $t('❌ 不支持') }}</td><td class="warn">{{ $t('⚠️ 不能单独删关系数据，删两端的对象时一起消失') }}</td></tr>
                   </tbody>
                 </table>
-                <p class="m3-matrix-note">{{ $t('说明：① 数据源「新增字段」发布时平台会自动') }} <code>alter class … add column</code> {{ $t('给已有类补列，无需删类重建；② 「修改字段类型 / 字段重命名 / 修改或删除关系」M3 不支持——修改字段类型会被结构发布预检阻断（需换命名空间），字段重命名不可靠（rename 后写入引用旧名报错）；③ 「删除字段」与「删除类」均支持（') }}<code>alter class drop column</code> {{ $t('/ 先清空数据再') }} <code>drop class</code>{{ $t('），属破坏性结构变更，请在结构发布预览中确认；④ 删关系类型用') }} <code>drop edge type</code> {{ $t('只移除类型定义，已生成的关系数据仍保留在两端的对象上，重建同名类型后原来的关系数据会重新可见；⑤ 关系数据 M3 没有单独的删除语句（只能删类型定义），删除两端的对象时关系数据会一起消失，无法「只删关系数据、不删对象」；⑥ 对象数据删除按主键执行（') }}<code>delete from … where id</code>{{ $t('），M3 无墓碑语义，删除同步策略可选「阻断删除」或「软删除（真删）」，「墓碑」会因目标能力不足被拒绝。') }}</p>
+                <p class="m3-matrix-note">{{ $t('说明：① 数据来源「新增字段」发布时平台会自动') }} <code>alter class … add column</code> {{ $t('给已有类补列，无需删类重建；② 「修改字段类型 / 字段重命名 / 修改或删除关系」M3 不支持——修改字段类型会被结构发布预检阻断（需换命名空间），字段重命名不可靠（rename 后写入引用旧名报错）；③ 「删除字段」与「删除类」均支持（') }}<code>alter class drop column</code> {{ $t('/ 先清空数据再') }} <code>drop class</code>{{ $t('），属破坏性结构变更，请在结构发布预览中确认；④ 删关系类型用') }} <code>drop edge type</code> {{ $t('只移除类型定义，已生成的关系数据仍保留在两端的对象上，重建同名类型后原来的关系数据会重新可见；⑤ 关系数据 M3 没有单独的删除语句（只能删类型定义），删除两端的对象时关系数据会一起消失，无法「只删关系数据、不删对象」；⑥ 对象数据删除按主键执行（') }}<code>delete from … where id</code>{{ $t('），M3 无墓碑语义，删除同步策略可选「阻断删除」或「软删除（真删）」，「墓碑」会因目标能力不足被拒绝。') }}</p>
               </template>
             </a-alert>
           </a-form>
@@ -1201,11 +1201,11 @@ const dataModeOptions = computed(() => {
 const observationModeExplainers = {
   manual: {
     title: t('手工扫描'),
-    text: t('只有您点击「立即扫描」时，平台才会检查一次数据源的结构变化。适合变化不频繁、希望由人工掌控检查时机的场景。'),
+    text: t('只有您点击「立即扫描」时，平台才会检查一次数据来源的结构变化。适合变化不频繁、希望由人工掌控检查时机的场景。'),
   },
   scheduled: {
     title: t('定时扫描'),
-    text: t('平台按下方「定时计划」自动检查数据源的结构变化，适合结构按规律变化的数据源。'),
+    text: t('平台按下方「定时计划」自动检查数据来源的结构变化，适合结构按规律变化的数据来源。'),
   },
 }
 const dataModeExplainers = {
@@ -1215,24 +1215,24 @@ const dataModeExplainers = {
   },
   polling: {
     title: t('游标轮询'),
-    text: t('平台按「轮询频率」定期查询数据源，用「水位字段」判断哪些行是新增或修改的，再把变化整理成数据变更批次。不依赖数据库特殊能力，适用面广，但存在轮询间隔的延迟。使用前需配置水位字段、稳定身份字段，并完成「认证增量能力」（游标增量能力认证）后才能启动。'),
-    projectText: t('平台按「轮询频率」定期查询数据源，用「水位字段」判断哪些行是新增或修改的，再把变化整理成数据变更批次。此处是项目默认策略；「认证增量能力」需在具体数据源的数据源级「数据变更监测」中执行。'),
+    text: t('平台按「轮询频率」定期查询数据来源，用「水位字段」判断哪些行是新增或修改的，再把变化整理成数据变更批次。不依赖数据库特殊能力，适用面广，但存在轮询间隔的延迟。使用前需配置水位字段、稳定身份字段，并完成「认证增量能力」（游标增量能力认证）后才能启动。'),
+    projectText: t('平台按「轮询频率」定期查询数据来源，用「水位字段」判断哪些行是新增或修改的，再把变化整理成数据变更批次。此处是项目默认策略；「认证增量能力」需在具体数据来源的数据来源级「数据变更监测」中执行。'),
   },
   cdc: {
     title: 'CDC',
     text: t('CDC（Change Data Capture，变更数据捕获）直接订阅数据库的变更日志（MySQL 的 binlog / PostgreSQL 的逻辑复制），数据一旦变化平台几乎立刻收到事件，实时性最高。它不是自动开启的：需先在源库开启 binlog（binlog_format=ROW、binlog_row_image=FULL）或逻辑复制（wal_level=logical），并授予连接账号 REPLICATION 权限；再选好监测表、稳定身份字段后点击「认证原生 CDC」，平台会实际连接源库探测这些前提是否满足，通过后才能启动增量监测。'),
-    projectText: t('CDC（Change Data Capture，变更数据捕获）直接订阅数据库的变更日志，数据一旦变化平台几乎立刻收到事件，实时性最高。此处是项目默认策略；「认证原生 CDC」需在具体数据源的数据源级「数据变更监测」中执行，且源库需开启 binlog（ROW 格式）/逻辑复制并授予 REPLICATION 权限。'),
+    projectText: t('CDC（Change Data Capture，变更数据捕获）直接订阅数据库的变更日志，数据一旦变化平台几乎立刻收到事件，实时性最高。此处是项目默认策略；「认证原生 CDC」需在具体数据来源的数据来源级「数据变更监测」中执行，且源库需开启 binlog（ROW 格式）/逻辑复制并授予 REPLICATION 权限。'),
   },
   hybrid: {
     title: t('轮询 + CDC'),
     text: t('当前按原生 CDC 运行（订阅数据库变更日志），与「CDC」模式一致。同样不是自动开启：需先在源库开启 binlog/逻辑复制并授予 REPLICATION 权限，再选好监测表、稳定身份字段后点击「认证原生 CDC」完成认证后才能启动。'),
-    projectText: t('当前按原生 CDC 运行（订阅数据库变更日志），与「CDC」模式一致。此处是项目默认策略；「认证原生 CDC」需在具体数据源的数据源级「数据变更监测」中执行，且源库需开启 binlog/逻辑复制并授予 REPLICATION 权限。'),
+    projectText: t('当前按原生 CDC 运行（订阅数据库变更日志），与「CDC」模式一致。此处是项目默认策略；「认证原生 CDC」需在具体数据来源的数据来源级「数据变更监测」中执行，且源库需开启 binlog/逻辑复制并授予 REPLICATION 权限。'),
   },
 }
 const observationModeExplain = computed(() => observationModeExplainers[form.observation.mode] || null)
-// 项目级策略没有「认证原生 CDC / 认证增量能力」按钮（认证必须连到具体数据源去探测源库），
-// 因此提示语按上下文区分：数据源级说明「点击按钮认证 + 源库需开启 binlog/逻辑复制」，
-// 项目级只说明「认证需到数据源级执行」，不再引用不存在的底部按钮。
+// 项目级策略没有「认证原生 CDC / 认证增量能力」按钮（认证必须连到具体数据来源去探测源库），
+// 因此提示语按上下文区分：数据来源级说明「点击按钮认证 + 源库需开启 binlog/逻辑复制」，
+// 项目级只说明「认证需到数据来源级执行」，不再引用不存在的底部按钮。
 const dataModeExplain = computed(() => {
   const base = dataModeExplainers[form.data.mode] || null
   if (!base) return null
@@ -1462,7 +1462,7 @@ async function loadSchemaFieldOptions() {
   tableColumnsMap.value = {}
   selectedTable.value = ''
   if (!props.projectId) return
-  // 数据源级策略：读该数据源的识别 Schema；项目级策略：聚合项目下所有关系型数据源的表结构
+  // 数据来源级策略：读该数据来源的识别 Schema；项目级策略：聚合项目下所有关系型数据来源的表结构
   if (props.datasourceId && !isRelationalDatasource.value) return
   schemaFieldsLoading.value = true
   try {
@@ -1488,7 +1488,7 @@ async function loadSchemaFieldOptions() {
           const tables = Array.isArray(body.tables) ? body.tables : []
           for (const table of tables) {
             const tableName = String(table.table_name || table.tableName || '').trim()
-            // 多个关系型数据源可能同名表：同名表按首次出现合并字段，避免监测表下拉重复
+            // 多个关系型数据来源可能同名表：同名表按首次出现合并字段，避免监测表下拉重复
             if (tableName && !seenTables.has(tableName)) {
               seenTables.add(tableName)
               allTables.push(table)
@@ -1500,7 +1500,7 @@ async function loadSchemaFieldOptions() {
             }
           }
         } catch {
-          // 单个数据源结构读取失败不阻塞其它数据源
+          // 单个数据来源结构读取失败不阻塞其它数据来源
         }
       }
     }
@@ -1591,7 +1591,7 @@ async function save() {
     adopt(body.policy || body.sourceChange || body, body.policy_revision || body.revision, projectPolicyValue.value, body.override ?? payload)
     message.success(
       props.datasourceId
-        ? (overridePaths.value.size ? t('已保存 {0} 项数据源覆盖策略', [overridePaths.value.size]) : t('数据源策略已保存（全部跟随项目默认）'))
+        ? (overridePaths.value.size ? t('已保存 {0} 项数据来源覆盖策略', [overridePaths.value.size]) : t('数据来源策略已保存（全部跟随项目默认）'))
         : t('变更监测策略已保存'),
     )
     emit('saved', body)

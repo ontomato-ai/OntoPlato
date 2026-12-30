@@ -62,4 +62,13 @@ public class VectorRebuildStateDao {
                 state.isCleared(), state.getError() == null ? null : JSON.toJSONString(state.getError()));
     }
 
+    /** Remove stale generation state only after the final searchable vector source row is gone. */
+    public void deleteIfEmpty(String domainId) {
+        jdbcTemplate.update("DELETE FROM " + TABLE_NAME + " WHERE domain_id = ? AND NOT EXISTS (" +
+                "SELECT 1 FROM knowledgeindex WHERE domain_id = ? AND (knowledge_vector IS NOT NULL OR knowledge_text IS NOT NULL) " +
+                "UNION ALL SELECT 1 FROM metric_view WHERE domain_id = ? AND (brief_vector IS NOT NULL OR brief IS NOT NULL) " +
+                "UNION ALL SELECT 1 FROM action WHERE domain_id = ? AND (brief_vector IS NOT NULL OR brief IS NOT NULL))",
+                domainId, domainId, domainId, domainId);
+    }
+
 }

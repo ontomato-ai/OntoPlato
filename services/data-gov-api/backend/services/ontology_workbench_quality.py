@@ -1263,8 +1263,22 @@ def _identity_rule_is_ready(rule: Dict[str, Any]) -> bool:
         or rule.get("type")
         or ""
     ).strip().lower()
-    if strategy in {"identity_unresolved", ""}:
+    if strategy == "identity_unresolved":
         return False
+    if not strategy:
+        # The native writer can compile a deterministic v2 rule without a legacy
+        # strategy. Require the exact server expression, not just a nonempty ID.
+        from services.platform_object_id import ALGORITHM
+        from services.ontology_identity_compatibility import prepare_platform_identity
+
+        if rule.get("object_id_algorithm") != ALGORITHM:
+            return False
+        try:
+            compiled = prepare_platform_identity(rule, str(rule.get("object_type_uid") or ""))
+        except (TypeError, ValueError):
+            return False
+        if not compiled.get("id_expression") or rule.get("id_expression") != compiled["id_expression"]:
+            return False
     if strategy == "document_concept":
         return bool(str(rule.get("id_expression") or "").strip() and rule.get("needs_confirmation") is not True)
     fields = [str(item).strip() for item in rule.get("source_key_fields") or rule.get("source_columns") or [] if str(item).strip()]

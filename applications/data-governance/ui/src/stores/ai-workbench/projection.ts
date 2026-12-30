@@ -1222,11 +1222,11 @@ export function normalizeMessageContextItems(message: ConversationMessage) {
     const totalTables = selectedDatasources.reduce((sum, item) => sum + item.tableCount, 0)
     groups.push({
       kind: 'selected_datasources',
-      title: t('已选择数据源'),
+      title: t('已选择数据来源'),
       count: selectedDatasources.length,
       summary: totalTables
-        ? t('{0} 个数据源，{1} 张表', [selectedDatasources.length, totalTables])
-        : t('{0} 个数据源', [selectedDatasources.length]),
+        ? t('{0} 个数据来源，{1} 张表', [selectedDatasources.length, totalTables])
+        : t('{0} 个数据来源', [selectedDatasources.length]),
       items: selectedDatasources,
     })
   }
@@ -1261,7 +1261,7 @@ function normalizeContextRefs(value: any) {
 
 function contextRefTypeLabel(type: string) {
   const labels: Record<string, string> = {
-    datasource: t('数据源'),
+    datasource: t('数据来源'),
     table: '表',
     field: '字段',
     ontology_model: t('本体'),
@@ -1288,7 +1288,7 @@ function normalizeSelectedDatasources(value: any) {
   return value
     .map((item) => {
       const id = item?.datasource_id ?? item?.datasourceId ?? item?.id
-      const name = String(item?.datasource_name || item?.datasourceName || item?.name || (id ? t('数据源 {0}', [id]) : t('数据源'))).trim()
+      const name = String(item?.datasource_name || item?.datasourceName || item?.name || (id ? t('数据来源 {0}', [id]) : t('数据来源'))).trim()
       const type = String(item?.datasource_type || item?.datasourceType || item?.type || '').trim()
       const rawTables = Array.isArray(item?.table_names)
         ? item.table_names

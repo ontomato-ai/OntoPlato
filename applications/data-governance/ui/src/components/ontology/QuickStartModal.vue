@@ -16,7 +16,7 @@ const props = defineProps({
     type: [String, Number],
     default: null
   },
-  // 允许显示的 tab，默认全部。传 ['existing'] 则只显示已有数据源
+  // 允许显示的 tab，默认全部。传 ['existing'] 则只显示已有数据来源
   tabs: {
     type: Array,
     default: () => ['file', 'database', 'existing']
@@ -62,7 +62,7 @@ const dataSourceWorkbenchHref = computed(() => {
 
 // 选中状态：{ [dsId]: Set<table_name> }
 const selectedTables = ref({})
-// 文档型建模源没有表结构，选中数据源本身即可建模
+// 文档型建模源没有表结构，选中数据来源本身即可建模
 const selectedDocumentSources = ref(new Set())
 // 全选状态：{ [dsId]: boolean }
 const dsAllSelected = ref({})
@@ -70,9 +70,9 @@ const dsAllSelected = ref({})
 const expandedDS = ref({})
 // 加载中的表列表：{ [dsId]: boolean }
 const dsLoading = ref({})
-// 数据源的表信息：{ [dsId]: Array<{table_name, row_count, domain_tags}> }
+// 数据来源的表信息：{ [dsId]: Array<{table_name, row_count, domain_tags}> }
 const dsTables = ref({})
-// 每个数据源的分页状态
+// 每个数据来源的分页状态
 const dsPage = ref({})
 const dsPageSize = 15
 
@@ -96,7 +96,7 @@ const selectionSummary = computed(() => {
     const ds = existingDataSources.value.find(d => String(d.id) === String(dsId))
     items.push({
       dsId,
-      dsName: ds?.name || i18nT('数据源 {0}', [dsId]),
+      dsName: ds?.name || i18nT('数据来源 {0}', [dsId]),
       tableCount: 0,
       totalTables: 0,
       sourceType: 'document_source',
@@ -107,7 +107,7 @@ const selectionSummary = computed(() => {
       const ds = existingDataSources.value.find(d => String(d.id) === String(dsId))
       items.push({
         dsId,
-        dsName: ds?.name || i18nT('数据源 {0}', [dsId]),
+        dsName: ds?.name || i18nT('数据来源 {0}', [dsId]),
         tableCount: tableSet.size,
         totalTables: (dsTables.value[dsId] || []).length,
         sourceType: ds?.type || '',
@@ -117,7 +117,7 @@ const selectionSummary = computed(() => {
   return items
 })
 
-// 已有数据源列表（含 observability_summary 统计）
+// 已有数据来源列表（含 observability_summary 统计）
 const existingDataSources = computed(() => {
   if (!dataAccessStore.dataSources || dataAccessStore.dataSources.length === 0) {
     return []
@@ -185,7 +185,7 @@ const dataSourceType = ref('')
 const allDataSourceOptions = [
   { id: 'file', label: i18nT('文件上传'), desc: 'Excel, CSV, JSON' },
   { id: 'database', label: i18nT('数据库'), desc: 'MySQL, PG, Oracle' },
-  { id: 'existing', label: i18nT('已有数据源'), desc: i18nT('项目中已配置的') }
+  { id: 'existing', label: i18nT('已有数据来源'), desc: i18nT('项目中已配置的') }
 ]
 
 const dataSourceOptions = computed(() => 
@@ -208,14 +208,14 @@ const isDataSourceReady = computed(() => {
 
 const isReadyToStart = computed(() => isDataSourceReady.value && !loading.value && !batchSelecting.value)
 
-// 监听弹窗打开，加载数据源
+// 监听弹窗打开，加载数据来源
 watch(() => props.isOpen, async (isOpen) => {
   if (isOpen && currentProjectId.value) {
     await loadDataSources()
   }
 })
 
-// 加载数据源列表
+// 加载数据来源列表
 async function loadDataSources() {
   if (!currentProjectId.value) {
     console.warn('No project ID available')
@@ -227,13 +227,13 @@ async function loadDataSources() {
     await dataAccessStore.fetchDataSources(currentProjectId.value)
   } catch (err) {
     console.error('Failed to fetch data sources:', err)
-    message.error(i18nT('加载数据源失败'))
+    message.error(i18nT('加载数据来源失败'))
   } finally {
     loading.value = false
   }
 }
 
-// 展开/折叠数据源，获取表信息
+// 展开/折叠数据来源，获取表信息
 async function toggleExpandDS(dsId) {
   if (expandedDS.value[dsId]) {
     expandedDS.value[dsId] = false
@@ -300,12 +300,12 @@ function toggleTableChecked(dsId, tableName, checked) {
   updateDsAllSelected(dsId)
 }
 
-// 获取某个数据源的某个表是否被选中
+// 获取某个数据来源的某个表是否被选中
 function isTableChecked(dsId, tableName) {
   return selectedTables.value[dsId]?.has(tableName) ?? false
 }
 
-// 全选/取消全选某个数据源的所有表
+// 全选/取消全选某个数据来源的所有表
 async function toggleDsAllSelected(dsId, checked) {
   const ds = existingDataSources.value.find(d => String(d.id) === String(dsId))
   const nextChecked = typeof checked === 'boolean' ? checked : dsAllSelected.value[dsId] !== true
@@ -383,7 +383,7 @@ function updateDsAllSelected(dsId) {
   dsAllSelected.value = { ...dsAllSelected.value }
 }
 
-// 获取数据源全选的 indeterminate 状态
+// 获取数据来源全选的 indeterminate 状态
 function isDsIndeterminate(dsId) {
   return dsAllSelected.value[dsId] === null
 }
@@ -402,7 +402,7 @@ function formatRowCount(n) {
   return String(n)
 }
 
-// 获取数据源某表的总行数
+// 获取数据来源某表的总行数
 function getDSTableRowCount(dsId) {
   const tables = dsTables.value[dsId] || []
   const total = tables.reduce((sum, t) => sum + (t.row_count || 0), 0)
@@ -438,7 +438,7 @@ function handleStartModeling() {
       const datasourceId = Number(ds?.id ?? dsId)
       selected.push({
         datasource_id: datasourceId,
-        datasource_name: ds?.name || i18nT('数据源 {0}', [datasourceId]),
+        datasource_name: ds?.name || i18nT('数据来源 {0}', [datasourceId]),
         datasource_type: ds?.type || 'document_source',
         tables: []
       })
@@ -449,7 +449,7 @@ function handleStartModeling() {
         const datasourceId = Number(ds?.id ?? dsId)
         selected.push({
           datasource_id: datasourceId,
-          datasource_name: ds?.name || i18nT('数据源 {0}', [datasourceId]),
+          datasource_name: ds?.name || i18nT('数据来源 {0}', [datasourceId]),
           datasource_type: ds?.type || '',
           tables: Array.from(tableSet)
         })
@@ -497,12 +497,12 @@ function handleStartModeling() {
       >
         {{ description }}
       </div>
-      <!-- 数据源类型选择（多个Tab时才显示） -->
+      <!-- 数据来源类型选择（多个Tab时才显示） -->
       <div
         v-if="dataSourceOptions.length > 1"
         class="qsm-section"
       >
-        <div class="qsm-section-title"> {{ $t('选择数据源') }} </div>
+        <div class="qsm-section-title"> {{ $t('选择数据来源') }} </div>
         <div class="qsm-type-grid">
           <div
             v-for="type in dataSourceOptions"
@@ -516,7 +516,7 @@ function handleStartModeling() {
         </div>
       </div>
 
-      <!-- 数据源内容区 -->
+      <!-- 数据来源内容区 -->
       <div class="qsm-content">
         <!-- 文件上传 -->
         <div
@@ -604,7 +604,7 @@ function handleStartModeling() {
           </a-form>
         </div>
 
-        <!-- 已有数据源：支持展开选表 -->
+        <!-- 已有数据来源：支持展开选表 -->
           <div
             v-else
             class="qsm-existing"
@@ -635,7 +635,7 @@ function handleStartModeling() {
               class="qsm-bulk-bar"
             >
               <div class="qsm-bulk-copy">
-                <span>{{ selectedTag ? $t('当前筛选结果') : $t('全部数据源') }}</span>
+                <span>{{ selectedTag ? $t('当前筛选结果') : $t('全部数据来源') }}</span>
                 <strong>{{ filteredDataSources.length }}</strong>
               </div>
               <a-button
@@ -644,7 +644,7 @@ function handleStartModeling() {
                 :loading="batchSelecting"
                 @click="toggleAllFilteredDataSources"
               >
-                {{ allFilteredDataSourcesSelected ? $t('取消全选') : $t('全选数据源') }}
+                {{ allFilteredDataSourcesSelected ? $t('取消全选') : $t('全选数据来源') }}
               </a-button>
             </div>
 
@@ -672,7 +672,7 @@ function handleStartModeling() {
               v-if="filteredDataSources.length === 0 && !loading"
               class="qsm-empty"
             >
-              {{ selectedTag ? $t('该标签下暂无数据源') : $t('暂无数据源，请先在数据接入模块创建') }}
+              {{ selectedTag ? $t('该标签下暂无数据来源') : $t('暂无数据来源，请先在数据接入模块创建') }}
             </div>
 
             <div
@@ -680,7 +680,7 @@ function handleStartModeling() {
               :key="ds.id"
               class="ds-block"
             >
-              <!-- 数据源行 -->
+              <!-- 数据来源行 -->
               <div
                 class="ds-row"
                 @click="toggleExpandDS(ds.id)"
@@ -724,7 +724,7 @@ function handleStartModeling() {
                 v-if="expandedDS[ds.id] && isDocumentSource(ds)"
                 class="ds-tables"
               >
-                <div class="qsm-empty-small"> {{ $t('文档型建模源无需选择表，选中该数据源即可开始建模') }} </div>
+                <div class="qsm-empty-small"> {{ $t('文档型建模源无需选择表，选中该数据来源即可开始建模') }} </div>
               </div>
               <div
                 v-else-if="expandedDS[ds.id]"
@@ -795,7 +795,7 @@ function handleStartModeling() {
         </div>
       </div>
 
-      <!-- 提示：新增数据源引导 -->
+      <!-- 提示：新增数据来源引导 -->
       <div
         v-if="dataSourceOptions.length === 1 && dataSourceOptions[0].id === 'existing'"
         class="qsm-hint"
@@ -822,10 +822,10 @@ function handleStartModeling() {
           x2="12.01"
           y2="8"
         /></svg>
-        <span>{{ $t('如需新增数据源，请前往') }}<a
+        <span>{{ $t('如需新增数据来源，请前往') }}<a
           :href="dataSourceWorkbenchHref"
           class="qsm-hint-link"
-        >{{ $t('本体工作台的数据源') }}</a>{{ $t('中添加后再来本体建模') }}</span>
+        >{{ $t('本体工作台的数据来源') }}</a>{{ $t('中添加后再来本体建模') }}</span>
       </div>
     </div>
   </a-modal>
@@ -896,7 +896,7 @@ function handleStartModeling() {
   font-weight: 700;
 }
 
-/* 数据源块 */
+/* 数据来源块 */
 .ds-block {
   border: 1px solid #f0f0f0;
   border-radius: 6px;
@@ -944,7 +944,7 @@ function handleStartModeling() {
   flex-shrink: 0;
 }
 
-/* 数据源统计 */
+/* 数据来源统计 */
 .ds-item-stats {
   display: flex;
   align-items: center;

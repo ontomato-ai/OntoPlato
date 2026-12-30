@@ -6,6 +6,7 @@ import type {
   PlatformCredential,
   RunRecord,
   StepActorPolicy,
+  StepCandidatesResult,
   StepRecord,
   WorkItemRecord,
   WorkflowStepExecution,
@@ -334,7 +335,7 @@ export class Engine {
 
     if (actor.expansion.kind === "none" && selected.length === 0) {
       if (actor.selector.kind === "rule") {
-        selected.push(await this.resolveRuleActor(run, node, credential));
+        selected.push(await this.resolveRuleActor(run, node, resolvedCandidates, credential));
       } else if (actor.selector.kind === "agent") {
         selected.push(await this.resolveAgentActor(run, node, candidates, expression, credential));
       }
@@ -878,6 +879,7 @@ export class Engine {
   private async resolveRuleActor(
     run: RunRecord,
     node: TaskNode,
+    candidateResult: Pick<StepCandidatesResult, "eligibleKind" | "degraded" | "candidates">,
     credential?: PlatformCredential,
   ): Promise<string> {
     const actor = node.actor!;
@@ -903,6 +905,10 @@ export class Engine {
               targetId: run.actsOn[0].targetId,
             }
           : null,
+        candidateResult: {
+          ...candidateResult,
+          eligibleKind: actor.eligible.kind,
+        },
       },
       policy.executionPrincipalId ? undefined
         : credential ?? (await this.provider.runCredential({ runId: run.id, purpose: "requester" })).credential,

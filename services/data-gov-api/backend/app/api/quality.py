@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from typing import Annotated, List, Literal, Optional, Dict, Any, Mapping
 
 from app.time_utils import utc_now, utc_now_iso
-from fastapi import APIRouter, BackgroundTasks, Depends, Query, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, Query, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 from pydantic_core import PydanticCustomError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -2125,3 +2125,22 @@ def _serialize_quality_profile_state(datasource: DataSource | None) -> Dict[str,
         "updated_at": state.get("updated_at"),
         "completed_at": state.get("completed_at"),
     }
+
+
+@router.post("/investigate", response_model=BaseResponse)
+async def investigate_quality_findings(
+    payload: dict = Body(default={}),
+    project_id: int = Query(..., gt=0),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Run only explicit bounded quality investigations through the deterministic adapter."""
+    await verify_project_access(project_id, current_user, db)
+    from services.tools.adapters.data_quality import adapter_investigate_data_quality
+
+    body = {**dict(payload or {}), "project_id": project_id}
+    result, _status, ok = await adapter_investigate_data_quality(db, payload=body)
+    if not ok:
+        raise HTTPException(status_code=400, detail=str(result.get("error") or "定向质量调查失败"))
+    await db.commit()
+    return BaseResponse.ok(message="定向质量调查完成", data=result)

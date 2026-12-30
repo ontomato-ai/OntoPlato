@@ -54,6 +54,7 @@ from .onn_jobs import enqueue as enqueue_onn_job, worker as onn_execution_worker
 from .execution_api import build_router as build_execution_router
 from .fact_snapshots import (
     build_router as build_lineage_router,
+    get_lineage_refresh_state,
     normalize_snapshot_context,
     refresh_worker as lineage_refresh_worker,
     save_snapshot,
@@ -513,6 +514,10 @@ def release_target_snapshot_with_sync_execution_policy(
         "auth_config": target.get("auth_config") or {},
         "config": dict(config),
     }
+    if snapshot["target_type"] == "platform":
+        from .targets.plugins.platform.sink import target_identity
+        target_identity(target)
+        snapshot.update(project_id=target["project_id"], is_active=True, is_primary=False)
     if project_policy is None:
         return encrypted_release_target_snapshot(snapshot)
 
@@ -2728,28 +2733,23 @@ async def api_health() -> Any:
 
 def manifest() -> Dict[str, Any]:
     base = settings.PUBLIC_BASE_URL.rstrip("/")
-    ui = settings.PUBLIC_UI_URL.rstrip("/")
     return {
         "name": "remote.data_sync_service",
         "runtime": "remote_service",
         "display_name": "数治同步",
-        "description": "独立运行的数据同步服务插件，提供同步规则、页面和执行入口。",
+        "description": "提供数据同步规则和任务执行能力。",
         "target_plugins": target_plugin_public_items(),
-        "ui": True,
-        "extension_points": ["project.menu", "frontend.remote_route", "sync.rule_provider", "sync.executor"],
+        "ui": False,
+        "extension_points": [ "sync.rule_provider", "sync.executor"],
         "remote": {
             "base_url": base,
             "manifest_url": f"{base}/api/v1/plugin/manifest",
             "health_url": f"{base}/api/v1/health",
             "api_base_url": f"{base}/api/v1",
-            "ui_entry": ui,
         },
         "integration": {
             "contract": "PluginIntegrationContractV1",
-            "ui_proxy": {
-                "enabled": True,
-                "entry": "/",
-            },
+            "ui_proxy": {"enabled": False},
             "api_proxy": {
                 "claims": [
                     {
@@ -2805,17 +2805,7 @@ def manifest() -> Dict[str, Any]:
                 "module": "data_sync",
             },
         },
-        "frontend_entries": [
-            {
-                "type": "project_menu",
-                "key": "project-data-sync",
-                "label": "数治同步",
-                "route": "/project/:projectId/plugins/project-data-sync",
-                "render": "iframe",
-                "entry_mode": "host_proxy",
-                "entry_url": f"{ui}?projectId=:projectId",
-            }
-        ],
+        "frontend_entries": [],
         "capabilities": {"rule_provider": True, "executor": True, "preview": True, "batch_query": True},
         "permissions": ["data_sync.view", "data_sync.manage", "data_sync.execute"],
     }
@@ -3458,6 +3448,7 @@ async def overview(project_id: int, request: Request, namespace_id: int | None =
         else:
             tasks = []
             results = []
+        lineage_refresh_state = get_lineage_refresh_state(conn, project_id)
     publication_plan = None
     if not runtime_context_error:
         try:
@@ -3496,6 +3487,7 @@ async def overview(project_id: int, request: Request, namespace_id: int | None =
                 "updated_at": (plugin_context or {}).get("received_at"),
                 "contract": (plugin_context or {}).get("contract"),
                 "scope_type": (plugin_context or {}).get("scope_type"),
+                "lineage_refresh": lineage_refresh_state,
                 "ontology_class_count": ((plan_summary.get("ontology") or {}).get("class_count")),
                 "mapping_rule_count": ((plan_summary.get("mapping") or {}).get("rule_count")),
             },
@@ -3535,6 +3527,16 @@ async def list_targets(project_id: int, target_type: str | None = None, is_activ
         item = public_target_dict(row)
         target_type = str(item.get("target_type") or "").lower()
         item["supports_data_sync"] = target_type in {"m3", "onn"} or is_database_target_type(target_type)
+        if target_type == "platform":
+            item["native_binding"] = "unverified"
+            if project_id == settings.GEWU_NATIVE_PROJECT_ID and item.get("last_test_status") == "success":
+                try:
+                    await target_plugin_registry.connection_test(item)
+                except Exception:
+                    item["native_binding"] = "mismatch"
+                else:
+                    item["native_binding"] = "verified"
+                    item["supports_data_sync"] = True
         items.append(item)
     data = {"items": items, "total": len(items)}
     if include_namespace:
@@ -3548,11 +3550,20 @@ async def list_targets(project_id: int, target_type: str | None = None, is_activ
 @app.get("/api/v1/application/targets/platform-datasource")
 async def get_platform_datasource_targets(project_id: int, target_type: str = ""):
     from .platform_target_source import public_platform_datasources
-    return BaseResponse(data=public_platform_datasources(project_id, target_type))
+    try:
+        return BaseResponse(data=public_platform_datasources(project_id, target_type))
+    except Exception as exc:
+        raise HTTPException(503, "无法读取平台目标，请检查平台连接") from exc
 
 
 @app.post("/api/v1/application/targets")
 async def create_target(project_id: int, payload: PublishTargetPayload):
+    if payload.target_type.strip().lower() == "platform" and (
+        not settings.GEWU_NATIVE_PROJECT_ID or project_id != settings.GEWU_NATIVE_PROJECT_ID
+        or payload.target_type != "platform" or payload.is_primary
+        or payload.endpoint or payload.auth_config or payload.config or payload.project_policy
+    ):
+        raise HTTPException(403, "原生目标仅支持已授权项目，不接收连接地址或凭据")
     endpoint = payload.endpoint
     config_payload = dict(payload.config or {})
     auth_config_payload = dict(payload.auth_config or {})
@@ -3603,65 +3614,48 @@ _platform_target_ensure_locks: Dict[int, asyncio.Lock] = {}
 
 
 @app.post("/api/v1/application/targets/platform-auto")
-async def ensure_platform_datasource_target(project_id: int, target_type: str = "postgresql"):
-    # 一键同步页与其内嵌的目标列表会同时加载：同进程串行化，避免重复创建同一平台目标。
+async def ensure_platform_datasource_target(project_id: int, candidate_key: str):
+    """Bind only the confirmed platform destination; never infer it from a list position."""
     lock = _platform_target_ensure_locks.setdefault(int(project_id), asyncio.Lock())
     async with lock:
-        return await _ensure_platform_datasource_target(project_id, target_type)
+        from .platform_target_source import platform_candidate_key, platform_datasource_candidates
+        try:
+            candidates = platform_datasource_candidates(project_id)
+        except Exception as exc:
+            raise HTTPException(503, "无法读取平台目标，请检查平台连接") from exc
+        chosen = next((c for c in candidates if platform_candidate_key(project_id, c) == candidate_key), None)
+        if not chosen:
+            raise HTTPException(409, "平台目标已变化，请刷新后重新选择")
+        try:
+            target_id, created = await _bind_platform_target(project_id, chosen, candidate_key)
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(503, "平台目标保存失败，请刷新后核对") from exc
+        try:
+            await run_target_connection_test(project_id, target_id)
+        except Exception as exc:
+            raise HTTPException(409, "目标已保存，但连接测试失败。请检查平台配置后重试") from exc
+        return BaseResponse(data={"id": target_id, "candidate_key": candidate_key,
+                                  "auto_created": created, "last_test_status": "success"})
 
 
-async def _ensure_platform_datasource_target(project_id: int, target_type: str = "postgresql"):
-    """Idempotently ensure a database target from the current platform domain datasource.
-
-    The sync page calls this on open so a configured OntoPlato data source becomes a
-    ready sync target without the user opening the add-target drawer.
-    """
-    from .platform_target_source import platform_datasource_candidates
-    try:
-        candidates = platform_datasource_candidates(project_id, target_type)
-    except Exception as exc:  # noqa: BLE001 - platform DB may not be reachable yet
-        return BaseResponse(data={"available": False, "reason": str(exc)})
-    if not candidates:
-        return BaseResponse(data={"available": False, "reason": "当前平台域没有配置可用的数据源"})
-    chosen = candidates[0]
+async def _bind_platform_target(project_id: int, chosen: dict, candidate_key: str) -> tuple[int, bool]:
     with db_conn() as conn:
         rows = conn.execute("select * from publish_targets where project_id=?", (project_id,)).fetchall()
     items = [public_target_dict(row) for row in rows]
-    existing = None
+    binding = {"use_platform_datasource": True, "platform_source_id": chosen["source_id"],
+               "expected_candidate_key": candidate_key}
     for item in items:
-        if not item.get("is_active"):
-            continue
         cfg = item.get("config") or {}
-        if cfg.get("use_platform_datasource") and cfg.get("platform_source_id") == chosen["source_id"]:
-            existing = item
-            break
-        if (str(item.get("target_type") or "").lower() == chosen["target_type"]
-                and str(cfg.get("host") or "").strip() == chosen["host"]
-                and str(cfg.get("port") or "") == str(chosen["port"])
-                and str(cfg.get("database") or "").strip() == chosen["database"]):
-            existing = item
-            break
-    if existing is not None:
-        cfg = existing.get("config") or {}
-        # Refresh an auto target so a changed platform password/connection is picked up.
-        if cfg.get("use_platform_datasource"):
-            payload = PublishTargetPayload(
-                target_key=existing.get("target_key"),
-                name=existing.get("name") or chosen.get("label") or chosen["database"],
-                target_type=chosen["target_type"],
-                endpoint=f"{chosen['host']}:{chosen['port']}",
-                auth_type=existing.get("auth_type") or "basic",
-                auth_config={},
-                config={**cfg, "use_platform_datasource": True, "platform_source_id": chosen["source_id"]},
-                is_primary=bool(existing.get("is_primary")),
-                is_active=True,
-            )
-            try:
-                refreshed = update_target_record(project_id, int(existing["id"]), payload)
-                return BaseResponse(data={**refreshed, "available": True, "auto_created": False, "reused": True})
-            except Exception:  # noqa: BLE001 - keep the existing working target on refresh failure
-                return BaseResponse(data={**existing, "available": True, "auto_created": False, "reused": True})
-        return BaseResponse(data={**existing, "available": True, "auto_created": False, "reused": True})
+        if not (item.get("is_active") and cfg.get("use_platform_datasource")
+                and cfg.get("platform_source_id") == chosen["source_id"]
+                and item.get("target_type") == chosen["target_type"]):
+            continue
+        # Do not alter manually configured targets or copy redacted config over stored secrets.
+        target_id = int(item["id"])
+        update_target_record(project_id, target_id, PublishTargetPatchPayload(config=binding), partial=True)
+        return target_id, False
     used_keys = {str(item.get("target_key") or "") for item in items}
     raw_key = f"platform_{chosen['target_type']}_{chosen['database']}"
     base_key = re.sub(r"[^A-Za-z0-9_-]", "_", raw_key)[:80] or f"platform_{chosen['target_type']}"
@@ -3678,8 +3672,7 @@ async def _ensure_platform_datasource_target(project_id: int, target_type: str =
         auth_type="basic",
         auth_config={},
         config={
-            "use_platform_datasource": True,
-            "platform_source_id": chosen["source_id"],
+            **binding,
             "category": "database",
             "index_maintenance": {"enabled": True, "prune": False, "allowOfflineDrop": False,
                                   "lockTimeoutSeconds": 5, "statementTimeoutSeconds": 1800},
@@ -3690,26 +3683,22 @@ async def _ensure_platform_datasource_target(project_id: int, target_type: str =
     try:
         created = await create_target(project_id, payload)
     except HTTPException:
-        # A concurrent page load may have created it first; return that target.
+        # Another worker may have acquired the same key. Never adopt an unrelated destination.
         with db_conn() as conn:
-            row = conn.execute("select * from publish_targets where project_id=? and target_key=?", (project_id, key)).fetchone()
+            row = conn.execute("select * from publish_targets where project_id=? and target_key=?",
+                               (project_id, key)).fetchone()
         if row:
-            return BaseResponse(data={**public_target_dict(row), "available": True, "auto_created": True})
+            other = public_target_dict(row)
+            cfg = other.get("config") or {}
+            if (other.get("is_active") and cfg.get("use_platform_datasource")
+                    and cfg.get("platform_source_id") == chosen["source_id"]
+                    and cfg.get("platform_candidate_key") == candidate_key
+                    and other.get("target_type") == chosen["target_type"]
+                    and all(str(cfg.get(k)) == str(chosen[k]) for k in ("host", "port", "database", "schema"))):
+                return int(other["id"]), False
         raise
-    created_row = dict(created.data or {})
-    created_id = int(created_row.get("id") or 0)
-    if created_id:
-        # 无感就绪：创建后立即验证并保存连接状态，页面不再要求用户先点「测试连接」。
-        try:
-            await run_target_connection_test(project_id, created_id)
-            # 只回公开视图：get_target_detail 会带解密后的凭据，不能直接返回给浏览器。
-            with db_conn() as conn:
-                row = conn.execute("select * from publish_targets where project_id=? and id=?", (project_id, created_id)).fetchone()
-            if row:
-                created_row = public_target_dict(row)
-        except HTTPException as exc:
-            created_row["connection_test_error"] = str(exc.detail)
-    return BaseResponse(message="已自动添加当前平台数据源目标", data={**created_row, "available": True, "auto_created": True, "reused": False})
+    return int(created.data["id"]), True
+
 
 def _payload_dict(payload: BaseModel, *, exclude_unset: bool = False) -> Dict[str, Any]:
     if hasattr(payload, "model_dump"):
@@ -3729,6 +3718,9 @@ def update_target_record(project_id: int, target_id: int, payload: PublishTarget
         if not existing_row:
             raise HTTPException(status_code=404, detail="发布目标不存在")
         existing = row_to_dict(existing_row)
+        if "platform" in {str(existing.get("target_type")).strip().lower(), str(data.get("target_type")).strip().lower()}:
+            if not partial or set(data) != {"is_active"}:
+                raise HTTPException(409, "原生目标不允许修改绑定或转换类型")
         existing_auth_config = existing.get("auth_config") or {}
         config = existing.get("config") or {}
         if partial:
@@ -3751,6 +3743,7 @@ def update_target_record(project_id: int, target_id: int, payload: PublishTarget
                     project_id, str(target_type or ""), str(endpoint or ""), config, auth_config)
             except ValueError as exc:
                 raise HTTPException(status_code=409, detail=str(exc)) from exc
+            auth_config = encrypt_target_auth_config(auth_config)
             data["endpoint"], data["config"], data["auth_config"] = endpoint, config, auth_config
         config = validate_publish_target_endpoint(str(target_type or ""), str(endpoint or ""), config)
         project_policy = getattr(payload, "project_policy", None)
@@ -4366,12 +4359,17 @@ async def run_target_connection_test(
         raise HTTPException(status_code=404, detail="发布目标不存在")
     target_type = str(target.get("target_type") or "").lower()
     try:
-        probe = await probe_target_connection(
-            target_type,
-            target.get("endpoint") or "",
-            target.get("auth_config") or {},
-            target.get("config") or {},
-        )
+        if target_type == "platform":
+            start = datetime.now()
+            probe = await target_plugin_registry.connection_test(target)
+            probe["latency_ms"] = int((datetime.now() - start).total_seconds() * 1000)
+        else:
+            probe = await probe_target_connection(
+                target_type,
+                target.get("endpoint") or "",
+                target.get("auth_config") or {},
+                target.get("config") or {},
+            )
     except HTTPException:
         raise
     except Exception:
@@ -4392,6 +4390,8 @@ async def run_target_connection_test(
     }
     if probe.get("smartqa_resolution"):
         response_data["business_access"] = probe["smartqa_resolution"]
+    if target_type == "platform":
+        response_data.update(verification_scope=probe["verification_scope"], write_verified=False)
     return response_data
 
 
@@ -5639,6 +5639,11 @@ async def create_release(
             detail="scheduled API source release requires at least one explicit target",
         )
     targets = get_available_targets(project_id, payload.target_ids or None)
+    if any(t.get("target_type") == "platform" for t in targets) and (
+        len(targets) != 1 or not payload.target_ids or dispatch_key or project_sync_policy or
+        payload.scope_type != "full" or payload.source_type != "data_sync" or scope_config.get("execution_tuning")
+    ):
+        raise HTTPException(409, "原生目标需要独立的手动全量批次")
     if payload.source_type == "data_sync":
         targets = [target for target in targets if is_data_release_target(target)]
         if not targets:
@@ -6461,7 +6466,6 @@ async def execute_release_batch(
     This function owns only release lifecycle persistence; it never materializes
     source rows or calls the host mapping service.
     """
-    del auth_header
     assert_release_job_lease(
         job_id=job_id,
         batch_id=batch_id,
@@ -7017,7 +7021,13 @@ async def execute_release_batch(
                     if not live or not live.get("is_active") or physical_location(live, namespace) != location:
                         raise HTTPException(409, detail={"code": "frozen_target_changed", "target_id": target["id"],
                             "message": "目标位置在批次创建后已变化，请在当前目标重新发起同步。", "retryable": False})
+                native_options = {}
+                if target.get("target_type") == "platform":
+                    if not auth_header or batch.get("scope_type") != "full" or scope_config.get("api_source_dispatch_key"):
+                        raise HTTPException(403, "原生目标缺少手动执行授权")
+                    native_options["native_session"] = (auth_header, lambda tid=target["id"]: get_target_detail(project_id, tid))
                 result = await execute_publication_target(
+                    **native_options,
                     plan=plan,
                     target=target,
                     project_id=project_id,
@@ -9098,7 +9108,7 @@ def get_available_targets(project_id: int, target_ids: list[int] | None = None) 
                 items.append(detail)
         return items
 
-    return local_active_targets(project_id)
+    return [t for t in local_active_targets(project_id) if t.get("target_type") != "platform"]
 
 
 def is_data_release_target(target: dict[str, Any]) -> bool:
@@ -11006,6 +11016,8 @@ def resolve_onn_sync_target_id(
         target = get_target_detail(project_id, target_id)
         target_type = str((target or {}).get("target_type") or "").strip().lower()
         endpoint = str((target or {}).get("endpoint") or "").strip()
+        if target_type == "platform" and target and target.get("is_active") and project_id == settings.GEWU_NATIVE_PROJECT_ID:
+            return target_id
         if (
             not target
             or target.get("is_active") is False
@@ -12403,6 +12415,10 @@ async def prepare_onn_sync_preflight(
                 },
             )
         if resolved_target_id:
+            if project_id == settings.GEWU_NATIVE_PROJECT_ID and (
+                get_target_detail(project_id, resolved_target_id) or {}
+            ).get("target_type") == "platform" and (selected_step_set != {"data"} or not payload.release_candidate_id):
+                raise HTTPException(409, "原生同步只能单选实例数据及已发布的候选版本")
             assert_structure_steps_target_compatible(
                 project_id,
                 int(resolved_target_id),
@@ -12455,7 +12471,7 @@ async def prepare_onn_sync_preflight(
                 project_id,
                 scope_type=resolved_scope_type,
                 scope_config=scope_config,
-                runtime_mode=onn_sync_plan_runtime_mode(steps),
+                runtime_mode="execution" if preflight_target_kind == "platform" else onn_sync_plan_runtime_mode(steps),
                 strict=True,
             )
         except HTTPException as exc:
@@ -12469,6 +12485,24 @@ async def prepare_onn_sync_preflight(
                 stage="onn_sync_preflight",
                 require_published_candidate=True,
             )
+            if preflight_target_kind == "platform":
+                if (resolved_scope_type != "full" or publication_plan.get("release_candidate_id") != payload.release_candidate_id
+                        or publication_plan.get("release_candidate_status") != "published"
+                        or publication_plan.get("release_quality_status") != "passed"
+                        or publication_plan.get("lineage_binding") or payload.execution_tuning):
+                    raise HTTPException(409, "原生目标仅支持通过校验的正式版本与全量手动执行")
+                publication_plan = bind_publication_plan_targets(publication_plan, [preflight_target])
+                require_target_ready(publication_plan, publication_target_key(preflight_target))
+                from .targets.base import PipelineRunContext
+                from .targets.plugins.platform.sink import NativeSink, NativeWriteError
+                try:
+                    checker = NativeSink(preflight_target, native_session=(request.headers.get("authorization"),
+                                         lambda: get_target_detail(project_id, resolved_target_id)))
+                    await checker.preflight(PipelineRunContext("preflight", project_id, None,
+                        publication_plan["plan_id"], publication_plan["plan_checksum"], publication_plan))
+                except NativeWriteError as exc:
+                    raise HTTPException(409, detail={"code": "native_scope_not_approved", "message": str(exc),
+                        "retryable": False, "plan_checksum": publication_plan["plan_checksum"]}) from exc
             # ontomap 使用已发布本体生成语义配置，重建校验只适用于结构或数据写入目标。
             if preflight_target and selected_step_set.intersection({"namespace", "ontology", "data"}):
                 destination_scope = {"selected_classes": payload.selected_classes, "class_row_limits": payload.class_row_limits,

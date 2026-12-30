@@ -44,8 +44,8 @@ it("keeps a single lineage header under the table and collapses the graph with i
     expect(root.querySelector("table")).not.toBeNull();
     expect(root.querySelector('input[type="checkbox"]')).toBeNull();
     expect(root.querySelector(".table-preview-pager")).toBeNull();
-    expect(root.querySelector('[title="2024-12-30T00:00:00+08:00"]')?.textContent).toBe("2024-12-30");
-    expect(root.querySelector('[title="2024-12-30T14:35:12+08:00"]')?.textContent).toBe("2024-12-30 14:35:12");
+    expect(root.querySelector('[data-tooltip="2024-12-30T00:00:00+08:00"]')?.textContent).toBe("2024-12-30");
+    expect(root.querySelector('[data-tooltip="2024-12-30T14:35:12+08:00"]')?.textContent).toBe("2024-12-30 14:35:12");
     const notes = [...root.querySelectorAll(".partial")];
     expect(notes.map(note => note.textContent?.trim())).toEqual(["First 500 rows only"]);
     expect(notes[0].compareDocumentPosition(root.querySelector("table")!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);

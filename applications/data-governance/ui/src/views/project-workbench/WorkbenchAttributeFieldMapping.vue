@@ -113,7 +113,7 @@ let prefilling = false
 const allTables = computed(() => (props.sourceSchemaTables || []).map((table, tableIndex) => {
   const tableName = table.tableName || table.table_name || table.key || ''
   const datasourceId = table.datasourceId ?? table.data_source_id ?? table.datasource_id ?? null
-  const datasourceName = table.datasourceName || table.datasource_name || '未知数据源'
+  const datasourceName = table.datasourceName || table.datasource_name || '未知数据来源'
   return {
     key: `${datasourceId ?? ''}::${tableName}` || `table-${tableIndex}`,
     tableName,
@@ -173,7 +173,7 @@ const datasourceOptions = computed(() => {
   return Array.from(seen.values())
 })
 
-// 先选数据源，再选表：同一项目下不同数据源可能同名表，不选数据源会选错
+// 先选数据来源，再选表：同一项目下不同数据来源可能同名表，不选数据来源会选错
 const tables = computed(() => (
   datasourceKey.value
     ? allTables.value.filter(table => table.datasourceKey === datasourceKey.value)
@@ -330,7 +330,7 @@ function applySourceSelection(tableName, fieldName, datasourceId = null) {
     && (datasourceId === null || String(table.datasourceId) === String(datasourceId)))
     || allTables.value.find(table => table.tableName === tableName)
   if (!matched) return false
-  // 先切数据源，再选表与字段（表可能属于当前未选中的数据源）
+  // 先切数据来源，再选表与字段（表可能属于当前未选中的数据来源）
   datasourceKey.value = matched.datasourceKey
   primaryTableKey.value = matched.key
   const field = matched.fields.find(item => item.fieldName === fieldName)
@@ -410,7 +410,7 @@ function ensureDefaultSelection() {
   primaryTableKey.value = tables.value[0].key
 }
 
-// 手动切换数据源时，表与字段跟着重置到该数据源的第一张表
+// 手动切换数据来源时，表与字段跟着重置到该数据来源的第一张表
 watch(datasourceKey, () => {
   if (prefilling) return
   const first = tables.value[0] || null
@@ -436,7 +436,7 @@ watch(primaryTableKey, () => {
       type="warning"
       show-icon
       :message="$t('当前项目没有可用的来源表')"
-      :description="$t('请先在「数据源」接入并完成结构识别，再回来绑定来源字段。')"
+      :description="$t('请先在「数据来源」接入并完成结构识别，再回来绑定来源字段。')"
     />
 
     <template v-else>
@@ -447,8 +447,8 @@ watch(primaryTableKey, () => {
         </label>
         <template v-if="!isKeyedLookup">
         <label class="attr-mapping-field">
-          <span>{{ $t('数据源') }}</span>
-          <a-select v-model:value="datasourceKey" :options="datasourceOptions" :placeholder="$t('选择数据源')" show-search />
+          <span>{{ $t('数据来源') }}</span>
+          <a-select v-model:value="datasourceKey" :options="datasourceOptions" :placeholder="$t('选择数据来源')" show-search />
         </label>
         <label class="attr-mapping-field">
           <span>{{ $t('源表') }}</span>

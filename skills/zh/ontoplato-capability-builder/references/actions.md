@@ -25,6 +25,10 @@ node <this-skill>/scripts/capability.mjs action execute <actionId> '{"space_id":
 
 定义写法：顶层写 `name`、`description` 与内嵌的 `function`；操作既有对象的动作写 `target: {className, keyParameter}`（`keyParameter` 是 `function.parameters` 里声明为 `TYPE_STRING` 的参数），创建新对象的动作不写 `target`。`function.operation` 为 `OPERATION_WRITE`；函数包按[编写函数包](../SKILL.md#编写函数包)编写，路径不带 `outputs/` 前缀，入参从 `query_runtime.parameters` 读取。编排 Praxis 流程的动作，先读 `ontoplato-workflow-admin` 技能的 `references/praxis-helpers.md`；平台在宿主侧绑定交互登录令牌或后台 API Key，并向沙箱注入当次执行专用的 `ONTOMATO_CALLER_TK` 回调令牌，该令牌和任何原始调用凭据都绝不写入参数、日志、本体对象或返回值。若动作需要访问外部或企业内网 HTTP/HTTPS 服务，必须沿用运行时注入的 `HTTP_PROXY`/`HTTPS_PROXY` 环境变量，严禁在代码中显式关闭代理（例如 `urllib.request.ProxyHandler({})`、`requests` 的 `trust_env=False` 或 `proxies={}`）——沙箱内无直连外网路由且平台不做透明拦截；未限定 HTTP 方法的放行规则按 `CONNECT` 原样转发 HTTPS，代码自带私有 CA（`cafile` / `verify`）校验照常生效。
 
+## 写入知识库
+
+写 Action 可用 `query_runtime.knowledge_upload(...)` 上传 `TYPE_FILE` 暂存文件，用 `query_runtime.knowledge_bind_attribute(...)` 把已有知识文档绑定到单个对象实例属性，或用 `query_runtime.knowledge_append_attribute(...)` 向该已绑定生效文档追加一个 Markdown 章节。宿主保留调用人身份并检查对象、属性、知识空间与文档权限；Action 代码不得读取或转发凭据。知识文档写入与本体写入没有共用事务，重试必须保持幂等。Action 试跑返回模拟知识回执，不会写入真实知识空间。签名与返回语义见[函数包规范](function-package.md#bind-and-append-to-an-object-attributes-knowledge-document)。
+
 ## 作为 Interface 动作契约的具体实现
 
 Interface 的动作契约与具体 Action 分开维护：

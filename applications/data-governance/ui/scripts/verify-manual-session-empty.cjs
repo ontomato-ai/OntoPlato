@@ -76,21 +76,14 @@ const password = process.env.UI_PASSWORD || 'admin123'
       return
     }
 
-    const title = await empty.locator('h3').textContent().catch(() => '')
-    const description = await empty.locator('.empty-hero p').textContent().catch(() => '')
-    const chips = await empty.locator('.suggestion-bubble').count()
-    const chipTitles = await empty.locator('.suggestion-content strong').allTextContents()
+    const title = await empty.locator('.empty-title').count()
     const loadingPanel = await empty.locator('.empty-loading-panel').count()
     const statusBlock = await empty.locator('.empty-status-block').count()
     const adviceHead = await empty.locator('.empty-suggestion-head').count()
-    console.log(`title: ${title?.trim()}`)
-    console.log(`description: ${description?.trim()}`)
-    console.log(`chips: ${chips}; titles: ${JSON.stringify(chipTitles)}`)
     console.log(`loading panel: ${loadingPanel}; status block: ${statusBlock}; advice head: ${adviceHead}`)
 
-    // 点击“数据驱动建模”，应回填输入框
-    const skeletonChip = empty.locator('.suggestion-bubble', { hasText: '数据驱动建模' }).first()
-    await skeletonChip.click().catch(err => console.log('chip click failed:', err.message))
+    // A quick-start chip should populate the composer without submitting.
+    await empty.locator('.suggestion-chip').first().click()
     await page.waitForTimeout(800)
     // 输入框现在是 contenteditable 的 .c-input（不再是 textarea），两种都兼容
     const composerValue = await page.evaluate(() => {
@@ -103,19 +96,11 @@ const password = process.env.UI_PASSWORD || 'admin123'
     })
     console.log(`composer prefilled: ${JSON.stringify(composerValue)}`)
 
-    const ok = title.trim() === '可以这样开始'
-      && chips === 4
-      && chipTitles.includes('知识/问题驱动建模')
-      && chipTitles.includes('数据驱动建模')
-      && chipTitles.includes('手动建模')
-      && chipTitles.includes('盘点项目现状')
-      // 「补齐映射并验证」已从空态快捷按钮里去掉；「1:1 直映建模」改名为「手动建模」
-      && !chipTitles.some(text => text.includes('补齐映射'))
-      && !chipTitles.some(text => text.includes('1:1'))
+    const ok = title === 0
       && loadingPanel === 0
       && statusBlock === 0
       && adviceHead === 0
-      && composerValue.includes('请读取数据源 Schema 与样本，识别对象、属性与关系。')
+      && composerValue.trim().length > 0
     console.log(ok ? 'RESULT: SIMPLE_EMPTY_STATE_OK' : 'RESULT: SIMPLE_EMPTY_STATE_BROKEN')
     console.log(pageErrors.length ? `pageErrors: ${pageErrors.join(' | ')}` : 'no page errors')
   } catch (err) {

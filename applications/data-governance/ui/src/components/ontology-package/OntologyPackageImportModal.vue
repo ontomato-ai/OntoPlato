@@ -4,7 +4,7 @@
       <div class="pkg-card pkg-guide">
         <InfoCircleOutlined />
         <div>
-          <strong>{{ $t('把本体模型、数据源与映射迁移到目标环境') }}</strong>
+          <strong>{{ $t('把本体模型、数据来源与映射迁移到目标环境') }}</strong>
           <div class="pkg-note">{{ $t('文件来自「本体模型 → 导出本体迁移包」，支持 .dgpkg / .dgpkg.enc。导入后先重建，再到发布检查确认。') }}</div>
         </div>
       </div>
@@ -71,15 +71,15 @@
           </div>
           <div class="pkg-field">
             <div class="pkg-field-label">{{ $t('导入内容') }}</div>
-            <div class="pkg-note">{{ $t('本体模型为必选。勾选数据行、表结构或资源时自动带上数据源定义；取消定义会同步取消依赖分区。') }}</div>
+            <div class="pkg-note">{{ $t('本体模型为必选。勾选数据行、表结构或资源时自动带上数据来源定义；取消定义会同步取消依赖分区。') }}</div>
             <div class="pkg-section-list">
               <label v-for="section in sectionOptions" :key="section.key" class="pkg-section-item">
                 <a-checkbox :checked="selectedSections.includes(section.key)" :disabled="section.required || section.unavailable" @change="event => toggleSection(section.key, event)" />
                 <span>{{ section.label }}{{ section.required ? $t('（必选）') : '' }}</span>
               </label>
             </div>
-            <div v-if="dependencyErrors.length" class="pkg-error">{{ $t('选中分区缺少必要依赖，请重新选择完整数据源分区或取消依赖项。') }}</div>
-            <div class="pkg-note">{{ $t('不导入数据源时，相关映射以未解析状态保留，需要在目标环境重新绑定。') }}</div>
+            <div v-if="dependencyErrors.length" class="pkg-error">{{ $t('选中分区缺少必要依赖，请重新选择完整数据来源分区或取消依赖项。') }}</div>
+            <div class="pkg-note">{{ $t('不导入数据来源时，相关映射以未解析状态保留，需要在目标环境重新绑定。') }}</div>
           </div>
         </template>
       </template>
@@ -144,7 +144,7 @@ let generation = 0
 let disposed = false
 const labels = {
   'ontology.meta': t('本体元信息'), 'ontology.model': t('本体模型'), 'ontology.layout': t('画布布局'),
-  'datasources.definitions': t('数据源定义'), 'datasources.schemas': t('数据源表结构'), 'datasources.api_resources': t('API 资源（导入后重新验证）'),
+  'datasources.definitions': t('数据来源定义'), 'datasources.schemas': t('数据来源表结构'), 'datasources.api_resources': t('API 资源（导入后重新验证）'),
   'datasources.assets': t('物理资产目录'), 'datasources.files': t('文件原件'), 'datasources.rows': t('文件业务行'), 'datasources.credentials': t('连接凭据'),
   'mappings.field': t('字段映射'), 'mappings.bundles': t('数据映射包'), 'business.questions': t('业务问题'),
   'business.question_validations': t('业务问题验证结果'), 'analytics.semantics': t('问数语义'),
@@ -164,7 +164,7 @@ const canImport = computed(() => Boolean(file.value && info.value?.can_import &&
 const phase = computed(() => importPhase(run.value))
 const isPolling = computed(() => Boolean(attempt.value && !importError.value && !['needs_action', 'rebuilt'].includes(phase.value)))
 const phaseTitle = computed(() => ({ confirming: t('正在确认导入提交结果'), committed: t('导入已提交 · 等待重建'), rebuilding: t('导入已提交 · 重建中'), needs_action: t('导入已提交 · 待处理'), rebuilt: t('重建完成 · 可前往发布检查') })[phase.value])
-const phaseDescription = computed(() => ({ confirming: t('保留本次导入标识，正在查询原请求结果。超时不代表失败，请勿重新上传创建重复项目。'), committed: t('模型及所选内容已提交，后台将继续重建映射规则与校验。'), rebuilding: t('后台正在重建映射规则与样本校验，请等待作业结果。'), needs_action: t('导入内容已保留。请查看数据源凭据、完整性及映射问题，处理后可重试重建。'), rebuilt: t('重建已完成；是否可发布仍以项目内的发布检查结论为准。') })[phase.value])
+const phaseDescription = computed(() => ({ confirming: t('保留本次导入标识，正在查询原请求结果。超时不代表失败，请勿重新上传创建重复项目。'), committed: t('模型及所选内容已提交，后台将继续重建映射规则与校验。'), rebuilding: t('后台正在重建映射规则与样本校验，请等待作业结果。'), needs_action: t('导入内容已保留。请查看数据来源凭据、完整性及映射问题，处理后可重试重建。'), rebuilt: t('重建已完成；是否可发布仍以项目内的发布检查结论为准。') })[phase.value])
 const sourceRows = computed(() => sourceReadinessRows(run.value || info.value || {}))
 const warnings = computed(() => (Array.isArray(run.value?.warnings) ? run.value.warnings : []).map(safePackageText).filter(Boolean))
 const refillNames = computed(() => (Array.isArray(run.value?.needs_refill) ? run.value.needs_refill : []).map(item => safePackageText(item.name || item.datasource_ref)).filter(Boolean))
@@ -172,7 +172,7 @@ const summaryText = computed(() => {
   const summary = run.value?.post_import_compile?.summary || {}
   return [['compiled_count', t('已编译')], ['rejected_count', t('待处理')]].filter(([key]) => Number.isFinite(summary[key])).map(([key, label]) => `${label} ${summary[key]}`).join(' · ')
 })
-const countItems = computed(() => [['classes', t('对象')], ['relationships', t('关系')], ['datasources', t('数据源')], ['mapping_definitions', t('字段映射')], ['files', t('原件')]].filter(([key]) => info.value?.counts?.[key] !== undefined).map(([key, label]) => ({ key, label, value: info.value.counts[key] })))
+const countItems = computed(() => [['classes', t('对象')], ['relationships', t('关系')], ['datasources', t('数据来源')], ['mapping_definitions', t('字段映射')], ['files', t('原件')]].filter(([key]) => info.value?.counts?.[key] !== undefined).map(([key, label]) => ({ key, label, value: info.value.counts[key] })))
 function dataModeLabel(value) { return ({ full_snapshot: t('完整快照'), schema_only: t('仅结构'), reference_only: t('仅引用'), original_only: t('仅原件，待物化'), unknown: t('数据模式未声明') })[value] || safePackageText(value) }
 function readinessLabel(value) { return ({ ready: t('就绪'), needs_refill: t('待补填'), needs_data: t('待补充业务行'), needs_action: t('待处理'), unknown: t('未确认'), not_ready: t('未就绪') })[value] || safePackageText(value) }
 function stopPoll() { if (pollTimer) clearTimeout(pollTimer); pollTimer = null }

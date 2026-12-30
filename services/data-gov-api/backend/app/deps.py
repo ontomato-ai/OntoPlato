@@ -11,7 +11,7 @@ from app.database import get_db
 from app.models import Permission, User
 from app.exceptions import UnauthorizedException, ForbiddenException
 from app.services.authz import AuthorizationService
-from app.services.authz.constants import ACTIVE_USER_STATUSES, DEFAULT_ACTION
+from app.services.authz.constants import ACTIVE_USER_STATUSES, DEFAULT_ACTION, canonical_permission_code
 from app.services.authz.scope_resolver import normalize_scope
 
 # OAuth2 scheme — auto_error=False so that API key headers can be checked first.
@@ -129,37 +129,6 @@ async def get_current_identity(
             raise UnauthorizedException("会话空闲超时，请重新登录")
         await touch_session(user_id, token_version, idle_minutes)
 
-    from services.platform_model_runtime import (
-        PlatformModelError,
-        is_platform_model_mode,
-        resolve_user_primary_domain_id,
-        resolve_verified_domain_id,
-        set_current_platform_domain_id,
-    )
-
-    if is_platform_model_mode():
-        # Always reset request context first so no stale domain can leak across requests.
-        set_current_platform_domain_id(None)
-        raw_project_id = None
-        if request is not None:
-            raw_project_id = (
-                request.path_params.get("project_id")
-                or request.query_params.get("project_id")
-            )
-        if raw_project_id not in (None, "", "0", 0):
-            try:
-                domain_id = await resolve_verified_domain_id(
-                    db,
-                    project_id=int(raw_project_id),
-                    user=user,
-                )
-                set_current_platform_domain_id(domain_id)
-            except (PlatformModelError, ValueError):
-                set_current_platform_domain_id(None)
-        else:
-            primary_domain = await resolve_user_primary_domain_id(db, user)
-            set_current_platform_domain_id(primary_domain)
-
     return user
 
 
@@ -275,6 +244,7 @@ def require_permission(
     action: str = DEFAULT_ACTION,
 ):
     """统一功能权限依赖"""
+    canonical_code = canonical_permission_code(permission_code)
 
     async def checker(
         request: Request,
@@ -284,19 +254,19 @@ def require_permission(
         scope_type, scope_id = await resolve_permission_scope(
             db,
             request,
-            permission_code,
+            canonical_code,
             scope_getter,
         )
         authz = AuthorizationService(db)
         allowed = await authz.has_permission(
             user=current_user,
-            permission_code=permission_code,
+            permission_code=canonical_code,
             scope_type=scope_type,
             scope_id=scope_id,
             action=action,
         )
         if not allowed:
-            raise ForbiddenException(f"缺少权限: {permission_code}")
+            raise ForbiddenException(f"缺少权限: {canonical_code}")
         return current_user
 
     return checker
@@ -320,7 +290,7 @@ def require_any_permission(
     因此这里只放行"任意一个"，写操作仍然各自要求自己的权限点。
     """
 
-    codes = [str(code) for code in (permission_codes or []) if code]
+    codes = list(dict.fromkeys(canonical_permission_code(code) for code in (permission_codes or []) if code))
 
     async def checker(
         request: Request,

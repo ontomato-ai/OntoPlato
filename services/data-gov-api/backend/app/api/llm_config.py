@@ -10,7 +10,7 @@ from sqlalchemy import func, select
 from app.database import get_db
 from app.models import LLMConfig
 from app.deps import get_current_user, require_permission
-from app.exceptions import BadRequestException, ForbiddenException, NotFoundException
+from app.exceptions import BadRequestException, NotFoundException
 from app.models import User
 from app.log_config import get_logger
 from app.schemas_base import BaseResponse
@@ -26,18 +26,10 @@ from services.ai_runtime.runtime_policy import (
     save_runtime_policy,
 )
 from utils.llm.manager import llm_manager
-from services.platform_model_runtime import is_platform_model_mode
 
 logger = get_logger(__name__)
 
 router = APIRouter(prefix="/llm-configs", tags=["LLM 配置"])
-
-
-def _reject_in_platform_model_mode() -> None:
-    if is_platform_model_mode():
-        raise ForbiddenException(
-            "融合部署模式下模型由平台按域统一管理，请在平台「系统设置 → 模型配置」中维护"
-        )
 
 
 def _managed_scene_ids() -> list[str]:
@@ -604,8 +596,6 @@ async def list_configs(
     current_user: User = Depends(get_current_user)
 ):
     """获取 LLM 配置列表（普通用户只回端点主机名，不回完整 URL）。"""
-    if is_platform_model_mode():
-        return []
     llm_service = get_llm_service(db)
     can_manage = await _can_manage_models(db, current_user)
     configs = await llm_service.list_config_models(scene=scene)
@@ -623,16 +613,6 @@ async def get_selection_usage(
     数据源就是**会话级绑定**与**用户偏好**两处事实，不在界面里编数字。
     只聚合计数，不含任何用户/会话身份信息。
     """
-    if is_platform_model_mode():
-        return BaseResponse.ok(
-            message="模型选择统计已返回",
-            data={
-                "conversation_bindings": {},
-                "user_defaults": {},
-                "bound_conversation_total": 0,
-                "user_default_total": 0,
-            },
-        )
     from app.api.ai_runtime import _USER_DEFAULT_MODEL_PREFERENCE_KEY
     from app.models.ai_runtime import ConversationSession
 
@@ -705,7 +685,6 @@ async def create_config(
 
     端点可来自 `provider_id`（连接）或直接给 `base_url`；两条都缺则该场景无可用端点。
     """
-    _reject_in_platform_model_mode()
     llm_service = get_llm_service(db)
     scene = _validate_managed_scene(config.scene)
     base_url = _normalize_base_url(config.base_url)
@@ -748,7 +727,6 @@ async def get_config(
     current_user: User = Depends(get_current_user)
 ):
     """获取单个配置"""
-    _reject_in_platform_model_mode()
     llm_service = get_llm_service(db)
     config = await llm_service.get_config_model(config_id)
 
@@ -771,7 +749,6 @@ async def update_config(
     current_user: User = Depends(require_permission("system.user.manage", ("system", None))),
 ):
     """更新 LLM 配置"""
-    _reject_in_platform_model_mode()
     llm_service = get_llm_service(db)
     db_config = await llm_service.get_config_model(config_id)
 
@@ -809,7 +786,6 @@ async def delete_config(
     current_user: User = Depends(require_permission("system.user.manage", ("system", None))),
 ):
     """删除 LLM 配置"""
-    _reject_in_platform_model_mode()
     llm_service = get_llm_service(db)
     deleted = await llm_service.delete_config_model(config_id)
     if not deleted:
@@ -828,7 +804,6 @@ async def test_connection(
     current_user: User = Depends(get_current_user)
 ):
     """测试 LLM 连接"""
-    _reject_in_platform_model_mode()
     try:
         llm_service = get_llm_service(db)
         db_config: Optional[LLMConfig] = None
@@ -938,7 +913,6 @@ async def set_default_config(
     current_user: User = Depends(require_permission("system.user.manage", ("system", None))),
 ):
     """把某条配置设为该场景的平台默认（同场景其它配置变为候选）"""
-    _reject_in_platform_model_mode()
     llm_service = get_llm_service(db)
     config = await llm_service.set_default_config(config_id)
 

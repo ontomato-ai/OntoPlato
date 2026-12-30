@@ -3,6 +3,7 @@ import { agentRunIntentSchema, type AgentDelegationGrant, type AgentRunIntent, t
 import type { RuntimeStore, Scope, MessageRow } from "./store";
 import { digest } from "./store";
 import { RuntimeError } from "./errors";
+import { sanitizeJsonb } from "./jsonb";
 
 export interface ChannelBinding { agent: AgentRef; actor: AgentActorRef; parent: AgentExecutionRef | null; context?: AgentRunIntent["context"]; delegationGrant?: AgentDelegationGrant }
 /** Channel facts extend existing sessions, admissions and messages; no second task or input store. */
@@ -10,7 +11,7 @@ export class ChannelStore {
   constructor(readonly store: RuntimeStore) {}
   private key(scope: Scope) { return [scope.hostId, scope.domainId]; }
   async bind(scope: Scope, sessionId: string, binding: ChannelBinding) {
-    await this.store.pool.query(`UPDATE ${this.store.table("sessions")} SET channel=$4 WHERE host_id=$1 AND domain_id=$2 AND id=$3`, [...this.key(scope), sessionId, binding]);
+    await this.store.pool.query(`UPDATE ${this.store.table("sessions")} SET channel=$4 WHERE host_id=$1 AND domain_id=$2 AND id=$3`, [...this.key(scope), sessionId, sanitizeJsonb(binding)]);
   }
   async binding(scope: Scope, sessionId: string): Promise<ChannelBinding> {
     await this.store.session(scope, sessionId);
@@ -22,7 +23,7 @@ export class ChannelStore {
     return this.store.transaction(async c => {
       const row = (await c.query(`UPDATE ${this.store.table("sessions")} SET message_seq=message_seq+1,updated_at=now() WHERE host_id=$1 AND domain_id=$2 AND id=$3 RETURNING message_seq`, [...this.key(scope), sessionId])).rows[0];
       const record = { id: options.id ?? randomUUID(), contextSeq: null, runId: options.outputRunId ?? null, messageSeq: Number(row.message_seq), message };
-      await c.query(`INSERT INTO ${this.store.table("messages")} (host_id,domain_id,id,session_id,run_id,seq,message,intent_id,input_mode) VALUES($1,$2,$3,$4,$7,$5,$6,$9,$8)`, [...this.key(scope), record.id, sessionId, record.messageSeq, message,record.runId,options.mode ?? "followup",options.intentId ?? null]);
+      await c.query(`INSERT INTO ${this.store.table("messages")} (host_id,domain_id,id,session_id,run_id,seq,message,intent_id,input_mode) VALUES($1,$2,$3,$4,$7,$5,$6,$9,$8)`, [...this.key(scope), record.id, sessionId, record.messageSeq, sanitizeJsonb(message),record.runId,options.mode ?? "followup",options.intentId ?? null]);
       return record;
     });
   }
@@ -35,7 +36,7 @@ export class ChannelStore {
       const record = { id, runId: null, messageSeq: Number(row.message_seq), contextSeq: Number(row.context_seq), message };
       await c.query(
         `INSERT INTO ${this.store.table("messages")} (host_id,domain_id,id,session_id,run_id,seq,context_seq,message) VALUES($1,$2,$3,$4,NULL,$5,$6,$7)`,
-        [...this.key(scope), record.id, sessionId, record.messageSeq, record.contextSeq, message],
+        [...this.key(scope), record.id, sessionId, record.messageSeq, record.contextSeq, sanitizeJsonb(message)],
       );
       return record;
     });
@@ -50,7 +51,7 @@ export class ChannelStore {
       const record = { id, runId: null, messageSeq: Number(row.message_seq), contextSeq: null, message };
       await c.query(
         `INSERT INTO ${this.store.table("messages")} (host_id,domain_id,id,session_id,run_id,seq,context_seq,message) VALUES($1,$2,$3,$4,NULL,$5,NULL,$6)`,
-        [...this.key(scope), record.id, sessionId, record.messageSeq, message],
+        [...this.key(scope), record.id, sessionId, record.messageSeq, sanitizeJsonb(message)],
       );
       return record;
     });
@@ -127,8 +128,8 @@ export class ChannelStore {
       }
       if (options.create) {
         await this.store.admission(c,scope,sessionId,"session",digest({}),sessionId);
-        await c.query(`INSERT INTO ${this.store.table("sessions")} (host_id,domain_id,id,channel,message_seq) VALUES($1,$2,$3,$4,1)`,[...this.key(scope),sessionId,options.create.binding]);
-        await c.query(`INSERT INTO ${this.store.table("messages")} (host_id,domain_id,id,session_id,run_id,seq,message) VALUES($1,$2,$3,$4,NULL,1,$5)`,[...this.key(scope),inputId,sessionId,options.create.input]);
+        await c.query(`INSERT INTO ${this.store.table("sessions")} (host_id,domain_id,id,channel,message_seq) VALUES($1,$2,$3,$4,1)`,[...this.key(scope),sessionId,sanitizeJsonb(options.create.binding)]);
+        await c.query(`INSERT INTO ${this.store.table("messages")} (host_id,domain_id,id,session_id,run_id,seq,message) VALUES($1,$2,$3,$4,NULL,1,$5)`,[...this.key(scope),inputId,sessionId,sanitizeJsonb(options.create.input)]);
       }
       if (!options.queued) {
         const occupied = await c.query(`UPDATE ${this.store.table("sessions")} SET preparing_run_id=$4 WHERE host_id=$1 AND domain_id=$2 AND id=$3 AND active_run_id IS NULL AND preparing_run_id IS NULL RETURNING id`, [...this.key(scope), sessionId, intent.cancelled ? null : runId]);
@@ -136,7 +137,7 @@ export class ChannelStore {
       }
       await c.query(`UPDATE ${this.store.table("messages")} SET intent_id=$4 WHERE host_id=$1 AND domain_id=$2 AND session_id=$3 AND run_id IS NULL AND context_seq IS NULL AND message->>'kind' IS DISTINCT FROM 'session-notice' AND intent_id IS NULL`, [...this.key(scope),sessionId,runId]);
       await this.store.lockOpenAdmission(c, scope, runId);
-      await c.query(`INSERT INTO ${this.store.table("admissions")} (host_id,domain_id,key,operation,fingerprint,session_id,intent) VALUES($1,$2,$3,'run','',$4,$5)`, [...this.key(scope), runId, sessionId, intent]);
+      await c.query(`INSERT INTO ${this.store.table("admissions")} (host_id,domain_id,key,operation,fingerprint,session_id,intent) VALUES($1,$2,$3,'run','',$4,$5)`, [...this.key(scope), runId, sessionId, sanitizeJsonb(intent)]);
     });
     return intent;
   }
@@ -169,7 +170,7 @@ export class ChannelStore {
   }
   async update(scope: Scope, intent: AgentRunIntent) {
     await this.store.transaction(async c => {
-      await c.query(`UPDATE ${this.store.table("admissions")} SET intent=$4 WHERE host_id=$1 AND domain_id=$2 AND key=$3`, [...this.key(scope), intent.id, intent]);
+      await c.query(`UPDATE ${this.store.table("admissions")} SET intent=$4 WHERE host_id=$1 AND domain_id=$2 AND key=$3`, [...this.key(scope), intent.id, sanitizeJsonb(intent)]);
       if (intent.status !== "starting") await c.query(`UPDATE ${this.store.table("sessions")} SET preparing_run_id=NULL WHERE host_id=$1 AND domain_id=$2 AND id=$3 AND preparing_run_id=$4`, [...this.key(scope), intent.session.sessionId, intent.id]);
     });
   }

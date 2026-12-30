@@ -107,8 +107,9 @@ function fileAccept(field: OperationInputField): string | undefined {
 function fileConstraintHint(field: OperationInputField): string {
   if (!field.upload) return "";
   const extensions = panelUploadExtensions(field.upload);
-  const maxText = `<= ${panelUploadSize(field.upload.maxBytes, locale.value)}`;
-  return extensions.length > 0 ? `${extensions.join(", ")} · ${maxText}` : maxText;
+  const hints = extensions.length > 0 ? [extensions.join(", ")] : [];
+  if (field.upload.maxBytes !== undefined) hints.push(`<= ${panelUploadSize(field.upload.maxBytes, locale.value)}`);
+  return hints.join(" · ");
 }
 
 function checkTotalUploadLimit(changedFieldName?: string): string | null {

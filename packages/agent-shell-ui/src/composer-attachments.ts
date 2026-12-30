@@ -1,14 +1,12 @@
 import { computed, shallowReactive, shallowRef, type ComputedRef } from "vue";
 import {
   USER_ATTACHMENT_IMAGE_MAX_SIDE,
-  USER_ATTACHMENT_MAX_BYTES,
-  USER_ATTACHMENT_MAX_COUNT,
   isUserAttachmentImage,
   type AgentAttachmentSupport,
   type UserAttachment,
 } from "@ontomato/contracts/user-attachments";
 import { randomId } from "@ontomato/contracts/random-id";
-import { ATTACHMENT_THUMBNAIL_SIZE, renderImageThumbnail } from "./image-thumbnail";
+import { ATTACHMENT_THUMBNAIL_SIZE, cacheAttachmentThumbnail, renderImageThumbnail } from "./image-thumbnail";
 
 /**
  * The files the reader attaches to the message being written (requirement "files and images in a conversation"): picked,
@@ -17,7 +15,7 @@ import { ATTACHMENT_THUMBNAIL_SIZE, renderImageThumbnail } from "./image-thumbna
  */
 
 /** Why a picked file does not join the message; the composer says it at once and sends nothing. */
-export type AttachmentRefusalReason = "unsupported" | "images-only" | "too-large" | "too-many" | "unreadable";
+export type AttachmentRefusalReason = "unsupported" | "images-only" | "unreadable";
 export interface AttachmentRefusal { name: string; reason: AttachmentRefusalReason }
 
 export interface PendingAttachment {
@@ -27,6 +25,8 @@ export interface PendingAttachment {
   name: string;
   /** An image type: it shows a thumbnail, and the model sees it when its agent's model can. */
   image: boolean;
+  /** The small image also powers the sent message's preview while it remains in the page cache. */
+  thumbnail: Blob | null;
   /** The thumbnail's object URL, for an image. */
   preview: string | null;
   status: "ready" | "uploading" | "failed";
@@ -38,17 +38,16 @@ export interface PendingAttachment {
 
 type Picked = Pick<File, "name" | "size" | "type">;
 
-/** Which picked files may join a message already holding `held`: what the agent can use, the size and the count. */
+/** Which picked files may join a message: there is no application-level size or count limit. */
 export function admitAttachments<T extends Picked>(files: readonly T[], held: number, support: AgentAttachmentSupport) {
+  void held;
   const accepted: T[] = [];
   const refused: AttachmentRefusal[] = [];
   for (const file of files) {
     const reason: AttachmentRefusalReason | null =
       !support.files && !support.images ? "unsupported"
         : !support.files && !isUserAttachmentImage(file.type) ? "images-only"
-          : file.size > USER_ATTACHMENT_MAX_BYTES ? "too-large"
-            : held + accepted.length >= USER_ATTACHMENT_MAX_COUNT ? "too-many"
-              : null;
+          : null;
     if (reason) refused.push({ name: file.name, reason });
     else accepted.push(file);
   }
@@ -142,24 +141,27 @@ export function createAttachmentTray(support: () => AgentAttachmentSupport | nul
         return { name: file.name, reason: "unreadable" };
       }
     }
+    let thumbnail: Blob | null = null;
     let preview: string | null = null;
     if (image) {
       // The thumbnail is only a card image: a file the browser cannot draw here still goes to the agent as a file.
       try {
-        preview = URL.createObjectURL(await renderImageThumbnail(ready.file, ATTACHMENT_THUMBNAIL_SIZE));
+        thumbnail = await renderImageThumbnail(ready.file, ATTACHMENT_THUMBNAIL_SIZE);
+        preview = URL.createObjectURL(thumbnail);
       } catch {
         preview = null;
       }
     }
     return shallowReactive({
       id: randomId(), file: ready.file, name: ready.name, image,
-      preview, status: "ready" as const, uploaded: null,
+      thumbnail, preview, status: "ready" as const, uploaded: null,
     });
   }
 
   function release(item: PendingAttachment) {
     itemAttempt.delete(item);
     if (item.preview) URL.revokeObjectURL(item.preview);
+    item.thumbnail = null;
   }
 
   return {
@@ -188,6 +190,7 @@ export function createAttachmentTray(support: () => AgentAttachmentSupport | nul
       return Promise.all(
         batch.map(async (item) => {
           if (item.uploaded && (scope === undefined || item.uploadedScope === scope)) {
+            if (scope && item.thumbnail) cacheAttachmentThumbnail(scope, item.uploaded.path, item.thumbnail);
             return item.uploaded;
           }
           itemAttempt.set(item, generation);
@@ -200,6 +203,7 @@ export function createAttachmentTray(support: () => AgentAttachmentSupport | nul
               item.uploaded = uploaded;
               item.uploadedScope = scope;
               item.status = "ready";
+              if (scope && item.thumbnail) cacheAttachmentThumbnail(scope, uploaded.path, item.thumbnail);
             }
             return uploaded;
           } catch (error) {

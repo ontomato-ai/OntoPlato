@@ -11,7 +11,7 @@
     @ok="save"
   >
     <div class="table-edit-body" :class="{ 'has-nav': navTables.length }">
-      <!-- 左栏：本数据源的表清单（用户 2026-10-14：「像编辑关系/对象框那样左侧一栏表的列表，
+      <!-- 左栏：本数据来源的表清单（用户 2026-10-14：「像编辑关系/对象框那样左侧一栏表的列表，
            很明显地看到每个表的主键状态，一个弹框里搞定全部表」）——
            与「编辑关系 / 编辑对象」的切换栏同一套交互；状态徽标直接用表目标里的 `primary_key`（同一份事实）。 -->
       <aside v-if="navTables.length" class="table-edit-nav">
@@ -49,11 +49,11 @@
       <div class="table-edit-main">
       <div class="table-edit-topbar">
       <div class="table-edit-switcher">
-        <label class="table-edit-label">{{ $t('数据源') }}</label>
+        <label class="table-edit-label">{{ $t('数据来源') }}</label>
         <a-select
           v-model:value="selectedDatasourceId"
           :options="datasourceOptions"
-          :placeholder="$t('选择数据源')"
+          :placeholder="$t('选择数据来源')"
           @change="onDatasourceChange"
         />
         <label class="table-edit-label">{{ $t('表') }}</label>
@@ -71,7 +71,7 @@
         <strong>{{ currentTarget?.tableName || $t('表') }}</strong>
         <span v-if="currentTarget?.tableRef && currentTarget.tableRef !== currentTarget.tableName">{{ currentTarget.tableRef }}</span>
         <em>{{ currentTarget?.datasourceName || '' }}</em>
-        <!-- 与数据源树徽标同源（type-readiness 的表级 pending_review_count） -->
+        <!-- 与数据来源树徽标同源（type-readiness 的表级 pending_review_count） -->
         <a-tag
           v-if="currentTablePendingReviewCount > 0"
           color="orange"
@@ -89,7 +89,7 @@
       <div class="table-edit-section">
         <label
           class="table-edit-label"
-          :title="$t('仅文件型数据源可指定；主键决定每条记录的唯一标识，可留空（留空则发布时需要另行处理）')"
+          :title="$t('仅文件型数据来源可指定；主键决定每条记录的唯一标识，可留空（留空则发布时需要另行处理）')"
         > {{ $t('主键（记录唯一标识）') }} </label>
         <div class="table-edit-pk">
           <template v-if="primaryKeyFields.length">
@@ -135,7 +135,7 @@
       </div>
 
       <!-- 身份就绪（主键候选，2026-10-11）：文件源没有主键会在发布时硬阻断，
-           这里只给结论与依据，用户按需「采用候选」；关系型数据源主键来自 DDL。 -->
+           这里只给结论与依据，用户按需「采用候选」；关系型数据来源主键来自 DDL。 -->
       <div class="table-edit-section">
         <label
           class="table-edit-label"
@@ -334,8 +334,8 @@
                 :title="$t('值域画像只用于判断数据形态与枚举，不改变字段类型（类型以来源声明为准）')"
               > {{ fieldValueProfile(field) }} </span>
             </div>
-            <!-- 裁决结果与依据（只读一行小字）：与数据源树徽标同源，都取 type-readiness；
-                 关系型数据源的类型来自 DDL（权威），这里只显示「来自 DDL，无需确认」 -->
+            <!-- 裁决结果与依据（只读一行小字）：与数据来源树徽标同源，都取 type-readiness；
+                 关系型数据来源的类型来自 DDL（权威），这里只显示「来自 DDL，无需确认」 -->
             <div
               v-if="showVerdictLine(field)"
               class="table-edit-field-verdict"
@@ -501,7 +501,7 @@ const props = defineProps({
   // { datasourceId, datasourceName, tableName, tableRef, tableComment, primary_key,
   //   columns: [{ name, display_name, semantic_description, comment, type, primary_key }] }
   target: { type: Object, default: null },
-  // 文件型数据源的表列表（用于弹框内切换数据源/表）
+  // 文件型数据来源的表列表（用于弹框内切换数据来源/表）
   tables: { type: Array, default: () => [] },
 })
 
@@ -520,7 +520,7 @@ const edits = reactive({})
 const fields = ref([])
 
 // 布局（2026-10-11 重排，用户要求"左右分栏、层级拆清楚"）：
-//   顶行 = 选数据源/表 + 当前表摘要（待复核 / 身份结论 tag）；
+//   顶行 = 选数据来源/表 + 当前表摘要（待复核 / 身份结论 tag）；
 //   左栏 = **表级**内容（身份与主键结论、候选、表中文注释）——低频、量小；
 //   右栏 = **字段级**内容（字段明细表 + 整表"按值域重新确认"）——高频、量大，占据主体。
 // 这样"表的结论"和"字段的明细"不再上下堆叠，用户一眼能分清层级。
@@ -542,7 +542,7 @@ const primaryKeyFields = ref([])
 const initialPrimaryKey = ref([])
 const selectedDatasourceId = ref(null)
 const selectedTableName = ref(null)
-// 类型就绪摘要（2026-10-11）：与数据源树徽标读同一份 `type-readiness`
+// 类型就绪摘要（2026-10-11）：与数据来源树徽标读同一份 `type-readiness`
 const readiness = ref(null)
 const readinessColumns = ref({})
 const currentTableReadiness = ref(null)
@@ -556,7 +556,7 @@ const identityScanning = ref(false)
 const applyingIdentity = ref(false)
 let identityRequestId = 0
 
-// 关系型数据源：类型来自 DDL（权威），不挂待确认标记
+// 关系型数据来源：类型来自 DDL（权威），不挂待确认标记
 const DDL_DATASOURCE_TYPES = ['mysql', 'polardb', 'postgresql', 'oracle', 'sqlserver', 'dm']
 // 支持"按值域重新确认"的类型（与后端 LOCAL_STRUCTURED_SOURCE_TYPES 口径一致）
 const VALUE_REPAIR_DATASOURCE_TYPES = ['excel', 'csv', 'json', 'parquet', 'tsv', 'sql', 'staging']
@@ -770,7 +770,7 @@ const datasourceOptions = computed(() => {
     if (!seen.has(table.datasourceId)) {
       seen.set(table.datasourceId, {
         value: table.datasourceId,
-        label: table.datasourceName || t('数据源 {0}', [table.datasourceId]),
+        label: table.datasourceName || t('数据来源 {0}', [table.datasourceId]),
       })
     }
   }
@@ -828,7 +828,7 @@ const canRepairByValueProfile = computed(() => {
 
 const typeRepairHint = computed(() => {
   if (!canRepairByValueProfile.value) {
-    return t('关系型数据源的类型来自 DDL（权威），无需按值域重新确认')
+    return t('关系型数据来源的类型来自 DDL（权威），无需按值域重新确认')
   }
   if (!fields.value.length) return t('本表没有可确认的字段')
   return t('按实际数据重新确认本表 {0} 列；任一列不一致则整批不修改', [fields.value.length])
@@ -887,7 +887,7 @@ function aiReasonText(field = {}) {
   return t('依据不足，已交 AI 复核（{0}）', [reasons.map(reason => AI_REASON_LABELS[reason] || reason).join('、')])
 }
 
-/** 关系型数据源的类型来自 DDL（权威）：不挂待确认/待复核标记。 */
+/** 关系型数据来源的类型来自 DDL（权威）：不挂待确认/待复核标记。 */
 function showReviewMark(field = {}) {
   return !isDdlDatasource() && Boolean(reviewReasonText(field))
 }
@@ -979,9 +979,9 @@ function recommendedDiffers(field = {}) {
 }
 
 // ── 唯一标识（主键候选，2026-10-11）────────────────────────────────────────
-// 口径：文件型数据源经常没有主键，而"没有可执行身份规则"会在发布/同步时硬阻断，
+// 口径：文件型数据来源经常没有主键，而"没有可执行身份规则"会在发布/同步时硬阻断，
 // 所以要前置到接入阶段解决。类型与身份都由系统给结论，用户只做「复核 / 采用候选」。
-// 全量扫描（scan=true）按已落库的全部行统计唯一性，整个数据源一起扫，耗时；
+// 全量扫描（scan=true）按已落库的全部行统计唯一性，整个数据来源一起扫，耗时；
 // 因此弹框默认只拉 scan=false（声明主键），用户点「扫描全量」才真扫。
 //
 // 用户 2026-10-14（两件）：
@@ -1049,9 +1049,9 @@ const sampledIdentityNote = computed(() => {
 })
 
 const identityHint = computed(() => {
-  if (isDdlDatasource()) return t('关系型数据源的主键来自 DDL（权威），不需要在这里推断')
-  // 身份扫描是整个数据源一起扫，耗时与全部表的行数、列数相关
-  return t('按已落库的全部数据统计唯一性（整个数据源一起扫，宽表多时可能耗时数十秒）')
+  if (isDdlDatasource()) return t('关系型数据来源的主键来自 DDL（权威），不需要在这里推断')
+  // 身份扫描是整个数据来源一起扫，耗时与全部表的行数、列数相关
+  return t('按已落库的全部数据统计唯一性（整个数据来源一起扫，宽表多时可能耗时数十秒）')
 })
 
 /** 拉身份就绪摘要：`scan=false` 轻量，`scan=true` 全量扫描（会写会话缓存给树徽标复用）。 */
@@ -1073,7 +1073,7 @@ async function loadIdentityReadiness({ scan = false } = {}) {
     const tableName = String(target.tableName || '').trim().toLowerCase()
     identityReadiness.value = (Array.isArray(payload?.tables) ? payload.tables : [])
       .find(item => String(item?.table_name || '').trim().toLowerCase() === tableName) || null
-    // 全量扫描结果缓存到会话：数据源树徽标（N 表身份未定 / 主键候选待采用）复用它
+    // 全量扫描结果缓存到会话：数据来源树徽标（N 表身份未定 / 主键候选待采用）复用它
     if (scan) {
       setIdentityScanResult(datasourceId, payload)
       // 扫完立刻让壳重建资源树：徽标从「N 表身份未扫描」换成真实的候选/无身份数字
@@ -1147,7 +1147,7 @@ async function adoptIdentityCandidate(candidate = null) {
   }
 }
 
-/** 拉取类型就绪摘要（与数据源树徽标同源）；失败静默降级，不让弹框不可用。 */
+/** 拉取类型就绪摘要（与数据来源树徽标同源）；失败静默降级，不让弹框不可用。 */
 async function loadTypeReadiness() {
   const target = currentTarget.value
   const projectId = Number(props.projectId)
@@ -1249,7 +1249,7 @@ function togglePrimaryKey(fieldName, checked) {
 }
 
 // ── 字段级取值契约（关联键取值，2026-10-23）──────────────────────────────────
-// 数据源物化层设置：关系连接/对象身份解析时，如何从嵌套值（如明道「关联记录」
+// 数据来源物化层设置：关系连接/对象身份解析时，如何从嵌套值（如明道「关联记录」
 // `[{sid,name}]`）里取键。不改变原始值，也不影响展示/文本映射。
 const bindingEditor = reactive({
   open: false,
@@ -1388,7 +1388,7 @@ async function saveFieldBinding(clear = false) {
   const tableName = String(target.tableRef || target.tableName || '')
   const projectId = Number(props.projectId || 0)
   if (!datasourceId || !tableName || !projectId) {
-    message.error(t('缺少数据源/表/项目信息，无法保存'))
+    message.error(t('缺少数据来源/表/项目信息，无法保存'))
     return
   }
   if (!clear && bindingEditor.mode === 'path' && !bindingEditor.keyPath.trim()) {
@@ -1462,7 +1462,7 @@ function loadTarget(target) {
       evidenceHint,
     }
   }
-  // 换表/换数据源：先清掉上一张表的裁决信息，再按新目标拉摘要
+  // 换表/换数据来源：先清掉上一张表的裁决信息，再按新目标拉摘要
   readiness.value = null
   readinessColumns.value = {}
   currentTableReadiness.value = null
@@ -1491,9 +1491,9 @@ function onTableChange() {
   loadTarget(table)
 }
 
-// ── 左栏：本数据源的表清单（用户 2026-10-14）─────────────────────────────────
+// ── 左栏：本数据来源的表清单（用户 2026-10-14）─────────────────────────────────
 // 与「编辑关系 / 编辑对象」的切换栏同构：搜一条、点一条、改完接着下一条；
-// 状态徽标用表目标里的 `primary_key`（与弹框内主键区、数据源树徽标同一份事实，不另算）。
+// 状态徽标用表目标里的 `primary_key`（与弹框内主键区、数据来源树徽标同一份事实，不另算）。
 const navSearch = ref('')
 const navTables = computed(() => (props.tables || [])
   .filter(table => String(table?.datasourceId) === String(selectedDatasourceId.value))
@@ -1647,7 +1647,7 @@ async function save() {
   gap: 10px;
 }
 
-/* ── 左栏：本数据源的表清单（用户 2026-10-14）与「编辑关系/对象」的切换栏同一套数值 ─────────── */
+/* ── 左栏：本数据来源的表清单（用户 2026-10-14）与「编辑关系/对象」的切换栏同一套数值 ─────────── */
 .table-edit-body.has-nav { display: flex; align-items: flex-start; gap: 16px; }
 .table-edit-main { flex: 1 1 auto; min-width: 0; display: grid; gap: 10px; }
 .table-edit-nav {
@@ -1701,7 +1701,7 @@ async function save() {
   .table-edit-nav { flex: 1 1 auto; width: 100%; max-height: 28vh; padding-right: 0; border-right: 0; border-bottom: 1px solid #eef2f7; padding-bottom: 8px; }
 }
 
-/* 顶部固定区：切换数据源/表 + 当前表摘要（含待复核与身份结论 tag） */
+/* 顶部固定区：切换数据来源/表 + 当前表摘要（含待复核与身份结论 tag） */
 .table-edit-topbar {
   display: grid;
   gap: 8px;
@@ -1781,7 +1781,7 @@ async function save() {
 .table-edit-head span { color: #475569; font-size: 12px; }
 .table-edit-head em { color: #94a3b8; font-size: 11px; font-style: normal; }
 
-/* 表级待复核计数：与数据源树徽标同源（type-readiness 的 pending_review_count） */
+/* 表级待复核计数：与数据来源树徽标同源（type-readiness 的 pending_review_count） */
 .table-edit-head-review-tag {
   margin-inline-start: auto;
   font-size: 11px;

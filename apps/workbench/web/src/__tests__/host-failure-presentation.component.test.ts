@@ -132,7 +132,7 @@ it("shows an entry read failure in the shell, retries the same address and lets 
     expect(body.querySelector("[role=alert]")?.textContent).not.toContain(reason);
     const rail = element.querySelector("nav.platform-rail")!;
     const homeButton = await vi.waitFor(() => {
-      const button = rail.querySelector<HTMLButtonElement>(`button[title="${home.names.en}"]`);
+      const button = rail.querySelector<HTMLButtonElement>(`button[data-tooltip="${home.names.en}"]`);
       expect(button).not.toBeNull();
       return button!;
     });

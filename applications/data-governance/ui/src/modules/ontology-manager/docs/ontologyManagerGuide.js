@@ -67,7 +67,7 @@ export const ONTOLOGY_MANAGER_GUIDE_SECTIONS = [
         columns: [t('对比项'), t('本体工作台'), t('本体管理器')],
         rows: [
           [t('定位'), t('建模执行：AI 对话、建模画布、结构生成与调整'), t('治理与发布：结构化资产管理、版本生命周期、对外服务与消费治理')],
-          [t('内容'), t('数据源、依据、AI 会话、建模任务'), t('业务域、对象、属性、关系、映射、版本、能力、应用绑定')],
+          [t('内容'), t('数据来源、依据、AI 会话、建模任务'), t('业务域、对象、属性、关系、映射、版本、能力、应用绑定')],
           [t('典型操作'), t('“帮我建立订单域的对象和关系”'), t('确认结构 → 固化版本 → 绑定应用 → 签发密钥')],
           [t('数据可见性'), t('工作稿实时变化'), t('工作稿与历史固化版本并存，固化版本不可变')],
         ],
@@ -126,7 +126,7 @@ export const ONTOLOGY_MANAGER_GUIDE_SECTIONS = [
           { term: 'Action', en: 'Action', meaning: t('写操作类能力，会改变业务数据；调用需要确认和幂等键。'), where: t('结构治理 → Action') },
           { term: 'Function', en: 'Function', meaning: t('查询 / 计算类能力，只读或纯计算；平台内由受限代码执行。'), where: t('结构治理 → Function') },
           { term: t('能力锚点'), en: 'Capability Anchor', meaning: t('能力的四类依据：业务问题、本体对象、业务材料、实现和验证；未完成只能保存为草稿。'), where: t('能力编辑表单') },
-          { term: t('执行绑定'), en: 'Execution Binding', meaning: t('能力如何执行：绑定已有 http_api 数据源接口，或使用平台沙箱代码。'), where: t('能力编辑表单') },
+          { term: t('执行绑定'), en: 'Execution Binding', meaning: t('能力如何执行：绑定已有 http_api 数据来源接口，或使用平台沙箱代码。'), where: t('能力编辑表单') },
           { term: t('契约漂移'), en: 'Contract Drift', meaning: t('当前能力实现与已发布契约不一致，服务目录会把它标记为不可调用。'), where: t('服务目录') },
         ],
       },
@@ -354,7 +354,7 @@ export const ONTOLOGY_MANAGER_GUIDE_SECTIONS = [
           [t('用途'), t('写操作：审批、更新、提交等'), t('查询 / 计算：统计、金额计算等')],
           [t('数据影响'), t('改变业务数据'), t('只读或纯计算，不写数据')],
           [t('调用约束'), t('需要幂等键；可能要求人工确认'), t('按输入 Schema 直接执行')],
-          [t('执行方式'), t('绑定 http_api 数据源接口'), t('平台沙箱代码（发布代码版本）或外部接口')],
+          [t('执行方式'), t('绑定 http_api 数据来源接口'), t('平台沙箱代码（发布代码版本）或外部接口')],
         ],
       },
       {
@@ -370,7 +370,7 @@ export const ONTOLOGY_MANAGER_GUIDE_SECTIONS = [
           },
           {
             title: t('绑定执行方式'),
-            text: t('Action 绑定已通过连接验证的 http_api 数据源；Function 可用平台代码（先发布代码版本）或外部接口。'),
+            text: t('Action 绑定已通过连接验证的 http_api 数据来源；Function 可用平台代码（先发布代码版本）或外部接口。'),
           },
           {
             title: t('Function 代码：保存后在“代码与版本”生成'),
@@ -392,7 +392,7 @@ export const ONTOLOGY_MANAGER_GUIDE_SECTIONS = [
         type: 'tip',
         tone: 'warning',
         title: t('服务目录里能力不可调用的常见原因'),
-        text: t('能力未生效、未绑定本体对象、执行绑定缺失或数据源未验证、与已发布契约不一致（契约漂移）、尚未在本版本下成功试运行。点开服务详情可见具体阻断原因。'),
+        text: t('能力未生效、未绑定本体对象、执行绑定缺失或数据来源未验证、与已发布契约不一致（契约漂移）、尚未在本版本下成功试运行。点开服务详情可见具体阻断原因。'),
       },
     ],
   },

@@ -87,7 +87,7 @@ function getChannelText(channel) {
 function getRelatedTypeText(relatedType) {
   const typeMap = {
     ontology: t('本体建模'),
-    datasource: t('数据源'),
+    datasource: t('数据来源'),
     scheduled_task_run: t('定时任务'),
     system: t('系统通知'),
     sync: t('数据同步'),

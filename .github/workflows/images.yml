@@ -87,6 +87,17 @@ jobs:
             echo "MAVEN_SETTINGS_EOF"
           } >> "$GITHUB_ENV"
 
+      - name: Install workspace dependencies
+        run: |
+          npm install --global pnpm@9.15.9
+          pnpm install --frozen-lockfile
+
+      # Workbench compiles the native GeWu SDK with the workspace toolchain and DataGov frontends.
+      - name: Install native component build dependencies
+        run: |
+          npm ci --prefix services/sync-engine/frontend --no-audit --no-fund
+          npm ci --prefix applications/data-governance/ui --no-audit --no-fund
+
       # Cache refs live in a dedicated cache package (one ref per image and architecture).
       # Rehearsal runs (ci/** or manual dispatches on feature branches) read the mainline
       # cache without overwriting it.

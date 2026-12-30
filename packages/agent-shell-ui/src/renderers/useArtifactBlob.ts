@@ -1,4 +1,4 @@
-import { onBeforeUnmount, ref, watch } from "vue";
+import { onBeforeUnmount, ref, watch, type Ref } from "vue";
 import type { ArtifactRendererProps } from "../types";
 
 /** Reads an artifact once per identity and exposes load state; parse errors are the caller's. */
@@ -25,7 +25,7 @@ export function useArtifactText(props: ArtifactRendererProps) {
 }
 
 /** Object URL for binary artifacts, revoked when the artifact changes or the view unmounts. */
-export function useArtifactUrl(props: ArtifactRendererProps) {
+export function useArtifactUrl(props: ArtifactRendererProps, enabled: Ref<boolean> = ref(true)) {
   const url = ref<string | null>(null);
   const error = ref<string | null>(null);
   let request = 0;
@@ -34,11 +34,12 @@ export function useArtifactUrl(props: ArtifactRendererProps) {
     url.value = null;
   };
   watch(
-    () => props.artifact.id,
-    async () => {
+    [() => props.artifact.id, enabled],
+    async ([, canLoad]) => {
       const current = ++request;
       revoke();
       error.value = null;
+      if (!canLoad) return;
       try {
         const blob = await props.read();
         if (current === request) url.value = URL.createObjectURL(blob);
@@ -48,7 +49,10 @@ export function useArtifactUrl(props: ArtifactRendererProps) {
     },
     { immediate: true },
   );
-  onBeforeUnmount(revoke);
+  onBeforeUnmount(() => {
+    request++;
+    revoke();
+  });
   return { url, error };
 }
 

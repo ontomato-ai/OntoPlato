@@ -12,7 +12,7 @@
   "数据同步会话": "Data sync conversation",
   "项目 AI 会话": "Project AI conversation",
   "项目工作台会话": "Project workbench conversation",
-  "已回到建模工作台：点「手动建模」打开手动建模画布，或在数据源上打开「按数据源铺本体」（插件页里开不了它）": "Returned to the modeling workbench: click \"Manual modeling\" to open the manual modeling canvas, or open \"Build ontology from data source\" on a data source (it can't be opened from the plugin page).",
+  "已回到建模工作台：点「手动建模」打开手动建模画布，或在数据来源上打开「按数据来源铺本体」（插件页里开不了它）": "Returned to the modeling workbench: click \"Manual modeling\" to open the manual modeling canvas, or open \"Build ontology from data source\" on a data source (it can't be opened from the plugin page).",
   "正在加载本体管理器插件…": "Loading ontology manager plugin…",
   "治理建模会话": "Governance modeling conversation",
   "AI 会话": "AI conversation"

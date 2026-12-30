@@ -6,7 +6,7 @@
   "已是最新": "Up to date",
   "待复核 {0} 项": "Items to review: {0}",
   "查看兼容性问题": "View compatibility issues",
-  "数据源 ID {0}": "Data source ID {0}",
+  "数据来源 ID {0}": "Data source ID {0}",
   "映射定义 ID {0}": "Mapping definition ID {0}",
   "项目兼容性检查发现 {0} 项问题需要复核。": "The project compatibility check found {0} issues to review.",
   "项目兼容性检查正在后台进行，可以继续使用项目。": "The project compatibility check is running in the background. You can keep working.",

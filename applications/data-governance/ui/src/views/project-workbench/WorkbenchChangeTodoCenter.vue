@@ -9,13 +9,13 @@
   >
     <template #title>
       <div class="change-todo-title">
-        <strong>{{ $t('数据源变更') }}</strong>
+        <strong>{{ $t('数据来源变更') }}</strong>
       </div>
     </template>
 
     <div class="change-todo-body">
       <div class="change-todo-tab-row">
-        <WorkbenchSegmentedTabs v-model="activeTab" :options="changeTabs" :aria-label="$t('数据源变更')" />
+        <WorkbenchSegmentedTabs v-model="activeTab" :options="changeTabs" :aria-label="$t('数据来源变更')" />
       </div>
       <section
         class="change-todo-verdict"
@@ -52,7 +52,7 @@
           allow-clear
           size="small"
           class="change-todo-search"
-          :placeholder="$t('搜索表名、字段或数据源')"
+          :placeholder="$t('搜索表名、字段或数据来源')"
         >
           <template #prefix><SearchOutlined /></template>
         </a-input>
@@ -116,7 +116,7 @@
           </article>
         </div>
         <div v-else class="change-todo-empty">
-          {{ tabChanges.length ? $t('没有符合当前筛选条件的变更。') : (activeTab === 'records' ? $t('暂无数据源变更记录。') : $t('当前没有待处理的数据源变更。')) }}
+          {{ tabChanges.length ? $t('没有符合当前筛选条件的变更。') : (activeTab === 'records' ? $t('暂无数据来源变更记录。') : $t('当前没有待处理的数据来源变更。')) }}
         </div>
       </a-spin>
     </div>
@@ -258,7 +258,7 @@ function resourcePath(change) {
 }
 
 function sourceContext(change) {
-  const source = change.datasourceName || t('数据源')
+  const source = change.datasourceName || t('数据来源')
   return isDataBatch(change) && change.batchTableText ? `${source} / ${change.batchTableText}` : source
 }
 

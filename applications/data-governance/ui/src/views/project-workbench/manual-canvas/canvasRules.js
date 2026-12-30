@@ -856,7 +856,7 @@ function matchAttribute(lookup, field) {
 }
 
 function modeForMatch(field, attribute) {
-  // ① 文件型数据源有后端算好的 field_type_evidence/v1：直接采信结论（零误判）
+  // ① 文件型数据来源有后端算好的 field_type_evidence/v1：直接采信结论（零误判）
   const evidence = field?.typeEvidence
   if (evidence?.contract === 'field_type_evidence/v1' && String(evidence.status || '').toLowerCase() === 'confirmed') {
     if (evidence.direct_mapping_safe === true) return 'direct'

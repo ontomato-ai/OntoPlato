@@ -372,4 +372,77 @@ describe("presentation tools schema & same-batch sequential early-stop", () => {
     expect(waiting).toHaveBeenCalledWith(name, true);
     expect(waiting).toHaveBeenLastCalledWith(name, false);
   });
+
+  it.each([
+    { name: "observe_display" as const, args: {} as RuntimeJsonObject, expectedStatus: "observed" },
+    { name: "page_action" as const, args: { operation: "form.save" }, expectedStatus: "not_executed" },
+  ])("returns a clear timeout after the page view stays unavailable for $name", async ({ name, args, expectedStatus }) => {
+    vi.useFakeTimers();
+    try {
+      const fetchMock = vi.fn(async () => jsonResponse(name === "observe_display" ? {
+        status: "observed",
+        reason: "view_unavailable",
+        current: { known: false, reason: "view_unavailable" },
+      } : {
+        status: "not_executed",
+        reason: "view_unavailable",
+        operation: "form.save",
+        current: { known: false, reason: "view_unavailable" },
+      }));
+      const waiting = vi.fn();
+      const tool = createPresentationTools("r1", callback, createPresentationBatchController(), fetchMock, waiting)
+        .find((entry) => entry.declaration.name === name)!;
+      const pending = tool.execute({
+        toolCallId: "timeout-call", toolName: name, args, signal: new AbortController().signal,
+      });
+
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(180_000);
+      const result = await pending;
+
+      expect(JSON.parse((result.result.content[0] as { text: string }).text)).toMatchObject({
+        status: expectedStatus,
+        reason: "view_unavailable",
+        error: { code: "PRESENTATION_WAIT_TIMEOUT" },
+      });
+      expect(waiting.mock.calls).toEqual([[name, true], [name, false]]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("still resumes the original presentation call when the view returns within the recovery window", async () => {
+    vi.useFakeTimers();
+    try {
+      const startedAt = Date.now();
+      const fetchMock = vi.fn(async () => Date.now() - startedAt >= 142_000
+        ? jsonResponse({ status: "observed", reason: "current_display", current: samplePageSnapshot })
+        : jsonResponse({
+            status: "observed",
+            reason: "view_unavailable",
+            current: { known: false, reason: "view_unavailable" },
+          }));
+      const waiting = vi.fn();
+      const tool = createPresentationTools("r1", callback, createPresentationBatchController(), fetchMock, waiting)
+        .find((entry) => entry.declaration.name === "observe_display")!;
+      const pending = tool.execute({
+        toolCallId: "resume-call", toolName: "observe_display", args: {}, signal: new AbortController().signal,
+      });
+
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(142_001);
+      const result = await pending;
+
+      expect(JSON.parse((result.result.content[0] as { text: string }).text)).toMatchObject({
+        status: "observed",
+        reason: "current_display",
+        current: { known: true },
+      });
+      expect(fetchMock.mock.calls.length).toBeGreaterThan(1);
+      expect(waiting.mock.calls).toEqual([["observe_display", true], ["observe_display", false]]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

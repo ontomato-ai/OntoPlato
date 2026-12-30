@@ -30,6 +30,8 @@ const { width, resizing, startResize } = usePanelWidth();
 const icon = computed(() => artifactIcon(props.open.artifact.path));
 const title = computed(() => props.open.title || fileName(props.open.artifact.path));
 const expanded = ref(false);
+const previewRevision = ref(0);
+function reloadPreview() { previewRevision.value++; }
 const previewDialog = ref<HTMLDialogElement | null>(null);
 watch(expanded, async (value) => {
   await nextTick();
@@ -58,18 +60,18 @@ const { saving, failed, download } = useArtifactDownload(shell.readArtifact);
     <div v-if="!inline" class="panel-resize" role="separator" aria-orientation="vertical" @pointerdown.prevent="startResize" />
     <dialog ref="previewDialog" class="panel-content" :class="{ expanded }" :role="expanded ? 'dialog' : 'region'" :aria-label="title" :aria-modal="expanded || undefined" @keydown.escape.stop.prevent="close" @cancel.prevent="expanded = false" @close="expanded = false">
       <header v-if="showHeader || expanded" class="panel-header">
-        <button v-if="back" type="button" class="panel-button" :title="shell.labels.value.backToFile" :aria-label="shell.labels.value.backToFile" @click="emit('close')">
+        <button v-if="back" type="button" class="panel-button" :data-tooltip="shell.labels.value.backToFile" :aria-label="shell.labels.value.backToFile" @click="emit('close')">
           <ArrowLeft :size="17" />
         </button>
         <span class="panel-icon"><component :is="icon" :size="17" /></span>
         <span class="panel-heading">
-          <span class="panel-title" :title="title">{{ title }}</span>
+          <span class="panel-title" :data-tooltip="title">{{ title }}</span>
         </span>
-        <SlotOutlet :content="shell.slots.artifactActions" :scope="{ artifact: open.artifact, title, caption: open.caption }" />
+        <SlotOutlet :content="shell.slots.artifactActions" :scope="{ artifact: open.artifact, title, caption: open.caption, reload: reloadPreview }" />
         <button
           type="button"
           class="panel-button panel-download-button"
-          :title="shell.labels.value.download"
+          :data-tooltip="shell.labels.value.download"
           :aria-label="shell.labels.value.download"
           :disabled="saving"
           :aria-busy="saving"
@@ -78,11 +80,11 @@ const { saving, failed, download } = useArtifactDownload(shell.readArtifact);
           <Download :size="16" />
           <span class="panel-download-label">{{ shell.labels.value.download }}</span>
         </button>
-        <button type="button" class="panel-button panel-expand-button" :title="expanded ? shell.labels.value.collapse : shell.labels.value.expand" :aria-label="expanded ? shell.labels.value.collapse : shell.labels.value.expand" :aria-expanded="expanded" @click="expanded = !expanded">
+        <button type="button" class="panel-button panel-expand-button" :data-tooltip="expanded ? shell.labels.value.collapse : shell.labels.value.expand" :aria-label="expanded ? shell.labels.value.collapse : shell.labels.value.expand" :aria-expanded="expanded" @click="expanded = !expanded">
           <Minimize2 v-if="expanded" :size="16" />
           <Maximize2 v-else :size="16" />
         </button>
-        <button type="button" class="panel-button" :title="shell.labels.value.close" :aria-label="shell.labels.value.close" @click="close">
+        <button type="button" class="panel-button" :data-tooltip="shell.labels.value.close" :aria-label="shell.labels.value.close" @click="close">
           <X :size="17" />
         </button>
       </header>
@@ -90,7 +92,7 @@ const { saving, failed, download } = useArtifactDownload(shell.readArtifact);
         <button
           type="button"
           class="panel-download-button panel-strip-download"
-          :title="shell.labels.value.download"
+          :data-tooltip="shell.labels.value.download"
           :aria-label="shell.labels.value.download"
           :disabled="saving"
           :aria-busy="saving"
@@ -99,14 +101,14 @@ const { saving, failed, download } = useArtifactDownload(shell.readArtifact);
           <Download :size="16" />
           <span>{{ shell.labels.value.download }}</span>
         </button>
-        <button type="button" class="panel-button panel-expand-button" :title="shell.labels.value.expand" :aria-label="shell.labels.value.expand" :aria-expanded="expanded" @click="expanded = true">
+        <button type="button" class="panel-button panel-expand-button" :data-tooltip="shell.labels.value.expand" :aria-label="shell.labels.value.expand" :aria-expanded="expanded" @click="expanded = true">
           <Maximize2 :size="16" />
         </button>
       </div>
       <div class="panel-body">
         <p v-if="failed" class="panel-download-error" role="alert">{{ shell.labels.value.downloadFailed ?? shell.labels.value.loadFailed }}</p>
         <ArtifactView
-          :key="open.key"
+          :key="`${open.key}:${previewRevision}`"
           :run-id="open.referenceRunId"
           :path="open.artifact.path"
           :title="open.title"

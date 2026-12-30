@@ -55,7 +55,7 @@ const emit = defineEmits(['select-all', 'select'])
 </template>
 
 <style scoped>
-/* ⚠️ 这组值的事实源是手动建模画布的 `.mmc-ds-rail` / `.mmc-ds-item`（那边还有左画布「数据源」栏杆共用），
+/* ⚠️ 这组值的事实源是手动建模画布的 `.mmc-ds-rail` / `.mmc-ds-item`（那边还有左画布「数据来源」栏杆共用），
    改那边请同步这里 —— 见 `docs/lessons/linked-changes.md`「业务域栏杆」。 */
 .wb-domain-rail {
   position: absolute;

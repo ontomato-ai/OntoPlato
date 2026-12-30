@@ -17,10 +17,10 @@ export function resolveApiProviderKey(type, config = {}) {
   return ''
 }
 
-// 数据源类型**没有前端硬编码名单**：唯一事实源是后端连接器能力矩阵
+// 数据来源类型**没有前端硬编码名单**：唯一事实源是后端连接器能力矩阵
 // （GET /api/v1/data-access/connectors）。曾有一份硬编码名单，它和矩阵不是同一份
 // 事实源 —— 矩阵拿不到时会顶上来，多给出后端没有的类型（选了必然连不上），
-// 又漏掉插件提供的类型（达梦、自定义连接器）。现场要裁掉某类内置数据源，
+// 又漏掉插件提供的类型（达梦、自定义连接器）。现场要裁掉某类内置数据来源，
 // 用部署开关 DISABLED_DATASOURCE_TYPES。
 
 export const RELATIONAL_DATASOURCE_TYPES = Object.freeze([
@@ -37,7 +37,7 @@ export function isRelationalDatasourceType(type) {
 }
 
 export const resourceTabs = [
-  { key: 'data', label: t('数据源'), iconKey: 'database' },
+  { key: 'data', label: t('数据来源'), iconKey: 'database' },
   { key: 'knowledge', label: t('知识资产'), iconKey: 'book' },
   { key: 'objects', label: t('本体模型'), iconKey: 'object' },
   { key: 'questions', label: t('问答验证'), iconKey: 'question' },
@@ -51,15 +51,15 @@ export const analyticsSemanticTypeOptions = Object.freeze([
 ])
 
 /**
- * 「新增连接型数据源」动作（单一定义，多处复用）。
+ * 「新增连接型数据来源」动作（单一定义，多处复用）。
  * 用户 2026-09-25：创建类动作从资源树顶部上提到右栏标签栏的 + 下拉，空态里也用它，
  * 因此不能各处再抄一份（eventName/eventValue 是 ProjectWorkbench.handleWorkbenchPrimaryAction 的契约）。
  */
 export const CREATE_DATASOURCE_ACTION = Object.freeze({
   key: 'create-datasource',
-  label: t('新增连接型数据源'),
-  tooltip: t('新增连接型数据源'),
-  ariaLabel: t('新增连接型数据源'),
+  label: t('新增连接型数据来源'),
+  tooltip: t('新增连接型数据来源'),
+  ariaLabel: t('新增连接型数据来源'),
   iconKey: 'plus',
   eventName: 'tree-action',
   eventValue: 'create',
@@ -70,8 +70,8 @@ const workbenchPrimaryActionsByTab = {
     {
       key: 'upload-file-datasource',
       label: t('上传文件'),
-      tooltip: t('上传文件型数据源/文档'),
-      ariaLabel: t('上传文件型数据源/文档'),
+      tooltip: t('上传文件型数据来源/文档'),
+      ariaLabel: t('上传文件型数据来源/文档'),
       iconKey: 'upload',
       eventName: 'upload-file-datasource',
       className: 'pane-input-primary-action',
@@ -80,7 +80,7 @@ const workbenchPrimaryActionsByTab = {
     {
       key: 'configure-project-change-policy',
       label: t('变更策略'),
-      tooltip: t('配置当前项目的数据源结构与数据变更监测策略'),
+      tooltip: t('配置当前项目的数据来源结构与数据变更监测策略'),
       ariaLabel: t('配置项目变更策略'),
       iconKey: 'tool',
       eventName: 'configure-project-change-policy',
@@ -92,7 +92,7 @@ const workbenchPrimaryActionsByTab = {
     {
       key: 'upload-knowledge-document',
       label: t('上传'),
-      tooltip: t('上传文件提取知识，或选择已有数据源/文档发起知识提取'),
+      tooltip: t('上传文件提取知识，或选择已有数据来源/文档发起知识提取'),
       ariaLabel: t('上传文件提取知识'),
       iconKey: 'upload',
       eventName: 'knowledge-action',
@@ -141,7 +141,7 @@ const workbenchPrimaryActionsByTab = {
     {
       key: 'extract-business-questions',
       label: t('提取问题'),
-      tooltip: t('让 AI 从知识资产、数据源和当前本体中补充业务问题'),
+      tooltip: t('让 AI 从知识资产、数据来源和当前本体中补充业务问题'),
       ariaLabel: t('一键提取业务问题'),
       iconKey: 'thunderbolt',
       eventName: 'question-action',
@@ -207,7 +207,7 @@ export const resourceNavigationGroups = [
     label: t('建模素材'),
     items: [
       { key: 'knowledge', label: t('知识资产'), iconKey: 'book', tabKeys: ['knowledge'], defaultTab: 'knowledge' },
-      { key: 'data', label: t('数据源'), iconKey: 'database', tabKeys: ['data'], defaultTab: 'data' },
+      { key: 'data', label: t('数据来源'), iconKey: 'database', tabKeys: ['data'], defaultTab: 'data' },
     ],
   },
   {
@@ -318,7 +318,7 @@ export const rightPanelTabs = [
   { key: 'inspector', label: t('资源'), iconKey: 'file' },
 ]
 
-// 数据源/表/字段的「变更」TAB 已移除：变更统一到画布底部的「变更待办」入口集中处理
+// 数据来源/表/字段的「变更」TAB 已移除：变更统一到画布底部的「变更待办」入口集中处理
 export const inspectorTabs = [
   { key: 'detail', label: t('概览') },
   { key: 'issues', label: t('问题') },

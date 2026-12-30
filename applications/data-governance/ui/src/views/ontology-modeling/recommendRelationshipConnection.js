@@ -114,7 +114,7 @@ export function recommendRelationshipConnection(form, classes = [], mappings = [
   if (Object.keys(rule.table_sources || {}).length) {
     if (!hasScope(fromAlias, from) || !hasScope(toAlias, to)) return null
   } else {
-    // 无显式作用域的旧规则只能按两端身份主表还原，驱动侧必须另有数据源凭据。
+    // 无显式作用域的旧规则只能按两端身份主表还原，驱动侧必须另有数据来源凭据。
     if (!matches(from.scope, from.scope) || !matches(to.scope, to.scope)
       || fromAlias !== from.scope[1] || toAlias !== to.scope[1]
       || Number(rule.materialization_driver?.datasource_id) !== from.scope[0]) return null

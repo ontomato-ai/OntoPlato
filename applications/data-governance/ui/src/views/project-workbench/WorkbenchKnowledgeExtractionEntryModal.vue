@@ -108,7 +108,7 @@ function closeModal() {
 async function handleCreateTask() {
   if (!projectId.value) return
   if (createForm.value.source_kind === 'datasource' && !createForm.value.datasource_id) {
-    message.warning(t('请选择数据源'))
+    message.warning(t('请选择数据来源'))
     return
   }
   if (createForm.value.source_kind === 'document' && !createForm.value.document_file_ids?.length) {
@@ -122,7 +122,7 @@ async function handleCreateTask() {
     creating.value = false
     closeModal()
     // 成功提示统一由父组件（工作台 handleKnowledgeExtractionStarted）按真实结果显示：
-    // 文档任务直接交给 AI 对话执行，数据源任务只预填对话框等用户确认。
+    // 文档任务直接交给 AI 对话执行，数据来源任务只预填对话框等用户确认。
     // 这里不再自行报成功——提取进度弹框已随后台任务链路一并删除，
     // 本组件与父组件各报一次还会出现两条互相矛盾的提示。
     emit('started', response)
@@ -319,15 +319,15 @@ function isSupportedDocumentFile(file) {
       >
         <a-tab-pane
           key="datasource"
-          :tab="$t('数据源')"
+          :tab="$t('数据来源')"
         >
           <a-form-item
-            :label="$t('数据源')"
+            :label="$t('数据来源')"
             required
           >
             <a-select
               v-model:value="createForm.datasource_id"
-              :placeholder="$t('请选择数据源')"
+              :placeholder="$t('请选择数据来源')"
               :loading="loadingDataSources"
               style="width: 100%"
             >
@@ -341,7 +341,7 @@ function isSupportedDocumentFile(file) {
             </a-select>
           </a-form-item>
           <div class="source-feature-panel">
-            <div class="source-feature-title"> {{ $t('从数据源提取什么') }} </div>
+            <div class="source-feature-title"> {{ $t('从数据来源提取什么') }} </div>
             <ul class="source-feature-list">
               <li><strong>{{ $t('语义') }}</strong>{{ $t('：表与字段的中文名、注释、码表枚举 → 术语与属性语义。') }}</li>
               <li><strong>{{ $t('关系') }}</strong>{{ $t('：主键、唯一键、外键，加上全量值的重叠核验 → 可验证的来源关系（只提名候选，核验通过才落库，不按 ID 后缀猜关系）。') }}</li>

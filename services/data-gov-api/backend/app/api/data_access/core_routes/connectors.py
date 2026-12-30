@@ -10,6 +10,7 @@ from services.api_sources.identity import (
     normalize_api_source_identity,
 )
 from services.datasource_secret_service import hydrate_datasource_config
+from services.datasource_types import normalize_datasource_type
 
 router = APIRouter()
 
@@ -83,7 +84,7 @@ async def test_database_connection(
     应由各自的接入通道处理。连接器内部已处理 Docker 容器内 localhost 重写。
     """
     await verify_project_access(request.project_id, current_user, db)
-    connector_type = str(request.connector_type or "").strip().lower()
+    connector_type = normalize_datasource_type(request.connector_type)
     if connector_type == "tsv":
         connector_type = "csv"
     if connector_type in DOCUMENT_SOURCE_TYPES or connector_type in LOCAL_STRUCTURED_SOURCE_TYPES:
@@ -144,7 +145,7 @@ async def test_existing_datasource_connection(
     ))
     if datasource is None:
         raise NotFoundException("DataSource", datasource_id)
-    connector_type = str(datasource.type or "").strip().lower()
+    connector_type = normalize_datasource_type(datasource.type)
     if connector_type == "tsv":
         connector_type = "csv"
     if connector_type in DOCUMENT_SOURCE_TYPES or connector_type in LOCAL_STRUCTURED_SOURCE_TYPES:
@@ -226,6 +227,7 @@ async def create_datasource(
         requested_type,
         requested_config,
     )
+    datasource_type = normalize_datasource_type(datasource_type)
     if datasource_type == API_SOURCE_TYPE:
         from services.api_sources.definitions import prepare_api_datasource_config
 

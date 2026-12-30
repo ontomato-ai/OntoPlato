@@ -567,8 +567,6 @@ export default {
     "attachFailed": "Hochladen fehlgeschlagen",
     "attachRefusedUnsupported": "{name} wurde nicht hinzugefügt: Dieser Agent kann weder Dateien noch Bilder verwenden",
     "attachRefusedImagesOnly": "{name} wurde nicht hinzugefügt: Dieser Agent nimmt nur Bilder an",
-    "attachRefusedTooLarge": "{name} wurde nicht hinzugefügt: Eine Datei darf höchstens {size} groß sein",
-    "attachRefusedTooMany": "{name} wurde nicht hinzugefügt: Eine Nachricht kann höchstens {count} Anhänge enthalten",
     "attachRefusedUnreadable": "{name} wurde nicht hinzugefügt: Es lässt sich nicht als Bild lesen",
     "pageContext": "Aktuelle Seite: {page} ({url})",
     "selectionContext": "Ausgewählt: {selection}",

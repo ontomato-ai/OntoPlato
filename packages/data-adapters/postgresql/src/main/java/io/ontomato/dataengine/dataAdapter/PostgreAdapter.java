@@ -44,7 +44,7 @@ import io.ontomato.dataengine.util.HttpRequestUtil;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
-public class PostgreAdapter extends SandboxDataAdapter {
+public class PostgreAdapter extends JdbcDataAdapter {
 
 	private DataAdapterConnection connection;
 	private Map<String, Object> jsonRule;

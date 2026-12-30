@@ -36,6 +36,8 @@ public final class OntologyModelPanelDeclarations {
                 schema(of("relationships", array(TEXT)), "relationships"),
                 removedResult(OBJECT_TYPE, ATTRIBUTE).fluentPut("includeType",
                         of("from", "data.removed", "objectType", RELATIONSHIP)), false),
+        MATERIALIZE_OBJECT_TYPE("objectTypes.materialize", OBJECT_TYPE, "materializeObjectType", "objectType",
+                "objectTypeMaterialized", materializationResult(), changedResult(OBJECT_TYPE), false),
         DELETE_ATTRIBUTE("attributes.delete", ATTRIBUTE, "deleteAttribute", "attribute", "attributeDeleted", EMPTY,
                 removedResult(ATTRIBUTE, OBJECT_TYPE), true),
         DELETE_RELATIONSHIP("relationships.delete", RELATIONSHIP, "deleteRelationship", "relationship", "relationshipDeleted",
@@ -154,5 +156,15 @@ public final class OntologyModelPanelDeclarations {
         return schema(of("relationship", TEXT, "fromclass", TEXT, "toclass", TEXT, "desc", TEXT, "fromField", TEXT,
                         "toField", TEXT, "fromShowName", TEXT, "toShowName", TEXT),
                 "relationship", "fromclass", "toclass", "desc", "fromField", "toField");
+    }
+
+    private static JSONObject materializationResult() {
+        var addition = shape(of("table", TEXT, "column", TEXT, "type", TEXT), "table", "column", "type");
+        return schema(of("adapterType", TEXT,
+                        "createdTables", array(TEXT), "existingTables", array(TEXT),
+                        "addedColumns", array(addition),
+                        "createdRelationshipTables", array(TEXT), "existingRelationshipTables", array(TEXT)),
+                "adapterType", "createdTables", "existingTables", "addedColumns",
+                "createdRelationshipTables", "existingRelationshipTables");
     }
 }

@@ -119,6 +119,36 @@ it("keeps upstream grants and login tokens outside the worker and binds each cha
     expect(uploadHeaders.get("tk")).toBe("praxis-token");
     expect(uploadHeaders.get("x-ontomato-domain-id")).toBe("domain-1");
     expect(uploadHeaders.get("idempotency-key")).toBe("upload-1");
+    const bind = await workerFetch(bridge.baseUrl + "/knowledge/attribute-documents/bind", {
+      method: "POST", body: JSON.stringify({
+        class_name: "Customer", object_id: "customer-1", attribute_name: "profile",
+        document_id: "doc-1", space_id: "space-1",
+      }),
+      headers: { tk: environment.ONTOMATO_KNOWLEDGE_CALLBACK_TOKEN!, "content-type": "application/json" },
+    });
+    expect(bind.status).toBe(200);
+    const bindCallIndex = upstream.mock.calls.findIndex(([url]) =>
+      url.toString() === "https://workbench.example.org/api/episteme/attribute-documents/bind");
+    const bindHeaders = new Headers(upstream.mock.calls[bindCallIndex][1].headers);
+    expect(bindHeaders.get("tk")).toBe("praxis-token");
+    expect(bindHeaders.get("x-ontomato-domain-id")).toBe("domain-1");
+    const append = await workerFetch(bridge.baseUrl + "/knowledge/attribute-documents/append?wait=false", {
+      method: "POST", body: JSON.stringify({
+        class_name: "Customer", object_id: "customer-1", attribute_name: "profile",
+        section_title: "Follow-up", content: "Called about renewal.",
+      }),
+      headers: {
+        tk: environment.ONTOMATO_KNOWLEDGE_CALLBACK_TOKEN!, "content-type": "application/json",
+        "idempotency-key": "append-1",
+      },
+    });
+    expect(append.status).toBe(200);
+    const appendCallIndex = upstream.mock.calls.findIndex(([url]) =>
+      url.toString() === "https://workbench.example.org/api/episteme/attribute-documents/append?wait=false");
+    const appendHeaders = new Headers(upstream.mock.calls[appendCallIndex][1].headers);
+    expect(appendHeaders.get("tk")).toBe("praxis-token");
+    expect(appendHeaders.get("x-ontomato-domain-id")).toBe("domain-1");
+    expect(appendHeaders.get("idempotency-key")).toBe("append-1");
   } finally {
     await bridge.close();
   }
@@ -211,6 +241,37 @@ it("returns a simulated knowledge receipt for Action trials without forwarding u
       success: true,
       trial: true,
       documents: [{ id: "action-trial-upload", status: "simulated" }],
+    });
+    const bind = await workerFetch(bridge.baseUrl + "/knowledge/attribute-documents/bind", {
+      method: "POST",
+      body: JSON.stringify({
+        class_name: "Customer", object_id: "customer-1", attribute_name: "profile",
+        document_id: "doc-1", space_id: "space-1",
+      }),
+      headers: {
+        tk: environment.ONTOMATO_KNOWLEDGE_CALLBACK_TOKEN!,
+        "content-type": "application/json",
+      },
+    });
+    expect(await bind.json()).toEqual({
+      success: true, trial: true, linked: true,
+      class_name: "Customer", object_id: "customer-1", attribute_name: "profile",
+      document_id: "doc-1", space_id: "space-1",
+    });
+    const append = await workerFetch(bridge.baseUrl + "/knowledge/attribute-documents/append?wait=true", {
+      method: "POST",
+      body: JSON.stringify({
+        class_name: "Customer", object_id: "customer-1", attribute_name: "profile",
+        section_title: "Follow-up", content: "Called about renewal.",
+      }),
+      headers: {
+        tk: environment.ONTOMATO_KNOWLEDGE_CALLBACK_TOKEN!,
+        "content-type": "application/json", "idempotency-key": "append-trial",
+      },
+    });
+    expect(await append.json()).toEqual({
+      success: true, trial: true, document_id: "action-trial-document",
+      version_id: "action-trial-version", state: "simulated",
     });
     expect(upstream).not.toHaveBeenCalled();
   } finally {

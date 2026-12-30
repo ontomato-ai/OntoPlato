@@ -197,7 +197,7 @@
   "关系已创建": "Relationship created",
   "关系已更新": "Relationship updated",
   "管理数据同步服务提供的关系型目标驱动；停用后不会出现在目标配置中。": "Manage the relational target drivers provided by Data sync; disabled drivers do not appear in target configuration.",
-  "管理员确认后可供项目绑定使用；项目建模仍以用户资料、数据源和业务问题优先。": "After admin confirmation it can be bound and used by projects; project modeling still prioritizes user materials, data sources and business questions.",
+  "管理员确认后可供项目绑定使用；项目建模仍以用户资料、数据来源和业务问题优先。": "After admin confirmation it can be bound and used by projects; project modeling still prioritizes user materials, data sources and business questions.",
   "管理员已确认": "Confirmed by admin",
   "规范名称": "Canonical name",
   "规则域": "Rule domain",

@@ -50,7 +50,7 @@ function reason(error: AgentTaskError) {
       <CircleAlert v-else-if="task.status === 'failed'" :size="14" class="task-icon danger" />
       <Bot v-else :size="14" class="task-icon" />
       <span class="executor">{{ roleLabel }}</span>
-      <span class="detail" :title="task.title">{{ task.title }}</span>
+      <span class="detail" :data-tooltip="task.title">{{ task.title }}</span>
       <span class="status" :class="task.status">
         <span v-for="(label, state) in labels.status" :key="state" class="status-size" aria-hidden="true">{{ label }}</span>
         <span>{{ labels.status[task.status] }}</span>

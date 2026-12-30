@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.deps import get_current_user
 from app.models import User
+from app.gewu_session import session_draft_key, verify_session_ref
 from app.schemas_base import BaseResponse
 
 from ._common import verify_project_access
@@ -95,6 +96,7 @@ async def get_modeling_drafts(
     """列出该本体的建模草稿（不含正文）。"""
     await verify_project_access(project_id, current_user, db)
     drafts = await list_drafts(db, ontology_id=int(ontology_id), project_id=project_id)
+    drafts = [d for d in drafts if not session_draft_key(d.get("draft_key")) or d.get("created_by") == current_user.id]
     return BaseResponse.ok(
         message="建模草稿已查询",
         data={"drafts": drafts, "draft_count": len(drafts)},
@@ -119,6 +121,8 @@ async def save_modeling_draft(
     （该键在后端是整键覆盖），没有 CAS 时后写会把先写的裁决整片抹掉。
     """
     await verify_project_access(request.project_id, current_user, db)
+    if session_draft_key(request.draft_key):
+        return BaseResponse.fail(code=403, message="不能用手动画布覆盖隔离会话数据")
     data = await save_draft(
         db,
         project_id=request.project_id,
@@ -158,6 +162,8 @@ async def generate_modeling_draft(
 ):
     """确定性生成草稿（零 LLM）：把该机械直映的表直接写成草稿对象，段内合并进草稿。"""
     await verify_project_access(request.project_id, current_user, db)
+    if session_draft_key(request.draft_key):
+        return BaseResponse.fail(code=400, message="此标识保留给隔离会话，不能生成画布草稿")
     data = await generate_draft_from_tables(
         db,
         project_id=request.project_id,
@@ -352,6 +358,7 @@ async def read_modeling_draft(
 ):
     """读回草稿正文与最近一次编译结论。"""
     await verify_project_access(request.project_id, current_user, db)
+    await verify_session_ref(db, request, ontology_id, current_user.id)
     data = await read_draft(
         db,
         ontology_id=int(ontology_id or request.ontology_id or 0),
@@ -376,12 +383,14 @@ async def preview_modeling_draft(
 ):
     """编译预览（只读）：诊断 + 将新增/修改什么 + 与当前本体的 diff。"""
     await verify_project_access(request.project_id, current_user, db)
+    session = await verify_session_ref(db, request, ontology_id, current_user.id)
     data = await compile_draft(
         db,
         project_id=request.project_id,
         ontology_id=int(ontology_id or request.ontology_id or 0),
         draft_id=request.draft_id,
         draft_key=request.draft_key,
+        record_preview=not session,
     )
     if data.get("success") is False:
         return BaseResponse.fail(code=404, message=data.get("error") or "草稿不存在")
@@ -409,6 +418,8 @@ async def apply_modeling_draft(
 
     await verify_project_access(request.project_id, current_user, db)
     await _ensure_global_ontology_edit(db, current_user, request.project_id)
+    if await verify_session_ref(db, request, ontology_id, current_user.id):
+        return BaseResponse.fail(code=403, message="隔离会话数据不能通过手动画布写入本体")
     data = await apply_draft(
         db,
         project_id=request.project_id,
@@ -438,6 +449,7 @@ async def discard_modeling_draft(
 ):
     """作废草稿（只改状态，不删行：留痕）。"""
     await verify_project_access(request.project_id, current_user, db)
+    await verify_session_ref(db, request, ontology_id, current_user.id)
     data = await discard_draft(
         db,
         ontology_id=int(ontology_id or request.ontology_id or 0),

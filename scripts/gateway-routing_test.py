@@ -53,7 +53,7 @@ class GatewayRoutingTest(unittest.TestCase):
     return 200 "$request\\n";
   }}
 }}'''
-                for port, service in [(9001, "java"), (9002, "node"), (9004, "web"), (9005, "datagov")]
+                for port, service in [(9001, "java"), (9002, "node"), (9004, "web")]
             ))
             verify_dir = Path(temp) / "site-verify"
             verify_dir.mkdir()
@@ -72,7 +72,6 @@ class GatewayRoutingTest(unittest.TestCase):
                 "PUBLIC_BASE_PATH": prefix, "LEGACY_API_PREFIX": legacy,
                 "WORKBENCH_UPSTREAM": "127.0.0.1:9002", "WEB_UPSTREAM": "127.0.0.1:9004",
                 "JAVA_UPSTREAM": "127.0.0.1:9001",
-                "DATAGOV_API_UPSTREAM": "127.0.0.1:9005",
                 "WEB_MOUNT": web_mount,
             }.items():
                 args += ["--env", f"{key}={value}"]
@@ -113,15 +112,15 @@ class GatewayRoutingTest(unittest.TestCase):
                     ("/config.js", "/config.js", "node"),
                     ("/api/auth/publicKey", "/sso/publicKey", "java"),
                     ("/api/auth/verifyTicket", "/sso/verifyTicket", "java"),
-                    ("/apps/app-datagov-workbench/api/v1/health", "/api/v1/health", "datagov"),
-                    ("/apps/app-datagov-workbench/project/1/workbench", "/apps/app-datagov-workbench/project/1/workbench", "datagov"),
-                    ("/apps/app-datagov-workbench/sync/start", "/apps/app-datagov-workbench/sync/start", "datagov"),
                 ]:
                     for params in ["", query]:
                         with self.subTest(prefix=prefix, development=development, source=source, query=params):
                             self.assert_upstream(port, prefix + source + params, target + params, service)
                 self.assert_upstream(port, prefix + "/api/data-query/" + suffix + query,
                                      "/" + suffix + query, "java", method="POST")
+                for old_path in ("api/v1/health", "project/1/workbench", "sync/start"):
+                    status, upstream, _ = self.request(port, prefix + "/apps/app-datagov-workbench/" + old_path, "GET")
+                    self.assertEqual((status, upstream), (410, None))
                 for method, path in [("GET", "/internal/"), ("POST", "/internal/scheduled-agent/status"),
                                      ("POST", "/Internal/scheduled-agent/status")]:
                     with self.subTest(prefix=prefix, development=development, path=path):

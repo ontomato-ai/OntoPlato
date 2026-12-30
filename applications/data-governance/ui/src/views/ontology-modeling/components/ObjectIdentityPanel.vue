@@ -77,7 +77,7 @@ const staleSourceReference = computed(() => {
 const staleSourceText = computed(() => {
   const ref = staleSourceReference.value
   if (!ref) return ''
-  return t('历史来源仍记录为：数据源 {0} · 表 {1}{2}{3}。当前来源列表中未找到完全匹配项，请人工核对后重新选择；系统不会按同名表自动重绑。', [
+  return t('历史来源仍记录为：数据来源 {0} · 表 {1}{2}{3}。当前来源列表中未找到完全匹配项，请人工核对后重新选择；系统不会按同名表自动重绑。', [
     ref.datasourceId || t('未知'),
     ref.table,
     ref.schema ? ` · Schema ${ref.schema}` : '',
@@ -400,7 +400,7 @@ defineExpose({
           show-icon
           class="source-table-empty-alert"
           :message="$t('暂无可选的来源表')"
-          :description="$t('来源表来自左侧「数据」栏已接入并完成结构识别的数据源，资源列表加载完成前该下拉保持置灰。也可以先不选来源表，直接保存为纯语义对象，之后再补充来源与身份规则。')"
+          :description="$t('来源表来自左侧「数据」栏已接入并完成结构识别的数据来源，资源列表加载完成前该下拉保持置灰。也可以先不选来源表，直接保存为纯语义对象，之后再补充来源与身份规则。')"
         />
         <a-alert
           v-if="staleSourceReference"
@@ -414,7 +414,7 @@ defineExpose({
           :value="selectedSourceTableKey"
           :options="sourceTableOptions"
           :disabled="!sourceTableOptions.length"
-          :placeholder="$t('选择数据源 / Schema / 表')"
+          :placeholder="$t('选择数据来源 / Schema / 表')"
           show-search
           option-filter-prop="label"
           style="width: 100%"

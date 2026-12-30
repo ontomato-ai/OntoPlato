@@ -1,0 +1,209 @@
+{
+  "name": "格物 · 智能对话",
+  "description": "可复用的智能体会话面板：与平台内置会话组件一致，但向宿主面板开放 requestedSessionId / requestedAgentId 输入，便于工作台左栏历史会话直接切换同一份平台会话。",
+  "visibility": "domain",
+  "manifest": {
+    "state": {
+      "agentTarget": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:AgentDefinition"
+        }
+      },
+      "sessionTarget": {
+        "type": {
+          "kind": "object",
+          "objectType": "platform:AgentSession"
+        }
+      },
+      "requestedSessionId": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "external": true,
+        "default": ""
+      },
+      "requestedAgentId": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "external": true,
+        "default": ""
+      },
+      "requestedAgentKind": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "external": true,
+        "default": ""
+      },
+      "contextSuffix": {
+        "type": {
+          "kind": "json"
+        }
+      },
+      "selectedAgentDisplay": {
+        "type": {
+          "kind": "json"
+        }
+      },
+      "agentId": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
+      "sessionId": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
+      "artifact": {
+        "type": {
+          "kind": "json"
+        }
+      },
+      "busy": {
+        "type": {
+          "kind": "scalar",
+          "type": "boolean"
+        },
+        "default": false
+      },
+      "status": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
+      "draft": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "default": "",
+        "external": true
+      },
+      "cancelRunId": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        }
+      },
+      "reportSkill": {
+        "type": {
+          "kind": "scalar",
+          "type": "boolean"
+        },
+        "default": false
+      },
+      "diagnosisPath": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "external": true
+      },
+      "sessionApplicationId": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "external": true,
+        "default": "agents"
+      },
+      "conversationDescription": {
+        "type": {
+          "kind": "scalar",
+          "type": "string"
+        },
+        "external": true
+      }
+    },
+    "members": {
+      "agentPicker": {
+        "target": {
+          "panelId": "builtin-product-agents-picker"
+        },
+        "inputs": {
+          "agentTarget": {
+            "state": "agentTarget"
+          }
+        },
+        "outputs": {
+          "agentTarget": {
+            "state": "agentTarget"
+          },
+          "selectedAgentDisplay": {
+            "state": "selectedAgentDisplay"
+          }
+        }
+      },
+      "chat": {
+        "target": {
+          "projectionId": "builtin-product-agents-conversation-chat"
+        },
+        "inputs": {
+          "agentTarget": {
+            "state": "agentTarget"
+          },
+          "sessionTarget": {
+            "state": "sessionTarget"
+          },
+          "sessionId": {
+            "state": "requestedSessionId"
+          },
+          "agentId": {
+            "state": "requestedAgentId"
+          },
+          "agentKind": {
+            "state": "requestedAgentKind"
+          },
+          "sessionApplicationId": {
+            "state": "sessionApplicationId"
+          },
+          "description": {
+            "state": "conversationDescription"
+          },
+          "placeholder": {
+            "state": "conversationDescription"
+          },
+          "artifact": {
+            "state": "artifact"
+          },
+          "draft": {
+            "state": "draft"
+          }
+        },
+        "outputs": {
+          "agentTarget": {
+            "state": "agentTarget"
+          },
+          "sessionTarget": {
+            "state": "sessionTarget"
+          },
+          "agentId": {
+            "state": "agentId"
+          },
+          "artifact": {
+            "state": "artifact"
+          },
+          "draft": {
+            "state": "draft"
+          }
+        }
+      }
+    }
+  },
+  "content": {
+    "messages": {
+      "zh-CN": {
+        "panel.name": "智能对话"
+      }
+    }
+  }
+}

@@ -75,13 +75,13 @@ export function apiSourceFailedReleaseCandidateId(dispatch) {
 }
 
 export function apiBindingPresentation(binding = {}) {
-  const source = binding.datasource_name || (binding.datasource_id != null ? `数据源 #${binding.datasource_id}` : binding.provider_key || binding.connector_key || '未知数据源')
+  const source = binding.datasource_name || (binding.datasource_id != null ? `数据来源 #${binding.datasource_id}` : binding.provider_key || binding.connector_key || '未知数据来源')
   const table = binding.table_label || binding.resource_name || binding.remote_resource_id || `绑定 #${binding.id}`
   const technical = [
     binding.remote_resource_id != null && `资源 ID：${binding.remote_resource_id}`,
     binding.resource_name && `资源名：${binding.resource_name}`,
     binding.id != null && `绑定 ID：${binding.id}`,
-    binding.datasource_id != null && `数据源 ID：${binding.datasource_id}`,
+    binding.datasource_id != null && `数据来源 ID：${binding.datasource_id}`,
   ].filter(Boolean).join(' · ')
   return { source: String(source), table: String(table), label: `${source} · ${table}`, technical }
 }
@@ -114,7 +114,7 @@ export function frozenSourceRows(record) {
     if (![datasourceId, bindingId, resourceId, tableName, tableLabel, scanId].some(Boolean)) return null
     return {
       labelOrigin: text(source.display_label_origin),
-      datasourceName: text(source.datasource_name ?? context.datasource_name) || (datasourceId ? `数据源 #${datasourceId}` : '未知数据源'),
+      datasourceName: text(source.datasource_name ?? context.datasource_name) || (datasourceId ? `数据来源 #${datasourceId}` : '未知数据来源'),
       tableLabel,
       tableName: tableName || (resourceId ? `资源 ${resourceId}` : bindingId ? `绑定 #${bindingId}` : scanId ? `扫描 ${scanId}` : ''),
       bindingId,

@@ -47,7 +47,7 @@ const normalizedColumns = computed(() => (props.columns || []).map((column, inde
 }))
 
 // 2026-10-14 用户要求：**去掉行级"有没有问题"的判定展示**（「状态」列 + 问题筛选 + 单元格问题高亮）。
-// 理由：抽取类数据源几乎每行都被判"有问题"，既没有指导意义，又把预览弄得很吵；该判定一直没有做好。
+// 理由：抽取类数据来源几乎每行都被判"有问题"，既没有指导意义，又把预览弄得很吵；该判定一直没有做好。
 // 行级校验本身仍服务于文件准入与写入校验（后端 validate_row_values），这里只是不再展示。
 const emptyText = computed(() => (loading.value ? t('正在读取托管数据...') : t('暂无托管数据。')))
 
@@ -212,7 +212,7 @@ function describeRepairBlocker(code) {
     ])
   }
   if (code === 'source_pending_approval') {
-    return t('此数据源有 {0} 个待审批的变更批次，请先处理。', [repairPreview.value.pending_approval_count])
+    return t('此数据来源有 {0} 个待审批的变更批次，请先处理。', [repairPreview.value.pending_approval_count])
   }
   return t('修复受阻（{0}）。', [code])
 }
@@ -272,7 +272,7 @@ watch(
       </div>
     </header>
     <div class="managed-data-grid__filters">
-      <span>{{ $t('这里只展示托管数据本身；行级"有没有问题"的判定已移除（对抽取类数据源没有指导意义）。') }}</span>
+      <span>{{ $t('这里只展示托管数据本身；行级"有没有问题"的判定已移除（对抽取类数据来源没有指导意义）。') }}</span>
     </div>
     <a-alert
       v-if="error"

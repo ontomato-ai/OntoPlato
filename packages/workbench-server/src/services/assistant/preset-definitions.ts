@@ -1,5 +1,5 @@
 import type { AgentRef } from "@ontomato/contracts/agent-channel";
-import { defaultAssistantSkills } from "../../config/assistant-defaults";
+import { defaultAssistantSkills, regularAssistantSkills } from "../../config/assistant-defaults";
 import {
   platformSkillRef,
   type OntoplatoSkillCallback,
@@ -49,7 +49,7 @@ export const presetAgentDefinitions = {
     applicationId: "agents",
     name: "Assistant",
     description: "Ask questions about your data",
-    skills: withWorkflowOperator(defaultAssistantSkills),
+    skills: withWorkflowOperator(regularAssistantSkills),
     delegationTargets: [RETRIEVER_AGENT_REF] as readonly AgentRef[],
     icon: JSON.stringify({ key: "MessageSquare", color: "#EEF7FF" }),
   },
@@ -70,6 +70,47 @@ export const presetAgentDefinitions = {
     skills: withPageOperator(GOVERNANCE_SKILLS),
     delegationTargets: [] as readonly AgentRef[],
     icon: JSON.stringify({ key: "BookOpenCheck", color: "#EFFFF8" }),
+  },
+  "gewu-modeling": {
+    kind: "gewu-modeling",
+    applicationId: "app-datagov-workbench",
+    name: "格物建模助手",
+    description: "在格物工作台中基于当前可访问的数据源推进本体建模，并核对投影回读。",
+    skills: [] as readonly RuntimeSkillSelection[],
+    builtInSkills: [
+      { ...platformSkillRef("ontoplato-gewu-modeling"), preload: true },
+      platformSkillRef("gewu-mapping-rule-design"),
+      platformSkillRef("gewu-ontology-direct-mapping"),
+      platformSkillRef("gewu-ontology-incremental-modeling"),
+      { ...platformSkillRef("gewu-ontology-modeling"), preload: true },
+      platformSkillRef("gewu-ontology-modeling-report"),
+      platformSkillRef("ontoplato-gewu-questions"),
+      platformSkillRef("ontoplato-gewu-semantics"),
+      platformSkillRef("ontoplato-gewu-quality"),
+      platformSkillRef("ontoplato-gewu-extraction"),
+      { ...platformSkillRef("ontoplato-gewu-import"), preload: true },
+      DEFAULT_PAGE_OPERATOR_SKILL,
+    ],
+    supportedCallbacks: ["page-control"] as readonly OntoplatoSkillCallback[],
+    delegationTargets: [] as readonly AgentRef[],
+    icon: JSON.stringify({ key: "Workflow", color: "#EAF3FF" }),
+  },
+  "gewu-knowledge": {
+    kind: "gewu-knowledge",
+    applicationId: "app-datagov-workbench",
+    name: "格物知识访谈助手",
+    description: "在格物工作台中通过业务访谈沉淀有依据的对象、关系、术语、规则、流程与访谈纪要。",
+    skills: [] as readonly RuntimeSkillSelection[],
+    builtInSkills: [
+      { ...platformSkillRef("ontoplato-gewu-modeling"), preload: true },
+      { ...platformSkillRef("ontoplato-gewu-knowledge"), preload: true },
+      { ...platformSkillRef("ontoplato-gewu-extraction"), preload: true },
+      { ...platformSkillRef("ontoplato-gewu-questions"), preload: true },
+      DEFAULT_PAGE_OPERATOR_SKILL,
+    ],
+    supportedCallbacks: ["page-control"] as readonly OntoplatoSkillCallback[],
+    delegationTargets: [] as readonly AgentRef[],
+    icon: JSON.stringify({ key: "BookOpenCheck", color: "#FFF4E5" }),
   },
 } as const;
 
@@ -101,6 +142,8 @@ export const presetAgents: readonly PresetAgent[] = [
   presetAgentDefinitions.regular,
   presetAgentDefinitions.analysis,
   presetAgentDefinitions[GOVERNANCE_KIND],
+  presetAgentDefinitions["gewu-modeling"],
+  presetAgentDefinitions["gewu-knowledge"],
   { ...APP_BUILDER, kind: APP_BUILDER_KIND, skills: [] },
   { ...OPS_DIAGNOSIS, kind: OPS_DIAGNOSIS_KIND, skills: [], builtInSkills: OPS_DIAGNOSIS.skills },
   { ...RETRIEVAL_AGENT, skills: [], builtInSkills: RETRIEVAL_BUILT_IN_SKILLS },

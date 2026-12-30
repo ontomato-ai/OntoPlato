@@ -1024,10 +1024,28 @@ MIGRATIONS += (Migration("20261205_target_projection_invalidations", ("""
         invalidated_at timestamptz not null default now(), primary key(destination_key,member)
     )""",)),)
 
+MIGRATIONS += (Migration("20261225_lineage_refresh_state", ("""
+    create table if not exists sync_fact_refresh_states (
+        project_id bigint primary key,
+        source_fingerprint text not null,
+        status text not null,
+        attempts integer not null default 0,
+        next_attempt_at bigint,
+        last_attempt_at bigint not null,
+        last_success_at bigint,
+        error_code text,
+        error_status integer,
+        error_message text,
+        error_detail jsonb,
+        updated_at timestamptz not null default now()
+    )""",
+    "create index if not exists idx_sync_fact_refresh_due on sync_fact_refresh_states(status,next_attempt_at)",
+)),)
 CURRENT_MIGRATION_VERSION = MIGRATIONS[-1].version
 
 EXPECTED_TABLE_COLUMNS = {
     "target_projection_invalidations": frozenset("destination_key member receipt_boundary invalidated_at".split()),
+    "sync_fact_refresh_states": frozenset("project_id source_fingerprint status attempts next_attempt_at last_attempt_at last_success_at error_code error_status error_message error_detail updated_at".split()),
     "identity_destination_bindings": frozenset("location project_id generation identity_namespace owned_names first_batch_id updated_at".split()),
     "pipeline_object_absences": frozenset("run_id scan_id class_name rows".split()),
     "pipeline_closed_receipts": frozenset('run_id target_key kind name identity succeeded'.split()),
@@ -1084,6 +1102,7 @@ EXPECTED_TABLE_COLUMNS['target_structure_migrations'] = frozenset(
 
 EXPECTED_NULLABLE_COLUMNS = {
     "identity_destination_bindings": frozenset({"identity_namespace"}),
+    "sync_fact_refresh_states": frozenset("next_attempt_at last_success_at error_code error_status error_message error_detail".split()),
     "target_table_profiles": frozenset("lease result measured_at error_code".split()),
     "target_structure_migrations": frozenset("error_message".split()),
     "execution_schedules": frozenset("last_run_id last_error".split()),

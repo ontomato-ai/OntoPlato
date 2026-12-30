@@ -13,7 +13,7 @@ This directory contains the Docker Compose orchestration files, environment temp
 | `docker-compose.autoupdate.yml` | Optional Watchtower overlay for automatic application image updates (recommended for dev/test only). |
 | `.env.example` | Environment variable reference template; copy to `.env` before deployment. |
 | `initdb.sh` | First-run PostgreSQL initialization script that creates `DATA_ENGINE_DB` (default `ontoplato_engine`). |
-| `prepare-env.py` | Generates missing internal runtime and authentication secrets in `.env` while preserving existing values, and invokes the `agent-runtime` sandbox preflight (`--sandbox-preflight`). |
+| `prepare-env.py` | Generates missing internal runtime, authentication and DataGov shared secrets in `.env` while preserving existing values, and invokes the `agent-runtime` sandbox preflight (`--sandbox-preflight`). |
 | `runtime_policy.py` | Helper module used by `prepare-env.py` to load the `agent-runtime` host AppArmor/SELinux policy and verify Compose security settings. |
 | `identity-plugins.example.yaml` | External identity plugin registry template (used with `backend_data/identity-plugins/<plugin-id>/`). |
 

@@ -69,7 +69,7 @@ const datasourceOptions = computed(() => {
     const value = String(table.datasourceId)
     if (sourceMap.has(value)) continue
     sourceMap.set(value, {
-      label: table.datasourceName || t('数据源 {0}', [value]),
+      label: table.datasourceName || t('数据来源 {0}', [value]),
       value,
     })
   }
@@ -262,19 +262,19 @@ watch(
       v-else
       class="preview-context preview-context--empty"
     >
-      <span>{{ $t('请选择一个数据源表查看源数据。') }}</span>
+      <span>{{ $t('请选择一个数据来源表查看源数据。') }}</span>
     </div>
 
     <div class="preview-selectors">
       <label>
-        <span>{{ $t('数据源') }}</span>
+        <span>{{ $t('数据来源') }}</span>
         <a-select
           v-model:value="selectedDatasourceId"
           class="preview-selector"
           show-search
           option-filter-prop="label"
           :options="datasourceOptions"
-          :placeholder="$t('选择数据源')"
+          :placeholder="$t('选择数据来源')"
           @change="handleDatasourceChange"
         />
       </label>

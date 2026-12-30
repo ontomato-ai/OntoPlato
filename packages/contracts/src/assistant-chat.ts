@@ -18,6 +18,7 @@ import { AGENT_DEFINITION } from "./platform-object-types";
 import { skillCatalogDiagnosticsSchema } from "./skills";
 // What the agent can use attachments for is derived from its model when listed, never stored with its definition.
 export const assistantAgentDefinitionSchema = agentHostAgentSchema.omit({ workspaceBound: true, attachments: true }).extend({
+  showInAgentPicker: z.boolean().default(true),
   executionUserId: z.string().trim().min(1).nullable(),
   engine: runtimeKeySchema.nullable().default(null),
   modelSelection: modelSelectionSchema,
@@ -74,6 +75,7 @@ export const assistantAgentInputSchema = assistantAgentDefinitionSchema
   })
   .extend({
     name: assistantAgentDefinitionSchema.shape.name.trim().min(1),
+    showInAgentPicker: assistantAgentDefinitionSchema.shape.showInAgentPicker.removeDefault().optional(),
     executionUserId: assistantAgentDefinitionSchema.shape.executionUserId.optional(),
     sortOrder: assistantAgentDefinitionSchema.shape.sortOrder.removeDefault().optional(),
     modelSelection: modelSelectionSchema.default({ modelId: null }),

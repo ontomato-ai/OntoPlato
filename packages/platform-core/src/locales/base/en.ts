@@ -930,8 +930,6 @@ export default {
     "attachFailed": "Upload failed",
     "attachRefusedUnsupported": "{name} wasn't added: this agent can't use files or images",
     "attachRefusedImagesOnly": "{name} wasn't added: this agent only takes images",
-    "attachRefusedTooLarge": "{name} wasn't added: a file can be at most {size}",
-    "attachRefusedTooMany": "{name} wasn't added: a message can carry at most {count} attachments",
     "attachRefusedUnreadable": "{name} wasn't added: it can't be read as an image",
     "pageAgentUnavailable": "This page's agent is unavailable: no enabled agent you can use carries the page operation skill, or the agent the page names has gone. Ask a domain administrator to check the page's configuration.",
     "pageContext": "Current page: {page} ({url})",
@@ -1496,7 +1494,13 @@ export default {
       "modelUsage": "Model usage",
       "favorite": "Favorite",
       "recentVisit": "Recent visit",
-      "agentSession": "Session"
+      "agentSession": "Session",
+      "syncApiSource": "SyncApiSource",
+      "syncFlow": "SyncFlow",
+      "syncTool": "SyncTool",
+      "syncBatch": "Sync batch",
+      "syncTarget": "Sync target",
+      "syncModel": "Sync model"
     },
     "relations": {
       "object-type": {
@@ -1620,6 +1624,7 @@ export default {
           "canMaintain": "Whether the current caller may edit the identity or delete this domain application.",
           "managed": "Whether the Java installation record marks this application as market-managed. Returned in the maintainable application list.",
           "canEditEntries": "Whether the current caller has Edit permission to edit this domain panel application's entry table.",
+          "allowSharing": "Whether users may create read-only share links for this product-layer application. Disabled by default.",
           "allowStandalone": "Whether this application can be opened standalone without the platform sidebar and expose an external link.",
           "externalLink": "The standalone entry link exposed when standalone opening is enabled; omitted when disabled.",
           "entry": "The application's landing path with an optional renderer and home path.",

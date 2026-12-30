@@ -567,8 +567,6 @@ export default {
     "attachFailed": "上傳失敗",
     "attachRefusedUnsupported": "{name} 未新增：目前的智慧體用不上檔案和圖片",
     "attachRefusedImagesOnly": "{name} 未新增：目前的智慧體只能接收圖片",
-    "attachRefusedTooLarge": "{name} 未新增：單一檔案不能超過 {size}",
-    "attachRefusedTooMany": "{name} 未新增：每則訊息最多 {count} 個附件",
     "attachRefusedUnreadable": "{name} 未新增：無法作為圖片讀取",
     "pageContext": "目前頁面：{page}（{url}）",
     "selectionContext": "已選取：{selection}",

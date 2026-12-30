@@ -1,0 +1,135 @@
+{
+  "componentId": "domain-component:71288792-a687-40ec-8510-431948c97a95",
+  "role": "presentation",
+  "meaning": "平台会话和正式模型联动",
+  "data": {
+    "edges": {
+      "results": [
+        "panelRecordList"
+      ],
+      "required": true
+    },
+    "nodes": {
+      "results": [
+        "panelRecordList"
+      ],
+      "required": true
+    },
+    "history": {
+      "results": [
+        "platform:AgentSession/History"
+      ],
+      "required": true,
+      "runtimeParams": [
+        "before"
+      ]
+    },
+    "sessions": {
+      "results": [
+        "panelRecordQuery"
+      ],
+      "required": false
+    },
+    "attributes": {
+      "results": [
+        "panelRecordList"
+      ],
+      "required": true
+    },
+    "candidates": {
+      "results": [
+        "panelRecordList"
+      ],
+      "required": true
+    },
+    "sourceConfig": {
+      "results": [
+        "panelFormDescription"
+      ],
+      "required": false
+    },
+    "sourceRecord": {
+      "results": [
+        "panelRecord"
+      ],
+      "required": false
+    },
+    "newAttributeForm": {
+      "results": [
+        "panelFormDescription"
+      ],
+      "required": true
+    },
+    "editAttributeForm": {
+      "results": [
+        "panelFormDescription"
+      ],
+      "required": true
+    },
+    "newObjectTypeForm": {
+      "results": [
+        "panelFormDescription"
+      ],
+      "required": true
+    },
+    "editObjectTypeForm": {
+      "results": [
+        "panelFormDescription"
+      ],
+      "required": true
+    },
+    "newRelationshipForm": {
+      "results": [
+        "panelFormDescription"
+      ],
+      "required": true
+    },
+    "editRelationshipForm": {
+      "results": [
+        "panelFormDescription"
+      ],
+      "required": true
+    }
+  },
+  "inputs": {
+    "attrTarget": {
+      "kind": "object",
+      "objectType": "platform:Attribute"
+    },
+    "edgeTarget": {
+      "kind": "object",
+      "objectType": "platform:Relationship"
+    },
+    "nodeTarget": {
+      "kind": "object",
+      "objectType": "platform:ObjectType"
+    },
+    "agentTarget": {
+      "kind": "object",
+      "objectType": "platform:AgentDefinition"
+    },
+    "archiveTarget": {
+      "kind": "object",
+      "objectType": "platform:AgentSession"
+    },
+    "sessionTarget": {
+      "kind": "object",
+      "objectType": "platform:AgentSession"
+    }
+  },
+  "outputs": {
+    "selectedEdge": {
+      "kind": "object",
+      "objectType": "platform:Relationship"
+    },
+    "selectedNode": {
+      "kind": "object",
+      "objectType": "platform:ObjectType"
+    }
+  },
+  "ports": {
+    "props": [],
+    "events": [],
+    "slots": []
+  }
+}

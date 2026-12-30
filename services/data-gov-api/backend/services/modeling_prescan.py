@@ -1446,23 +1446,34 @@ async def load_scan_tables(
     if truncated:
         rows = rows[: int(max_tables)]
 
+    from services.api_sources.identity import is_api_source_type
+    from services.api_sources.modeling_evidence import api_identity, ready_bindings
+
+    api_ids = {ds.id for _, ds in rows if is_api_source_type(getattr(ds, "type", None))}
+    bindings = await ready_bindings(db, project_id, api_ids)
+
     def _table_facts(schema: Any, datasource: Any) -> dict[str, Any]:
         metadata = schema.semantic_metadata if isinstance(schema.semantic_metadata, dict) else {}
         # 身份口径统一走 table_identity：用户确认业务键 > 表级声明主键 > 列级标记。
         # 只读表级 primary_key 会漏掉"用户在页面/对话里确认的业务键"。
         from services.table_identity import resolve_table_identity
 
-        identity = resolve_table_identity(
-            schema,
-            config=datasource.config if isinstance(getattr(datasource, "config", None), dict) else {},
-        )
+        config = datasource.config if isinstance(getattr(datasource, "config", None), dict) else {}
+        columns = [_slim_column(item) for item in _as_list(schema.columns)]
+        if datasource.id in api_ids:
+            binding = bindings.get((datasource.id, schema.table_ref or schema.table_name), {})
+            identity = api_identity(schema, binding, config)
+            for column in columns:
+                column["primary_key"] = column["name"] in identity["fields"]
+        else:
+            identity = resolve_table_identity(schema, config=config)
         return {
             "datasource_id": int(datasource.id),
             "datasource_name": _text(datasource.name),
             "table_name": _text(schema.table_name),
             "table_comment": _text(schema.table_comment),
             "row_count": schema.row_count,
-            "columns": [_slim_column(item) for item in _as_list(schema.columns)],
+            "columns": columns,
             "foreign_keys": _as_list(schema.foreign_keys),
             # ── 2026-11-01 接线：把落库时被丢掉的结构事实带回判据 ──
             # 来源对象种类：table / partitioned_table / view / materialized_view。

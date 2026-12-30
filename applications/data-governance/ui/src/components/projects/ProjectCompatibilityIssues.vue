@@ -14,7 +14,7 @@ defineProps({
           {{ $t('映射定义 ID {0}', [issue.locator.mapping_definition_id]) }}
         </small>
         <small v-if="issue.locator?.datasource_id != null">
-          {{ $t('数据源 ID {0}', [issue.locator.datasource_id]) }}
+          {{ $t('数据来源 ID {0}', [issue.locator.datasource_id]) }}
         </small>
       </li>
     </ul>

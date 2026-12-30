@@ -250,6 +250,18 @@ it("offers the same complete set as available at the agents platform entrance", 
   expect(nonStorageOwnerCalls()).toEqual([]);
 });
 
+it("keeps hidden agents in the authorized conversation candidates and marks them for the picker", async () => {
+  const facts = candidateFacts();
+  mocks.channelAgents.mockResolvedValueOnce([
+    { ...preset, show_in_agent_picker: false },
+    { ...custom, enabled: true },
+  ]);
+  const candidates = await planDirectoryRead("conversationCandidates", { applicationId: "agents" });
+  const offered = panelRecordListSchema.parse(await candidates.plan.present([facts], candidates.context));
+  expect(offered.find(row => row.primaryKey === presetId)?.outputs?.showInAgentPicker).toBe(false);
+  expect(offered.find(row => row.primaryKey === customId)?.outputs).not.toHaveProperty("showInAgentPicker");
+});
+
 it("forwards non-empty starterPrompts on conversationCandidates rows", async () => {
   const facts = candidateFacts();
   const prevAgents = mocks.channelAgents.getMockImplementation();

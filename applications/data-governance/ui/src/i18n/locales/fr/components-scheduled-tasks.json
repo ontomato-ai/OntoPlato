@@ -46,7 +46,7 @@
   "例如 0 23 * * 1-5": "Par exemple 0 23 * * 1-5",
   "例如 夜间继续完善售后本体": "Par exemple continuer à affiner l'ontologie après-vente la nuit",
   "每次运行创建独立 AI 会话，可追溯执行链、产物与结果。": "Chaque exécution crée une conversation IA distincte, ce qui permet de tracer la chaîne d'exécution, les artefacts et les résultats.",
-  "每次运行读取当前项目的最新数据源、本体、知识资产与映射结果。": "Chaque exécution lit les dernières sources de données, l'ontologie, les actifs de connaissances et les résultats de mappage du projet courant.",
+  "每次运行读取当前项目的最新数据来源、本体、知识资产与映射结果。": "Chaque exécution lit les dernières sources de données, l'ontologie, les actifs de connaissances et les résultats de mappage du projet courant.",
   "每天": "Tous les jours",
   "每月": "Tous les mois",
   "每月 {0} 日": "Le {0} de chaque mois",

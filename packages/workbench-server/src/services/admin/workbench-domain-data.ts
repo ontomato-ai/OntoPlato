@@ -32,6 +32,11 @@ export const WORKBENCH_DOMAIN_TABLES: readonly WorkbenchDomainTableSpec[] = [
     deleteSql: (t) =>
       `DELETE FROM ${t("assistant_session_states")} WHERE session_id IN (SELECT id FROM ${t("assistant_sessions")} WHERE domain_id=$1)`,
   },
+  {
+    table: "assistant_report_edits",
+    deleteSql: (t) =>
+      `DELETE FROM ${t("assistant_report_edits")} WHERE session_id IN (SELECT id FROM ${t("assistant_sessions")} WHERE domain_id=$1)`,
+  },
   { table: "assistant_sessions", deleteSql: (t) => `DELETE FROM ${t("assistant_sessions")} WHERE domain_id=$1` },
   {
     table: "assistant_auxiliary_sessions",
@@ -113,6 +118,11 @@ export const WORKBENCH_NON_DOMAIN_TABLES: ReadonlySet<string> = new Set([
   "kv_store",
   "workbench_service_log",
   "workbench_service_log_cleanup",
+  // Compliance records outlive domain configuration deletion and expire only through the audited retention cycle.
+  "audit_events",
+  "audit_archive_batches",
+  "assistant_qa_records",
+  "compliance_retention_state",
 ]);
 
 export function assertValidDomainId(domainId: string): string {

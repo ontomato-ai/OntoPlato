@@ -3,6 +3,8 @@ package io.ontomato.dataengine.controller;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -27,6 +29,7 @@ import io.ontomato.dataengine.service.identity.PraxisCallerRegistrations.Coordin
 import io.ontomato.dataengine.service.identity.SaTokenIdentityService;
 import io.ontomato.dataengine.service.identity.UserCredentials;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -98,8 +101,8 @@ class PraxisStepCredentialControllerTest {
     };
 
     when(workflows.queryPublishedSteps("wf-1", "d1", 2)).thenReturn(active.getSteps());
-    when(subjects.subjectsInDomain("d1"))
-        .thenReturn(List.of(new MemberSubjectDirectory.Subject("u-alice", "alice-login", "Alice", Set.of())));
+    when(subjects.activeMemberByReference("d1", "alice-login"))
+        .thenReturn(Optional.of(new MemberSubjectDirectory.MemberIdentity("u-alice", "alice-login", "Alice")));
     when(executionIdentity.requireTarget("d1", "u-alice")).thenReturn(alice);
     when(credentials.forOwner("d1", "u-alice")).thenReturn("internal-key-alice");
 
@@ -112,6 +115,7 @@ class PraxisStepCredentialControllerTest {
         .andExpect(jsonPath("$.executionUserId").value("u-alice"))
         .andExpect(jsonPath("$.loginCode").value("alice-login"))
         .andExpect(jsonPath("$.apiKey").value("internal-key-alice"));
+    verify(subjects, never()).subjectsInDomain("d1");
   }
 
   @Test
@@ -146,7 +150,7 @@ class PraxisStepCredentialControllerTest {
   void refusesDisabledMember() throws Exception {
     when(workflows.queryPublishedSteps("wf-1", "d1", 2))
         .thenReturn(activeWorkflow(2, StepActorPolicy.MODE_AGENT, "u-disabled").getSteps());
-    when(subjects.subjectsInDomain("d1")).thenReturn(List.of());
+    when(subjects.activeMemberByReference("d1", "u-disabled")).thenReturn(Optional.empty());
     when(executionIdentity.requireTarget("d1", "u-disabled"))
         .thenThrow(new AgentHttpException(403, "EXECUTION_USER_INVALID", "disabled"));
 

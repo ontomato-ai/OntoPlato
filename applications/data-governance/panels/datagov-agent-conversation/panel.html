@@ -1,0 +1,9 @@
+<div id="app" class="agents-conversation">
+  <Projection slot="chat" @error="reportConversationError">
+    <template #message-actions="{ sessionId, runId }">
+      <OperationButton v-if="diagnosisPath && sessionId && runId" class="conversation-diagnosis-action" operation="diagnoseTurn"
+        icon="wrench" icon-only text hide-when-unavailable :notify-success="false"
+        :parameters="{ runId }" @done="openDiagnosis" />
+    </template>
+  </Projection>
+</div>

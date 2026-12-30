@@ -313,23 +313,28 @@ async def _target_mapping_state(db, *, project_id, ontology_id, target, lock=Tru
     from sqlalchemy import select
     from app.models import OntologyAttribute, OntologyEntity, OntologyFieldMapping
 
+    def scoped(query):
+        if lock:
+            return query.with_for_update().execution_options(populate_existing=True)
+        return query
+
     query = select(OntologyEntity).where(OntologyEntity.project_id == int(project_id),
             OntologyEntity.ontology_id == int(ontology_id), OntologyEntity.entity_key == str(target))
-    entity = await db.scalar(query.with_for_update() if lock else query)
+    entity = await db.scalar(scoped(query))
     if entity is None:
         return None, [], []
     attributes = (
-        await db.execute(
+        await db.execute(scoped(
             select(OntologyAttribute)
             .where(OntologyAttribute.ontology_id == int(ontology_id), OntologyAttribute.entity_id == entity.id)
             .order_by(OntologyAttribute.id.asc())
-        )
+        ))
     ).scalars().all()
     attribute_ids = [int(attribute.id) for attribute in attributes if attribute.id is not None]
     mappings = []
     if attribute_ids:
         mappings = (
-            await db.execute(
+            await db.execute(scoped(
                 select(OntologyFieldMapping)
                 .where(
                     OntologyFieldMapping.project_id == int(project_id),
@@ -337,7 +342,7 @@ async def _target_mapping_state(db, *, project_id, ontology_id, target, lock=Tru
                     OntologyFieldMapping.attribute_id.in_(attribute_ids),
                 )
                 .order_by(OntologyFieldMapping.id.asc())
-            )
+            ))
         ).scalars().all()
     return entity, attributes, mappings
 
@@ -517,19 +522,27 @@ async def replace_target_mapping_source(
     }
 
 
-async def preview_composition(db, payload, conversation):
+async def preview_composition(db, payload, conversation, *, native=False):
     from sqlalchemy import select
     from app.models import OntologyGraphLayout, OntologyModel
     from services.canvas_composition_dataset import CanvasCompositionRequest, materialize_canvas_composition
     from app.services.mapping_value_executor import canonical_type
     from services.object_composition_logical import (
-        _join_column_steps, _normalized_joins, _source_parts, join_preview_plan_digest, normalize_join_plan,
+        _join_column_steps, _native_plan_state, _normalized_joins, _source_parts,
+        join_preview_plan_digest, normalize_join_plan,
     )
+    from services.ontology_locks import OntologyLockedError
 
     plan = payload.get('composition_plan')
     project = getattr(conversation, 'project_id', None) or payload.get('project_id')
     target = payload.get('composition_target')
     try:
+        native_feedback = {}
+        if native:
+            state = await _native_plan_state(db, payload, conversation)
+            plan, native_feedback = state.plan, state.feedback
+            if plan['kind'] == 'union':
+                return {'success': True, 'outcome': 'preview_only', 'feedback': native_feedback}, 'completed', True
         if plan is None and project and target and payload.get('ontology_id'):
             stored = await db.scalar(select(OntologyGraphLayout).where(
                 OntologyGraphLayout.project_id == int(project),
@@ -584,22 +597,26 @@ async def preview_composition(db, payload, conversation):
             'joins': joins, 'columns': outputs,
         })
         result = await materialize_canvas_composition(db, project_id=int(project), request=request, preview=True)
-        return {'success': True, 'outcome': 'preview_only', 'feedback': {
-            **result, 'plan_digest': plan_digest(plan), 'stored_digest': stored_digest,
+        feedback = native_feedback if native else {
+            'plan_digest': plan_digest(plan), 'stored_digest': stored_digest,
             'preview_plan_digest': join_preview_plan_digest(plan, project_id=int(project), ontology_id=int(payload['ontology_id'])),
-        }}, 'completed', True
-    except (ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
+        }
+        return {'success': True, 'outcome': 'preview_only', 'feedback': {**result, **feedback}}, 'completed', True
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError, SyntaxError, OntologyLockedError) as exc:
         return {'success': False, 'error': str(exc)}, 'validation_failed', False
 
 
-async def materialize(db, payload, conversation):
+async def materialize(db, payload, conversation, *, native=False):
     """Persist logical composition lineage; never create a staging dataset."""
-    from services.object_composition_logical import save_logical_composition
+    from services.object_composition_logical import _save_native_logical_composition, save_logical_composition
+    from services.ontology_locks import OntologyLockedError
 
     try:
         async with db.begin_nested():
+            if native:
+                return await _save_native_logical_composition(db, payload, conversation)
             return await save_logical_composition(db, payload, conversation, require_preview=True)
-    except ValueError as exc:
+    except (ValueError, SyntaxError, KeyError, IndexError, TypeError, AttributeError, OntologyLockedError) as exc:
         return {'success': False, 'error': str(exc)}, 'validation_failed', False
 
 

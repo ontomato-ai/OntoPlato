@@ -10,7 +10,7 @@
     <template #title>
       <div class="quality-history-title">
         <strong>{{ $t('质量评估报告历史') }}</strong>
-        <span>{{ datasourceName || $t('全部数据源') }}</span>
+        <span>{{ datasourceName || $t('全部数据来源') }}</span>
       </div>
     </template>
 

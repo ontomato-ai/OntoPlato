@@ -22,6 +22,7 @@ import io.ontomato.dataengine.core.bean.User;
 import io.ontomato.dataengine.core.utils.Constants;
 import io.ontomato.dataengine.core.utils.UserEncryptUtil;
 import io.ontomato.dataengine.service.sys.panel.GovernanceRefusals;
+import io.ontomato.dataengine.service.audit.PlatformAuditClient;
 import io.ontomato.dataengine.service.identityplugin.ExternalIdentityResolver;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig;
 import io.ontomato.dataengine.service.identityplugin.IdentityPluginConfig.Capability;
@@ -65,6 +66,12 @@ public class SSOSvcImpl implements SSOSvc {
     @Autowired(required = false)
     AccountLifecycle accountLifecycle;
     final UpstreamCredentialStore upstreamCredentials;
+    private PlatformAuditClient audit;
+
+    @Autowired(required = false)
+    public void setAuditClient(PlatformAuditClient audit) {
+        this.audit = audit;
+    }
 
     public SSOSvcImpl(UserSvc userSvc, UserPermissionSvc userPermissionSvc, SSOProps props) {
         this(userSvc, userPermissionSvc, props, IdentityPluginRegistry.empty(), null, null, null);
@@ -205,7 +212,7 @@ public class SSOSvcImpl implements SSOSvc {
             }
             throw GovernanceRefusals.authDomainNotAuthorized();
         }
-        signInDomainUser(detail);
+        signInDomainUser(detail, "password");
         return detail;
     }
 
@@ -355,7 +362,7 @@ public class SSOSvcImpl implements SSOSvc {
             discardPendingUpstreamCredentials(ticket);
             return TicketRedemptionResult.invalid();
         }
-        String tk = signInDomainUser(detail);
+        String tk = signInDomainUser(detail, "ticket");
         activateUpstreamCredentials(ticket, tk, detail.getId(), detail.getDomainId());
         return TicketRedemptionResult.signedIn(detail, tk);
     }
@@ -368,7 +375,7 @@ public class SSOSvcImpl implements SSOSvc {
                     GovernanceRefusals.currentCopy().get("auth.error.domainNotAuthorized"),
                     "The user is not authorized to access domain [" + domainId + "]");
         }
-        String ticket = loginTickets.createTicket(signInDomainUser(detail));
+        String ticket = loginTickets.createTicket(signInDomainUser(detail, "identity-provider"));
         bindPendingUpstreamCredentials(ticket, pluginId, detail.getId(), detail.getDomainId(), credentials);
         return new PluginTicketIssueResult(ticket, false, LoginTicketStore.LOGIN_TICKET_TIMEOUT_SECONDS);
     }
@@ -399,7 +406,7 @@ public class SSOSvcImpl implements SSOSvc {
         return all.stream().filter(d -> allowedDomains.contains(d.id())).toList();
     }
 
-    private String signInDomainUser(UserDetail detail) {
+    private String signInDomainUser(UserDetail detail, String method) {
         Long policyTimeout = accountLifecycle == null ? null : accountLifecycle.signInTimeout(detail.getId());
         Long memberTimeout = accountLifecycle == null ? null
                 : accountLifecycle.memberSignIn(detail.getId(), detail.getDomainId());
@@ -415,6 +422,7 @@ public class SSOSvcImpl implements SSOSvc {
         }
         StpUtil.login(detail.getId(), login);
         StpUtil.getTokenSession().set(Constants.USER_KEY, detail);
+        if (audit != null) audit.loginSucceeded(detail, method);
         return StpUtil.getTokenValue();
     }
 
@@ -440,8 +448,17 @@ public class SSOSvcImpl implements SSOSvc {
     public Object logout() {
         if (StpUtil.isLogin()) {
             String token = StpUtil.getTokenValue();
+            User user = null;
+            try {
+                user = SaTokenSession.getUserByToken(token);
+            } catch (RuntimeException ignored) {
+                // Logout must proceed even when the session snapshot can no longer be read for audit.
+            }
             StpUtil.logout();
-            if (upstreamCredentials != null) upstreamCredentials.revokeSession(token);
+            if (audit != null) audit.logout(user);
+            if (upstreamCredentials != null) {
+                upstreamCredentials.revokeSession(token);
+            }
         }
         return true;
     }

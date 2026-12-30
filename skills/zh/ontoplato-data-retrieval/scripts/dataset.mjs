@@ -347,7 +347,7 @@ function reportError(error, exitCode = 1) {
 }
 
 // packages/skill-scripts/src/entries/data-retrieval-dataset.mjs
-import { writeFile, mkdir, rename, rm } from "node:fs/promises";
+import { writeFile, link, mkdir, rename, rm } from "node:fs/promises";
 import { randomUUID, createHash } from "node:crypto";
 import path4 from "node:path";
 import { fileURLToPath } from "node:url";
@@ -837,13 +837,65 @@ async function resolveConnection(channel, {
 
 // packages/skill-scripts/src/entries/data-retrieval-dataset.mjs
 var skillDir = path4.resolve(path4.dirname(fileURLToPath(import.meta.url)), "..");
+async function deliveryInput(files, meta, parameters = {}) {
+  const { columnLabels, ...description } = meta;
+  const sourceFiles = await collectFunctionFiles(files, "work");
+  return { ...description, recipe: { kind: "files", files: sourceFiles, parameters, columnLabels } };
+}
+function outputPath(target) {
+  const output = path4.resolve(target);
+  const root = path4.resolve(process.env.ONTOMATO_OUTPUT_DIR ?? "outputs");
+  if (!target.endsWith(".dataset.json") || !output.startsWith(root + path4.sep))
+    throw new Error("Write .dataset.json files under outputs/");
+  return output;
+}
+async function deliveryKey(hash) {
+  const keyFile = `work/.dataset-${hash}.json`;
+  try {
+    return (await readJsonFile(keyFile)).key;
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+  const key = randomUUID();
+  const temporary = `work/.dataset-key-${key}.tmp`;
+  try {
+    await writeFile(temporary, JSON.stringify({ key }), { flag: "wx" });
+    try {
+      await link(temporary, keyFile);
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+      return (await readJsonFile(keyFile)).key;
+    }
+    return key;
+  } finally {
+    await rm(temporary, { force: true });
+  }
+}
+async function readBatch(files, options) {
+  if (files.length !== 1 || Object.keys(options).length)
+    throw new Error("Use deliver-batch @work/deliveries.json [--active]");
+  const batch = await readJsonFile(files[0]);
+  if (!Array.isArray(batch) || !batch.length)
+    throw new Error("A delivery manifest must contain a non-empty array");
+  const outputs = /* @__PURE__ */ new Set();
+  const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+  for (const [index, item] of batch.entries()) {
+    if (!isObject(item) || !Array.isArray(item.files) || !item.files.length || !item.files.every((file) => typeof file === "string" && file.length > 0) || !isObject(item.meta) || item.params !== void 0 && !isObject(item.params) || typeof item.out !== "string")
+      throw new Error(`Invalid files, meta, params, or out for delivery ${index + 1}`);
+    const output = outputPath(item.out);
+    if (outputs.has(output)) throw new Error(`Duplicate delivery output: ${item.out}`);
+    outputs.add(output);
+  }
+  return batch;
+}
 async function main() {
   const [command, ...flags] = process.argv.slice(2);
   const active = flags.includes("--active");
   const args = flags.filter((flag) => flag !== "--active");
-  if (!["deliver", "preview", "begin", "close"].includes(command))
-    throw new Error("Use deliver work/query.json --meta @delivery.json [--out outputs/result.dataset.json]");
+  if (!["deliver", "deliver-batch", "preview", "begin", "close"].includes(command))
+    throw new Error("Use deliver work/query.json --meta @delivery.json or deliver-batch @work/deliveries.json");
   const { files, options } = fileArguments(args, ["--meta", "--params", "--out"]);
+  const batch = command === "deliver-batch" ? await readBatch(files, options) : null;
   const retrievalConn = await resolveConnection("retrieval", {
     cwd: process.cwd(),
     skillDir,
@@ -867,29 +919,26 @@ async function main() {
   };
   let input = {};
   if (command === "begin") input = await readJsonFile(files[0]);
-  else if (command !== "close") {
+  else if (command === "deliver" || command === "preview") {
     if (!options["--meta"]) throw new Error("--meta @delivery.json is required");
-    const { columnLabels, ...description } = await readJsonFile(options["--meta"]);
-    const sourceFiles = await collectFunctionFiles(files, "work");
-    input = { ...description, recipe: {
-      kind: "files",
-      files: sourceFiles,
-      parameters: options["--params"] ? await readJsonFile(options["--params"]) : {},
-      columnLabels
-    } };
+    input = await deliveryInput(
+      files,
+      await readJsonFile(options["--meta"]),
+      options["--params"] ? await readJsonFile(options["--params"]) : {}
+    );
   }
-  async function call(route, body, extra2 = {}, raw = false) {
+  async function call(route2, body, extra2 = {}, raw = false) {
     const useCallback = !active && retrievalConn.mode === "callback";
     let operation;
     if (useCallback) {
-      const match = route.match(/^\/([^/]+)\/runs\/([^/]+)\/outputs(?:\/([^/]+)(\/content)?)?$/);
-      const close = route.match(/^\/([^/]+)\/skill-runs\/([^/]+)\/close$/);
-      if (route === "/skill-runs") operation = { operation: "begin", key: extra2["Idempotency-Key"], input: body };
+      const match = route2.match(/^\/([^/]+)\/runs\/([^/]+)\/outputs(?:\/([^/]+)(\/content)?)?$/);
+      const close = route2.match(/^\/([^/]+)\/skill-runs\/([^/]+)\/close$/);
+      if (route2 === "/skill-runs") operation = { operation: "begin", key: extra2["Idempotency-Key"], input: body };
       else if (close) operation = { operation: "close", retrievalId: close[1], retrievalRunId: close[2] };
       else if (match) operation = { operation: body === void 0 ? match[4] ? "content" : "status" : "submit", retrievalId: match[1], retrievalRunId: match[2], key: match[3] ?? extra2["Idempotency-Key"], ...body === void 0 ? {} : { input: body } };
       else throw new Error("Unsupported host retrieval operation");
     }
-    const targetUrl = useCallback ? retrievalConn.baseUrl : active ? `${ontologyConn.baseUrl}/ontology/retrievals${route}` : `${retrievalConn.baseUrl}${route}`;
+    const targetUrl = useCallback ? retrievalConn.baseUrl : active ? `${ontologyConn.baseUrl}/ontology/retrievals${route2}` : `${retrievalConn.baseUrl}${route2}`;
     const response = await fetch(targetUrl, {
       method: useCallback ? "POST" : body === void 0 ? "GET" : "POST",
       headers: { ...baseHeaders, ...extra2 },
@@ -924,16 +973,16 @@ async function main() {
   if (!active && (command === "begin" || !state)) {
     if (!input.question) throw new Error("External delivery requires begin @question.json first");
     const body = { question: input.question, ...state?.id ? { retrievalId: state.id } : {} };
-    let key2 = randomUUID();
+    let key = randomUUID();
     try {
       const pending = await readJsonFile("work/.retrieval-begin.json");
       if (JSON.stringify(pending.body) !== JSON.stringify(body)) throw new Error("A different begin intent is unresolved");
-      key2 = pending.key;
+      key = pending.key;
     } catch (error) {
       if (error.code !== "ENOENT") throw error;
     }
-    await writeFile("work/.retrieval-begin.json", JSON.stringify({ key: key2, body }));
-    state = await call("/skill-runs", body, { "Idempotency-Key": key2 });
+    await writeFile("work/.retrieval-begin.json", JSON.stringify({ key, body }));
+    state = await call("/skill-runs", body, { "Idempotency-Key": key });
     await writeFile("work/.retrieval-run.json", JSON.stringify(state));
     await rm("work/.retrieval-begin.json", { force: true });
     if (command === "begin") {
@@ -946,44 +995,54 @@ async function main() {
     console.log("Closed");
     process.exit(0);
   }
-  const hash = createHash("sha256").update(JSON.stringify([state.runId, input])).digest("hex");
-  const target = options["--out"] ?? `outputs/result-${hash.slice(0, 12)}.dataset.json`;
-  const output = path4.resolve(target), outRoot = path4.resolve(process.env.ONTOMATO_OUTPUT_DIR ?? "outputs");
-  if (!target.endsWith(".dataset.json") || !output.startsWith(outRoot + path4.sep))
-    throw new Error("Write .dataset.json files under outputs/");
-  const keyFile = `work/.dataset-${hash}.json`;
-  let key;
-  try {
-    key = (await readJsonFile(keyFile)).key;
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-    key = randomUUID();
-    await writeFile(keyFile, JSON.stringify({ key }));
-  }
   const extra = active ? {} : { "X-Ontomato-Run-Id": state.runId, "X-Ontomato-Session-Id": state.sessionId };
-  await call(`/${state.id}/runs/${state.runId}/outputs`, input, { ...extra, "Idempotency-Key": key });
-  let result;
-  do {
-    result = await call(`/${state.id}/runs/${state.runId}/outputs/${key}`, void 0, extra);
-    if (result.running) await new Promise((resolve) => setTimeout(resolve, 250));
-  } while (result.running);
-  if (result.error) throw payloadError(result.error);
-  if (command === "preview") {
-    console.log(JSON.stringify(result.dataset, null, 2));
-    process.exit(0);
+  const route = `/${state.id}/runs/${state.runId}/outputs`;
+  async function executeDelivery(input2, target) {
+    const hash = createHash("sha256").update(JSON.stringify([state.runId, input2])).digest("hex");
+    target ??= `outputs/result-${hash.slice(0, 12)}.dataset.json`;
+    const output = outputPath(target);
+    const key = await deliveryKey(hash);
+    await call(route, input2, { ...extra, "Idempotency-Key": key });
+    let result;
+    do {
+      result = await call(`${route}/${key}`, void 0, extra);
+      if (result.running) await new Promise((resolve) => setTimeout(resolve, 250));
+    } while (result.running);
+    if (result.error) throw payloadError(result.error);
+    const { rows, columns, truncation, execution, recipe } = result.dataset;
+    if (command === "preview") return result.dataset;
+    await mkdir(path4.dirname(output), { recursive: true });
+    const temporary = path4.resolve("work", `.dataset-${randomUUID()}.tmp`);
+    try {
+      await writeFile(temporary, await call(`${route}/${key}/content`, void 0, extra, true));
+      await rename(temporary, output);
+    } finally {
+      await rm(temporary, { force: true });
+    }
+    return {
+      path: target,
+      rowCount: rows.length,
+      columns,
+      truncation,
+      receiptId: execution.receiptId,
+      ...rows.length <= 10 ? { rows } : {},
+      filesSha256: recipe.filesSha256
+    };
   }
-  await mkdir(path4.dirname(output), { recursive: true });
-  const temporary = path4.resolve("work", `.dataset-${key}.tmp`);
-  await writeFile(temporary, await call(`/${state.id}/runs/${state.runId}/outputs/${key}/content`, void 0, extra, true));
-  await rename(temporary, output);
-  console.log(JSON.stringify({
-    path: target,
-    rowCount: result.dataset.rows.length,
-    columns: result.dataset.columns,
-    truncation: result.dataset.truncation,
-    receiptId: result.dataset.execution.receiptId,
-    ...result.dataset.rows.length <= 10 ? { rows: result.dataset.rows } : {},
-    filesSha256: result.dataset.recipe.filesSha256
-  }));
+  if (!batch) {
+    const result = await executeDelivery(input, options["--out"]);
+    console.log(JSON.stringify(result, null, command === "preview" ? 2 : void 0));
+    return;
+  }
+  for (const { files: files2, meta, params, out } of batch) {
+    try {
+      const result = await executeDelivery(await deliveryInput(files2, meta, params), out);
+      console.log(JSON.stringify(result));
+    } catch (error) {
+      const { status, code, message, params: params2 } = errorBody(error);
+      console.log(JSON.stringify({ path: out, error: { status, code, message, params: params2 } }));
+      process.exitCode = 1;
+    }
+  }
 }
 main().catch(reportError);

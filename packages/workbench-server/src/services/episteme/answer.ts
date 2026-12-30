@@ -140,7 +140,7 @@ async function factEvidence(caller: EpistemeCaller, input: Input, signal?: Abort
     const evidence: Evidence[] = [];
     for (const dataset of files.slice(0, 4)) {
       const payload = await readKnowledgeDataset(caller, started.sessionRef.sessionId, dataset.id, signal);
-      if (payload.truncation || !payload.rows.length || payload.rows.length > 30 || JSON.stringify(payload.rows).length > 24_000) continue;
+      if (!payload.rows.length && !payload.truncation) continue;
       evidence.push({ citation: { kind: "fact", id: dataset.id, title: payload.title || (caller.credentials.locale?.startsWith("zh") ? "业务查询结果" : "Business query result"),
         href: "#/episteme?" + new URLSearchParams({ view: "facts", retrievalId: started.sessionRef.sessionId, datasetId: dataset.id }) },
       content: payload });
@@ -201,9 +201,18 @@ export async function answerKnowledge(caller: EpistemeCaller, input: Input, dest
       if (readable.size !== documents.evidence.length) sentences = [];
     }
   }
+  let partialFacts = false;
   for (const fact of facts) {
-    const { rows, columns } = datasetPayload.parse(fact.content);
-    for (const row of rows.slice(0, Math.max(0, 24 - sentences.length))) {
+    const { rows, columns, truncation } = datasetPayload.parse(fact.content);
+    if (truncation || rows.length > Math.max(0, 24 - sentences.length) || JSON.stringify(rows).length > 24_000) {
+      partialFacts = true;
+      const text = caller.credentials.locale?.startsWith("zh")
+        ? `查询返回 ${rows.length} 行数据。${truncation ? "来源结果不完整，请缩小查询范围并核对引用中的数据。" : "请打开引用中的数据集查看完整结果。"}`
+        : `The query returned ${rows.length} rows. ${truncation ? "The source result is incomplete. Narrow the query and review the cited data." : "Open the cited dataset to view the complete result."}`;
+      sentences.push({ text, citations: [fact.citation] });
+      continue;
+    }
+    for (const row of rows) {
       const values = columns.filter(column => row[column.key] != null).map(column => {
         const value = row[column.key];
         return (column.label || column.key) + ': ' + (typeof value === "string" ? value : JSON.stringify(value));
@@ -212,7 +221,7 @@ export async function answerKnowledge(caller: EpistemeCaller, input: Input, dest
     }
   }
   const kinds = new Set(sentences.flatMap(row => row.citations.map(citation => citation.kind)));
-  const status = !sentences.length ? "insufficient" : route === "mixed" && kinds.size !== 2 ? "partial" : "answered";
+  const status = !sentences.length ? "insufficient" : partialFacts || route === "mixed" && kinds.size !== 2 ? "partial" : "answered";
   const result: KnowledgeAnswer = { status, route, sentences };
   // Document sources inherit ACLs; fact snapshots remain visible only to their retrieval owner.
   if (persist && !caller.credentials.executionKind && destination === "ui") {

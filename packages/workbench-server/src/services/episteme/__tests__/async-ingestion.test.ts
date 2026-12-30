@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { afterEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ post: vi.fn() }));
 vi.mock("../../../config/application", () => ({ config: { dataQuery: { baseUrl: "http://127.0.0.1:18087" } } }));
@@ -29,6 +30,62 @@ it("refuses a run whose business target does not match the readable document", a
   mocks.post.mockImplementation(async (_name: string, _url: string, body: { kind: string }) => ({ text: JSON.stringify(body.kind === "version" ? [{ document_id: "doc1", run_ref: "run1" }] : [{ id: "doc1" }]) }));
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ id: "run1", actsOn: [{ targetClass: "episteme_document", targetId: "another" }] })));
   await expect(listIngestions(caller, "space1")).rejects.toMatchObject({ status: 403 });
+});
+
+it("starts an idempotent ingestion run per version edit and verifies publication before reporting completion", async () => {
+  let workflowFinished = false;
+  mocks.post.mockImplementation(async (_name: string, _url: string, body: { kind: string }) => {
+    if (body.kind === "version") return { text: JSON.stringify([workflowFinished
+      ? { id: "version-2", document_id: "doc1", processing_state: "indexed", state: "active" }
+      : { id: "version-2", document_id: "doc1", processing_state: "registered", state: "draft" }]) };
+    return { text: JSON.stringify([workflowFinished
+      ? { id: "doc1", revision: 2, state: "active", current_version_id: "version-2" }
+      : { id: "doc1", revision: 1, state: "active", current_version_id: "version-1" }]) };
+  });
+  const fetch = vi.fn().mockImplementation(async (url: string, options?: { body?: string }) => {
+    if (url.endsWith("/episteme/configuration")) return Response.json({ workflowId: "wf", actions: { register: "reg" } });
+    if (url.endsWith("/action/execute")) return Response.json({ success: true, data: { result: JSON.stringify({ answer: {
+      document_id: "doc1", version_id: "version-2", duplicate: false,
+    } }) } });
+    if (url.endsWith("/runs")) {
+      const input = JSON.parse(options!.body!);
+      expect(input.requestId).toBe(createHash("sha256").update("version-2\nedit-version-2").digest("hex"));
+      expect(input.actsOn).toEqual([{ targetClass: "episteme_document", targetId: "doc1" }]);
+      workflowFinished = true;
+      return Response.json({ id: "run-version-2", status: "completed" }, { status: 201 });
+    }
+    throw new Error(`Unexpected request: ${url}`);
+  });
+  vi.stubGlobal("fetch", fetch);
+
+  await expect(uploadKnowledge(caller, new Uint8Array([1, 2]), "guide.md", {
+    space_id: "space1", document_id: "doc1", title: "Guide", activate: true,
+    edited_from_version_id: "version-1", expected_document_revision: 1, expected_current_version_id: "version-1",
+  }, "edit-version-2"))
+    .resolves.toMatchObject({ document_id: "doc1", version_id: "version-2", runId: "run-version-2", state: "completed" });
+});
+
+it("rejects a completed Praxis run when the new version was not indexed and made current", async () => {
+  mocks.post.mockImplementation(async (_name: string, _url: string, body: { kind: string }) => ({ text: JSON.stringify(body.kind === "version"
+    ? [{ id: "version-2", document_id: "doc1", processing_state: "registered", state: "draft" }]
+    : [{ id: "doc1", revision: 1, state: "active", current_version_id: "version-1" }]) }));
+  const fetch = vi.fn().mockImplementation(async (url: string) => {
+    if (url.endsWith("/episteme/configuration")) return Response.json({ workflowId: "wf", actions: { register: "reg" } });
+    if (url.endsWith("/action/execute")) return Response.json({ success: true, data: { result: JSON.stringify({ answer: {
+      document_id: "doc1", version_id: "version-2", duplicate: false,
+    } }) } });
+    if (url.endsWith("/runs")) return Response.json({ id: "reused-old-run", status: "completed" }, { status: 201 });
+    throw new Error(`Unexpected request: ${url}`);
+  });
+  vi.stubGlobal("fetch", fetch);
+
+  await expect(uploadKnowledge(caller, new Uint8Array([1, 2]), "guide.md", {
+    space_id: "space1", document_id: "doc1", title: "Guide", activate: true,
+    edited_from_version_id: "version-1", expected_document_revision: 1, expected_current_version_id: "version-1",
+  }, "edit-version-2"))
+    .rejects.toMatchObject({ status: 422, code: "INGESTION_INCOMPLETE", details: expect.objectContaining({
+      runId: "reused-old-run", versionId: "version-2", processingState: "registered", currentVersionId: "version-1",
+    }) });
 });
 
 it("resolves version failure messages from processing_error_code by reader locale and preserves Java-localized errors", () => {

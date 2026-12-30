@@ -1,7 +1,7 @@
 <template>
   <a-modal
     :open="open"
-    :title="editingPolicyId ? $t('编辑 API 数据源同步策略') : $t('API 数据源同步策略')"
+    :title="editingPolicyId ? $t('编辑 API 数据来源同步策略') : $t('API 数据来源同步策略')"
     :ok-text="editingPolicyId ? $t('更新策略') : $t('保存策略')"
     :cancel-text="$t('关闭')"
     width="760px"

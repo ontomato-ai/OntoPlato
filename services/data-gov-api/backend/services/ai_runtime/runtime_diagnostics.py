@@ -54,20 +54,6 @@ def _report_status(checks: list[Check]) -> str:
 
 
 async def _default_model_config_loader(db: AsyncSession) -> Optional[Dict[str, Any]]:
-    from services.platform_model_runtime import (
-        PlatformModelError,
-        build_domain_chat_config,
-        is_platform_model_mode,
-        resolve_verified_domain_id,
-    )
-
-    if is_platform_model_mode():
-        try:
-            domain_id = await resolve_verified_domain_id(db)
-            return await build_domain_chat_config(domain_id, scene="default")
-        except PlatformModelError:
-            return None
-
     from services.llm_service import get_llm_service
 
     return await get_llm_service(db).get_config(scene="default")
@@ -584,37 +570,17 @@ async def run_configured_model_probe(*, project_id: int = 0) -> Dict[str, Any]:
     from services.llm_service import get_llm_service
 
     async with AsyncSessionLocal() as db:
-        from services.platform_model_runtime import (
-            PlatformModelError,
-            build_domain_chat_config,
-            is_platform_model_mode,
-            resolve_verified_domain_id,
-        )
-
         runtime_policy = await get_runtime_policy(db)
         run_timeout_seconds = max(int(runtime_policy["run_timeout_seconds"]), 1)
         probe_started = time.perf_counter()
-        platform_error: PlatformModelError | None = None
-        if is_platform_model_mode():
-            try:
-                domain_id = await resolve_verified_domain_id(db, project_id=project_id or None)
-                config = await build_domain_chat_config(domain_id, scene="default")
-            except PlatformModelError as exc:
-                config = None
-                platform_error = exc
-        else:
-            config = await get_llm_service(db).get_config(scene="default")
+        config = await get_llm_service(db).get_config(scene="default")
         model_name = str((config or {}).get("model_name") or "").strip()
         if not config or not model_name:
             stream_result = {
                 "status": "failed",
-                "error_code": platform_error.code if platform_error else "model_config_missing",
-                "summary": str(platform_error) if platform_error else "未找到可用的通用大模型配置。",
-                "technical_message": (
-                    str(platform_error)
-                    if platform_error
-                    else "Default model configuration is unavailable."
-                ),
+                "error_code": "model_config_missing",
+                "summary": "未找到可用的通用大模型配置。",
+                "technical_message": "Default model configuration is unavailable.",
                 "metrics": {},
             }
         else:
@@ -695,10 +661,7 @@ async def run_configured_model_probe(*, project_id: int = 0) -> Dict[str, Any]:
             try:
                 structured_result = await asyncio.wait_for(
                     structured_lightweight_model_probe(
-                        completion_service=RuntimeCompletionService(
-                            db,
-                            project_id=project_id or None,
-                        ),
+                        completion_service=RuntimeCompletionService(db),
                     ),
                     timeout=remaining_seconds,
                 )

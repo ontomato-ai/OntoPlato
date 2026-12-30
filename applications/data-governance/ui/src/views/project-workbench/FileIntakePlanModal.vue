@@ -31,7 +31,7 @@
           <a-radio-group v-model:value="intent" size="small">
             <a-radio-button value="knowledge_archive">{{ $t('归档') }}</a-radio-button>
             <a-radio-button value="knowledge_extraction">{{ $t('知识提取') }}</a-radio-button>
-            <a-radio-button value="data_source">{{ $t('数据源') }}</a-radio-button>
+            <a-radio-button value="data_source">{{ $t('数据来源') }}</a-radio-button>
             <a-radio-button value="temporary_attachment">{{ $t('临时附件') }}</a-radio-button>
           </a-radio-group>
         </div>
@@ -99,7 +99,7 @@ const CATEGORY_LABELS = {
 }
 const ENTRY_LABELS = {
   ai_conversation: 'AI 对话附件',
-  data_source: '数据源',
+  data_source: '数据来源',
   knowledge_asset: '知识资产',
   generic: '通用上传',
 }

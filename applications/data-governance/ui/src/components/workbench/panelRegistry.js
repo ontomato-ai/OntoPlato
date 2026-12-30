@@ -29,7 +29,7 @@ export const WORKBENCH_PANELS = Object.freeze([
     // 用户 2026-09-25：左栏「本体」组每个菜单各自一个右栏标签，
     // 不再在同一个标签里切模块。同一个工作台实例按 module 显示对应模块。
     key: 'ontology.data',
-    title: t('数据源'),
+    title: t('数据来源'),
     layout: 'workbench',
     routeBacked: true,
     closable: true,
@@ -74,7 +74,7 @@ export const WORKBENCH_PANELS = Object.freeze([
     closable: true,
   }),
   ...(DATA_QUALITY_ASSESSMENT_ENABLED ? [Object.freeze({
-    // 面板＝项目级质量总览（未处理/阻断/按数据源分布）；报告明细与运行控制仍在
+    // 面板＝项目级质量总览（未处理/阻断/按数据来源分布）；报告明细与运行控制仍在
     // 既有 WorkbenchQualityCenterModal 里，面板只给它一个入口，避免两套口径。
     // 标题用「数据质量评估」（用户 2026-09-25：比"质量中心"更贴切）。
     key: 'quality.center',
@@ -269,10 +269,10 @@ export const ROUTE_PANEL_MAP = Object.freeze({
 /**
  * 该面板能否被当前路由渲染（右栏只有一个 `<router-view>`，必须判断归属）。
  *
- * 判断过窄（只看该路由的主面板）→ 数据源/知识资产/问数语义这些**同路由**的模块标签
+ * 判断过窄（只看该路由的主面板）→ 数据来源/知识资产/问数语义这些**同路由**的模块标签
  * 打开后 router-view 被隐藏，右栏一片空白（2026-09-25 用户报的 BUG）；
- * 判断过宽（凡 routeBacked 都显示）→ 在插件页开着"数据源"标签时，
- * router-view 会把插件页内容画在数据源标签下。
+ * 判断过宽（凡 routeBacked 都显示）→ 在插件页开着"数据来源"标签时，
+ * router-view 会把插件页内容画在数据来源标签下。
  *
  * 规则：路由的主面板本身 ✓；与主面板同为 workbench 布局的兄弟模块 ✓
  * （本体四个模块共用 project-workbench 这一条路由，组件同一个、模块由 ?tab= 决定）。

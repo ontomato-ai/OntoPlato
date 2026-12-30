@@ -59,8 +59,8 @@
             >
               <div class="pipeline-tasks-row-line">
                 <i class="pipeline-tasks-row-dot" />
-                <strong :title="item.datasource_name || $t('数据源 \u007b0\u007d', [item.datasource_id])">
-                  {{ item.datasource_name || $t('数据源 \u007b0\u007d', [item.datasource_id]) }}
+                <strong :title="item.datasource_name || $t('数据来源 \u007b0\u007d', [item.datasource_id])">
+                  {{ item.datasource_name || $t('数据来源 \u007b0\u007d', [item.datasource_id]) }}
                 </strong>
                 <em>{{ statusLabel(item.status) }}</em>
                 <span class="pipeline-tasks-row-step">{{ item.current_step ? stepLabel(item.current_step) : '' }}</span>
@@ -138,7 +138,7 @@ const props = defineProps({
   autoOpenDecisions: { type: Boolean, default: false },
   // 'popover'（默认，自带触发按钮 + 局部面板）| 'modal'（不渲染触发按钮，
   // 由外部入口控制，内容放在 a-modal 里）——用户 2026-09-25：
-  // 后台任务入口挪到左栏「数据源」行右侧的小图标，点开是弹框而不是旧的顶栏气泡。
+  // 后台任务入口挪到左栏「数据来源」行右侧的小图标，点开是弹框而不是旧的顶栏气泡。
   mode: { type: String, default: 'popover' },
   // modal 模式下受控开关（配合 v-model:open 使用）
   open: { type: Boolean, default: false },
@@ -301,7 +301,7 @@ watch(modalOpen, (nextOpen) => {
   }
 })
 
-/** 徽标计数外发：左栏「数据源」行右侧的小图标靠它显示进行中的文件接入任务。 */
+/** 徽标计数外发：左栏「数据来源」行右侧的小图标靠它显示进行中的文件接入任务。 */
 watch(activeCount, (active) => {
   emit('counts', { active, awaiting: 0 })
 }, { immediate: true })

@@ -2,7 +2,7 @@
  * 手动建模画布 · 交互原型数据层（2026-10-23，用户拍板先做原型、不动正式画布）。
  *
  * 职责只有两件事：
- * 1. 把「数据源表/字段/样例值 + 本体对象/属性/映射定义」装配成原型视图模型（纯数据，不含渲染）；
+ * 1. 把「数据来源表/字段/样例值 + 本体对象/属性/映射定义」装配成原型视图模型（纯数据，不含渲染）；
  * 2. 未指定项目时给出内置演示数据；真实项目始终只展示项目事实。
  *
  * 正式实现不应直接复用本文件：原型只做展示与本地交互（不写回本体）。
@@ -212,7 +212,7 @@ function buildClassIndex(classes = []) {
  * @param {object} input
  * @param {number|string} input.projectId
  * @param {string} input.projectName
- * @param {Array} input.sources 数据源列表（id/name/type）
+ * @param {Array} input.sources 数据来源列表（id/name/type）
  * @param {Map|object} input.tablesBySource datasourceId -> 原始 tables（/tables 接口返回）
  * @param {object} input.previewsByTable tableKey -> { columns, rows }
  * @param {object} input.model 本体 graph（classes/domains/relationships）
@@ -365,10 +365,10 @@ export function buildPrototypeDataset({
       })
   }
 
-  // ── 数据源表：字段 + 样例 + 映射 ──────────────────────────────────
+  // ── 数据来源表：字段 + 样例 + 映射 ──────────────────────────────────
   const sourceList = (sources || []).map(source => ({
     id: Number(source.id || 0),
-    name: text(source.name || source.title || `数据源 ${source.id}`),
+    name: text(source.name || source.title || `数据来源 ${source.id}`),
     type: text(source.type || ''),
   }))
   const sourceById = new Map(sourceList.map(source => [source.id, source]))
@@ -513,7 +513,7 @@ export function buildPrototypeView(dataset, state = {}) {
   const classIndex = new Map(dataset.classes.map(cls => [cls.className, cls]))
   const attributeMap = new Map()
 
-  // 本体模型里「属性声明来源字段」的兜底数据只有表名/字段名、拿不到数据源 id，
+  // 本体模型里「属性声明来源字段」的兜底数据只有表名/字段名、拿不到数据来源 id，
   // 这里解析回真实字段，保证点右侧属性时左侧能反向定位（与映射定义同一套 fieldKey）。
   const fieldLookup = new Map()
   for (const table of dataset.tables) {
@@ -1050,7 +1050,7 @@ export async function loadPrototypeDataset(projectId, options = {}) {
     return { dataset: createDemoDataset(), demo: true, reason: '未指定项目，使用内置演示数据' }
   }
 
-  onProgress?.('读取项目与数据源…')
+  onProgress?.('读取项目与数据来源…')
   const [projectResponse, sourcesResponse] = await Promise.all([
     client.projects.get(numericProjectId),
     client.dataAccess.listSources({ project_id: numericProjectId }),
@@ -1058,11 +1058,11 @@ export async function loadPrototypeDataset(projectId, options = {}) {
   const project = unwrapObject(projectResponse)
   const sources = unwrapList(sourcesResponse, 'sources').map(source => ({
     id: Number(source.id || 0),
-    name: text(source.name || `数据源 ${source.id}`),
+    name: text(source.name || `数据来源 ${source.id}`),
     type: text(source.type || ''),
   })).filter(source => source.id)
 
-  onProgress?.('读取数据源表结构…')
+  onProgress?.('读取数据来源表结构…')
   const tablesBySource = new Map()
   await Promise.all(sources.map(async source => {
     const response = await client.dataAccess.fetchSchemas(source.id, numericProjectId)

@@ -3,18 +3,14 @@
 from __future__ import annotations
 
 import json
-import logging
 import math
 import re
-import time
 from dataclasses import dataclass, field
 from typing import Any, Iterable
 
 from services.ai_runtime.contracts import EntryEvent
 from services.ai_runtime.prompt_composer import default_harness_prompt_composer
 from services.ai_runtime.skill_packages import SkillPackage, SkillPackageResolver
-
-logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -59,9 +55,7 @@ class SkillGuidanceRetriever:
         *,
         limit: int = 5,
         min_score: float = 5.0,
-        allow_llm_rerank: bool = True,
     ) -> list[SkillGuidanceCandidate]:
-        started_at = time.perf_counter()
         result_limit = max(1, int(limit or 1))
         discovery_limit = max(result_limit * 2, 8)
         lexical = self._retrieve_by_skill_card_text(
@@ -72,34 +66,18 @@ class SkillGuidanceRetriever:
             for candidate in lexical
             if self._has_activation_evidence(candidate, min_score=min_score)
         ]
-        lexical_finished_at = time.perf_counter()
         embedded = await self._retrieve_by_embedding(
             entry, lexical, limit=discovery_limit
         )
-        embedding_finished_at = time.perf_counter()
         candidates = embedded or lexical
-        if allow_llm_rerank:
-            candidates = await self._rerank_with_llm(
-                entry, candidates, limit=discovery_limit
-            )
-        rerank_finished_at = time.perf_counter()
+        candidates = await self._rerank_with_llm(
+            entry, candidates, limit=discovery_limit
+        )
         candidates = self._prefer_explicit_entry_action(candidates)
         filtered = [
             candidate for candidate in candidates if candidate.score >= min_score
         ]
-        result = filtered[:result_limit]
-        logger.info(
-            "[HarnessPerf] skill_retrieval conversation=%s lexical_count=%s embedded_count=%s result_count=%s lexical_ms=%.1f embedding_ms=%.1f rerank_ms=%.1f total_ms=%.1f",
-            entry.conversation_id,
-            len(lexical),
-            len(embedded),
-            len(result),
-            (lexical_finished_at - started_at) * 1000,
-            (embedding_finished_at - lexical_finished_at) * 1000,
-            (rerank_finished_at - embedding_finished_at) * 1000,
-            (time.perf_counter() - started_at) * 1000,
-        )
-        return result
+        return filtered[:result_limit]
 
     @staticmethod
     def _prefer_explicit_entry_action(

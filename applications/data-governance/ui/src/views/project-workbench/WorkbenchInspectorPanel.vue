@@ -342,7 +342,7 @@
         <p
           v-else
           class="inspector-note"
-        > {{ $t('该数据源没有导入体检信息（关系型/在线源只存结构与受控采样，不做全量行对账）。') }} </p>
+        > {{ $t('该数据来源没有导入体检信息（关系型/在线源只存结构与受控采样，不做全量行对账）。') }} </p>
       </div>
 
       <div
@@ -374,7 +374,7 @@
             <svg
               viewBox="0 0 180 180"
               role="img"
-              :aria-label="$t('数据源六维质量雷达图')"
+              :aria-label="$t('数据来源六维质量雷达图')"
             >
               <g class="quality-radar-grid">
                 <polygon
@@ -970,7 +970,7 @@ function isIconActionSection(section = {}) {
       'delete_knowledge_asset',
     ].includes(action.key))
   }
-  return section.title === '数据源操作'
+  return section.title === '数据来源操作'
 }
 
 function resolveInspectorActionTooltip(action = {}) {

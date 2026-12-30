@@ -1,0 +1,353 @@
+{
+  "name": "格物 · 本体建模",
+  "description": "以本体对象或关系作为会话上下文，按平台授权显示模型。",
+  "visibility": "domain",
+  "componentId": "domain-component:71288792-a687-40ec-8510-431948c97a95",
+  "inputs": {
+    "attrTarget": {
+      "kind": "object",
+      "objectType": "platform:Attribute"
+    },
+    "edgeTarget": {
+      "kind": "object",
+      "objectType": "platform:Relationship"
+    },
+    "nodeTarget": {
+      "kind": "object",
+      "objectType": "platform:ObjectType"
+    },
+    "agentTarget": {
+      "kind": "object",
+      "objectType": "platform:AgentDefinition"
+    },
+    "archiveTarget": {
+      "kind": "object",
+      "objectType": "platform:AgentSession"
+    },
+    "sessionTarget": {
+      "kind": "object",
+      "objectType": "platform:AgentSession"
+    }
+  },
+  "outputs": {
+    "selectedEdge": {
+      "kind": "object",
+      "objectType": "platform:Relationship"
+    },
+    "selectedNode": {
+      "kind": "object",
+      "objectType": "platform:ObjectType"
+    }
+  },
+  "data": {
+    "edges": {
+      "source": {
+        "type": {
+          "kind": "PlatformObjectType",
+          "id": "platform:Relationship"
+        }
+      },
+      "read": "list",
+      "params": {}
+    },
+    "nodes": {
+      "source": {
+        "type": {
+          "kind": "PlatformObjectType",
+          "id": "platform:ObjectType"
+        }
+      },
+      "read": "list",
+      "params": {}
+    },
+    "history": {
+      "source": {
+        "object": {
+          "input": "sessionTarget"
+        }
+      },
+      "read": "history",
+      "params": {}
+    },
+    "sessions": {
+      "source": {
+        "type": {
+          "kind": "PlatformObjectType",
+          "id": "platform:AgentSession"
+        }
+      },
+      "read": "tasks",
+      "params": {
+        "limit": {
+          "literal": 50
+        },
+        "search": {
+          "literal": "【格物"
+        },
+        "origins": {
+          "literal": [
+            "user"
+          ]
+        }
+      }
+    },
+    "attributes": {
+      "source": {
+        "type": {
+          "kind": "PlatformObjectType",
+          "id": "platform:Attribute"
+        }
+      },
+      "read": "list",
+      "params": {}
+    },
+    "candidates": {
+      "source": {
+        "type": {
+          "kind": "PlatformObjectType",
+          "id": "platform:AgentDefinition"
+        }
+      },
+      "read": "conversationCandidates",
+      "params": {}
+    },
+    "sourceConfig": {
+      "source": {
+        "object": {
+          "literal": {
+            "className": "platform:DataAdapterConfig",
+            "primaryKey": "domain"
+          }
+        }
+      },
+      "read": "form",
+      "params": {}
+    },
+    "sourceRecord": {
+      "source": {
+        "object": {
+          "literal": {
+            "className": "platform:DataAdapterConfig",
+            "primaryKey": "domain"
+          }
+        }
+      },
+      "read": "record",
+      "params": {}
+    },
+    "newAttributeForm": {
+      "source": {
+        "type": {
+          "kind": "PlatformObjectType",
+          "id": "platform:Attribute"
+        }
+      },
+      "read": "createForm",
+      "params": {}
+    },
+    "editAttributeForm": {
+      "source": {
+        "object": {
+          "input": "attrTarget"
+        }
+      },
+      "read": "form",
+      "params": {}
+    },
+    "newObjectTypeForm": {
+      "source": {
+        "type": {
+          "kind": "PlatformObjectType",
+          "id": "platform:ObjectType"
+        }
+      },
+      "read": "createForm",
+      "params": {}
+    },
+    "editObjectTypeForm": {
+      "source": {
+        "object": {
+          "input": "nodeTarget"
+        }
+      },
+      "read": "form",
+      "params": {}
+    },
+    "newRelationshipForm": {
+      "source": {
+        "type": {
+          "kind": "PlatformObjectType",
+          "id": "platform:Relationship"
+        }
+      },
+      "read": "createForm",
+      "params": {}
+    },
+    "editRelationshipForm": {
+      "source": {
+        "object": {
+          "input": "edgeTarget"
+        }
+      },
+      "read": "form",
+      "params": {}
+    }
+  },
+  "operations": {
+    "send": {
+      "operation": {
+        "kind": "PlatformOperation",
+        "id": "agentSessions.send"
+      },
+      "target": {
+        "input": "sessionTarget"
+      }
+    },
+    "answer": {
+      "operation": {
+        "kind": "PlatformOperation",
+        "id": "agentSessions.answer"
+      },
+      "target": {
+        "input": "sessionTarget"
+      }
+    },
+    "cancel": {
+      "operation": {
+        "kind": "PlatformOperation",
+        "id": "agentSessions.cancel"
+      },
+      "target": {
+        "input": "sessionTarget"
+      }
+    },
+    "rename": {
+      "operation": {
+        "kind": "PlatformOperation",
+        "id": "agentSessions.rename"
+      },
+      "target": {
+        "input": "sessionTarget"
+      }
+    },
+    "stageFile": {
+      "operation": {
+        "kind": "PlatformOperation",
+        "id": "agentSessions.stageFile"
+      },
+      "target": {
+        "input": "sessionTarget"
+      }
+    },
+    "saveSource": {
+      "operation": {
+        "kind": "PlatformOperation",
+        "id": "platform:DataAdapterConfig.save"
+      },
+      "target": {
+        "literal": {
+          "className": "platform:DataAdapterConfig",
+          "primaryKey": "domain"
+        }
+      }
+    },
+    "testSource": {
+      "operation": {
+        "kind": "PlatformOperation",
+        "id": "dataAdapters.testConnection"
+      }
+    },
+    "archiveTitle": {
+      "operation": {
+        "kind": "PlatformOperation",
+        "id": "agentSessions.rename"
+      },
+      "target": {
+        "input": "archiveTarget"
+      }
+    },
+    "newAttribute": {
+      "operation": {
+        "kind": "PlatformOperation",
+        "id": "platform:Attribute.save"
+      }
+    },
+    "createSession": {
+      "operation": {
+        "kind": "PlatformOperation",
+        "id": "agents.createSession"
+      },
+      "target": {
+        "input": "agentTarget"
+      }
+    },
+    "editAttribute": {
+      "operation": {
+        "kind": "PlatformOperation",
+        "id": "platform:Attribute.save"
+      },
+      "target": {
+        "input": "attrTarget"
+      }
+    },
+    "newObjectType": {
+      "operation": {
+        "kind": "PlatformOperation",
+        "id": "platform:ObjectType.save"
+      }
+    },
+    "editObjectType": {
+      "operation": {
+        "kind": "PlatformOperation",
+        "id": "platform:ObjectType.save"
+      },
+      "target": {
+        "input": "nodeTarget"
+      }
+    },
+    "newRelationship": {
+      "operation": {
+        "kind": "PlatformOperation",
+        "id": "platform:Relationship.save"
+      }
+    },
+    "editRelationship": {
+      "operation": {
+        "kind": "PlatformOperation",
+        "id": "platform:Relationship.save"
+      },
+      "target": {
+        "input": "edgeTarget"
+      }
+    },
+    "deleteObjectType": {
+      "operation": {
+        "kind": "PlatformOperation",
+        "id": "objectTypes.delete"
+      },
+      "target": {
+        "input": "nodeTarget"
+      }
+    },
+    "deleteAttribute": {
+      "operation": {
+        "kind": "PlatformOperation",
+        "id": "attributes.delete"
+      },
+      "target": {
+        "input": "attrTarget"
+      }
+    },
+    "deleteRelationship": {
+      "operation": {
+        "kind": "PlatformOperation",
+        "id": "relationships.delete"
+      },
+      "target": {
+        "input": "edgeTarget"
+      }
+    }
+  },
+  "config": {},
+  "revision": 0
+}

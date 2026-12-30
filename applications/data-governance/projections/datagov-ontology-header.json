@@ -1,0 +1,28 @@
+{
+  "name": "本体对象类型标题",
+  "description": "按选中的对象类型读取属主 record，呈现显示名与 API 名。",
+  "visibility": "domain",
+  "componentId": "@ontomato/sdk:ObjectHeader",
+  "inputs": {
+    "target": {
+      "kind": "object",
+      "objectType": "platform:ObjectType"
+    }
+  },
+  "outputs": {},
+  "data": {
+    "record": {
+      "source": {
+        "object": {
+          "input": "target"
+        }
+      },
+      "read": "record",
+      "params": {}
+    }
+  },
+  "config": {
+    "subtitleField": "className",
+    "subtitleStyle": "identifier"
+  }
+}

@@ -1,7 +1,7 @@
 <template>
   <a-modal
     :open="open"
-    :title="$t('AI 自动配置 API 数据源')"
+    :title="$t('AI 自动配置 API 数据来源')"
     width="760px"
     :confirm-loading="loading"
     :ok-text="$t('交给 AI 探索')"
@@ -15,7 +15,7 @@
     </div>
     <a-form layout="vertical" class="api-onboarding-form">
       <div class="api-onboarding-grid">
-        <a-form-item :label="$t('数据源名称')" required>
+        <a-form-item :label="$t('数据来源名称')" required>
           <a-input v-model:value="form.datasourceName" :placeholder="$t('例如：明道客户数据')" />
         </a-form-item>
         <a-form-item :label="$t('接口地址')" required>
@@ -394,7 +394,7 @@ async function handleDocumentFile(file) {
 
 async function submit() {
   if (!String(form.datasourceName || '').trim() || !String(form.baseUrl || '').trim()) {
-    message.warning(t('请填写数据源名称和接口地址'))
+    message.warning(t('请填写数据来源名称和接口地址'))
     return
   }
   if (form.authType === 'api_key' && (!form.apiKeyName || !form.apiKeyValue)) {

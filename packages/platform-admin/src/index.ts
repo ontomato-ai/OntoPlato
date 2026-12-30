@@ -39,4 +39,10 @@ export {
   type PlatformPreferences,
   type PlatformTheme,
 } from "./context";
-export { loadAndApplySiteTabAppearance, type SiteTabAppearance } from "./site-appearance";
+export {
+  loadAndApplySiteTabAppearance,
+  siteTabAppearance,
+  useSiteBrand,
+  type SiteBrand,
+  type SiteTabAppearance,
+} from "./site-appearance";

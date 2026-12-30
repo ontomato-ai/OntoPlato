@@ -30,8 +30,12 @@ it("keeps the agent picker mounted while the initial list arrives", async () => 
  * The composer sits at the foot of the page, and of the window: a list that always opened downwards would start at the
  * bottom edge and show a single item. It opens downwards while there is room, and upwards when there is not.
  */
-async function openAt(bottom: number) {
-  const agents: AgentHostAgent[] = ["one", "two", "three"].map((id) => ({ id, name: id, description: "", icon: null, enabled: true, applicationId: "agents", attachments: { files: true, images: true } }));
+async function openAt(bottom: number, hiddenAgentId?: string) {
+  const agents: AgentHostAgent[] = ["one", "two", "three"].map((id) => ({
+    id, name: id, description: "", icon: null, enabled: true, applicationId: "agents",
+    attachments: { files: true, images: true },
+    ...(id === hiddenAgentId && { showInAgentPicker: false }),
+  }));
   const root = document.createElement("div");
   document.body.append(root);
   const app = createApp({ render: () => h(AgentPicker, { variant: "pill", agents, agentId: "one", label: "Select agent" }) });
@@ -46,6 +50,17 @@ async function openAt(bottom: number) {
   const menu = root.querySelector<HTMLElement>(".agent-menu")!;
   return { app, root, menu, style: menu.style };
 }
+
+it("keeps the current hidden agent's name while omitting it from the dropdown", async () => {
+  const { app, root, menu } = await openAt(100, "one");
+  try {
+    expect(root.querySelector(".switch-name")?.textContent).toBe("one");
+    expect(Array.from(menu.querySelectorAll(".option-name"), option => option.textContent)).toEqual(["two", "three"]);
+  } finally {
+    app.unmount();
+    root.remove();
+  }
+});
 
 it("hangs the list from the trigger's own edge, up or down, inside the viewport", async () => {
   // At the foot of the window the list opens upwards and its bottom stays on the trigger's top edge: it does not float

@@ -18,6 +18,8 @@ export const ENTRIES = [
   { specifier: "@ontomato/sdk/code", file: "code.js", source: "src/entries/code.ts" },
   { specifier: "@ontomato/sdk/preview", file: "preview.js", source: "src/entries/preview.ts" },
   { specifier: "@ontomato/sdk/chat", file: "chat.js", source: "src/entries/chat.ts" },
+  { specifier: "@ontomato/sdk/gewu-modeling", file: "gewu-modeling.js", source: "src/entries/gewu-modeling.ts" },
+  { specifier: "@ontomato/sdk/gewu-data-sync", file: "gewu-data-sync.js", source: "src/entries/gewu-data-sync.ts" },
   { specifier: "@ontomato/sdk/panel", file: "panel.js", source: "src/entries/panel.ts" },
   { specifier: "@ontomato/sdk/base", file: "base.js", source: "src/entries/base.ts" },
   { specifier: "@ontomato/sdk/graph", file: "graph.js", source: "src/entries/graph.ts" },

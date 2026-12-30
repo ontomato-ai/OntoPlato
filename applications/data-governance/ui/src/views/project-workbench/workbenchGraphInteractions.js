@@ -68,7 +68,7 @@ export function createWorkbenchGraphInteractions(context = {}) {
     const nextFocus = buildStructureFocusFromTreeNode(node)
     pendingStructureFocus.value = nextFocus
     const nodeType = node.nodeType || resolveNodeType(node)
-    // 点数据源/本体树的属性只显示右侧「本体属性详情」浮框；映射规则统一在手动建模画布查看。
+    // 点数据来源/本体树的属性只显示右侧「本体属性详情」浮框；映射规则统一在手动建模画布查看。
     syncOntologyGraphFromTreeSelection(node, nodeType)
     syncSourceGraphFromTreeSelection(node)
     syncRelationGraphFromTreeSelection(node)
@@ -91,7 +91,7 @@ export function createWorkbenchGraphInteractions(context = {}) {
       resourcePanelOpen.value = true
       return
     }
-    // 数据源树选中节点的定位类动作：资源栏若被用户收起，先展开，否则定位结果看不见
+    // 数据来源树选中节点的定位类动作：资源栏若被用户收起，先展开，否则定位结果看不见
     if (activeRailTab.value === 'data') revealResourcePane?.()
     openRightContextPanel(node.defaultDrawerTab)
   }

@@ -29,7 +29,10 @@ import { AGENT_DEFINITION, AGENT_SESSION } from "@ontomato/contracts/platform-ob
 import type { RuntimeJsonValue } from "@ontomato/contracts/agent-runtime-values";
 import type { RuntimeArtifact } from "@ontomato/contracts/agent-runtime-artifacts";
 import type { PlatformErrorBody } from "@ontomato/contracts/error-body";
+import ReportEditorDialog from "./ReportEditorDialog.vue";
 import ReportArtifactActions from "@ontomato/apps-sdk/report-actions";
+import { isReportArtifactPath } from "@ontomato/contracts/agent-artifact-markdown";
+import { nodeApiGet, nodeApiRequest } from "@ontomato/platform-core";
 import DatasetActions from "./DatasetActions.vue";
 import ChartFileActions from "./ChartFileActions.vue";
 import WorkbenchAppearanceDialog from "./WorkbenchAppearanceDialog.vue";
@@ -52,8 +55,21 @@ const WorkbenchArtifactActions = defineComponent({
     artifact: { type: Object as PropType<RuntimeArtifact>, required: true },
     title: { type: String, required: true },
     caption: { type: String, default: undefined },
+    reload: { type: Function as PropType<() => void>, default: undefined },
   },
   setup(props) {
+    const { locale } = useI18n();
+    const edit = shallowRef<{ artifact: RuntimeArtifact; reload: () => void }>();
+    const available = ref(false);
+    watch(() => [props.artifact.sessionId, props.artifact.id, props.reload] as const, (_, __, onCleanup) => {
+      available.value = false;
+      if (!props.reload || !isReportArtifactPath(props.artifact.path)) return;
+      const controller = new AbortController();
+      onCleanup(() => controller.abort());
+      void nodeApiGet("/assistant/report-editor", { signal: controller.signal }).then(result => {
+        if (!controller.signal.aborted) available.value = result?.available === true;
+      }).catch(() => {});
+    }, { immediate: true });
     return () => {
       const sameSession = conversationPanelMounted.value
         && Boolean(conversationPanelHost.value)
@@ -69,9 +85,18 @@ const WorkbenchArtifactActions = defineComponent({
           title: props.title,
           downloadPdf: hasPdf ? downloadReportPdf : undefined,
           createDashboard: hasDashboard ? createReportDashboard : undefined,
-          createPpt: canCreatePpt ? continueInConversation : undefined,
+          createPpt: canCreatePpt ? createReportPpt : undefined,
+          editReport: available.value && props.reload ? () => {
+            edit.value = { artifact: props.artifact, reload: props.reload! };
+          } : undefined,
+          editLabel: locale.value.startsWith("zh") ? "编辑报告" : "Edit report",
           onOpenDashboard: openDashboardPage,
         }),
+        ...(edit.value ? [h(ReportEditorDialog, {
+          artifact: edit.value.artifact,
+          onClose: () => { edit.value = undefined; },
+          onSaved: () => { edit.value?.reload(); edit.value = undefined; },
+        })] : []),
         h(DatasetActions, { artifact: props.artifact, title: props.title, onOpenDashboard: openDashboardPage }),
         h(ChartFileActions, { artifact: props.artifact, title: props.title, caption: props.caption, onOpenDashboard: openDashboardPage }),
       ];
@@ -519,6 +544,27 @@ function handleShellSend(text: string, attachments?: AttachmentTray, options?: {
 function handlePreviewSendError(error: PlatformErrorBody | null) {
   if (error) sendErrorOwner?.fail(error);
   else sendErrorOwner?.clear();
+}
+
+async function createReportPpt(message: string, artifact: RuntimeArtifact) {
+  const id = conversationId.value;
+  if (!id || id !== artifact.sessionId || !conversationReady.value || sendingFromPane.value) {
+    throw new Error(labels.value.working);
+  }
+  // The current report can include user edits that live outside the agent's original workspace snapshot.
+  const report = await nodeApiRequest(`/assistant/sessions/${encodeURIComponent(id)}/artifacts/${encodeURIComponent(artifact.id)}/content`);
+  const etag = report.headers.get("ETag");
+  if (conversationId.value !== id) throw new Error(labels.value.working);
+  if (!etag || etag === `"${artifact.sha256}"`) {
+    await report.body?.cancel();
+    return continueInConversation(message);
+  }
+  const input = await client.uploadInput(id, await report.blob(), `report-for-ppt-${Date.now()}.md`);
+  if (conversationId.value !== id) throw new Error(labels.value.working);
+  const instruction = locale.value.startsWith("zh")
+    ? `请以 ${input.path} 中的当前报告正文为准。报告引用的图表和附件仍从原报告对应的路径读取。`
+    : `Use ${input.path} as the current report body. Resolve charts and attachments against the original report path.`;
+  await continueInConversation(`${message}\n\n${instruction}`);
 }
 
 async function continueInConversation(text: string) {

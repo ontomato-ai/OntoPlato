@@ -25,7 +25,9 @@ const props = defineProps<{
   dashboardOperation?: boolean;
   downloadPdf?: (artifactId: string) => Promise<void>;
   createDashboard?: (artifactId: string, name: string) => Promise<{ id: string; skippedCharts?: number } | null>;
-  createPpt?: (message: string) => Promise<void>;
+  createPpt?: (message: string, artifact: RuntimeArtifact) => Promise<void>;
+  editReport?: () => void;
+  editLabel?: string;
 }>();
 
 const emit = defineEmits<{ openDashboard: [id: string] }>();
@@ -35,13 +37,14 @@ const panel = inject(panelContextKey, null);
 const downloading = ref(false);
 const creating = ref(false);
 const creatingPpt = ref(false);
-const downloadIcon = appIcon("download");
+const pdfIcon = appIcon("fileDown");
+const editIcon = appIcon("pencil");
 const dashboardIcon = appIcon("dashboards");
 const pptIcon = appIcon("presentation");
 
 const isReport = computed(() => isReportArtifactPath(props.artifact.path));
 const hasAnyAction = computed(() =>
-  Boolean(props.pdfOperation || props.dashboardOperation || props.downloadPdf || props.createDashboard || props.createPpt),
+  Boolean(props.pdfOperation || props.dashboardOperation || props.downloadPdf || props.createDashboard || props.createPpt || props.editReport),
 );
 const dashboardName = computed(() => {
   const cleaned = props.title.trim();
@@ -128,7 +131,7 @@ async function handleCreatePpt() {
   if (!props.createPpt || creatingPpt.value) return;
   creatingPpt.value = true;
   try {
-    await props.createPpt(t("conversationResults.pptRequest", { source: props.artifact.path }));
+    await props.createPpt(t("conversationResults.pptRequest", { source: props.artifact.path }), props.artifact);
   } catch (error) {
     // Dispatched send failures are owned by the conversation composer and resolved by the host;
     // pre-send guards (such as a busy session) or standalone callback rejections report one readable notice here.
@@ -147,12 +150,22 @@ async function handleCreatePpt() {
 
 <template>
   <div v-if="isReport && hasAnyAction" class="sdk-report-actions">
+    <ElButton
+      v-if="editReport"
+      size="small"
+      :data-tooltip="editLabel || 'Edit report'"
+      :aria-label="editLabel || 'Edit report'"
+      @click="editReport"
+    >
+      <component :is="editIcon" :size="15" aria-hidden="true" />
+    </ElButton>
     <OperationButton
       v-if="pdfOperation"
       :key="`pdf-${artifact.id}`"
       operation="downloadReportPdf"
       :label="t('conversationResults.pdf')"
-      icon="download"
+      icon="fileDown"
+      icon-only
       size="small"
       :parameters="{ artifactId: artifact.id }"
       :notify-success="false"
@@ -164,10 +177,11 @@ async function handleCreatePpt() {
       size="small"
       :loading="downloading"
       :disabled="downloading"
+      :data-tooltip="t('conversationResults.pdf')"
+      :aria-label="t('conversationResults.pdf')"
       @click="handleDownloadPdf"
     >
-      <component v-if="!downloading" :is="downloadIcon" class="sdk-report-action-icon" :size="14" aria-hidden="true" />
-      <span>{{ t("conversationResults.pdf") }}</span>
+      <component v-if="!downloading" :is="pdfIcon" :size="15" aria-hidden="true" />
     </ElButton>
     <OperationButton
       v-if="dashboardOperation"
@@ -175,6 +189,7 @@ async function handleCreatePpt() {
       operation="createReportDashboard"
       :label="t('conversationResults.dashboard')"
       icon="dashboards"
+      icon-only
       size="small"
       :parameters="{ artifactId: artifact.id, name: dashboardName }"
       :notify-success="false"
@@ -187,20 +202,22 @@ async function handleCreatePpt() {
       size="small"
       :loading="creating"
       :disabled="creating"
+      :data-tooltip="t('conversationResults.dashboard')"
+      :aria-label="t('conversationResults.dashboard')"
       @click="handleCreateDashboard"
     >
-      <component v-if="!creating" :is="dashboardIcon" class="sdk-report-action-icon" :size="14" aria-hidden="true" />
-      <span>{{ t("conversationResults.dashboard") }}</span>
+      <component v-if="!creating" :is="dashboardIcon" :size="15" aria-hidden="true" />
     </ElButton>
     <ElButton
       v-if="createPpt"
       size="small"
       :loading="creatingPpt"
       :disabled="creatingPpt"
+      :data-tooltip="t('conversationResults.ppt')"
+      :aria-label="t('conversationResults.ppt')"
       @click="handleCreatePpt"
     >
-      <component v-if="!creatingPpt" :is="pptIcon" class="sdk-report-action-icon" :size="14" aria-hidden="true" />
-      <span>{{ t("conversationResults.ppt") }}</span>
+      <component v-if="!creatingPpt" :is="pptIcon" :size="15" aria-hidden="true" />
     </ElButton>
   </div>
 </template>
@@ -218,8 +235,10 @@ async function handleCreatePpt() {
 .sdk-report-actions :deep(.sdk-operation-button > p) {
   display: none;
 }
-.sdk-report-action-icon {
-  margin-inline-end: 6px;
-  flex-shrink: 0;
+.sdk-report-actions :deep(.el-button) {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  margin-inline-start: 0;
 }
 </style>

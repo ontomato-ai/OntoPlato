@@ -189,8 +189,8 @@ describe("question copy and refill actions", () => {
 
     const copy = promptButton(host, "Copy question");
     const edit = promptButton(host, "Edit question");
-    expect(copy.title).toBe("Copy question");
-    expect(edit.title).toBe("Edit question");
+    expect(copy.getAttribute("data-tooltip")).toBe("Copy question");
+    expect(edit.getAttribute("data-tooltip")).toBe("Edit question");
 
     copy.click();
     await settle();

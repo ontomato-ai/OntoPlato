@@ -163,7 +163,7 @@ function issueProblem(issue, category, rawText, title, metadata) {
     const attributeName = metadata.attributeName || missingMappingAttributeName(issue, title) || t('该属性')
     const sourcePart = metadata.tableName
       ? t('该对象的数据来自{0}表「{1}」{2}，可从中选择对应字段建立映射。', [
-        metadata.datasourceName ? t('数据源「{0}」的', [metadata.datasourceName]) : '',
+        metadata.datasourceName ? t('数据来源「{0}」的', [metadata.datasourceName]) : '',
         metadata.tableName,
         metadata.fieldName ? t('（字段「{0}」）', [metadata.fieldName]) : '',
       ])
@@ -226,7 +226,7 @@ function issueAction(issue, category, rawText) {
     本体关系: t('打开关系图谱，补齐关系两端和生成规则后重新验证。'),
     问题验证: t('打开问答验证，检查缺失的对象、属性、关系或映射。'),
     依据完整性: t('补充数据样本、Schema、知识材料或业务问题依据后重新建模。'),
-    数据质量: t('回到数据源质量报告，确认修复规则和处理范围。'),
+    数据质量: t('回到数据来源质量报告，确认修复规则和处理范围。'),
   }
   return actions[category] || t('结合当前本体和源数据依据确认处理方式，并在修改后重新检查。')
 }
@@ -242,7 +242,7 @@ function buildLocationParts(category, issue, metadata, rawText, title) {
   if (ontologyObject) parts.push({ label: t('本体对象'), value: ontologyObject })
   if (attribute && attribute !== ontologyObject) parts.push({ label: t('属性'), value: attribute })
   if (relationship) parts.push({ label: t('关系'), value: relationship })
-  if (metadata.datasourceName) parts.push({ label: t('数据源'), value: metadata.datasourceName })
+  if (metadata.datasourceName) parts.push({ label: t('数据来源'), value: metadata.datasourceName })
   if (metadata.tableName) parts.push({ label: t('来源表'), value: `${metadata.tableName}${metadata.fieldName ? `.${metadata.fieldName}` : ''}` })
   else if (!target && isMissingAttributeMapping(category, rawText)) parts.push({ label: t('来源字段'), value: '未绑定' })
   return { parts, target }

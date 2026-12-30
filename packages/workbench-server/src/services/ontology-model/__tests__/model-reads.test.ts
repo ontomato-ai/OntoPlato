@@ -4,6 +4,7 @@ import {
   DELETE_ATTRIBUTE,
   DELETE_OBJECT_TYPE,
   DELETE_RELATIONSHIP,
+  MATERIALIZE_OBJECT_TYPE,
   OBJECT_TYPE,
   platformObjectTypes,
   RELATIONSHIP,
@@ -481,6 +482,7 @@ describe("ontology model read adapter", () => {
     const adapter = createOntologyModelReadAdapter(owner, viewer);
     for (const [typeId, operation] of [
       [OBJECT_TYPE, DELETE_OBJECT_TYPE],
+      [OBJECT_TYPE, MATERIALIZE_OBJECT_TYPE],
       [ATTRIBUTE, DELETE_ATTRIBUTE],
       [ATTRIBUTE, SET_PRIMARY_KEY],
       [RELATIONSHIP, DELETE_RELATIONSHIP],
@@ -497,6 +499,13 @@ describe("ontology model read adapter", () => {
       batch: false,
       target: { source: "input", input: "objectType" },
       inspectImpact: { handlerRef: `${DELETE_OBJECT_TYPE}.inspect-impact` },
+    });
+    expect(adapter.describe(MATERIALIZE_OBJECT_TYPE)).toMatchObject({
+      handlerRef: MATERIALIZE_OBJECT_TYPE,
+      label: "Materialize physical table",
+      effect: "write",
+      target: { source: "input", input: "objectType" },
+      inspectImpact: { handlerRef: `${MATERIALIZE_OBJECT_TYPE}.inspect-impact` },
     });
     const setPrimaryKey = adapter.describe(SET_PRIMARY_KEY);
     expect(setPrimaryKey).toMatchObject({ label: "Set as primary key", target: { source: "input", input: "attribute" } });

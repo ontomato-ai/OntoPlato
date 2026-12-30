@@ -4,15 +4,15 @@
     <p v-if="!compact" class="frozen-read-sources__note">以下为本次运行冻结的来源范围，与当前绑定配置分开；当前绑定修改不会改写本次记录。</p>
     <div v-if="rows.length" class="frozen-read-sources__list">
       <article v-for="(row, index) in rows" :key="row.key || index" class="frozen-read-sources__row">
-        <span>{{ row.datasourceName || '数据源名称未记录' }}</span>
+        <span>{{ row.datasourceName || '数据来源名称未记录' }}</span>
         <strong>{{ row.tableLabel || row.tableName || '表业务名未记录' }}</strong>
         <details class="frozen-read-sources__ids">
           <summary>技术标识</summary>
           <div v-if="row.tableName">表名：{{ row.tableName }}</div>
-          <div v-if="row.datasourceId">数据源 ID：{{ row.datasourceId }}</div>
+          <div v-if="row.datasourceId">数据来源 ID：{{ row.datasourceId }}</div>
           <div v-if="row.resourceId">资源 ID：{{ row.resourceId }}</div>
           <div v-if="row.bindingId">本次所选绑定 ID：{{ row.bindingId }}</div>
-          <div v-if="row.labelOrigin === 'current_catalog_same_source_id'">历史计划未保存名称；展示标签来自同一数据源 ID 的当前目录，读取范围仍以本次冻结 ID 为准。</div>
+          <div v-if="row.labelOrigin === 'current_catalog_same_source_id'">历史计划未保存名称；展示标签来自同一数据来源 ID 的当前目录，读取范围仍以本次冻结 ID 为准。</div>
         </details>
       </article>
     </div>

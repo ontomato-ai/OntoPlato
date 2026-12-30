@@ -11,3 +11,24 @@ export const defaultAssistantSkills: RuntimeSkillSelection[] = [
   ...ARTIFACT_CHART_SKILLS,
   platformSkillRef("ontoplato-page-operator"),
 ];
+
+/**
+ * Every official platform skill a regular (non-system) agent may select.
+ * Skills marked system-only stay with their owning system agents.
+ */
+export const regularAssistantSkills: RuntimeSkillSelection[] = [
+  ...defaultAssistantSkills,
+  platformSkillRef("ontoplato-adapter-builder"),
+  platformSkillRef("ontoplato-agent-builder"),
+  platformSkillRef("ontoplato-book-modeling"),
+  platformSkillRef("ontoplato-dashboard"),
+  platformSkillRef("ontoplato-demo"),
+  platformSkillRef("ontoplato-domain-config"),
+  platformSkillRef("ontoplato-engine-adapter-builder"),
+  platformSkillRef("ontoplato-identity-plugin-builder"),
+  platformSkillRef("ontoplato-knowledge-governance"),
+  platformSkillRef("ontoplato-model-builder"),
+  platformSkillRef("ontoplato-permission"),
+  platformSkillRef("ontoplato-workflow-admin"),
+  platformSkillRef("ontoplato-workflow-operator"),
+];

@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.exceptions import ForbiddenException
 from app.models import Domain, ProjectMember, User
 from app.services.authz.casbin_service import CasbinService
-from app.services.authz.constants import DEFAULT_ACTION, DOMAIN_SCOPE, PROJECT_SCOPE
+from app.services.authz.constants import DEFAULT_ACTION, DOMAIN_SCOPE, PROJECT_SCOPE, canonical_permission_code
 from app.services.authz.scope_resolver import normalize_scope
 
 
@@ -55,6 +55,7 @@ class AuthorizationService:
     ) -> bool:
         """统一权限判断入口"""
         scope_type, scope_id = normalize_scope(scope_type, scope_id)
+        permission_code = canonical_permission_code(permission_code)
         if user.is_superuser:
             return True
         await self.ensure_scope_membership(user, scope_type, scope_id)

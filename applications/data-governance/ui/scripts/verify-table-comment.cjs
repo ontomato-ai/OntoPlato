@@ -24,8 +24,8 @@ const projectId = process.env.PROJECT_ID || '6'
     })
     await page.goto(`${baseUrl}/project/${projectId}/workbench?view=ontology`, { waitUntil: 'domcontentloaded', timeout: 30000 })
     await page.waitForTimeout(5000)
-    // 先切数据源让树完成加载，再回本体模型创建对象
-    const dataRail = page.locator('[class*="workbench-rail"], [class*="navigation"] button, .workbench-left-nav button', { hasText: '数据源' }).first()
+    // 先切数据来源让树完成加载，再回本体模型创建对象
+    const dataRail = page.locator('[class*="workbench-rail"], [class*="navigation"] button, .workbench-left-nav button', { hasText: '数据来源' }).first()
     try { await dataRail.click({ timeout: 8000 }) } catch {}
     await page.waitForTimeout(5000)
     const rail = page.locator('[class*="workbench-rail"], [class*="navigation"] button, .workbench-left-nav button', { hasText: '本体模型' }).first()

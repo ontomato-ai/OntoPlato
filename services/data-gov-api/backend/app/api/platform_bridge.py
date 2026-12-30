@@ -27,7 +27,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, Header
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select, text
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -37,7 +37,6 @@ from app.models import ExternalIdentity, Project, ProjectMember, User
 from app.models.roles import Department, Role, UserRole
 from app.time_utils import utc_now
 from core.security import create_access_token, get_password_hash
-from services.platform_model_runtime import PLATFORM_MODEL_MANAGE_SETTING_KEY
 
 router = APIRouter()
 
@@ -48,7 +47,12 @@ PROVIDER = "ontoplato"
 # read-only until something else grants more. This mapping is the whole policy:
 # the platform stays the single place where roles are decided.
 ADMIN_ROLE = "system_admin"
+DOMAIN_ADMIN_ROLE = "project_admin"
 DEFAULT_ROLE = "system_viewer"
+# Rows created solely by the platform domain-admin bridge carry this reason so
+# revoking that platform role can remove its automatic grant without touching
+# project roles assigned manually inside governance.
+DOMAIN_ADMIN_GRANT_REASON = "platform_domain_admin"
 
 
 class PlatformSessionRequest(BaseModel):
@@ -109,17 +113,27 @@ def _local_username(claims: dict) -> str:
     return f"plat_{digest}"
 
 
-async def _role_for(db: AsyncSession, claims: dict) -> Role:
-    code = ADMIN_ROLE if claims.get("platformAdmin") is True else DEFAULT_ROLE
+def _platform_role_code(claims: dict, *, domain_admin: bool = False) -> str:
+    if claims.get("platformAdmin") is True:
+        return ADMIN_ROLE
+    if domain_admin is True:
+        return DOMAIN_ADMIN_ROLE
+    return DEFAULT_ROLE
+
+
+async def _role_for(db: AsyncSession, claims: dict, *, domain_admin: bool = False) -> Role:
+    code = _platform_role_code(claims, domain_admin=domain_admin)
     role = (await db.execute(select(Role).where(Role.code == code))).scalar_one_or_none()
-    if role is None:
+    # A missing project_admin definition must not silently turn the automatic
+    # domain-admin grant into an unscoped or weaker role.
+    if role is None and code != DOMAIN_ADMIN_ROLE:
         role = (await db.execute(select(Role).where(Role.code == DEFAULT_ROLE))).scalar_one_or_none()
     if role is None:
         raise AppException(503, f"缺少角色定义 {code}/{DEFAULT_ROLE}，请先初始化角色")
     return role
 
 
-async def _assert_platform_member(domain_id: str, user_id: str, login: str = "") -> None:
+async def _assert_platform_member(domain_id: str, user_id: str, login: str = "", *, exact_id: bool = False) -> None:
     """每次换会话都向平台确认一次成员资格。
 
     平台是成员关系的唯一来源：把读者移出域之后，下一次换会话必须立刻失效，
@@ -152,7 +166,8 @@ async def _assert_platform_member(domain_id: str, user_id: str, login: str = "")
     # 平台侧的 sub 可能带数字用户 id，也可能只有登录名；两者都算成员。
     wanted = {value for value in (user_id, login) if value}
     if not any(
-        wanted & {str(item.get("userId") or ""), str(item.get("loginCode") or ""), str(item.get("userName") or "")}
+        (user_id == str(item.get("userId") or "") if exact_id else
+         wanted & {str(item.get("userId") or ""), str(item.get("loginCode") or ""), str(item.get("userName") or "")})
         and item.get("active", True)
         for item in members
     ):
@@ -198,6 +213,12 @@ async def platform_session(payload: PlatformSessionRequest, db: AsyncSession = D
     claim_domain, _, claim_user = subject_claim.partition(":")
     await _assert_platform_member(domain_claim or claim_domain, claim_user or subject_claim, str(claims.get("login") or ""))
     subject = str(claims["sub"])
+    # Parallel workbench reads can establish the same domain session on different
+    # API workers. Serialize provisioning before checking membership or role grants.
+    await db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:scope, 0))"),
+        {"scope": "datagov:platform-session:" + (domain_claim or claim_domain)},
+    )
     username = _local_username(claims)
     created = False
 
@@ -252,8 +273,8 @@ async def platform_session(payload: PlatformSessionRequest, db: AsyncSession = D
     if payload.project_id:
         project = await db.get(Project, int(payload.project_id))
         if project is None:
-            # Provision the governance project on first access when an explicit
-            # platform projectId is passed, bound to the verified current domain.
+            # 平台项目先于治理项目存在：首次访问即开通，避免"项目不存在"把整条链路挡在门外。
+            # 平台 projectId 是唯一键，治理项目沿用同一个 id，页面里的 projectId 无需再做映射。
             bound_count = (await db.execute(
                 select(Project.id).where(Project.config.op("->>")("platform_domain_id") == current_domain)
             )).scalars().all()
@@ -276,9 +297,11 @@ async def platform_session(payload: PlatformSessionRequest, db: AsyncSession = D
                 "greatest((select coalesce(max(id), 0) from projects), :project_id))"
             ), {"project_id": int(payload.project_id)})
         else:
-            # Explicit project requests must be proven to belong to the verified current domain.
+            # 显式 projectId 必须属于当前平台域；超级管理员也不能借换票接口跨域建立项目成员关系。
             owner_domain = str((project.config or {}).get("platform_domain_id") or "").strip()
             if not current_domain or owner_domain != current_domain:
+                from app.exceptions import ForbiddenException
+
                 raise ForbiddenException("Project does not belong to the current platform domain")
         resolved_project = project
 
@@ -293,46 +316,64 @@ async def platform_session(payload: PlatformSessionRequest, db: AsyncSession = D
             # The project is reached through the domain the platform authorised;
             # membership only records that, it grants nothing beyond the role.
             db.add(ProjectMember(project_id=resolved_project.id, user_id=user.id, default_identity=None))
-    role = await _role_for(db, claims)
-    # Reconcile platform administrator status on every exchange so revoking
-    # platform admin rights also revokes backend superuser access.
-    is_platform_admin = claims.get("platformAdmin") is True
-    if bool(user.is_superuser) != is_platform_admin:
-        user.is_superuser = is_platform_admin
-
-    # Persist authoritative model-config management capability from the platform
-    # assertion instead of deriving it from local role names.
-    can_manage_models = claims.get("canManageModels") is True
-    next_settings = dict(user.settings or {}) if isinstance(user.settings, dict) else {}
-    if next_settings.get(PLATFORM_MODEL_MANAGE_SETTING_KEY) is not can_manage_models:
-        next_settings[PLATFORM_MODEL_MANAGE_SETTING_KEY] = can_manage_models
-        user.settings = next_settings
-
-    # Reconcile system role binding when platformAdmin status changes.
-    opposite_code = DEFAULT_ROLE if role.code == ADMIN_ROLE else ADMIN_ROLE
-    opposite_role = (await db.execute(select(Role).where(Role.code == opposite_code))).scalar_one_or_none()
-    if opposite_role is not None:
-        stale_binding = (await db.execute(
-            select(UserRole).where(
+    platform_admin = claims.get("platformAdmin") is True
+    domain_admin = not platform_admin and claims.get("domainAdmin") is True and resolved_project is not None
+    role = await _role_for(db, claims, domain_admin=domain_admin)
+    # The platform administrator is the backend administrator: role permissions
+    # alone are incomplete for accounts created here, so the flag that the
+    # product's own admin uses is applied as well.
+    if platform_admin and not user.is_superuser:
+        user.is_superuser = True
+    if domain_admin:
+        # The platform says this reader administers the current domain. Governance
+        # grants that reader the project-admin role only for the matching domain
+        # project; it is never a system-scope or cross-domain administrator.
+        binding = (await db.execute(
+            select(UserRole.id).where(
                 UserRole.user_id == user.id,
-                UserRole.role_id == opposite_role.id,
+                UserRole.role_id == role.id,
+                UserRole.scope_type == "project",
+                UserRole.scope_id == resolved_project.id,
+            ).limit(1)
+        )).scalar_one_or_none()
+        if binding is None:
+            db.add(UserRole(
+                user_id=user.id,
+                role_id=role.id,
+                scope_type="project",
+                scope_id=resolved_project.id,
+                granted_reason=DOMAIN_ADMIN_GRANT_REASON,
+            ))
+    else:
+        # Platform is the source of domain-admin membership. When that role is
+        # removed, revoke only the grants this bridge created for projects in
+        # the same domain; manual governance role assignments stay untouched.
+        if not platform_admin and current_domain:
+            project_admin_role_id = (await db.execute(
+                select(Role.id).where(Role.code == DOMAIN_ADMIN_ROLE)
+            )).scalar_one_or_none()
+            if project_admin_role_id is not None:
+                domain_projects = select(Project.id).where(
+                    Project.config.op("->>")("platform_domain_id") == current_domain
+                )
+                await db.execute(delete(UserRole).where(
+                    UserRole.user_id == user.id,
+                    UserRole.role_id == project_admin_role_id,
+                    UserRole.scope_type == "project",
+                    UserRole.scope_id.in_(domain_projects),
+                    UserRole.granted_reason == DOMAIN_ADMIN_GRANT_REASON,
+                ))
+        binding = (await db.execute(
+            # NULL scope IDs may have duplicate historical grants. Only existence matters.
+            select(UserRole.id).where(
+                UserRole.user_id == user.id,
+                UserRole.role_id == role.id,
                 UserRole.scope_type == "system",
                 UserRole.scope_id.is_(None),
-            )
+            ).limit(1)
         )).scalar_one_or_none()
-        if stale_binding is not None:
-            await db.delete(stale_binding)
-
-    binding = (await db.execute(
-        select(UserRole).where(
-            UserRole.user_id == user.id,
-            UserRole.role_id == role.id,
-            UserRole.scope_type == "system",
-            UserRole.scope_id.is_(None),
-        )
-    )).scalar_one_or_none()
-    if binding is None:
-        db.add(UserRole(user_id=user.id, role_id=role.id, scope_type="system", scope_id=None))
+        if binding is None:
+            db.add(UserRole(user_id=user.id, role_id=role.id, scope_type="system", scope_id=None))
 
     await db.commit()
 

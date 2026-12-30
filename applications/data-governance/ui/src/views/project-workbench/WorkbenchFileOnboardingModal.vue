@@ -443,7 +443,7 @@ const decisionEvidenceText = computed(() => {
   const parts = []
   if (evidence.auto_confirmed_count) parts.push(t('已自动确认 {0} 条', [evidence.auto_confirmed_count]))
   if (evidence.candidate_count != null) parts.push(t('候选 {0} 条', [evidence.candidate_count]))
-  if (evidence.cross_source_candidate_count) parts.push(t('跨数据源 {0} 条', [evidence.cross_source_candidate_count]))
+  if (evidence.cross_source_candidate_count) parts.push(t('跨数据来源 {0} 条', [evidence.cross_source_candidate_count]))
   if (evidence.composite_candidate_count) parts.push(t('组合键候选 {0} 条', [evidence.composite_candidate_count]))
   if (evidence.composite_evidence_gap) parts.push(t('组合键探测：行还没生成数据，暂缺依据'))
   if (evidence.long_name_skipped_count) parts.push(t('超长名称跳过 {0} 条', [evidence.long_name_skipped_count]))
@@ -514,7 +514,7 @@ const completedSummaryText = computed(() => {
   if (keys.auto_confirmed_table_count) parts.push(t('AI 预确认 {0} 张表业务键', [keys.auto_confirmed_table_count]))
   if (keys.auto_suggested_table_count) parts.push(t('AI 建议自动应用 {0} 张表业务键', [keys.auto_suggested_table_count]))
   if (keys.fallback_applied_table_count) parts.push(t('确定性兜底 {0} 张表业务键', [keys.fallback_applied_table_count]))
-  return parts.join('；') || t('接入结果已写入数据源。')
+  return parts.join('；') || t('接入结果已写入数据来源。')
 })
 
 // 计算某问题的 AI 建议默认选择：

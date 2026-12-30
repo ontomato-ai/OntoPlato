@@ -134,6 +134,7 @@ const applicationSummary = {
   canCopy: false,
   entryCount: 3,
   allowStandalone: true,
+  allowSharing: false,
 };
 
 it("maps a Java catalogue row to typed fields with localized display values and stable capability facts", () => {

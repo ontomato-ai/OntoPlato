@@ -4,7 +4,7 @@ export function buildDataAccessExecutionPayload(source, projectId) {
     action: 'ai_recognize_schema',
     actionLabel: t('AI识别表结构与数据'),
     source: 'data_access.datasource_list',
-    instruction: t('请识别选中数据源的结构与字段语义。'),
+    instruction: t('请识别选中数据来源的结构与字段语义。'),
     requestedCapability: 'recognize_datasource_schema',
   })
 }
@@ -12,7 +12,7 @@ export function buildDataAccessExecutionPayload(source, projectId) {
 export function buildDatasourceHarnessPayload(source, projectId, options = {}) {
   const datasourceId = Number(source.id)
   const pid = Number(projectId)
-  const datasourceName = source.name || `数据源 ${source.id}`
+  const datasourceName = source.name || `数据来源 ${source.id}`
   const datasourceType = source.type || ''
   const action = options.action || 'ai_recognize_schema'
   const actionLabel = options.actionLabel || t('AI识别表结构与数据')
@@ -52,7 +52,7 @@ export function buildDatasourceHarnessPayload(source, projectId, options = {}) {
 export function buildDataAccessDocumentParsePayload(source, projectId) {
   const datasourceId = Number(source.id)
   const pid = Number(projectId)
-  const datasourceName = source.name || `数据源 ${source.id}`
+  const datasourceName = source.name || `数据来源 ${source.id}`
   const datasourceType = source.type || 'document_source'
   const fileName = source.file_name || source.original_filename || source.rawConfig?.original_filename || source.config?.original_filename || ''
 

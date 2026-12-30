@@ -11,7 +11,7 @@
     <a-spin :spinning="loading">
       <a-form layout="vertical" class="scheduled-task-editor-form">
         <section class="editor-section">
-          <header><span>1</span><div><strong>{{ $t('任务内容') }}</strong><p>{{ $t('每次运行读取当前项目的最新数据源、本体、知识资产与映射结果。') }}</p></div></header>
+          <header><span>1</span><div><strong>{{ $t('任务内容') }}</strong><p>{{ $t('每次运行读取当前项目的最新数据来源、本体、知识资产与映射结果。') }}</p></div></header>
           <div class="two-column-grid">
             <a-form-item :label="$t('任务名称')" required>
               <a-input v-model:value="form.name" :maxlength="200" :placeholder="$t('例如 夜间继续完善售后本体')" />

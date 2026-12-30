@@ -164,7 +164,7 @@ export function compoundIssues(steps, rule, minSteps = COMPOUND_MIN_STEPS) {
   const sources = rule?.sources || []
   const multi = sources.length > 1
   if (rule && (!sources.length || rule.targets?.length !== 1)) issues.push('多步处理需要来源字段和一个目标属性。')
-  if (multi && !sameRow(sources)) issues.push('多个来源字段必须属于同一数据源的同一张表。')
+  if (multi && !sameRow(sources)) issues.push('多个来源字段必须属于同一数据来源的同一张表。')
   if (multi && !isRowStep(steps?.[0]?.type, steps?.[0]?.params)) issues.push('多个来源字段需要先配置同一行的多字段处理。')
   if (!Array.isArray(steps) || steps.length < minSteps || steps.length > COMPOUND_MAX_STEPS) {
     return [...issues, `请配置 ${minSteps} 至 ${COMPOUND_MAX_STEPS} 个步骤。`]

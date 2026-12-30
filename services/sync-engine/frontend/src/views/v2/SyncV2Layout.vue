@@ -47,9 +47,6 @@ const projectStore = useProjectStore()
 
 const projectId = computed(() => Number(projectStore.currentProjectId || 0) || null)
 
-const fusionShell = import.meta.env.VITE_DATAGOV_SHELL === 'ontoplato'
-
-// The fused shell exchanges the same-origin platform session for a governance session.
 const ready = ref(false)
 
 const allNavItems = [
@@ -75,30 +72,8 @@ function go(path) {
 
 onMounted(async () => {
   const params = new URLSearchParams(window.location.search)
-  const platformToken = fusionShell ? localStorage.getItem('data_agent_token') : null
   const queryProjectId = params.get('projectId') || params.get('project_id')
   if (queryProjectId) projectStore.setCurrentProject(Number(queryProjectId))
-  // 平台 token 只能用于换治理会话；换到后覆盖 accessToken，读写都按治理身份执行。
-  if (platformToken) {
-    try {
-      const query = queryProjectId ? `?projectId=${encodeURIComponent(queryProjectId)}` : ''
-      const mount = '/apps/app-datagov-workbench/sync/'
-      const position = window.location.pathname.indexOf(mount)
-      const prefix = position < 0 ? '' : window.location.pathname.slice(0, position)
-      const response = await fetch(`${prefix}/api/datagov-session${query}`, {
-        method: 'POST',
-        headers: { tk: platformToken },
-      })
-      if (response.ok) {
-        const body = await response.json()
-        if (body && typeof body.accessToken === 'string' && body.accessToken) {
-          localStorage.setItem('accessToken', body.accessToken)
-        }
-      }
-    } catch {
-      // 换票失败时保留平台 token，页面按原有错误提示暴露。
-    }
-  }
   ready.value = true
   const batchId = params.get('batch_id')
   if (params.get('sync_cap') === 'batches' && /^[1-9]\d*$/.test(batchId || '')) {

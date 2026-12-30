@@ -23,6 +23,31 @@ import org.springframework.transaction.support.TransactionTemplate;
 class ApplicationStandaloneToggleTest {
 
     @Test
+    void shareEligibilityRequiresExplicitAllowSharing() {
+        var db = mock(JdbcTemplate.class);
+        var access = mock(ApplicationAccess.class);
+        var catalog = spy(new ApplicationCatalog(db, mock(TransactionTemplate.class), access, "{}",
+            mock(ApplicationIconCatalog.class), mock(SaTokenIdentityService.class), mock(MemberPrincipalDirectory.class),
+            EntryAuthorizationFixture.allowEntries(), EntryAuthorizationFixture.allPanelsPresent()));
+        var app = JSONObject.of(
+            "id", "app-one",
+            "domainId", "d-1",
+            "kind", "product",
+            "entry", JSONObject.of("path", "/applications/app-one", "renderer", "panels"),
+            "panelUses", List.of(),
+            "allowStandalone", true,
+            "allowSharing", false);
+        doReturn(List.of(app)).when(catalog).all();
+
+        assertTrue(catalog.shareablePanelUses("d-1", "app-one").isEmpty());
+
+        app.put("allowSharing", true);
+        assertEquals(java.util.Optional.of(java.util.Set.of()), catalog.shareablePanelUses("d-1", "app-one"));
+        app.put("allowStandalone", false);
+        assertTrue(catalog.shareablePanelUses("d-1", "app-one").isEmpty());
+    }
+
+    @Test
     void builtinDefaultsToAllowStandaloneTrueAndRespectsExplicitFalse() throws Exception {
         var mapper = JsonMapper.builder().build();
         var defaulted = mapper.readValue("""
@@ -38,6 +63,7 @@ class ApplicationStandaloneToggleTest {
             }
             """, ApplicationCatalog.Builtin.class);
         assertTrue(defaulted.allowsStandalone());
+        assertFalse(defaulted.allowsSharing());
 
         var disabled = mapper.readValue("""
             {
@@ -56,19 +82,25 @@ class ApplicationStandaloneToggleTest {
     }
 
     @Test
-    void identityAndCreateFormsExposeAllowStandaloneSwitchAndValidateType() {
+    void identityAndCreateFormsExposeIndependentStandaloneAndSharingSwitchesAndValidateTypes() {
         var form = new ApplicationCatalogueForm(Locale.ENGLISH);
         var defaultApp = JSONObject.of(
             "id", "app-one",
             "names", JSONObject.of("en", "One"),
             "descriptions", new JSONObject(),
-            "icon", "pages");
+            "icon", "pages",
+            "entry", JSONObject.of("renderer", "panels", "path", "/applications/app-one"));
         var identityForm = form.identity(defaultApp, null);
         assertEquals(true, identityForm.getJSONObject("values").get("allowStandalone"));
         var identityField = findField(identityForm.getJSONArray("fields"), "/allowStandalone");
         assertNotNull(identityField);
         assertEquals("switch", identityField.getJSONObject("control").getString("kind"));
         assertEquals("Allow standalone open", identityField.getString("label"));
+        assertEquals(false, identityForm.getJSONObject("values").get("allowSharing"));
+        var sharingField = findField(identityForm.getJSONArray("fields"), "/allowSharing");
+        assertNotNull(sharingField);
+        assertEquals("switch", sharingField.getJSONObject("control").getString("kind"));
+        assertEquals("Allow sharing", sharingField.getString("label"));
 
         var disabledApp = new JSONObject(defaultApp);
         disabledApp.put("allowStandalone", false);
@@ -83,11 +115,27 @@ class ApplicationStandaloneToggleTest {
         assertEquals(1, errors.size());
         assertEquals("/allowStandalone", errors.getFirst().get("field").asText());
 
+        var invalidSharingDraft = JSONObject.of(
+            "names", JSONObject.of("en", "One"),
+            "descriptions", new JSONObject(),
+            "icon", "pages",
+            "allowSharing", "nope");
+        assertEquals("/allowSharing", ApplicationCatalogueForm.identityErrors(invalidSharingDraft).getFirst().get("field").asText());
+
         var createForm = form.create("app-two", null, ignored -> null);
         assertEquals(true, createForm.getJSONObject("values").get("allowStandalone"));
         var createField = findField(createForm.getJSONArray("fields"), "/allowStandalone");
         assertNotNull(createField);
         assertEquals("switch", createField.getJSONObject("control").getString("kind"));
+        assertEquals(false, createForm.getJSONObject("values").get("allowSharing"));
+
+        var connected = form.identity(JSONObject.of(
+            "id", "app-connected",
+            "names", JSONObject.of("en", "Connected"),
+            "descriptions", new JSONObject(),
+            "icon", "pages",
+            "entry", JSONObject.of("path", "/apps/app-connected/")), null);
+        assertNull(findField(connected.getJSONArray("fields"), "/allowSharing"));
 
         var zhForm = new ApplicationCatalogueForm(Locale.SIMPLIFIED_CHINESE);
         var zhField = findField(zhForm.identity(defaultApp, null).getJSONArray("fields"), "/allowStandalone");
@@ -123,20 +171,24 @@ class ApplicationStandaloneToggleTest {
             "panelUses", List.of(),
             "groups", List.of(),
             "panelSettings", new JSONObject(),
-            "allowStandalone", true);
+            "allowStandalone", true,
+            "allowSharing", false);
         doReturn(List.of(app)).when(catalog).all();
         EntryAuthorizationFixture.allowEdit(authorization, user, app);
 
         var updated = catalog.updateIdentity("app-one",
-            new ApplicationController.IdentityUpdate(Map.of("en", "One"), Map.of(), "pages", false), user);
+            new ApplicationController.IdentityUpdate(Map.of("en", "One"), Map.of(), "pages", false, true), user);
         assertEquals(false, updated.allowStandalone());
-        verify(db).update(contains("allow_standalone=?"), any(), any(), eq("pages"), eq(false), eq("app-one"), eq("d-1"));
+        assertEquals(true, updated.allowSharing());
+        verify(db).update(contains("allow_standalone=?"), any(), any(), eq("pages"), eq(false), eq(true), eq("app-one"), eq("d-1"));
 
         app.put("allowStandalone", false);
+        app.put("allowSharing", true);
         var preserved = catalog.updateIdentity("app-one",
             new ApplicationController.IdentityUpdate(Map.of("en", "One"), Map.of(), "pages"), user);
         assertEquals(false, preserved.allowStandalone());
-        verify(db, times(2)).update(contains("allow_standalone=?"), any(), any(), eq("pages"), eq(false), eq("app-one"), eq("d-1"));
+        assertEquals(true, preserved.allowSharing());
+        verify(db, times(2)).update(contains("allow_standalone=?"), any(), any(), eq("pages"), eq(false), eq(true), eq("app-one"), eq("d-1"));
     }
 
     @Test
@@ -147,6 +199,9 @@ class ApplicationStandaloneToggleTest {
         assertFalse(settings.allowsStandalone());
         assertFalse(ontology.allowsStandalone());
         assertFalse(browser.allowsStandalone());
+        assertFalse(settings.allowsSharing());
+        assertFalse(ontology.allowsSharing());
+        assertFalse(browser.allowsSharing());
 
         var db = mock(JdbcTemplate.class);
         var transactions = mock(TransactionTemplate.class);
@@ -178,10 +233,12 @@ class ApplicationStandaloneToggleTest {
 
         // Verify the upsert SQL updates allow_standalone on conflict with false for an existing stored built-in row.
         verify(db).update(
-            argThat((String sql) -> sql.contains("ON CONFLICT(id) DO UPDATE SET") && sql.contains("allow_standalone=excluded.allow_standalone")),
+            argThat((String sql) -> sql.contains("ON CONFLICT(id) DO UPDATE SET")
+                && sql.contains("allow_standalone=excluded.allow_standalone")
+                && sql.contains("allow_sharing=excluded.allow_sharing")),
             eq("settings"), isNull(), eq("data-engine"), isNull(), eq("[]"), eq("native"),
             any(), any(), eq("settings"), eq("bottom"), eq("admin"), eq(20),
-            any(), isNull(), isNull(), any(), eq("/settings"), any(), any(), eq(false), isNull());
+            any(), isNull(), isNull(), any(), eq("/settings"), any(), any(), eq(false), eq(false), isNull());
     }
 
     @Test
@@ -196,10 +253,12 @@ class ApplicationStandaloneToggleTest {
             {
               "entry": {"path": "/applications/app-one", "renderer": "panels"},
               "panelUses": [],
-              "allowStandalone": false
+            "allowStandalone": false,
+            "allowSharing": true
             }
             """, ApplicationController.PanelRegistration.class);
         assertEquals(false, registration.allowStandalone());
+        assertEquals(true, registration.allowSharing());
     }
 
     private static JSONObject findField(JSONArray fields, String path) {

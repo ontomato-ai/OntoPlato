@@ -209,7 +209,7 @@ const searchKeyword = ref('')
 const scopeLevel = ref('all')
 const scopeLevelOptions = [
   { label: t('全部'), value: 'all' },
-  { label: t('数据源'), value: 'datasource' },
+  { label: t('数据来源'), value: 'datasource' },
   { label: t('表'), value: 'table' },
   { label: t('字段'), value: 'field' },
 ]
@@ -503,7 +503,7 @@ function summarizeConflicts(conflicts = []) {
           <div class="scope-section-head">
             <div>
               <strong>{{ $t('选择资源') }}</strong>
-              <p class="scope-section-help">{{ $t('可以选择数据源、表或字段；子级会按继承关系计算。') }}</p>
+              <p class="scope-section-help">{{ $t('可以选择数据来源、表或字段；子级会按继承关系计算。') }}</p>
             </div>
             <span>{{ $t('\u007b0\u007d 项', [selectedNodes.length]) }}</span>
           </div>
@@ -512,7 +512,7 @@ function summarizeConflicts(conflicts = []) {
               v-model:value="searchKeyword"
               allow-clear
               size="small"
-              :placeholder="$t('搜索数据源、表或字段')"
+              :placeholder="$t('搜索数据来源、表或字段')"
               class="scope-tree-search"
             >
               <template #prefix><SearchOutlined /></template>
@@ -565,7 +565,7 @@ function summarizeConflicts(conflicts = []) {
           <div class="scope-section-head">
             <div>
               <strong>{{ $t('设置参与方式') }}</strong>
-              <p class="scope-section-help">{{ $t('“继承”表示跟随上级数据源或表的设置。') }}</p>
+              <p class="scope-section-help">{{ $t('“继承”表示跟随上级数据来源或表的设置。') }}</p>
             </div>
             <span v-if="singleSelectedNode">{{ selectedPath }}</span>
           </div>

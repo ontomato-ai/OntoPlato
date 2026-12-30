@@ -112,7 +112,7 @@ const actions = computed(() => sourceChangeDetailActions({
 
 const headline = computed(() => isBatch.value ? t('数据变更批次') : changeTypeLabel(detailChange.value.change_type || props.change?.change))
 const sourcePath = computed(() => {
-  const source = detailChange.value.source_name || detailChange.value.datasourceName || t('数据源')
+  const source = detailChange.value.source_name || detailChange.value.datasourceName || t('数据来源')
   const target = [detailChange.value.table_name || detailChange.value.tableName, detailChange.value.column_name || detailChange.value.fieldName].filter(Boolean).join('.')
   return target ? `${source} / ${target}` : source
 })
@@ -167,7 +167,7 @@ function runPrimaryAction() {
 function runMoreAction({ key }) {
   if (operationBusy.value || !actions.value.more.includes(key)) return
   const descriptions = {
-    reject: isBatch.value ? t('此操作会排除此批次的增量同步资格，确认后无法重新纳入。源库数据保持原状，后续全量同步仍按发布范围读取数据。') : t('适用于数据源实际未发生这项变化。提案会退出待办。'),
+    reject: isBatch.value ? t('此操作会排除此批次的增量同步资格，确认后无法重新纳入。源库数据保持原状，后续全量同步仍按发布范围读取数据。') : t('适用于数据来源实际未发生这项变化。提案会退出待办。'),
     ignore: t('适用于变化真实存在，但不需要纳入后续治理。提案会退出待办。'),
     reopen: t('提案将回到待处理状态。'),
   }
@@ -615,7 +615,7 @@ async function approve() {
     changeId.value,
     props.projectId,
     detailChange.value.snapshot_after_id,
-    '用户在本体工作台确认数据源变更提案',
+    '用户在本体工作台确认数据来源变更提案',
   ))
 }
 
@@ -632,7 +632,7 @@ async function reject() {
   await runAction('reject', () => api.dataAccess.rejectSourceChange(
     changeId.value,
     props.projectId,
-    '用户在本体工作台拒绝数据源变更提案',
+    '用户在本体工作台拒绝数据来源变更提案',
   ))
 }
 
@@ -761,7 +761,7 @@ watch(() => props.change, () => {
   <a-drawer
     :open="open"
     width="min(760px, 94vw)"
-    :title="$t('数据源变更提案')"
+    :title="$t('数据来源变更提案')"
     @close="close"
     @after-open-change="handleDrawerOpen"
   >

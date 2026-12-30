@@ -144,7 +144,7 @@
               >
                 <div class="coverage-table-main">
                   <strong>{{ table.table_comment || table.table_name || $t('未命名表') }}</strong>
-                  <span>{{ table.datasource_name || $t('数据源') }} · {{ table.table_name || '-' }}</span>
+                  <span>{{ table.datasource_name || $t('数据来源') }} · {{ table.table_name || '-' }}</span>
                 </div>
                 <div class="coverage-table-progress">
                   <small>{{ table.mapped_field_count ?? 0 }}/{{ table.field_count || 0 }}</small>
@@ -159,7 +159,7 @@
                 > {{ $t('定位') }} </button>
               </article>
             </div>
-            <p v-else> {{ $t('暂无可分析的表结构。请先接入数据源并完成结构识别。') }} </p>
+            <p v-else> {{ $t('暂无可分析的表结构。请先接入数据来源并完成结构识别。') }} </p>
           </section>
         </section>
       </main>
@@ -235,8 +235,8 @@ const coverageHeadline = computed(() => {
   const sourceCount = Number(source.value.datasource_count || 0)
   const tableCount = Number(source.value.table_count || tableCoverageRows.value.length || 0)
   const fieldCount = Number(source.value.total_field_count || 0)
-  if (fieldCount) return t('当前纳入 {0} 个数据源、{1} 张表、{2} 个源字段。', [sourceCount, tableCount, fieldCount])
-  if (tableCount) return t('当前纳入 {0} 个数据源和 {1} 张表，已形成覆盖视图。', [sourceCount, tableCount])
+  if (fieldCount) return t('当前纳入 {0} 个数据来源、{1} 张表、{2} 个源字段。', [sourceCount, tableCount, fieldCount])
+  if (tableCount) return t('当前纳入 {0} 个数据来源和 {1} 张表，已形成覆盖视图。', [sourceCount, tableCount])
   return t('先从高优先级缺口开始处理，完成字段到属性的覆盖闭环。')
 })
 

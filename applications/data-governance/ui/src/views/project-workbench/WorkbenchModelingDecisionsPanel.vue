@@ -1,7 +1,7 @@
 <!--
   2026-10-15（用户拍板）：本面板**已不再被任何入口挂载** —— 逐表边界裁决在「手动建模画布」里已有就地实现
   （WorkbenchManualModelingCanvas 的「建模边界裁决（就地）」，与它写同一份建模草稿 modeling_decisions）。
-  保留文件是为了不打扰其他会话的在途改动；**不要再把入口加回"按数据源铺本体"弹框**（两处都能做＝用户不知道去哪）。
+  保留文件是为了不打扰其他会话的在途改动；**不要再把入口加回"按数据来源铺本体"弹框**（两处都能做＝用户不知道去哪）。
 -->
 <template>
   <a-modal
@@ -92,7 +92,7 @@
         <div v-if="loadError" class="mdc-error">{{ loadError }}</div>
         <div v-else-if="!rows.length && !loading" class="mdc-empty">
           <div class="mdc-empty-title">{{ $t('没有需要裁决的表') }}</div>
-          <div class="mdc-empty-desc">{{ $t('请先在「数据源」步骤勾选数据源，再回到这里扫描结构判据。') }}</div>
+          <div class="mdc-empty-desc">{{ $t('请先在「数据来源」步骤勾选数据来源，再回到这里扫描结构判据。') }}</div>
         </div>
 
         <template v-for="group in groups" :key="group.key || '__none__'">
@@ -222,7 +222,7 @@ const props = defineProps({
   open: { type: Boolean, default: false },
   projectId: { type: Number, default: 0 },
   ontologyId: { type: Number, default: 0 },
-  // 当前工作台已勾选的数据源：清单范围跟着它走，避免"面板显示的和即将建模的不是一批表"
+  // 当前工作台已勾选的数据来源：清单范围跟着它走，避免"面板显示的和即将建模的不是一批表"
   datasourceIds: { type: Array, default: () => [] },
 })
 const emit = defineEmits(['update:open', 'finalized'])

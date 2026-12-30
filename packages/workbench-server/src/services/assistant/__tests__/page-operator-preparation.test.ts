@@ -53,6 +53,24 @@ writeSkill(enRoot, "ontoplato-ops-diagnosis", "Diagnose operations", "Quality Di
   selectionScope: "system-only",
 });
 writeSkill(zhRoot, "ontoplato-page-operator", "操作页面", "页面操作", { callbacks: ["page-control"] });
+for (const name of [
+  "ontoplato-gewu-modeling",
+  "ontoplato-gewu-questions",
+  "ontoplato-gewu-semantics",
+  "ontoplato-gewu-quality",
+  "ontoplato-gewu-extraction",
+  "ontoplato-gewu-import",
+  "gewu-mapping-rule-design",
+  "gewu-ontology-direct-mapping",
+  "gewu-ontology-incremental-modeling",
+  "gewu-ontology-modeling",
+  "gewu-ontology-modeling-report",
+]) {
+  writeSkill(enRoot, name, "GeWu system skill", "GeWu", {
+    selectionScope: "system-only",
+    ...(name === "ontoplato-gewu-modeling" ? { callbacks: ["page-control"] } : {}),
+  });
+}
 
 const domainId = "domain";
 const customGovernorRecord: StoredProductRecord = {
@@ -201,4 +219,11 @@ it("keeps system-only skills in the catalogue but rejects selecting them for a c
   expect(prepared.skills).toEqual([]);
   expect(prepared.pageControl).toBe(false);
   expect(mocks.publishSkill).not.toHaveBeenCalledWith(expect.anything(), opsSkill);
+});
+
+it("loads GeWu system-only built-in skills for the owning system agent", async () => {
+  const prepared = await prepareAssistantSkills(domainId, { kind: "gewu-modeling", skills: [] }, credentials);
+  expect(prepared.skills.map(entry => entry.skill.name)).toContain("ontoplato-gewu-modeling");
+  expect(prepared.skills.map(entry => entry.skill.name)).toContain("ontoplato-gewu-import");
+  expect(prepared.pageControl).toBe(true);
 });

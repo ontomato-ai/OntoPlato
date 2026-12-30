@@ -12,10 +12,18 @@ export async function ensureAssistantSchema(c: QueryableClient) {
     agent_id uuid NOT NULL,
     title text NOT NULL DEFAULT '', latest_run_id uuid, created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now());
+  ALTER TABLE ${t("assistant_sessions")} ADD COLUMN IF NOT EXISTS archived_at timestamptz;
   ALTER TABLE ${t("assistant_sessions")} ADD COLUMN IF NOT EXISTS origin text NOT NULL DEFAULT 'user' CHECK (origin IN ('user','scheduled','delegated'));
   ALTER TABLE ${t("assistant_sessions")} DROP CONSTRAINT IF EXISTS assistant_sessions_origin_check;
   ALTER TABLE ${t("assistant_sessions")} ADD CONSTRAINT assistant_sessions_origin_check CHECK (origin IN ('user','scheduled','delegated'));
   CREATE INDEX IF NOT EXISTS assistant_sessions_owner ON ${t("assistant_sessions")}(domain_id,owner_id,updated_at DESC,id DESC);
+  CREATE TABLE IF NOT EXISTS ${t("assistant_report_edits")} (
+    session_id uuid NOT NULL REFERENCES ${t("assistant_sessions")}(id) ON DELETE CASCADE,
+    artifact_id uuid NOT NULL,
+    revision integer NOT NULL CHECK (revision > 0),
+    markdown bytea NOT NULL,
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (session_id,artifact_id));
   CREATE TABLE IF NOT EXISTS ${t("assistant_turns")} (
     id uuid PRIMARY KEY, session_id uuid NOT NULL REFERENCES ${t("assistant_sessions")}(id) ON DELETE CASCADE,
     retrieval_scope_id uuid, governance_record_id uuid, request_seq integer NOT NULL, input_hash text NOT NULL, class_names jsonb NOT NULL DEFAULT '[]', admitted boolean NOT NULL DEFAULT false,

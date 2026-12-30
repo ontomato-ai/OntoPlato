@@ -147,22 +147,7 @@ class KnowledgeSemanticIndexService:
             missing_texts.append(doc.content)
         try:
             if missing_texts:
-                from services.platform_model_runtime import (
-                    is_platform_model_mode,
-                    platform_domain_scope,
-                    resolve_verified_domain_id,
-                )
-
-                domain_id = (
-                    await resolve_verified_domain_id(db, project_id=int(project_id))
-                    if is_platform_model_mode()
-                    else None
-                )
-                with platform_domain_scope(domain_id):
-                    embedded = await self.embedder.embed_batch(
-                        missing_texts,
-                        batch_size=self.batch_size,
-                    )
+                embedded = await self.embedder.embed_batch(missing_texts, batch_size=self.batch_size)
                 if len(embedded) != len(missing_texts):
                     raise RuntimeError(
                         f"嵌入数量不一致：texts={len(missing_texts)}, embeddings={len(embedded)}"

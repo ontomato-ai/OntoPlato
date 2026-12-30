@@ -66,6 +66,7 @@ function storedDefinition(overrides: Partial<AssistantAgentDefinition> = {}): As
     description: "Custom description",
     icon: null,
     enabled: true,
+    showInAgentPicker: true,
     applicationId: "agents",
     engine: "pi",
     modelSelection: { modelId: "deepseek-chat" },
@@ -103,6 +104,8 @@ describe("agent definition form defaultValue rules", () => {
 
     // Whether a create form offers "Reset to default" is the platform form's decision, not this owner's.
     expect(panelFormDescriptionSchema.parse(form)).toEqual(form);
+    expect(form.values.showInAgentPicker).toBe(true);
+    expect(form.fields.find(field => field.path === "/showInAgentPicker")?.control.kind).toBe("switch");
     expect(Object.fromEntries(form.fields.filter((field) => field.defaultValue !== undefined).map((field) => [field.path, field.defaultValue])))
       .toEqual({ "/modelSelection": { modelId: null }, "/publicationAccess/kind": "self" });
   });

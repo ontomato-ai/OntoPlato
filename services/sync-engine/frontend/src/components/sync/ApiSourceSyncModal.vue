@@ -1,7 +1,7 @@
 <template>
   <a-modal
     :open="open"
-    :title="wizardOpen ? (editingId ? '编辑 API 同步策略' : '新建 API 同步策略') : 'API 数据源同步'"
+    :title="wizardOpen ? (editingId ? '编辑 API 同步策略' : '新建 API 同步策略') : 'API 数据来源同步'"
     :width="wizardOpen ? 'min(820px, calc(100vw - 48px))' : 'min(960px, calc(100vw - 48px))'"
     :footer="null"
     :mask-closable="!saving && !runningId"
@@ -53,7 +53,7 @@
             <span v-if="row.status === 'failed' && !row.release_batch_id" class="api-sync-muted">{{ row.row_limit ? '未生成批次；可在策略卡片中重新发起限量同步。' : '该失败记录未生成批次；可重新派发当前策略。' }}</span>
             <span v-if="row.status === 'failed' && row.release_payload?.scope_config?.release_candidate_id" class="api-sync-muted">失败版本：候选 #{{ apiSourceFailedReleaseCandidateId(row) }}</span>
           </div>
-          <a-empty v-if="!dispatchesLoading && !dispatches.length" description="还没有 API 数据源同步记录：到「策略」里点「立即同步一次」." />
+          <a-empty v-if="!dispatchesLoading && !dispatches.length" description="还没有 API 数据来源同步记录：到「策略」里点「立即同步一次」." />
         </a-spin>
       </div>
 
@@ -127,7 +127,7 @@
 
       <a-empty
         v-if="activeView === 'policies' && !loading && !policies.length"
-        :description="bindings.length ? '还没有 API 同步策略：按向导选择 API 表、计划和目标系统即可。' : '这个数据源还没有可用的 API 表绑定，请先在数据源里完成「测试并发现资源」。'"
+        :description="bindings.length ? '还没有 API 同步策略：按向导选择 API 表、计划和目标系统即可。' : '这个数据来源还没有可用的 API 表绑定，请先在数据来源里完成「测试并发现资源」。'"
       />
     </div>
 
@@ -146,7 +146,7 @@
           <a-input
             v-model:value="bindingSearch"
             allow-clear
-            placeholder="搜索数据源或表名"
+            placeholder="搜索数据来源或表名"
             class="api-sync-binding-search"
           />
           <div class="api-sync-binding-list" role="group">
@@ -431,7 +431,7 @@ const uncertifiedExplanation = computed(() => {
   )]
   if (missing.length) {
     return `这些接口缺「${missing.join('、')}」能力，因此不能做定时增量；仍可「立即同步一次」，单次会按全量读取。`
-      + '如需自动计划，请在该 API 数据源的接口配置里指定更新时间字段与稳定排序字段（或改用支持增量的接口）。'
+      + '如需自动计划，请在该 API 数据来源的接口配置里指定更新时间字段与稳定排序字段（或改用支持增量的接口）。'
   }
   return '所选 API 表尚未通过增量能力认证：现在只能「只手动同步」，首次执行按全量读取。'
 })
@@ -458,10 +458,10 @@ function friendlyApiError(error) {
   const text = String(error?.apiDetail?.detail || error?.message || '')
   const lowered = text.toLowerCase()
   if (lowered.includes('worksheetid') || lowered.includes('430022')) {
-    return '远端接口表不存在或已被删除：请回到数据源「测试并发现资源」后重新绑定该表'
+    return '远端接口表不存在或已被删除：请回到数据来源「测试并发现资源」后重新绑定该表'
   }
   if (lowered.includes('401') || lowered.includes('403') || lowered.includes('unauthor') || lowered.includes('auth_required')) {
-    return '接口认证失败：请检查该 API 数据源的凭证'
+    return '接口认证失败：请检查该 API 数据来源的凭证'
   }
   return text || '认证失败'
 }

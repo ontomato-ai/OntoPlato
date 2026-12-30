@@ -4,11 +4,13 @@ import { ChevronDown, ArrowUpRight } from "lucide-vue-next";
 import { MarkdownView } from "@ontomato/foundation-ui/markdown";
 import StructuredTable from "./StructuredTable.vue";
 import { useEpistemeText } from "./text";
+import { passageDisplayText } from "./passage-display-text";
+import { useKnowledgeLabels } from "./knowledge-links";
 
-interface Passage { id: string; text: string; heading_path?: string; kind?: string; structure_json?: string }
-const props = defineProps<{ passages: Passage[]; selectedId: string; markdown: boolean; image?: string }>();
+interface Passage { id: string; text: string; heading_path?: string; kind?: string; structure_json?: string; location?: unknown }
+const props = defineProps<{ passages: Passage[]; selectedId: string; markdown: boolean; image?: string; frameLocation?: string }>();
 const emit = defineEmits<{ source: [] }>();
-const t = useEpistemeText(), expanded = ref(false);
+const t = useEpistemeText(), { text } = useKnowledgeLabels(), expanded = ref(false);
 watch(() => props.selectedId, () => { expanded.value = false; });
 const selected = computed(() => props.passages.find(row => row.id === props.selectedId));
 const title = computed(() => {
@@ -30,10 +32,13 @@ const neighbors = computed(() => {
     <template v-if="selected">
       <h2 v-if="title" class="excerpt-heading">{{ title }}</h2>
       <article class="passage citation-focus" data-selected="true">
-        <img v-if="image" :src="image" class="excerpt-image" :alt="t('source')" />
+        <figure v-if="image" class="excerpt-frame">
+          <img :src="image" class="excerpt-image" :alt="t('source')" />
+          <figcaption v-if="frameLocation">{{ text("视频画面", "Video frame") }} · {{ frameLocation }}</figcaption>
+        </figure>
         <StructuredTable v-if="selected.kind === 'table' && selected.structure_json && selected.structure_json !== 'null'" :value="selected.structure_json" />
         <MarkdownView v-else-if="markdown" :content="selected.text" />
-        <p v-else class="excerpt-text">{{ selected.text }}</p>
+        <p v-else class="excerpt-text">{{ passageDisplayText(selected) }}</p>
       </article>
       <div class="excerpt-actions">
         <button v-if="neighbors.length" class="excerpt-action" :aria-expanded="expanded" @click="expanded = !expanded"><ChevronDown :size="14" :class="{ expanded }" />{{ expanded ? t('hideContext') : t('showContext') }}</button>
@@ -43,7 +48,7 @@ const neighbors = computed(() => {
         <article v-for="row in neighbors" :key="row.id" class="context-passage">
           <span class="context-label">{{ row.position === 'before' ? t('precedingContext') : t('followingContext') }}</span>
           <MarkdownView v-if="markdown" :content="row.text" />
-          <p v-else class="excerpt-text">{{ row.text }}</p>
+          <p v-else class="excerpt-text">{{ passageDisplayText(row) }}</p>
         </article>
       </section>
     </template>
@@ -56,7 +61,9 @@ const neighbors = computed(() => {
 .excerpt-heading { margin: 0 0 var(--spacing-md); font-size: var(--text-base); font-weight: var(--font-semibold); line-height: 1.5; }
 .citation-focus { padding: var(--spacing-md) var(--spacing-lg); border: 0; border-inline-start: 2px solid var(--el-color-primary); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; background: var(--el-color-primary-light-9); box-sizing: border-box; }
 .excerpt-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; font-size: var(--text-reading, 15px); line-height: var(--leading-reading, 26px); }
-.excerpt-image { display: block; max-width: 100%; max-height: 320px; object-fit: contain; margin-bottom: var(--spacing-md); }
+.excerpt-frame { margin: 0 0 var(--spacing-md); }
+.excerpt-image { display: block; max-width: 100%; max-height: 320px; object-fit: contain; }
+.excerpt-frame figcaption { margin-top: var(--spacing-xs); color: var(--el-text-color-secondary); font-size: var(--text-xs); }
 .excerpt-actions { display: flex; flex-wrap: wrap; gap: var(--spacing-lg); margin-top: var(--spacing-sm); }
 .excerpt-action { display: inline-flex; align-items: center; gap: var(--spacing-xs); border: 0; background: transparent; padding: 4px 0; font: inherit; font-size: var(--text-sm); color: var(--el-text-color-secondary); cursor: pointer; }
 .excerpt-action:hover { color: var(--el-color-primary); }

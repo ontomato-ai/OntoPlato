@@ -1,6 +1,7 @@
 import { APPLICATION_SHARE_API } from "@ontomato/contracts/application-share-links";
 import { createApplicationShareRouter } from "../api/routes/application-share-links";
 import { shareResponseHeaders } from "../utils/share-response-headers";
+import { epistemePlaybackRouter } from "../api/routes/episteme-playback";
 import { epistemeParserRouter } from "../api/routes/episteme-parser";
 import { APPLICATION_ASSETS_API_PATH } from "@ontomato/contracts/application-assets";
 import { applicationAssetsRouter } from "../api/routes/application-assets";
@@ -32,7 +33,6 @@ import { browserEventsPath } from "@ontomato/contracts/browser-events";
 import { browserEventsRouter } from "../api/routes/browser-events";
 import assistantRouter, { assistantInternalRouter, assistantQualityRouter } from "../api/routes/assistant";
 import { createDatagovSourcesRouter } from "../api/routes/datagov-sources";
-import { createDatagovSessionRouter } from "../api/routes/datagov-session";
 import { createDomainMembersRouter } from "../api/routes/domain-members";
 import { scheduleApplicationsRouter, scheduleExecutionStatus } from "../api/routes/schedule-applications";
 import { startAssistantReconciliation } from "../services/assistant/service";
@@ -103,6 +103,10 @@ import {
 import { startArtifactCleanupScheduler } from "../platform/diagnosis/artifact-retention-cleanup";
 import { initializeConnection } from "../infrastructure/connection";
 import { requestLogger as accessLogger, errorHandler } from "../api/middleware";
+import { auditTrailMiddleware } from "../api/middleware/audit-trail";
+import auditTrailRouter from "../api/routes/audit-trail";
+import auditEventsInternalRouter from "../api/routes/audit-events-internal";
+import { startComplianceRetentionScheduler } from "../services/audit/retention";
 import { getDefaultLocale, tApp } from "../i18n/index";
 import { echartDir } from "../content/layout";
 import { mountWebDist } from "./web-dist";
@@ -143,6 +147,7 @@ export function createWorkbenchApp(): Express {
     next();
   });
   app.use(accessLogger);
+  app.use(auditTrailMiddleware);
   const corsOrigins = new Set((process.env.ONTOMATO_CORS_ALLOWED_ORIGINS ?? "").split(",").map(origin => origin.trim())
     .filter(origin => /^https?:\/\/(?:[A-Za-z0-9.-]+|\[[0-9a-fA-F:]+\])(?::[0-9]{1,5})?$/.test(origin)));
   if (corsOrigins.size) app.use("/api", (_req, res, next) => {
@@ -245,11 +250,13 @@ export function createWorkbenchApp(): Express {
   app.use(unwrapCallbackCredential);
   app.use(["/api/observe/logs", "/api/observe/runtime-logs"], serviceLogAuthResponse);
   app.use("/internal/assistant", governanceStatusRouter, assistantQualityRouter);
+  app.use("/internal/audit", auditEventsInternalRouter);
   app.use("/internal/agent-channel", agentChannelRouter);
   app.post("/internal/schedule-applications/:appId/runs/status", scheduleExecutionStatus);
   app.use("/api/product-panels", productPanelOpeningRouter);
   app.use("/api", createProductPanelReadRouter(authenticate));
   app.use(APPLICATION_FILE_RESOURCES_PATH, applicationFileResourcesRouter);
+  app.use("/api/episteme", epistemePlaybackRouter);
   app.use("/api", authenticate);
   app.use("/api/health/build", createBuildInfoRouter(requireDeploymentMaintenance));
   app.use("/api", (req, _res, next) => {
@@ -280,7 +287,6 @@ export function createWorkbenchApp(): Express {
   app.use("/api/analysis-tasks", analysisTasksRouter);
   app.use(assistantExecutionMountPath, assistantExecutionRouter);
   app.use("/api/datagov-sources", createDatagovSourcesRouter());
-  app.use("/api/datagov-session", createDatagovSessionRouter());
   app.use("/api/assistant", assistantRouter);
   app.use("/api/platform/applications", applicationsRouter);
   app.use("/api/platform/schedule-applications", scheduleApplicationsRouter);
@@ -307,6 +313,7 @@ export function createWorkbenchApp(): Express {
   app.use("/api/platform-skills", platformSkillsRouter);
   app.use("/api/mcp", mcpRouter);
   app.use("/api/query-history", queryHistoryRouter);
+  app.use("/api/audit-trail", auditTrailRouter);
   app.use("/api/observe/retention", artifactRetentionRouter);
   app.use("/api/observe/autotest", autotestRouter);
   app.use("/api/observe", opsDiagnosisRouter);
@@ -354,6 +361,7 @@ export async function startWorkbench(
   await registerAssistantSkills();
 
   startArtifactCleanupScheduler();
+  startComplianceRetentionScheduler();
   startAssistantReconciliation();
   startOwnerAppMigration();
   logger.info(tApp("foundation.log.boot.cleanupStarted"));

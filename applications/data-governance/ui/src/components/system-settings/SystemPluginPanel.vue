@@ -678,7 +678,7 @@ onMounted(refreshPlugins)
       <div class="plugin-table-section-header">
         <div>
           <h3>{{ $t('插件') }}</h3>
-          <p>统一管理主服务、数据源和数据同步插件，按类型区分用途。</p>
+          <p>统一管理主服务、数据来源和数据同步插件，按类型区分用途。</p>
         </div>
       </div>
       <a-table

@@ -55,7 +55,7 @@ const validCompositeMatches = fields => Array.isArray(fields) && fields.length >
   && fields.every(field => typeof field === 'string' && field.trim()) && new Set(fields).size === fields.length
 
 export function tableLookupIssue(descriptor) {
-  if (!positiveId(descriptor.datasource_id)) return '缺少数据源，请重新选表。'
+  if (!positiveId(descriptor.datasource_id)) return '缺少数据来源，请重新选表。'
   if (!['table', 'return_field'].every(key => typeof descriptor[key] === 'string' && descriptor[key].trim())
       || (!validCompositeMatches(descriptor.match_fields) && !(typeof descriptor.match_field === 'string' && descriptor.match_field.trim()))) {
     return '需要配置表、匹配字段和返回字段。'

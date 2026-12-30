@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { z } from "zod";
-import { KNOWLEDGE_FILE_MAX_BYTES } from "@ontomato/contracts/episteme";
+import { isKnowledgeFile, knowledgeMediaFormat, knowledgeMediaLocationSchema, KNOWLEDGE_FILE_MAX_BYTES } from "@ontomato/contracts/episteme";
 import { HttpError } from "../../utils/errors";
 import { epistemeError } from "./errors";
 import { createLogger } from "../../logging/logger";
@@ -25,6 +25,7 @@ export const documentParseResultSchema = z.object({
     headingPath: z.array(z.string()),
     structure: z.object({ headers: z.array(z.string()), rows: z.array(z.array(z.string())), rowLocations: z.array(z.record(z.unknown())) }).optional(),
     location: z.union([
+      knowledgeMediaLocationSchema,
       z.object({ kind: z.enum(["pdf", "image"]), page: z.number().int().positive(),
         bbox: z.array(z.number()).length(4), unit: z.enum(["point", "pixel"]), ocr: z.boolean(), ocrConfidence: z.number().optional() }),
       z.object({ kind: z.literal("source"), path: z.string(), page: z.number().int().positive().optional(),
@@ -35,9 +36,9 @@ export const documentParseResultSchema = z.object({
 export type DocumentParseResult = z.infer<typeof documentParseResultSchema>;
 
 /** Files stay in a server-owned temporary directory; no user path or shell command is executed. */
-export async function parseKnowledgeDocument(bytes: Uint8Array, filename: string, locale?: string, scope?: SourceArtifactScope): Promise<DocumentParseResult> {
+export async function parseKnowledgeDocument(bytes: Uint8Array, filename: string, locale?: string, scope?: SourceArtifactScope, signal?: AbortSignal): Promise<DocumentParseResult> {
   if (bytes.byteLength > KNOWLEDGE_FILE_MAX_BYTES) throw epistemeError(413, "PARSER_FILE_LIMIT", locale);
-  if (!/\.(pdf|docx?|pptx?|xlsx?|md|markdown|html?|txt|png|jpe?g|tiff?|bmp|webp)$/i.test(filename)) {
+  if (!isKnowledgeFile(filename) || knowledgeMediaFormat(filename)) {
     throw epistemeError(415, "PARSER_FORMAT_UNSUPPORTED", locale);
   }
   const directory = await mkdtemp(join(tmpdir(), "episteme-upload-"));
@@ -45,7 +46,7 @@ export async function parseKnowledgeDocument(bytes: Uint8Array, filename: string
     const path = join(directory, "source" + filename.slice(filename.lastIndexOf(".")).toLowerCase());
     await writeFile(path, bytes, { mode: 0o600 });
     const parse = async (prepared?: string) => execute(process.env.EPISTEME_PYTHON ?? "python3",
-      [parser, path, "--name", filename, ...(prepared ? ["--prepared-pdf", prepared] : [])], { timeout: 600000, maxBuffer: 32 * 1024 * 1024 });
+      [parser, path, "--name", filename, ...(prepared ? ["--prepared-pdf", prepared] : [])], { timeout: 600000, maxBuffer: 32 * 1024 * 1024, signal });
     const { stdout } = scope && /\.(pdf|docx?|pptx?|xlsx?)$/i.test(filename)
       ? await sourceArtifacts.use(scope, filename, async () => bytes, async artifact => parse(await sourceArtifacts.pdf(artifact)))
       : await parse();

@@ -455,6 +455,13 @@ export default {
       "product": "產品層"
     },
     "types": {
+"syncApiSource": "同步 API 來源",
+"syncFlow": "同步編排",
+"syncTool": "同步工具",
+"syncBatch": "同步批次",
+"syncTarget": "同步目標",
+"syncModel": "同步模型",
+
       "publishedMcpService": "對外 MCP 服務",
       "auditLog": "稽核日誌",
       "generalSettings": "一般設定",
@@ -626,6 +633,7 @@ export default {
           "managed": "Java 安裝記錄是否將此應用程式標記為由市場管理。此欄位由可維護應用程式清單傳回。",
           "canEditEntries": "目前呼叫者是否擁有編輯該域內面板應用程式入口表的編輯權限。",
           "canGrant": "目前呼叫者能否憑編輯權限管理應用程式共用與授權。",
+          "allowSharing": "是否允許使用者建立此產品層應用程式的唯讀分享連結，預設關閉。",
           "allowStandalone": "是否允許此應用程式脫離平台左側欄單獨開啟並提供對外連結。",
           "externalLink": "允許單獨開啟時產出的獨立存取連結；開關關閉時不提供。",
           "entry": "應用程式入口路徑，渲染器與首頁路徑可省略。",

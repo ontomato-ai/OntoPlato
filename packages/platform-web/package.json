@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./file-editor": "./src/file-editor/FileSandboxEditor.vue",
     "./entry-recovery": "./src/entry-recovery.ts",
     "./features/workbench": "./src/features/workbench/index.ts",
     "./style.css": "./src/style.css",

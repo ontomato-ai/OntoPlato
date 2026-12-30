@@ -3,7 +3,7 @@ import { agentSessionTaskSnapshotShape } from "../agent-session-task-snapshot";
 import { objectPermissionDetailShape } from "../object-policy-access";
 import { sdkGenericPanelReadResultShapes as sdkResults } from "../panel-operations";
 import {
-  AGENT_DEFINITION, AGENT_SESSION, ANSWER_AGENT_SESSION, CANCEL_AGENT_SESSION, CREATE_AGENT_SESSION, DELETE_AGENT, DELETE_AGENT_SESSION,
+  AGENT_DEFINITION, AGENT_SESSION, ANSWER_AGENT_SESSION, ARCHIVE_AGENT_SESSION, RESTORE_AGENT_SESSION, CANCEL_AGENT_SESSION, CREATE_AGENT_SESSION, DELETE_AGENT, DELETE_AGENT_SESSION,
   CREATE_REPORT_DASHBOARD, DIAGNOSE_AGENT_SESSION_TURN, DOWNLOAD_REPORT_PDF, RENAME_AGENT_SESSION, SEND_AGENT_SESSION, STAGE_SESSION_FILE,
 } from "../platform-object-identifiers";
 import {
@@ -50,6 +50,7 @@ export const agentDefinitionTypes: Readonly<Record<string, OwnerObjectDeclaratio
           kind: { kind: "scalar", type: "string" },
           attachmentFiles: { kind: "scalar", type: "boolean" },
           attachmentImages: { kind: "scalar", type: "boolean" },
+          showInAgentPicker: { kind: "scalar", type: "boolean" },
         },
       },
       record: {
@@ -142,7 +143,7 @@ export const agentSessionTypes: Readonly<Record<string, OwnerObjectDeclaration>>
       },
     },
     operations: [
-      RENAME_AGENT_SESSION, DELETE_AGENT_SESSION, SEND_AGENT_SESSION, CANCEL_AGENT_SESSION, ANSWER_AGENT_SESSION,
+      RENAME_AGENT_SESSION, ARCHIVE_AGENT_SESSION, RESTORE_AGENT_SESSION, DELETE_AGENT_SESSION, SEND_AGENT_SESSION, CANCEL_AGENT_SESSION, ANSWER_AGENT_SESSION,
       DIAGNOSE_AGENT_SESSION_TURN, DOWNLOAD_REPORT_PDF, STAGE_SESSION_FILE, CREATE_REPORT_DASHBOARD,
     ],
   },

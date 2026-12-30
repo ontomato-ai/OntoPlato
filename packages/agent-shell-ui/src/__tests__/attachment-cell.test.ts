@@ -104,10 +104,10 @@ it("keeps file links single-line with ellipsis, full-title hover, non-wrapping b
   try {
     const container = fileRoot.querySelector<HTMLElement>(".cell-attachments")!;
     expect(container.classList.contains("has-files")).toBe(true);
-    expect(container.getAttribute("title")).toBe("");
+    expect(container.getAttribute("data-tooltip")).toBe("");
 
     const link = fileRoot.querySelector<HTMLAnchorElement>("a.cell-file")!;
-    expect(link.getAttribute("title")).toBe(fullTitle);
+    expect(link.getAttribute("data-tooltip")).toBe(fullTitle);
     const caption = link.querySelector<HTMLElement>(".file-caption")!;
     expect(caption.textContent).toBe(fullTitle);
     const kind = link.querySelector<HTMLElement>(".file-kind")!;

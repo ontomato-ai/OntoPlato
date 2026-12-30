@@ -27,7 +27,7 @@
         </a-form-item>
       </div>
       <a-form-item label="来源表引用（可选）">
-        <a-select v-model:value="form.sourceRefs" mode="multiple" :options="sourceOptions" placeholder="选择脚本需要读取的来源表；连接由数据源插件提供" />
+        <a-select v-model:value="form.sourceRefs" mode="multiple" :options="sourceOptions" placeholder="选择脚本需要读取的来源表；连接由数据来源插件提供" />
       </a-form-item>
       <p class="script-editor-snapshot-note">
         不需要选择本体版本：发布时会绑定当前冻结血缘快照与目标连接<span v-if="lineageChecksum">（当前快照 {{ lineageChecksum.slice(0, 8) }}）</span>；之后本体或目标变化，请验证并发布新版本。

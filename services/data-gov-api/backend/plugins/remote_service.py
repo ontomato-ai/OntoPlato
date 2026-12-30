@@ -39,10 +39,8 @@ class RemotePluginService:
 
     def default_plugins(self) -> Dict[str, Dict[str, Any]]:
         base_url = getattr(settings, "DATA_SYNC_SERVICE_PUBLIC_BASE_URL", "http://localhost:19081").rstrip("/")
-        ui_url = getattr(settings, "DATA_SYNC_SERVICE_PUBLIC_UI_URL", "http://localhost:13081").rstrip("/")
         auto_enable = bool(getattr(settings, "DATA_SYNC_SERVICE_AUTO_ENABLE", False))
         plugin_name = self.DATA_SYNC_PLUGIN_NAME
-        proxy_ui_path = plugin_ui_proxy_entry(plugin_name).rstrip("/")
         defaults = {
             plugin_name: {
                 "name": plugin_name,
@@ -50,31 +48,21 @@ class RemotePluginService:
                 "plugin_type": "remote_service",
                 "plugin_category": "remote_service",
                 "display_name": "数据同步",
-                "description": "独立运行的数据同步服务插件，提供同步规则、页面和执行入口。",
-                "ui": True,
+                "description": "提供数据同步规则和任务执行能力。",
+                "ui": False,
                 "enabled": True,
                 "state_enabled": auto_enable,
                 "source": "remote",
-                "extension_points": [
-                    "project.menu",
-                    "frontend.remote_route",
-                    "sync.rule_provider",
-                    "sync.executor",
-                ],
+                "extension_points": ["sync.rule_provider", "sync.executor"],
                 "remote": {
                     "base_url": base_url,
                     "manifest_url": f"{base_url}/api/v1/plugin/manifest",
                     "health_url": f"{base_url}/api/v1/health",
                     "api_base_url": f"{base_url}/api/v1",
-                    "ui_base_url": ui_url,
-                    "ui_entry": proxy_ui_path,
                 },
                 "integration": {
                     "contract": "PluginIntegrationContractV1",
-                    "ui_proxy": {
-                        "enabled": True,
-                        "entry": "/",
-                    },
+                    "ui_proxy": {"enabled": False},
                     "api_proxy": {
                         "claims": [
                             {
@@ -121,16 +109,7 @@ class RemotePluginService:
                         "module": "data_sync",
                     },
                 },
-                "frontend_entries": [
-                    {
-                        "type": "project_menu",
-                        "key": "project-data-sync",
-                        "label": "数据同步",
-                        "route": "/project/:projectId/plugins/project-data-sync",
-                        "render": "iframe",
-                        "entry_url": f"{proxy_ui_path}?projectId=:projectId",
-                    }
-                ],
+                "frontend_entries": [],
                 "capabilities": {
                     "rule_provider": True,
                     "executor": True,
@@ -272,6 +251,12 @@ class RemotePluginService:
         if data.get("name") != self.DATA_SYNC_PLUGIN_NAME:
             return
         integration = data.get("integration") if isinstance(data.get("integration"), dict) else {}
+        # A persisted plugin manifest must not resurrect the retired embedded page.
+        data.update(ui=False, frontend_entries=[], extension_points=["sync.rule_provider", "sync.executor"])
+        integration["ui_proxy"] = {"enabled": False}
+        if isinstance(data.get("remote"), dict):
+            for key in ("ui_entry", "ui_base_url"):
+                data["remote"].pop(key, None)
         context = integration.get("context") if isinstance(integration.get("context"), dict) else {}
         context["contract"] = "PluginRuntimeContextV2"
         context["mode"] = "pull"

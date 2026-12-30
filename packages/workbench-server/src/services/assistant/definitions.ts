@@ -77,6 +77,7 @@ export const agentDefinitionFromRow = (
     description: assistantDescription(a, locale),
     icon: a.icon ?? null,
     enabled: a.enabled,
+    showInAgentPicker: a.show_in_agent_picker,
     applicationId: a.application_id,
     engine: a.engine ?? null,
     modelSelection: a.model_selection,
@@ -467,6 +468,7 @@ export async function saveAgentDefinitionSnapshot(
     assign("engine", "engine", input.engine);
     assign("modelSelection", "modelSelection", input.modelSelection);
     assign("icon", "icon", input.icon);
+    assign("showInAgentPicker", "showInAgentPicker", input.showInAgentPicker);
     assign("classNames", "classNames", input.classNames);
     assign("knowledgeSpaceIds", "knowledgeSpaceIds", input.knowledgeSpaceIds);
     assign("enabledMcpServiceIds", "enabledMcpServiceIds", input.enabledMcpServiceIds);
@@ -548,6 +550,7 @@ export async function createAgentDefinitionSnapshot(
       description: input.description,
       icon: input.icon ?? null,
       enabled: input.enabled,
+      showInAgentPicker: input.showInAgentPicker,
       systemPrompt: input.systemPrompt,
       engine: input.engine,
       modelSelection: input.modelSelection,

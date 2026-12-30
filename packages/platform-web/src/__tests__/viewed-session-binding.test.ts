@@ -10,7 +10,7 @@ import ElementPlus from "element-plus";
 import { appsSdkComponentCatalogEntrySchema } from "@ontomato/contracts/apps-sdk";
 import { expandPanelAuthoringMember } from "@ontomato/contracts/panel-authoring-expansion";
 import { panelAuthoringManifestSchema } from "@ontomato/contracts/panel-authoring";
-import { AGENT_DEFINITION, AGENT_SESSION, USER } from "@ontomato/contracts/platform-object-identifiers";
+import { AGENT_DEFINITION, AGENT_SESSION, ARCHIVE_AGENT_SESSION, DELETE_AGENT_SESSION, RESTORE_AGENT_SESSION, USER } from "@ontomato/contracts/platform-object-identifiers";
 import {
   APPLICATION_ASSET_MAX_FILE_BYTES,
   APPLICATION_ASSET_UPLOAD_ACCEPT,
@@ -95,7 +95,13 @@ const expandedBuilderMembers = Object.fromEntries(
       typeTable: {
         objectTypes: {
           [APPLICATION]: applicationTypeEntry,
-          [AGENT_SESSION]: platformTypeTableEntrySchema.parse({ ...platformObjectTypes[AGENT_SESSION], operations: [] }),
+          [AGENT_SESSION]: platformTypeTableEntrySchema.parse({
+            ...platformObjectTypes[AGENT_SESSION],
+            operations: [ARCHIVE_AGENT_SESSION, RESTORE_AGENT_SESSION, DELETE_AGENT_SESSION].map(id => ({
+              id, kind: "action", effect: "write", batch: false, inputSchema: { type: "object" },
+              target: { source: "input", input: "session" },
+            })),
+          }),
           [AGENT_DEFINITION]: platformTypeTableEntrySchema.parse({ ...platformObjectTypes[AGENT_DEFINITION], operations: [] }),
           [USER]: platformTypeTableEntrySchema.parse({ ...platformObjectTypes[USER], operations: [] }),
         },

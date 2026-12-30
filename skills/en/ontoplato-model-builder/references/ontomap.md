@@ -27,7 +27,7 @@
 | `fromClass`, `toClass` | Endpoint class `name` values. Direction runs from `fromClass` to `toClass` and carries semantic meaning. |
 | `fromField` | Existing join column on `fromClass`: foreign key for `fk`, or `fromClass` primary key (usually `id`) for `n:n`. Required when `list-datasources` reports `requiresJoinFields: true`. |
 | `toField` | Existing join column on `toClass`: join condition is `fromClass.fromField = toClass.toField` for `fk`, or `toClass` primary key (usually `id`) for `n:n`. Graph sources with `requiresJoinFields: false` use native edges. |
-| `linkTable` | `n:n` only: physical bridge table name, interpolated verbatim like class `name`. Must already exist in the database; `set-ontomap` never creates tables. |
+| `linkTable` | `n:n` only: physical bridge table name, interpolated verbatim like class `name`. `set-ontomap` saves semantics only; call explicit `materialize` with this relationship when its table is needed. |
 | `linkTableFromField` | `n:n` only: bridge-table column storing `fromClass` primary keys. |
 | `linkTableToField` | `n:n` only: bridge-table column storing `toClass` primary keys; must differ from `linkTableFromField`. |
 | relationship `desc` | Relationship description; must be a **predicate** (verb phrase) reading cleanly from `fromClass` to `toClass`—see rules below. |
@@ -124,7 +124,7 @@ Interface definition and implementation example (append to the same ontomap; rep
 ### Three relationship implementations: `fk`, `n:n`, `graph`
 
 - **`fk`**: one side holds the other's primary key; `fromField` and `toField` are real columns joined via `fromClass.fromField = toClass.toField`.
-- **`n:n`**: implemented through a bridge table. `fromField`/`toField` name each side's primary key, `linkTable` names the bridge table, and `linkTableFromField`/`linkTableToField` name the two distinct key columns in the bridge table. The bridge table must be created first via a schema proposal; `set-ontomap` saves semantics only. Relational adapters join through the bridge table and reject many-to-many data declared as `fk`; graph adapters (such as Neo4j) implement `n:n` as native edges without materializing `linkTable`.
+- **`n:n`**: implemented through a bridge table. `fromField`/`toField` name each side's primary key, `linkTable` names the bridge table, and `linkTableFromField`/`linkTableToField` name the two distinct key columns in the bridge table. `set-ontomap` saves semantics only; supported relational adapters create a missing bridge table through explicit `materialize`, and only unsupported adapters fall back to a schema proposal. Relational adapters join through the bridge table and reject many-to-many data declared as `fk`; graph adapters (such as Neo4j) implement `n:n` as native edges without materializing `linkTable`.
 - **`graph`**: native edges in a graph source; no `fromField`/`toField` required.
 
 Example `n:n` definition:
@@ -147,7 +147,7 @@ Example `n:n` definition:
 }
 ```
 
-Physical bridge table (PostgreSQL example for a `propose-schema` proposal):
+Physical bridge table (supported relational adapters create it through `materialize`; use `propose-schema` only when materialization is unavailable):
 
 ```sql
 CREATE TABLE student_guardian_link (

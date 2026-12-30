@@ -33,7 +33,7 @@ export function relationshipMappingReference(mapping = {}) {
   if (!Object.keys(mapping).length) return ''
   const table = [mapping.schema_name, mapping.table_name].filter(Boolean).join('.')
   const ref = mapping.table_ref
-  return [mapping.datasource_name || (mapping.datasource_id ? `数据源 ${mapping.datasource_id}` : '数据源未指定'),
+  return [mapping.datasource_name || (mapping.datasource_id ? `数据来源 ${mapping.datasource_id}` : '数据来源未指定'),
     table || ref || '表未指定',
     table && ref && ref !== table && ref !== mapping.table_name ? ref : ''].filter(Boolean).join(' · ')
 }

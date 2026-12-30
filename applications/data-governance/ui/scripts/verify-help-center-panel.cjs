@@ -1,5 +1,5 @@
 // 验收：帮助中心标签在「冷启动 + URL 带 tab=data」下不会被自动关掉（2026-11-26 的回归用例）
-// 复现条件：新 context（冷缓存）→ 立刻点开用户菜单里的帮助中心 → 观察 3 秒内 active panel 是否被切回数据源。
+// 复现条件：新 context（冷缓存）→ 立刻点开用户菜单里的帮助中心 → 观察 3 秒内 active panel 是否被切回数据来源。
 // 用法：node scripts/verify-help-center-panel.cjs（默认打 18182，可用 UI_BASE_URL 覆盖）
 const { chromium } = require('playwright')
 const baseUrl = process.env.UI_BASE_URL || 'http://127.0.0.1:18182'

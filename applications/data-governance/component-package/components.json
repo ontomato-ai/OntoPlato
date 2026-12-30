@@ -1,0 +1,312 @@
+[
+  {
+    "componentId": "datagov-ontology:ProjectionCanvas",
+    "role": "presentation",
+    "meaning": "双层 2.5D 投影与展开铺平画布（复用原版 ProjectionCanvas.vue Canvas 2D 渲染、浅角梯形透视、光点动效与样式）",
+    "module": "datagov-ontology",
+    "exportName": "ProjectionCanvas",
+    "ports": {
+      "props": [
+        {
+          "name": "model",
+          "type": "object",
+          "description": "投影模型数据（tables, objects, relations, domains, mappings, summary）",
+          "required": false
+        },
+        {
+          "name": "activeTableKey",
+          "type": "string",
+          "description": "当前选中的数据来源表 key",
+          "required": false,
+          "default": "\"\""
+        },
+        {
+          "name": "activeClassName",
+          "type": "string",
+          "description": "当前选中的本体对象 className",
+          "required": false,
+          "default": "\"\""
+        },
+        {
+          "name": "expandedKey",
+          "type": "string",
+          "description": "当前展开字段的数据来源表 key",
+          "required": false,
+          "default": "\"\""
+        },
+        {
+          "name": "fields",
+          "type": "array",
+          "description": "展开表的字段明细列表",
+          "required": false
+        },
+        {
+          "name": "commands",
+          "type": "array",
+          "description": "右键菜单命令列表",
+          "required": false
+        }
+      ],
+      "events": [
+        {
+          "name": "drill",
+          "type": "any",
+          "description": "双击进入血缘视图"
+        },
+        {
+          "name": "map",
+          "type": "any",
+          "description": "拖表到对象建立整表映射"
+        },
+        {
+          "name": "map-new",
+          "type": "any",
+          "description": "拖表到空白新建对象并映射"
+        },
+        {
+          "name": "expand",
+          "type": "any",
+          "description": "单击表展开或收起字段卡"
+        },
+        {
+          "name": "map-field",
+          "type": "any",
+          "description": "拖字段到对象建立字段映射"
+        },
+        {
+          "name": "command",
+          "type": "any",
+          "description": "右键菜单命令触发"
+        },
+        {
+          "name": "move-domain",
+          "type": "any",
+          "description": "拖对象切换业务域"
+        },
+        {
+          "name": "map-new-in-domain",
+          "type": "any",
+          "description": "拖表到业务域新建对象并映射"
+        },
+        {
+          "name": "domain-new-with-object",
+          "type": "any",
+          "description": "拖对象到业务域新建关系/归属"
+        }
+      ],
+      "slots": []
+    },
+    "data": {
+      "objects": {
+        "results": [
+          "panelRecordList"
+        ],
+        "required": true
+      },
+      "relations": {
+        "results": [
+          "panelRecordList"
+        ],
+        "required": true
+      }
+    }
+  },
+  {
+    "componentId": "datagov-ontology:RelationGraph",
+    "role": "presentation",
+    "meaning": "本体关系图谱画布（复用原版 WorkbenchRelationGraph.vue，内置 Cytoscape / fcose / dagre / ELK 布局引擎、业务域框、连线与锁定徽标）",
+    "module": "datagov-ontology",
+    "exportName": "RelationGraph",
+    "data": {
+      "nodes": {
+        "results": [
+          "panelRecordList"
+        ],
+        "required": true
+      },
+      "edges": {
+        "results": [
+          "panelRecordList"
+        ],
+        "required": true
+      }
+    },
+    "inputs": {
+      "highlightedNodeId": {
+        "kind": "scalar",
+        "type": "string"
+      },
+      "relationDomainFilter": {
+        "kind": "scalar",
+        "type": "string"
+      }
+    },
+    "outputs": {
+      "selectedNode": {
+        "kind": "object",
+        "objectType": "platform:ObjectType"
+      },
+      "selectedEdge": {
+        "kind": "object",
+        "objectType": "platform:Relationship"
+      }
+    },
+    "ports": {
+      "props": [
+        {
+          "name": "graphData",
+          "type": "object",
+          "description": "图谱节点与关系边数据",
+          "required": false
+        },
+        {
+          "name": "savedPositions",
+          "type": "object",
+          "description": "已保存的节点坐标映射 (id -> {x,y})",
+          "required": false
+        },
+        {
+          "name": "autoSave",
+          "type": "boolean",
+          "description": "拖动节点后是否自动触发保存",
+          "required": false,
+          "default": "true"
+        },
+        {
+          "name": "domains",
+          "type": "array",
+          "description": "业务域列表",
+          "required": false
+        },
+        {
+          "name": "highlightedNodeId",
+          "type": "string",
+          "description": "当前高亮对象 ID",
+          "required": false,
+          "default": "\"\""
+        },
+        {
+          "name": "highlightedRelationId",
+          "type": "string",
+          "description": "当前高亮关系 ID",
+          "required": false,
+          "default": "\"\""
+        },
+        {
+          "name": "relationDomainFilter",
+          "type": "string",
+          "description": "按业务域筛选",
+          "required": false,
+          "default": "\"\""
+        },
+        {
+          "name": "canEdit",
+          "type": "boolean",
+          "description": "是否显示编辑工具条",
+          "required": false,
+          "default": "false"
+        },
+        {
+          "name": "showCommands",
+          "type": "boolean",
+          "description": "是否显示画布命令工具栏",
+          "required": false,
+          "default": "true"
+        },
+        {
+          "name": "relationLayoutMode",
+          "type": "string",
+          "description": "布局模式 (smart/semantic/etc.)",
+          "required": false,
+          "default": "\"smart\""
+        },
+        {
+          "name": "initialDomainFrames",
+          "type": "boolean",
+          "description": "是否默认显示业务域边框块",
+          "required": false,
+          "default": "true"
+        },
+        {
+          "name": "ontologyLocks",
+          "type": "array",
+          "description": "本体锁定清单",
+          "required": false
+        }
+      ],
+      "events": [
+        {
+          "name": "node-click",
+          "type": "any",
+          "description": "点击对象节点"
+        },
+        {
+          "name": "node-double-click",
+          "type": "any",
+          "description": "双击对象节点"
+        },
+        {
+          "name": "relation-click",
+          "type": "any",
+          "description": "点击关系连线"
+        },
+        {
+          "name": "canvas-empty-click",
+          "type": "any",
+          "description": "点击空白画布"
+        },
+        {
+          "name": "add-link",
+          "type": "any",
+          "description": "拖拽连线新增关系"
+        },
+        {
+          "name": "layout-change",
+          "type": "any",
+          "description": "节点布局变更"
+        },
+        {
+          "name": "zoom-change",
+          "type": "any",
+          "description": "画布缩放变更"
+        },
+        {
+          "name": "relayout-request",
+          "type": "any",
+          "description": "请求重新计算布局"
+        },
+        {
+          "name": "save-layout-request",
+          "type": "any",
+          "description": "请求保存当前布局"
+        },
+        {
+          "name": "lock-selection",
+          "type": "any",
+          "description": "框选对象批量加/解锁"
+        },
+        {
+          "name": "node-contextmenu",
+          "type": "any",
+          "description": "节点右键菜单"
+        },
+        {
+          "name": "edge-contextmenu",
+          "type": "any",
+          "description": "关系右键菜单"
+        },
+        {
+          "name": "domain-contextmenu",
+          "type": "any",
+          "description": "业务域框右键菜单"
+        },
+        {
+          "name": "canvas-contextmenu",
+          "type": "any",
+          "description": "空白画布右键菜单"
+        }
+      ],
+      "slots": []
+    }
+  }
+]

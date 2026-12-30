@@ -543,7 +543,7 @@ async function dispatchCardOperation(task: ScheduledTaskSummaryItem, name: strin
           <h3 class="sdk-sts-card-title">
             <button type="button" class="sdk-sts-row-link" @click.stop="handleSelect(task)">{{ task.title }}</button>
           </h3>
-          <p v-if="task.description" class="sdk-sts-card-description" :title="task.description">{{ task.description }}</p>
+          <p v-if="task.description" class="sdk-sts-card-description" :data-tooltip="task.description">{{ task.description }}</p>
           <div v-if="task.pauseMessage || task.lastRunErrorMessage" class="sdk-sts-card-pause" @click.stop>
             <button
               type="button"
@@ -573,7 +573,7 @@ async function dispatchCardOperation(task: ScheduledTaskSummaryItem, name: strin
               <span v-if="task.reviewedBy">{{ task.row?.fieldLabels?.reviewedBy ?? t('platformSchedules.panelFields.reviewedBy') }}: {{ task.reviewedBy }}</span>
               <span v-if="task.coauthorIds">{{ task.row?.fieldLabels?.coauthorIds ?? t('platformSchedules.panelFields.coauthorIds') }}: {{ task.coauthorIds }}</span>
             </p>
-            <p v-if="task.lastRunSummary && !task.lastRunErrorMessage" class="sdk-sts-card-excerpt" :title="formatSummaryExcerpt(task.lastRunSummary)">{{ formatSummaryExcerpt(task.lastRunSummary) }}</p>
+            <p v-if="task.lastRunSummary && !task.lastRunErrorMessage" class="sdk-sts-card-excerpt" :data-tooltip="formatSummaryExcerpt(task.lastRunSummary)">{{ formatSummaryExcerpt(task.lastRunSummary) }}</p>
           </div>
           <p v-if="operationErrors[taskKey(task)]" class="sdk-sts-card-error" role="alert">{{ operationErrors[taskKey(task)] }}</p>
           <div v-if="cardActions?.items.length || $slots['card-actions'] || $slots['row-actions']" class="sdk-sts-card-actions" @click.stop>
@@ -654,10 +654,10 @@ async function dispatchCardOperation(task: ScheduledTaskSummaryItem, name: strin
                   · {{ translate("ontology.productHomeNextRun", isZh ? "下次运行" : "Next run") }} {{ formatDate(task.nextRunAt) }}
                 </span>
               </p>
-              <p v-if="task.pauseMessage" class="sdk-sts-row-excerpt" :title="task.pauseMessage">
+              <p v-if="task.pauseMessage" class="sdk-sts-row-excerpt" :data-tooltip="task.pauseMessage">
                 {{ task.pauseMessage }}
               </p>
-              <p v-else-if="task.lastRunErrorMessage" class="sdk-sts-row-excerpt is-error" :title="task.lastRunErrorMessage">
+              <p v-else-if="task.lastRunErrorMessage" class="sdk-sts-row-excerpt is-error" :data-tooltip="task.lastRunErrorMessage">
                 {{ task.lastRunErrorMessage }}
               </p>
               <p v-else-if="task.lastRunSummary" class="sdk-sts-row-excerpt">

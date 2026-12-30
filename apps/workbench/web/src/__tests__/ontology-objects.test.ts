@@ -14,6 +14,7 @@ import {
   ATTRIBUTE,
   DELETE_ATTRIBUTE,
   DELETE_OBJECT_TYPE,
+  MATERIALIZE_OBJECT_TYPE,
   CLEAR_OBJECT_DETAIL_PANEL,
   OBJECT_TYPE,
   PRODUCT_PANEL,
@@ -51,6 +52,7 @@ const use = panelUse(
 
 const actionTargetInputs: Record<string, string> = {
   [DELETE_OBJECT_TYPE]: "objectType",
+  [MATERIALIZE_OBJECT_TYPE]: "objectType",
   [CLEAR_OBJECT_DETAIL_PANEL]: "objectType",
   [DELETE_ATTRIBUTE]: "attribute",
 };
@@ -886,6 +888,12 @@ describe("ontology-objects cleaned builtin panel", () => {
       component: "ObjectForm",
       target: "editingAttribute",
       config: { actions: "footer" },
+    });
+    expect(source.manifest.members.materializeObject).toMatchObject({
+      component: "OperationButton",
+      operation: MATERIALIZE_OBJECT_TYPE,
+      target: "selected",
+      config: { icon: "database", labelKey: "ot.materialize" },
     });
 
     const attrColumns = (source.manifest.members.attributes.config as { columns: Array<{ key: string; width?: number }> }).columns;

@@ -10,9 +10,10 @@ import {
   cancelPanelOperationIntentRequestSchema, createPanelHumanOperationIntentRequestSchema, dispatchPanelHumanOperationIntentRequestSchema,
   inspectPanelOperationImpactRequestSchema, localPanelConfirmationRequestSchema, panelHumanOperationDispatchResponseSchema, panelHumanOperationIntentParamsSchema,
   panelOperationDescriptorResponseSchema, panelOperationRefSchema, panelQuestionDispatchResponseSchema, panelUseRefSchema,
-  panelUploadRequestSchema, readPanelOperationRequestSchema, readPanelOperationResponseSchema, updatePanelOperationSettingsRequestSchema,
+  panelUnsettledGewuWritesResponseSchema, panelUploadRequestSchema, readPanelOperationRequestSchema, readPanelOperationResponseSchema,
+  reconcilePanelOperationWriteRequestSchema, reconcilePanelOperationWriteResponseSchema, updatePanelOperationSettingsRequestSchema,
 } from "@ontomato/contracts/panel-agent";
-import { PANEL_UPLOAD_MAX_BYTES, PANEL_UPLOAD_MAX_FILES, PANEL_UPLOADS_PATH, panelUploadAccepted, panelUploadExtensions, panelUploadResponseSchema, type PanelUploadDeclaration } from "@ontomato/contracts/panel-upload";
+import { PANEL_UPLOADS_PATH, panelUploadAccepted, panelUploadExtensions, panelUploadResponseSchema, type PanelUploadDeclaration } from "@ontomato/contracts/panel-upload";
 import { panelDownloadFileSchema } from "@ontomato/contracts/panel-download";
 import { agentSessionRefSchema } from "@ontomato/contracts/agent-channel";
 import { PREVIEW_WRITE_MESSAGE, PREVIEW_WRITE_FORBIDDEN } from "@ontomato/contracts/execution-context";
@@ -21,8 +22,9 @@ import {
 } from "@ontomato/contracts/panel-host";
 import {
   cancelHumanPanelOperation, cancelPendingAgentPageQuestion, claimPendingLocalConfirmation,
-  dispatchHumanPanelOperation, dispatchPendingAgentPageQuestion, inspectPanelOperationImpact, ownPanelSettings, prepareHumanPanelOperation,
-  projectPanelOperationIntent, readPanelOperation, readPanelOperationDescriptor, registerPendingLocalConfirmation, stagePanelUpload,
+  dispatchHumanPanelOperation, dispatchPendingAgentPageQuestion, inspectPanelOperationImpact, listUnsettledPanelWrites, ownPanelSettings, prepareHumanPanelOperation,
+  projectPanelOperationIntent, readPanelOperation, readPanelOperationDescriptor, reconcileUnsettledPanelWrite,
+  registerPendingLocalConfirmation, stagePanelUpload,
 } from "../../services/product-panels/operations";
 import { panelOperationStore } from "../../services/product-panels/operation-store";
 import { Router, type Request as ExpressRequest } from "express";
@@ -396,7 +398,7 @@ const stagedDiskStorage: multer.StorageEngine = {
         transform(chunk: Buffer, _encoding, next) {
           fileBytes += chunk.length;
           state.totalBytes += chunk.length;
-          if (state.totalBytes > declared.maxBytes) {
+      if (declared.maxBytes !== undefined && state.totalBytes > declared.maxBytes) {
             next(new HttpError(
               413,
               tForLocale(credentials.locale, "panels.upload.tooLarge", { megabytes: declared.maxBytes / 1024 / 1024 }),
@@ -434,8 +436,8 @@ const stagedDiskStorage: multer.StorageEngine = {
 const pickedFile = multer({
   storage: stagedDiskStorage,
   defParamCharset: "utf8",
-  limits: { fileSize: PANEL_UPLOAD_MAX_BYTES, files: PANEL_UPLOAD_MAX_FILES, fields: 3 },
-}).array("file", PANEL_UPLOAD_MAX_FILES);
+  limits: { fields: 3 },
+}).array("file", Number.MAX_SAFE_INTEGER);
 
 panelOperationsRouter.post(PANEL_UPLOADS_PATH, wrap(async (req, res) => {
   const { owner, credentials } = context(req);
@@ -446,10 +448,7 @@ panelOperationsRouter.post(PANEL_UPLOADS_PATH, wrap(async (req, res) => {
     pickedFile(req, res, error => {
       if (!error) return resolve();
       if (error instanceof multer.MulterError) {
-        reject(error.code === "LIMIT_FILE_SIZE"
-          ? new HttpError(413, tForLocale(credentials.locale, "panels.upload.tooLarge", { megabytes: PANEL_UPLOAD_MAX_BYTES / 1024 / 1024 }),
-            "UPLOAD_TOO_LARGE", { maxBytes: PANEL_UPLOAD_MAX_BYTES })
-          : new HttpError(400, error.message, "INVALID_REQUEST"));
+        reject(new HttpError(400, error.message, "INVALID_REQUEST"));
         return;
       }
       reject(error);
@@ -506,6 +505,20 @@ panelOperationsRouter.post("/panel-operations/intents/:intentId/cancel", wrap(as
   const { intentId } = panelHumanOperationIntentParamsSchema.parse(req.params);
   const reason = cancelPanelOperationIntentRequestSchema.parse(req.body);
   res.json(await cancelHumanPanelOperation(owner, intentId, reason));
+}));
+panelOperationsRouter.get("/panel-operations/unsettled-writes", wrap(async (req, res) => {
+  const { owner, credentials } = context(req);
+  res.set("Cache-Control", "no-store").json(panelUnsettledGewuWritesResponseSchema.parse(
+    await listUnsettledPanelWrites(owner, credentials),
+  ));
+}));
+panelOperationsRouter.post("/panel-operations/intents/:intentId/reconcile-write", wrap(async (req, res) => {
+  const { owner, credentials } = context(req);
+  const { intentId } = panelHumanOperationIntentParamsSchema.parse(req.params);
+  reconcilePanelOperationWriteRequestSchema.parse(req.body);
+  res.set("Cache-Control", "no-store").json(reconcilePanelOperationWriteResponseSchema.parse(
+    await reconcileUnsettledPanelWrite(owner, credentials, intentId),
+  ));
 }));
 panelOperationsRouter.post("/panel-operations/questions/:questionId/dispatch", wrap(async (req, res) => {
   const { owner, credentials } = context(req);

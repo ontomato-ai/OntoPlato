@@ -701,7 +701,7 @@ function selectRef(refKey: string) {
                             type="button"
                             class="sdk-annotated-code-ref"
                             :data-ref-key="part.refKey"
-                            :title="resolvedRefActionLabel"
+                            :data-tooltip="resolvedRefActionLabel"
                             @click.stop="selectRef(part.refKey)"
                             @keydown.enter.stop
                             @keydown.space.stop

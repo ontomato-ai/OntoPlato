@@ -89,7 +89,7 @@ function joinSideMeta(row, side) {
 }
 
 /**
- * 取「持外键那一端对象的主来源表」在连接条件里的那一侧（含数据源/库表元数据）。
+ * 取「持外键那一端对象的主来源表」在连接条件里的那一侧（含数据来源/库表元数据）。
  * 对象主来源表不在连接条件里（桥表、多跳）时，退回按 side 取对应端。
  */
 export function driverTableForSide({ side, row, from = {}, to = {} } = {}) {

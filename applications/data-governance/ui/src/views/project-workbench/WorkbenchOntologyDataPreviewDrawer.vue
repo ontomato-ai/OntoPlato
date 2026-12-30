@@ -111,7 +111,7 @@ function friendlyIssueMessage(issue = {}) {
   if (code === 'mapping_rule_row_missing') return t('映射规则没有返回这一行的结果。')
   if (code === 'mapping_rule_failed') return t('转换失败：映射规则执行时出错，请检查规则步骤。')
   if (code === 'sample_rows_empty') return t('源表当前没有可读取的样例数据。')
-  if (code === 'sample_read_failed') return t('无法读取源表样例，请检查数据源连接和权限。')
+  if (code === 'sample_read_failed') return t('无法读取源表样例，请检查数据来源连接和权限。')
   return issue.message || t('需要检查这项数据。')
 }
 

@@ -514,7 +514,7 @@ export class OntomatoProvider {
       throw new Error(`Rule MetricView returned no ${field}`);
     }
     const proposed = policy.valueMap?.[String(rawProposed)] ?? String(rawProposed);
-    const candidateResult = await this.stepCandidates(
+    const candidateResult = context.candidateResult ?? await this.stepCandidates(
       context.workflowId,
       context.version,
       context.nodeId ?? context.stepNo,

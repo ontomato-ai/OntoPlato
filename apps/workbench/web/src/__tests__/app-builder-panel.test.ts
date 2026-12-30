@@ -27,6 +27,9 @@ import {
   APPLICATION_UPDATE_BUILDER_META,
   APPLICATION_UPLOAD_BUILDER_ASSET,
   ANSWER_AGENT_SESSION,
+  ARCHIVE_AGENT_SESSION,
+  DELETE_AGENT_SESSION,
+  RESTORE_AGENT_SESSION,
   CANCEL_AGENT_SESSION,
   CREATE_AGENT_SESSION,
   SEND_AGENT_SESSION,
@@ -64,6 +67,18 @@ const AGENT_ID = "11111111-1111-4111-8111-111111111111";
 const SESSION_ID = "22222222-2222-4222-8222-222222222222";
 const WORKSPACE_COMMIT = "a".repeat(40);
 const TIMESTAMP = "2026-11-25T00:00:00Z";
+const REPLY_ARTIFACT = {
+  id: "88888888-8888-4888-8888-888888888888",
+  sessionId: SESSION_ID,
+  runId: "33333333-3333-4333-8333-333333333333",
+  toolCallId: null,
+  path: "outputs/build-notes.txt",
+  seq: 1,
+  createdAt: TIMESTAMP,
+  size: 23,
+  sha256: "a".repeat(64),
+  mediaType: "text/plain",
+};
 
 const use = panelUse(
   "app-builder-main",
@@ -126,7 +141,13 @@ const members = Object.fromEntries(
       typeTable: {
         objectTypes: {
           [APPLICATION]: applicationTypeEntry,
-          [AGENT_SESSION]: platformTypeTableEntrySchema.parse({ ...platformObjectTypes[AGENT_SESSION], operations: [] }),
+          [AGENT_SESSION]: platformTypeTableEntrySchema.parse({
+            ...platformObjectTypes[AGENT_SESSION],
+            operations: [ARCHIVE_AGENT_SESSION, RESTORE_AGENT_SESSION, DELETE_AGENT_SESSION].map(id => ({
+              id, kind: "action", effect: "write", batch: false, inputSchema: { type: "object" },
+              target: { source: "input", input: "session" },
+            })),
+          }),
           [AGENT_DEFINITION]: platformTypeTableEntrySchema.parse({ ...platformObjectTypes[AGENT_DEFINITION], operations: [] }),
           [USER]: platformTypeTableEntrySchema.parse({ ...platformObjectTypes[USER], operations: [] }),
         },
@@ -165,7 +186,7 @@ type AcceptedChatRun = {
 
 function readBuilderChat(
   request: Sent,
-  options: { running?: boolean; acceptedMessages?: Map<string, AcceptedChatMessage[]>; acceptedRuns?: Map<string, AcceptedChatRun[]> } = {},
+  options: { running?: boolean; replyArtifact?: boolean; acceptedMessages?: Map<string, AcceptedChatMessage[]>; acceptedRuns?: Map<string, AcceptedChatRun[]> } = {},
 ) {
   const read = frameDatum(request, "chat", chatProjection);
   if (!read) return;
@@ -184,7 +205,7 @@ function readBuilderChat(
   if (read.dataName === "taskSnapshot") {
     return read.ready({ sessionId, tasks: [], queuedRuns: [], preparationFailures: [] });
   }
-  if (read.dataName === "runArtifacts") return read.ready([]);
+  if (read.dataName === "runArtifacts") return read.ready(options.replyArtifact && sessionId === SESSION_ID ? [REPLY_ARTIFACT] : []);
   if (read.dataName !== "history") return;
 
   if (sessionId !== SESSION_ID) {
@@ -204,7 +225,7 @@ function readBuilderChat(
 
   const running = options.running === true;
   const run = {
-    id: "33333333-3333-4333-8333-333333333333",
+    id: REPLY_ARTIFACT.runId,
     status: running ? "running" : "stopped",
     stopReason: running ? null : "stop",
     errorMessage: null,
@@ -219,7 +240,11 @@ function readBuilderChat(
   };
   const assistantMessage = {
     id: "44444444-4444-4444-8444-444444444444", runId: run.id, messageSeq: 2, contextSeq: 2,
-    message: { role: "assistant", content: [{ type: "text", text: "Built the orders list" }], stopReason: "stop", timestamp: 2 },
+    message: {
+      role: "assistant",
+      content: [{ type: "text", text: options.replyArtifact ? "[Build notes](outputs/build-notes.txt)" : "Built the orders list" }],
+      stopReason: "stop", timestamp: 2,
+    },
   };
   const messages = running ? [userMessage] : [userMessage, assistantMessage];
   const pendingQuestion = {
@@ -244,7 +269,7 @@ function readBuilderChat(
     runs: [run],
     latestRun: {
       run, cursor: { runId: run.id, streamId: "66666666-6666-4666-8666-666666666666", seq: running ? 1 : 2 }, messages,
-      pendingQuestions, pendingMessages: [], artifacts: [],
+      pendingQuestions, pendingMessages: [], artifacts: options.replyArtifact ? [REPLY_ARTIFACT] : [],
     },
     replyPosition: null,
     page: { messageSeq: running ? 1 : 2, olderCursor: null, nextCursor: null, throughCursor: "orders-cursor" },
@@ -384,6 +409,8 @@ interface ConcurrentPanelOptions {
   apps?: string[];
   /** The application the link opens; null opens none. */
   openApp?: string | null;
+  replyArtifact?: boolean;
+  sessionCleanup?: boolean;
 }
 
 function ownerOperation(handlerRef: string, target: Record<string, unknown>) {
@@ -402,17 +429,27 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
     { status: 502, headers: { "Content-Type": "text/html", "X-Request-ID": "req-builder-502" } },
   );
   let projectsReads = 0;
+  let sessionState: "active" | "archived" | "deleted" = "active";
   let listedApps = options.apps ?? ["app-orders"];
   const openApp = options.openApp === undefined ? "app-orders" : options.openApp;
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: use.path, component: { template: "<div />" } }],
   });
+  const confirmationFor = (operationId: string) => operationId === "sessions.deleteConversation"
+    ? { kind: "impact", impact: { summary: "Confirm deleting conversation", total: 1, objects: [] } }
+    : { kind: "none" };
   const preparations = new Map<string, { operationId: string; call: { input?: Record<string, unknown>; target?: { primaryKey?: string } } }>();
   const acceptedMessages = new Map<string, AcceptedChatMessage[]>();
   const acceptedRuns = new Map<string, AcceptedChatRun[]>();
   const sent = installPlatform((request: Sent) => {
     const { path } = request;
+    if (options.replyArtifact && path === `/api/assistant/sessions/${SESSION_ID}/runs/${REPLY_ARTIFACT.runId}/artifacts/resolve`) {
+      return Response.json({ artifact: REPLY_ARTIFACT });
+    }
+    if (options.replyArtifact && path === `/api/assistant/sessions/${SESSION_ID}/artifacts/${REPLY_ARTIFACT.id}/content`) {
+      return new Response("Sample build notes text", { headers: { "content-type": "text/plain" } });
+    }
     if (path === `/api/assistant/sessions/${SESSION_ID}/feedback` && request.method === "GET") {
       return Response.json({ feedback: [] });
     }
@@ -458,7 +495,7 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
       }
       const intentId = randomUUID();
       preparations.set(intentId, body);
-      return Response.json({ intentId, operationId: body.operationId, label: body.operationId, confirmation: { kind: "none" } });
+      return Response.json({ intentId, operationId: body.operationId, label: body.operationId, confirmation: confirmationFor(body.operationId) });
     }
     if (request.method === "GET" && path.startsWith("/api/panel-operation-intents/")) {
       const intentId = path.split("/").at(-1)!;
@@ -468,7 +505,7 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
         intentId,
         operationId: preparation.operationId,
         label: preparation.operationId,
-        confirmation: { kind: "none" },
+        confirmation: confirmationFor(preparation.operationId),
       });
     }
     if (request.method === "POST" && path.startsWith("/api/panel-operations/intents/") && path.endsWith("/dispatch")) {
@@ -483,6 +520,16 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
       if (preparation.operationId === "projects.deleteDraft") {
         const deleted = (preparation.call as { target?: { primaryKey?: string } }).target?.primaryKey;
         listedApps = listedApps.filter((id) => id !== deleted);
+      }
+      if (preparation.operationId.startsWith("sessions.")) {
+        sessionState = preparation.operationId === "sessions.archiveConversation" ? "archived"
+          : preparation.operationId === "sessions.restoreConversation" ? "active" : "deleted";
+        return Response.json({
+          kind: "dispatched", intentId,
+          outcome: { kind: "success", data: { sessionId: SESSION_ID }, affected: {
+            objects: [{ objectType: AGENT_SESSION, primaryKey: SESSION_ID }], objectTypes: [AGENT_SESSION],
+          } },
+        });
       }
       const messageId = randomUUID();
       const runId = randomUUID();
@@ -529,6 +576,13 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
             }),
           } });
         }
+        if (member === "sessions" && options.sessionCleanup) {
+          return Response.json({ status: "ready", value: {
+            archiveConversation: ownerOperation(ARCHIVE_AGENT_SESSION, { source: "row" }),
+            restoreConversation: ownerOperation(RESTORE_AGENT_SESSION, { source: "row" }),
+            deleteConversation: ownerOperation(DELETE_AGENT_SESSION, { source: "row" }),
+          } });
+        }
         if (member === "projects" && options.deletable) {
           return Response.json({ status: "ready", value: {
             deleteDraft: ownerOperation("applications.deleteDraft", { source: "row" }),
@@ -536,7 +590,9 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
         }
         return Response.json({ status: "ready", value: {} });
       }
-      if (member === "chat") return readBuilderChat(request, { running: true, acceptedMessages, acceptedRuns }) ?? nothingAt(request);
+      if (member === "chat") return readBuilderChat(request, {
+        running: !options.replyArtifact, replyArtifact: options.replyArtifact, acceptedMessages, acceptedRuns,
+      }) ?? nothingAt(request);
       if (member === "projects") {
         projectsReads += 1;
         if (listedApps.length === 0) return Response.json({ status: "empty" });
@@ -551,16 +607,18 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
         });
       }
       if (member === "sessions") {
+        const archived = Object.values(body.inputs).some(value => value === true);
+        const visible = !options.sessionCleanup || sessionState === (archived ? "archived" : "active");
         return Response.json({
           status: "ready",
           sourceObjectTypes: [AGENT_SESSION],
           value: {
-            rows: [{
+            rows: visible ? [{
               className: AGENT_SESSION,
               primaryKey: SESSION_ID,
               label: "Build orders list",
-              fields: { runningDot: "Session is running" },
-            }],
+              fields: options.sessionCleanup ? { archived, running: false } : { runningDot: "Session is running" },
+            }] : [],
             hasMore: false,
           },
         });
@@ -636,7 +694,7 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
     () => mounted.element.querySelector(".ab-composer-context .ab-context-row") !== null,
     "project detail loaded into the composer context",
   );
-  if (openApp) {
+  if (openApp && !options.replyArtifact) {
     await waitFor(
       () => mounted.element.querySelector(".composer-button.stop") !== null,
       "the current conversation is running",
@@ -646,6 +704,60 @@ async function mountConcurrentBuilderPanel(activeRunCount: number, options: Conc
 }
 
 describe("builtin-product-app-builder three-column panel", () => {
+  it("moves a conversation between lists and deletes only that conversation", async () => {
+    const { mounted, preparations, router } = await mountConcurrentBuilderPanel(0, { sessionCleanup: true });
+    const row = () => mounted.element.querySelector(".ab-rail-sessions .sdk-object-list-item-btn");
+    const more = () => mounted.element.querySelector<HTMLButtonElement>('.ab-rail-sessions button[aria-label="More actions for Build orders list"]');
+    const filter = mounted.element.querySelector<HTMLButtonElement>('.ab-nav-btn[aria-pressed]')!;
+    async function action(label: string) {
+      await waitFor(() => more() !== null, "conversation row actions");
+      more()!.click();
+      const item = () => [...document.body.querySelectorAll<HTMLElement>("[role='menuitem']")]
+        .find((element) => element.textContent?.trim() === label);
+      await waitFor(() => item() !== undefined, "conversation action offered");
+      item()!.click();
+    }
+    await action("Archive conversation");
+    await waitFor(() => row() === null, "archived conversation removed from active list");
+    filter.click();
+    await waitFor(() => row() !== null, "archived conversation listed");
+    await action("Restore conversation");
+    await waitFor(() => row() === null, "restored conversation removed from archive");
+    filter.click();
+    await waitFor(() => row() !== null, "restored conversation listed");
+    await action("Delete conversation");
+    const confirmDelete = () => document.querySelector<HTMLButtonElement>(".el-message-box__btns .el-button--danger");
+    await waitFor(() => confirmDelete() !== null, "delete confirmation shown");
+    expect(row()).not.toBeNull();
+    confirmDelete()!.click();
+    await waitFor(() => row() === null, "deleted conversation removed");
+    expect([...preparations.values()].filter(({ operationId }) => operationId.startsWith("sessions."))
+      .map(({ call }) => call.target?.primaryKey)).toEqual([SESSION_ID, SESSION_ID, SESSION_ID]);
+    expect(router.currentRoute.value.fullPath).toContain("app-orders");
+  });
+
+  it("opens a conversation file and restores the workspace tab when the preview is closed", async () => {
+    const { mounted } = await mountConcurrentBuilderPanel(0, { replyArtifact: true });
+    const root = mounted.element;
+    const workspace = () => root.querySelector<HTMLElement>(".ab-files-tab")?.closest<HTMLElement>(".ab-pane");
+    root.querySelector<HTMLButtonElement>('.ab-tab[aria-selected="false"]')!.click();
+    await waitFor(() => Boolean(workspace()), "Files tab opened");
+    const originalWorkspace = workspace();
+    const card = () => root.querySelector<HTMLButtonElement>(".artifact-card");
+    await waitFor(() => card()?.disabled === false, "conversation file card resolved");
+    card()!.click();
+    await waitFor(
+      () => Boolean(root.querySelector(".agent-artifact-preview")?.textContent?.includes("Sample build notes text")),
+      "the selected conversation file content is visible",
+    );
+    const preview = root.querySelector(".agent-artifact-preview")!;
+    expect(originalWorkspace?.style.display).toBe("none");
+    preview.querySelector("dialog")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await waitFor(() => !root.querySelector(".agent-artifact-preview"), "conversation file preview closed");
+    expect(workspace()).toBe(originalWorkspace);
+    expect(originalWorkspace?.style.display).not.toBe("none");
+  });
+
   it.each([
     { activeRunCount: 2, showsBanner: true, label: "another conversation is running too" },
     { activeRunCount: 1, showsBanner: false, label: "only this conversation is running" },
@@ -1217,7 +1329,7 @@ describe("builtin-product-app-builder three-column panel", () => {
     );
     expect(mounted.element.querySelector(".ab-rail-sessions .sdk-object-list-load-more")).not.toBeNull();
 
-    const runningDot = () => mounted.element.querySelector('.ab-rail-sessions [title="Session is running"]');
+    const runningDot = () => mounted.element.querySelector('.ab-rail-sessions [data-tooltip="Session is running"]');
     const changedSession = { objectType: AGENT_SESSION, primaryKey: SESSION_ID };
     expect(runningDot()).toBeNull();
     sessionRunning = true;

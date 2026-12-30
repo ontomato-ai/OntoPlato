@@ -75,8 +75,8 @@ export const panelUploadDeclarationSchema = z.object({
   input: panelUploadInputPointerSchema,
   /** Omit or pass `"any"` to accept any file, or require a match against a nonempty list of extensions. */
   accept: z.union([z.literal("any"), z.array(panelUploadAcceptSchema).nonempty()]).optional(),
-  /** Limit on total bytes of the selection. */
-  maxBytes: z.number().int().positive().max(PANEL_UPLOAD_MAX_BYTES),
+  /** Optional size limit on the selection. Omit for no application limit. */
+  maxBytes: z.number().int().positive().max(PANEL_UPLOAD_MAX_BYTES).optional(),
   /** An omitted count receives one file reference; a count uses an ordered array, even for one file. */
   maxFiles: z.number().int().positive().max(PANEL_UPLOAD_MAX_FILES).optional(),
   /** Owner-declared key shared by operations on the same panel placement. */
@@ -112,7 +112,7 @@ export type PanelFileInput = z.infer<typeof panelFileInputSchema>;
 /** What the person staged, as named in the confirmation. */
 export const panelUploadFileSchema = z.object({
   name: panelDownloadBasenameSchema,
-  size: z.number().int().positive().max(PANEL_UPLOAD_MAX_BYTES),
+  size: z.number().int().nonnegative(),
   mime: z.string().min(1).max(200),
 }).strict();
 export type PanelUploadFile = z.infer<typeof panelUploadFileSchema>;

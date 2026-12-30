@@ -1,10 +1,14 @@
 # Sync Engine image: Python 3.11 FastAPI API and release worker.
 ARG PYTHON_RUNTIME_IMAGE=docker.io/library/python:3.11-slim-bookworm
+ARG NODE_IMAGE=docker.io/library/node:24-bookworm-slim
+ARG JDK_IMAGE=docker.io/library/eclipse-temurin:21-jdk-jammy
 ARG DEBIAN_MIRROR=https://deb.debian.org/debian
 ARG DEBIAN_SECURITY_MIRROR=https://deb.debian.org/debian-security
 ARG PIP_INDEX_URL=https://pypi.org/simple
 
-FROM ${PYTHON_RUNTIME_IMAGE}
+FROM ${NODE_IMAGE} AS node
+FROM ${JDK_IMAGE} AS jdk
+FROM ${PYTHON_RUNTIME_IMAGE} AS sync-engine
 
 ARG DEBIAN_MIRROR
 ARG DEBIAN_SECURITY_MIRROR
@@ -49,3 +53,27 @@ ENTRYPOINT ["/usr/local/bin/data-sync-entrypoint"]
 EXPOSE 19081
 
 CMD ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "19081"]
+
+# Data Governance DAG consumer: stock sync-engine code and dependencies plus the
+# Node and JDK runtimes required by user-supplied script/DAG execution plugins.
+FROM sync-engine AS data-gov-dag
+
+COPY --from=jdk /opt/java/openjdk /opt/java/openjdk
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+
+ENV JAVA_HOME=/opt/java/openjdk \
+    PATH="/opt/java/openjdk/bin:${PATH}" \
+    DATA_SYNC_SERVICE_ROLE=worker \
+    EXECUTOR_LOOP_HEARTBEAT=/tmp/gewu-dag-heartbeat
+
+USER appuser
+
+RUN node --version \
+    && java -version \
+    && javac -version \
+    && python -c 'from app.dag_bootstrap import check_runtime; check_runtime()'
+
+ENTRYPOINT ["python", "-m", "app.dag_bootstrap"]
+CMD []
+HEALTHCHECK --interval=15s --timeout=5s --retries=3 --start-period=45s \
+    CMD ["python", "-m", "app.dag_bootstrap", "--health"]

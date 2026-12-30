@@ -16,6 +16,7 @@ import java.sql.Timestamp;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class KnowledgeServiceImpl implements KnowledgeService {
@@ -27,6 +28,20 @@ public class KnowledgeServiceImpl implements KnowledgeService {
   @Autowired private KnowledgeDao knowledgeDao;
 
   @Autowired private AuditLogDao auditLogDao;
+
+  @Override
+  @Transactional
+  public int replacePlatformSemantics(String domainId, int projectId, List<PlatformSemantic> assets) {
+      if (domainId == null || domainId.isBlank() || projectId <= 0) {
+          throw new IllegalArgumentException("A platform domain and project are required");
+      }
+       List<PlatformSemantic> safe = assets == null ? List.of() : List.copyOf(assets);
+       if (safe.stream().anyMatch(item -> item == null || item.id() == null || item.id().isBlank()
+               || item.type() == null || !Set.of("term", "rule").contains(item.type())
+               || item.title() == null || item.title().isBlank() || item.text() == null || item.text().isBlank()))
+           throw new IllegalArgumentException("Invalid platform semantic asset");
+      return knowledgeDao.replacePlatformSemantics(domainId, "datagov-project-" + projectId, safe);
+  }
 
 
 

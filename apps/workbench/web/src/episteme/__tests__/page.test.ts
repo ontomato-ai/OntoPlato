@@ -50,6 +50,7 @@ beforeEach(() => {
     if (mockErrorResponse && path.includes(mockErrorResponse.path)) {
       return { ok: false, status: mockErrorResponse.status, json: async () => mockErrorResponse!.body };
     }
+    if (path.includes("/episteme/images/")) return { ok: true, blob: async () => new Blob(["frame"], { type: "image/jpeg" }) };
     const value = path.endsWith("/access") ? { installed: true, canManage: true, actions: Object.fromEntries(["register", "save-space", "save-term", "publish", "update-document", "offline", "move-document", "save-document-relation", "review"].map(key => [key, key])) } : path.endsWith("/agent-options") ? mockAgentOptions : path.endsWith("/spaces") ? mockSpaces
       : path.includes("/recycle-bin?") ? mockRecycle
       : path.endsWith("/deletion-preview") ? mockDeletionPreview
@@ -59,6 +60,7 @@ beforeEach(() => {
       : path.endsWith("/object-options") ? { items: [] }
       : path.endsWith("/object-types") ? [{ name: "Pump", label: "Pump", properties: [], predicates: [{ name: "model", label: "Model" }] }]
       : path.endsWith("/search") ? [{ id: "p1", document_id: "doc-1", text: "Inspect the pump weekly.", location: "{}" }]
+      : path.endsWith("/reviewed-answers") ? [{ id: "qa-1", question: "Inspection interval?", answer: "Inspect weekly.", context_json: '{"sentences":[]}' }]
       : [];
     return { ok: true, json: async () => value };
   }));
@@ -72,9 +74,75 @@ async function render(path = "/episteme?view=documents", locale = "en") {
   await flushPromises();
   return router;
 }
+async function renderCitation(address: string) {
+  const NativeURL = globalThis.URL;
+  vi.stubGlobal("URL", class CitationURL extends NativeURL {
+    static createObjectURL() { return "blob:video-frame"; }
+    static revokeObjectURL() {}
+  });
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/episteme", component: EpistemePage }] });
+  await router.push("/episteme"); await router.isReady();
+  wrapper = mount(EpistemePage, { props: { address, embedded: true }, global: { plugins: [router, ElementPlus, createI18n({ legacy: false, locale: "en", messages: {} })] } });
+  await flushPromises();
+  return router;
+}
 function button(label: string) { return wrapper!.findAll("button").find(item => item.text().trim() === label)!; }
 
 describe("Episteme user workflows", () => {
+  it.each(["/search", "/reviewed-answers"])("retains successful search sources when %s fails", async path => {
+    mockErrorResponse = { path, status: 503, body: { error: { message: "Source temporarily unavailable" } } };
+    await render("/episteme?view=search&spaceId=space-1");
+    await wrapper!.get('.search-form input').setValue("inspection");
+    await wrapper!.get('.search-form').trigger("submit");
+    await flushPromises();
+    expect(wrapper!.findAll('.search-result')).toHaveLength(1);
+    expect(wrapper!.text()).toContain(path === "/search" ? "Inspection interval?" : "Inspect the pump weekly.");
+    expect(wrapper!.find('[role="alert"]').exists()).toBe(true);
+  });
+  it("displays stored transcript cues on the same timeline as the citation range", async () => {
+    const passage = { document_id: doc.id, version_id: "video-v1", parse_revision: 1, kind: "text" };
+    const location = (startMs: number) => ({ kind: "media", track: "audio", startMs, endMs: startMs + 60_000 });
+    mockDocumentPayload = {
+      document: { ...doc, title: "Video cases" },
+      versions: [{ id: "video-v1", version_no: 1, filename: "cases.mp4", parse_revision: 1, processing_state: "indexed" }],
+      passages: [
+        { ...passage, id: "audio-240", ordinal: 1, text: "[00:00:59.500 - 00:01:00.000] Speaker 1: Prior context.", location: location(240_000) },
+        { ...passage, id: "audio-300", ordinal: 2, text: "[00:00:00.330 - 00:00:01.050] Speaker 1: Cited evidence.\n[00:00:01.750 - 00:00:03.030] Speaker 1: Next sentence.", location: JSON.stringify(location(300_000)) },
+      ], mentions: [], assertions: [],
+    };
+    await renderCitation("/episteme?documentId=doc-1&passageId=audio-300");
+    expect(wrapper!.get(".citation-location").text()).toBe("5:00–6:00");
+    expect(wrapper!.get(".citation-focus .excerpt-text").text()).toContain("[00:05:00.330 - 00:05:01.050]");
+    expect(wrapper!.get(".citation-focus .excerpt-text").text()).toContain("[00:05:01.750 - 00:05:03.030]");
+    expect(wrapper!.find(".excerpt-frame").exists()).toBe(false);
+    await wrapper!.get(".excerpt-actions button[aria-expanded]").trigger("click");
+    expect(wrapper!.get(".context-passage .excerpt-text").text()).toContain("[00:04:59.500 - 00:05:00.000]");
+  });
+
+  it("shows the extracted video frame when a citation opens its matching frame description", async () => {
+    mockDocumentPayload = {
+      document: { ...doc, title: "Video cases" },
+      versions: [{ id: "video-v1", version_no: 1, filename: "cases.mp4", parse_revision: 1, processing_state: "indexed" }],
+      passages: [
+        { id: "video-text-15", document_id: doc.id, version_id: "video-v1", parse_revision: 1, ordinal: 1, kind: "text", text: "The screen shows the finance dashboard.", location: { kind: "media", track: "video", startMs: 15_000, endMs: 15_001 } },
+        { id: "video-frame-15", document_id: doc.id, version_id: "video-v1", parse_revision: 1, ordinal: 2, kind: "image", text: "Finance dashboard screenshot", image_ref: "frame-media-15", image_mime: "image/jpeg", location: { kind: "media", track: "video", startMs: 15_000, endMs: 15_001 } },
+      ], mentions: [], assertions: [],
+    };
+    await renderCitation("/episteme?documentId=doc-1&passageId=video-text-15");
+    expect(wrapper!.find("video").exists()).toBe(false);
+    expect(wrapper!.get(".citation-excerpt .excerpt-frame img").attributes("src")).toBe("blob:video-frame");
+    expect(wrapper!.get(".citation-excerpt .excerpt-frame figcaption").text()).toBe("Video frame · 0:15");
+    expect(requests.some(item => item.path.endsWith("/episteme/images/video-frame-15"))).toBe(true);
+    await wrapper!.get(".citation-excerpt .excerpt-action:not([aria-expanded])").trigger("click");
+    await flushPromises();
+    const player = wrapper!.get("video");
+    expect(player.attributes("src")).toMatch(/\/episteme\/versions\/video-v1\/playback$/);
+    expect(requests.some(item => item.path.includes("/episteme/versions/video-v1/"))).toBe(false);
+    Object.defineProperties(player.element, { readyState: { value: 1 }, duration: { value: 40 } });
+    await player.trigger("loadedmetadata");
+    expect((player.element as HTMLVideoElement).currentTime).toBe(15);
+  });
+
   it("hides write actions in a shared read-only space and document", async () => {
     mockSpaces = [{ id: "space-1", title: "Shared", scope_type: "personal", access_role: "reader" }];
     const router = await render("/episteme?view=documents&spaceId=space-1", "zh-CN");

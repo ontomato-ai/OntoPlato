@@ -25,7 +25,7 @@
           <header class="mmc-card-head">
             <button type="button" class="mmc-card-focus" :title="`聚焦数据表 ${card.tableName}`" @click.stop="emit('focus-table', card.key)">
               <span class="mmc-card-icon is-table">表</span>
-              <span class="mmc-card-title"><strong>{{ card.tableName }}</strong><em>{{ card.alias || card.tableName }} · {{ card.datasourceName || '数据源' }}</em></span>
+              <span class="mmc-card-title"><strong>{{ card.tableName }}</strong><em>{{ card.alias || card.tableName }} · {{ card.datasourceName || '数据来源' }}</em></span>
             </button>
             <button type="button" class="mmc-action" title="进入原画布逐字段编辑" @click.stop="emit('edit-table', card.key)">逐字段编辑</button>
           </header>

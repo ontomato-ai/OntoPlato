@@ -1,11 +1,11 @@
 /**
  * 手动建模画布（表级映射版）· 数据层（2026-10-29）。
  *
- * 只做一件事：把「数据源表 / 字段 / 本体对象 / 属性 / 现有字段映射」读成画布可直接渲染的视图数据。
+ * 只做一件事：把「数据来源表 / 字段 / 本体对象 / 属性 / 现有字段映射」读成画布可直接渲染的视图数据。
  * 这是正式页面：读不到数据就如实报错，不回落到演示数据。
  *
  * 三条键口径（必须与后端写入链路一致，错一条就会「画布上明明映射了、后端却当没映射」）：
- *   1. 字段键 = 数据源 id + 表名 + 字段名（全小写）；后端映射定义的 source 就是这三个值；
+ *   1. 字段键 = 数据来源 id + 表名 + 字段名（全小写）；后端映射定义的 source 就是这三个值；
  *   2. 属性键 = 对象技术名 + 属性技术名 `attr_key`（**不是** attribute.name ——
  *      本体里 name 常是 "material code" 这种带空格的展示名，attr_key 才是 material_code）；
  *   3. 对象技术名 = `class_name`（与映射定义 target.class_name 同源）。
@@ -98,7 +98,7 @@ function normalizeColumn(column = {}, index = 0) {
     isPrimaryKey: Boolean(column.primary_key || column.is_primary_key),
     isForeignKey: Boolean(column.is_foreign_key || (column.foreign_keys || []).length),
     valueProfile: column.value_profile || null,
-    // 文件型数据源会带 field_type_evidence/v1（后端已算好的 direct_mapping_safe / suggested_transform_types），
+    // 文件型数据来源会带 field_type_evidence/v1（后端已算好的 direct_mapping_safe / suggested_transform_types），
     // 以前整个丢掉 → 画布只能按 type 粗判，文件源的 varchar 声明和真实值域对不上时必然判错。
     typeEvidence: column.type_evidence || column.field_type_evidence || null,
   }
@@ -332,7 +332,7 @@ export async function loadCanvasDataset(projectId, options = {}) {
   if (!numericProjectId) throw new Error('缺少项目上下文，无法打开建模画布')
   const onProgress = options.onProgress
 
-  onProgress?.('读取项目与数据源…')
+  onProgress?.('读取项目与数据来源…')
   const [projectResponse, sourcesResponse] = await Promise.all([
     api.projects.get(numericProjectId).catch(() => null),
     api.dataAccess.listSources({ project_id: numericProjectId }),
@@ -353,7 +353,7 @@ export async function loadCanvasDataset(projectId, options = {}) {
   const sources = unwrapList(sourcesResponse, 'sources')
     .map(source => ({
       id: Number(source.id || 0),
-      name: text(source.name || `数据源 ${source.id}`),
+      name: text(source.name || `数据来源 ${source.id}`),
       type: text(source.type || ''),
       capabilities: source.capabilities,
     }))
@@ -362,7 +362,7 @@ export async function loadCanvasDataset(projectId, options = {}) {
 
   // 表结构与「本体对象/映射」互不依赖：以前是串行（tables 1.4s → getModel 0.2s → mappings 1.0s），
   // 409 这类百表项目首屏要多等 1.2s 左右。这里两路并行，谁先回都不影响装配。
-  onProgress?.('读取数据源表结构与本体映射…')
+  onProgress?.('读取数据来源表结构与本体映射…')
   const loadTables = async () => {
     const bySource = new Map()
     await Promise.all(sources.map(async (source) => {
@@ -382,7 +382,7 @@ export async function loadCanvasDataset(projectId, options = {}) {
     let id = Number(latestModel?.id || 0)
     let created = false
     if (!id && !sources.length) {
-      // 无数据源也无本体时只展示接入引导，打开页面不应创建空模型或要求编辑权限。
+      // 无数据来源也无本体时只展示接入引导，打开页面不应创建空模型或要求编辑权限。
       return { ontologyId: 0, ontologyCreated: false, modelPayload: {}, definitions: [] }
     }
     if (!id) {

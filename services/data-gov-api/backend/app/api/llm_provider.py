@@ -17,25 +17,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.deps import get_current_user, require_permission
-from app.exceptions import BadRequestException, ConflictException, ForbiddenException, NotFoundException
+from app.exceptions import BadRequestException, ConflictException, NotFoundException
 from app.log_config import get_logger
 from app.models import LLMProvider, User
 from app.schemas_base import BaseResponse
 from app.services.authz.authorization_service import AuthorizationService
 from services.llm_service import LLMProviderInUseError, get_llm_service
-from services.platform_model_runtime import is_platform_model_mode
 
 
 logger = get_logger(__name__)
 
 router = APIRouter(prefix="/llm-providers", tags=["模型连接"])
-
-
-def _reject_in_platform_model_mode() -> None:
-    if is_platform_model_mode():
-        raise ForbiddenException(
-            "融合部署模式下模型连接由平台按域统一管理，请在平台「系统设置 → 模型配置」中维护"
-        )
 
 MANAGE_PERMISSION = "system.user.manage"
 
@@ -123,11 +115,6 @@ async def list_providers(
 
     普通用户只拿到端点主机名（够区分"同名模型不同地址"），完整 URL 仅管理员可见。
     """
-    if is_platform_model_mode():
-        return BaseResponse.ok(
-            message="模型连接已返回",
-            data={"items": [], "total": 0, "can_manage": False},
-        )
     service = get_llm_service(db)
     can_manage = await _can_manage_models(db, current_user)
     providers = await service.list_providers()
@@ -153,7 +140,6 @@ async def create_provider(
     current_user: User = Depends(require_permission("system.user.manage", ("system", None))),
 ) -> BaseResponse:
     """新建模型连接。"""
-    _reject_in_platform_model_mode()
     base_url = (payload.base_url or "").strip()
     if not base_url:
         raise BadRequestException("连接缺少 API 端点")
@@ -184,7 +170,6 @@ async def update_provider(
     current_user: User = Depends(require_permission("system.user.manage", ("system", None))),
 ) -> BaseResponse:
     """更新模型连接（改端点会同步所有引用它的模型档案快照）。"""
-    _reject_in_platform_model_mode()
     service = get_llm_service(db)
     try:
         provider = await service.update_provider(provider_id, payload.model_dump(exclude_unset=True))
@@ -211,7 +196,6 @@ async def delete_provider(
     current_user: User = Depends(require_permission("system.user.manage", ("system", None))),
 ) -> BaseResponse:
     """删除模型连接；仍被模型档案引用时拒绝（否则那些档案会失去端点）。"""
-    _reject_in_platform_model_mode()
     service = get_llm_service(db)
     try:
         deleted = await service.delete_provider(provider_id)
@@ -275,7 +259,6 @@ async def list_provider_models(
     current_user: User = Depends(get_current_user),
 ):
     """拉取某个供应商支持的模型 ID 列表；**拉不到返回空列表 + 原因，不抛错**。"""
-    _reject_in_platform_model_mode()
     provider: Optional[LLMProvider] = None
     if request.provider_id is not None:
         provider = await db.get(LLMProvider, request.provider_id)
@@ -408,7 +391,6 @@ async def list_provider_models_v2(
     与 `/models` 的区别：不再死认 OpenAI 的 `/v1/models`，而是按候选顺序尝试多种路径；
     返回 `tried`（试过哪些、各自结果）与每个模型的 `context_k` 提示，便于前端自动填上下文。
     """
-    _reject_in_platform_model_mode()
     provider: Optional[LLMProvider] = None
     if request.provider_id is not None:
         provider = await db.get(LLMProvider, request.provider_id)

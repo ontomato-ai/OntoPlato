@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { knowledgeMediaFormat } from "@ontomato/contracts/episteme";
 import { config } from "../../config/application";
 import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
 import type { AssistantCredentials } from "../../utils/assistant-credentials";
@@ -52,8 +54,8 @@ export async function knowledgeAction(caller: EpistemeCaller, operation: string,
   if (caller.credentials.executionKind === "preview") throw new HttpError(403, "Preview cannot write knowledge");
   const { actions } = await configuration(caller);
   if (!actions[operation]) throw epistemeError(403, "KNOWLEDGE_ACTION_FORBIDDEN", locale);
-  const param = { document_id: payload.document_id ?? "", payload: JSON.stringify(payload), idempotency_key: key };
-  // Base64 source bytes can exceed servlet multipart field limits while the original file remains valid.
+  const param = JSON.stringify({ document_id: payload.document_id ?? "", payload: JSON.stringify(payload), idempotency_key: key });
+  // Keep the Action parameters as their existing JSON string. Re-serializing this object in Java expands large base64 payloads past Fastjson's capacity.
   const response = await fetch(config.dataQuery.baseUrl + "/action/execute", { method: "POST",
     headers: { ...callerHeaders(caller), "Content-Type": "application/json" }, body: JSON.stringify({ id: actions[operation], param }) });
   const result = await readKnowledgeResponse(response, locale);
@@ -73,7 +75,8 @@ export async function praxisRequest(caller: EpistemeCaller, path: string, body?:
 }
 
 export async function uploadKnowledge(caller: EpistemeCaller, bytes: Uint8Array, filename: string, metadata: Row, key: string, background = false) {
-  const registered = await knowledgeAction(caller, "register", { ...metadata, filename, bytes: Buffer.from(bytes).toString("base64") }, key);
+  const media = knowledgeMediaFormat(filename);
+  const registered = await knowledgeAction(caller, "register", { ...metadata, filename, ...(media && { mime: media.mime }), bytes: Buffer.from(bytes).toString("base64") }, key);
   const versions = await queryKnowledge(caller, "version", eq("id", registered.version_id));
   const docs = await queryKnowledge(caller, "document", eq("id", registered.document_id));
   const version = versions[0], document = docs[0];
@@ -82,6 +85,7 @@ export async function uploadKnowledge(caller: EpistemeCaller, bytes: Uint8Array,
     if (version.state === "draft" && metadata.activate !== false)
       await knowledgeAction(caller, "publish", { document_id: registered.document_id, version_id: registered.version_id,
         revision: document.revision }, `${key}:publish:${document.revision}`);
+    await assertKnowledgeVersionReady(caller, registered.document_id, registered.version_id, metadata.activate !== false, null);
     return { ...registered, state: "completed" };
   }
   if (metadata.edited_from_version_id && background && version.run_ref) {
@@ -101,7 +105,8 @@ export async function uploadKnowledge(caller: EpistemeCaller, bytes: Uint8Array,
   const inputs = Object.fromEntries(payloads.map((payload, index) => [`s${index + 1}`, {
     document_id: registered.document_id, payload: JSON.stringify(payload), idempotency_key: `${key}:parse${parseRevision}:s${index + 1}`,
   }]));
-  const run = await praxisRequest(caller, "/runs", { workflowId, requester: caller.userId, inputs, auto: true, background,
+  const requestId = createHash("sha256").update(`${registered.version_id}\n${key}`).digest("hex");
+  const run = await praxisRequest(caller, "/runs", { workflowId, requester: caller.userId, requestId, inputs, auto: true, background,
     goalText: String(metadata.title ?? filename), actsOn: [{ targetClass: "episteme_document", targetId: registered.document_id }] });
   if (background) {
     await knowledgeAction(caller, "submit-parsed", { document_id: registered.document_id, version_id: registered.version_id,
@@ -109,7 +114,27 @@ export async function uploadKnowledge(caller: EpistemeCaller, bytes: Uint8Array,
     return { ...registered, runId: run.id, state: run.status };
   }
   if (run.status !== "completed") throw epistemeError(422, "INGESTION_INCOMPLETE", caller.credentials.locale, { runId: run.id, state: run.status, reason: run.error });
+  await assertKnowledgeVersionReady(caller, registered.document_id, registered.version_id, metadata.activate !== false, run.id);
   return { ...registered, runId: run.id, state: run.status, passages: run.steps?.[0]?.output?.passages };
+}
+
+async function assertKnowledgeVersionReady(caller: EpistemeCaller, documentId: string, versionId: string, activate: boolean, runId: string | null) {
+  const [versions, documents] = await Promise.all([
+    queryKnowledge(caller, "version", eq("id", versionId)),
+    queryKnowledge(caller, "document", eq("id", documentId)),
+  ]);
+  const version = versions[0], document = documents[0];
+  const indexed = version?.processing_state === "indexed";
+  const current = !activate || document?.current_version_id === versionId && document.state === "active";
+  if (indexed && current) return;
+  throw epistemeError(422, "INGESTION_INCOMPLETE", caller.credentials.locale, {
+    runId,
+    state: "completed",
+    versionId,
+    processingState: version?.processing_state ?? null,
+    documentState: document?.state ?? null,
+    currentVersionId: document?.current_version_id ?? null,
+  });
 }
 
 export async function listIngestions(caller: EpistemeCaller, spaceId: string) {

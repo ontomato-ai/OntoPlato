@@ -350,6 +350,7 @@ export const panelReadParameterSchemas = {
   applicationGalleryCategory: z.enum(["all", "business", "agents", "build", "admin"]),
   favoriteTargetGroup: z.enum(["all", "apps", "applications", "agents", "dashboards", "dashboardCards", "sessions", "objects"]),
   favoritesOnly: z.boolean(),
+  builderSessionArchived: z.boolean(),
   applicationFormSection: applicationFormSectionSchema.exclude(["create"]),
   applicationEntryId: z.string().min(1),
   formValues: formValuesSchema,
@@ -413,6 +414,7 @@ export const panelReadParameterSchemas = {
   metricViewStatus: z.enum(["PENDING_REVIEW", "PUBLISHED", "UNUSED"]),
   metricViewOrigin: z.enum(["USER", "SYSTEM"]),
   workflowRevision: z.string().regex(/^(draft|published)$/),
+  syncRefresh: z.boolean(),
 };
 
 export type ServiceLogSourceRole = z.infer<typeof panelReadParameterSchemas.logSource>;
@@ -490,6 +492,8 @@ export function panelReadInputMatches(parameter: PanelReadParameterId, input: Re
     case "productTemplate":
     case "productProjectionStandalone":
     case "favoritesOnly":
+    case "builderSessionArchived":
+    case "syncRefresh":
       return input?.kind === "scalar" && input.type === "boolean";
     case "size":
     case "offset":

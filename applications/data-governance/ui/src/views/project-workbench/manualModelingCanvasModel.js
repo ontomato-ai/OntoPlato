@@ -1,7 +1,7 @@
 /**
  * 手动建模画布的纯逻辑（唯一实现，便于单测与复用）：
- *   - 左侧**嵌套气泡世界**布局（数据源气泡 → 表气泡 → 字段小气泡，层层聚合、语义缩放）
- *   - 框选命中（世界坐标下的 AABB；数据源/表在任何缩放档都可选，字段只在字段档可选）
+ *   - 左侧**嵌套气泡世界**布局（数据来源气泡 → 表气泡 → 字段小气泡，层层聚合、语义缩放）
+ *   - 框选命中（世界坐标下的 AABB；数据来源/表在任何缩放档都可选，字段只在字段档可选）
  *   - 选中项 → 叶子字段（拖拽要落到桶里的是字段，不是「表」这个抽象）
  *   - AI 建议索引（表/字段徽章 + 快捷选择分组）
  *
@@ -25,11 +25,11 @@ export function hashString(value = '') {
   return (hash >>> 0) / 4294967295
 }
 
-/** 画布一次渲染的表上限：再多就不是「看着拖」而是「找不着」了，工具栏会提示收窄数据源。 */
+/** 画布一次渲染的表上限：再多就不是「看着拖」而是「找不着」了，工具栏会提示收窄数据来源。 */
 export const MAX_CANVAS_TABLES = 160
 
 // ── 气泡几何（纯圆星云版，用户 2026-09-30）────────────────────────────────
-// 字段 = 圆角矩形小气泡；表 = 纯圆（里面装字段小气泡）；数据源 = 更大的纯圆（里面装表的圆）。
+// 字段 = 圆角矩形小气泡；表 = 纯圆（里面装字段小气泡）；数据来源 = 更大的纯圆（里面装表的圆）。
 export const FIELD_PILL_HEIGHT = 22
 export const FIELD_PILL_GAP = 6
 export const FIELD_MIN_PILL_WIDTH = 58
@@ -57,7 +57,7 @@ export const COLLAPSED_OBJECT_RADIUS = 56
 export const OBJECT_TITLE_BAND_DOM = 44
 export const OBJECT_TITLE_BAND_GRAPH = 0
 
-/** 语义缩放三档：只看数据源 / 看到表 / 看到字段。
+/** 语义缩放三档：只看数据来源 / 看到表 / 看到字段。
  *  （2026-09-30 起默认**不分层**——所有表所有字段一起铺成星云；保留这个函数是给
  *   「按层级裁剪框选候选」这类可选能力用的，组件不再按它隐藏内容。） */
 export const DETAIL_LEVEL_DATASOURCE = 'datasource'
@@ -162,7 +162,7 @@ export function carryOverCirclePositions(previous = [], next = [], options = {})
 }
 
 /**
- * 表气泡上的「就绪徽标」——**与数据源侧栏同一份事实、同一套文案**（用户三十七次反馈：两侧信息要同源归一）。
+ * 表气泡上的「就绪徽标」——**与数据来源侧栏同一份事实、同一套文案**（用户三十七次反馈：两侧信息要同源归一）。
  *
  * 事实来源（树节点已经带上、画布这边只是透传）：
  *   · `pendingReviewCount`        —— 类型待复核列数（后端 type-readiness）
@@ -184,7 +184,7 @@ export function tableReadinessBadges(table = {}, t = value => value) {
       key: 'type-review',
       label: t('类型待复核 {0}', [pending]),
       tone: 'warn',
-      title: t('有 {0} 列的字段类型还没确认。到右侧「数据源」面板该表的「编辑表信息 → 类型」里确认。', [pending]),
+      title: t('有 {0} 列的字段类型还没确认。到右侧「数据来源」面板该表的「编辑表信息 → 类型」里确认。', [pending]),
     })
   }
   const noIdentity = Number(table.identityNoIdentityCount || 0)
@@ -195,24 +195,24 @@ export function tableReadinessBadges(table = {}, t = value => value) {
       key: 'identity-none',
       label: t('身份未定 {0}', [noIdentity]),
       tone: 'bad',
-      title: t('全量扫描没有找到唯一且非空的单列/组合（这张表没有稳定身份），发布与同步会因缺少身份规则阻断。到「数据源」面板该表的「编辑表信息 → 身份就绪」处理。'),
+      title: t('全量扫描没有找到唯一且非空的单列/组合（这张表没有稳定身份），发布与同步会因缺少身份规则阻断。到「数据来源」面板该表的「编辑表信息 → 身份就绪」处理。'),
     })
   } else if (candidate > 0) {
     badges.push({
       key: 'identity-candidate',
       label: t('主键候选 {0}', [candidate]),
       tone: 'info',
-      title: t('扫描证明存在可用主键候选（唯一且非空），尚未采用。到「数据源」面板该表的「编辑表信息 → 身份就绪」查看依据并采用。'),
+      title: t('扫描证明存在可用主键候选（唯一且非空），尚未采用。到「数据来源」面板该表的「编辑表信息 → 身份就绪」查看依据并采用。'),
     })
   } else if (unscanned > 0) {
     badges.push({
       key: 'identity-unscanned',
       label: t('身份未扫描 {0}', [unscanned]),
       tone: 'muted',
-      title: t('还没做过全量身份扫描：先跑一次扫描，才能判断这张表有没有可用主键。到「数据源」面板该表的「编辑表信息 → 身份就绪」触发。'),
+      title: t('还没做过全量身份扫描：先跑一次扫描，才能判断这张表有没有可用主键。到「数据来源」面板该表的「编辑表信息 → 身份就绪」触发。'),
     })
   }
-  // 映射覆盖：**只在拿到与「数据源」侧栏同一串 `mappingMeta`（预格式化 "N/M"）时才显示**。
+  // 映射覆盖：**只在拿到与「数据来源」侧栏同一串 `mappingMeta`（预格式化 "N/M"）时才显示**。
   // ⚠️ 曾经按字段的 `mappingCount` 现算，结果是 "0/17"，而侧栏同一张表显示 "16/17" ⇒ **两处数字互相矛盾**，
   // 比不显示更糟（用户三十七次反馈"两侧信息要同源"）。所以这里要求同源字符串，拿不到就不显示。
   const meta = /^(\d+)\s*\/\s*(\d+)$/.exec(String(table.mappingMeta || '').trim())
@@ -236,7 +236,7 @@ export function tableReadinessBadges(table = {}, t = value => value) {
  *  为什么要它：`buildBubbleWorld` 是**从头打包**的（`packCircles`），只要有一张表展开/收起、
  *  字段增删导致尺寸变化，整片星云就会重排 ⇒ 用户眼里"展开后又乱放"。
  *  这里只做两件事：同 key 的表沿用旧坐标（字段跟着表平移）；表与表之间只推开重叠的部分。
- *  数据源不画大圈了，它的 cx/cy 按**自己的表的重心**重算（来源标签就会跟着表走）。
+ *  数据来源不画大圈了，它的 cx/cy 按**自己的表的重心**重算（来源标签就会跟着表走）。
  */
 export function carryOverBubbleWorldPositions(previousWorld, nextWorld, { minGap = 20, iterations = 24 } = {}) {
   if (!previousWorld || !nextWorld) return nextWorld
@@ -274,7 +274,7 @@ export function carryOverBubbleWorldPositions(previousWorld, nextWorld, { minGap
     table.cy = item.y
     table.fields = (table.fields || []).map(field => ({ ...field, x: Number(field.x || 0) + dx, y: Number(field.y || 0) + dy }))
   }
-  // 数据源气泡：位置 = 它自己那些表的重心（不画大圈了，只用来源标签/包围盒）
+  // 数据来源气泡：位置 = 它自己那些表的重心（不画大圈了，只用来源标签/包围盒）
   const bounds = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity }
   for (const source of nextWorld.datasources || []) {
     const tables = source.tables || []
@@ -612,7 +612,7 @@ export function layoutTableBubble(table = {}, { collapsed = false } = {}) {
   return { radius: layout.radius, fields: layout.pills }
 }
 
-/** 数据源 = 更大的**纯圆**：把表圆按螺旋塞进去，半径罩住所有表圆 + 留白。 */
+/** 数据来源 = 更大的**纯圆**：把表圆按螺旋塞进去，半径罩住所有表圆 + 留白。 */
 export function layoutDatasourceBubble(datasource = {}, tables = [], { collapsed = false, collapsedTables = [] } = {}) {
   const collapsedTableSet = new Set((collapsedTables || []).map(String))
   const items = tables.map(table => {
@@ -629,7 +629,7 @@ export function layoutDatasourceBubble(datasource = {}, tables = [], { collapsed
        *   ① 收起态小标（用户拍板的**字段级「已分配/总字段」，如 `9/10`**）读 `table.mappingMeta` 恒为空，
        *      静默退化成老的「已建模 / 未建模」0/1 标签（真机实测：收起 `06_观测数据_2025` 显示「已建模」）；
        *   ② 表圆上的「类型待复核 N / 主键候选 N / 身份未定 N / 映射 N/M」就绪徽标恒不显示
-       *      （`tableReadinessBadges` 读的就是这些字段）—— 与「数据源」侧栏"同源"的承诺落空。
+       *      （`tableReadinessBadges` 读的就是这些字段）—— 与「数据来源」侧栏"同源"的承诺落空。
        * 新增任何"侧栏→画布"透传字段时，这里不用再补：展开即全带；下面的显式字段必须排在展开之后。
        */
       ...table,
@@ -649,13 +649,13 @@ export function layoutDatasourceBubble(datasource = {}, tables = [], { collapsed
       fields: layout.fields,
     }
   })
-  // 折叠的数据源：只画源圆本身，表全收起来（表多了先看全貌）
+  // 折叠的数据来源：只画源圆本身，表全收起来（表多了先看全貌）
   if (collapsed) {
     return {
       key: `ds:${datasource.id}`,
       kind: 'datasource',
       datasourceId: Number(datasource.id),
-      title: datasource.name || t('数据源 {0}', [datasource.id]),
+      title: datasource.name || t('数据来源 {0}', [datasource.id]),
       type: datasource.type || '',
       tableCount: tables.length,
       collapsed: true,
@@ -674,7 +674,7 @@ export function layoutDatasourceBubble(datasource = {}, tables = [], { collapsed
     key: `ds:${datasource.id}`,
     kind: 'datasource',
     datasourceId: Number(datasource.id),
-    title: datasource.name || t('数据源 {0}', [datasource.id]),
+    title: datasource.name || t('数据来源 {0}', [datasource.id]),
     type: datasource.type || '',
     tableCount: tables.length,
     collapsed: false,
@@ -684,9 +684,9 @@ export function layoutDatasourceBubble(datasource = {}, tables = [], { collapsed
 }
 
 /**
- * 世界布局：数据源大圆按螺旋排开，得到一片「星云」。
+ * 世界布局：数据来源大圆按螺旋排开，得到一片「星云」。
  * 默认**不分层级**：所有表、所有字段一起铺（用户 2026-09-30：「爆炸开，像星云一样，去选星云」）。
- * 所有坐标都是绝对世界坐标（数据源圆心、表圆心、字段小气泡左上角）。
+ * 所有坐标都是绝对世界坐标（数据来源圆心、表圆心、字段小气泡左上角）。
  */
 export function buildBubbleWorld({ datasources = [], tables = [], relations = [], collapsedDatasources = [], collapsedTables = [] } = {}) {
   const collapsedSourceSet = new Set((collapsedDatasources || []).map(String))
@@ -716,7 +716,7 @@ export function buildBubbleWorld({ datasources = [], tables = [], relations = []
       const tableCy = cy + table.y
       return {
         ...table,
-        // 表自带"我属于哪个源"（用户 2026-10-10 十二次反馈：不再画数据源大圈之后，
+        // 表自带"我属于哪个源"（用户 2026-10-10 十二次反馈：不再画数据来源大圈之后，
         // 多源并存时靠这个在表上标出来源；单源时界面不显示，零噪音）
         datasourceName: bubble.title,
         datasourceType: bubble.type,
@@ -749,16 +749,16 @@ export function buildBubbleWorld({ datasources = [], tables = [], relations = []
 }
 
 /**
- * 可被框选命中的图形：数据源圆、表圆（`cx/cy/radius`）与字段小气泡（`x/y/width/height`）。
+ * 可被框选命中的图形：数据来源圆、表圆（`cx/cy/radius`）与字段小气泡（`x/y/width/height`）。
  * 默认全给（所有表所有字段都画在画布上）；`level` 只是留给「按层级收窄候选」的可选能力。
  */
 export function buildSelectableRects({ world, level = DETAIL_LEVEL_FIELD } = {}) {
   const rects = []
   for (const datasource of world?.datasources || []) {
-    // ⚠️ 数据源圆**不再进候选**（用户 2026-10-10 十二次反馈：左侧那个大圈没必要、还容易误触）。
+    // ⚠️ 数据来源圆**不再进候选**（用户 2026-10-10 十二次反馈：左侧那个大圈没必要、还容易误触）。
     // 它现在既看不见也不该被框选命中——否则框选会选到"看不见的整源"，
     // 接着一拖就把整个源搬走，正是用户说的误触。
-    // 数据源这个维度改由顶部筛选（`activeDatasourceIds`）承担。
+    // 数据来源这个维度改由顶部筛选（`activeDatasourceIds`）承担。
     if (level === DETAIL_LEVEL_DATASOURCE) continue
     for (const table of datasource.tables || []) {
       rects.push({
@@ -843,7 +843,7 @@ export function bubbleBoundsOfKeys(world, keys = []) {
 }
 /**
  * 减选：框到的 key 要连带把「它管辖的子级」一起从选择里减掉。
- * 只从**表/对象**这一级往下展开——数据源圆/域圆几何上包含一切，
+ * 只从**表/对象**这一级往下展开——数据来源圆/域圆几何上包含一切，
  * 「碰到就算」必然命中它，若也从它展开，Alt 一小框就会把整片都减没（实测过）。
  */
 export function expandSelectionForRemoval({ hits = [], selectionKeys = [] } = {}) {
@@ -866,9 +866,9 @@ export function expandSelectionForRemoval({ hits = [], selectionKeys = [] } = {}
  * 框选：世界坐标矩形与气泡矩形求交（**碰到就算**，与 Windows 资源管理器/访达一致；
  * 用户 2026-09-30 明确要的是「像桌面框选 N 个图标」的手感）。
  *
- * 嵌套气泡要额外守一条：**命中了子级就不再算祖先**——数据源气泡包着所有表，
- * 若按纯相交计算，框一张表会连带把整个数据源选中，进而展开成全部字段。
- * 所以按最细命中层级收敛：碰到字段就只要字段，否则碰到表就只要表，再否则才要数据源。
+ * 嵌套气泡要额外守一条：**命中了子级就不再算祖先**——数据来源气泡包着所有表，
+ * 若按纯相交计算，框一张表会连带把整个数据来源选中，进而展开成全部字段。
+ * 所以按最细命中层级收敛：碰到字段就只要字段，否则碰到表就只要表，再否则才要数据来源。
  */
 /** 图形粒度：命中最细的一层就不再算祖先（左右两片星云各自一套命名）。 */
 const KIND_LEVEL = Object.freeze({
@@ -904,7 +904,7 @@ export function marqueeSelection(rect = {}, rects = [], { mode = 'touch' } = {})
   }
   const hits = rects.filter(hit)
   if (mode === 'contain') return hits.map(item => item.key)
-  // 命中最细的一层就不再算祖先：左片星云是 数据源 < 表 < 字段，右片是 业务域 < 对象 < 属性
+  // 命中最细的一层就不再算祖先：左片星云是 数据来源 < 表 < 字段，右片是 业务域 < 对象 < 属性
   const levelOf = (item) => KIND_LEVEL[item.kind] ?? 0
   const finestLevel = hits.reduce((max, item) => Math.max(max, levelOf(item)), -1)
   return hits.filter(item => levelOf(item) === finestLevel).map(item => item.key)
@@ -912,7 +912,7 @@ export function marqueeSelection(rect = {}, rects = [], { mode = 'touch' } = {})
 
 /**
  * 选中项 → 要落进桶里的字段清单。
- * 规则：字段直接给字段；表给它的全部字段；数据源给它下面所有表的全部字段。
+ * 规则：字段直接给字段；表给它的全部字段；数据来源给它下面所有表的全部字段。
  * 表格里明确标为忽略的字段不参与（由 `ignoredFieldKeys` 判定）。
  */
 export function expandSelectionToFields({
@@ -1114,7 +1114,7 @@ export function summarizeBuckets(buckets = []) {
 }
 
 /**
- * 决策行的稳定键（与后端裁决清单的行键同口径：数据源 + 表/字段）。
+ * 决策行的稳定键（与后端裁决清单的行键同口径：数据来源 + 表/字段）。
  * 用它做**行级合并** —— 后端 `_merge_draft_payload` 只对 objects/domains 段内合并，
  * `payload.decisions` 是整键覆盖（谁后存谁赢），两个入口并发编辑会互相抹掉；
  * 而 decisions 又是写门禁 `object_decisions` 的依据，抹掉 = 门禁口径被静默改变。
@@ -1770,7 +1770,7 @@ function shiftBounds(bounds, datasources = []) {
   }), { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity })
 }
 
-/** 左侧星云：ds / table / field 三级偏移会累加（挪数据源=整源跟着走）。 */
+/** 左侧星云：ds / table / field 三级偏移会累加（挪数据来源=整源跟着走）。 */
 export function applyPinnedOffsets(world, pins = {}) {
   const keys = Object.keys(pins || {})
   if (!keys.length || !world?.datasources) return world

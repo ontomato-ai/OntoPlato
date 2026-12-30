@@ -1,0 +1,30 @@
+{
+  "name": "builtin.ontoplato_native_target",
+  "version": "1.0.0",
+  "display_name": "OntoPlato 原生实例",
+  "description": "仅限已授权项目的手动实例写入，不创建物理结构。",
+  "plugin_type": "target_sink",
+  "extension_points": [
+    "target_sink"
+  ],
+  "target_type": "platform",
+  "target_category": "platform",
+  "target_label": "OntoPlato 原生实例",
+  "factory": "app.targets.plugins.platform.sink:NativeSink",
+  "connection_test": "app.targets.plugins.platform.sink:probe",
+  "driver": {
+    "package": "httpx",
+    "module": "httpx"
+  },
+  "config_schema": {},
+  "capabilities": {
+    "upsert": true,
+    "ddl": "none",
+    "delete": false,
+    "incremental": false,
+    "tombstone": false,
+    "transactions": false,
+    "max_parallelism": 1,
+    "max_batch_size": 1000
+  }
+}

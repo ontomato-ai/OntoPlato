@@ -158,7 +158,7 @@ function emitModelingStep(step = {}) {
       class="tb-top"
     >
       <div class="tb-left">
-        <a-tooltip :title="$t('全流程自动化：从数据源分析、实体识别、域划分、关系创建到原则校验，一键完成整个本体建模流程')">
+        <a-tooltip :title="$t('全流程自动化：从数据来源分析、实体识别、域划分、关系创建到原则校验，一键完成整个本体建模流程')">
           <a-button
             class="tb-btn tb-btn-modeling"
             :disabled="!canTriggerModeling"

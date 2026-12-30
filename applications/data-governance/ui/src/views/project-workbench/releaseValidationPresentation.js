@@ -9,8 +9,8 @@ const CHECK_LABELS = Object.freeze({
   mapping_dry_run: t('样例试跑'),
   llm_structuring: t('智能识别结果'),
   aggregated_preview: t('数据预览'),
-  source_readiness: t('数据源准备情况'),
-  source_reference: t('数据源引用情况'),
+  source_readiness: t('数据来源准备情况'),
+  source_reference: t('数据来源引用情况'),
   target_compatibility: t('同步目标适配情况'),
   publication_plan: t('同步计划'),
 })
@@ -25,8 +25,8 @@ const CHECK_DESCRIPTIONS = Object.freeze({
   mapping_dry_run: t('重要映射规则已用样例试跑。'),
   llm_structuring: t('智能识别结果有明确规则和依据。'),
   aggregated_preview: t('预览可说明样例数据处理情况。'),
-  source_readiness: t('数据源结构和读取权限可用。'),
-  source_reference: t('映射引用的数据源存在且可唯一确定。'),
+  source_readiness: t('数据来源结构和读取权限可用。'),
+  source_reference: t('映射引用的数据来源存在且可唯一确定。'),
   target_compatibility: t('同步目标的配置和能力可用。'),
   publication_plan: t('同步计划已关联发布版本并可执行。'),
 })
@@ -41,8 +41,8 @@ const PROBLEM_TITLES = Object.freeze({
   mapping_dry_run: t('映射规则还没有通过样例试跑'),
   llm_structuring: t('智能识别结果还需要补充依据'),
   aggregated_preview: t('数据预览存在待处理项'),
-  source_readiness: t('数据源尚未准备好'),
-  source_reference: t('数据源引用有误'),
+  source_readiness: t('数据来源尚未准备好'),
+  source_reference: t('数据来源引用有误'),
   target_compatibility: t('同步目标尚未准备好'),
   publication_plan: t('同步计划尚未就绪'),
 })
@@ -57,8 +57,8 @@ const PROBLEM_RECOMMENDATIONS = Object.freeze({
   mapping_dry_run: t('用样例试跑对应映射规则，按失败原因修正规则或数据后再检查。'),
   llm_structuring: t('补充明确的识别规则或事实依据后重新检查。'),
   aggregated_preview: t('检查预览中的失败数据，修正规则后重新生成预览。'),
-  source_readiness: t('恢复数据源连接或读取权限后重新检查。'),
-  source_reference: t('修正映射引用的数据源或表名后重新检查。'),
+  source_readiness: t('恢复数据来源连接或读取权限后重新检查。'),
+  source_reference: t('修正映射引用的数据来源或表名后重新检查。'),
   target_compatibility: t('补齐同步目标配置并确认目标能力后重新检查。'),
   publication_plan: t('补齐同步范围和目标配置后重新生成同步计划。'),
 })

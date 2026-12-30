@@ -12,7 +12,7 @@
   "数据同步会话": "Conversation de synchronisation des données",
   "项目 AI 会话": "Conversation IA du projet",
   "项目工作台会话": "Conversation de l'espace de travail du projet",
-  "已回到建模工作台：点「手动建模」打开手动建模画布，或在数据源上打开「按数据源铺本体」（插件页里开不了它）": "Retour à l'espace de travail de modélisation : cliquez sur « Modélisation manuelle » pour ouvrir le canevas de modélisation manuelle, ou ouvrez « Pré-remplir l'ontologie depuis la source de données » sur une source de données (impossible à ouvrir depuis la page du plugin).",
+  "已回到建模工作台：点「手动建模」打开手动建模画布，或在数据来源上打开「按数据来源铺本体」（插件页里开不了它）": "Retour à l'espace de travail de modélisation : cliquez sur « Modélisation manuelle » pour ouvrir le canevas de modélisation manuelle, ou ouvrez « Pré-remplir l'ontologie depuis la source de données » sur une source de données (impossible à ouvrir depuis la page du plugin).",
   "正在加载本体管理器插件…": "Chargement du plugin gestionnaire d'ontologie…",
   "治理建模会话": "Conversation de modélisation de la gouvernance",
   "AI 会话": "Conversation IA"

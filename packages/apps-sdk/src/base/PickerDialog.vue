@@ -776,7 +776,7 @@ defineExpose({ refresh });
         <el-button
           size="small"
           :disabled="!canSelectAllVisible"
-          :title="selectAllTitle"
+          :data-tooltip="selectAllTitle"
           data-picker-select-all
           @click="selectAllVisible"
         >

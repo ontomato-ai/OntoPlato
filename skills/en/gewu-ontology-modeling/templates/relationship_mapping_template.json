@@ -1,0 +1,50 @@
+{
+  "version": "1.0",
+  "generatedAt": "2026-04-15T10:00:00+08:00",
+  "namespace": "{namespace}",
+  "relationships": [
+    {
+      "relationshipType": "{namespace}_fromClass_to_toClass",
+      "fromClass": "FromClass",
+      "toClass": "ToClass",
+      "relationName": "verb_relation",
+      "showName": "中文显示名",
+      "desc": "关系描述（中文动词短语）",
+      "目标对象身份规则": {
+        "映射类型": "单表直接映射/多表合一/表拆分/复合主键/无主键表",
+        "源表": "t_target_table",
+        "源主键字段": "target_pk_field",
+        "目标类": "TargetClass",
+        "ID 格式": "{namespace}_TargetClass:{t_target_table.target_pk_field}",
+        "推导依据": [
+          {
+            "类型": "外键约束",
+            "描述": "t_source_table.fk_field 是 t_target_table.id 的外键"
+          },
+          {
+            "类型": "命名约定",
+            "描述": "fk_field 字段命名符合外键约定（目标表名_id）"
+          },
+          {
+            "类型": "数据验证",
+            "描述": "t_source_table.fk_field 的所有值都能在 t_target_table.id 中找到"
+          }
+        ],
+        "置信度": 0.95,
+        "边界情况处理": {
+          "空值处理": "fk_field 为 NULL 的记录不生成关系",
+          "孤儿记录": "fk_field 在 t_target_table 中不存在的记录，标记为异常",
+          "一对多处理": "根据业务语义描述"
+        }
+      },
+      "关系数据生成规则": {
+        "源节点 ID 表达式": "复用 FromClass.identity_rule.id_expression 的完整结果",
+        "目标节点 ID 表达式": "复用 TargetClass.identity_rule.id_expression 的完整结果",
+        "连接条件": "t_from_table.target_fk_field = t_target_table.target_pk_field",
+        "关系类型": "{namespace}_relationName",
+        "端点 ID 规则": "复用两端对象的完整稳定实例 ID；目标协议有字符限制时，对完整 ID 做一致、确定性安全投影",
+        "SQL 格式": "create ('{from_object_id}')-[:{edge_type}]->('{to_object_id}')"
+      }
+    }
+  ]
+}

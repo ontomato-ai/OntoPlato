@@ -9,10 +9,10 @@
     wrap-class-name="manual-modeling-workbench-modal"
     @cancel="handleClose"
   >
-    <!-- ========== 顶部：步骤导航 + 按数据源铺本体 ========== -->
+    <!-- ========== 顶部：步骤导航 + 按数据来源铺本体 ========== -->
     <div class="mmw-top">
       <a-steps v-if="mode !== 'mapping'" :current="currentStep" size="small" class="mmw-steps" @change="goToStep">
-        <a-step :title="$t('数据源')" :description="$t('选源·方式')" />
+        <a-step :title="$t('数据来源')" :description="$t('选源·方式')" />
         <a-step :title="$t('对象')" :description="$t('属性·身份')" />
         <a-step :title="$t('字段映射')" :description="$t('字段→属性')" />
         <a-step :title="$t('关系')" :description="$t('对象间关系')" />
@@ -21,10 +21,10 @@
       <!-- 2026-10-15（用户拍板）：删掉这里的「建模决策清单」——逐表边界裁决在**手动建模画布**上已有
            就地实现（WorkbenchManualModelingCanvas 的「建模边界裁决（就地）」，与它写同一份草稿），
            两处都能做＝用户不知道去哪，所以这里不再重复实现；入口统一在画布，说明文字保留、跳转挪到页脚。
-           与画布的分工：这里（prefill）＝按数据源铺本体（表→对象、列→属性、外键→关系，一次写入）；
+           与画布的分工：这里（prefill）＝按数据来源铺本体（表→对象、列→属性、外键→关系，一次写入）；
            字段映射入口（mapping）＝字段→属性的批量精修；对象/属性/关系/业务域与逐表边界裁决一律归画布。 -->
       <span class="mmw-top-canvas-hint">
-        {{ mode === 'mapping' ? $t('这里只管字段→属性的批量精修；对象/关系/业务域与逐表边界裁决在画布里改') : $t('这里按数据源铺本体；对象/关系/业务域与逐表边界裁决在画布里改') }}
+        {{ mode === 'mapping' ? $t('这里只管字段→属性的批量精修；对象/关系/业务域与逐表边界裁决在画布里改') : $t('这里按数据来源铺本体；对象/关系/业务域与逐表边界裁决在画布里改') }}
       </span>
     </div>
 
@@ -65,7 +65,7 @@
           <!-- 搜索一行、筛选一行：四个下拉各自有宽度，空值时必须能看到 placeholder -->
           <a-input v-model:value="fmFieldSearch" size="small" :placeholder="$t('搜索字段名')" allow-clear class="mmw-left-search" />
           <div class="mmw-left-filter-row">
-            <a-select v-model:value="fmDatasourceFilter" size="small" :placeholder="$t('数据源')" allow-clear :options="datasourceOptions" class="mmw-left-filter-select" />
+            <a-select v-model:value="fmDatasourceFilter" size="small" :placeholder="$t('数据来源')" allow-clear :options="datasourceOptions" class="mmw-left-filter-select" />
             <a-select v-model:value="fmTableFilter" size="small" :placeholder="$t('源表')" allow-clear show-search :options="fmTableFilterOptions" class="mmw-left-filter-select" />
             <a-select v-model:value="fmFieldFilter" size="small" :placeholder="$t('处理状态')" class="mmw-left-filter-select">
               <a-select-option value="pending">{{ $t('待处理') }}</a-select-option>
@@ -118,18 +118,18 @@
 
       <!-- 中栏：当前步骤编辑区 -->
       <main class="mmw-main">
-        <!-- Step 0：数据源与方式 -->
+        <!-- Step 0：数据来源与方式 -->
         <section v-if="currentStep === 0" class="mmw-step-body">
           <div class="mmw-step-head">
-            <strong>{{ $t('选数据源，按 Schema 铺本体') }}</strong>
-            <span>{{ $t('勾选来源后点「按数据源铺本体」：表→对象、列→属性、外键→关系一次铺好，复核后写入。要手动改对象/关系请走「手动建模画布」。') }}</span>
+            <strong>{{ $t('选数据来源，按 Schema 铺本体') }}</strong>
+            <span>{{ $t('勾选来源后点「按数据来源铺本体」：表→对象、列→属性、外键→关系一次铺好，复核后写入。要手动改对象/关系请走「手动建模画布」。') }}</span>
           </div>
 
           <div v-if="entities.length" class="mmw-existing-note"> {{ $t('已加载当前本体模型：') }}<b>{{ entities.length }}</b> {{ $t('个对象（共') }} <b>{{ attrCount }}</b> {{ $t('个属性）。铺本体只在这些对象上**新增/补齐**，不重建已有对象。') }} </div>
 
           <div v-if="!datasourceOptions.length" class="mmw-empty">
-            <div class="mmw-empty-title">{{ $t('还没有可用数据源') }}</div>
-            <div class="mmw-empty-desc">{{ $t('请先到「数据接入」完成数据源的结构识别，再回来建模。') }}</div>
+            <div class="mmw-empty-title">{{ $t('还没有可用数据来源') }}</div>
+            <div class="mmw-empty-desc">{{ $t('请先到「数据接入」完成数据来源的结构识别，再回来建模。') }}</div>
           </div>
 
           <div v-else class="mmw-source-grid">
@@ -150,11 +150,11 @@
           </div>
 
           <div class="mmw-action-cards">
-            <a-tooltip :title="selectedDatasourceIds.length ? '' : $t('请先在下方勾选至少一个数据源')">
+            <a-tooltip :title="selectedDatasourceIds.length ? '' : $t('请先在下方勾选至少一个数据来源')">
               <div class="mmw-action-card" :class="{ disabled: !selectedDatasourceIds.length }" @click="runQuickSetupIfReady">
                 <ThunderboltOutlined class="mmw-action-icon" />
                 <div class="mmw-action-body">
-                  <strong>{{ $t('按数据源铺本体') }}</strong>
+                  <strong>{{ $t('按数据来源铺本体') }}</strong>
                   <span>{{ $t('表→对象、列→属性、外键→关系一次铺好（零 AI、确定性），复核后一次写入') }}</span>
                 </div>
                 <ArrowRightOutlined class="mmw-action-arrow" />
@@ -239,7 +239,7 @@
 
           <div v-else class="mmw-empty">
             <div class="mmw-empty-title">{{ $t('还没有对象') }}</div>
-            <div class="mmw-empty-desc">{{ $t('点「新增对象」手动创建，或回到上一步选数据源后点「按数据源铺本体」自动生成。') }}</div>
+            <div class="mmw-empty-desc">{{ $t('点「新增对象」手动创建，或回到上一步选数据来源后点「按数据来源铺本体」自动生成。') }}</div>
             <a-button type="primary" @click="addBlankEntity"><PlusOutlined /> {{ $t('新增对象') }}</a-button>
           </div>
         </section>
@@ -265,7 +265,7 @@
             <span>{{ $t('已处理 \u007b0\u007d/\u007b1\u007d，还剩 \u007b2\u007d 个待处理', [fmHandledCount, fmTotalCount, fmRemainingCount]) }}</span>
           </div>
 
-          <div v-if="fmRemainingCount > 0 && stagedFieldMappings.length" class="mmw-fm-hint-line"> {{ $t('按数据源铺本体已自动生成 \u007b0\u007d 条 direct 映射（提交时保存）；左侧「待处理」只显示还没决定的字段，特殊字段（枚举/忽略/类型转换等）在这里调整。', [stagedFieldMappings.length]) }} </div>
+          <div v-if="fmRemainingCount > 0 && stagedFieldMappings.length" class="mmw-fm-hint-line"> {{ $t('按数据来源铺本体已自动生成 \u007b0\u007d 条 direct 映射（提交时保存）；左侧「待处理」只显示还没决定的字段，特殊字段（枚举/忽略/类型转换等）在这里调整。', [stagedFieldMappings.length]) }} </div>
 
           <div class="mmw-fm-config">
             <!-- 源字段：展示当前选中/编辑的源字段，可移除切换 -->
@@ -507,7 +507,7 @@
           </div>
           <div v-else class="mmw-empty">
             <div class="mmw-empty-title">{{ $t('还没有关系') }}</div>
-            <div class="mmw-empty-desc">{{ $t('点「新增关系」补充对象之间的业务关系，或先点「按数据源铺本体」自动生成外键关系。') }}</div>
+            <div class="mmw-empty-desc">{{ $t('点「新增关系」补充对象之间的业务关系，或先点「按数据来源铺本体」自动生成外键关系。') }}</div>
             <a-button type="primary" @click="openRelationEditor(null)"><PlusOutlined /> {{ $t('新增关系') }}</a-button>
           </div>
         </section>
@@ -516,7 +516,7 @@
         <section v-else-if="currentStep === 4" class="mmw-step-body">
           <div class="mmw-step-head">
             <strong>{{ $t('业务域分组') }}</strong>
-            <span>{{ $t('把对象归到不同业务域（不填则默认「默认域」）；按数据源铺本体时会自动按表名聚类。') }}</span>
+            <span>{{ $t('把对象归到不同业务域（不填则默认「默认域」）；按数据来源铺本体时会自动按表名聚类。') }}</span>
           </div>
 
           <div class="mmw-domain-block">
@@ -584,7 +584,7 @@
         <template v-else>
           <div class="mmw-right-card">
             <div class="mmw-right-title">{{ $t('本次建模') }}</div>
-            <div class="mmw-stat-row"><span>{{ $t('数据源') }}</span><b>{{ selectedDatasourceIds.length }}</b></div>
+            <div class="mmw-stat-row"><span>{{ $t('数据来源') }}</span><b>{{ selectedDatasourceIds.length }}</b></div>
             <div class="mmw-stat-row"><span>{{ $t('对象') }}</span><b>{{ entities.length }}</b></div>
             <div class="mmw-stat-row"><span>{{ $t('属性') }}</span><b>{{ attrCount }}</b></div>
             <div class="mmw-stat-row"><span>{{ $t('关系') }}</span><b>{{ relationships.length }}</b></div>
@@ -649,7 +649,7 @@ const props = defineProps({
   projectId: { type: Number, default: 0 },
   ontologyId: { type: Number, default: 0 },
   sourceSchemaTables: { type: Array, default: () => [] },
-  // 从外部入口（覆盖面板/属性保存桥接）直接跳到指定步骤：0=数据源 1=对象 2=字段映射 3=关系
+  // 从外部入口（覆盖面板/属性保存桥接）直接跳到指定步骤：0=数据来源 1=对象 2=字段映射 3=关系
   initialStep: { type: Number, default: 0 },
   // 已落库的本体对象（用于直接跳到字段映射步骤时，目标对象/属性下拉有可选项）
   initialEntities: { type: Array, default: () => [] },
@@ -657,7 +657,7 @@ const props = defineProps({
   initialFieldMappingTarget: { type: Object, default: null },
   /**
    * 入口口径（2026-10-13 用户拍板"先 C 后 A"，本轮落地 A）：
-   *  · `'prefill'`（默认）＝「按数据源铺本体」：选数据源 → 按 Schema 预填（表→对象、列→属性、外键→关系）
+   *  · `'prefill'`（默认）＝「按数据来源铺本体」：选数据来源 → 按 Schema 预填（表→对象、列→属性、外键→关系）
    *    → 复核 → 一次写入；
    *  · `'mapping'`        ＝「批量字段映射」：只看字段映射那一步（字段→属性的批量精修），
    *    从属性弹框 / 画布「补映射」深链进入，每步保存即时生效，没有步骤导航。
@@ -670,7 +670,7 @@ const emit = defineEmits(['update:open', 'committed', 'deleted', 'open-canvas', 
 
 // ── 步骤 ──
 /** 弹框标题按入口给（见 `mode` 的注释）：同一份组件、两条专用入口，各自说人话。 */
-const workbenchTitle = computed(() => (props.mode === 'mapping' ? i18nT('批量字段映射') : i18nT('按数据源铺本体')))
+const workbenchTitle = computed(() => (props.mode === 'mapping' ? i18nT('批量字段映射') : i18nT('按数据来源铺本体')))
 const currentStep = ref(props.mode === 'mapping' ? 2 : 0)
 // 2026-10-15（用户拍板）：原「建模决策清单」弹框入口已从这里删除（与画布的就地裁决重复，画布是唯一裁决面）。
 // 历史实现的独立弹框仍在 ./WorkbenchModelingDecisionsPanel.vue，但已不被任何入口挂载——不要再加回来。
@@ -695,7 +695,7 @@ async function scrollRightToAttr(className, attrName) {
 }
 
 const stepTips = [
-  i18nT('勾选数据源 → 点「按数据源铺本体」：表→对象、列→属性、外键→关系一次铺好，然后逐步复核。'),
+  i18nT('勾选数据来源 → 点「按数据来源铺本体」：表→对象、列→属性、外键→关系一次铺好，然后逐步复核。'),
   i18nT('定义对象（业务实体）和它的属性；身份规则决定每个对象的唯一标识。'),
   i18nT('把源字段接到对象属性上；保存后规则自动编译。'),
   i18nT('补充对象之间的业务关系，可评估受控样本命中率。'),
@@ -710,7 +710,7 @@ function goToStep(step) {
   if (Number.isInteger(step) && step >= 0 && step <= 4) currentStep.value = step
 }
 
-// ── Step 0：数据源选择 ──
+// ── Step 0：数据来源选择 ──
 const datasourceOptions = ref([])
 const selectedDatasourceIds = ref([])
 const datasourceLoading = ref(false)
@@ -742,7 +742,7 @@ function toggleDatasource(id) {
   selectedDatasourceIds.value = [...set]
 }
 function runQuickSetupIfReady() {
-  if (!selectedDatasourceIds.value.length) { message.info(i18nT('请先勾选至少一个数据源')); return }
+  if (!selectedDatasourceIds.value.length) { message.info(i18nT('请先勾选至少一个数据来源')); return }
   runQuickSetup()
 }
 
@@ -1114,7 +1114,7 @@ const fmHandledFieldKeys = ref(new Set())
 const fmFieldFilter = ref('all')
 // 按映射类型过滤（空 = 全部类型；undefined 才会显示 placeholder）
 const fmTypeFilter = ref(undefined)
-// 按数据源过滤（空 = 全部数据源）
+// 按数据来源过滤（空 = 全部数据来源）
 // 下拉筛选的「空值」必须用 undefined，不能用 ''：AntD 把空字符串当成"已选中的空值"，
 // 于是渲染一个空的 selection-item，placeholder 永远不显示（2026-09-18 用户反馈的根因）。
 const fmDatasourceFilter = ref(undefined)
@@ -1303,7 +1303,7 @@ const fmTotalCount = computed(() => fmAllFieldEntries.value.length)
 const fmHandledCount = computed(() => fmAllFieldEntries.value.filter(({ table, field }) => isFmFieldHandled(table, field)).length)
 const fmRemainingCount = computed(() => fmTotalCount.value - fmHandledCount.value)
 const fmProgressPercent = computed(() => fmTotalCount.value ? Math.round(fmHandledCount.value / fmTotalCount.value * 100) : 0)
-// 源表过滤选项（数据源下拉之外，再给一层「表」筛选，表多时不用翻）
+// 源表过滤选项（数据来源下拉之外，再给一层「表」筛选，表多时不用翻）
 const fmTableFilterOptions = computed(() => fmTables.value.map(table => {
   const base = table.tableAlias && table.tableAlias !== table.tableName
     ? `${table.tableAlias}（${table.tableName}）`
@@ -1836,7 +1836,7 @@ async function handleIdentityEditorValidate(payload = {}) {
 // ── 快捷直映 ──
 const quickSetupLoading = ref(false)
 // 结构体检摘要（2026-11-01）：直映提案会带确定性结构风险（业务编码身份 / 疑似连接表 /
-// 同一主体拆表等），这里按数据源累加，一键直映完成后提示用户"先处置再写入"。
+// 同一主体拆表等），这里按数据来源累加，一键直映完成后提示用户"先处置再写入"。
 const structureRiskSummary = ref({ counts: {}, total: 0 })
 function mergeStructureReview(review) {
   if (!review || typeof review !== 'object') return
@@ -1919,7 +1919,7 @@ async function runQuickSetup() {
     syncDefaultDomainEntityKeys()
     if (!activeEntityKey.value && entities.value.length) activeEntityKey.value = entities.value[0].candidate_key
     currentStep.value = 1
-    message.success(i18nT('已按数据源铺本体：{0} 个对象、{1} 条关系；{2} 条 direct 字段映射已自动生成，随「确认并写入」一起保存。', [entities.value.length, relationships.value.length, directDefs.length]))
+    message.success(i18nT('已按数据来源铺本体：{0} 个对象、{1} 条关系；{2} 条 direct 字段映射已自动生成，随「确认并写入」一起保存。', [entities.value.length, relationships.value.length, directDefs.length]))
     // 结构体检提示：不阻断写入，但要让用户在"确认并写入"前看到风险并逐条处置。
     const risk = structureRiskSummary.value
     if (risk.total > 0) {
@@ -2008,7 +2008,7 @@ async function seedFieldMappingInfoFromOntology() {
 watch(() => props.open, async (val) => {
   if (val) {
     loadDatasources()
-    // mapping 入口恒落在字段映射步；prefill 入口按传入步骤（默认 0＝选数据源）
+    // mapping 入口恒落在字段映射步；prefill 入口按传入步骤（默认 0＝选数据来源）
     currentStep.value = props.mode === 'mapping' ? 2 : (props.initialStep || 0)
     // 打开先清空，再铺底稿：避免上一轮的映射索引/暂存污染这一轮
     relationships.value = []
@@ -2142,7 +2142,7 @@ function handleClose() { emit('update:open', false) }
 .mmw-empty-title { font-size:14px; font-weight:600; color:#475569; }
 .mmw-empty-desc { font-size:12px; color:#94a3b8; max-width:420px; }
 
-/* 数据源卡片 + 动作卡片 */
+/* 数据来源卡片 + 动作卡片 */
 .mmw-source-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:10px; }
 .mmw-source-card { display:flex; align-items:center; gap:10px; padding:14px; border:1px solid #eef2f7; border-radius:10px; cursor:pointer; }
 .mmw-source-card:hover { border-color:#c7d2fe; }

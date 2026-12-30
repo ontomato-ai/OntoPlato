@@ -1,6 +1,8 @@
 package io.ontomato.dataengine.controller.sys;
 
 import io.ontomato.dataengine.service.authorization.ManagementRequestAccess.Owned;
+import io.ontomato.dataengine.service.OwnerRefusal;
+import io.ontomato.dataengine.service.audit.PlatformAuditClient;
 
 import java.util.List;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -89,6 +91,12 @@ public class SSOController {
     LoginCaptcha loginCaptcha;
     @Autowired(required = false)
     SecurityAudit securityAudit;
+    private PlatformAuditClient audit;
+
+    @Autowired(required = false)
+    public void setAuditClient(PlatformAuditClient audit) {
+        this.audit = audit;
+    }
 
     public SSOController(SSOProps props, SSOSvc ssoSvc, UserSvc userSvc,
             io.ontomato.dataengine.service.sys.UserPermissionSvc userPermissionSvc) {
@@ -184,13 +192,21 @@ public class SSOController {
             }
         }
         User user;
-        if (credentials != null) {
-            user = ssoSvc.loginWithVerifiedChallenge(credentials.loginCode(), credentials.password(), credentials.domainId(),
-                    credentials.newPassword());
-        } else if (requestVo.getNewPassword() != null) {
-            user = ssoSvc.doLogin(requestVo.getLoginCode(), requestVo.getPassword(), requestVo.getDomainId(), requestVo.getNewPassword());
-        } else {
-            user = ssoSvc.doLogin(requestVo.getLoginCode(), requestVo.getPassword(), requestVo.getDomainId());
+        try {
+            if (credentials != null) {
+                user = ssoSvc.loginWithVerifiedChallenge(credentials.loginCode(), credentials.password(), credentials.domainId(),
+                        credentials.newPassword());
+            } else if (requestVo.getNewPassword() != null) {
+                user = ssoSvc.doLogin(requestVo.getLoginCode(), requestVo.getPassword(), requestVo.getDomainId(), requestVo.getNewPassword());
+            } else {
+                user = ssoSvc.doLogin(requestVo.getLoginCode(), requestVo.getPassword(), requestVo.getDomainId());
+            }
+        } catch (RuntimeException error) {
+            if (audit != null) {
+                String loginCode = credentials == null ? decodedLoginCode(requestVo.getLoginCode()) : credentials.loginCode();
+                audit.loginFailed(loginCode, "password", failureCode(error));
+            }
+            throw error;
         }
         if (!SystemUtils.SUPER_ADMIN.equals(user.getId()) && user.getDomainId() == null) {
             List<DomainOption> domains = userSvc.getDomainsByLoginCode(user.getLoginCode());
@@ -200,6 +216,9 @@ public class SSOController {
                         .toList();
             }
             if (domains.isEmpty()) {
+                if (audit != null) {
+                    audit.loginFailed(user.getLoginCode(), "password", "AUTH_NO_ACCESSIBLE_DOMAIN");
+                }
                 throw GovernanceRefusals.authNoAccessibleDomain();
             }
             return R.of(new LoginResult(true, null, null, null, domains));
@@ -237,6 +256,7 @@ public class SSOController {
         SSOSvc.TicketRedemptionResult redeemed = ticket == null ? SSOSvc.TicketRedemptionResult.invalid()
                 : ssoSvc.redeemTicket(token.clientId, token.deviceId, ticket, token.domainId);
         if (!redeemed.valid()) {
+            if (audit != null) audit.loginFailed(null, "ticket", "TICKET_INVALID");
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).headers(headers).body(new R<>(
                     false, HttpStatus.UNAUTHORIZED.value(), GovernanceRefusals.currentCopy().get("auth.error.ticketInvalid")));
         }
@@ -332,6 +352,23 @@ public class SSOController {
     @GetMapping("/logout")
     public R<Object> logout() {
         return R.of(ssoSvc.logout());
+    }
+
+    private static String decodedLoginCode(String encrypted) {
+        if (encrypted == null || encrypted.isBlank()) return null;
+        try {
+            return UserEncryptUtil.decrypt(encrypted);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    private static String failureCode(RuntimeException error) {
+        if (error instanceof OwnerRefusal refusal) return refusal.code();
+        if (error instanceof org.springframework.web.server.ResponseStatusException status) {
+            return "HTTP_" + status.getStatusCode().value();
+        }
+        return "AUTH_FAILED";
     }
 
 }

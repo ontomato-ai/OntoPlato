@@ -69,6 +69,17 @@ interface PresentationBatchFailure {
   readonly summary: string;
 }
 
+const PRESENTATION_RETRY_DELAY_MS = 2_000;
+const PRESENTATION_VIEW_WAIT_TIMEOUT_MS = 180_000;
+const PRESENTATION_VIEW_WAIT_TIMEOUT_ERROR = {
+  code: "PRESENTATION_WAIT_TIMEOUT",
+  message: "The live page did not reconnect within 180 seconds. Reopen this conversation in the current browser and try again.",
+};
+
+function presentationWaitTimeout(result: PresentationResult): PresentationResult {
+  return presentationResultSchema.parse({ ...result, error: PRESENTATION_VIEW_WAIT_TIMEOUT_ERROR });
+}
+
 /**
  * Coordinates sequential execution and early-stop across page-control tool calls emitted in the same
  * assistant turn (product-layer standard detail 3.8).
@@ -300,6 +311,10 @@ async function executePresentationCall(
       };
     }
     let waiting = false;
+    let waitExpired = false;
+    let waitController: AbortController | undefined;
+    let waitTimer: ReturnType<typeof setTimeout> | undefined;
+    let lastUnavailable: PresentationResult | undefined;
     try {
       let result: PresentationResult;
       while (true) {
@@ -327,12 +342,30 @@ async function executePresentationCall(
         }
         result = presentationResultSchema.parse(body);
         if (result.reason !== "not_viewing_session" && result.reason !== "view_unavailable") break;
+        lastUnavailable = result;
         if (!waiting) {
           waiting = true;
+          waitController = new AbortController();
+          waitTimer = setTimeout(() => {
+            waitExpired = true;
+            waitController?.abort();
+          }, PRESENTATION_VIEW_WAIT_TIMEOUT_MS);
           await onPresentationWaiting?.(toolName, true);
         }
+        if (waitExpired) {
+          result = presentationWaitTimeout(lastUnavailable);
+          break;
+        }
         // Only a definitive unavailable receipt can be retried. Unknown writes keep their original outcome.
-        await delay(2000, undefined, { signal });
+        try {
+          await delay(PRESENTATION_RETRY_DELAY_MS, undefined, {
+            signal: waitController ? AbortSignal.any([signal, waitController.signal]) : signal,
+          });
+        } catch (error) {
+          if (signal.aborted || !waitExpired) throw error;
+          result = presentationWaitTimeout(lastUnavailable);
+          break;
+        }
       }
       const failureSummary = stepFailureSummary(toolName, result);
       if (failureSummary !== null) {
@@ -349,6 +382,7 @@ async function executePresentationCall(
       batch.recordFailure(toolName, error instanceof Error ? error.message : String(error));
       throw error;
     } finally {
+      if (waitTimer !== undefined) clearTimeout(waitTimer);
       if (waiting) await onPresentationWaiting?.(toolName, false);
     }
   });

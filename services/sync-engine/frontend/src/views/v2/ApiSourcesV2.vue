@@ -3,7 +3,7 @@
     <header class="v2-page-head">
       <div>
         <h2>API 源同步</h2>
-        <p>API 数据源走独立派发通道：按源接口的增量能力建策略、定时/手动派发，结果进入同步任务。</p>
+        <p>API 数据来源走独立派发通道：按源接口的增量能力建策略、定时/手动派发，结果进入同步任务。</p>
       </div>
       <a-space wrap>
         <a-button type="primary" size="small" :disabled="!canManage" @click="openCreate">新建同步策略</a-button>
@@ -132,7 +132,7 @@
           </article>
           <a-empty v-if="!visiblePolicies.length" description="没有匹配的策略，请调整搜索条件" />
         </div>
-        <a-empty v-else :description="bindings.length ? '还没有 API 同步策略；新建策略即可开始闭环。' : '还没有已绑定的 API 表；请先在数据源里完成测试并发现资源。'">
+        <a-empty v-else :description="bindings.length ? '还没有 API 同步策略；新建策略即可开始闭环。' : '还没有已绑定的 API 表；请先在数据来源里完成测试并发现资源。'">
           <a-button v-if="bindings.length" type="primary" @click="openCreate">新建同步策略</a-button>
         </a-empty>
       </a-tab-pane>

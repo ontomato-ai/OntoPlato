@@ -2,7 +2,7 @@
  * 项目数据刷新中枢（用户 2026-10-19）
  *
  * 背景：
- *   左栏菜单统计数字（资料库 / 数据源 / 知识资产 / 问数语义）只有「进入页面 + 路由变化 + 5 分钟 TTL」，
+ *   左栏菜单统计数字（资料库 / 数据来源 / 知识资产 / 问数语义）只有「进入页面 + 路由变化 + 5 分钟 TTL」，
  *   AI 执行完、用户上传完、AI 生成完都不会更新；同时工作台一次 AI 事件会**全量重载**所有资源树，
  *   既慢又没针对性。这里把「哪块项目数据变脏了」收敛成一个中枢：
  *     - 输入：① Harness 工具声明的业务刷新事件（`harness:business-refresh`）；
@@ -22,7 +22,7 @@
 export const PROJECT_DATA_DOMAIN = Object.freeze({
   /** 资料库（文件 / 产物列表） */
   RESOURCES: 'resources',
-  /** 数据源树 */
+  /** 数据来源树 */
   DATASOURCES: 'datasources',
   /** 本体（树 / 图谱 / 版本） */
   ONTOLOGY: 'ontology',
@@ -50,7 +50,7 @@ export const BUSINESS_EVENT_DOMAINS = {
   refresh_skills: [],
   goal_updated: [],
   stage_updated: [],
-  // 本体建模范围：数据源树需要重排（建模范围影响可见的表/字段）
+  // 本体建模范围：数据来源树需要重排（建模范围影响可见的表/字段）
   ontology_modeling_scope_updated: [PROJECT_DATA_DOMAIN.DATASOURCES],
   // 业务问题 / 知识引用 / 知识资产
   business_questions_updated: [PROJECT_DATA_DOMAIN.KNOWLEDGE],
@@ -197,13 +197,13 @@ export function resolveProjectDataMutationDomains(method = '', url = '') {
   const { RESOURCES, DATASOURCES, ONTOLOGY, KNOWLEDGE, ANALYTICS } = PROJECT_DATA_DOMAIN
   // 会话附件上传会写入 files 表（资料库计数会变），单独识别
   if (/\/v1\/ai\/conversations\/[^/]+\/attachments\//.test(path)) return [RESOURCES]
-  // 文件上传 / 分片合并：资料库 + 数据源 + 知识资产的「文档资料」都可能新增
+  // 文件上传 / 分片合并：资料库 + 数据来源 + 知识资产的「文档资料」都可能新增
   if (/\/v1\/files\/(upload|chunked\/merge)/.test(path)) return [RESOURCES, DATASOURCES, KNOWLEDGE]
   // 分片传输过程（init / chunk）不算完成：否则大文件上传期间会按片触发统计刷新。
   if (/\/v1\/files\/chunked\//.test(path)) return []
   // 文件删除：只影响资料库
   if (/^\/v1\/files(\/|$)/.test(path)) return [RESOURCES]
-  // 数据接入（含上传文件型数据源、结构识别、增删改）：数据源树 + 资料库（删除会联动清文件）
+  // 数据接入（含上传文件型数据来源、结构识别、增删改）：数据来源树 + 资料库（删除会联动清文件）
   if (/\/v1\/data-access(\/|$)/.test(path)) return [DATASOURCES, RESOURCES]
   if (/\/v1\/knowledge(\/|$)/.test(path)) return [KNOWLEDGE]
   if (/\/v1\/analytics-semantics(\/|$)/.test(path)) return [ANALYTICS]

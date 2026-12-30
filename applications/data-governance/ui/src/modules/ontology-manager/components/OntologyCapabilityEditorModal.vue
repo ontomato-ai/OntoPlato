@@ -95,7 +95,7 @@ const functionActivationBlocked = computed(() => capabilityKind.value === 'funct
     published_version_id: draft.published_version_id,
   }) || capabilityAnchorBlocked.value))
 const actionBindingHelp = computed(() => hasExecutionBindingValues.value
-  ? t('执行绑定不完整，请检查数据源、Provider、请求方法和相对路径。')
+  ? t('执行绑定不完整，请检查数据来源、Provider、请求方法和相对路径。')
   : t('配置完整执行方式后才能生效。'))
 const executionMethodOptions = computed(() => capabilityKind.value === 'function'
   ? [{ value: 'GET', label: t('GET · 只读查询') }]
@@ -153,7 +153,7 @@ const generationStage = computed(() => {
 const purityOptions = [
   { value: 'pure', label: t('纯计算'), description: t('只使用本次输入，不读取外部系统。') },
   { value: 'context_dependent', label: t('依赖只读上下文'), description: t('可读取平台提供的受限本体上下文。') },
-  { value: 'external', label: t('外部计算'), description: t('需要调用已有数据源或 API，需稍后配置执行方式。') },
+  { value: 'external', label: t('外部计算'), description: t('需要调用已有数据来源或 API，需稍后配置执行方式。') },
 ]
 const lifecycleOptions = [
   { value: 'draft', label: t('草稿') },
@@ -193,7 +193,7 @@ async function loadSelectorOptions() {
     datasourceOptions.value = rowsFromResponse(response)
       .map(item => ({
         value: String(item.id),
-        label: (item.name || item.display_name || t('数据源')) + '（#' + item.id + '）',
+        label: (item.name || item.display_name || t('数据来源')) + '（#' + item.id + '）',
       }))
       .filter(item => item.value !== 'undefined')
   } catch {
@@ -384,7 +384,7 @@ function autoFillEvidence() {
   const parts = []
   if (executionEditor.datasourceId) {
     const option = datasourceOptions.value.find(item => String(item.value) === String(executionEditor.datasourceId))
-    parts.push(t('数据源：{0}', [option?.label || '#' + executionEditor.datasourceId]))
+    parts.push(t('数据来源：{0}', [option?.label || '#' + executionEditor.datasourceId]))
   }
   if (executionEditor.providerKey) {
     const option = providerOptions.value.find(item => String(item.value) === String(executionEditor.providerKey))
@@ -392,7 +392,7 @@ function autoFillEvidence() {
   }
   if (props.objectKey) parts.push(t('字段样本：{0} 属性来源字段', [String(props.objectKey)]))
   if (!parts.length) {
-    message.warning(t('先在“执行方式”选择数据源与接口提供方，再自动补充材料'))
+    message.warning(t('先在“执行方式”选择数据来源与接口提供方，再自动补充材料'))
     return
   }
   const existing = String(anchorEditor.evidence || '').trim()
@@ -472,7 +472,7 @@ function advancedHelp(field) {
     effects: t('Action 成功后的状态变化。空数组 [] 表示当前没有声明状态效果。'),
     data_scope: t('由“计算方式”自动确定：纯计算只使用本次输入，依赖只读上下文时可读取当前对象结构和运行环境。'),
     permission_policy: t('平台权限编码。空对象 {} 表示只执行项目成员基础门禁。'),
-    execution_binding: t('受治理的数据源/API 绑定。空对象 {} 表示执行方式待配置。'),
+    execution_binding: t('受治理的数据来源/API 绑定。空对象 {} 表示执行方式待配置。'),
     capability_anchor: t('包含需求、语义、实现和验证引用的 JSON 对象。'),
     capability_evidence: t('支撑能力的业务规则、业务问题、字段、样本或 API 文档引用数组。'),
   }[field] || ''
@@ -1031,7 +1031,7 @@ onBeforeUnmount(stopPolling)
           :placeholder="capabilityKind === 'function' ? $t('例如：根据订单金额和税率计算含税金额，结果保留两位小数。') : $t('例如：审批一张待处理订单，审批成功后把状态改为已通过。')"
         />
         <div class="ai-draft-panel__actions">
-          <span>{{ $t('外部 API、数据源和权限不会由 AI 猜测，缺失时会标记为待配置。') }}</span>
+          <span>{{ $t('外部 API、数据来源和权限不会由 AI 猜测，缺失时会标记为待配置。') }}</span>
           <a-button type="primary" :loading="generating" @click="generateDraft"><AiSparkleIcon />{{ candidate ? $t('重新生成') : $t('生成草稿') }}</a-button>
         </div>
       </section>
@@ -1160,9 +1160,9 @@ onBeforeUnmount(stopPolling)
               <a-alert v-if="capabilityKind === 'function' && draft.purity !== 'external'" type="info" show-icon :message="$t('平台代码执行')" :description="$t('纯计算和只读上下文 Function 在受限运行环境中执行，不连接外部业务系统。')" />
               <template v-else>
                 <div class="execution-form-grid">
-                  <a-form-item :label="$t('数据源')" required>
-                    <a-select :value="String(executionEditor.datasourceId || '')" :disabled="readOnly" :options="datasourceOptions" show-search :filter-option="(input, option) => String(option?.label || '').toLowerCase().includes(String(input || '').toLowerCase())" :placeholder="$t('选择要调用的业务数据源')" @change="value => patchExecutionEditor('datasourceId', value)" />
-                    <span class="field-help">{{ $t('从项目已接入的数据源中选择；凭据由平台托管，不需要在这里填。') }}</span>
+                  <a-form-item :label="$t('数据来源')" required>
+                    <a-select :value="String(executionEditor.datasourceId || '')" :disabled="readOnly" :options="datasourceOptions" show-search :filter-option="(input, option) => String(option?.label || '').toLowerCase().includes(String(input || '').toLowerCase())" :placeholder="$t('选择要调用的业务数据来源')" @change="value => patchExecutionEditor('datasourceId', value)" />
+                    <span class="field-help">{{ $t('从项目已接入的数据来源中选择；凭据由平台托管，不需要在这里填。') }}</span>
                   </a-form-item>
                   <a-form-item :label="$t('接口提供方')" required>
                     <a-select :value="executionEditor.providerKey" :disabled="readOnly" mode="combobox" :options="providerOptions" show-search :filter-option="(input, option) => String(option?.label || '').toLowerCase().includes(String(input || '').toLowerCase())" :placeholder="$t('选择已登记的接口提供方')" @change="value => patchExecutionEditor('providerKey', value)" />
@@ -1171,7 +1171,7 @@ onBeforeUnmount(stopPolling)
                   <a-form-item :label="$t('请求方式')" required><a-select :value="executionEditor.method" :disabled="readOnly" :options="executionMethodOptions" @change="value => patchExecutionEditor('method', value)" /></a-form-item>
                   <a-form-item :label="$t('接口路径')" required><a-input :value="executionEditor.path" :disabled="readOnly" :placeholder="$t('例如：/orders/\u007b\u007brecord_id\u007d\u007d/approve')" @change="event => patchExecutionEditor('path', event.target.value)" /><span class="field-help">{{ $t('只填写相对路径，不要包含域名、凭据或查询字符串。') }}</span></a-form-item>
                 </div>
-                <a-alert v-if="hasExecutionBindingValues && !hasExecutionBinding" type="warning" show-icon :message="$t('执行方式还不完整')" :description="$t('请补齐数据源、接口提供方、请求方式和接口路径；保存草稿不受影响，生效前必须完整。')" />
+                <a-alert v-if="hasExecutionBindingValues && !hasExecutionBinding" type="warning" show-icon :message="$t('执行方式还不完整')" :description="$t('请补齐数据来源、接口提供方、请求方式和接口路径；保存草稿不受影响，生效前必须完整。')" />
               </template>
             </section>
 
@@ -1261,7 +1261,7 @@ onBeforeUnmount(stopPolling)
                   <div class="evidence-actions">
                     <a-button v-if="!readOnly" size="small" @click="autoFillEvidence">{{ $t('自动补充材料') }}</a-button>
                   </div>
-                  <span class="field-help">{{ $t('点击“自动补充材料”会带出数据源、接口提供方与字段样本线索，再按需修改。') }}</span>
+                  <span class="field-help">{{ $t('点击“自动补充材料”会带出数据来源、接口提供方与字段样本线索，再按需修改。') }}</span>
                 </a-form-item>
                 <div class="anchor-implementation-fields">
                   <a-form-item :label="$t('验证状态')">
@@ -1306,9 +1306,9 @@ onBeforeUnmount(stopPolling)
       </section>
 
       <a-alert v-if="capabilityAnchorBlocked" type="warning" show-icon :message="$t('尚不能生效')" :description="$t('生效需要作用对象、实现方式与验证通过；业务问题与业务材料不影响生效，可在发布前补齐。')" />
-      <a-alert v-else-if="actionActivationBlocked" type="warning" show-icon :message="$t('执行方式尚未完整配置')" :description="$t('\u007b0\u007d 请改为草稿保存，或在技术细节中补全已有数据源/API 绑定。', [actionBindingHelp])" />
+      <a-alert v-else-if="actionActivationBlocked" type="warning" show-icon :message="$t('执行方式尚未完整配置')" :description="$t('\u007b0\u007d 请改为草稿保存，或在技术细节中补全已有数据来源/API 绑定。', [actionBindingHelp])" />
       <a-alert v-if="functionExecutionConflict" type="warning" show-icon :message="$t('执行方式与计算方式冲突')" :description="$t('纯计算/只读上下文 Function 由平台代码执行，不能同时保留外部 API 绑定。')" />
-      <a-alert v-else-if="functionActivationBlocked" type="warning" show-icon :message="$t('Function 尚不能生效')" :description="draft.purity === 'external' ? $t('请补全只读数据源/API 绑定。') : $t('请先在“代码与版本”中发布与当前契约一致的代码版本。')" />
+      <a-alert v-else-if="functionActivationBlocked" type="warning" show-icon :message="$t('Function 尚不能生效')" :description="draft.purity === 'external' ? $t('请补全只读数据来源/API 绑定。') : $t('请先在“代码与版本”中发布与当前契约一致的代码版本。')" />
 
       <footer class="editor-footer">
         <a-button class="footer-flow-preview" @click="flowPreviewOpen = true"><NodeIndexOutlined />{{ $t('预览执行链路') }}</a-button>

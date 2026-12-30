@@ -567,8 +567,6 @@ export default {
     "attachFailed": "アップロードに失敗しました",
     "attachRefusedUnsupported": "{name} は追加されませんでした：このエージェントはファイルも画像も使えません",
     "attachRefusedImagesOnly": "{name} は追加されませんでした：このエージェントは画像のみ受け付けます",
-    "attachRefusedTooLarge": "{name} は追加されませんでした：1 ファイルは {size} までです",
-    "attachRefusedTooMany": "{name} は追加されませんでした：1 つのメッセージに添付できるのは {count} 個までです",
     "attachRefusedUnreadable": "{name} は追加されませんでした：画像として読み込めません",
     "pageContext": "現在のページ：{page}（{url}）",
     "selectionContext": "選択中：{selection}",

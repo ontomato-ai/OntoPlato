@@ -368,15 +368,15 @@
               :options="[
                 { label: $t('只归档'), value: 'archive' },
                 { label: $t('提取知识'), value: 'knowledge' },
-                { label: $t('抽取成数据源'), value: 'datasource' },
+                { label: $t('抽取成数据来源'), value: 'datasource' },
               ]"
             />
             <span class="document-destination-hint">
               {{ documentMode === 'datasource'
-                ? $t('文档交给 AI 抽成结构化的表（会新建一个合成数据源），之后可用于建模与数据同步。')
+                ? $t('文档交给 AI 抽成结构化的表（会新建一个合成数据来源），之后可用于建模与数据同步。')
                 : documentMode === 'knowledge'
                   ? $t('文档交给 AI 提取其中的对象、关系、规则等内容，沉淀为可复用的知识资产。')
-                  : $t('只登记到「知识资产 → 文档资料」：本轮不做提取、也不建数据源，之后随时可以让 AI 处理。') }}
+                  : $t('只登记到「知识资产 → 文档资料」：本轮不做提取、也不建数据来源，之后随时可以让 AI 处理。') }}
             </span>
           </div>
 
@@ -387,7 +387,7 @@
               ? $t('表格文件上传后自动识别结构；文档则交给 AI 解析成结构化的表。')
               : documentMode === 'knowledge'
                 ? $t('表格文件上传后自动识别结构；文档则交给 AI 提取知识用于后续建模。')
-                : $t('表格文件上传后自动识别结构；文档只做归档留档，不启动提取或建数据源。')"
+                : $t('表格文件上传后自动识别结构；文档只做归档留档，不启动提取或建数据来源。')"
           />
 
           <div class="auto-quality-option">
@@ -586,7 +586,7 @@ function applyTemplateLayoutPreset(key) {
   markTemplateLayoutTouched()
 }
 
-// 排队文件后立刻取一版推荐（只读文件内容，不落盘、不建数据源）
+// 排队文件后立刻取一版推荐（只读文件内容，不落盘、不建数据来源）
 async function loadTemplateLayoutSuggestion(file) {
   if (!file || !api?.fileOnboarding?.templateLayoutSuggestion) return
   const projectIdValue = Number(props.projectId || 0) || null
@@ -833,7 +833,7 @@ function clearTemplateFiles() {
 }
 
 function submit() {
-  // 模板导入：上传 + 创建数据源 + 投递后台 job 由父级 handleUploadTemplateExcel 完成
+  // 模板导入：上传 + 创建数据来源 + 投递后台 job 由父级 handleUploadTemplateExcel 完成
   if (mode.value === 'deterministic') {
     if (!templateFiles.value.length) return
     // 表头结构必须由用户确认：猜错表头行的代价是整表解析错位/丢行，比多一步核对贵得多
@@ -870,11 +870,11 @@ async function downloadTemplate(kind) {
     const link = document.createElement('a')
     link.href = url
     const templateFileNames = {
-      standard: t('数据源接入模板-三行表头.xlsx'),
-      simple: t('数据源接入模板-单行表头.xlsx'),
-      two_row_header: t('数据源接入模板-两行表头.xlsx'),
+      standard: t('数据来源接入模板-三行表头.xlsx'),
+      simple: t('数据来源接入模板-单行表头.xlsx'),
+      two_row_header: t('数据来源接入模板-两行表头.xlsx'),
     }
-    link.download = templateFileNames[kind] || t('数据源接入模板-{0}.xlsx', [kind])
+    link.download = templateFileNames[kind] || t('数据来源接入模板-{0}.xlsx', [kind])
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
@@ -1256,7 +1256,7 @@ function formatFileSize(size = 0) {
   line-height: 1.5;
 }
 
-/* 文档去向切换：用主题色高亮当前选中项，默认「抽取成数据源」以主题色实心态呈现 */
+/* 文档去向切换：用主题色高亮当前选中项，默认「抽取成数据来源」以主题色实心态呈现 */
 .document-destination :deep(.ant-segmented) {
   background: #eef2ff;
   border-radius: 6px;

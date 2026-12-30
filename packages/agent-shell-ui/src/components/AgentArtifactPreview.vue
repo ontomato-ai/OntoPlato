@@ -188,7 +188,7 @@ function dismissFallback() {
         <button
           type="button"
           class="preview-state-close"
-          :title="labels.close"
+          :data-tooltip="labels.close"
           :aria-label="labels.close"
           @click="dismissFallback"
         >

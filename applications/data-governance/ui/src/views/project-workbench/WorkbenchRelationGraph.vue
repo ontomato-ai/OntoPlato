@@ -1056,7 +1056,7 @@ function syncRelationStyles(classes = [], relationships = []) {
 function affectedNodeTooltip(node) {
   const label = node.data('label') || node.data('name') || t('本体对象')
   const domainName = node.data('domainName') || t('未分域')
-  return t('{0}（{1}）：该对象受数据源结构或数据变更影响，可在项目级「变更待办中心」查看并处理对应变更。', [label, domainName])
+  return t('{0}（{1}）：该对象受数据来源结构或数据变更影响，可在项目级「变更待办中心」查看并处理对应变更。', [label, domainName])
 }
 
 /**

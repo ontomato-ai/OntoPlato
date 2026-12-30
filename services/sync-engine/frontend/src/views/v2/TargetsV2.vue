@@ -285,17 +285,9 @@ async function load() {
   error.value = ''
   try {
     const payload = unwrap(await api.application.getTargets(projectId.value))
-    let items = Array.isArray(payload?.items)
+    const items = Array.isArray(payload?.items)
       ? payload.items
       : (Array.isArray(payload) ? payload : [])
-    // 与一键同步页一致：平台域已有数据源时无需手工添加目标
-    if (!items.some(item => ['postgresql', 'mysql', 'dm'].includes(String(item.target_type || '').toLowerCase()))) {
-      try {
-        const ensured = unwrap(await api.application.ensurePlatformTarget(projectId.value))
-        if (ensured?.id && !items.some(item => item.id === ensured.id)) items = [...items, ensured]
-        else if (ensured?.id) items = items.map(item => item.id === ensured.id ? ensured : item)
-      } catch { /* 未配置平台数据源时使用普通添加入口 */ }
-    }
     targets.value = items
     loadStructures()
   } catch (err) {

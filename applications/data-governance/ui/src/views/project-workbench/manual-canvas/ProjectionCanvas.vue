@@ -143,7 +143,7 @@
     </div>
 
     <div class="mcv-proj-legend">
-      <span class="mcv-proj-legend-row"><i class="is-tab" />数据源表<i class="is-obj" />本体对象<i class="is-association" />关联实体</span>
+      <span class="mcv-proj-legend-row"><i class="is-tab" />数据来源表<i class="is-obj" />本体对象<i class="is-association" />关联实体</span>
       <span class="mcv-proj-legend-row"><i class="is-ok" />已映射<i class="is-un" />未映射<i class="is-cf" />冲突</span>
       <span class="mcv-proj-legend-row"><i class="is-merge" />多表合并<i class="is-split" />一表拆分<i class="is-derive" />派生</span>
     </div>
@@ -156,12 +156,12 @@
 
 <script setup>
 /**
- * 投影视图：**默认是双层 2.5D**——数据源层在上、本体层在下（本体是数据源在业务世界的投影），
+ * 投影视图：**默认是双层 2.5D**——数据来源层在上、本体层在下（本体是数据来源在业务世界的投影），
  * 层间连线自上而下，带流动光点，像全息投影。
  *
  * 「展平」布局能力仍保留在画布内部，但不再暴露手动调节入口；默认按容器尺寸自动取景。
  *
- * 选择：层 / 业务域 / 数据源 / 单个节点都能在画布上直接选，选中即聚焦。
+ * 选择：层 / 业务域 / 数据来源 / 单个节点都能在画布上直接选，选中即聚焦。
  * 对象层平面位置来自关系图谱画布同一套语义布局（relationLayoutMode="semantic"）。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
@@ -189,7 +189,7 @@ const hostRef = ref(null)
 const canvasRef = ref(null)
 const hover = ref(null)
 const menu = reactive({ open: false, x: 0, y: 0, kind: '', key: '', label: '', items: [] })
-/** '' 双层 2.5D ｜ 'tab' 数据源展平 ｜ 'obj' 本体展平 */
+/** '' 双层 2.5D ｜ 'tab' 数据来源展平 ｜ 'obj' 本体展平 */
 const flattened = ref('')
 /** 展平页固定使用最易读的浅角透视；布局与尺寸由画布容器自动取景。 */
 const pageView = { tilt: 0.68, dir: 'out' }
@@ -217,7 +217,7 @@ const selectedJunction = computed(() => {
 /** 投影层使用固定的视觉层级；不再暴露手动透明度调节。 */
 const LAYER_ALPHA = { tab: 0.72, obj: 0.66 }
 const DIM_ALPHA = 0.3
-/** 数据源仍用于右键菜单与画布命中信息。 */
+/** 数据来源仍用于右键菜单与画布命中信息。 */
 const sources = ref([])
 const summary = computed(() => props.model?.summary || null)
 
@@ -299,7 +299,7 @@ let world = new Map()
 let lookup = new Map()
 let membership = new Map()
 let domainFrames = []
-/** 数据源内部的「域簇」框（淡虚线，只做视觉分区，不参与命中） */
+/** 数据来源内部的「域簇」框（淡虚线，只做视觉分区，不参与命中） */
 let clusterFrames = []
 let platePolys = []
 let layerChips = []
@@ -409,8 +409,8 @@ function layoutTables(model) {
   const tables = model?.tables || []
   if (!tables.length) return positions
   /**
-   * 表层现在按**数据源**分组（框），但排布仍按「数据源 × 业务域」成簇：
-   * 一个数据源里几十张表如果摊成一个大网格，除了"都来自这个库"读不出别的；
+   * 表层现在按**数据来源**分组（框），但排布仍按「数据来源 × 业务域」成簇：
+   * 一个数据来源里几十张表如果摊成一个大网格，除了"都来自这个库"读不出别的；
    * 按域聚拢之后，一簇＝"这批表是给这个域供数的"，框内也有结构。
    */
   const clusters = new Map()
@@ -436,7 +436,7 @@ function layoutTables(model) {
       h: rows * STEP + 70,
     })
   })
-  // 同一数据源的簇排在一起（先按数据源、再按域名），否则网格换行会把同源的表打散
+  // 同一数据来源的簇排在一起（先按数据来源、再按域名），否则网格换行会把同源的表打散
   blocks.sort((a, b) => (
     a.dsKey === b.dsKey
       ? String(a.label).localeCompare(String(b.label), 'zh-Hans-CN')
@@ -491,7 +491,7 @@ function rebuild() {
     ;(model.objects || []).forEach(item => membership.set(item.id, { layer: 'obj', domainKey: item.domainKey, datasourceId: null }))
     const map = new Map()
     ;(model.tables || []).forEach(item => {
-      const entry = map.get(item.datasourceId) || { id: item.datasourceId, name: item.datasourceName || `数据源 ${item.datasourceId}`, count: 0, ok: 0, total: 0 }
+      const entry = map.get(item.datasourceId) || { id: item.datasourceId, name: item.datasourceName || `数据来源 ${item.datasourceId}`, count: 0, ok: 0, total: 0 }
       entry.count += 1
       entry.ok += item.ok || 0
       entry.total += item.fields || 0
@@ -522,7 +522,7 @@ function dualPoint(id) {
   const p = world.get(id)
   if (!p) return null
   const layer = layerOf(id)
-  // 数据源在上（+layerGap），本体在下（-layerGap）：本体是数据源在业务世界的投影
+  // 数据来源在上（+layerGap），本体在下（-layerGap）：本体是数据来源在业务世界的投影
   const y = layer === 'tab' ? layerGap : -layerGap
   const r = rawIso([p.x, y, p.y])
   return { x: W / 2 + cam.px + r.x * cam.k, y: H / 2 + cam.py + r.y * cam.k, f: r.f, d: r.d }
@@ -530,7 +530,7 @@ function dualPoint(id) {
 
 function paneOf(layer) {
   if (!flattened.value) return ''
-  // 数据源恒在左、本体恒在右
+  // 数据来源恒在左、本体恒在右
   return layer === 'tab' ? 'left' : 'right'
 }
 
@@ -825,7 +825,7 @@ function quad(points, fill, stroke, width) {
 }
 
 function drawSplitPanes() {
-  [['tab', '数据源表 · 2.5D'], ['obj', '本体对象 · 2.5D']].forEach(([layer, label]) => {
+  [['tab', '数据来源表 · 2.5D'], ['obj', '本体对象 · 2.5D']].forEach(([layer, label]) => {
     const pane = paneOf(layer)
     const box = pane === 'left' ? panes.left : panes.right
     const quad2 = paneQuad(pane)
@@ -857,7 +857,7 @@ function drawSplitPanes() {
 function drawDualPlates() {
   platePolys = []
   layerChips = []
-  ;[['tab', layerGap, '数据源层 · 表'], ['obj', -layerGap, '本体层 · 对象（业务世界的投影）']].forEach(([layer, y, title]) => {
+  ;[['tab', layerGap, '数据来源层 · 表'], ['obj', -layerGap, '本体层 · 对象（业务世界的投影）']].forEach(([layer, y, title]) => {
     const plate = plates[layer]
     if (!plate) return
     const corners = [[plate.x0, y, plate.z0], [plate.x1, y, plate.z0], [plate.x1, y, plate.z1], [plate.x0, y, plate.z1]].map(p => {
@@ -986,7 +986,7 @@ function buildDomainFrames(onlyLayer = '') {
       count: group.ids.length,
     })
   })
-  // 数据源内部的「域簇」：一个数据源里几十张表摊成一个大网格，除了"同源"读不出别的；
+  // 数据来源内部的「域簇」：一个数据来源里几十张表摊成一个大网格，除了"同源"读不出别的；
   // 按"主要给哪个域供数"聚成几簇，框内才有结构。淡虚线、不参与命中。
   if (!onlyLayer || onlyLayer === 'tab') {
     clusterFrames = []
@@ -1018,7 +1018,7 @@ function buildDomainFrames(onlyLayer = '') {
   if (!onlyLayer || onlyLayer === 'obj') {
     const used = new Set(domainFrames.filter(frame => frame.layer === 'obj').map(frame => frame.domainKey))
     const emptyDomains = (props.model?.domains || []).filter(item => (
-      // `ds:` 是表层的数据源分组，不是业务域；把它当空域会画出一个叫数据源名字的"空域"框
+      // `ds:` 是表层的数据来源分组，不是业务域；把它当空域会画出一个叫数据来源名字的"空域"框
       item?.key
       && !String(item.key).startsWith('ds:')
       && item.key !== '__unassigned__'
@@ -1063,7 +1063,7 @@ function drawDomainFrames(onlyLayer = '') {
     ctx.stroke()
     ctx.setLineDash([])
     // 标签贴顶边中点：斜面上的框，min-x 与 min-y 不是同一个角，取错了会标到框外
-    // 只有一个数据源时不写框名（页标题 + 左上 chip 已经说明了，长名字反而把框边挡花）
+    // 只有一个数据来源时不写框名（页标题 + 左上 chip 已经说明了，长名字反而把框边挡花）
     const sourceGroupCount = (props.model?.domains || []).filter(item => String(item.key).startsWith('ds:')).length
     if (frame.layer === 'tab' && sourceGroupCount <= 1) {
       ctx.restore()
@@ -1073,7 +1073,7 @@ function drawDomainFrames(onlyLayer = '') {
     const label = String(frame.label || '')
     let text = `${label} · ${frame.empty ? '空域' : frame.count}`
     ctx.font = '600 10px -apple-system,"PingFang SC",sans-serif'
-    // 数据源名字可能很长：超过 180px 截断，不然会顶出框外被页裁剪
+    // 数据来源名字可能很长：超过 180px 截断，不然会顶出框外被页裁剪
     if (ctx.measureText(text).width > 180) {
       let cut = label
       while (cut.length > 4 && ctx.measureText(`${cut}… · ${frame.count}`).width > 180) cut = cut.slice(0, -1)
@@ -1436,8 +1436,8 @@ function topEdgeAnchor(poly) {
   return { x: (a.x + b.x) / 2, y: a.y }
 }
 
-/** 数据源内部的域簇：**只标名字，不画框**。
- * 表层的主框是数据源；一个数据源里再套六七个虚线小框，框会盖过内容、也让人以为它们同级。
+/** 数据来源内部的域簇：**只标名字，不画框**。
+ * 表层的主框是数据来源；一个数据来源里再套六七个虚线小框，框会盖过内容、也让人以为它们同级。
  * 这里改成在簇的上沿写一行小字（前面带色点），"这批表归哪个域"照样读得出来。
  */
 function drawClusterFrames() {
@@ -1802,8 +1802,8 @@ function onUp(event) {
       const under = domainFrames.find(frame => pointInPoly(drag.point || { x: -1, y: -1 }, frame.poly))
       if (obj?.className) {
         if (under && under.layer === 'tab') {
-          // 表层框是数据源分组，不是业务域：先讲清楚，别让它变成"建新域"
-          showHint('这个框是「数据源分组」；换业务域请拖到本体层的业务域框里')
+          // 表层框是数据来源分组，不是业务域：先讲清楚，别让它变成"建新域"
+          showHint('这个框是「数据来源分组」；换业务域请拖到本体层的业务域框里')
         } else {
           emit('domain-new-with-object', { className: obj.className, label: obj.alias || obj.className })
         }
@@ -1850,15 +1850,15 @@ function onUp(event) {
     if (frame && frame.layer === 'obj') {
       sel.value = { scope: 'domain', key: frame.domainKey, label: `业务域 · ${frame.label}` }
     } else if (frame && frame.layer === 'tab') {
-      // 表层的大框＝数据源分组：点它就是"聚焦这个数据源"（其余元素按未选中透明度退后）
+      // 表层的大框＝数据来源分组：点它就是"聚焦这个数据来源"（其余元素按未选中透明度退后）
       const sourceId = Number(String(frame.domainKey || '').replace(/^ds:/, ''))
-      sel.value = { scope: 'source', key: sourceId, label: `数据源 · ${frame.label}` }
+      sel.value = { scope: 'source', key: sourceId, label: `数据来源 · ${frame.label}` }
     } else if (pane) {
       const layer = pane === 'left' ? 'tab' : 'obj'
-      sel.value = { scope: 'layer', layer, label: layer === 'tab' ? '数据源层' : '本体层' }
+      sel.value = { scope: 'layer', layer, label: layer === 'tab' ? '数据来源层' : '本体层' }
     } else {
       const layer = hitPlate(point)
-      sel.value = layer ? { scope: 'layer', layer, label: layer === 'tab' ? '数据源层' : '本体层' } : null
+      sel.value = layer ? { scope: 'layer', layer, label: layer === 'tab' ? '数据来源层' : '本体层' } : null
     }
   }
   dirty = true
@@ -2016,14 +2016,14 @@ function targetOf(kind, key) {
     return { kind, key: String(rel?.key || key), label: rel?.name || '关系', from: rel?.from || '', to: rel?.to || '', name: rel?.name || '', cardinality: normalizeProjectionCardinality(rel?.cardinality), definition: rel?.definition || null, relationship_mapping: rel?.relationship_mapping || {} }
   }
   if (kind === 'source') {
-    // 兼容菜单传入数据源 id，或表层数据源框的 frameKey（`tab|ds:<id>`）。
+    // 兼容菜单传入数据来源 id，或表层数据来源框的 frameKey（`tab|ds:<id>`）。
     const frame = domainFrames.find(entry => entry.frameKey === String(key))
     const sourceId = frame ? Number(String(frame.domainKey || '').replace(/^ds:/, '')) : Number(key)
     const source = (sources.value || []).find(entry => Number(entry.id) === sourceId)
     return {
       kind,
       key: String(sourceId),
-      label: source?.name || frame?.label || `数据源 ${sourceId}`,
+      label: source?.name || frame?.label || `数据来源 ${sourceId}`,
       datasourceId: sourceId,
     }
   }
@@ -2103,7 +2103,7 @@ function openCanvasMenu(event) {
     return
   }
   if (frame && frame.layer === 'tab') {
-    // 左上角数据源面板移除后，数据源动作统一收进表层大框的右键菜单。
+    // 左上角数据来源面板移除后，数据来源动作统一收进表层大框的右键菜单。
     const sourceId = Number(String(frame.domainKey || '').replace(/^ds:/, ''))
     if (Number.isFinite(sourceId)) {
       openMenu(point.x, point.y, 'source', String(sourceId))

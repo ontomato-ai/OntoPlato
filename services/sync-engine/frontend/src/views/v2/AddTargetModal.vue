@@ -56,8 +56,8 @@
               <template v-if="isDatabase">
                 <div v-if="platformCandidates.length" class="sync-target-platform-source">
                   <div class="sync-target-platform-source__text">
-                    <strong>已自动读取当前平台数据源</strong>
-                    <span>{{ platformCandidates.length > 1 ? '当前平台配置了多个数据源，请选择本次同步目标' : '主机、端口、数据库、账号与密码将自动使用平台配置，无需手工填写' }}</span>
+                    <strong>已自动读取当前平台数据来源</strong>
+                    <span>{{ platformCandidates.length > 1 ? '当前平台配置了多个数据来源，请选择本次同步目标' : '主机、端口、数据库、账号与密码将自动使用平台配置，无需手工填写' }}</span>
                   </div>
                   <a-select
                     v-if="platformCandidates.length > 1"
@@ -66,7 +66,7 @@
                     style="width: 320px"
                     @change="selectPlatformSource"
                   />
-                  <a-tag color="green">{{ currentPlatformSource?.label || '平台数据源' }}</a-tag>
+                  <a-tag color="green">{{ currentPlatformSource?.label || '平台数据来源' }}</a-tag>
                 </div>
                 <a-form-item class="field-span-8" label="主机地址" required>
                   <a-input v-model:value="form.host" :disabled="platformAuto" placeholder="localhost 或数据库服务地址" />
@@ -84,7 +84,7 @@
                   <a-input v-model:value="form.username" :disabled="platformAuto" autocomplete="username" />
                 </a-form-item>
                 <a-form-item class="field-span-6" label="密码" required>
-                  <a-input-password v-model:value="form.password" :disabled="platformAuto" autocomplete="new-password" :placeholder="platformAuto ? '自动使用当前平台数据源的密码' : (isEditing ? '留空沿用已保存值' : '')" />
+                  <a-input-password v-model:value="form.password" :disabled="platformAuto" autocomplete="new-password" :placeholder="platformAuto ? '自动使用当前平台数据来源的密码' : (isEditing ? '留空沿用已保存值' : '')" />
                 </a-form-item>
                 <a-form-item v-if="form.type === 'mysql'" class="field-span-6" label="SSL">
                   <a-switch v-model:checked="form.ssl" />
@@ -984,7 +984,7 @@ function selectPlatformSource(sourceId) {
   form.schema = candidate.schema || ''
   form.username = candidate.username || ''
   form.password = ''
-  if (!isEditing.value) form.name = candidate.label || `平台数据源 · ${candidate.database}`
+  if (!isEditing.value) form.name = candidate.label || `平台数据来源 · ${candidate.database}`
   testStatus.value = 'idle'
   testMessage.value = ''
 }

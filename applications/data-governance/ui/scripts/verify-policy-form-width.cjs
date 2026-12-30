@@ -24,11 +24,11 @@ const projectId = process.env.PROJECT_ID || '6'
     })
     await page.goto(`${baseUrl}/project/${projectId}/workbench?view=ontology`, { waitUntil: 'domcontentloaded', timeout: 30000 })
     await page.waitForTimeout(5000)
-    const dataRail = page.locator('[class*="workbench-rail"] button, [class*="navigation"] button, .workbench-left-nav button', { hasText: '数据源' }).first()
+    const dataRail = page.locator('[class*="workbench-rail"] button, [class*="navigation"] button, .workbench-left-nav button', { hasText: '数据来源' }).first()
     try { await dataRail.click({ timeout: 8000 }) } catch {}
     await page.waitForTimeout(2500)
 
-    // 数据源栏顶部「变更策略」入口（项目级策略）
+    // 数据来源栏顶部「变更策略」入口（项目级策略）
     const policyEntry = page.locator('[aria-label="配置项目变更策略"]').first()
     if (!(await policyEntry.count())) {
       console.log('RESULT: NO_POLICY_ENTRY')

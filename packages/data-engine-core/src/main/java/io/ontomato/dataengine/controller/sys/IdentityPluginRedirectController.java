@@ -36,6 +36,7 @@ import io.ontomato.dataengine.service.identityplugin.IdentityPluginRegistry;
 import io.ontomato.dataengine.service.sys.SSOSvc;
 import io.ontomato.dataengine.service.sys.impl.LoginTicketStore;
 import io.ontomato.dataengine.service.sys.panel.GovernanceRefusals;
+import io.ontomato.dataengine.service.audit.PlatformAuditClient;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 
@@ -62,6 +63,12 @@ public class IdentityPluginRedirectController {
     private final SSOSvc sso;
     private final URI publicOrigin;
     private final String trustedGateway;
+    private PlatformAuditClient audit;
+
+    @Autowired(required = false)
+    public void setAuditClient(PlatformAuditClient audit) {
+        this.audit = audit;
+    }
 
     @Autowired
     public IdentityPluginRedirectController(IdentityPluginRegistry plugins, SSOSvc sso, Environment environment) {
@@ -114,6 +121,7 @@ public class IdentityPluginRedirectController {
                         flowBinding(id, entry.getKey(), entry.getValue().getFirst()), Flow.class))
                 .filter(Objects::nonNull).findFirst().orElse(null);
         if (flow == null) {
+            if (audit != null) audit.loginFailed(null, "identity-provider", "INVALID_LOGIN_FLOW");
             return completeInBrowser(id, "errorCode=INVALID_LOGIN_FLOW");
         }
 
@@ -121,7 +129,8 @@ public class IdentityPluginRedirectController {
             var verified = plugins.completeLogin(id,
                     new CompleteRequest(URI.create(flow.callback()), Map.copyOf(parameters), flow.protocolState()))
                     .orElseThrow(() -> new IdentityPluginException(401, "AUTH_FAILED", "External identity rejected"));
-            var issued = sso.issuePluginLoginTicket(verified.identity(), id, verified.domainHint());
+            var issued = sso.issuePluginLoginTicket(
+                    verified.identity(), id, verified.domainHint(), verified.upstreamCredentials());
             String basePath = plugins.publicBasePath();
             URI target = flow.returnPath() == null ? null : URI.create(flow.returnPath());
             boolean secure = "https".equalsIgnoreCase(URI.create(flow.callback()).getScheme());
@@ -133,6 +142,7 @@ public class IdentityPluginRedirectController {
                                 issued.expiresInSeconds()).toString());
                     }).build();
         } catch (IdentityPluginException e) {
+            if (audit != null) audit.loginFailed(null, "identity-provider", e.errorCode());
             return completeInBrowser(id, "errorCode=" + encode(e.errorCode()));
         }
     }

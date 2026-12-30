@@ -1,0 +1,15 @@
+.agents-conversation { display: flex; flex: 1; min-width: 0; min-height: 0; height: 100%; }
+  .agents-conversation > .sdk-panel-member { flex: 1; }
+  .agents-conversation .response-footer .conversation-diagnosis-action button {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    color: var(--sdk-text-color-placeholder);
+  }
+  .agents-conversation .response-footer .conversation-diagnosis-action button:hover {
+    background: var(--sdk-fill-color);
+    color: var(--sdk-text-color-regular);
+  }
+  .agents-conversation .sdk-agent-chat { flex: 1; min-height: 0; border: 0; border-radius: 0; }

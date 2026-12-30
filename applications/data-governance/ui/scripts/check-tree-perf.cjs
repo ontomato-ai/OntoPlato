@@ -1,5 +1,5 @@
 /* eslint-disable no-console */
-// 验证树渲染优化：数据源树、本体对象树（虚拟滚动）、结构图与待办中心回归
+// 验证树渲染优化：数据来源树、本体对象树（虚拟滚动）、结构图与待办中心回归
 const { chromium } = require('playwright')
 
 const baseUrl = process.env.UI_BASE_URL || 'http://127.0.0.1:18182'
@@ -22,13 +22,13 @@ const baseUrl = process.env.UI_BASE_URL || 'http://127.0.0.1:18182'
     await page.goto(`${baseUrl}/project/8/workbench`, { waitUntil: 'domcontentloaded', timeout: 30000 })
     await page.waitForTimeout(9000)
 
-    // 1) 数据源树
-    const dataNav = page.locator('.navigation-item').filter({ hasText: '数据源' }).first()
+    // 1) 数据来源树
+    const dataNav = page.locator('.navigation-item').filter({ hasText: '数据来源' }).first()
     if (await dataNav.count()) await dataNav.click()
     await page.waitForTimeout(2500)
     const dsGroups = await page.locator('.datasource-group').count().catch(() => 0)
     console.log('datasource groups:', dsGroups)
-    // 展开第一个数据源与第一张表（已展开则跳过，避免误折叠）
+    // 展开第一个数据来源与第一张表（已展开则跳过，避免误折叠）
     const expandDs = page.locator('.datasource-expand-button').first()
     if (await expandDs.count()) {
       const expanded = await expandDs.getAttribute('aria-expanded').catch(() => 'false')

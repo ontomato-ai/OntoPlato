@@ -124,6 +124,10 @@ it("classifies every migrated workbench PG table and cleanly removes a deleted d
     [randomUUID(), victimSession, randomUUID(), survivorSession],
   );
   await state.pool.query(
+    `INSERT INTO ${t("assistant_report_edits")} (session_id,artifact_id,revision,markdown) VALUES ($1,$2,1,$5),($3,$4,1,$5)`,
+    [victimSession, randomUUID(), survivorSession, randomUUID(), Buffer.from("# Edited report")],
+  );
+  await state.pool.query(
     `INSERT INTO ${t("dashboards")} (id,owner_id,domain_id,name,created_at,updated_at) VALUES ('d-v','u1',$1,'V',1,1),('d-s','u1',$2,'S',1,1)`,
     [victim, survivor],
   );
@@ -177,6 +181,9 @@ it("classifies every migrated workbench PG table and cleanly removes a deleted d
   // Victim rows are completely removed.
   expect((await state.pool.query(`SELECT count(*)::int AS c FROM ${t("assistant_sessions")} WHERE domain_id=$1`, [victim])).rows[0]!.c).toBe(0);
   expect((await state.pool.query(`SELECT count(*)::int AS c FROM ${t("assistant_turns")} WHERE session_id=$1`, [victimSession])).rows[0]!.c).toBe(0);
+  expect((await state.pool.query(`SELECT session_id FROM ${t("assistant_report_edits")}`)).rows).toEqual([
+    { session_id: survivorSession },
+  ]);
   expect((await state.pool.query(`SELECT count(*)::int AS c FROM ${t("dashboards")} WHERE domain_id=$1`, [victim])).rows[0]!.c).toBe(0);
   expect((await state.pool.query(`SELECT count(*)::int AS c FROM ${t("turn_runs")} WHERE thread_id='t-v'`)).rows[0]!.c).toBe(0);
 

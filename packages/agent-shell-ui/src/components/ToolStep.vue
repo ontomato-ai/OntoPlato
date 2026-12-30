@@ -35,7 +35,7 @@ const unknownHint = computed(() => shell.labels.value.toolOutcomeUnknownHint ?? 
     <span class="step-detail">{{ title.detail }}</span>
     <LoaderCircle v-if="running" :size="13" class="spin status" />
     <CircleAlert v-else-if="step.status === 'failed'" :size="13" class="status failed" />
-    <span v-else-if="step.status === 'unknown'" class="status-badge unknown" :title="unknownLabel">
+    <span v-else-if="step.status === 'unknown'" class="status-badge unknown" :data-tooltip="unknownLabel">
       <CircleHelp :size="12" />
       <span>{{ unknownLabel }}</span>
     </span>

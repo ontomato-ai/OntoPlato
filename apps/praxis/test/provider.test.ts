@@ -164,6 +164,40 @@ describe("actor policy execution credential", () => {
 
     expect(resolved.principal).toBe("academic02");
   });
+
+  it("reuses the candidate set already loaded for the model node", async () => {
+    const ontology = provider();
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/ontology/query/metrics/execute")) {
+        return Response.json({ success: true, data: { rows: [{ actor: "academic02" }] } });
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    });
+
+    await expect(
+      ontology.resolveRuleActor(
+        {
+          mode: "rule",
+          metricViewId: "metric-1",
+          metricRevision: "rev-1",
+          principalField: "actor",
+        },
+        {
+          ...context,
+          candidateResult: {
+            eligibleKind: "role",
+            degraded: false,
+            candidates: [{ id: "user-2", loginCode: "academic02", displayName: "Committee B" }],
+          },
+        },
+        { kind: "token", value: "caller-tk" },
+      ),
+    ).resolves.toMatchObject({ principal: "academic02" });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(String(fetchSpy.mock.calls[0]?.[0])).toContain("/ontology/query/metrics/execute");
+  });
+
   it("resolves step candidates by nodeId under service authentication without caller credentials", async () => {
     const ontology = provider();
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(

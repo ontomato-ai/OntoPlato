@@ -179,6 +179,6 @@ test('api-source dispatch blockers are routed as channel limits, not governance 
   )
   assert.match(panelSource, /const apiDispatchItems = computed/)
   assert.match(panelSource, /v-if="apiDispatchItems.length"/)
-  assert.match(panelSource, /API 类型数据源需要单独发起同步/)
+  assert.match(panelSource, /API 类型数据来源需要单独发起同步/)
   assert.match(panelSource, /不是本体或映射内容问题，因此不会出现在本体治理待办中/)
 })

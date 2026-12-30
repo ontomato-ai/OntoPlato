@@ -179,6 +179,7 @@ export const applicationPanelUsesManagementSchema = applicationPanelUsesResponse
   panelUses: z.array(panelApplicationEntryUseSchema),
   declaration: applicationMetadataSchema,
   allowStandalone: z.boolean().optional(),
+  allowSharing: z.boolean().optional(),
   category: applicationCategorySchema.optional(),
   ...applicationEntrySettings,
 });

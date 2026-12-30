@@ -1010,7 +1010,7 @@ function formatKnowledgeSourceLabel(row = {}) {
   if (label && !isTechnicalEvidenceText(label)) return label
   const sourceKind = String(row.payload?.source_kind || row.payload?.sourceKind || '').toLowerCase()
   if (sourceKind.includes('document') || sourceKind.includes('file')) return t('上传文档')
-  if (sourceKind.includes('datasource') || sourceKind.includes('table') || row.payload?.datasource_id) return t('数据源结构识别')
+  if (sourceKind.includes('datasource') || sourceKind.includes('table') || row.payload?.datasource_id) return t('数据来源结构识别')
   return t('AI 知识抽取')
 }
 
@@ -1374,7 +1374,7 @@ defineExpose({
     >
       <span>{{ $t('知识资产导图') }}</span>
       <strong>{{ $t('还没有可展示的知识资产') }}</strong>
-      <p>{{ $t('上传文档或基于数据源提取知识后，这里会按原地展开的方式组织为可理解的导图。') }}</p>
+      <p>{{ $t('上传文档或基于数据来源提取知识后，这里会按原地展开的方式组织为可理解的导图。') }}</p>
     </div>
 
     <div

@@ -10,12 +10,12 @@
     @cancel="$emit('close')"
   >
     <a-form layout="vertical" :disabled="busy">
-      <a-form-item :label="$t('当前数据源')">
+      <a-form-item :label="$t('当前数据来源')">
         <strong>{{ datasource.name || datasource.id }}</strong>
       </a-form-item>
       <a-form-item :label="$t('处置范围')">
         <a-radio-group v-model:value="scope" :disabled="busy">
-          <a-radio value="datasource">{{ $t('整个数据源') }}</a-radio>
+          <a-radio value="datasource">{{ $t('整个数据来源') }}</a-radio>
           <a-radio value="kind">{{ $t('按问题类型') }}</a-radio>
           <a-radio value="run">{{ $t('按检查批次') }}</a-radio>
         </a-radio-group>

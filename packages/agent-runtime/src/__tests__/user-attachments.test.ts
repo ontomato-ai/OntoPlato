@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { runtimeStartRunRequestSchema } from "@ontomato/contracts/agent-runtime";
 import type { RuntimeMessage } from "@ontomato/contracts/agent-runtime-messages";
-import { USER_ATTACHMENT_MAX_BYTES, userAttachmentSchema } from "@ontomato/contracts/user-attachments";
+import { userAttachmentSchema } from "@ontomato/contracts/user-attachments";
 import type { HarnessTurnInput, HarnessTurnRequest } from "../adapters/contract";
 import { RuntimeError } from "../errors";
 import { ArtifactFiles } from "../files";
@@ -83,11 +83,14 @@ it("refuses names that climb or are absolute, and an empty or dot name", async (
   expect(await readdir(root)).toEqual([]);
 });
 
-it("refuses a decoded file over 20 MB with 413", async () => {
-  const oversized = await upload("big.bin", Buffer.alloc(USER_ATTACHMENT_MAX_BYTES + 1).toString("base64"));
-  expect(oversized.status).toBe(413);
-  expect(await oversized.json()).toMatchObject({ error: { code: "USER_ATTACHMENT_TOO_LARGE" } });
-  expect((await upload("full.bin", Buffer.alloc(USER_ATTACHMENT_MAX_BYTES).toString("base64"))).status).toBe(201);
+it("accepts empty files and files beyond the former 20 MB limit", async () => {
+  const empty = await upload("empty.bin", "");
+  expect(empty.status).toBe(201);
+  expect((await empty.json()).size).toBe(0);
+  const formerLimit = 20 * 1024 * 1024;
+  const large = await upload("big.bin", Buffer.alloc(formerLimit + 1).toString("base64"));
+  expect(large.status).toBe(201);
+  expect((await large.json()).size).toBe(formerLimit + 1);
 }, 20_000);
 
 it("refuses an inputs/ the sandbox placed first as a link or as a directory it can change", async () => {

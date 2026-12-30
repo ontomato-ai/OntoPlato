@@ -77,6 +77,17 @@ packages: {}
   );
   mkdirSync(join(dir, "skills/en/ontoplato-app-builder"), { recursive: true });
   writeFileSync(join(dir, "skills/en/ontoplato-app-builder/SKILL.md"), appName);
+  const gewuSdkEntry = join(dir, "applications/data-governance/component-package/modeling/builtin/build-sdk-entry.mjs");
+  mkdirSync(dirname(gewuSdkEntry), { recursive: true });
+  writeFileSync(gewuSdkEntry, [
+    "import { mkdirSync, writeFileSync } from 'node:fs';",
+    "const out = 'packages/apps-sdk/src/generated';",
+    "mkdirSync(out, { recursive: true });",
+    "writeFileSync(out + '/gewu-modeling.js', 'export const GewuModelingWorkbench = {};\\n');",
+    "writeFileSync(out + '/gewu-data-sync.js', 'export default {};\\n');",
+    "writeFileSync(out + '/GewuDataSync.vue', '<template><div /></template>\\n');",
+    "",
+  ].join("\n"));
   writeOwnerOperationCatalogs(dir);
   const applications = join(dir, "packages/data-engine-core/src/main/resources/applications");
   mkdirSync(applications, { recursive: true });
@@ -209,6 +220,18 @@ test("the stamp reflects the repo revision and any dirty file dirties it", (t) =
   assert.match(stamp(), new RegExp(`^${VERSION}-\\d{8}-\\d{6}-g${head(root).slice(0, 12)}$`));
   writeFileSync(join(root, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n# dirty\n");
   assert.match(stamp(), new RegExp(`^${VERSION}-\\d{8}-\\d{6}-g${head(root).slice(0, 12)}-dirty$`));
+});
+
+test("host-generated GeWu SDK sources do not dirty subsequent image stamps", () => {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+  for (const path of [
+    "packages/apps-sdk/src/generated/gewu-modeling.js",
+    "packages/apps-sdk/src/generated/gewu-data-sync.js",
+    "packages/apps-sdk/src/generated/GewuDataSync.vue",
+  ]) {
+    const ignored = spawnSync("git", ["-C", root, "check-ignore", "-q", path]);
+    assert.equal(ignored.status, 0, `${path} must stay ignored so later images in the same Images run keep a clean build stamp`);
+  }
 });
 
 test("buildWorkbenchImage builds the final image, writes build-info.json, and tags deploy alias", async (t) => {

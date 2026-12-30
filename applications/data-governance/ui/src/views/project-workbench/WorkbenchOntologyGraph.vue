@@ -91,7 +91,7 @@ const props = defineProps({
   // 项目级待办入口已上移到项目顶部栏（项目产物图标旁），画布底部不再重复展示
   canPublishOntology: { type: Boolean, default: false },
   publishDisabledReason: { type: String, default: '' },
-  // 数据源视图统计栏与画布徽标
+  // 数据来源视图统计栏与画布徽标
   sourceChanges: { type: Array, default: () => [] },
   sourceChangePendingCount: { type: [Number, String], default: 0 },
   sourceQualityFindingCount: { type: [Number, String], default: 0 },
@@ -323,7 +323,7 @@ const shouldShowWorkbenchEmptyGuide = computed(() => {
   if (activeGraphView.value === 'source') return !hasSourceStructure.value
   if (activeGraphView.value === 'relation') return !hasOntologyModel.value
   // 知识资产：没有知识资产时也走**整幅能力页**（不再用"流程画布空白页"当占位，
-  // 用户 2026-09-25：与数据源空态一致——直接展示平台能力、点击即可发起）。
+  // 用户 2026-09-25：与数据来源空态一致——直接展示平台能力、点击即可发起）。
   if (activeGraphView.value === 'knowledge') return !hasKnowledge.value
   // 问数语义同理（用户 2026-09-25）：没有语义资产时展示能力页，不用工作台自己的空态。
   if (activeGraphView.value === 'analytics-semantics') return !hasAnalyticsSemantics.value
@@ -549,8 +549,8 @@ const modelingModalOkText = computed(() => (
 ))
 const modelingModalDescription = computed(() => (
   modelingLaunchMode.value === 'draft_ontology_objects'
-    ? i18nT('选择已有数据源和表后，AI 将基于知识、Schema 和样本识别对象、属性、身份规则与基础字段映射；关系留给下一步构图。')
-    : i18nT('选择已有数据源和表后，AI 将完成对象、属性、关系、业务域、身份规则和基础字段映射。')
+    ? i18nT('选择已有数据来源和表后，AI 将基于知识、Schema 和样本识别对象、属性、身份规则与基础字段映射；关系留给下一步构图。')
+    : i18nT('选择已有数据来源和表后，AI 将完成对象、属性、关系、业务域、身份规则和基础字段映射。')
 ))
 
 const isModeling = computed(() => {
@@ -614,7 +614,7 @@ function handleSourceStructureFieldClick(resource = {}) {
 }
 
 function handleSourceRelationshipsChanged() {
-  // 画布内识别/确认/删除了关系事实：向上层请求刷新数据源结构数据
+  // 画布内识别/确认/删除了关系事实：向上层请求刷新数据来源结构数据
   emit('source-relationships-changed')
 }
 
@@ -824,7 +824,7 @@ async function handleManualLayoutSave(payload = null) {
 }
 
 function triggerAIModeling() {
-  // 一键建模收敛到 AI 对话框预填充：不再打开旧的数据源/表选择弹框，
+  // 一键建模收敛到 AI 对话框预填充：不再打开旧的数据来源/表选择弹框，
   // 统一由 Harness 按项目依据生成/更新本体模型。
   emit('modeling-action', 'one-click')
 }
@@ -840,7 +840,7 @@ async function handleRecognizeRelationships() {
     action: 'ai_recognize_schema',
     actionLabel: i18nT('识别表间关系'),
     projectId: currentProjectId.value,
-    instruction: i18nT('请识别项目内各数据源表之间的业务关系：先跑一次「表间关系线索扫描」（profile_relationship_candidates）取得确定性值重叠线索池（工具只回摘要 + Top-K，需要更多线索时带 profile_run_id 分页读取），再结合 Schema 与字段语义判断关系方向与谓词，采纳的端点经 verify_relationship_candidates 核验后写入来源关系。'),
+    instruction: i18nT('请识别项目内各数据来源表之间的业务关系：先跑一次「表间关系线索扫描」（profile_relationship_candidates）取得确定性值重叠线索池（工具只回摘要 + Top-K，需要更多线索时带 profile_run_id 分页读取），再结合 Schema 与字段语义判断关系方向与谓词，采纳的端点经 verify_relationship_candidates 核验后写入来源关系。'),
     params: {
       action_label: i18nT('识别表间关系'),
       requested_capability: 'profile_relationship_candidates',
@@ -880,7 +880,7 @@ async function handleStartModelingFromModal(payload) {
         tableNames.push(...names)
         selectedDatasources.push({
           datasource_id: Number(sel.datasource_id),
-          datasource_name: sel.datasource_name || i18nT('数据源 {0}', [sel.datasource_id]),
+          datasource_name: sel.datasource_name || i18nT('数据来源 {0}', [sel.datasource_id]),
           datasource_type: sel.datasource_type || '',
           table_names: names,
         })
@@ -888,7 +888,7 @@ async function handleStartModelingFromModal(payload) {
     }
   }
   if (!dsIds.length) {
-    message.warning(i18nT('请选择至少一个数据源'))
+    message.warning(i18nT('请选择至少一个数据来源'))
     return
   }
 
@@ -1035,7 +1035,7 @@ function handleShowChanges() {
   emit('open-detail', {
     type: 'schema-changes',
     title: i18nT('结构变更'),
-    kind: '数据源结构',
+    kind: '数据来源结构',
     summary: i18nT('{0} 个结构变更影响当前本体', [schemaChangeCount.value]),
     defaultDrawerTab: 'issues',
     payload: { affected_classes: schemaChangeAffectedClasses.value },

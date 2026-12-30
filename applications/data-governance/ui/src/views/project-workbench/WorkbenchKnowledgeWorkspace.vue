@@ -274,7 +274,7 @@ function requestFlowAction(action, flow) {
           <a-button size="small" @click="emit('upload-document')">
             <UploadOutlined /> {{ $t('上传业务文档') }} </a-button>
           <a-button size="small" @click="emit('create-extraction')">
-            <UploadOutlined /> {{ $t('从数据源提取') }} </a-button>
+            <UploadOutlined /> {{ $t('从数据来源提取') }} </a-button>
           <a-button size="small" @click="emit('create-flow')">
             <PlusOutlined /> {{ $t('手动创建流程') }} </a-button>
           <a-button

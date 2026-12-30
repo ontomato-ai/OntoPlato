@@ -48,25 +48,12 @@ async def build_langchain_llm_for_module(
             build_chat_litellm_kwargs,
             resolve_runtime_api_key,
         )
-        from services.platform_model_runtime import (
-            PlatformModelError,
-            build_domain_chat_config,
-            is_platform_model_mode,
-            resolve_verified_domain_id,
-        )
 
-        if is_platform_model_mode():
-            domain_id = await resolve_verified_domain_id(
-                db,
-                project_id=project_id or None,
-            )
-            config = await build_domain_chat_config(domain_id, scene=model_scene)
-        else:
-            config = await _get_cached_config(
-                db,
-                scene=model_scene,
-                model_config_id=model_config_id,
-            )
+        config = await _get_cached_config(
+            db,
+            scene=model_scene,
+            model_config_id=model_config_id,
+        )
         if not config:
             logger.warning(
                 "[LangChainLLM] 无可用 LLM 配置: scene=%s module=%s project=%s bound_config=%s",
@@ -139,7 +126,6 @@ async def build_langchain_llm_for_module(
 
         cache_key = (
             config.get("id"),
-            config.get("platform_domain_id"),
             model_name,
             base_url,
             temperature,
@@ -261,8 +247,6 @@ async def build_langchain_llm_for_module(
             parallel_tool_calls,
         )
         return llm
-    except PlatformModelError:
-        raise
     except Exception as exc:
         logger.warning("[LangChainLLM] 创建失败: %s", exc)
         return None

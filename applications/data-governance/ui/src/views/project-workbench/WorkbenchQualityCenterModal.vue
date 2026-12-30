@@ -10,19 +10,19 @@
     <template #title>
       <div class="quality-center-title">
         <strong>{{ $t('数据质量中心') }}</strong>
-        <span>{{ $t('项目级数据源质量总览：评分、问题明细与处置') }}</span>
+        <span>{{ $t('项目级数据来源质量总览：评分、问题明细与处置') }}</span>
       </div>
     </template>
 
     <div class="quality-center-body">
       <aside
         class="quality-center-sources"
-        :aria-label="$t('数据源质量列表')"
+        :aria-label="$t('数据来源质量列表')"
       >
         <div class="quality-center-sources-head">
-          <strong>{{ $t('数据源（\u007b0\u007d）', [datasources.length]) }}</strong>
+          <strong>{{ $t('数据来源（\u007b0\u007d）', [datasources.length]) }}</strong>
           <div class="quality-center-sources-head-actions">
-            <a-tooltip :title="$t('对勾选的数据源批量发起质量评估（后台执行）')">
+            <a-tooltip :title="$t('对勾选的数据来源批量发起质量评估（后台执行）')">
               <a-button
                 type="primary"
                 size="small"
@@ -86,7 +86,7 @@
               </span>
             </button>
           </div>
-          <div v-if="!datasources.length" class="quality-center-source-empty"> {{ $t('还没有可评估的数据源，请先在数据源树中接入数据。') }} </div>
+          <div v-if="!datasources.length" class="quality-center-source-empty"> {{ $t('还没有可评估的数据来源，请先在数据来源树中接入数据。') }} </div>
         </div>
       </aside>
 
@@ -96,7 +96,7 @@
           class="quality-center-detail-empty"
         >
           <SafetyCertificateOutlined />
-          <strong>{{ $t('选择左侧数据源') }}</strong>
+          <strong>{{ $t('选择左侧数据来源') }}</strong>
           <span>{{ $t('查看质量评分与六个维度的问题明细，并逐条定位、预览、标记或交给 AI 处理。') }}</span>
         </div>
 
@@ -342,7 +342,7 @@
             <p
               v-if="!selectedDatasource.hasReport"
               class="quality-center-summary-note"
-            > {{ $t('该数据源还没有质量评估结果，点击右上角「开始评估」运行质量扫描后，六个维度会显示各自扫了什么、哪几个已经通过。') }} </p>
+            > {{ $t('该数据来源还没有质量评估结果，点击右上角「开始评估」运行质量扫描后，六个维度会显示各自扫了什么、哪几个已经通过。') }} </p>
           </div>
 
           <section
@@ -555,7 +555,7 @@
                     >
                       {{ selectedDatasource.hasReport
                         ? $t('所有表都已确认身份键（主键或业务键），可识别性维度已具备计分依据。')
-                        : $t('该数据源还没有评估结果：评估完成后，这里会列出没有主键、需要确认业务键的表。') }}
+                        : $t('该数据来源还没有评估结果：评估完成后，这里会列出没有主键、需要确认业务键的表。') }}
                     </p>
                   </a-spin>
                 </section>
@@ -616,7 +616,7 @@
                     <p class="quality-center-reference-form-lead"> {{ $t('把「要检查的字段」与「权威清单」配对：重新评估时，要检查字段的每个取值都会与清单取值字段的完整取值集合逐一核对，不在清单里的值记为「不准确」，计入准确性得分。') }} </p>
                     <div class="quality-center-reference-form-grid">
                       <label class="quality-center-reference-field">
-                        <span>{{ $t('要检查的表') }} <em>{{ $t('本数据源里的表') }}</em></span>
+                        <span>{{ $t('要检查的表') }} <em>{{ $t('本数据来源里的表') }}</em></span>
                         <a-select v-model:value="referenceForm.target_table" size="small" :placeholder="$t('选择表')" :options="targetTableOptions" />
                       </label>
                       <label class="quality-center-reference-field">
@@ -624,7 +624,7 @@
                         <a-select v-model:value="referenceForm.target_field" size="small" :placeholder="$t('选择字段')" :options="targetFieldOptions" :disabled="!referenceForm.target_table" />
                       </label>
                       <label class="quality-center-reference-field">
-                        <span>{{ $t('权威清单文件') }} <em>{{ $t('同项目的文件型数据源') }}</em></span>
+                        <span>{{ $t('权威清单文件') }} <em>{{ $t('同项目的文件型数据来源') }}</em></span>
                         <a-select v-model:value="referenceForm.ref_datasource_id" size="small" :placeholder="$t('选择清单文件')" :options="fileDatasourceOptions" @change="value => { referenceForm.ref_table = ''; referenceForm.ref_field = ''; loadReferenceSchema(value) }" />
                       </label>
                       <label class="quality-center-reference-field">
@@ -983,9 +983,9 @@ const props = defineProps({
   open: { type: Boolean, default: false },
   projectId: { type: [Number, String], default: '' },
   datasources: { type: Array, default: () => [] },
-  // 打开时预选的数据源（从树徽标/树行动作/画布入口带入）
+  // 打开时预选的数据来源（从树徽标/树行动作/画布入口带入）
   initialDatasourceId: { type: [Number, String], default: '' },
-  // 处置标记保存后父级自增，触发当前数据源问题明细重载
+  // 处置标记保存后父级自增，触发当前数据来源问题明细重载
   findingsRevision: { type: Number, default: 0 },
   scopeCanEdit: { type: Boolean, default: true },
   // 批量评估提交中（父级控制）
@@ -1049,7 +1049,7 @@ const selectedDatasource = computed(() => (
   props.datasources.find(item => String(item.id) === String(selectedId.value)) || null
 ))
 
-// ── 批量评估选择（P2）：勾选数据源后一次提交多个后台评估任务 ─────────────
+// ── 批量评估选择（P2）：勾选数据来源后一次提交多个后台评估任务 ─────────────
 const selectedSourceIds = ref(new Set())
 const selectedDatasourceList = computed(() => (
   props.datasources.filter(item => selectedSourceIds.value.has(String(item.id)))
@@ -1110,7 +1110,7 @@ const dimensionRows = computed(() => {
 })
 
 // ── 合并后的运行视图：进度 / 结论 / AI 解读 / 执行明细都在中心内展示 ──────
-// 当前选中数据源对应的运行（运行 store 是单运行视图，数据源不一致时按最近运行加载）
+// 当前选中数据来源对应的运行（运行 store 是单运行视图，数据来源不一致时按最近运行加载）
 const centerRun = computed(() => {
   const run = qualityRunStore.activeRun
   const source = selectedDatasource.value
@@ -1230,7 +1230,7 @@ const nextStepGuidance = computed(() => {
   if (!centerRun.value && !source.hasReport) {
     return {
       level: 'idle',
-      title: t('该数据源还没有评估结果'),
+      title: t('该数据来源还没有评估结果'),
       detail: t('点击「开始评估」运行质量扫描，完成后这里会显示六维评分、问题明细与下一步建议。'),
       primary: { label: t('开始评估'), action: 'assess' },
     }
@@ -1414,7 +1414,7 @@ function syncIdentityDrafts() {
   identityDraft.value = draft
 }
 
-// ── 采样预算（第二批）：数据源级每表采样行数，影响样本画像与口径建议 ──
+// ── 采样预算（第二批）：数据来源级每表采样行数，影响样本画像与口径建议 ──
 const samplingConfig = ref({ limit_per_table: 200 })
 const samplingSaving = ref(false)
 const samplingBudgetOptions = [50, 200, 500, 1000].map(value => ({ value, label: t('采样 {0}', [value]) }))
@@ -1454,7 +1454,7 @@ async function saveSamplingLimit(value = 200) {
   }
 }
 
-// ── 准确性比对基准：把要检查的字段与权威取值清单（文件型数据源字段）配对 ──
+// ── 准确性比对基准：把要检查的字段与权威取值清单（文件型数据来源字段）配对 ──
 const referenceBindings = ref([])
 const referenceBindingFormVisible = ref(false)
 const referenceBindingSaving = ref(false)
@@ -1465,7 +1465,7 @@ const referenceSchemaTables = ref([])
 const fileDatasourceOptions = computed(() => (
   props.datasources
     .filter(item => item.isFileKind && Number(item.id) !== Number(selectedId.value))
-    .map(item => ({ value: Number(item.id), label: item.name || t('数据源 {0}', [item.id]) }))
+    .map(item => ({ value: Number(item.id), label: item.name || t('数据来源 {0}', [item.id]) }))
 ))
 
 async function loadReferenceBindings() {
@@ -1502,7 +1502,7 @@ function optionLabelWithComment(name = '', comment = '') {
   return clean && clean !== name ? `${clean}（${name}）` : name
 }
 
-// 权威清单侧的表/字段中文名（参考数据源 Schema 自带注释）
+// 权威清单侧的表/字段中文名（参考数据来源 Schema 自带注释）
 const referenceTableLabelMap = computed(() => {
   const map = {}
   for (const table of referenceSchemaTables.value) {
@@ -1639,7 +1639,7 @@ function removeReferenceBinding(binding = {}) {
 
 function referenceSourceName(refDatasourceId = 0) {
   const source = props.datasources.find(item => Number(item.id) === Number(refDatasourceId))
-  return source?.name || t('数据源 {0}', [refDatasourceId])
+  return source?.name || t('数据来源 {0}', [refDatasourceId])
 }
 
 // 打开比对基准配置：切到「准确性比对基准」页签并展开新增表单
@@ -1989,7 +1989,7 @@ function buildFindingGroups(rows = []) {
   })
 }
 
-// ── 问题明细：按数据源拉取治理侧最新事实（含用户处置状态） ──────────────
+// ── 问题明细：按数据来源拉取治理侧最新事实（含用户处置状态） ──────────────
 
 function normalizeFinding(item = {}) {
   const sourceRef = item.source_ref && typeof item.source_ref === 'object' ? item.source_ref : {}
@@ -2041,7 +2041,7 @@ function normalizeFinding(item = {}) {
 }
 
 async function loadFindings() {
-  // 自动改动清单是**项目级**事实：放在入口，避免"没有选中数据源/没有问题明细就早返回"时入口不出现
+  // 自动改动清单是**项目级**事实：放在入口，避免"没有选中数据来源/没有问题明细就早返回"时入口不出现
   void loadTypeChanges()
   const datasource = selectedDatasource.value
   if (!datasource?.id || !props.projectId) {
@@ -2097,7 +2097,7 @@ watch(() => props.open, (nextOpen) => {
   void loadQualityDimensionDefinitions()
 })
 
-// 数据源列表异步到达时补选默认项
+// 数据来源列表异步到达时补选默认项
 watch(() => props.datasources, (nextList) => {
   if (!nextList.length || !props.open) return
   const current = String(selectedId.value || '')
@@ -2143,8 +2143,8 @@ const filteredFindingGroups = computed(() => buildFindingGroups(filteredFindings
 const findingsEmptyText = computed(() => {
   if (findingsLoading.value) return t('问题明细加载中…')
   if (findingsError.value) return findingsError.value
-  if (!selectedDatasource.value?.hasReport) return t('该数据源还没有质量评估结果，可以先发起评估。')
-  if (!findings.value.length) return t('该数据源没有已记录的质量问题。')
+  if (!selectedDatasource.value?.hasReport) return t('该数据来源还没有质量评估结果，可以先发起评估。')
+  if (!findings.value.length) return t('该数据来源没有已记录的质量问题。')
   if (!filteredFindings.value.length) return t('没有符合当前筛选条件的问题，试试放宽筛选条件。')
   return ''
 })
@@ -2216,8 +2216,8 @@ function exportFindingsCsv() {
     message.warning(t('当前没有可导出的问题'))
     return
   }
-  const datasourceName = selectedDatasource.value?.name || t('数据源')
-  const header = [t('数据源'), t('表'), t('字段'), t('维度'), t('级别'), t('阻断'), t('状态'), t('影响行数'), t('定位行'), t('示例值'), t('问题描述'), t('处理建议'), t('处置说明')]
+  const datasourceName = selectedDatasource.value?.name || t('数据来源')
+  const header = [t('数据来源'), t('表'), t('字段'), t('维度'), t('级别'), t('阻断'), t('状态'), t('影响行数'), t('定位行'), t('示例值'), t('问题描述'), t('处理建议'), t('处置说明')]
   const lines = rows.map(finding => [
     datasourceName,
     finding.tableName,
@@ -2341,7 +2341,7 @@ const typeChangeColumns = computed(() => ([
 ]))
 
 async function loadTypeChanges() {
-  // 按**项目**取（不绑定当前选中的数据源）：自动改动是项目级事实，绑数据源会让入口时有时无。
+  // 按**项目**取（不绑定当前选中的数据来源）：自动改动是项目级事实，绑数据来源会让入口时有时无。
   if (!props.projectId) {
     typeChanges.value = []
     return
@@ -2522,7 +2522,7 @@ function formatSampleValue(value) {
   background: #fff;
 }
 
-/* ── 左侧数据源列表 ─────────────────────────────────────────────────── */
+/* ── 左侧数据来源列表 ─────────────────────────────────────────────────── */
 .quality-center-sources {
   min-width: 0;
   min-height: 0;

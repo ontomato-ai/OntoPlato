@@ -46,8 +46,8 @@ const props = defineProps({
 })
 
 /**
- * 空态能力卡里的「从数据源导入」交给壳处理（资料库是壳自有面板）：
- * 壳会打开「数据源」模块，那里上传的文件型数据源解析后会作为资料汇总到资料库。
+ * 空态能力卡里的「从数据来源导入」交给壳处理（资料库是壳自有面板）：
+ * 壳会打开「数据来源」模块，那里上传的文件型数据来源解析后会作为资料汇总到资料库。
  */
 const emit = defineEmits(['open-datasource'])
 
@@ -59,7 +59,7 @@ const query = ref('')
 const resources = ref([])
 /**
  * 来源筛选（用户 2026-09-25）：不再有「全部」，只分「用户上传」与「生成的产物」两类，
- * 默认停在「用户上传」。用户上传＝用户/数据源进来的资料；产物＝AI 生成的文档与附件。
+ * 默认停在「用户上传」。用户上传＝用户/数据来源进来的资料；产物＝AI 生成的文档与附件。
  */
 const sourceFilter = ref('user_uploaded')
 const uploading = ref(false)
@@ -109,7 +109,7 @@ const MODULE_LABELS = {
   workspace_script: t('工作台脚本'),
   knowledge_extraction: t('知识提取'),
   ontology_modeling: t('本体建模'),
-  data_access: t('数据源'),
+  data_access: t('数据来源'),
   cleaning: t('数据映射'),
   quality: t('数据质量'),
   project_workbench: t('工作台'),
@@ -153,7 +153,7 @@ watch(() => visibleResources.value.length, (len) => {
   if (page.value > maxPage) page.value = maxPage
 })
 
-/** 卡片上的「生成方式」：AI 生成的写清来源（对话产物/数据源/分组），用户上传的标注来源模块。 */
+/** 卡片上的「生成方式」：AI 生成的写清来源（对话产物/数据来源/分组），用户上传的标注来源模块。 */
 function cardOriginLabel(resource) {
   const moduleLabel = MODULE_LABELS[String(resource.metadata?.module || '').toLowerCase()] || ''
   if (sourceOf(resource) === 'ai_generated') {
@@ -645,7 +645,7 @@ onBeforeUnmount(() => {
         <span>{{ loadError }}</span>
         <a-button size="small" @click="loadResources">{{ $t('重试') }}</a-button>
       </div>
-      <!-- 整库为空（用户 2026-09-25）：与数据源/知识资产等模块的空态同一口径——
+      <!-- 整库为空（用户 2026-09-25）：与数据来源/知识资产等模块的空态同一口径——
            不给一句干巴巴的提示，直接展示平台能力 + 点击快捷添加（两张卡都是真实动作）。 -->
       <section
         v-else-if="!resources.length && !query"
@@ -673,15 +673,15 @@ onBeforeUnmount(() => {
           <button
             type="button"
             class="document-library__onboarding-card"
-            :aria-label="$t('从数据源导入资料')"
+            :aria-label="$t('从数据来源导入资料')"
             @click="emit('open-datasource')"
           >
             <span class="document-library__onboarding-icon"><DatabaseOutlined /></span>
             <span class="document-library__onboarding-body">
-              <strong>{{ $t('从数据源导入') }}</strong>
-              <em>{{ $t('在「数据源」里上传文件型数据源，解析后的表与字段会作为资料汇总到这里') }}</em>
+              <strong>{{ $t('从数据来源导入') }}</strong>
+              <em>{{ $t('在「数据来源」里上传文件型数据来源，解析后的表与字段会作为资料汇总到这里') }}</em>
             </span>
-            <span class="document-library__onboarding-cta">{{ $t('去数据源') }}</span>
+            <span class="document-library__onboarding-cta">{{ $t('去数据来源') }}</span>
           </button>
         </div>
       </section>
@@ -690,7 +690,7 @@ onBeforeUnmount(() => {
         :description="query
           ? $t('没有匹配的文档资料')
           : (sourceFilter === 'user_uploaded'
-            ? $t('还没有用户上传的资料。点右上角「上传文档」，或从数据源导入。')
+            ? $t('还没有用户上传的资料。点右上角「上传文档」，或从数据来源导入。')
             : $t('还没有生成的产物。在 AI 对话里生成访谈纪要、需求文档或流程文档后会出现在这里。'))"
         class="document-library__empty"
       />

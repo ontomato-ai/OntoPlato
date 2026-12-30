@@ -43,8 +43,8 @@ import { EMBEDDING_MAX_BATCH_SIZE } from "./gateway-client";
 import { chatModelSelectionCheckRequestSchema, reasoningSelectionSchema } from "@ontomato/contracts/model-settings";
 import { runtimeEmbeddingsRequestSchema } from "@ontomato/contracts/runtime-embeddings";
 import { litellmEntry } from "./model";
-import { SESSION_FILE_MAX_BYTES } from "@ontomato/contracts/session-file";
-import { USER_ATTACHMENT_MAX_BYTES, userAttachmentSchema } from "@ontomato/contracts/user-attachments";
+import { modelCallStatsQuerySchema } from "@ontomato/contracts/model-call-usage";
+import { userAttachmentSchema } from "@ontomato/contracts/user-attachments";
 import {
   ENGINE_PLUGIN_MAX_PACKAGE_BYTES,
   RUNTIME_ENGINE_PLUGIN_PATHS,
@@ -55,10 +55,7 @@ import {
 } from "@ontomato/contracts/execution-engine-plugins";
 import { canManageEnginePlugins } from "./skills";
 
-const base64Length = (bytes: number) => Math.ceil(bytes / 3) * 4;
-const maxSessionFileBase64Length = base64Length(SESSION_FILE_MAX_BYTES);
 const sessionFileUploadSchema = z.object({ bytes: z.string() }).strict();
-const maxUserAttachmentBase64Length = base64Length(USER_ATTACHMENT_MAX_BYTES);
 const userAttachmentUploadSchema = z.object({ name: z.string(), bytes: z.string() }).strict();
 /** The bytes of canonical base64 (no whitespace, exact padding), else null. */
 function canonicalBase64(encoded: string) {
@@ -166,27 +163,21 @@ export function createRuntimeHttp(runtime: AgentRuntime) {
     }),
   );
   // Allow JSON syntax and formatting in addition to a full-size encoded file.
-  app.post("/v1/sessions/:sessionId/files", express.json({ limit: maxSessionFileBase64Length + 1024 }), route(async (req, res) => {
+  app.post("/v1/sessions/:sessionId/files", express.json({ limit: Number.POSITIVE_INFINITY }), route(async (req, res) => {
     const ctx = scope(req), sessionId = runtimeIdSchema.parse(req.params.sessionId);
     const { bytes: encoded } = sessionFileUploadSchema.parse(req.body);
-    if (encoded.length > maxSessionFileBase64Length)
-      throw new RuntimeError(413, "SESSION_FILE_TOO_LARGE", "The session file exceeds the size limit");
     const bytes = canonicalBase64(encoded);
-    if (!bytes?.length)
-      throw new RuntimeError(400, "INVALID_SESSION_FILE", "Expected a nonempty canonical base64 file");
-    if (bytes.length > SESSION_FILE_MAX_BYTES)
-      throw new RuntimeError(413, "SESSION_FILE_TOO_LARGE", "The session file exceeds the size limit");
+    if (bytes === null)
+      throw new RuntimeError(400, "INVALID_SESSION_FILE", "Expected a canonical base64 file");
     res.status(201).json(await runtime.stageFile(ctx.scope, sessionId, bytes));
   }));
-  // Room for JSON syntax and a file name next to a full-size encoded file.
-  app.post("/v1/sessions/:sessionId/inputs", express.json({ limit: maxUserAttachmentBase64Length + 4096 }), route(async (req, res) => {
+  // No application-level attachment size limit: files are bounded only by the available
+  // transport, memory and workspace storage of the deployment.
+  app.post("/v1/sessions/:sessionId/inputs", express.json({ limit: Number.POSITIVE_INFINITY }), route(async (req, res) => {
     const ctx = scope(req), sessionId = runtimeIdSchema.parse(req.params.sessionId);
     const { name, bytes: encoded } = userAttachmentUploadSchema.parse(req.body);
-    const tooLarge = () => new RuntimeError(413, "USER_ATTACHMENT_TOO_LARGE", "The file exceeds the size limit");
-    if (encoded.length > maxUserAttachmentBase64Length) throw tooLarge();
     const bytes = canonicalBase64(encoded);
     if (!bytes) throw new RuntimeError(400, "INVALID_USER_ATTACHMENT", "Expected a canonical base64 file");
-    if (bytes.length > USER_ATTACHMENT_MAX_BYTES) throw tooLarge();
     res.status(201).json(await runtime.writeInput(ctx.scope, sessionId, name, bytes));
   }));
   app.get("/v1/sessions/:sessionId/inputs/content", route(async (req, res) => {
@@ -533,6 +524,33 @@ export function createRuntimeHttp(runtime: AgentRuntime) {
     identity(req);
     res.json(await runtime.logs.query(req.query));
   }));
+  app.get("/v1/model-calls/stats", route(async (req, res) => {
+    const ctx = scope(req);
+    const query = modelCallStatsQuerySchema.parse(req.query);
+    const stats = await runtime.store.modelCallStats(ctx.scope, query);
+    const total = stats.byModel.reduce(
+      (sum, row) => ({
+        calls: sum.calls + row.calls,
+        failures: sum.failures + row.failures,
+        aborted: sum.aborted + row.aborted,
+        durationMs: sum.durationMs + row.durationMs,
+        totalTokens: sum.totalTokens + row.totalTokens,
+      }),
+      { calls: 0, failures: 0, aborted: 0, durationMs: 0, totalTokens: 0 },
+    );
+    res.json({
+      domainId: stats.domainId,
+      from: stats.from,
+      to: stats.to,
+      totalCalls: total.calls,
+      totalFailures: total.failures,
+      totalAborted: total.aborted,
+      totalDurationMs: total.durationMs,
+      totalTokens: total.totalTokens,
+      byModel: stats.byModel,
+      byDay: stats.byDay,
+    });
+  }));
   app.get("/v1/engines", route(async (req, res) => {
     identity(req);
     res.json(runtime.options.engineRegistry.catalog());
@@ -577,6 +595,22 @@ export function createRuntimeHttp(runtime: AgentRuntime) {
     const controller = new AbortController();
     res.on("close", () => controller.abort());
     res.json(await runtime.gateway.discover(draft, controller.signal));
+  }));
+  app.post("/v1/models/transcribe", route(async (req, res) => {
+    const ctx = scope(req);
+    if (ctx.host.id !== "workbench") throw new RuntimeError(403, "FORBIDDEN", "Transcription requires the Workbench service");
+    const { connection, model, wav } = z.object({
+      connection: z.string().min(1).max(200), model: z.string().min(1).max(200),
+      wav: z.string().min(60).max(2_570_000).regex(/^[A-Za-z0-9+/]+={0,2}$/),
+    }).strict().parse(req.body);
+    const controller = new AbortController();
+    res.on("close", () => controller.abort());
+    const entry = await runtime.models.resolveTranscription(ctx.scope.domainId, connection, model);
+    const lease = await runtime.gateway.lease({ [model]: entry });
+    try {
+      const result = await runtime.gateway.transcribe(lease, model, wav, ctx.correlationId, controller.signal);
+      if (!controller.signal.aborted) res.json(result);
+    } finally { await runtime.gateway.release(lease); }
   }));
   /** One direct tool-less chat completion using a configured domain model (e.g., fast column lineage). */
   app.post("/v1/models/chat", route(async (req, res) => {

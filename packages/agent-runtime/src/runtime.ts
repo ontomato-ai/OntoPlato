@@ -20,7 +20,7 @@ import { mkdir, chmod, readFile, rm } from "node:fs/promises";
 import { CodeExecutor } from "./code";
 import { removeWorkerFiles, type WorkerPolicy } from "./worker";
 import { randomUUID } from "node:crypto";
-import { bindPlatformTools } from "./platform-tools";
+import { bindPlatformTools, declarePlatformTools } from "./platform-tools";
 import path from "node:path";
 import {
   runtimeStartRunRequestSchema,
@@ -44,8 +44,9 @@ import type {
   RuntimeStreamFrame,
   RuntimeToolResult,
 } from "@ontomato/contracts/agent-runtime-events";
-import type { RuntimeStopReason } from "@ontomato/contracts/agent-runtime-values";
+import type { RuntimeJsonObject, RuntimeStopReason } from "@ontomato/contracts/agent-runtime-values";
 import { RuntimeStore, digest, canonical, type Scope } from "./store";
+import { sanitizeJsonb } from "./jsonb";
 import {
   domainSkillDirectory,
   preloadedSkillDocument,
@@ -201,9 +202,9 @@ export class AgentRuntime {
   constructor(readonly options: RuntimeOptions) {
     modelKeySealKey(options.modelRuntimeToken);
     this.store = options.store;
-    this.startups = new Semaphore(options.startupConcurrency, options.startupQueueCapacity);
-    this.preparations = new Semaphore(options.preparationConcurrency ?? 1, options.startupQueueCapacity);
-    this.rootExecutions = new Semaphore(options.executionConcurrency ?? 2, options.startupQueueCapacity);
+    this.startups = new Semaphore(options.startupConcurrency ?? 10, options.startupQueueCapacity);
+    this.preparations = new Semaphore(options.preparationConcurrency ?? 4, options.startupQueueCapacity);
+    this.rootExecutions = new Semaphore(options.executionConcurrency ?? 10, options.startupQueueCapacity);
     this.channel = new AgentChannel(this);
     this.logs = new ServiceLogStore("agent-runtime", this.store.connectionString, this.store.schema, runtimeLogging.warn);
     this.mcp = new RuntimeMcpServices(this.store);
@@ -574,7 +575,7 @@ export class AgentRuntime {
   async updateHostContext(scope: Scope,runId: string,context: string) {
     const active=this.active.get(key(scope,runId))!;
     active.run.definition.context=context;
-    await this.store.pool.query(`UPDATE ${this.store.table("runs")} SET run=jsonb_set(run,'{definition,context}',$4::jsonb) WHERE host_id=$1 AND domain_id=$2 AND id=$3`,[scope.hostId,scope.domainId,runId,JSON.stringify(context)]);
+    await this.store.pool.query(`UPDATE ${this.store.table("runs")} SET run=jsonb_set(run,'{definition,context}',$4::jsonb) WHERE host_id=$1 AND domain_id=$2 AND id=$3`,[scope.hostId,scope.domainId,runId,JSON.stringify(sanitizeJsonb(context))]);
   }
   acceptsInput(scope: Scope, runId: string) { const active=this.active.get(key(scope,runId));return !!active && !active.sealed; }
   /** Inputs already handed to the engine but not yet consumed by the model. */
@@ -924,8 +925,60 @@ export class AgentRuntime {
     const { scope, run, controller } = active;
     const signal = controller.signal;
     const timings = new RunPerformance();
+    let openModelCall: { id: string; startedAt: number } | null = null;
+    const modelBase = {
+      model: config.name,
+      provider: config.provider,
+      upstream: config.upstream,
+      engine: plugin.id,
+    };
+    const beginModelCall = async () => {
+      if (openModelCall) {
+        // A second start before an end means the previous call never reported its boundary.
+        await endModelCall("failed", { errorMessage: "Model call ended without an end marker" });
+      }
+      const id = randomUUID(), startedAt = Date.now();
+      openModelCall = { id, startedAt };
+      try {
+        await this.store.startModelCall(scope, run.id, {
+          id,
+          sessionId: run.sessionId,
+          startedAt: new Date(startedAt).toISOString(),
+          ...modelBase,
+        });
+      } catch (error) {
+        openModelCall = null;
+        runtimeLogger.error("Model call ledger start failed", runtimeDiagnostic(error));
+      }
+    };
+    const endModelCall = async (
+      status: "completed" | "failed" | "aborted",
+      meta: { stopReason?: string | null; errorMessage?: string | null; usage?: unknown; model?: string | null; api?: string | null } = {},
+    ) => {
+      const call = openModelCall;
+      if (!call) return;
+      openModelCall = null;
+      const endedAt = Date.now();
+      const patch: RuntimeJsonObject = {
+        status,
+        endedAt: new Date(endedAt).toISOString(),
+        durationMs: Math.max(0, endedAt - call.startedAt),
+        stopReason: meta.stopReason ?? null,
+        errorMessage: meta.errorMessage ?? null,
+        usage: meta.usage && typeof meta.usage === "object" ? meta.usage as RuntimeJsonObject : null,
+        ...(meta.model ? { reportedModel: meta.model } : {}),
+        ...(meta.api ? { api: meta.api } : {}),
+      };
+      try {
+        await this.store.finishModelCall(scope, run.id, call.id, patch);
+      } catch (error) {
+        runtimeLogger.error("Model call ledger finish failed", runtimeDiagnostic(error));
+      }
+    };
+    const statusForStop = (value: RuntimeStopReason | string | null | undefined): "completed" | "failed" | "aborted" =>
+      value === "error" ? "failed" : value === "aborted" ? "aborted" : "completed";
     let reason: RuntimeStopReason = "error";
-    let failure: string | null;
+    let failure: string | null | undefined;
     let closeMcp: (() => Promise<void>) | undefined;
     let releaseExecution: (() => void) | undefined;
     try {
@@ -953,13 +1006,21 @@ export class AgentRuntime {
         const services = await this.mcp.resolve(scope, request.definition.externalMcp.map(ref => ref.id));
         const knowledge = active.businessCallbacks?.knowledge;
         if (knowledge) services.push({
-          id: `knowledge-${run.id}`, name: "Ontology-enhanced knowledge",
+          id: `knowledge-${run.id}`, name: "Ontology-enhanced knowledge", fixedToolNames: true,
           url: knowledge.baseUrl,
           headers: { [knowledge.credentialHeader]: knowledge.credential, "X-Ontomato-Run-Id": run.id },
         });
-        const mcp = await connectMcp(services, run.correlationId, signal);
-        closeMcp = mcp.close;
         const { workspaceId } = await this.store.session(scope, run.sessionId);
+        const reserved = declarePlatformTools({
+          engineToolNames: plugin.nativeTools,
+          hasChannel: Boolean(run.channel),
+          hasWorkspaceCommit: Boolean(workspaceId),
+          hasPresentation: Boolean(presentationCallback),
+        });
+        const mcp = await connectMcp(services, run.correlationId, signal, [
+          ...plugin.nativeTools, ...reserved.tools.map(({ name }) => name),
+        ]);
+        closeMcp = mcp.close;
         const bound = bindPlatformTools({
           runId: run.id,
           engineToolNames: plugin.nativeTools,
@@ -1030,8 +1091,19 @@ export class AgentRuntime {
           context: [handoff, run.definition.context].filter(Boolean).join("\n\n") || null,
           input: { id: openingInputId, message: input, context: null },
           host: {
-            emit: fact => {
+            emit: async fact => {
               timings.fact(fact);
+              if (fact.type === "model_call_start") await beginModelCall();
+              else if (fact.type === "model_call_end") {
+                const meta = fact.meta;
+                await endModelCall(statusForStop(meta.stopReason), {
+                  stopReason: meta.stopReason ?? null,
+                  errorMessage: meta.errorMessage ?? null,
+                  usage: meta.usage,
+                  model: meta.model ?? null,
+                  api: meta.api ?? null,
+                });
+              }
               return turn.fact(fact);
             },
             invokeTool: call => bound.invoke({ ...call, signal: AbortSignal.any([signal, call.signal]) }),
@@ -1052,6 +1124,10 @@ export class AgentRuntime {
       reason = active.inputError ? "error" : signal.aborted ? stopReason(signal) : "error";
       failure = active.inputError?.message ?? (signal.aborted ? stopMessage(signal) : safeMessage(error));
     } finally {
+      if (openModelCall) await endModelCall(statusForStop(reason), {
+        stopReason: reason,
+        errorMessage: failure ?? null,
+      });
       active.sealed = true;
       active.steering.abort();
       try {

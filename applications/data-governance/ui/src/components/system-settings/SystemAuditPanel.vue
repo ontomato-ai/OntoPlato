@@ -109,7 +109,7 @@ const SUBJECT_LABELS = {
   ontology_modeling_scope: t('本体建模范围'),
   ontology_model: t('本体模型'),
   ontology: t('本体'),
-  datasource: t('数据源'),
+  datasource: t('数据来源'),
   release_batch: t('发布批次'),
   release_target: t('发布目标'),
   project: t('项目'),

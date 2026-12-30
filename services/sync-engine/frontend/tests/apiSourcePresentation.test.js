@@ -74,7 +74,7 @@ test('多表、同名表保留完整来源和技术 ID，缺失绑定明确显�
   assert.ok(rows[1].technical.includes('full-resource-bbb'))
   assert.equal(rows[2].label, '绑定 #13（来源信息不可用）')
   assert.equal(policySourceBindings({ resource_binding_id: '11' }, bindings)[0].id, '11')
-  assert.equal(apiBindingPresentation({ id: 5 }).label, '未知数据源 · 绑定 #5')
+  assert.equal(apiBindingPresentation({ id: 5 }).label, '未知数据来源 · 绑定 #5')
 })
 
 test('搜索覆盖策略编号、批次、业务表和完整技术 ID', () => {
@@ -116,7 +116,7 @@ test('冻结 scope resources 保留多源与明确配对，补齐资源及绑定
     resources: [{ resource_id: 'ignored' }],
   })
   assert.equal(rows.length, 4)
-  assert.deepEqual(rows.map(row => row.datasourceName), ['数据源 #7', '数据源 #8', '未知数据源', '未知数据源'])
+  assert.deepEqual(rows.map(row => row.datasourceName), ['数据来源 #7', '数据来源 #8', '未知数据来源', '未知数据来源'])
   assert.deepEqual(rows.map(row => [row.bindingId, row.resourceId]), [['11', 'r1'], ['12', 'r1'], ['', 'r2'], ['13', '']])
   assert.equal(rows[2].tableLabel, '')
   assert.equal(rows[2].tableName, '资源 r2')
@@ -132,7 +132,7 @@ test('API dispatch 自身冻结 resources 和资源 ID 回退，技术 ID 不冒
   assert.equal(rows.length, 3)
   assert.deepEqual(rows.map(row => row.tableLabel), ['', '', ''])
   assert.deepEqual(rows.map(row => row.tableName), ['orders', '资源 other', '绑定 #22'])
-  assert.ok(rows.every(row => row.datasourceName === '数据源 #9'))
+  assert.ok(rows.every(row => row.datasourceName === '数据来源 #9'))
   assert.equal(rows[0].resourceId, 'full-resource-id')
 })
 

@@ -1,8 +1,10 @@
+import { readReportEdit } from "./report-edits";
 import { appWorkspaceSlot, appBuilderProjectStore } from "../app-builder/project-store";
 import { authorizeBuilderProject, ensureMaterializedWorkspace } from "../app-builder/project-service";
 import { requireAgent } from "./authorization";
 import { closeGovernanceWindow } from "./governance";
 import { closeAuthoringRun } from "./authoring";
+import { recordSettledQaTurnSafely } from "../audit/qa-records";
 import { pageSkillContextSchema } from "@ontomato/contracts/page-context";
 import { agentHostSendResultSchema, type AgentHostCreateSession, type AgentHostSendRequest } from "@ontomato/contracts/agent-host";
 import { resolveLocale, t } from "../../i18n";
@@ -124,6 +126,7 @@ export const assistantService = {
     input: {
       agentId?: string;
       workspaceId?: string;
+      archived?: boolean;
       limit: number;
       cursor?: string;
     },
@@ -137,6 +140,7 @@ export const assistantService = {
             id: z.string().uuid(),
             agentId: z.string().optional(),
             workspaceId: z.string().optional(),
+            archived: z.literal(true).optional(),
           })
           .strict()
           .parse(JSON.parse(Buffer.from(input.cursor, "base64url").toString()));
@@ -144,11 +148,12 @@ export const assistantService = {
         throw new HttpError(400, "Invalid session cursor", "INVALID_REQUEST");
       }
     }
-    if (cursor && (cursor.agentId !== input.agentId || cursor.workspaceId !== input.workspaceId))
+    if (cursor && (cursor.agentId !== input.agentId || cursor.workspaceId !== input.workspaceId || Boolean(cursor.archived) !== Boolean(input.archived)))
       throw new HttpError(400, "Cursor filters differ");
     const { items, next } = await readOwnedSessionDirectoryPage(owner, {
       agentId: input.agentId,
       workspaceId: input.workspaceId,
+      ...(input.archived ? { archived: true } : {}),
       limit: input.limit,
       paginate: true,
       after: cursor ? { updatedAt: cursor.updatedAt, id: cursor.id } : undefined,
@@ -161,6 +166,7 @@ export const assistantService = {
           id: next.id,
           agentId: input.agentId,
           workspaceId: input.workspaceId,
+          ...(input.archived ? { archived: true } : {}),
         })).toString("base64url")
         : null,
     };
@@ -229,6 +235,7 @@ export const assistantService = {
       ),
     );
     await assistantStore.settled(id);
+    await recordSettledQaTurnSafely(id, owner, sessionId);
   },
   /**
    * The datasets a normally finished answer cites: links and images of its own text that name a stored `.dataset.json`,
@@ -413,7 +420,9 @@ export const assistantService = {
         const { findSettledAgentPageQuestionMessage } = await import("../product-panels/operations");
         const settled = await findSettledAgentPageQuestionMessage(owner, credentials.locale, input.replyTo);
         if (settled) {
-          throw new HttpError(409, settled.message, "CONFIRMATION_ALREADY_SETTLED");
+          // Keep the stable transport code for legacy callers, but retain the exact
+          // structured state (executed/unknown/refused/cancelled/...) for the UI.
+          throw new HttpError(409, settled.message, "CONFIRMATION_ALREADY_SETTLED", { ...settled });
         }
       }
       throw error;
@@ -604,11 +613,14 @@ export const assistantService = {
       throw new HttpError(404, "Artifact not found");
     return a;
   },
-  async content(sessionId: string, id: string, owner: AssistantOwner) {
-    await this.artifact(sessionId, id, owner);
+  async originalArtifactContent(artifact: RuntimeArtifact, owner: AssistantOwner) {
     return new RuntimeClient(owner.domainId, undefined, owner.userId).bytes(
-      `/v1/artifacts/${id}/content`,
+      `/v1/artifacts/${artifact.id}/content`,
     );
+  },
+  async content(sessionId: string, id: string, owner: AssistantOwner) {
+    const artifact = await this.artifact(sessionId, id, owner);
+    return (await readReportEdit(artifact))?.markdown ?? this.originalArtifactContent(artifact, owner);
   },
   async resolve(
     sessionId: string,

@@ -86,28 +86,36 @@ public class ApplicationController {
     public record PanelRegistration(PanelEntry entry, List<ApplicationPanelUse> panelUses,
                                     ApplicationCatalog.Declaration declaration, List<String> initialOpenEntryIds,
                                     String framePanelId, JsonNode theme, ApplicationCatalog.Delivery delivery,
-                                    Boolean allowStandalone, String category,
+                                    Boolean allowStandalone, Boolean allowSharing, String category,
                                     String draftOwnerUserId, List<String> draftCoauthorIds) {
         public PanelRegistration(PanelEntry entry, List<ApplicationPanelUse> panelUses,
                                  ApplicationCatalog.Declaration declaration, List<String> initialOpenEntryIds) {
-            this(entry, panelUses, declaration, initialOpenEntryIds, null, null, null, null, null, null, null);
+            this(entry, panelUses, declaration, initialOpenEntryIds, null, null, null, null, null, null, null, null);
         }
         public PanelRegistration(PanelEntry entry, List<ApplicationPanelUse> panelUses,
                                  ApplicationCatalog.Declaration declaration, List<String> initialOpenEntryIds,
                                  String framePanelId, JsonNode theme, ApplicationCatalog.Delivery delivery) {
-            this(entry, panelUses, declaration, initialOpenEntryIds, framePanelId, theme, delivery, null, null, null, null);
+            this(entry, panelUses, declaration, initialOpenEntryIds, framePanelId, theme, delivery, null, null, null, null, null);
         }
         public PanelRegistration(PanelEntry entry, List<ApplicationPanelUse> panelUses,
                                  ApplicationCatalog.Declaration declaration, List<String> initialOpenEntryIds,
                                  String framePanelId, JsonNode theme, ApplicationCatalog.Delivery delivery,
                                  Boolean allowStandalone) {
-            this(entry, panelUses, declaration, initialOpenEntryIds, framePanelId, theme, delivery, allowStandalone, null, null, null);
+            this(entry, panelUses, declaration, initialOpenEntryIds, framePanelId, theme, delivery, allowStandalone, null, null, null, null);
         }
         public PanelRegistration(PanelEntry entry, List<ApplicationPanelUse> panelUses,
                                  ApplicationCatalog.Declaration declaration, List<String> initialOpenEntryIds,
                                  String framePanelId, JsonNode theme, ApplicationCatalog.Delivery delivery,
                                  Boolean allowStandalone, String category) {
-            this(entry, panelUses, declaration, initialOpenEntryIds, framePanelId, theme, delivery, allowStandalone, category, null, null);
+            this(entry, panelUses, declaration, initialOpenEntryIds, framePanelId, theme, delivery, allowStandalone, null, category, null, null);
+        }
+        public PanelRegistration(PanelEntry entry, List<ApplicationPanelUse> panelUses,
+                                 ApplicationCatalog.Declaration declaration, List<String> initialOpenEntryIds,
+                                 String framePanelId, JsonNode theme, ApplicationCatalog.Delivery delivery,
+                                 Boolean allowStandalone, String category, String draftOwnerUserId,
+                                 List<String> draftCoauthorIds) {
+            this(entry, panelUses, declaration, initialOpenEntryIds, framePanelId, theme, delivery,
+                allowStandalone, null, category, draftOwnerUserId, draftCoauthorIds);
         }
     }
     public record CatalogueFormTarget(String kind, String id, String objectType, String primaryKey) {}
@@ -116,9 +124,13 @@ public class ApplicationController {
             this(section, target, values, changedField, null);
         }
     }
-    public record IdentityUpdate(Map<String, String> names, Map<String, String> descriptions, String icon, Boolean allowStandalone) {
+    public record IdentityUpdate(Map<String, String> names, Map<String, String> descriptions, String icon,
+                                 Boolean allowStandalone, Boolean allowSharing) {
         public IdentityUpdate(Map<String, String> names, Map<String, String> descriptions, String icon) {
-            this(names, descriptions, icon, null);
+            this(names, descriptions, icon, null, null);
+        }
+        public IdentityUpdate(Map<String, String> names, Map<String, String> descriptions, String icon, Boolean allowStandalone) {
+            this(names, descriptions, icon, allowStandalone, null);
         }
     }
 

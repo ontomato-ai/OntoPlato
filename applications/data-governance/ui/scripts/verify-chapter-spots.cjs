@@ -54,7 +54,7 @@ const baseUrl = process.env.UI_BASE_URL || 'http://127.0.0.1:18182'
 
     // 逐章走到第一个真正的高亮节，确认聚光灯命中
     const cases = [
-      { chapter: '数据源', tip: '从这里接入', expectSpotlight: true },
+      { chapter: '数据来源', tip: '从这里接入', expectSpotlight: true },
       { chapter: '本体建模', tip: '两条建模路径', expectSpotlight: true },
       { chapter: '问数语义', tip: '在「问数语义」里沉淀', expectSpotlight: true },
     ]

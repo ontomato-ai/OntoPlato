@@ -1,4 +1,4 @@
-/** 多组加载器共享并发预算，避免一个数据源拆出的多类请求挤满后端连接池。 */
+/** 多组加载器共享并发预算，避免一个数据来源拆出的多类请求挤满后端连接池。 */
 export function createRequestLimiter(limit = 4) {
   const concurrency = Math.max(1, Math.floor(Number(limit) || 1))
   const queue = []

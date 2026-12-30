@@ -13,7 +13,7 @@
 | `docker-compose.autoupdate.yml` | 可选的 Watchtower 自动更新编排文件（仅建议用于开发/测试环境）。 |
 | `.env.example` | 环境变量参考模板，部署前复制为 `.env` 使用。 |
 | `initdb.sh` | PostgreSQL 首次初始化脚本，按 `.env` 中的 `DATA_ENGINE_DB` 创建数据引擎库（默认 `ontoplato_engine`）。 |
-| `prepare-env.py` | 为 `.env` 补齐缺失的服务内部与认证密钥（保留已有值），并执行 `agent-runtime` 沙箱预检（`--sandbox-preflight`）。 |
+| `prepare-env.py` | 为 `.env` 补齐缺失的服务内部、认证与 DataGov 共享密钥（保留已有值），并执行 `agent-runtime` 沙箱预检（`--sandbox-preflight`）。 |
 | `runtime_policy.py` | `prepare-env.py` 调用的辅助模块，用于加载 `agent-runtime` 宿主机 AppArmor/SELinux 策略并校验 Compose 安全配置。 |
 | `identity-plugins.example.yaml` | 外部身份插件登记清单模板（配合 `backend_data/identity-plugins/<插件ID>/` 使用）。 |
 

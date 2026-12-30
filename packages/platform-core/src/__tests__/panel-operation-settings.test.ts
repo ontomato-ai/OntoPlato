@@ -62,3 +62,32 @@ it("offers nothing for a conversation bound to no agent channel, and only for th
   answer = refusal(409, "SESSION_BUSY", "Busy");
   await expect(settings.read(sessionId)).rejects.toMatchObject({ status: 409, message: "Busy" });
 });
+
+it("exposes named host operations for owner-scoped unsettled reads and explicit write reconciliation", async () => {
+  const settings = createPanelOperationSettings() as ReturnType<typeof createPanelOperationSettings> & {
+    readUnsettledWrites?: () => Promise<unknown>;
+    reconcileUnsettledWrite?: (intentId: string) => Promise<unknown>;
+  };
+  const intentId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+  const listed = { items: [{
+    intentId, operationId: "modeling.gewu_writeOntology", label: "write", state: "unknown", action: "batch_write",
+    ontologyId: 9, expectedRevision: "-", scopeHash: "-", sessionId, rootSessionId: null, sourceKind: "agent-page",
+    counts: { objects: 4, attributes: 45, relationships: 7, domains: 0 }, scopeValid: true,
+    effectDigest: "d".repeat(64), canReconcile: true, nextStep: "explicit-owner-reconcile",
+  }], complete: true };
+  answer = { status: 200, body: listed };
+  expect(await settings.readUnsettledWrites!()).toEqual(listed);
+  const resolved = { intentId, alreadyRecorded: false, resolution: {
+    code: "GEWU_WRITE_NOT_APPLIED_VERIFIED", method: "trusted-ontology-readback",
+    verifiedAt: "2026-01-01T00:00:00.000Z", verifiedBy: "reader", effectDigest: "d".repeat(64),
+    target: { projectId: 7, ontologyId: 9, action: "batch_write" },
+    evidence: { status: "published", version: "v1.0", objectCount: 12, attributeCount: 139,
+      relationshipCount: 15, expectedKeyCount: 56, matchedKeyCount: 0 },
+  } };
+  answer = { status: 200, body: resolved };
+  expect(await settings.reconcileUnsettledWrite!(intentId)).toEqual(resolved);
+  expect(requests).toEqual([
+    { method: "GET", url: "/api/panel-operations/unsettled-writes", body: undefined },
+    { method: "POST", url: `/api/panel-operations/intents/${intentId}/reconcile-write`, body: { confirm: true } },
+  ]);
+});

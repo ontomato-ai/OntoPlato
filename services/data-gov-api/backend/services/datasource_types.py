@@ -10,6 +10,21 @@ from services.connector_manager import connector_manager
 
 RELATIONAL_SYNC_SOURCE_TYPES = connector_manager.get_relational_sync_source_types()
 DATABASE_SOURCE_TYPES = connector_manager.get_database_source_types() | {"sqlserver"}
+_DATASOURCE_TYPE_ALIASES = {
+    "postgres": "postgresql",
+    "pgsql": "postgresql",
+    "mssql": "sqlserver",
+    "sql_server": "sqlserver",
+    "sql-server": "sqlserver",
+}
+
+
+def normalize_datasource_type(value: object) -> str:
+    """Return the connector registry's canonical name for a user/AI alias."""
+    key = str(value or "").strip().lower()
+    return _DATASOURCE_TYPE_ALIASES.get(key, key)
+
+
 API_SOURCE_TYPES = connector_manager.get_api_source_types() | set(LEGACY_API_SOURCE_TYPES)
 ONLINE_STRUCTURED_SOURCE_TYPES = DATABASE_SOURCE_TYPES | API_SOURCE_TYPES
 FILE_SOURCE_TYPES = {"excel", "csv", "json", "parquet", "tsv", "sql"}
@@ -22,4 +37,3 @@ DOCUMENT_SOURCE_TYPES = {"document_source"}
 # 平台持久化来源（文件/staging/SQL 数据集）走 data_sync_source_rows_v1。
 # api_source / document_source / mongodb / redis 都没有 ⇒ 判定「不可解析」，保持阻断。
 RELATION_CONTEXT_SOURCE_TYPES = DATABASE_SOURCE_TYPES | LOCAL_STRUCTURED_SOURCE_TYPES
-

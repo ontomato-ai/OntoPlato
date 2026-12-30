@@ -324,6 +324,38 @@ class GatewayEgressTest(unittest.IsolatedAsyncioTestCase):
                                  timeout=16, **SAMPLES["embeddings"])
         self.assertEqual(wrapped, self.upstream[-1][0].content)
 
+    async def test_transcription_is_limited_to_leased_models_and_strips_egress_ticket(self):
+        wav = b"RIFF" + (36).to_bytes(4, "little") + b"WAVE" + b"fmt " + (16).to_bytes(4, "little")
+        wav += (1).to_bytes(2, "little") + (1).to_bytes(2, "little") + (16_000).to_bytes(4, "little")
+        wav += (32_000).to_bytes(4, "little") + (2).to_bytes(2, "little") + (16).to_bytes(2, "little")
+        wav += b"data" + (0).to_bytes(4, "little")
+        seen = []
+
+        async def transcription(_transport, request):
+            await request.aread()
+            seen.append(request)
+            return httpx.Response(200, json={"text": "spoken words"})
+
+        with patch.object(httpx.AsyncHTTPTransport, "handle_async_request", autospec=True, side_effect=transcription):
+            lease = self.store.issue({"public": Model(
+                {"model": "openai/funasr-paraformer-zh", "api_base": "https://upstream.test/v1", "api_key": "fixture-key", "timeout": 60},
+                {"mode": "transcription"},
+            )})
+            response = await self.client.post("/v1/audio/transcriptions", headers={"Authorization": f"Bearer {lease.token}"},
+                                              json={"model": "public", "wav": __import__("base64").b64encode(wav).decode()})
+            self.assertEqual(response.status_code, 200, f"{response.text}; upstream_calls={len(seen)}")
+            self.assertEqual(response.json(), {"text": "spoken words"})
+            wrong_mode = self.store.issue({"public": Model({"model": "openai/gpt-4o", "api_key": "fixture-key"}, {"mode": "chat"})})
+            refused = await self.client.post("/v1/audio/transcriptions", headers={"Authorization": f"Bearer {wrong_mode.token}"},
+                                             json={"model": "public", "wav": __import__("base64").b64encode(wav).decode()})
+            self.assertEqual(refused.status_code, 400, refused.text)
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(str(seen[0].url), "https://upstream.test/v1/audio/transcriptions")
+        self.assertNotIn(egress.TICKET_HEADER, seen[0].headers)
+        self.assertIn(b'filename="segment.wav"', seen[0].content)
+        self.assertIn(b'name="model"', seen[0].content)
+        self.assertIn(b'funasr-paraformer-zh', seen[0].content)
+
     async def test_embedding_dimensions_follow_the_lease_switch(self):
         for info, expected in (
             ({"dimensions": 3}, True),

@@ -3,6 +3,25 @@ import { z } from "zod";
 const id = z.string().trim().min(1).max(200);
 export const KNOWLEDGE_FILE_MAX_BYTES = 256 * 1024 * 1024;
 export const KNOWLEDGE_UPLOAD_MAX_BYTES = 512 * 1024 * 1024;
+const knowledgeMediaFormats = {
+  mp3: ["audio", "audio/mpeg"], wav: ["audio", "audio/wav"], m4a: ["audio", "audio/mp4"],
+  mp4: ["video", "video/mp4"], webm: ["video", "video/webm"],
+} as const;
+const knowledgeFileExtensions = ["pdf", "doc", "docx", "ppt", "pptx", "xls", "xlsx", "md", "markdown", "txt",
+  "htm", "html", "png", "jpg", "jpeg", "tif", "tiff", "bmp", "webp", ...Object.keys(knowledgeMediaFormats)];
+export const KNOWLEDGE_FILE_ACCEPT = knowledgeFileExtensions.map(extension => `.${extension}`).join(",");
+const fileExtension = (filename: string) => /\.([a-z0-9]+)$/i.exec(filename)?.[1]?.toLowerCase() ?? "";
+export function isKnowledgeFile(filename: string) { return knowledgeFileExtensions.includes(fileExtension(filename)); }
+export function knowledgeMediaFormat(filename: string) {
+  const extension = fileExtension(filename);
+  if (!Object.hasOwn(knowledgeMediaFormats, extension)) return undefined;
+  const [kind, mime] = knowledgeMediaFormats[extension as keyof typeof knowledgeMediaFormats];
+  return { kind, mime };
+}
+export const knowledgeMediaLocationSchema = z.object({
+  kind: z.literal("media"), startMs: z.number().int().nonnegative(), endMs: z.number().int().positive(),
+  track: z.enum(["audio", "video"]),
+}).refine(location => location.endMs > location.startMs, "Invalid media time range");
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 

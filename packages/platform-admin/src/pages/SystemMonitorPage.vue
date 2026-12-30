@@ -17,6 +17,7 @@ import { usePlatformHost } from "../context";
 import { useI18n } from "vue-i18n";
 import { formatReaderDateTime } from "@ontomato/foundation-ui/time";
 import { formatMemoryGB, formatUptime, type SystemStatus } from "../system-monitor";
+import ComplianceMonitorPanel from "../components/ComplianceMonitorPanel.vue";
 
 const { t, locale } = useI18n();
 const { api } = usePlatformHost();
@@ -239,12 +240,12 @@ onUnmounted(() => {
                 <el-icon><Coins /></el-icon>
                 {{ t("hotData.disk") }}
               </span>
-              <span class="resource-value" :style="{ color: diskColor }" :title="diskTooltip">
+              <span class="resource-value" :style="{ color: diskColor }" :data-tooltip="diskTooltip">
                 {{ diskUsage }}%
               </span>
             </div>
             <div v-for="disk in status.server.disk" :key="disk.partition" class="disk-row">
-              <span class="disk-partition" :title="disk.partition">{{ disk.partition }}</span>
+              <span class="disk-partition" :data-tooltip="disk.partition">{{ disk.partition }}</span>
               <el-progress
                 :percentage="disk.usage_percent"
                 :color="usageColor(disk.usage_percent)"
@@ -301,6 +302,7 @@ onUnmounted(() => {
         </div>
       </el-card>
     </template>
+    <ComplianceMonitorPanel />
   </div>
 </template>
 

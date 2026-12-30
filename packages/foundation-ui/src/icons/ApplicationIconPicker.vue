@@ -23,7 +23,7 @@ const options=computed(()=>domainApplicationIconKeys.filter(key=>(key+' '+names[
   <!-- With a heading, the icon held stands beside it; without one (a form field, whose label is the form's), beside the search. -->
   <div v-if="heading" class="icon-heading"><span>{{zh?'应用图标':'Application icon'}}</span><el-button v-if="name!==undefined" text :disabled="disabled" @click="model=recommendApplicationIcon(name)">{{zh?'自动推荐':'Recommend'}}</el-button><component :is="appIcon(model)" :size="20"/></div>
   <div class="icon-search"><span v-if="!heading" class="icon-current"><component :is="appIcon(model)" :size="20"/></span><el-input v-model="search" :disabled="disabled" :placeholder="zh?'搜索系统图标（名称或英文关键词）':'Search system icons'" :aria-label="zh?'搜索系统图标':'Search system icons'" clearable/><el-button v-if="!heading&&name!==undefined" text :disabled="disabled" @click="model=recommendApplicationIcon(name)">{{zh?'自动推荐':'Recommend'}}</el-button></div>
-  <div class="icon-options" role="group" :aria-label="zh?'系统图标库':'System icon library'"><button v-for="key in options" :key="key" type="button" :disabled="disabled" :title="zh?names[key]:key" :aria-label="zh?names[key]:key" :aria-pressed="model===key" @click="model=key"><component :is="appIcon(key)" :size="20"/></button></div>
+  <div class="icon-options" role="group" :aria-label="zh?'系统图标库':'System icon library'"><button v-for="key in options" :key="key" type="button" :disabled="disabled" :data-tooltip="zh?names[key]:key" :aria-label="zh?names[key]:key" :aria-pressed="model===key" @click="model=key"><component :is="appIcon(key)" :size="20"/></button></div>
  </section>
 </template>
 <style scoped>

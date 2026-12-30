@@ -33,7 +33,7 @@ export function locateScopeConflictResource(treeData = [], conflict = {}) {
       node.resource_key, node.resourceKey, node.key].some(value => text(value) === resourceKey))
     if (exact) return exact
   }
-  // 旧来源缺资源键时，只有数据源、表、字段都能唯一匹配才允许定位。
+  // 旧来源缺资源键时，只有数据来源、表、字段都能唯一匹配才允许定位。
   const datasourceId = Number(conflict.datasource_id || 0)
   const tableName = text(conflict.table_name || conflict.resource_snapshot?.table_name)
   const fieldName = text(conflict.field_name || conflict.resource_snapshot?.field_name)

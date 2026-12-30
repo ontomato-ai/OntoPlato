@@ -25,6 +25,7 @@ from .api_source_sync import router as api_source_sync_router
 from .managed_data import router as managed_data_router
 from .source_change_release import internal_router as source_change_release_internal_router
 from .row_scope import router as row_scope_router
+from .prepared_tables_native import router as prepared_tables_native_router
 
 # 创建主路由
 router = APIRouter(prefix="/data-access", tags=["数据接入"])
@@ -43,5 +44,6 @@ router.include_router(api_source_sync_internal_router)
 router.include_router(managed_data_router)
 router.include_router(source_change_release_internal_router)
 router.include_router(row_scope_router)
+router.include_router(prepared_tables_native_router)
 
 __all__ = ["router"]

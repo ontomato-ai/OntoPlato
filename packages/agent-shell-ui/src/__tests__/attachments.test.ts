@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp, h, nextTick, ref } from "vue";
 import type { AgentSessionMessageRecord } from "@ontomato/contracts/agent-session-read-values";
-import { USER_ATTACHMENT_MAX_BYTES, USER_ATTACHMENT_MAX_COUNT, type UserAttachment } from "@ontomato/contracts/user-attachments";
+import type { UserAttachment } from "@ontomato/contracts/user-attachments";
 import ShellComposer from "../components/ShellComposer.vue";
 import MessageAttachments from "../components/MessageAttachments.vue";
 import { admitAttachments, createAttachmentTray, fitImageSide } from "../composer-attachments";
 import { shellContextKey, type ShellContext } from "../context";
 import { createAgentHostClient } from "../host";
+import { getAttachmentThumbnail } from "../image-thumbnail";
 import type { AttachmentLabels, OpenArtifact } from "../types";
 import type { UserItem } from "../view";
 import { viewSnapshot } from "./registered-view";
@@ -29,12 +30,14 @@ afterEach(() => {
 });
 
 describe("what a picked file may join", () => {
-  it("refuses a file over the size limit and every one past the count limit, saying which and why", () => {
-    const big = file("big.xlsx", "application/vnd.ms-excel", USER_ATTACHMENT_MAX_BYTES + 1);
-    const { accepted, refused } = admitAttachments([big, file("a.pdf", "application/pdf"), file("b.pdf", "application/pdf")],
-      USER_ATTACHMENT_MAX_COUNT - 1, both);
-    expect(accepted.map((entry) => entry.name)).toEqual(["a.pdf"]);
-    expect(refused).toEqual([{ name: "big.xlsx", reason: "too-large" }, { name: "b.pdf", reason: "too-many" }]);
+  it("accepts very large files and any count without an application-level limit", () => {
+    const picked = [
+      file("big.xlsx", "application/vnd.ms-excel", 100 * 1024 * 1024 * 1024),
+      ...Array.from({ length: 100 }, (_, index) => file(`part-${index}.pdf`, "application/pdf")),
+    ];
+    const { accepted, refused } = admitAttachments(picked, 500, both);
+    expect(accepted).toEqual(picked);
+    expect(refused).toEqual([]);
   });
 
   it("follows what the agent can use: nothing, images only, or an image as a plain file", () => {
@@ -101,7 +104,7 @@ const labels: AttachmentLabels = {
   remove: "Remove", uploading: "Uploading", failed: "Upload failed",
   refused: {
     unsupported: (name) => `${name}: unsupported`, "images-only": (name) => `${name}: images only`,
-    "too-large": (name) => `${name}: too large`, "too-many": (name) => `${name}: too many`, unreadable: (name) => `${name}: unreadable`,
+    unreadable: (name) => `${name}: unreadable`,
   },
 };
 
@@ -160,7 +163,7 @@ describe("the composer's attach button", () => {
     const { root } = composer({ files: false, images: false });
     const button = root.querySelector<HTMLButtonElement>(".composer-attach")!;
     expect(button.getAttribute("aria-disabled")).toBe("true");
-    expect(button.title).toBe(labels.unavailable);
+    expect(button.getAttribute("data-tooltip")).toBe(labels.unavailable);
     button.click();
     await nextTick();
     expect(root.querySelector(".attachment-notice")?.textContent).toContain(labels.unavailable);
@@ -168,19 +171,19 @@ describe("the composer's attach button", () => {
 
   it("offers only images when the agent takes only images", () => {
     const { root } = composer({ files: false, images: true });
-    expect(root.querySelector<HTMLButtonElement>(".composer-attach")!.title).toBe(labels.addImages);
+    expect(root.querySelector<HTMLButtonElement>(".composer-attach")!.getAttribute("data-tooltip")).toBe(labels.addImages);
     expect(root.querySelector<HTMLInputElement>("input[type=file]")!.accept).toBe("image/png,image/jpeg,image/webp,image/gif");
   });
 
-  it("shows a picked file as a card and the refusal of the one too large", async () => {
+  it("shows both ordinary and very large picked files as cards", async () => {
     const { root, tray } = composer(both);
     const picked = [new File(["a,b"], "rows.csv", { type: "text/csv" })];
     const big = new File(["x"], "huge.pdf", { type: "application/pdf" });
-    Object.defineProperty(big, "size", { value: USER_ATTACHMENT_MAX_BYTES + 1 });
+    Object.defineProperty(big, "size", { value: 100 * 1024 * 1024 * 1024 });
     await tray.add([...picked, big]);
     await nextTick();
-    expect([...root.querySelectorAll(".attachment-name")].map((node) => node.textContent)).toEqual(["rows.csv"]);
-    expect(root.querySelector(".attachment-notice")?.textContent).toContain("huge.pdf: too large");
+    expect([...root.querySelectorAll(".attachment-name")].map((node) => node.textContent)).toEqual(["rows.csv", "huge.pdf"]);
+    expect(root.querySelector(".attachment-notice")).toBeNull();
   });
 });
 
@@ -321,6 +324,21 @@ describe("what goes up with the message", () => {
     expect(put).toHaveBeenCalledTimes(2);
   });
 
+  it("reuses the composer's thumbnail for a sent image", async () => {
+    stubImageCanvas({ width: 400, height: 200 });
+    const tray = createAttachmentTray(() => ({ files: true, images: false }));
+    await tray.add([new File(["png"], "shot.png", { type: "image/png" })]);
+    const stored: UserAttachment = { path: "inputs/shot.png", name: "shot.png", size: 3, mediaType: "image/png" };
+
+    await tray.upload(async () => stored, sessionId);
+    const thumbnail = getAttachmentThumbnail(sessionId, stored.path);
+    expect(thumbnail).toBeInstanceOf(Blob);
+    expect((await thumbnail!.arrayBuffer()).byteLength).toBeGreaterThan(0);
+
+    tray.clear();
+    expect(getAttachmentThumbnail(sessionId, stored.path)).toBe(thumbnail);
+  });
+
   it("ignores a late upload settlement from a previous session so a retry never sends stale file references", async () => {
     const tray = createAttachmentTray(() => ({ files: true, images: false }));
     await tray.add([
@@ -388,6 +406,7 @@ describe("a sent message's attachments", () => {
   });
 
   it("show as a card and a pixel-ratio thumbnail read from the conversation, and open in the file preview under their own name", async () => {
+    vi.stubGlobal("IntersectionObserver", undefined);
     const { canvases } = stubImageCanvas({ width: 400, height: 200 });
     const restorePixelRatio = useDevicePixelRatio(2);
     let app: ReturnType<typeof createApp> | null = null;
@@ -421,4 +440,5 @@ describe("a sent message's attachments", () => {
       restorePixelRatio();
     }
   });
+
 });

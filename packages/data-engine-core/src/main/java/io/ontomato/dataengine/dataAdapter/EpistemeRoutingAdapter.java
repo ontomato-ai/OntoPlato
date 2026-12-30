@@ -430,6 +430,150 @@ public class EpistemeRoutingAdapter extends SandboxDataAdapter {
 	}
 
 	@Override
+	public SchemaMaterializationResult materialize(Map<String, Object> rule,
+			List<String> classNames, List<String> relationshipNames) {
+		Map<String, Object> effectiveRule = rule == null ? jsonRule : rule;
+		List<String> businessClasses = new ArrayList<>();
+		List<String> epistemeClasses = new ArrayList<>();
+		for (String className : classNames == null ? List.<String>of() : classNames) {
+			(isEpistemeClass(className) ? epistemeClasses : businessClasses).add(className);
+		}
+		List<String> businessRelationships = new ArrayList<>();
+		List<String> epistemeRelationships = new ArrayList<>();
+		for (String relationName : relationshipNames == null ? List.<String>of() : relationshipNames) {
+			OntologyRelation relation = relationOf(effectiveRule, relationName);
+			boolean from = isEpistemeClass(relation.fromClass());
+			boolean to = isEpistemeClass(relation.toClass());
+			if (from != to) {
+				throw new IllegalArgumentException("The relationship `" + relationName
+						+ "` spans Episteme and business data sources (`" + relation.fromClass()
+						+ "` and `" + relation.toClass() + "`)");
+			}
+			(from ? epistemeRelationships : businessRelationships).add(relationName);
+		}
+		MergedMaterialization merged = new MergedMaterialization();
+		if (!businessClasses.isEmpty() || !businessRelationships.isEmpty()) {
+			merged.add(businessAdapter().materialize(filteredView(effectiveRule, false),
+					businessClasses, businessRelationships));
+		}
+		if (!epistemeClasses.isEmpty() || !epistemeRelationships.isEmpty()) {
+			merged.add(epistemeAdapter().materialize(filteredView(effectiveRule, true),
+					epistemeClasses, epistemeRelationships));
+		}
+		return merged.result("episteme-routing");
+	}
+
+	@Override
+	public SchemaMigration.Result migrate(Map<String, Object> rule,
+			List<SchemaMigration.Operation> operations) {
+		if (operations == null || operations.isEmpty()) {
+			return new SchemaMigration.Result("episteme-routing", List.of());
+		}
+		Map<String, Object> effectiveRule = rule == null ? jsonRule : rule;
+		List<SchemaMigration.Operation> business = new ArrayList<>();
+		List<SchemaMigration.Operation> episteme = new ArrayList<>();
+		for (SchemaMigration.Operation operation : operations) {
+			(isEpistemeClass(operation.className()) ? episteme : business).add(operation);
+		}
+		List<SchemaMigration.Applied> applied = new ArrayList<>();
+		if (!business.isEmpty()) {
+			applied.addAll(businessAdapter().migrate(filteredView(effectiveRule, false), business).applied());
+		}
+		if (!episteme.isEmpty()) {
+			applied.addAll(epistemeAdapter().migrate(filteredView(effectiveRule, true), episteme).applied());
+		}
+		return new SchemaMigration.Result("episteme-routing", applied);
+	}
+
+	@Override
+	public DataBatchResult batchUpsertObjects(String namespace, Map<String, Object> classDef,
+			List<Map<String, Object>> objects) {
+		return delegateForClass(classNameOf(classDef)).batchUpsertObjects(namespace, classDef, objects);
+	}
+
+	@Override
+	public DataBatchResult batchDeleteObjects(String namespace, Map<String, Object> classDef,
+			List<Map<String, Object>> keys) {
+		return delegateForClass(classNameOf(classDef)).batchDeleteObjects(namespace, classDef, keys);
+	}
+
+	@Override
+	public DataBatchResult batchUpsertRelations(String namespace, Map<String, Object> rule,
+			List<DataRelationEdge> edges) {
+		return batchRelations(namespace, rule, edges, true);
+	}
+
+	@Override
+	public DataBatchResult batchDeleteRelations(String namespace, Map<String, Object> rule,
+			List<DataRelationEdge> edges) {
+		return batchRelations(namespace, rule, edges, false);
+	}
+
+	private DataBatchResult batchRelations(String namespace, Map<String, Object> rule,
+			List<DataRelationEdge> edges, boolean upsert) {
+		List<DataRelationEdge> requested = edges == null ? List.of() : edges;
+		String operation = upsert ? "upsert-relations" : "delete-relations";
+		if (requested.isEmpty()) {
+			return new DataBatchResult("episteme-routing", operation, 0, 0);
+		}
+		Map<String, Object> effectiveRule = rule == null ? jsonRule : rule;
+		List<DataRelationEdge> business = new ArrayList<>();
+		List<DataRelationEdge> episteme = new ArrayList<>();
+		for (DataRelationEdge edge : requested) {
+			OntologyRelation relation = relationOf(effectiveRule, edge.relationName());
+			boolean from = isEpistemeClass(relation.fromClass());
+			boolean to = isEpistemeClass(relation.toClass());
+			if (from != to) {
+				throw new IllegalArgumentException("The relationship `" + edge.relationName()
+						+ "` spans Episteme and business data sources (`" + relation.fromClass()
+						+ "` and `" + relation.toClass() + "`)");
+			}
+			(from ? episteme : business).add(edge);
+		}
+		long affected = 0;
+		if (!business.isEmpty()) {
+			DataBatchResult result = upsert
+					? businessAdapter().batchUpsertRelations(namespace, filteredView(effectiveRule, false), business)
+					: businessAdapter().batchDeleteRelations(namespace, filteredView(effectiveRule, false), business);
+			affected += result.affected();
+		}
+		if (!episteme.isEmpty()) {
+			DataBatchResult result = upsert
+					? epistemeAdapter().batchUpsertRelations(namespace, filteredView(effectiveRule, true), episteme)
+					: epistemeAdapter().batchDeleteRelations(namespace, filteredView(effectiveRule, true), episteme);
+			affected += result.affected();
+		}
+		return new DataBatchResult("episteme-routing", operation, requested.size(), affected);
+	}
+
+	private static OntologyRelation relationOf(Map<String, Object> rule, String relationName) {
+		Object raw = rule != null && rule.get("relationship_rule") instanceof Map<?, ?> relationships
+				? relationships.get(relationName) : null;
+		return OntologyRelation.of(relationName, raw, "relationship_rule[" + relationName + "]");
+	}
+
+	private static final class MergedMaterialization {
+		private final List<String> createdTables = new ArrayList<>();
+		private final List<String> existingTables = new ArrayList<>();
+		private final List<SchemaMaterializationResult.ColumnAddition> addedColumns = new ArrayList<>();
+		private final List<String> createdRelationships = new ArrayList<>();
+		private final List<String> existingRelationships = new ArrayList<>();
+
+		void add(SchemaMaterializationResult result) {
+			createdTables.addAll(result.createdTables());
+			existingTables.addAll(result.existingTables());
+			addedColumns.addAll(result.addedColumns());
+			createdRelationships.addAll(result.createdRelationshipTables());
+			existingRelationships.addAll(result.existingRelationshipTables());
+		}
+
+		SchemaMaterializationResult result(String adapterType) {
+			return new SchemaMaterializationResult(adapterType, createdTables, existingTables, addedColumns,
+					createdRelationships, existingRelationships);
+		}
+	}
+
+	@Override
 	public Map<String, Object> query(JSONObject dsl, String sandboxId, String domainId,
 			VectorResourceDao vectors, DataRagConfig config, UserDataPermission permission) throws Exception {
 		DataAdapter target = isEpistemeElement(dsl, "query") ? epistemeAdapter() : businessAdapter();

@@ -138,7 +138,7 @@ it("chooses a group with a single option, and an ungrouped option, at once", asy
 it("keeps showing a held value its owner lists as unavailable", async () => {
   const { mount, app, element } = open({ modelId: "gone" });
   await vi.waitFor(() => expect(shown(element)).toBe("gone (unavailable)"));
-  expect(trigger(element).title).toBe("This model is no longer configured.");
+  expect(trigger(element).getAttribute("data-tooltip")).toBe("This model is no longer configured.");
   expect(element.querySelector('[data-field="/modelSelection"] .sdk-form-cascade-value')!.classList.contains("is-unavailable")).toBe(true);
   app.unmount();
   mount.dispose();

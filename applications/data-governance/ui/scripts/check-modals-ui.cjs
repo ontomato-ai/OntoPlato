@@ -69,8 +69,8 @@ const baseUrl = process.env.UI_BASE_URL || 'http://127.0.0.1:18182'
       return
     }
     await page.waitForTimeout(1500)
-    // 先加载数据源 TAB，确保来源 Schema 表已加载，再回到本体模型打开对象弹框
-    const dataNav = page.locator('.navigation-item').filter({ hasText: '数据源' }).first()
+    // 先加载数据来源 TAB，确保来源 Schema 表已加载，再回到本体模型打开对象弹框
+    const dataNav = page.locator('.navigation-item').filter({ hasText: '数据来源' }).first()
     if (await dataNav.count()) {
       await dataNav.click()
       await page.waitForTimeout(4000)

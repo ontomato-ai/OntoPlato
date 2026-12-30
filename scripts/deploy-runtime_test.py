@@ -32,8 +32,17 @@ class RuntimeDeployment(unittest.TestCase):
             self.assertRegex(written, r"PRAXIS_SECRET_KEY=[A-Za-z0-9_-]{43}\n")
             self.assertRegex(written, r"SA_TOKEN_JWT_SECRET=[A-Za-z0-9_-]{43}\n")
             self.assertRegex(written, r"ONTOMATO_AUTH_SALT=[A-Za-z0-9_-]{43}\n")
+            for key in (
+                "DATAGOV_ASSERTION_SECRET",
+                "DATAGOV_SECRET_KEY",
+                "DATAGOV_ENCRYPTION_KEY",
+                "DATAGOV_SYNC_INTERNAL_TOKEN",
+                "DATAGOV_MODEL_INFERENCE_TOKEN",
+            ):
+                self.assertRegex(written, rf"{key}=[A-Za-z0-9_-]{{43}}\n")
             self.assertNotIn("ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD=", written)
-            self.assertEqual(env.stat().st_mode & 0o777, 0o600)
+            if os.name == "posix":
+                self.assertEqual(env.stat().st_mode & 0o777, 0o600)
             prepare.prepare(env)
             self.assertEqual(env.read_text(), written)
             # Explicitly provided ONTOMATO_INITIAL_SUPER_ADMIN_PASSWORD is preserved untouched.
@@ -55,7 +64,8 @@ class RuntimeDeployment(unittest.TestCase):
             written = env.read_text()
             self.assertIn("ONTOMATO_AUTH_SALT=fixture-legacy-salt-1\n", written)
             self.assertRegex(written, r"SA_TOKEN_JWT_SECRET=[A-Za-z0-9_-]{43}\n")
-            self.assertEqual(env.stat().st_mode & 0o777, 0o600)
+            if os.name == "posix":
+                self.assertEqual(env.stat().st_mode & 0o777, 0o600)
             # Re-importing the exact same salt via raw single-line file is idempotent.
             raw_same = Path(temp) / "raw-same.txt"
             raw_same.write_text("fixture-legacy-salt-1\n")
@@ -78,7 +88,7 @@ class RuntimeDeployment(unittest.TestCase):
             # deploy/.env that a checkout does not contain.
             project = Path(temp) / "deploy"
             project.mkdir()
-            for name in ("docker-compose.yml", "docker-compose.registry.yml", "docker-compose.autoupdate.yml", "initdb.sh"):
+            for name in ("docker-compose.yml", "docker-compose.registry.yml", "docker-compose.datagov.yml", "docker-compose.autoupdate.yml", "initdb.sh"):
                 (project / name).write_bytes((ROOT / "deploy" / name).read_bytes())
             env = project / ".env"
             env.write_text(
@@ -218,6 +228,33 @@ class RuntimeDeployment(unittest.TestCase):
         self.assertEqual(services["agent-runtime"]["environment"]["AGENT_RUNTIME_DATABASE"], "legacy_platform")
         self.assertEqual(services["workbench"]["environment"]["ONTOMATO_LOG_DIR"], "/var/log/ontoplato")
         self.assertEqual(services["watchtower"]["environment"]["WATCHTOWER_SCOPE"], "legacy-site")
+
+    def test_datagov_overlay_derives_internal_urls_and_shares_generated_secrets(self):
+        rendered = self._render_compose(
+            overlay_files=("docker-compose.registry.yml", "docker-compose.datagov.yml"),
+        )
+        services = rendered["services"]
+        workbench = services["workbench"]["environment"]
+        backend = services["datagov-backend"]["environment"]
+        worker = services["datagov-worker"]["environment"]
+        sync_api = services["datagov-sync-api"]["environment"]
+        self.assertEqual(workbench["DATAGOV_API_URL"], "http://datagov-backend:8080")
+        self.assertEqual(
+            workbench["DATA_ENGINE_DATABASE_URL"],
+            "postgresql://ontoplato:test-pg@postgres:5432/ontoplato_engine",
+        )
+        self.assertEqual(workbench["DATAGOV_ASSERTION_SECRET"], backend["PLATFORM_ASSERTION_SECRET"])
+        self.assertEqual(worker["PLATFORM_ASSERTION_SECRET"], backend["PLATFORM_ASSERTION_SECRET"])
+        self.assertEqual(backend["DATA_SYNC_INTERNAL_TOKEN"], sync_api["DATA_SYNC_INTERNAL_TOKEN"])
+        for service in ("datagov-backend", "datagov-worker", "datagov-sync-api", "datagov-sync-worker"):
+            self.assertIn(service, services)
+            self.assertNotIn("ports", services[service], service)
+        self.assertTrue(backend["SECRET_KEY"])
+        self.assertTrue(backend["ENCRYPTION_KEY"])
+        self.assertEqual(
+            services["agent-runtime"]["environment"]["AGENT_RUNTIME_MODEL_INFERENCE_TOKEN"],
+            backend["PLATFORM_MODEL_RUNTIME_TOKEN"],
+        )
 
     def test_workbench_healthcheck_and_gateway_readiness_dependency(self):
         rendered = self._render_compose(overlay_files=("docker-compose.registry.yml", "docker-compose.autoupdate.yml"))

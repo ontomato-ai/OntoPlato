@@ -1196,7 +1196,7 @@ const dataStateLabels = computed(() => (
           <!-- Left pane: test case list -->
           <aside class="tc-pane-left" :style="{ width: `${leftPanelWidth}px` }" data-testcase-list-pane>
             <div class="tc-pane-header">
-              <span class="tc-pane-title" :title="formObjectLabel || undefined">{{ formObjectLabel || tr("platform.testcaseBasicInfo", "Cases") }}</span>
+              <span class="tc-pane-title" :data-tooltip="formObjectLabel || undefined">{{ formObjectLabel || tr("platform.testcaseBasicInfo", "Cases") }}</span>
               <span class="tc-pane-count" data-testcase-count>{{ cases.length }}</span>
             </div>
 
@@ -1218,11 +1218,11 @@ const dataStateLabels = computed(() => (
                 <div class="tc-case-item-main">
                   <span
                     class="tc-case-item-question"
-                    :title="testcaseSummary(item, tr('platform.testcaseEmptySelection', 'Untitled case'))"
+                    :data-tooltip="testcaseSummary(item, tr('platform.testcaseEmptySelection', 'Untitled case'))"
                   >
                     {{ testcaseSummary(item, tr("platform.testcaseEmptySelection", "Untitled case")) }}
                   </span>
-                  <span class="tc-case-item-id" :title="item.caseId || undefined">{{ item.caseId || `#${index + 1}` }}</span>
+                  <span class="tc-case-item-id" :data-tooltip="item.caseId || undefined">{{ item.caseId || `#${index + 1}` }}</span>
                 </div>
                 <el-button
                   class="tc-case-item-delete"
@@ -1439,7 +1439,7 @@ const dataStateLabels = computed(() => (
             v-else
             type="button"
             class="tc-json-expand-btn"
-            :title="tr('platform.testcaseExpandJson', 'Expand JSON')"
+            :data-tooltip="tr('platform.testcaseExpandJson', 'Expand JSON')"
             data-json-expand
             @click="jsonCollapsed = false"
           >

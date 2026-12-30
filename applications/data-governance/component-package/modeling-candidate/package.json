@@ -1,0 +1,8 @@
+{
+  "name":"gewu-ontology", "version":"0.1.0", "type":"module", "author":"gewu",
+  "ontomato":{
+    "components":"components.json",
+    "entries":{"gewu-ontology":"dist/index.mjs"},
+    "styles":["dist/style.css"]
+  }
+}
