@@ -16,6 +16,8 @@ import {
   defaultApiBase,
   requiresApiBase,
   supportsEmbeddings,
+  supportsTranscription,
+  modelTypeSchema,
   type ModelDescription,
   type ModelDescriptionResponse,
   type ModelConnection,
@@ -83,10 +85,12 @@ const directoryValuesSchema = z.object({
   reasoningLevels: z.array(reasoningLevelSchema),
 }).strict();
 
+const modelFormTypeSchema = z.enum([...modelTypeSchema.options, "vision"]);
+
 const modelFormValuesSchema = z.object({
   name: z.string(),
   model: z.string(),
-  type: z.enum(["chat", "embedding", "rerank"]),
+  type: modelFormTypeSchema,
   responseMode: z.enum(["stream", "complete"]).nullable().optional(),
   contextWindow: z.number().nullable().optional(),
   maxOutputTokens: z.number().nullable().optional(),
@@ -340,11 +344,11 @@ function buildConnectionForm(
   };
 }
 
-function toModelFormValues(name: string, entry: ModelEntry): ModelFormValues {
+function toModelFormValues(name: string, entry: ModelEntry, description?: ModelDescription): ModelFormValues {
   return {
     name,
     model: entry.model,
-    type: entry.type,
+    type: entry.type === "chat" && description?.capabilities.includes("vision") ? "vision" : entry.type,
     responseMode: entry.type === "chat" ? entry.responseMode ?? "stream" : null,
     contextWindow: entry.contextWindow ?? null,
     maxOutputTokens: entry.maxOutputTokens ?? null,
@@ -419,16 +423,17 @@ function parseModelEntryDraft(raw: Record<string, unknown>, connectionName: stri
     ...(defined(raw.timeoutSeconds) ? { timeoutSeconds: raw.timeoutSeconds } : {}),
     ...(defined(raw.maxRetries) ? { maxRetries: raw.maxRetries } : {}),
   };
-  const candidate = raw.type === "embedding"
+  const type = raw.type === "vision" ? "chat" : raw.type;
+  const candidate = type === "embedding"
     ? {
       ...common,
-      type: raw.type,
+      type,
       dimensions: raw.dimensions === null ? undefined : raw.dimensions,
       ...(defined(raw.sendDimensions) ? { sendDimensions: raw.sendDimensions } : {}),
     }
-    : raw.type === "rerank" ? { ...common, type: raw.type } : {
+    : type !== "chat" ? { ...common, type } : {
       ...common,
-      type: raw.type,
+      type,
       ...(defined(raw.responseMode) ? { responseMode: raw.responseMode } : {}),
       ...(defined(raw.contextWindow) ? { contextWindow: raw.contextWindow } : {}),
       ...(defined(raw.maxOutputTokens) ? { maxOutputTokens: raw.maxOutputTokens } : {}),
@@ -536,21 +541,24 @@ function buildModelForm(
       timeoutSeconds: null,
       maxRetries: null,
     }
-    : toModelFormValues(existingModelName, settings.models[existingModelName]!);
+    : toModelFormValues(existingModelName, settings.models[existingModelName]!, settings.descriptions?.[existingModelName]);
 
   const merged = { ...baseValues, ...normalizeDraftDirectoryValues(inputs.values ?? {}, inputs.changedField) };
   const evaluated = parseModelDraft(merged, connectionName, existingModelName, settings, locale);
   const embeddingAllowed = supportsEmbeddings(connection.provider);
   const isEmbedding = evaluated.values.type === "embedding";
-  const isRerank = evaluated.values.type === "rerank";
-  const isChat = !isEmbedding && !isRerank;
+  const transcriptionAllowed = supportsTranscription(connection.provider);
+  const isVision = evaluated.values.type === "vision";
+  const isChat = isVision || evaluated.values.type === "chat";
   const t = (key: string, params?: Record<string, unknown>) => tForLocale(locale, key, params);
 
   const directory = described?.description ?? (existingModelName !== null ? settings.descriptions?.[existingModelName] : undefined);
   const baseline = directoryValues(directory);
+  if (isVision && !baseline.capabilities.includes("vision")) baseline.capabilities = [...baseline.capabilities, "vision"];
   const draftValues = evaluated.values as PanelFormDescription["values"];
+  const capabilities = draftValues.capabilities ?? baseline.capabilities;
   const current = {
-    capabilities: draftValues.capabilities ?? baseline.capabilities,
+    capabilities: isVision && Array.isArray(capabilities) ? [...new Set([...capabilities, "vision"])] : capabilities,
     reasoningWire: draftValues.reasoningWire ?? baseline.reasoningWire,
     reasoningLevels: draftValues.reasoningLevels ?? baseline.reasoningLevels,
   };
@@ -584,12 +592,13 @@ function buildModelForm(
       readOnly: false,
       refreshOnChange: true,
       fullWidth: true,
-      valueSchema: cachedZodToRuntimeJsonSchema(z.enum(["chat", "embedding", "rerank"])),
+      valueSchema: cachedZodToRuntimeJsonSchema(modelFormTypeSchema),
       control: {
         kind: "select",
         presentation: "radio",
         options: [
           { value: "chat", label: t("panels.modelSettings.types.chat"), description: null, disabled: false, disabledReason: null },
+          { value: "vision", label: t("panels.modelSettings.types.vision"), description: t("panels.modelSettings.capability.vision.help"), disabled: false, disabledReason: null },
           {
             value: "embedding",
             label: t("panels.modelSettings.types.embedding"),
@@ -598,6 +607,13 @@ function buildModelForm(
             disabledReason: embeddingAllowed ? null : t("panels.modelSettings.errors.providerNoEmbeddings"),
           },
           { value: "rerank", label: t("panels.modelSettings.types.rerank"), description: null, disabled: false, disabledReason: null },
+          {
+            value: "transcription",
+            label: t("panels.modelSettings.types.transcription"),
+            description: null,
+            disabled: !transcriptionAllowed,
+            disabledReason: transcriptionAllowed ? null : t("panels.modelSettings.errors.providerNoTranscription"),
+          },
         ],
       },
     },
@@ -646,7 +662,9 @@ function buildModelForm(
         placeholder: overridden.includes("capabilities") ? "—" : followDirectory,
         options: modelCapabilitySchema.options.map(value => ({
           value, label: `${MODEL_CAPABILITY_ICONS[value]} ${t(`panels.modelSettings.capability.${value}`)}`,
-          description: t(`panels.modelSettings.capability.${value}.help`), disabled: false, disabledReason: null,
+          description: t(`panels.modelSettings.capability.${value}.help`),
+          disabled: isVision && value === "vision",
+          disabledReason: isVision && value === "vision" ? t("panels.modelSettings.capability.vision.help") : null,
         })),
       },
     }] : []),

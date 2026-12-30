@@ -29,6 +29,7 @@
 | `GET /api/episteme/documents/:id/deletion-preview` | 检查删除权限、可见关联及处理任务 |
 | `POST /api/episteme/actions/delete-document` / `restore-document` | 删除到回收站或恢复文档；请求包含 `document_id`、`revision` |
 | `GET /api/episteme/documents?space_id=…` | 读取空间内文档 |
+| `GET /api/episteme/media-support` | 读取当前域是否已配置音频转写和视频画面理解（`audio`、`video`）。有音轨的视频还需要转写模型 |
 | `POST /api/episteme/upload` | multipart `files`、JSON `metadata` 和 `Idempotency-Key`；默认 HTTP 202 后台处理，`?wait=true` 同步等待；单次最多 10 文件、合计 512 MiB，单文件 256 MiB |
 | `POST /api/episteme/documents/:id/retry-processing` | 使用当前已授权的原文件与切片设置，重新处理失败版本；不重新上传、不自动发布，下线文档须先明确重新上线 |
 | `GET /api/episteme/ingestions?space_id=…` | 当前调用者在空间内可读文档的后台任务、阶段与结果 |
@@ -85,7 +86,9 @@ MCP 能力包括 `search_knowledge`、`get_passage`、`get_document`、`get_obje
 
 音频支持 MP3、WAV 和 M4A，视频支持 MP4 和 WebM，单文件最长 30 分钟。音视频上传后在后台处理，不提供上传前切片预览。音轨按最长 60 秒分段转写，视频最多抽取 8 帧进行 OCR 和后续视觉描述。点击视频画面引用会在证据面板显示对应抽帧和时间；切换到原文可定位并播放原视频。音轨引用显示时间范围。原文播放器按需读取音视频片段，打开和跳转时无需先下载整个文件。每次读取都检查原文权限。浏览器不支持的编码仍可下载。
 
-WorkBench 使用 `ffmpeg` 和 `ffprobe` 处理媒体，生产镜像已包含它们；原生开发环境需安装，或通过 `EPISTEME_FFMPEG`、`EPISTEME_FFPROBE` 指定执行程序。用 `EPISTEME_TRANSCRIPTION_MODELS` 按域指定已保存的 OpenAI 兼容连接和上游模型，例如 `{"example-domain":{"connection":"speech-provider","model":"speech-to-text"}}`。上游须支持 multipart `POST /audio/transcriptions` 并返回 JSON `text`。只有文档标签允许外发才发送音轨；有音轨内容但缺少配置或转写失败时，入库任务明确失败。无音轨视频可走本地抽帧和 OCR。
+域管理员在**系统设置 → 模型 → 模型用途**选择**知识库语音转写模型**和**知识库视觉模型**。先在**服务商和模型**内添加**语音转写**和**视觉模型**。添加视觉模型时，填写实际支持图像输入的上游模型 ID。转写服务须兼容 OpenAI 的 multipart `POST /audio/transcriptions` 并返回 JSON `text`。未选择转写模型时不可上传音频。未选择视觉模型时不可上传视频。有音轨的视频还需要转写模型，缺少该模型时后台入库会提示配置。文档标签必须允许外发才会发送音轨和画面。
+
+WorkBench 使用 `ffmpeg` 和 `ffprobe` 处理媒体，生产镜像已包含它们。原生开发环境需安装，或通过 `EPISTEME_FFMPEG`、`EPISTEME_FFPROBE` 指定执行程序。
 
 文本跨度采用从零开始、结束不包含的 UTF-16 偏移，行号从 1 开始。PDF 坐标使用 point，OCR 坐标使用 150 DPI 渲染的 pixel；阅读器换算后高亮。Office 分页和 OCR 准确率受字体、版式及扫描质量影响，用户可以核对原文。
 
@@ -119,9 +122,9 @@ WorkBench 使用 `ffmpeg` 和 `ffprobe` 处理媒体，生产镜像已包含它�
 
 结构化表格保留在段落的 `kind=table`、`structure_json` 中，包括列标题、数据行和原始行位置。每条非空数据行同时形成 `kind=table_row` 证据。Office、HTML、Markdown 与列位置对齐的 PDF 表格可在阅读器中查看；复杂合并单元格、无稳定列位置的 PDF 仍需核对原文。
 
-图片和扫描页保留原图媒体引用。域内聊天模型接收有界图片输入后生成视觉描述，描述与 OCR 分开记录。通过 `GET /api/episteme/images/:passageId` 读取原图时重新检查段落、文档及版本权限。无法调用视觉模型或来源标签禁止出境时，保留原图和 OCR，`description_state` 明确记录 `unavailable` 或 `restricted`；不会把 OCR 称为视觉描述。可用 `EPISTEME_VISION_MODEL` 指定域内视觉模型，否则使用默认聊天模型。
+图片和扫描页保留原图媒体引用。域内聊天模型接收有界图片输入后生成视觉描述，描述与 OCR 分开记录。通过 `GET /api/episteme/images/:passageId` 读取原图时重新检查段落、文档及版本权限。无法调用视觉模型或来源标签禁止出境时，保留原图和 OCR，`description_state` 明确记录 `unavailable` 或 `restricted`；不会把 OCR 称为视觉描述。图片和扫描页使用支持视觉的域默认聊天模型。视频画面使用**知识库视觉模型**。
 
-多图文档的视觉描述在基础解析、索引和发布完成后执行，不阻塞首次阅读。仅调用明确声明视觉能力的聊天模型；未配置专用模型时使用支持视觉的默认聊天模型，否则标记为不可用并保留OCR结果。图片OCR按内容去重，最多对64种内嵌图片做识别，最多两个OCR任务并行。模型调用在短事务之外执行，写回前重新校验权限和解析版本。
+多图文档的视觉描述在基础解析、索引和发布完成后执行，不阻塞首次阅读。仅调用明确声明视觉能力的聊天模型；图片和扫描页的域默认聊天模型不支持视觉时，标记为不可用并保留 OCR 结果。图片OCR按内容去重，最多对64种内嵌图片做识别，最多两个OCR任务并行。模型调用在短事务之外执行，写回前重新校验权限和解析版本。
 
 Office转PDF结果和按页预览在当前Workbench进程内复用，按域、文档版本、文件哈希隔离。每次预览仍重新校验完整原文件权限；不因缓存命中继续使用已撤销权限。衍生文件缓存默认预算512MiB、最多16份文档、闲置1小时回收；使用中的文件在操作结束后参与回收。重启后的首次预览仍需要重新转换。浏览器不长期保存预览，快速翻页取消过期请求。
 

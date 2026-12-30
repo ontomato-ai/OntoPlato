@@ -6666,6 +6666,19 @@
             "properties" : {
               "type" : {
                 "type" : "string",
+                "const" : "transcription"
+              },
+              "text" : {
+                "type" : "string"
+              }
+            },
+            "additionalProperties" : false,
+            "required" : [ "type", "text" ]
+          }, {
+            "type" : "object",
+            "properties" : {
+              "type" : {
+                "type" : "string",
                 "const" : "embedding"
               },
               "dimensions" : {
@@ -7006,6 +7019,12 @@
           "additionalProperties" : false
         },
         "embeddingModel" : {
+          "type" : [ "string", "null" ]
+        },
+        "transcriptionModel" : {
+          "type" : [ "string", "null" ]
+        },
+        "knowledgeVisionModel" : {
           "type" : [ "string", "null" ]
         },
         "taskSelections" : {

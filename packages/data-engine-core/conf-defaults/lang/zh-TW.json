@@ -84,6 +84,13 @@
     "value": "向量"
   },
   { "key": "panels.modelSettings.types.rerank", "value": "重新排序" },
+  { "key": "panels.modelSettings.types.transcription", "value": "語音轉錄" },
+  { "key": "panels.modelSettings.types.vision", "value": "視覺模型" },
+  { "key": "panels.modelSettings.fields.transcriptionModel", "value": "知識庫語音轉錄模型" },
+  { "key": "panels.modelSettings.fields.transcriptionModelHelp", "value": "用於音訊及含音軌的影片。" },
+  { "key": "panels.modelSettings.fields.knowledgeVisionModel", "value": "知識庫視覺模型" },
+  { "key": "panels.modelSettings.fields.knowledgeVisionModelHelp", "value": "用於理解影片畫面。請選擇支援影像輸入的對話模型。" },
+  { "key": "panels.modelSettings.usage.noMediaModel", "value": "未設定" },
   {
     "key": "panels.modelSettings.tags.defaultChat",
     "value": "預設對話"

@@ -26,7 +26,7 @@ export const modelProviderSchema = z.enum([
   "custom_openai", "anthropic", "gemini",
 ]);
 export type ModelProvider = z.output<typeof modelProviderSchema>;
-export const modelTypeSchema = z.enum(["chat", "embedding", "rerank"]);
+export const modelTypeSchema = z.enum(["chat", "embedding", "rerank", "transcription"]);
 export type ModelType = z.output<typeof modelTypeSchema>;
 
 /** A chat model's context length when the connection's owner leaves it out; it is not the upstream's limit. */
@@ -39,6 +39,11 @@ export const DEFAULT_MODEL_MAX_RETRIES = 2;
 export function supportsEmbeddings(provider: ModelProvider): boolean {
   return provider === "openai" || provider === "custom_openai" || provider === "azure"
     || provider === "dashscope" || provider === "gemini" || provider === "bigmodel";
+}
+
+/** Providers exposing the OpenAI-compatible audio transcription endpoint. */
+export function supportsTranscription(provider: ModelProvider): boolean {
+  return provider === "openai" || provider === "custom_openai";
 }
 
 /**
@@ -166,6 +171,7 @@ export const modelEntrySchema = z.discriminatedUnion("type", [
     sendDimensions: z.boolean().optional(),
   }).strict(),
   z.object({ ...modelFields, type: z.literal("rerank") }).strict(),
+  z.object({ ...modelFields, type: z.literal("transcription") }).strict(),
 ]);
 export type ModelEntry = z.output<typeof modelEntrySchema>;
 export type ModelEntryChat = Extract<ModelEntry, { type: "chat" }>;
@@ -196,6 +202,8 @@ const defaults = {
   defaultReasoningLevel: reasoningSelectionSchema.optional(),
   defaultModel: modelNameSchema.nullable(),
   embeddingModel: modelNameSchema.nullable(),
+  transcriptionModel: modelNameSchema.nullish(),
+  knowledgeVisionModel: modelNameSchema.nullish(),
 };
 
 function checkModels(settings: {
@@ -203,6 +211,8 @@ function checkModels(settings: {
   models: Record<string, ModelEntry>;
   defaultModel: string | null;
   embeddingModel: string | null;
+  transcriptionModel?: string | null;
+  knowledgeVisionModel?: string | null;
 }, ctx: z.RefinementCtx) {
   const rerankEntries = Object.entries(settings.models).filter(([, model]) => model.type === "rerank");
   if (rerankEntries.length > 1) {
@@ -216,17 +226,25 @@ function checkModels(settings: {
         message: "A model must reference a configured connection", ...fieldIssue("connectionMissing", "invalidOption") });
       continue;
     }
+    if (model.type === "transcription" && !supportsTranscription(connection.provider))
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["models", name, "type"],
+        message: "Transcription requires an OpenAI-compatible provider", ...fieldIssue("providerNoTranscription", "invalidOption") });
     if (model.type === "embedding" && !supportsEmbeddings(connection.provider))
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["models", name, "type"],
         message: "This provider serves no embeddings", ...fieldIssue("providerNoEmbeddings", "invalidOption") });
   }
-  for (const [field, type] of [["defaultModel", "chat"], ["embeddingModel", "embedding"]] as const) {
+  for (const [field, type, error] of [
+    ["defaultModel", "chat", "modelReferenceChat"],
+    ["embeddingModel", "embedding", "modelReferenceEmbedding"],
+    ["transcriptionModel", "transcription", "modelReferenceTranscription"],
+    ["knowledgeVisionModel", "chat", "modelReferenceVision"],
+  ] as const) {
     const name = settings[field];
-    if (name === null) continue;
+    if (name == null) continue;
     const model = settings.models[name];
     if (!model || model.type !== type)
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: [field],
-        message: `Selection must reference a configured ${type} model`, ...fieldIssue(type === "chat" ? "modelReferenceChat" : "modelReferenceEmbedding", "invalidOption") });
+        message: `Selection must reference a configured ${type} model`, ...fieldIssue(error, "invalidOption") });
   }
 }
 
@@ -268,10 +286,12 @@ export const modelOptionSchema = z.discriminatedUnion("type", [
   z.object({ ...optionFields, type: z.literal("chat"), levels: z.array(reasoningSelectionSchema).optional(), vision: z.boolean() }).strict(),
   z.object({ ...optionFields, type: z.literal("embedding"), dimensions: z.number().int().positive() }).strict(),
   z.object({ ...optionFields, type: z.literal("rerank") }).strict(),
+  z.object({ ...optionFields, type: z.literal("transcription") }).strict(),
 ]);
 export type ModelOption = z.output<typeof modelOptionSchema>;
 export const modelOptionsSchema = z.object({
-  models: z.array(modelOptionSchema), defaultReasoningLevel: reasoningSelectionSchema.optional(), defaultModel: modelNameSchema.nullable(), embeddingModel: modelNameSchema.nullable(),
+  models: z.array(modelOptionSchema),
+  ...defaults,
 }).strict();
 export type ModelOptions = z.output<typeof modelOptionsSchema>;
 
