@@ -2203,7 +2203,7 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
           <!-- 左栏顶部：项目选择 + 收起左栏（用户 2026-09-30：**去掉「返回」按钮** ——
                平台管理层的项目列表页已随下沉删除，返回无处可回（点了只会被重定向回当前项目），
                去掉后项目切换器获得更多宽度。 -->
-          <h1 class="fusion-rail-title">{{ $t('格物') }}</h1>
+          <h1 class="fusion-rail-title">{{ $t('格物 Metron') }}</h1>
           <div v-if="false" class="header-left">
           <!-- 左上角优锘 LOGO、返回按钮均已去掉（用户 2026-09-25 / 2026-09-30）：左栏顶部只留项目切换 + 收起左栏 -->
 
