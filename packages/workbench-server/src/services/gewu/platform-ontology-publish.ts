@@ -3046,7 +3046,7 @@ function publishPlanProgress(
   const completedHistory = fullReceiptPrefix || legacyExecuted;
   const outcomeRecorded = latestOutcome !== null;
   const progressStatus = latestProgress?.status ?? null;
-  let status: PublishPlanProgress["status"] = "planned";
+  let status: PublishPlanProgress["status"];
   let canResume = false;
   let canStop = false;
   let resumeBlocker: PublishBlocker | null = null;
@@ -4261,7 +4261,6 @@ async function publishStagedPlatformOntologyDefinition(
       "PLATFORM_ONTOLOGY_PUBLISH_PLAN_DRIFT", { planHash: plan.hash });
   }
 
-  let wroteAny = false;
   let lastOperation: string | null = null;
   for (let index = prefix; index < plan.steps.length; index += 1) {
     const step = plan.steps[index]!;
@@ -4340,7 +4339,7 @@ async function publishStagedPlatformOntologyDefinition(
     }
     const receiptOk = !transportFailed && response?.status === expectedStatus && receiptCheck.ok;
 
-    let after: { source: DraftRecord; platform: PlatformModel } | null = null;
+    let after: { source: DraftRecord; platform: PlatformModel } | null;
     try {
       after = await readPlanExecutionState(host, ontologyId);
       if (step.kind === "append_json_rule") {
@@ -4359,7 +4358,6 @@ async function publishStagedPlatformOntologyDefinition(
     const stepLog = `plan=${plan.hash.slice(0, 12)} step=${step.id} index=${index + 1}/${plan.steps.length}`;
 
     if (receiptOk && platformApplied) {
-      wroteAny = true;
       completed = [...completed, {
         id: step.id, index: step.index, requestKey: step.requestKey, afterDigest: step.afterDigest, verifiedBy: "receipt",
       }];
@@ -4387,8 +4385,8 @@ async function publishStagedPlatformOntologyDefinition(
       if (finalStep) {
         const state = await planStateAfterAttempt(host, plan, basis, nextProgress, "success",
           after!.platform.digest, after!.source.source.digest, intentId);
-        return stagedPublishResult(basis, plan, after!.source, after!.platform, state, "executed", wroteAny,
-          step.operation, `分步发布完成：对象、属性、关系共 ${plan.steps.length} 步均已由每步契约回执和同源回读核实；本次在此调用中执行了${wroteAny ? "一个或多个步骤" : "零个步骤"}，平台没有原子回滚，约束和平台版本令牌不在可核对范围。`);
+        return stagedPublishResult(basis, plan, after!.source, after!.platform, state, "executed", true,
+          step.operation, `分步发布完成：对象、属性、关系共 ${plan.steps.length} 步均已由每步契约回执和同源回读核实；本次在此调用中执行了一个或多个步骤，平台没有原子回滚，约束和平台版本令牌不在可核对范围。`);
       }
       continue;
     }
@@ -4509,7 +4507,7 @@ export async function publishPlatformOntologyDefinition(
     const parsed = await readReceiptBody(response);
     receiptCheck = parsed.ok ? validateCreatedReceipt(live.plan, parsed.value) : { ok: false, reason: parsed.reason };
   }
-  let after: PlatformOntologyPublishPreview | null = null;
+  let after: PlatformOntologyPublishPreview | null;
   try {
     after = await inspectPlatformOntologyPublish(host, ontologyId, intentId);
   } catch {
