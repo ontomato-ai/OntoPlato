@@ -452,6 +452,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
                 target="_blank"
                 rel="noopener noreferrer"
                 :data-tooltip="app.built ? newTabLabel(app) : app.label"
+                data-tooltip-overflow=".rail-label"
                 :aria-label="app.built ? newTabLabel(app) : !visuallyExpanded ? app.label : undefined"
               >
                 <component :is="resolveIcon(app.icon)" class="rail-icon" :size="16" aria-hidden="true" />
@@ -472,6 +473,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
                 type="button"
                 class="rail-row external"
                 :data-tooltip="app.label"
+                data-tooltip-overflow=".rail-label"
                 :aria-label="!visuallyExpanded ? app.label : undefined"
                 @click="openExternal(app)"
               >
@@ -535,6 +537,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
                 :class="{ active: app.id === activeAppId }"
                 :aria-current="app.id === activeAppId ? 'page' : undefined"
                 :data-tooltip="appLabel(app)"
+                data-tooltip-overflow=".rail-label"
                 :aria-label="!visuallyExpanded || app.built ? appLabel(app) : undefined"
                 @click="selectApp(app)"
               >
@@ -597,6 +600,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
               class="rail-row rail-more-toggle"
               :aria-expanded="section.expanded"
               :data-tooltip="moreToggleAriaLabel(section)"
+              data-tooltip-overflow=".rail-label"
               :aria-label="!visuallyExpanded ? moreToggleAriaLabel(section) : undefined"
               @click="toggleExpanded(section.key)"
             >
@@ -627,6 +631,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
           target="_blank"
           rel="noopener noreferrer"
           :data-tooltip="app.label"
+          data-tooltip-overflow=".rail-label"
           :aria-label="!visuallyExpanded ? app.label : undefined"
         >
           <component :is="resolveIcon(app.icon)" class="rail-icon" :size="16" aria-hidden="true" />
@@ -644,6 +649,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
           type="button"
           class="rail-row external"
           :data-tooltip="app.label"
+          data-tooltip-overflow=".rail-label"
           :aria-label="!visuallyExpanded ? app.label : undefined"
           @click="app.open()"
         >
@@ -677,6 +683,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
             :class="{ active: app.id === activeAppId }"
             :aria-current="app.id === activeAppId ? 'page' : undefined"
             :data-tooltip="app.label"
+            data-tooltip-overflow=".rail-label"
             :aria-label="!visuallyExpanded ? app.label : undefined"
             @click="selectApp(app)"
           >
@@ -735,6 +742,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", onDocumentPoin
         :aria-expanded="menuOpen"
         :aria-label="labels.account"
         :data-tooltip="account?.userName || labels.account"
+        data-tooltip-overflow=".account-name"
         @click="menuOpen ? onMenuClose() : openMenu()"
         @keydown.escape="onMenuClose"
       >
