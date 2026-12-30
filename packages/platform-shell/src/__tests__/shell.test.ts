@@ -270,9 +270,10 @@ describe("platform rail", () => {
     expect(expanded.querySelector(".brand-name")?.textContent).toBe("Ontomato");
     expect(expanded.querySelector(".rail-brand .rail-mark, .brand-mark")).not.toBeNull();
     expect(expanded.querySelector(".rail-toggle")?.getAttribute("aria-label")).toBe(labels.collapseRail);
-    // Single-line expanded rows always carry their full title so truncated names remain readable on hover.
+    // The tooltip measures the label before showing an expanded row’s name.
     [...expanded.querySelectorAll<HTMLElement>(".rail-row")].forEach((row, index) => {
       expect(row.getAttribute("data-tooltip")).toBe(apps[index].label);
+      expect(row.getAttribute("data-tooltip-overflow")).toBe(".rail-label");
     });
     app?.unmount();
 
