@@ -452,7 +452,7 @@ describe("runOfflineAgentsAndSkillsUpgrade", () => {
     expect(loopDef.executionUserId).toBeNull();
     expect(loopDef.delegationTargets).toBeNull();
     expect(loopDef.enabled).toBe(true);
-    expect(loopDef.sortOrder).toBe(8);
+    expect(loopDef.sortOrder).toBe(presetAgents.length);
     expect(loopDef.classNames).toEqual(["Order", "Customer"]);
     expect(loopDef.enabledMcpServiceIds).toEqual([mcpUuid]);
     expect(loopDef.systemPrompt).toBe("Focus on Q4 sales.");
