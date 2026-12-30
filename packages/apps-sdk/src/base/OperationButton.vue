@@ -547,7 +547,12 @@ watch(
         <slot v-if="!showIconOnly"><span>{{ label }}</span></slot>
       </el-button>
     </UnavailableTooltip>
-    <div v-else class="sdk-operation-button" v-bind="{ ...triggerButtonAttrs, 'aria-label': attrs['aria-label'] }">
+    <div
+      v-else
+      class="sdk-operation-button"
+      v-bind="triggerButtonAttrs"
+      :aria-label="typeof attrs['aria-label'] === 'string' ? attrs['aria-label'] : undefined"
+    >
       <data-state v-if="pending" :result="pending" :labels="labels"></data-state>
       <!-- A removal is drawn quiet unless `plain` requests a tinted bordered button; the owner still decides and confirms it. -->
       <UnavailableTooltip v-else :reason="unavailableReason" :label="label || undefined" :placement="tooltipPlacement">
