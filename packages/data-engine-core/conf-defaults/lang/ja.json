@@ -84,6 +84,13 @@
     "value": "埋め込み"
   },
   { "key": "panels.modelSettings.types.rerank", "value": "再ランキング" },
+  { "key": "panels.modelSettings.types.transcription", "value": "文字起こし" },
+  { "key": "panels.modelSettings.types.vision", "value": "画像認識モデル" },
+  { "key": "panels.modelSettings.fields.transcriptionModel", "value": "ナレッジベース文字起こしモデル" },
+  { "key": "panels.modelSettings.fields.transcriptionModelHelp", "value": "音声と音声付き動画に必要です。" },
+  { "key": "panels.modelSettings.fields.knowledgeVisionModel", "value": "ナレッジベース画像認識モデル" },
+  { "key": "panels.modelSettings.fields.knowledgeVisionModelHelp", "value": "動画の解析に必要です。画像入力対応のチャットモデルを選択してください。" },
+  { "key": "panels.modelSettings.usage.noMediaModel", "value": "未設定" },
   {
     "key": "panels.modelSettings.tags.defaultChat",
     "value": "既定チャット"

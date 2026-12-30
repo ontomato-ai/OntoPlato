@@ -58,6 +58,7 @@ final class ModelSettingsPanelOperations {
         var test = read("modelConnections.test", "testModel", "test", ModelSettingsController.TEST,
                 testInput(), of("anyOf", List.of(
                         object(of("type", literal("chat"), "content", STRING), List.of("type", "content")),
+                        object(of("type", literal("transcription"), "text", STRING), List.of("type", "text")),
                         object(of("type", literal("embedding"), "dimensions", of("type", "integer", "exclusiveMinimum", 0)),
                                 List.of("type", "dimensions")),
                         object(of("type", literal("rerank"), "order", of("type", "array", "items", of("type", "integer")),
@@ -144,6 +145,8 @@ final class ModelSettingsPanelOperations {
                         "modelId", of("anyOf", List.of(NAME, of("type", "null"))),
                         "reasoningLevel", of("type", "string", "enum", ModelUsagePanelReads.reasoningLevels())), List.of()),
                 "embeddingModel", of("type", List.of("string", "null")),
+                "transcriptionModel", of("type", List.of("string", "null")),
+                "knowledgeVisionModel", of("type", List.of("string", "null")),
                 "taskSelections", of("type", "object", "additionalProperties", of("$ref", "#/properties/defaultSelection"))),
                 List.of());
     }
