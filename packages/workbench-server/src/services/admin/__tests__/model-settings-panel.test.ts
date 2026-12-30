@@ -127,8 +127,13 @@ describe("model settings form reads", () => {
       return plan.present(
         plan.reads.map(() => ({ status: "ready", payload: storedSettings })),
         ctx,
-      ) as { errors: unknown[] };
+      ) as z.infer<typeof panelFormDescriptionSchema>;
     };
+    const vision = await renderCreateModel({ values: { name: "", model: "", type: "vision" }, changedField: "/type" });
+    expect(vision.fields.find(field => field.path === "/type")?.control).toMatchObject({
+      options: expect.arrayContaining([expect.objectContaining({ value: "vision" })]),
+    });
+    expect(vision.values.capabilities).toContain("vision");
     // Refreshing on /capabilities returns all current errors; ObjectForm alone decides which untouched required errors to display.
     expect((await renderCreateModel({ values: { name: "", model: "", type: "chat", capabilities: ["vision"] }, changedField: "/capabilities" })).errors).toEqual([
       { field: "/name", code: "required", message: "此项必填。" },

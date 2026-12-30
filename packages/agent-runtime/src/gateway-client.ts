@@ -1,4 +1,5 @@
 import { Agent } from "undici";
+import { z } from "zod";
 import { modelDescriptionResponseSchema } from "@ontomato/contracts/model-settings";
 import { runtimeEmbeddingsResponseSchema, type RuntimeEmbeddingsResponse } from "@ontomato/contracts/runtime-embeddings";
 import type { RuntimeModelDiscoveryRequest, RuntimeModelDiscoveryResponse } from "@ontomato/contracts/runtime-model-test";
@@ -112,9 +113,10 @@ export class ModelGatewayClient {
   }
 
   /** Transcribe one bounded WAV chunk using a transcription-only lease. */
-  async transcribe(lease: ModelLease, model: string, wav: string, correlationId: string, signal: AbortSignal) {
-    return this.reply(await this.call(lease, "/v1/audio/transcriptions", { model, wav }, correlationId, signal),
-      "MODEL_TRANSCRIPTION_FAILED");
+  async transcribe(lease: ModelLease, model: string, wav: string, correlationId: string, signal: AbortSignal,
+    code = "MODEL_TRANSCRIPTION_FAILED") {
+    const reply = await this.reply(await this.call(lease, "/v1/audio/transcriptions", { model, wav }, correlationId, signal), code);
+    return z.object({ text: z.string().max(16_000) }).parse(reply);
   }
 
   /** The connection's own model list, for the administrator to pick from. */

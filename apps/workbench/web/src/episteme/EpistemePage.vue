@@ -348,6 +348,17 @@ const selectedObject = computed(() => {
 watch([objectClass, objectId], () => { objectTarget.value = null; }, { flush: "sync" });
 const dialog = ref<"upload" | "metadata" | "term" | "space" | null>(null), baseline = ref("");
 const files = ref<File[]>([]), uploadTarget = ref(""), activate = ref(true), dragging = ref(false);
+const mediaSupport = ref<{ audio: boolean; video: boolean } | null>(null);
+const mediaSupportFailed = ref(false);
+const uploadAccept = computed(() => KNOWLEDGE_FILE_ACCEPT.split(",").filter(extension => {
+  const media = knowledgeMediaFormat(extension);
+  return !media || mediaSupport.value?.[media.kind];
+}).join(","));
+const uploadFormats = computed(() => [
+  t("formats"),
+  ...(mediaSupport.value?.audio ? [t("audioFormats")] : []),
+  ...(mediaSupport.value?.video ? [t("videoFormats")] : []),
+].join(" · "));
 const emptyMetadata = (): DocumentFieldsValue => ({ title: "", document_type: "manual", owner_id: "", labels: [], effective_from: "", effective_to: "", review_at: "" });
 const metadata = ref(emptyMetadata());
 const metadataDocument = shallowRef<Row>();
@@ -548,6 +559,16 @@ function openUpload(target = "") {
   files.value = []; metadata.value = emptyMetadata(); uploadTarget.value = target; activate.value = true;
   if (target && selected.value) metadata.value = { ...emptyMetadata(), ...selected.value.document, title: selected.value.document.title, labels: [] };
   showDialog("upload");
+  void refreshMediaSupport();
+}
+async function refreshMediaSupport() {
+  mediaSupport.value = null;
+  mediaSupportFailed.value = false;
+  try {
+    mediaSupport.value = await request("/media-support");
+  } catch {
+    mediaSupportFailed.value = true;
+  }
 }
 function openMetadata(document: Row = selected.value!.document) {
   metadataDocument.value = document;
@@ -632,6 +653,14 @@ watch(() => [route.value.query.documentId, route.value.query.passageId, route.va
 watch(version, () => { if (!visiblePassages.value.some(row => row.id === selectedPassage.value)) selectedPassage.value = visiblePassages.value[0]?.id ?? ""; differences.value = []; compared.value = false; });
 async function install() { await request("/install", {}); await refresh(); if (!spaces.value.length) { const initial = await request("/actions/save-space", { title: t("space") }); space.value = initial.id; await refresh(); } }
 function addFiles(incoming: File[]) {
+  for (const file of incoming) {
+    const media = knowledgeMediaFormat(file.name);
+    if (media && !mediaSupport.value?.[media.kind]) {
+      ElMessage.warning(t(mediaSupport.value ? (media.kind === "audio" ? "audioModelRequired" : "videoModelRequired")
+        : mediaSupportFailed.value ? "mediaSupportUnavailable" : "checkingMediaSupport"));
+      return;
+    }
+  }
   const next = [...files.value, ...incoming].filter((file, index, all) => all.findIndex(other => other.name === file.name && other.size === file.size && other.lastModified === file.lastModified) === index);
   if (next.length > (uploadTarget.value ? 1 : 10) || next.some(file => file.size > KNOWLEDGE_FILE_MAX_BYTES || !isKnowledgeFile(file.name)) || next.reduce((sum, file) => sum + file.size, 0) > KNOWLEDGE_UPLOAD_MAX_BYTES) { ElMessage.warning(t("invalidFiles")); return; }
   files.value = next;
@@ -1056,7 +1085,13 @@ watch(citationTab, async () => { await nextTick(); scrollToPassage(); });
       <el-alert v-if="dialogError" :title="dialogError" type="error" :closable="false" class="dialog-error" />
       <el-form label-position="top" :disabled="busy" class="dialog-stack" @submit.prevent="run(saveDialog)">
         <KnowledgeSpaceFields v-if="dialog === 'space'" v-model="spaceDraft" :request="request" :existing="!!editingSpace" />
-        <template v-else-if="dialog === 'upload'"><el-form-item v-if="!reprocessVersion" :label="t('files')" required><label class="file-drop" :class="{ dragging }" @dragover.prevent="dragging = true" @dragleave.prevent="dragging = false" @drop.prevent="drop"><input type="file" :multiple="!uploadTarget" :accept="KNOWLEDGE_FILE_ACCEPT" :disabled="busy" @change="pick" /><Upload :size="24" /><strong>{{ t('dropFiles') }}</strong><span>{{ t('formats') }}</span><small>{{ t('fileLimits') }}</small></label><ul v-if="files.length" class="file-list"><li v-for="(file, index) in files" :key="`${file.name}-${file.size}`"><FileText :size="16" /><span>{{ file.name }}</span><small>{{ (file.size / 1024).toFixed(1) }} KB</small><el-button text :aria-label="`${t('removeFile')} ${file.name}`" @click="files.splice(index, 1)"><X :size="14" /></el-button></li></ul></el-form-item><DocumentFields v-if="!reprocessVersion" v-model="metadata" upload /><KnowledgeDisclosure :title="text('切片设置', 'Chunk settings')"><ChunkSettings v-model="chunking" /></KnowledgeDisclosure>
+        <template v-else-if="dialog === 'upload'"><el-form-item v-if="!reprocessVersion" :label="t('files')" required><label class="file-drop" :class="{ dragging }" @dragover.prevent="dragging = true" @dragleave.prevent="dragging = false" @drop.prevent="drop"><input type="file" :multiple="!uploadTarget" :accept="uploadAccept" :disabled="busy" @change="pick" /><Upload :size="24" /><strong>{{ t('dropFiles') }}</strong><span>{{ uploadFormats }}</span><small>{{ t('fileLimits') }}</small></label>
+          <div v-if="mediaSupportFailed" class="muted">{{ t('mediaSupportUnavailable') }}</div>
+          <div v-else-if="mediaSupport" class="muted">
+            <div v-if="!mediaSupport.audio">{{ t('audioModelRequired') }}</div>
+            <div v-if="!mediaSupport.video">{{ t('videoModelRequired') }}</div>
+            <div v-else-if="!mediaSupport.audio">{{ t('videoAudioModelRequired') }}</div>
+          </div><ul v-if="files.length" class="file-list"><li v-for="(file, index) in files" :key="`${file.name}-${file.size}`"><FileText :size="16" /><span>{{ file.name }}</span><small>{{ (file.size / 1024).toFixed(1) }} KB</small><el-button text :aria-label="`${t('removeFile')} ${file.name}`" @click="files.splice(index, 1)"><X :size="14" /></el-button></li></ul></el-form-item><DocumentFields v-if="!reprocessVersion" v-model="metadata" upload /><KnowledgeDisclosure :title="text('切片设置', 'Chunk settings')"><ChunkSettings v-model="chunking" /></KnowledgeDisclosure>
           <p v-if="files.some(file => knowledgeMediaFormat(file.name)) || reprocessVersion && mediaSource" class="muted">{{ t('mediaBackgroundOnly') }}</p>
           <el-button v-else :disabled="!files.length && !reprocessVersion" :loading="previewLoading" @click="previewImport">
             {{ text('预览切片', 'Preview chunks') }}

@@ -68,10 +68,13 @@ final class ModelSettingsPanelValues {
 
     record Draft(String name, JSONObject value, List<JSONObject> errors) {}
 
+    record ModelDraft(String name, JSONObject value, List<JSONObject> errors, boolean vision) {}
+
     static JSONObject settingsWrite(JSONObject settings) {
         var write = of("connections", new JSONObject(settings.getJSONObject("connections")),
                 "models", new JSONObject(settings.getJSONObject("models")),
-                "defaultModel", settings.get("defaultModel"), "embeddingModel", settings.get("embeddingModel"));
+                "defaultModel", settings.get("defaultModel"), "embeddingModel", settings.get("embeddingModel"),
+                "transcriptionModel", settings.get("transcriptionModel"), "knowledgeVisionModel", settings.get("knowledgeVisionModel"));
         if (settings.containsKey("defaultReasoningLevel")) write.put("defaultReasoningLevel", settings.get("defaultReasoningLevel"));
         return write;
     }
@@ -164,11 +167,11 @@ final class ModelSettingsPanelValues {
         return settings.getJSONObject("providers").getJSONObject(provider).getBooleanValue("supportsEmbeddings");
     }
 
-    static Draft model(Submission input, JSONObject settings, String connection, String current) {
+    static ModelDraft model(Submission input, JSONObject settings, String connection, String current) {
         var models = settings.getJSONObject("models");
         var saved = current == null
                 ? (input.submittedFields() == null ? new JSONObject() : of("type", "chat", "responseMode", "stream", "sendDimensions", true))
-                : modelForm(current, models.getJSONObject(current), input.submittedFields() == null);
+                : modelForm(current, models.getJSONObject(current), input.submittedFields() == null, supportsVision(settings, current));
         var values = input.patch(saved);
         var errors = new ArrayList<JSONObject>();
         String name = name(values.get("name"));
@@ -182,8 +185,9 @@ final class ModelSettingsPanelValues {
         String model = name(values.get("model"));
         if (model == null) errors.add(required("/model"));
         else draft.put("model", model);
-        String type = str(values.get("type"));
-        if (!"chat".equals(type) && !"embedding".equals(type) && !"rerank".equals(type)) errors.add(invalidOption("/type"));
+        boolean vision = "vision".equals(values.get("type"));
+        String type = vision ? "chat" : str(values.get("type"));
+        if (type == null || !Set.of("chat", "embedding", "rerank", "transcription").contains(type)) errors.add(invalidOption("/type"));
         draft.put("type", type);
         number(values, draft, errors, "timeoutSeconds", true, 1, null, false);
         number(values, draft, errors, "maxRetries", true, 0, null, false);
@@ -195,6 +199,11 @@ final class ModelSettingsPanelValues {
             var provider = settings.getJSONObject("connections").getJSONObject(connection).getString("provider");
             if (!supportsEmbedding(settings, provider)) {
                 errors.add(field("/type", "invalid_option", COPY + "errors.providerNoEmbeddings"));
+            }
+        } else if ("transcription".equals(type)) {
+            var provider = settings.getJSONObject("connections").getJSONObject(connection).getString("provider");
+            if (!"openai".equals(provider) && !"custom_openai".equals(provider)) {
+                errors.add(field("/type", "invalid_option", COPY + "errors.providerNoTranscription"));
             }
         } else if ("chat".equals(type)) {
             number(values, draft, errors, "contextWindow", true, 1, null, false);
@@ -210,13 +219,34 @@ final class ModelSettingsPanelValues {
             else if (wire != null && !DIRECTORY.equals(wire)) errors.add(invalidOption("/reasoningWire"));
             if (!overrides.isEmpty()) draft.put("overrides", overrides);
         }
-        return new Draft(name, draft, errors);
+        return new ModelDraft(name, draft, errors, vision);
     }
 
-    private static JSONObject modelForm(String name, JSONObject model, boolean fullForm) {
+    static boolean supportsVision(JSONObject settings, String name) {
+        var descriptions = settings.getJSONObject("descriptions");
+        var description = descriptions == null ? null : descriptions.getJSONObject(name);
+        var capabilities = description == null ? null : description.getJSONArray("capabilities");
+        return capabilities != null && capabilities.contains("vision");
+    }
+
+    static void requireVision(JSONObject model, JSONObject description) {
+        var capabilities = description.getJSONArray("capabilities");
+        if (capabilities.contains("vision")) return;
+        var overrides = model.getJSONObject("overrides");
+        if (overrides == null) {
+            overrides = new JSONObject();
+            model.put("overrides", overrides);
+        }
+        var withVision = new ArrayList<>(capabilities);
+        withVision.add("vision");
+        overrides.put("capabilities", withVision);
+    }
+
+    private static JSONObject modelForm(String name, JSONObject model, boolean fullForm, boolean vision) {
         var form = new JSONObject(model);
         form.put("name", name);
         boolean chat = "chat".equals(model.getString("type"));
+        if (chat && vision) form.put("type", "vision");
         if (fullForm) {
             if (chat) form.putIfAbsent("responseMode", "stream");
             else form.putIfAbsent("sendDimensions", true);

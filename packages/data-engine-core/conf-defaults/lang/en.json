@@ -84,6 +84,13 @@
     "value": "Embedding"
   },
   { "key": "panels.modelSettings.types.rerank", "value": "Rerank" },
+  { "key": "panels.modelSettings.types.transcription", "value": "Transcription" },
+  { "key": "panels.modelSettings.types.vision", "value": "Vision model" },
+  { "key": "panels.modelSettings.fields.transcriptionModel", "value": "Knowledge base transcription model" },
+  { "key": "panels.modelSettings.fields.transcriptionModelHelp", "value": "Required for audio and video with an audio track." },
+  { "key": "panels.modelSettings.fields.knowledgeVisionModel", "value": "Knowledge base vision model" },
+  { "key": "panels.modelSettings.fields.knowledgeVisionModelHelp", "value": "Required for video. Choose a chat model that supports image input." },
+  { "key": "panels.modelSettings.usage.noMediaModel", "value": "Unconfigured" },
   {
     "key": "panels.modelSettings.tags.defaultChat",
     "value": "Default chat"

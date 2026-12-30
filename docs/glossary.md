@@ -88,6 +88,10 @@ Source: `packages/data-engine-core/src/main/resources/applications/ontology.json
 | 模型 | Models | `applications/settings.json` (`groups.models`) | Settings group. |
 | 服务商和模型 | Providers & models | `applications/settings.json` (`model-connections`) | Model provider registration and connectivity test. |
 | 模型用途 | Model usage | `applications/settings.json` (`model-usage`) | Default chat model, embedding model, and vector rebuild. |
+| 语音转写 | Transcription | Model entry type | Converts speech to text through an OpenAI-compatible transcription provider. |
+| 视觉模型 | Vision model | Model entry form | Configures a chat model with image input capability. |
+| 知识库语音转写模型 | Knowledge base transcription model | Model usage | Required for audio documents and video with an audio track. |
+| 知识库视觉模型 | Knowledge base vision model | Model usage | Required for video documents. |
 | 系统 → 通用 | System → General | `applications/settings.json` (`groups.system-settings`, `general-settings`) | General query parameters (knowledge recall limit, DSL timeout, backend language). |
 | 连接 | Connections | `applications/settings.json` (`groups.connections`) | Settings group. |
 | 数据适配器 | Data adapters | `applications/settings.json` (`data-adapters`) | Single-source and multi-source datasource setup. |

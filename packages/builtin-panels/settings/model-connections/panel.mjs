@@ -256,7 +256,9 @@ await mountPanel({
         const value = state.result.value;
         const text = value?.type === "embedding"
           ? t("models.testEmbeddingOk", { name: modelName, dimensions: value.dimensions })
-          : t("models.testChatOk", { name: modelName, reply: String(value?.content ?? "").slice(0, 80) || "OK" });
+          : value?.type === "transcription"
+            ? t("models.testTranscriptionOk", { name: modelName })
+            : t("models.testChatOk", { name: modelName, reply: String(value?.content ?? "").slice(0, 80) || "OK" });
         return { ok: true, text };
       }
       if (state.error) {

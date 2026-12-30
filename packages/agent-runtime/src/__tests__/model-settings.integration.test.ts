@@ -31,7 +31,7 @@ describe("persisted domain model settings and upgrade", () => {
     const raw = (await store.pool.query(`SELECT settings FROM ${store.table("model_settings")} WHERE domain_id='d1'`)).rows[0].settings;
     expect(raw.connections.gateway.apiKey).toMatch(/^enc:v1:/);
     expect(JSON.stringify(raw)).not.toContain("sk-first");
-    const { descriptions: _descriptions, ...write } = saved;
+    const { descriptions: _descriptions, providers: _providers, defaultContextWindow: _defaultContextWindow, ...write } = saved;
     await models.save("d1", write);
     await expect(models.save("d2", write)).rejects.toMatchObject({ code: "INVALID_REQUEST" });
     await expect(models.save("d1", { ...write, connections: { gateway: { ...saved.connections.gateway, apiKey: "******9999" } } })).rejects.toMatchObject({ code: "INVALID_REQUEST" });
@@ -138,6 +138,30 @@ describe("persisted domain model settings and upgrade", () => {
       endpoint: "openai-responses", selected: "none", actual: null,
       error: "openai-responses cannot express reasoning level none",
     });
+  });
+  it("persists explicit media uses by domain and validates their model types and vision capability", async () => {
+    const base = draft();
+    const media = { ...base, models: {
+      ...base.models,
+      vision: { connection: "gateway", model: "image-capable", type: "chat" as const,
+        overrides: { capabilities: ["vision" as const] } },
+      speech: { connection: "gateway", model: "speech-to-text", type: "transcription" as const },
+    }, knowledgeVisionModel: "vision", transcriptionModel: "speech" };
+    await models.save("media", media);
+    expect(await models.options("media")).toMatchObject({
+      knowledgeVisionModel: "vision", transcriptionModel: "speech",
+      models: expect.arrayContaining([{ name: "speech", type: "transcription" }]),
+    });
+    expect(litellmEntry(await models.resolveTranscription("media"))).toMatchObject({
+      litellm_params: { model: "custom_openai/speech-to-text" }, model_info: { mode: "transcription" },
+    });
+    await expect(models.resolveTranscription("other-domain")).rejects.toMatchObject({ code: "MODEL_NOT_CONFIGURED" });
+    await expect(models.save("media", { ...media, transcriptionModel: "vision" })).rejects.toThrow();
+    await expect(models.save("media", { ...media, knowledgeVisionModel: "vendor/chat" }))
+      .rejects.toMatchObject({ code: "MODEL_VISION_REQUIRED" });
+    expect((await models.options("media")).knowledgeVisionModel).toBe("vision");
+    await models.save("media", { ...media, transcriptionModel: null, knowledgeVisionModel: null });
+    await expect(models.resolveTranscription("media")).rejects.toMatchObject({ code: "MODEL_NOT_CONFIGURED" });
   });
   it("upgrades once, exposes the mapping, and acknowledges repeated Java imports without overwriting edits", async () => {
     const legacy = { models: [{ name: "main", modelName: "chat", baseUrl: "https://gateway/v1",

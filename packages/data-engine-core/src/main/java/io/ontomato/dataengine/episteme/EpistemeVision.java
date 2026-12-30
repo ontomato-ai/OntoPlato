@@ -6,7 +6,6 @@ import io.ontomato.dataengine.service.agent.AgentRuntimeClient;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -21,7 +20,6 @@ public class EpistemeVision {
     private final AgentRuntimeClient runtime;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transaction;
-    @Value("${EPISTEME_VISION_MODEL:}") private String visionModel;
 
     public EpistemeVision(EpistemeAuthority authority, EpistemeSpaceAccess spaces, EpistemeReadService reads,
             AgentRuntimeClient runtime, JdbcTemplate jdbc, PlatformTransactionManager transactions) {
@@ -29,8 +27,8 @@ public class EpistemeVision {
         this.transaction = new TransactionTemplate(transactions);
     }
 
-    static String selectModel(JSONObject options, String preferred) {
-        String name = preferred == null || preferred.isBlank() ? options.getString("defaultModel") : preferred;
+    static String selectModel(JSONObject options, boolean video) {
+        String name = options.getString(video ? "knowledgeVisionModel" : "defaultModel");
         if (name == null || options.getJSONArray("models") == null) return null;
         return options.getJSONArray("models").stream().map(JSONObject::from)
             .anyMatch(row -> name.equals(row.getString("name")) && "chat".equals(row.getString("type")) && row.getBooleanValue("vision")) ? name : null;
@@ -50,7 +48,11 @@ public class EpistemeVision {
         reads.requireEgress(document);
         var updates = new ArrayList<JSONObject>();
         try {
-            String model = selectModel(runtime.json(user.getDomainId(), input.getString("run_ref"), "/v1/models/options", "GET", null, null), visionModel);
+            boolean video = images.stream().anyMatch(row -> {
+                var location = row.getJSONObject("location");
+                return location != null && "video".equals(location.getString("track"));
+            });
+            String model = selectModel(runtime.json(user.getDomainId(), input.getString("run_ref"), "/v1/models/options", "GET", null, null), video);
             for (var row : images) {
                 String description = null;
                 if (model != null) {

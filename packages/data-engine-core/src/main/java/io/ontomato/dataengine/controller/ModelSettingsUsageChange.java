@@ -37,6 +37,19 @@ record ModelSettingsUsageChange(JSONObject current, JSONObject next, List<Task> 
         var next = settingsWrite(settings);
         next.put("defaultModel", model);
         next.put("embeddingModel", embedding);
+        for (String key : ModelUsagePanelReads.MEDIA_FIELDS) {
+            if (!values.containsKey(key)) continue;
+            Object raw = values.get(key);
+            String selected = name(raw);
+            if (NO_MODEL.equals(selected)) selected = null;
+            if (raw != null && name(raw) == null) {
+                errors.add(invalidOption("/" + key));
+            } else if (selected != null && !ModelUsagePanelReads.mediaModelAllowed(settings, key, selected)) {
+                String reason = "transcriptionModel".equals(key) ? "modelReferenceTranscription" : "modelReferenceVision";
+                errors.add(field("/" + key, "invalid_option", COPY + "errors." + reason));
+            }
+            next.put(key, selected);
+        }
         if (model != null && level != null) next.put("defaultReasoningLevel", level);
         else next.remove("defaultReasoningLevel");
 
@@ -110,13 +123,13 @@ record ModelSettingsUsageChange(JSONObject current, JSONObject next, List<Task> 
     }
 
     boolean defaultsChanged(JSONObject settings) {
-        return List.of("defaultModel", "defaultReasoningLevel", "embeddingModel").stream()
+        return List.of("defaultModel", "defaultReasoningLevel", "embeddingModel", "transcriptionModel", "knowledgeVisionModel").stream()
                 .anyMatch(key -> !Objects.equals(settings.get(key), next.get(key)));
     }
 
     void acknowledgeDefaults(JSONObject fields, JSONObject saved) {
         var values = ModelUsagePanelReads.values(saved, List.of(), null);
-        for (String key : List.of("defaultSelection", "embeddingModel")) {
+        for (String key : List.of("defaultSelection", "embeddingModel", "transcriptionModel", "knowledgeVisionModel")) {
             if (!Objects.equals(current.get(key), values.get(key))) fields.put("/" + key, values.get(key));
         }
     }

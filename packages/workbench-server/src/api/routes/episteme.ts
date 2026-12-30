@@ -17,6 +17,7 @@ import { context, wrap } from "../utils/agent-host";
 import { HttpError } from "../../utils/errors";
 import { configuration, callerHeaders, praxisRequest, listIngestions, epistemePost, knowledgeAction, queryKnowledge, searchKnowledgeService, uploadKnowledge, type EpistemeCaller } from "../../services/episteme/service";
 import { epistemeError, versionProcessingError } from "../../services/episteme/errors";
+import { knowledgeMediaSupport, validateKnowledgeMediaFiles } from "../../services/episteme/media-models";
 import { epistemeSearchSchema, epistemeMetadataSchema } from "../../services/episteme/schemas";
 import { config } from "../../config/application";
 import { parseEvidence } from "../../services/episteme/parse-evidence";
@@ -58,6 +59,10 @@ function readableFilename(value: string): string {
 }
 
 epistemeRouter.get("/access", wrap(async (req, res) => { res.json(await epistemePost(caller(req), "access", {})); }));
+epistemeRouter.get("/media-support", wrap(async (req, res) => {
+  const current = caller(req);
+  res.set("Cache-Control", "private, no-store").json(await knowledgeMediaSupport(current.domainId, current.userId));
+}));
 epistemeRouter.post("/refresh-model", wrap(async (req, res) => { res.json(await epistemePost(caller(req), "refresh-model", {})); }));
 epistemeRouter.post("/install", wrap(async (req, res) => { res.json(await epistemePost(caller(req), "install", {})); }));
 epistemeRouter.post("/spaces/personal", wrap(async (req, res) => {
@@ -316,6 +321,8 @@ epistemeRouter.post("/upload", wrap(async (req, res) => {
   const key = z.string().min(1).max(200).parse(req.header("Idempotency-Key"));
   if (files.length > 1 && metadata.chunking?.corrections?.length) throw new HttpError(400, "Review corrections one document at a time");
   if (metadata.document_id && files.length !== 1) throw epistemeError(400, "KNOWLEDGE_NEW_VERSION_SINGLE_FILE", current.credentials.locale);
+  if (files.length > 1) await validateKnowledgeMediaFiles(files.map(file => file.originalname),
+    current.domainId, current.userId, current.credentials.locale);
   const results = [];
   for (const [index, file] of files.entries()) {
     const filename = readableFilename(file.originalname);
