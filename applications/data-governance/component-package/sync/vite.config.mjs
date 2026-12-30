@@ -21,6 +21,7 @@ export default defineConfig({
   }, vue()],
   resolve: {
     alias: [
+      { find: '@gewu/ontology-publish', replacement: path.join(here, '../shared/platform-ontology-publish.mjs') },
       { find: /^@\/utils\/request(?:\.ts)?$/, replacement: path.join(here, 'src/request-bridge.js') },
       { find: /^@\//, replacement: `${syncSrc}/` },
     ],

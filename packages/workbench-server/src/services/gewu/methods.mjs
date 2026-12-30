@@ -2,8 +2,8 @@
 // Only these named methods cross the panel boundary. Transport and project identity
 // are supplied by the server, never by the panel or the agent.
 import { createHash } from "node:crypto"
-export const reads = ["previewStructure","reviewOntologyRemoval","modelingPrescan","sourceOverview","tableSchema","listProjectChanges", "composerOptions", "conversationAgentId", "readCanvasProject", "readModelingScope", "readCompositionDrafts", "validateCanvasIdentity", "previewCompoundMapping", "readMappingTrial", "compareMappingTrial", "validateMappingRuleCanvas", "readDataSources", "readPermissionSnapshot", "readMappings", "manualCanvasPreview", "listWizardSources", "readWizardDraft", "readExpectedMatch", "directMappingProposal", "manualModelingDraft", "mappingTransformAdvice", "fetchAttributeTypeOptions", "validateClassIdentity", "previewModelRelation", "readModelRelationValidation", "jointInspect", "jointStatus", "listModelingDrafts", "readModelingDraft", "previewModelingDraft", "readLayout", "readLocks", "validateRelation", "readOntologyModel", "readGovernanceTodos", "readWorkbenchCoverage", "readWorkbenchChecks", "readSourceChanges", "readLatestQualityReport", "readLifecycleSummary", "listReleaseCandidates", "getReleaseCandidate", "getNextReleaseVersion", "listValidationSnapshots", "getValidationSnapshot", "listValidationFindings", "getDestinationStatus", "previewIdentityRebuild", "readVersions", "getVersionDetail", "readRollbackRecords", "diffOntology", "getReleasePackage", "getWaiverDetail", "listInstanceExtractionVersions", "extractionDependencies", "previewCanvasCompositionDataset", "previewInstanceDataset", "previewData", "readConnectors", "previewSource", "getDatasourceDeletionImpact", "testDatabaseConnection", "testApiSource", "discoverApiSourceResources", "fetchApiSourceSchema", "previewApiSource", "previewModelingScopeImpact", "getChange", "getChangeRows", "getSourceChangeRenameCandidates", "previewSourceChangeImpact","readKnowledge","fieldProfile","readBusinessQuestions","searchQuestionSupportPaths","readAnalyticsSemantics","loadAnalyticsSemanticContext","validateQuestionSemantics","readQualityReport","readQualityFindings","investigateDataQuality","readKnowledgeDocuments","readKnowledgeDocumentChunks","readKnowledgeExtraction","suggestTemplateLayout","listApiSourceDrafts","readApiSourceDraft"];
-export const writes = ["deleteOntologyModel","writeOntology","directMappingCommit", "manualCanvasCommit", "saveMapping", "deleteMapping", "createAttribute", "updateAttribute", "deleteAttribute", "createObjectType", "updateObjectType", "deleteObjectType", "createModelRelation", "updateModelRelation", "deleteModelRelation", "createDomain", "saveDomain", "deleteDomain", "jointStart", "jointRetry", "saveModelingDraft", "applyModelingDraft", "discardModelingDraft", "saveLayout", "lockTargets", "unlockTargets", "startWorkbenchCheck", "setWorkbenchIssueDisposition", "updateQualityFindingStatus", "createSqlDataset", "createReleaseCandidate", "startCandidateValidation", "confirmReleaseCandidate", "publishReleaseCandidate", "confirmAndPublishReleaseCandidate", "cancelReleaseCandidate", "publishCurrent", "publishOntology", "createReleaseWaiver", "revokeReleaseWaiver", "initializeDestination", "acceptIdentityRebuild", "rollbackOntology", "createCanvasCompositionDataset", "sourceAction", "deleteDatasources", "saveDatasource", "uploadSourceFile", "updateRelationship", "deleteRelationship", "confirmRelationships", "updateModelingScope", "bindSourceChangeRename", "approveSourceChange", "applySourceChange", "createSourceChangeSync", "rejectSourceChange", "handleChange","saveKnowledgeAsset","saveBusinessQuestion","saveQuestionValidation","applyAnalyticsSemantics","publishAnalyticsSemantics","startQualityRun","configureQualityIdentity","applyKnowledgeExtraction","importLocalFile","applyApiSourceOnboarding","importPreparedTables"];
+export const reads = ["previewStructure","previewObjectComposition","reviewOntologyRemoval","modelingPrescan","sourceOverview","tableSchema","listProjectChanges", "composerOptions", "conversationAgentId", "readCanvasProject", "readModelingScope", "readCompositionDrafts", "validateCanvasIdentity", "previewCompoundMapping", "readMappingTrial", "compareMappingTrial", "validateMappingRuleCanvas", "readDataSources", "readPermissionSnapshot", "readMappings", "manualCanvasPreview", "listWizardSources", "readWizardDraft", "readExpectedMatch", "directMappingProposal", "manualModelingDraft", "mappingTransformAdvice", "fetchAttributeTypeOptions", "validateClassIdentity", "previewModelRelation", "readModelRelationValidation", "jointInspect", "jointStatus", "listModelingDrafts", "readModelingDraft", "previewModelingDraft", "readLayout", "readLocks", "validateRelation", "readOntologyModel", "readGovernanceTodos", "readWorkbenchCoverage", "readWorkbenchChecks", "readSourceChanges", "readLatestQualityReport", "readLifecycleSummary", "listReleaseCandidates", "getReleaseCandidate", "getNextReleaseVersion", "listValidationSnapshots", "getValidationSnapshot", "listValidationFindings", "getDestinationStatus", "previewIdentityRebuild", "readVersions", "getVersionDetail", "readRollbackRecords", "diffOntology", "getReleasePackage", "getWaiverDetail", "listInstanceExtractionVersions", "extractionDependencies", "previewCanvasCompositionDataset", "previewInstanceDataset", "previewData", "readConnectors", "previewSource", "getDatasourceDeletionImpact", "testDatabaseConnection", "testApiSource", "discoverApiSourceResources", "fetchApiSourceSchema", "previewApiSource", "previewModelingScopeImpact", "getChange", "getChangeRows", "getSourceChangeRenameCandidates", "previewSourceChangeImpact","readKnowledge","fieldProfile","readBusinessQuestions","readQuestionValidations","searchQuestionSupportPaths","readAnalyticsSemantics","loadAnalyticsSemanticContext","validateQuestionSemantics","readQualityReport","readQualityFindings","investigateDataQuality","readKnowledgeDocuments","readKnowledgeDocumentChunks","readKnowledgeExtraction","suggestTemplateLayout","listApiSourceDrafts","readApiSourceDraft","previewPlatformOntologyPublish"];
+export const writes = ["deleteOntologyModel","ensureWorkspace","writeOntology","materializeObjectComposition","directMappingCommit", "manualCanvasCommit", "saveMapping", "deleteMapping", "createAttribute", "updateAttribute", "deleteAttribute", "createObjectType", "updateObjectType", "deleteObjectType", "createModelRelation", "updateModelRelation", "deleteModelRelation", "createDomain", "saveDomain", "deleteDomain", "jointStart", "jointRetry", "saveModelingDraft", "applyModelingDraft", "discardModelingDraft", "saveLayout", "lockTargets", "unlockTargets", "startWorkbenchCheck", "setWorkbenchIssueDisposition", "updateQualityFindingStatus", "createSqlDataset", "createReleaseCandidate", "startCandidateValidation", "confirmReleaseCandidate", "publishReleaseCandidate", "confirmAndPublishReleaseCandidate", "cancelReleaseCandidate", "publishCurrent", "publishOntology", "createReleaseWaiver", "revokeReleaseWaiver", "initializeDestination", "acceptIdentityRebuild", "rollbackOntology", "createCanvasCompositionDataset", "sourceAction", "deleteDatasources", "saveDatasource", "uploadSourceFile", "updateRelationship", "deleteRelationship", "confirmRelationships", "updateModelingScope", "bindSourceChangeRename", "approveSourceChange", "applySourceChange", "createSourceChangeSync", "rejectSourceChange", "handleChange","saveKnowledgeAsset","saveBusinessQuestion","deleteBusinessQuestion","saveQuestionValidation","applyAnalyticsSemantics","publishAnalyticsSemantics","startQualityRun","configureQualityIdentity","applyKnowledgeExtraction","importLocalFile","applyApiSourceOnboarding","importPreparedTables","publishPlatformOntology"];
 function stableJson(value){
  if(Array.isArray(value))return '['+value.map(stableJson).join(',')+']'
  if(value&&typeof value==='object')return '{'+Object.keys(value).sort().map(key=>JSON.stringify(key)+':'+stableJson(value[key])).join(',')+'}'
@@ -12,7 +12,7 @@ function stableJson(value){
 function deletionImpactFingerprint(impact,projectId,datasourceIds,purgeFiles){
  return createHash('sha256').update(stableJson({projectId,datasourceIds,purgeFiles,impact})).digest('hex')
 }
-export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("Assistant unavailable") }) {
+export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("Assistant unavailable") }, platformOntology = null) {
  const dgGet = path => dgRequest(path)
  const sourceId = id => {
    if (!/^[1-9][0-9]*$/.test(String(id))) throw Error('无效的数据源标识')
@@ -136,7 +136,9 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
  async function rollbackOntology(ontologyId,payload={}){if(!Number(ontologyId))throw Error('缺少本体模型标识');return apiPost('/v1/ontology/'+encodeURIComponent(ontologyId)+'/rollback',{}, {target_version:payload.target_version,target_version_id:payload.target_version_id})}
  async function listInstanceExtractionVersions(datasourceId,tableName){return apiRead('/v1/data-access/sql-datasets/extraction-versions',{datasource_id:datasourceId,table_name:tableName})}
  async function extractionDependencies(datasourceId,tableName,offset=0,limit=25){return apiRead('/v1/data-access/sql-datasets/'+encodeURIComponent(datasourceId)+'/instance-versions/'+encodeURIComponent(tableName)+'/dependencies',{offset,limit})}
- async function previewCanvasCompositionDataset(payload={}){return apiPost('/v1/data-access/canvas-composition-datasets/preview',{...payload,project_id:Number(dg.projectId)||dg.projectId})}
+ async function previewCanvasCompositionDataset(payload={}){return apiPost('/v1/data-access/canvas-composition-datasets/preview',payload)}
+ async function previewObjectComposition(payload={}){return apiPost('/v1/ontology/object-composition/preview',{...payload,project_id:Number(dg.projectId)||dg.projectId})}
+ async function materializeObjectComposition(payload={},platformApproval){return apiPost('/v1/ontology/object-composition/materialize',{...payload,project_id:Number(dg.projectId)||dg.projectId,platform_approval:platformApproval})}
  async function createCanvasCompositionDataset(payload={},expectedResult=''){return apiPost('/v1/data-access/canvas-composition-datasets',payload||{},{expected_result:expectedResult})}
  async function previewInstanceDataset(payload={}){return apiPost('/v1/data-access/sql-datasets',{...payload,preview:true})}
  async function previewData(sourceId,params={}){return apiRead('/v1/data-access/sources/'+encodeURIComponent(sourceId)+'/preview',params||{})}
@@ -229,7 +231,7 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
     ...(wanted&&{requestedFields:[...wanted]}),columns}
   }
   function summarizeKnowledge(kind,item){
-   const omitted=new Set(['evidences','risk_reasons','source_summary','created_from_job_id','extraction_task_id'])
+   const omitted=new Set(['risk_reasons','created_from_job_id','extraction_task_id'])
    const row=Object.fromEntries(Object.entries(item||{}).filter(([key])=>!omitted.has(key)))
    row.kind=kind
    if(kind==='interview_note')row.name=item.title||item.name||''
@@ -356,9 +358,73 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
     if(!detail||typeof detail!=='object'||Array.isArray(detail)||!detail.question_id||Number(detail.project_id)!==Number(dg.projectId))throw Error('QUESTION_NOT_FOUND')
     return {items:[detail],total:1}
    }
-   const query=Object.fromEntries(questionFilterFields.filter(key=>filter[key]!==undefined).map(key=>[key,filter[key]]))
-   const payload=await apiRead('/v1/knowledge/questions',query)
-   return {items:Array.isArray(payload?.items)?payload.items:[],total:Number(payload?.total??0)}
+   const limit=filter.limit===undefined?200:Number(filter.limit)
+   const offset=filter.offset===undefined?0:Number(filter.offset)
+   if(!Number.isSafeInteger(limit)||limit<=0||limit>200||!Number.isSafeInteger(offset)||offset<0)throw Error('INVALID_QUESTION_FILTER')
+   const query=Object.fromEntries(questionFilterFields.filter(key=>key!=='offset'&&key!=='limit'&&filter[key]!==undefined).map(key=>[key,filter[key]]))
+   const explicitPage=filter.limit!==undefined||filter.offset!==undefined
+   if(explicitPage){
+    const payload=await apiRead('/v1/knowledge/questions',{...query,offset,limit})
+    const items=Array.isArray(payload?.items)?payload.items:[]
+    const total=Number(payload?.total??items.length)
+    const returned=Array.isArray(items)?items.length:0
+    return {items,total,offset,limit,truncated:payload?.truncated??(offset+returned<total),
+      next_offset:payload?.next_offset??(offset+returned<total?offset+returned:null)}
+   }
+   // The workbench list is not a preview: follow pages until the server's
+   // authoritative total or an exhausted cursor, deduplicating repeated rows
+   // while preserving first-seen order. Explicit offset/limit remains a single
+   // page for callers that intentionally page themselves.
+   const all=[],seen=new Set(); let startOffset=0,total=0,pages=0,exhausted=false
+   while(pages++<1000){
+    const payload=await apiRead('/v1/knowledge/questions',{...query,offset:startOffset,limit})
+    const items=Array.isArray(payload?.items)?payload.items:[]
+    let added=0
+    for(const item of items){
+      const key=String(item?.question_id??item?.questionId??item?.id??'').trim()
+      if(key){if(seen.has(key))continue;seen.add(key)}
+      all.push(item);added+=1
+    }
+    total=Math.max(total,Number(payload?.total??0))
+    const returned=items.length
+    const next=Number(payload?.next_offset)
+    if(!returned){exhausted=true;break}
+    if(total>0&&all.length>=total)break
+    const nextOffset=Number.isFinite(next)&&next>startOffset?next:(returned<limit?null:startOffset+limit)
+    if(nextOffset==null||nextOffset<=startOffset){exhausted=true;break}
+    if(added===0&&returned>=limit&&nextOffset>=total){exhausted=true;break}
+    startOffset=nextOffset
+   }
+   if(exhausted&&total>all.length)throw Error('QUESTION_LIST_INCOMPLETE')
+   return {items:all,total:Math.max(total,all.length)}
+  }
+  async function readQuestionValidations(filter={}){
+   if(!filter||typeof filter!=='object'||Array.isArray(filter))throw Error('INVALID_QUESTION_VALIDATION_FILTER')
+   const allowed=['ontology_version_id','question_set_id']
+   if(Object.keys(filter).some(key=>!allowed.includes(key)))throw Error('INVALID_QUESTION_VALIDATION_FILTER')
+   const query={}
+   for(const key of allowed){
+    if(filter[key]===undefined)continue
+    const value=Number(filter[key])
+    if(!Number.isSafeInteger(value)||value<=0)throw Error('INVALID_QUESTION_VALIDATION_FILTER')
+    query[key]=value
+   }
+   const payload=await apiRead('/v1/ontology/questions/validations',query)
+   // A legitimate empty result is {items:[],total:0}. A missing or non-array
+   // items field is an incomplete readback, never an empty validation baseline.
+   if(!payload||typeof payload!=='object'||Array.isArray(payload)||!Array.isArray(payload.items))throw Error('QUESTION_VALIDATION_READBACK_INCOMPLETE')
+   const total=Number(payload.total)
+   return {items:payload.items,total:Number.isSafeInteger(total)&&total>=payload.items.length?total:payload.items.length,summary:payload.summary&&typeof payload.summary==='object'&&!Array.isArray(payload.summary)?payload.summary:{}}
+  }
+  async function deleteBusinessQuestion(questionIdValue){
+    const qid=String(questionIdValue?.question_id??questionIdValue?.questionId??questionIdValue??'').trim()
+    if(!questionIdPattern.test(qid))throw Error('INVALID_QUESTION_ID')
+    const pid=Number(dg.projectId)
+    const result=await dgRequest('/v1/knowledge/questions/'+encodeURIComponent(qid)+'?project_id='+pid,{method:'DELETE'})
+    if(!result||String(result.question_id??'')!==qid)throw Error('QUESTION_DELETE_UNVERIFIED')
+    const remaining=await readBusinessQuestions()
+    if(remaining.items.some(row=>String(row.question_id??row.questionId??row.id??'')===qid))throw Error('QUESTION_DELETE_UNVERIFIED')
+    return {question_id:qid,deleted:true}
   }
   async function saveBusinessQuestion(input){
    if(!input||typeof input!=='object'||Array.isArray(input))throw Error('INVALID_QUESTION')
@@ -537,19 +603,51 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
   }
   async function readKnowledgeDocuments(filter={}){
    if(!filter||typeof filter!=='object'||Array.isArray(filter))throw Error('INVALID_DOCUMENT_FILTER')
-   if(Object.keys(filter).some(key=>key!=='limit'))throw Error('INVALID_DOCUMENT_FILTER')
-   if(filter.limit!==undefined&&(!Number.isSafeInteger(Number(filter.limit))||Number(filter.limit)<=0||Number(filter.limit)>500))throw Error('INVALID_DOCUMENT_FILTER')
-   return apiRead('/v1/knowledge/documents',pickKnowledgeFields(filter,['limit']))
+   if(Object.keys(filter).some(key=>!['limit','offset'].includes(key)))throw Error('INVALID_DOCUMENT_FILTER')
+   const limit=filter.limit===undefined?500:Number(filter.limit)
+   const offset=filter.offset===undefined?0:Number(filter.offset)
+   if(!Number.isSafeInteger(limit)||limit<=0||limit>500||!Number.isSafeInteger(offset)||offset<0)throw Error('INVALID_DOCUMENT_FILTER')
+   const explicitPage=filter.limit!==undefined||filter.offset!==undefined
+   if(explicitPage){
+    const payload=await apiRead('/v1/knowledge/documents',{limit,offset})
+    const documents=Array.isArray(payload?.documents)?payload.documents:(Array.isArray(payload?.items)?payload.items:[])
+    const total=Number(payload?.total??documents.length)
+    const returned=documents.length
+    return {...payload,documents,total,offset,limit,truncated:payload?.truncated??(offset+returned<total),
+      next_offset:payload?.next_offset??(offset+returned<total?offset+returned:null)}
+   }
+   const documents=[],seen=new Set();let startOffset=0,total=0,pages=0,exhausted=false
+   while(pages++<1000){
+    const payload=await apiRead('/v1/knowledge/documents',{limit,offset:startOffset})
+    const rows=Array.isArray(payload?.documents)?payload.documents:(Array.isArray(payload?.items)?payload.items:[])
+    for(const row of rows){
+      const key=String(row?.source_id??row?.id??'').trim()
+      if(key){if(seen.has(key))continue;seen.add(key)}
+      documents.push(row)
+    }
+    total=Math.max(total,Number(payload?.total??0))
+    if(!rows.length){exhausted=true;break}
+    if(total>0&&documents.length>=total)break
+    const next=Number(payload?.next_offset)
+    const nextOffset=Number.isFinite(next)&&next>startOffset?next:(rows.length<limit?null:startOffset+limit)
+    if(nextOffset==null||nextOffset<=startOffset){exhausted=true;break}
+    startOffset=nextOffset
+   }
+   if(exhausted&&total>documents.length)throw Error('KNOWLEDGE_DOCUMENT_LIST_INCOMPLETE')
+   return {documents,total:Math.max(total,documents.length),offset:0,limit,truncated:false,next_offset:null}
   }
   async function readKnowledgeDocumentChunks(sourceIdValue,options={}){
    const sid=sourceId(sourceIdValue)
    if(!options||typeof options!=='object'||Array.isArray(options))throw Error('INVALID_DOCUMENT_FILTER')
    if(Object.keys(options).some(key=>!['chunk_offset','chunk_limit'].includes(key)))throw Error('INVALID_DOCUMENT_FILTER')
    if(options.chunk_offset!==undefined&&(!Number.isSafeInteger(Number(options.chunk_offset))||Number(options.chunk_offset)<0))throw Error('INVALID_DOCUMENT_FILTER')
-   if(options.chunk_limit!==undefined&&(!Number.isSafeInteger(Number(options.chunk_limit))||Number(options.chunk_limit)<=0))throw Error('INVALID_DOCUMENT_FILTER')
-   return apiRead('/v1/knowledge/documents/'+sid+'/chunks',pickKnowledgeFields(options,['chunk_offset','chunk_limit']))
-  }
-  async function readKnowledgeExtraction(kind,payload={}){
+   if(options.chunk_limit!==undefined&&(!Number.isSafeInteger(Number(options.chunk_limit))||Number(options.chunk_limit)<=0||Number(options.chunk_limit)>200))throw Error('INVALID_DOCUMENT_FILTER')
+   const payload=await apiRead('/v1/knowledge/documents/'+sid+'/chunks',pickKnowledgeFields(options,['chunk_offset','chunk_limit']))
+   if(!payload||typeof payload!=='object'||Array.isArray(payload))throw Error('KNOWLEDGE_DOCUMENT_CHUNKS_UNVERIFIED')
+   if(payload.found===false)throw Error('KNOWLEDGE_DOCUMENT_NOT_FOUND')
+   if(Array.isArray(payload.chunks)&&payload.chunks.some(chunk=>chunk?.content_truncated===true))throw Error('KNOWLEDGE_CHUNK_TRUNCATED')
+   return payload
+  }  async function readKnowledgeExtraction(kind,payload={}){
    if(typeof kind!=='string'||!extractionReadKinds.has(kind))throw Error('UNKNOWN_EXTRACTION_READ')
    const body=extractionPayload(payload)
    const result=await apiPost('/v1/knowledge/extraction/read/'+kind,body)
@@ -760,7 +858,8 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
 
   return dgRequest(modelPath(oid,kind,key)+'?project_id='+encodeURIComponent(dg.projectId),{method,...(method==='PUT'?{body:JSON.stringify(data)}:{})})
  }
- async function createObjectType(ontologyId,payload={}){if(!Number(ontologyId))throw Error('缺少本体模型标识');return apiPost('/v1/ontology/'+encodeURIComponent(ontologyId)+'/classes',payload||{})}
+  async function ensureWorkspace(){return apiPost('/v1/ontology/ensure-workspace',{})}
+  async function createObjectType(ontologyId,payload={}){if(!Number(ontologyId))throw Error('缺少本体模型标识');return apiPost('/v1/ontology/'+encodeURIComponent(ontologyId)+'/classes',payload||{})}
  async function createDomain(ontologyId,payload={}){if(!Number(ontologyId))throw Error('缺少本体模型标识');return apiPost('/v1/ontology/'+encodeURIComponent(ontologyId)+'/domains',payload||{})}
  async function saveDomain(ontologyId,domainId,payload={}){if(!Number(ontologyId)||!domainId)throw Error('缺少本体或业务域标识');return dgRequest('/v1/ontology/'+encodeURIComponent(ontologyId)+'/domains/'+encodeURIComponent(domainId)+'?project_id='+dg.projectId,{method:'PUT',body:JSON.stringify(payload||{})})}
  async function deleteDomain(ontologyId,domainId){if(!Number(ontologyId)||!domainId)throw Error('缺少本体或业务域标识');return dgRequest('/v1/ontology/'+encodeURIComponent(ontologyId)+'/domains/'+encodeURIComponent(domainId)+'?project_id='+dg.projectId,{method:'DELETE'})}
@@ -841,7 +940,11 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
   handleChange: (changeId, projectId, action) => request({ url: `/v1/data-access/changes/${encodeURIComponent(changeId)}/handle`, method: 'POST', params: { project_id: projectId, action } }),
   })
  })()
+ async function previewPlatformOntologyPublish(ontologyId,options){if(!platformOntology||typeof platformOntology.preview!=="function")throw Error("当前面板未接入平台本体发布核对");return platformOntology.preview(ontologyId,options)}
+ async function publishPlatformOntology(ontologyId,options){if(!platformOntology||typeof platformOntology.execute!=="function")throw Error("当前面板未接入平台本体发布");return platformOntology.execute(ontologyId,options)}
  return {
+   previewPlatformOntologyPublish,
+   publishPlatformOntology,
    listProjectChanges, ...sourceChanges,
    async previewStructure(ontology,session,operations){
      if(!Number.isSafeInteger(ontology)||ontology<=0)throw Error('需要当前工作稿')
@@ -943,6 +1046,7 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
    updateAttribute,
    deleteAttribute,
    fetchAttributeTypeOptions,
+   ensureWorkspace,
    createObjectType,
    updateObjectType:(id,key,data)=>changeModelItem('PUT',id,'classes',key,data),
    deleteObjectType:(id,key)=>changeModelItem('DELETE',id,'classes',key),
@@ -1025,6 +1129,8 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
    rollbackOntology,
    listInstanceExtractionVersions,
    extractionDependencies,
+   previewObjectComposition,
+   materializeObjectComposition,
    previewCanvasCompositionDataset,
    createCanvasCompositionDataset,
    previewInstanceDataset,
@@ -1045,6 +1151,8 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
    fieldProfile,
    saveKnowledgeAsset,
    readBusinessQuestions,
+   readQuestionValidations,
+   deleteBusinessQuestion,
    saveBusinessQuestion,
    searchQuestionSupportPaths,
    saveQuestionValidation,

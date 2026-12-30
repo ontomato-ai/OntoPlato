@@ -1,12 +1,14 @@
 /**
- * Resolve a Markdown destination under the platform artifact contract. This mirrors
- * packages/contracts/src/agent-artifact-markdown.ts: only relative outputs/ paths are artifacts;
- * absolute paths, URLs and traversal remain ordinary/invalid links.
+ * Resolve a Markdown destination under the platform artifact contract. Relative
+ * `outputs/...` paths and a root-relative `/outputs/...` link (which browsers or
+ * Markdown renderers can emit) both resolve to the same session artifact; external
+ * URLs, traversal and other absolute paths remain ordinary/invalid links.
  */
 export function artifactPathFromHref(destination){
   let path=String(destination||'').trim();
   try{path=decodeURI(path)}catch{return null}
-  if(path.startsWith('./'))path=path.slice(2);
+  if(path.startsWith('/outputs/'))path=path.slice(1);
+  else if(path.startsWith('./'))path=path.slice(2);
   if(!path.startsWith('outputs/')||path.length==='outputs/'.length)return null;
   const segments=path.split('/');
   if(segments.some(segment=>segment===''||segment==='.'||segment==='..'))return null;

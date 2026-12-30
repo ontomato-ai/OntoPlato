@@ -10,7 +10,8 @@ import {
   cancelPanelOperationIntentRequestSchema, createPanelHumanOperationIntentRequestSchema, dispatchPanelHumanOperationIntentRequestSchema,
   inspectPanelOperationImpactRequestSchema, localPanelConfirmationRequestSchema, panelHumanOperationDispatchResponseSchema, panelHumanOperationIntentParamsSchema,
   panelOperationDescriptorResponseSchema, panelOperationRefSchema, panelQuestionDispatchResponseSchema, panelUseRefSchema,
-  panelUploadRequestSchema, readPanelOperationRequestSchema, readPanelOperationResponseSchema, updatePanelOperationSettingsRequestSchema,
+  panelUnsettledGewuWritesResponseSchema, panelUploadRequestSchema, readPanelOperationRequestSchema, readPanelOperationResponseSchema,
+  reconcilePanelOperationWriteRequestSchema, reconcilePanelOperationWriteResponseSchema, updatePanelOperationSettingsRequestSchema,
 } from "@ontomato/contracts/panel-agent";
 import { PANEL_UPLOADS_PATH, panelUploadAccepted, panelUploadExtensions, panelUploadResponseSchema, type PanelUploadDeclaration } from "@ontomato/contracts/panel-upload";
 import { panelDownloadFileSchema } from "@ontomato/contracts/panel-download";
@@ -21,8 +22,9 @@ import {
 } from "@ontomato/contracts/panel-host";
 import {
   cancelHumanPanelOperation, cancelPendingAgentPageQuestion, claimPendingLocalConfirmation,
-  dispatchHumanPanelOperation, dispatchPendingAgentPageQuestion, inspectPanelOperationImpact, ownPanelSettings, prepareHumanPanelOperation,
-  projectPanelOperationIntent, readPanelOperation, readPanelOperationDescriptor, registerPendingLocalConfirmation, stagePanelUpload,
+  dispatchHumanPanelOperation, dispatchPendingAgentPageQuestion, inspectPanelOperationImpact, listUnsettledPanelWrites, ownPanelSettings, prepareHumanPanelOperation,
+  projectPanelOperationIntent, readPanelOperation, readPanelOperationDescriptor, reconcileUnsettledPanelWrite,
+  registerPendingLocalConfirmation, stagePanelUpload,
 } from "../../services/product-panels/operations";
 import { panelOperationStore } from "../../services/product-panels/operation-store";
 import { Router, type Request as ExpressRequest } from "express";
@@ -503,6 +505,20 @@ panelOperationsRouter.post("/panel-operations/intents/:intentId/cancel", wrap(as
   const { intentId } = panelHumanOperationIntentParamsSchema.parse(req.params);
   const reason = cancelPanelOperationIntentRequestSchema.parse(req.body);
   res.json(await cancelHumanPanelOperation(owner, intentId, reason));
+}));
+panelOperationsRouter.get("/panel-operations/unsettled-writes", wrap(async (req, res) => {
+  const { owner, credentials } = context(req);
+  res.set("Cache-Control", "no-store").json(panelUnsettledGewuWritesResponseSchema.parse(
+    await listUnsettledPanelWrites(owner, credentials),
+  ));
+}));
+panelOperationsRouter.post("/panel-operations/intents/:intentId/reconcile-write", wrap(async (req, res) => {
+  const { owner, credentials } = context(req);
+  const { intentId } = panelHumanOperationIntentParamsSchema.parse(req.params);
+  reconcilePanelOperationWriteRequestSchema.parse(req.body);
+  res.set("Cache-Control", "no-store").json(reconcilePanelOperationWriteResponseSchema.parse(
+    await reconcileUnsettledPanelWrite(owner, credentials, intentId),
+  ));
 }));
 panelOperationsRouter.post("/panel-operations/questions/:questionId/dispatch", wrap(async (req, res) => {
   const { owner, credentials } = context(req);

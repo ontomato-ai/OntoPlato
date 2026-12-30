@@ -1,7 +1,7 @@
 """本体建模路由模块"""
 from fastapi import APIRouter
 
-from . import package, crud, relations, publish, version, revision, session, core, field_mapping, mapping_rule_canvas, generation, external_sync, release_candidates, capabilities, registry, manager, service_catalog, mcp_server, distribution, export, direct_mapping, manual_canvas, locks, modeling_drafts, modeling_walkthroughs
+from . import package, crud, relations, publish, version, revision, session, core, composition, field_mapping, mapping_rule_canvas, generation, external_sync, release_candidates, capabilities, registry, manager, service_catalog, mcp_server, distribution, export, direct_mapping, manual_canvas, locks, modeling_drafts, modeling_walkthroughs
 
 # 创建主路由
 router = APIRouter(prefix="/ontology", tags=["本体建模"])
@@ -11,6 +11,8 @@ router = APIRouter(prefix="/ontology", tags=["本体建模"])
 # 会把 `package/export` 也匹配成 ontology_id="package"（随后 int 校验失败返回 422，
 # 且不会回退匹配后面的路由）。先注册字面量路由才能优先命中。
 router.include_router(package.router)
+# Literal object-composition routes must be matched before /{ontology_id}.
+router.include_router(composition.router)
 # 项目级字面量路径必须在 CRUD 的 /{ontology_id} 之前注册。
 router.include_router(modeling_walkthroughs.router)
 router.include_router(field_mapping.workbench_check_activity_router)
@@ -43,5 +45,4 @@ router.include_router(locks.router)
 router.include_router(modeling_drafts.router)
 
 __all__ = ["router"]
-
 

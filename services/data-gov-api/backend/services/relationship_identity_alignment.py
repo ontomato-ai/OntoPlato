@@ -29,6 +29,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.log_config import get_logger
+from services.ontology_relationship_contract import non_materialized_relationship
 
 logger = get_logger(__name__)
 
@@ -83,6 +84,7 @@ async def align_relationship_identity_expressions(
         payloads.append({
             "relationship_key": str(row.relationship_key or ""),
             "materialization_mode": str(row.materialization_mode or ""),
+            "relationship_definition": getattr(row, "relationship_definition", None),
             "source_entity_key": entity_keys.get(int(row.source_entity_id or 0), ""),
             "target_entity_key": entity_keys.get(int(row.target_entity_id or 0), ""),
             "relationship_rule": dict(rule),
@@ -120,11 +122,11 @@ async def align_relationship_identity_expressions(
                     (payload["source_entity_key"], "source"),
                     (payload["target_entity_key"], "target"),
                 )
-                if mode and mode.lower() not in identities
+                if not mode or mode.lower() not in identities
             ],
         }
         for payload in payloads
-        if str(payload.get("materialization_mode") or "").strip().lower() != "semantic_only"
+        if not non_materialized_relationship(payload)
     ]
     unresolvable = [item for item in unresolvable if item["missing_endpoints"]]
 
@@ -232,6 +234,7 @@ async def align_relationship_endpoints_to_expressions(
         payloads.append({
             "relationship_key": str(row.relationship_key or ""),
             "materialization_mode": str(row.materialization_mode or ""),
+            "relationship_definition": getattr(row, "relationship_definition", None),
             "source_entity_key": entity_keys.get(int(row.source_entity_id or 0), ""),
             "target_entity_key": entity_keys.get(int(row.target_entity_id or 0), ""),
             "relationship_rule": dict(rule),

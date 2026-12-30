@@ -23,15 +23,22 @@ const items = scenario === "saved" ? [] : [offer("a", "主库")]
 if (scenario === "multi") items.push(offer("b", "报表库"))
 if (scenario === "bound") rows.push({ id: 72, target_type: "postgresql", name: "主库", last_test_status: "success",
   config: {platform_candidate_key: items[0].candidate_key} })
+if (scenario.startsWith("native")) {
+  items.length = 0
+  rows.push({id: 83, name: "独立测试空间", target_type: "platform", last_test_status: "success", is_active: true,
+    supports_data_sync: true, native_binding: scenario === "native" ? "verified" : "mismatch"})
+}
 window.actions = []
 window.reads = []
 export function useMember() {
-  return { data: { async read(name) {
+  return { key: "sync", instance: usePanelContext().instance, data: { async read(name) {
     window.reads.push(name)
     const values = {
       syncContext: { projectId: 7 }, syncTargets: { items: [...rows] },
       platformTargets: { items, canManage: scenario !== "viewer" },
-      syncSmartqaStatus: { enabled: true }, syncModels: [], syncReleaseCandidates: [],
+      syncModels: scenario === "native" ? [{ id: 54, name: "新项目" }] : [],
+      syncReleaseCandidates: [{id: 27, version: "v1.1", status: "published", published_at: "2026-01-15"},
+        {id: 26, version: "v1.0", status: "superseded", published_at: "2026-01-14"}],
       syncTargetPreflight: { status: "ready" }
     }
     if (!(name in values)) throw Error("Unexpected read: " + name)
@@ -88,7 +95,7 @@ await page.route('**/*', route => {
 })
 const button = name => page.getByRole('button', { name, exact: true })
 const data = button('开始数据发布')
-const semantic = button('开始语义发布')
+const semantic = button('发布到 OntoPlato')
 const actions = () => page.evaluate(() => window.actions)
 const snapshot = async name => {
   if (process.env.GEWU_TEST_ARTIFACTS) {
@@ -97,11 +104,43 @@ const snapshot = async name => {
   }
 }
 try {
-  for (const scenario of ['single', 'multi', 'cancel', 'viewer', 'missing', 'changed', 'bound', 'saved', 'semantic']) {
+  for (const scenario of ['native', 'native-unbound', 'single', 'multi', 'cancel', 'viewer', 'missing', 'changed', 'bound', 'saved', 'semantic']) {
     await page.goto('http://fixture.invalid/?' + (scenario === 'semantic' ? 'saved' : scenario))
     await data.waitFor()
     assert.deepEqual(await actions(), [])
-    assert.equal(await semantic.isEnabled(), ['saved', 'semantic'].includes(scenario))
+    assert.equal(await semantic.isEnabled(), true)
+    if (scenario === 'semantic') {
+      await semantic.click()
+      await page.waitForFunction(() => window.actions.length === 1)
+      assert.deepEqual((await actions())[0].invocation.call, { target: null, input: { project_id: 7 } })
+      continue
+    }
+    if (scenario.startsWith('native')) {
+      assert.equal(await data.isEnabled(), false)
+      await page.locator('.v2-task-card--data .ant-select').click()
+      const target = page.locator('.ant-select-item-option').filter({ hasText: '独立测试空间' })
+      await target.waitFor()
+      if (scenario !== 'native') {
+        assert.match(await target.getAttribute('class'), /ant-select-item-option-disabled/)
+        assert.deepEqual(await actions(), [])
+        continue
+      }
+      await target.click()
+      await data.click()
+      await page.locator('.v2-target-card.selected').filter({ hasText: '隔离绑定已核验' }).waitFor()
+      assert.equal(await button('下一步').isEnabled(), false)
+      await page.locator('.v2-release-picker .ant-select').click()
+      const versions = page.locator('.ant-select-dropdown:visible .ant-select-item-option')
+      await versions.filter({ hasText: 'v1.1' }).waitFor()
+      assert.equal(await versions.filter({ hasText: 'v1.0' }).count(), 0)
+      await versions.filter({ hasText: 'v1.1' }).click()
+      assert.equal(await button('下一步').isEnabled(), true)
+      await page.locator('.ant-select-dropdown:visible').last().waitFor({ state: 'hidden' })
+      await page.waitForFunction(() => !document.getAnimations().some(a => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity))
+      await snapshot('native-bind')
+      assert.deepEqual(await actions(), [])
+      continue
+    }
     if (scenario === 'viewer') {
       assert.equal(await data.isEnabled(), false)
       await page.getByText(/请联系项目管理员绑定/).waitFor()
@@ -109,7 +148,7 @@ try {
     }
     if (scenario === 'multi') {
       assert.equal(await data.isEnabled(), false)
-      await page.locator('.v2-platform-target .ant-select').click()
+      await page.locator('.v2-task-card--data .ant-select').click()
       const option = page.locator('.ant-select-item-option').filter({ hasText: '报表库' })
       await option.waitFor()
       await page.waitForFunction(() => {
@@ -138,7 +177,7 @@ try {
       [{ name: 'usePlatformTarget', request: { query: { candidate_key: (scenario === 'multi' ? 'b' : 'a').repeat(64) } } }])
   }
   assert.deepEqual(errors, [])
-  console.log('SDK sync: 9 local browser scenarios passed; no network writes')
+  console.log('SDK sync: 11 local browser scenarios passed; no network writes')
 } catch (err) {
   console.error(errors, (await page.locator('body').innerText()).slice(0, 380))
   throw err

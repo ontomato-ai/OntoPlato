@@ -29,6 +29,15 @@
         <a-button type="link" size="small" @click="load">重试</a-button>
       </template>
     </a-alert>
+    <a-alert
+      v-if="semanticNotice"
+      :type="semanticNotice.type"
+      show-icon
+      closable
+      :message="semanticNotice.message"
+      class="v2-alert"
+      @close="semanticNotice = null"
+    />
 
     <div v-if="targets.length" class="v2-overview-meta">
       <span>
@@ -117,6 +126,7 @@ import {
   unwrap,
 } from './v2Utils.js'
 import TargetsV2 from './TargetsV2.vue'
+import { semanticPublishNotice } from './semanticPublishNotice.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -125,6 +135,7 @@ const projectId = computed(() => Number(projectStore.currentProjectId || 0) || n
 
 const loading = ref(false)
 const error = ref('')
+const semanticNotice = ref(null)
 const targets = ref([])
 const semanticStatus = ref(null)
 const platformItems = ref([])
@@ -263,13 +274,15 @@ async function publishNativeSemantics() {
   const project = projectId.value
   semanticPublishing.value = true
   error.value = ''
+  semanticNotice.value = null
   try {
     const result = unwrap(await api.application.publishNativeSemantics(project))
     if (project !== projectId.value) return
     const published = Number(result?.published_count ?? 0)
     semanticStatus.value = { ...(semanticStatus.value || {}), source_count: published }
-    error.value = published > 0 ? `已发布 ${published} 项问数语义到 OntoPlato` : '当前项目没有已确认的业务术语或规则可发布'
+    semanticNotice.value = semanticPublishNotice(published)
   } catch (err) {
+    semanticNotice.value = null
     error.value = err?.message || '问数语义发布失败'
   } finally {
     semanticPublishing.value = false
@@ -291,6 +304,7 @@ async function load() {
   if (!projectId.value) return
   loading.value = true
   error.value = ''
+  semanticNotice.value = null
   try {
     const project = projectId.value
     platformError.value = ''

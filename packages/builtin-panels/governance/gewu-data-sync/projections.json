@@ -159,6 +159,18 @@
       },
       "config": {},
       "operations": {
+        "previewPlatformOntologyPublish": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.previewPlatformOntologyPublish"
+          }
+        },
+        "publishPlatformOntology": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.publishPlatformOntology"
+          }
+        },
         "deleteRecord": {
           "operation": {
             "kind": "PlatformOperation",

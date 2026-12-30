@@ -61,7 +61,11 @@ export interface PanelImpactInspector {
    */
   inspect(host: PanelOperationHost, calls: readonly PanelOperationCall[]): Promise<PanelOwnerImpact | null>;
 }
-export type PanelOwnerImpact = z.infer<typeof panelOperationImpactSchema> & { basis?: RuntimeJsonValue };
+export type PanelOwnerImpact = z.infer<typeof panelOperationImpactSchema> & {
+  basis?: RuntimeJsonValue;
+  // Server-only decision for a direct human action. Never part of the public impact or call input.
+  directHumanAction?: true;
+};
 export interface PanelOperationActor {
   owner: AssistantOwner;
   credentials: AssistantCredentials;
@@ -150,6 +154,11 @@ interface ServerOperation extends OperationInputDescription {
   /** The owner allows this operation from an admitted candidate panel. */
   candidatePreview?: true;
   inspectImpact?: PanelImpactInspector;
+  /**
+   * The operation's own confirmation metadata is authoritative: when it reports no impact or
+   * confirmation, dispatch without the generic per-session confirmation prompt.
+   */
+  confirmationPolicy?: "metadata";
   /**
    * Optional owner normalization when preparing an intent (e.g. freezing the latest committed
    * revision into the call so later confirmation executes the exact snapshot the user approved).

@@ -47,6 +47,13 @@ test('a refreshed sync panel can remount before its previous bridge cleanup runs
 test('sync reads and operation targets match the merged B module', () => {
   const original = read('../../projections/datagov-data-sync-state.json')
   const current = product('builtin-product-gewu-data-sync-state').definition
+  // The built-in semantic publisher is targetless, unlike the standalone SmartQA status read.
+  assert.equal(original.data.syncSmartqaStatus.read, 'smartqaDomainStatus')
+  assert.equal(current.operations.publishNativeSemantics.operation.id, 'sync.tools.publishSemantics')
+  assert.equal(current.operations.publishNativeSemantics.target, undefined)
+  assert.equal(current.data.syncSmartqaStatus, undefined)
+  assert.doesNotMatch(embedSyncView('StartSyncV2.vue', view('StartSyncV2.vue')), /getSmartqaDomainStatus/)
+  delete original.data.syncSmartqaStatus
   for (const key of ['inputs', 'outputs', 'data', 'operations']) {
     for (const [id, value] of Object.entries(original[key])) assert.deepEqual(current[key][id], value)
   }

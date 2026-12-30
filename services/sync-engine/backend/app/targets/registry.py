@@ -233,6 +233,10 @@ def _discover_target_plugins(
             target_type = str(manifest.get("target_type") or "").strip().lower()
             if not target_type or target_type in seen:
                 continue
+            if target_type == "platform":
+                from app.config import settings
+                if settings.GEWU_NATIVE_PROJECT_ID <= 0 or plugin_root.resolve() != TARGET_PLUGIN_ROOT.resolve():
+                    continue
             seen.add(target_type)
             state_entry = state.get(target_type) if isinstance(state.get(target_type), dict) else {}
             state_enabled = bool(state_entry.get("enabled", True))

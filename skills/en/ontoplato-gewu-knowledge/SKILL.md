@@ -22,7 +22,9 @@ Run the command with bash from the loaded `ontoplato-gewu-modeling` skill direct
 
 ### 1. Read existing assets and accessible sources
 
-- `knowledge`: read all saved project knowledge assets (`objects`, `terms`, `rules`, `relations`, `flows`, `interview_notes`). Narrow it with `knowledge '{"kind":"term","query":"order"}'` or read one asset with `knowledge '{"kind":"object","id":12}'`.
+- `documents '{"limit":100}'`: first check the project document library and chunk coverage; then page through `document-chunks '{"sourceId":<id>,"chunk_offset":0,"chunk_limit":20}'` until `next_offset` is empty. Use `content` as the full original text; `content_preview` and `summary` are only summaries and must not replace the full definition or rule.
+- `knowledge`: read all saved project knowledge assets (`objects`, `terms`, `rules`, `relations`, `flows`, `interview_notes`). Narrow it with `knowledge '{"kind":"term","query":"order"}'` or read one asset with `knowledge '{"kind":"object","id":12}'`. Keep the full `definition`/`description` and `evidences` (`source_id`, `locator`, `snippet`); if an asset only has a short snippet, read the matching document chunk in full by `source_id`; never claim there are no readable documents or knowledge assets before reading the documents and chunks.
+- `questions '{"limit":100}'`: read saved project business questions in full; they can serve as definition and acceptance evidence, so do not rely only on list titles or truncated summaries.
 - `overview`: read accessible sources, tables and row counts. Use it only when source evidence or a field profile is needed.
 - `profile '{"sourceId":3,"tableName":"crm_lead","schema":"public","fields":["status","stage"]}'`: **read-only** field profile. `schema` and `fields` are optional. Each column can include `basis`, `sampledRows`, `distinctCount`, `enumValues`, `topValues` and `range`. Treat enums and top values as sample-scoped evidence. `profile: null` means no profile evidence: say so and ask what the business means rather than inventing statuses.
 

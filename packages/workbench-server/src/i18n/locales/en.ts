@@ -292,6 +292,7 @@ export const en = {
   "panels.confirmation.valuesChanged": "The values on the page have changed. Submit from the page, or ask the agent to start again with the new values.",
   "panels.confirmation.cancelled": "Cancelled",
   "panels.confirmation.alreadyExecuted": "This operation was already executed.",
+  "panels.confirmation.unsettled": "This operation was already submitted, but its outcome is not settled. Check the current state read-only before continuing; do not resubmit.",
   "panels.secret.generated": "Generated",
   "panels.secret.humanInput": "Enter secret fields yourself on the page.",
   "panels.secret.expired": "The secret input expired. Enter it again and resubmit the operation.",

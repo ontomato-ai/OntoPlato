@@ -623,6 +623,34 @@ function namedTargets(confirmation: PanelHumanOperationPreparation["confirmation
   return confirmation.kind === "batch" ? confirmation.targets.objects : [];
 }
 
+/** Preserve a structured blocked-write refusal distinctly from an unknown dispatch outcome. */
+export function failedAgentActionOutcome(
+  error: unknown,
+  operation: string,
+  fallbackIntentId?: string,
+): { ok: false; reason: "failed"; operation: string; intentId?: string; code?: string; message: string } {
+  const rawCode = error && typeof error === "object" && typeof (error as { code?: unknown }).code === "string"
+    ? (error as { code: string }).code : undefined;
+  const code = rawCode && /^[A-Za-z0-9_.:-]{1,120}$/.test(rawCode) ? rawCode : undefined;
+  const details = error && typeof error === "object"
+    ? (error as { details?: unknown; payload?: { details?: unknown }; problem?: { details?: unknown } }).details
+      ?? (error as { payload?: { details?: unknown } }).payload?.details
+      ?? (error as { problem?: { details?: unknown } }).problem?.details
+    : undefined;
+  const blockedIntentId = details && typeof details === "object"
+    && typeof (details as { intentId?: unknown }).intentId === "string"
+    && /^[A-Za-z0-9_-]{1,200}$/.test((details as { intentId: string }).intentId)
+    ? (details as { intentId: string }).intentId : undefined;
+  return {
+    ok: false,
+    reason: "failed",
+    operation,
+    ...(blockedIntentId ? { intentId: blockedIntentId } : fallbackIntentId ? { intentId: fallbackIntentId } : {}),
+    ...(code ? { code } : {}),
+    message: error instanceof Error ? error.message : String(error),
+  };
+}
+
 export function createPanelInstance(manifest: PanelManifest, options: PanelInstanceOptions): PanelInstance {
   const instanceId = randomId();
   let disposed = false;
@@ -1251,13 +1279,8 @@ export function createPanelInstance(manifest: PanelManifest, options: PanelInsta
         const classified = classifyDispatchResponseForAction(agentContext.completed.response);
         if (!classified.ok) return toPageActionOutcome(classified);
       }
-      return {
-        ok: false,
-        reason: "failed",
-        operation: operation,
-        ...(agentContext.completed ? { intentId: agentContext.completed.intentId } : {}),
-        message: error instanceof Error ? error.message : String(error),
-      };
+      return failedAgentActionOutcome(error, operation, agentContext.completed?.intentId);
+
     }
   }
   const topLevelMemberKeys = Object.keys(manifest.members);

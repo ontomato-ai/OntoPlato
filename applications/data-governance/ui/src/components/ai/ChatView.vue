@@ -108,6 +108,7 @@
                   <section
                     v-if="item.flowKind === 'reasoning'"
                     class="assistant-reasoning"
+                    :data-chat-message-id="item.id"
                     :class="{ 'is-running': item.status === 'running' }"
                   >
                     <button
@@ -134,6 +135,7 @@
                   <div
                     v-else-if="item.flowKind === 'output'"
                     class="assistant-output markdown-body"
+                    :data-chat-message-id="item.id"
                     :class="{ streaming: item.status === 'running' }"
                   >
                     <div v-html="renderMarkdown(item.content || item.summary || '')" />
@@ -142,6 +144,7 @@
                   <div
                     v-else-if="item.blockKind === 'user_response'"
                     class="assistant-user-response"
+                    :data-chat-message-id="item.id"
                   >
                     <div class="assistant-user-response-head">
                       <span class="assistant-user-response-label">{{ $t('你') }}</span>
@@ -168,6 +171,7 @@
 
                   <HarnessAskCard
                     v-else-if="item.blockKind === 'interaction' && !isCredentialItem(item)"
+                    :data-chat-message-id="item.id"
                     :item="item"
                     :active="!readOnly && isActiveInterrupt(item)"
                     :busy="isAskSubmissionBusy(item)"
@@ -180,6 +184,7 @@
 
                   <HarnessApiCredentialCard
                     v-else-if="item.blockKind === 'interaction' && isCredentialItem(item)"
+                    :data-chat-message-id="item.id"
                     :item="item"
                     :project-id="projectId"
                     :active="!readOnly && isActiveInterrupt(item)"
@@ -192,6 +197,7 @@
                   <div
                     v-else-if="item.blockKind === 'context_compaction'"
                     class="context-compaction-marker"
+                    :data-chat-message-id="item.id"
                   >
                     <details class="context-compaction-details">
                       <summary class="context-compaction-summary">
@@ -212,6 +218,7 @@
                   <div
                     v-else
                     class="assistant-inline-step-card"
+                    :data-chat-message-id="item.id"
                     :class="[`kind-${item.blockKind}`, `status-${item.status || 'completed'}`, { 'is-running': item.status === 'running', 'is-compact-internal-card': isCompactInternalTool(item) }]"
                   >
                     <div class="process-main">
@@ -595,6 +602,8 @@ import {
   resolveChatAutoFollow,
   resolveChatTurnScrollTop,
 } from '@/utils/chatAutoScroll.js'
+import { preserveEarlierHistoryAnchor } from '@/utils/chatScrollAnchor.js'
+import { shouldRequestEarlierHistory } from '@/utils/chatEarlierHistory.js'
 import { renderWorkbenchMarkdown } from '@/utils/workbenchMarkdown.js'
 import { groupArtifactsForTurn as resolveArtifactGroups } from '@/utils/artifactGroups.js'
 import { downloadProtectedFile } from '@/utils/protectedDownload'
@@ -648,6 +657,10 @@ const props = withDefaults(defineProps<{
   hasEarlierHistory?: boolean
   /** 正在加载更早的历史（按钮转圈并禁用重复点击）。 */
   loadingEarlier?: boolean
+  /** Opt-in only: a host that explicitly enables it requests older history near the top; disabled by default to avoid affecting other applications. */
+  autoLoadEarlier?: boolean
+  /** The previous older-history read failed; stop auto-triggering and keep the button for manual retry. */
+  earlierHistoryError?: boolean
   projectId?: number | null
   prefill?: string
   emptyTitle?: string
@@ -677,6 +690,8 @@ const props = withDefaults(defineProps<{
   historyLoading: false,
   hasEarlierHistory: false,
   loadingEarlier: false,
+  autoLoadEarlier: false,
+  earlierHistoryError: false,
   usageStats: null,
   executionChainEnabled: true,
   showUsageStats: true,
@@ -724,6 +739,12 @@ let lastKnownScrollTop = 0
 let turnNavigationSyncFrame: number | null = null
 let programmaticTurnScroll: { target: number; follow: boolean } | null = null
 let programmaticTurnScrollTimer: ReturnType<typeof setTimeout> | null = null
+let programmaticScrollUntil = 0
+let earlierAutoLoadArmed = false
+let earlierRequestPending = false
+let earlierAutoLoadGuardTimer: ReturnType<typeof setTimeout> | null = null
+let earlierArmFirstFrame: number | null = null
+let earlierArmSecondFrame: number | null = null
 const input = ref('')
 const hasAutoPrefillDraft = ref(false)
 const expanded = ref(new Set<string>())
@@ -2150,6 +2171,7 @@ function scrollToUserTurn(item: { id: string }, index: number) {
     clientHeight: el.clientHeight,
   })
   clearProgrammaticTurnScroll()
+  markProgrammaticScroll(1400)
   programmaticTurnScroll = {
     target: top,
     follow: shouldAutoFollowLatest.value,
@@ -2191,54 +2213,198 @@ function clearProgrammaticTurnScroll() {
  * 翻页会把更早的记录插到列表顶部，如果不处理滚动，用户正在看的那句话会瞬间被顶走。
  * 做法：点击时记住当前 scrollHeight/scrollTop，外层加载完成后再把 scrollTop 往后推相同高度。
  */
-const pendingEarlierAnchor = ref<{ scrollHeight: number; scrollTop: number } | null>(null)
+type EarlierScrollAnchor = {
+  scrollHeight: number
+  scrollTop: number
+  anchorId: string | null
+  anchorTop: number | null
+}
+
+const pendingEarlierAnchor = ref<EarlierScrollAnchor | null>(null)
+
+function visibleTurnAnchor(el: HTMLElement | null): { id: string; top: number } | null {
+  if (!el) return null
+  const container = el.getBoundingClientRect()
+  const message = Array.from(el.querySelectorAll<HTMLElement>('[data-chat-message-id]')).find((node) => {
+    const rect = node.getBoundingClientRect()
+    return rect.top >= container.top - 1 && rect.bottom > container.top + 1 && rect.top < container.bottom - 1
+  })
+  const id = message?.dataset.chatMessageId
+  if (!message || !id) return null
+  return { id, top: message.getBoundingClientRect().top - container.top }
+}
+
+function clearEarlierAutoLoadFrames() {
+  if (typeof window === 'undefined') return
+  if (earlierArmFirstFrame !== null) window.cancelAnimationFrame(earlierArmFirstFrame)
+  if (earlierArmSecondFrame !== null) window.cancelAnimationFrame(earlierArmSecondFrame)
+  earlierArmFirstFrame = null
+  earlierArmSecondFrame = null
+}
+
+function armEarlierAutoLoad() {
+  if (!props.autoLoadEarlier || props.earlierHistoryError || props.loadingEarlier || props.historyLoading || props.loading) return
+  clearEarlierAutoLoadFrames()
+  earlierAutoLoadArmed = false
+  if (typeof window === 'undefined') {
+    earlierAutoLoadArmed = true
+    return
+  }
+  // Two frames keep the initial programmatic bottom scroll out of the paging trigger.
+  earlierArmFirstFrame = window.requestAnimationFrame(() => {
+    earlierArmFirstFrame = null
+    earlierArmSecondFrame = window.requestAnimationFrame(() => {
+      earlierArmSecondFrame = null
+      if (props.autoLoadEarlier && !props.earlierHistoryError && !props.loadingEarlier && !props.historyLoading && !props.loading)
+        earlierAutoLoadArmed = true
+    })
+  })
+}
+
+function markProgrammaticScroll(ms = 900) {
+  programmaticScrollUntil = Math.max(programmaticScrollUntil, Date.now() + ms)
+}
 
 function requestLoadEarlier() {
+  if (props.loadingEarlier || props.historyLoading || earlierRequestPending) return
   const el = scrollRef.value
+  const visible = visibleTurnAnchor(el)
   pendingEarlierAnchor.value = {
     scrollHeight: el?.scrollHeight || 0,
     scrollTop: el?.scrollTop || 0,
+    anchorId: visible?.id ?? null,
+    anchorTop: visible?.top ?? null,
   }
   // 翻历史时不要被"自动跟随最新"拉回底部
   shouldAutoFollowLatest.value = false
+  markProgrammaticScroll()
+  earlierRequestPending = true
+  earlierAutoLoadArmed = false
   emit('loadEarlier')
+  // Hosts that do not expose loadingEarlier still get a bounded duplicate-click guard.
+  if (earlierAutoLoadGuardTimer) clearTimeout(earlierAutoLoadGuardTimer)
+  earlierAutoLoadGuardTimer = setTimeout(() => {
+    earlierAutoLoadGuardTimer = null
+    if (!props.loadingEarlier) earlierRequestPending = false
+  }, 800)
 }
 
 async function applyEarlierAnchor() {
   const anchor = pendingEarlierAnchor.value
   pendingEarlierAnchor.value = null
-  if (!anchor) return
+  if (!anchor) {
+    earlierRequestPending = false
+    if (!props.earlierHistoryError) armEarlierAutoLoad()
+    return
+  }
   await nextTick()
   const el = scrollRef.value
-  if (!el) return
+  if (!el) {
+    earlierRequestPending = false
+    if (!props.earlierHistoryError) armEarlierAutoLoad()
+    return
+  }
+  markProgrammaticScroll(1000)
+  const anchorConversation = props.conversationId
   // 用户 2026-09-29：修补"加载更早后乱滚动" ——
-  // 更早的记录里常有 markdown/代码高亮/Mermaid 等**异步渲染**内容，原实现只等两帧、只补偿一次，
-  // 高度随后继续增长就补不上了（内容被顶走 = 用户看到的乱滚）。
-  // 现在在 600ms 窗口内持续比较 scrollHeight 的增量并同步补偿，使视觉位置始终锚在用户已看到的那一条上。
+  // Older records often contain asynchronously rendered Markdown, code highlighting, or Mermaid. Use the same visible
+  // turn ID and compensate only for actual viewport drift, avoiding double compensation with native scroll anchoring.
   let lastHeight = anchor.scrollHeight
   const deadline = Date.now() + 600
-  const step = () => {
-    const node = scrollRef.value
-    if (!node) return
-    const grown = node.scrollHeight - lastHeight
-    if (grown > 0) {
-      node.scrollTop += grown
-      lastHeight = node.scrollHeight
+  const finish = () => {
+    if (props.conversationId !== anchorConversation) return
+    earlierRequestPending = false
+    if (!props.earlierHistoryError) armEarlierAutoLoad()
+  }
+  const alignVisibleTurn = (node: HTMLElement) => {
+    if (!anchor.anchorId || anchor.anchorTop === null) return false
+    const target = Array.from(node.querySelectorAll<HTMLElement>('[data-chat-message-id]'))
+      .find(item => item.dataset.chatMessageId === anchor.anchorId)
+    if (!target) return false
+    const currentTop = target.getBoundingClientRect().top - node.getBoundingClientRect().top
+    const drift = currentTop - anchor.anchorTop
+    if (Math.abs(drift) > 0.5) {
+      markProgrammaticScroll(250)
+      node.scrollTop = Math.max(0, node.scrollTop + drift)
       lastKnownScrollTop = Math.max(0, node.scrollTop)
     }
+    return true
+  }
+  const step = () => {
+    const node = scrollRef.value
+    if (!node || props.conversationId !== anchorConversation) {
+      finish()
+      return
+    }
+    const aligned = alignVisibleTurn(node)
+    if (!aligned && !anchor.anchorId) {
+      const grown = node.scrollHeight - lastHeight
+      if (grown > 0) {
+        markProgrammaticScroll(250)
+        node.scrollTop = preserveEarlierHistoryAnchor({
+          previousScrollHeight: lastHeight,
+          scrollHeight: node.scrollHeight,
+          scrollTop: node.scrollTop,
+        })
+        lastKnownScrollTop = Math.max(0, node.scrollTop)
+      }
+    }
+    lastHeight = node.scrollHeight
     if (Date.now() < deadline) globalThis.requestAnimationFrame(step)
+    else finish()
   }
   globalThis.requestAnimationFrame(step)
 }
 
 // 外层加载更早的历史结束时再校正滚动位置（加载是异步的，emit 不带回调）。
 watch(() => props.loadingEarlier, (now, before) => {
-  if (before && !now) applyEarlierAnchor()
+  if (now) {
+    earlierRequestPending = true
+    earlierAutoLoadArmed = false
+  }
+  if (before && !now) void applyEarlierAnchor()
+})
+
+watch(() => props.earlierHistoryError, (failed) => {
+  if (failed) {
+    earlierRequestPending = false
+    earlierAutoLoadArmed = false
+    pendingEarlierAnchor.value = null
+    return
+  }
+  if (!props.loadingEarlier) armEarlierAutoLoad()
+})
+
+watch(() => props.hasEarlierHistory, (has) => {
+  if (!has) {
+    earlierRequestPending = false
+    earlierAutoLoadArmed = false
+    return
+  }
+  if (!props.loadingEarlier && !props.earlierHistoryError) armEarlierAutoLoad()
+})
+
+watch(() => props.conversationId, () => {
+  earlierRequestPending = false
+  earlierAutoLoadArmed = false
+  pendingEarlierAnchor.value = null
+  programmaticScrollUntil = Date.now() + 350
+  if (!props.loadingEarlier && !props.earlierHistoryError) armEarlierAutoLoad()
+})
+
+watch(() => [props.historyLoading, props.loading], ([historyLoading, loading]) => {
+  if (historyLoading || loading) {
+    earlierAutoLoadArmed = false
+    earlierRequestPending = false
+    return
+  }
+  if (!props.loadingEarlier && !props.earlierHistoryError) armEarlierAutoLoad()
 })
 
 function returnToBottom() {  shouldAutoFollowLatest.value = true
   const el = scrollRef.value
   if (!el) return
+  markProgrammaticScroll(600)
   clearProgrammaticTurnScroll()
   hideNavigationPreview()
   const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
@@ -2249,6 +2415,7 @@ function returnToBottom() {  shouldAutoFollowLatest.value = true
 function scrollToLatestTurn() {  nextTick(() => {
     const el = scrollRef.value
     if (el && shouldAutoFollowLatest.value) {
+      markProgrammaticScroll(400)
       el.scrollTop = el.scrollHeight
       lastKnownScrollTop = Math.max(0, el.scrollTop)
     }
@@ -2274,11 +2441,27 @@ function handleChatScroll(event: Event) {
   }
   lastKnownScrollTop = Math.max(0, el.scrollTop)
   scheduleActiveTurnNavigationSync()
+  if (shouldRequestEarlierHistory({
+    enabled: props.autoLoadEarlier,
+    armed: earlierAutoLoadArmed,
+    hasEarlierHistory: props.hasEarlierHistory,
+    pending: earlierRequestPending,
+    loadingEarlier: props.loadingEarlier,
+    historyLoading: props.historyLoading,
+    loading: props.loading,
+    failed: props.earlierHistoryError,
+    positioning: Boolean(programmaticTurnScroll) || Date.now() < programmaticScrollUntil,
+    scrollTop: el.scrollTop,
+    clientHeight: el.clientHeight,
+  })) requestLoadEarlier()
 }
 
 function handleChatWheel(event: WheelEvent) {
   const el = event.currentTarget as HTMLElement | null
-  if (programmaticTurnScroll && event.deltaY !== 0) clearProgrammaticTurnScroll()
+  if (programmaticTurnScroll && event.deltaY !== 0) {
+    clearProgrammaticTurnScroll()
+    programmaticScrollUntil = 0
+  }
   if (el && event.deltaY < 0 && el.scrollHeight > el.clientHeight) {
     shouldAutoFollowLatest.value = false
   }
@@ -2341,6 +2524,8 @@ onBeforeUnmount(() => {
   if (replyClockTimer) clearInterval(replyClockTimer)
   if (turnNavigationSyncFrame !== null) window.cancelAnimationFrame(turnNavigationSyncFrame)
   clearProgrammaticTurnScroll()
+  clearEarlierAutoLoadFrames()
+  if (earlierAutoLoadGuardTimer) clearTimeout(earlierAutoLoadGuardTimer)
   window.removeEventListener('resize', scheduleActiveTurnNavigationSync)
   document.removeEventListener('pointerdown', handleDocumentPointerDown)
 })
@@ -2349,6 +2534,7 @@ onMounted(() => {
   window.addEventListener('resize', scheduleActiveTurnNavigationSync)
   document.addEventListener('pointerdown', handleDocumentPointerDown)
   scrollToLatestTurn()
+  armEarlierAutoLoad()
 })
 </script>
 

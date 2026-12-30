@@ -34,6 +34,15 @@ class PluginApiProxyMiddleware(BaseHTTPMiddleware):
         project_id = self._extract_project_id(request, body)
         platform_path = request.url.path.rstrip("/")
         binding_target = request.method == "POST" and platform_path == "/api/v1/application/targets/platform-auto"
+        if request.method == "POST" and platform_path == "/api/v1/application/targets":
+            try:
+                target = json.loads(body)
+            except (ValueError, TypeError):
+                target = None
+            if isinstance(target, dict) and str(target.get("target_type")).strip().lower() == "platform":
+                if not settings.GEWU_NATIVE_PROJECT_ID or project_id != settings.GEWU_NATIVE_PROJECT_ID:
+                    return JSONResponse(status_code=403, content={"message": "未开启原生目标"})
+                binding_target = True
         platform_target = binding_target or platform_path == "/api/v1/application/targets/platform-datasource"
         if platform_target and (not project_id or request.query_params.getlist("project_id") != [str(project_id)]
                                 or "projectId" in request.query_params):

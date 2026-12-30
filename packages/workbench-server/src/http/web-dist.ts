@@ -10,9 +10,14 @@ const ASSET_CACHE_CONTROL = "public, max-age=31536000, immutable";
 // File types a browser fetches as resources. A miss for one of these must not answer with the
 // page HTML: the browser would run the HTML as code or style and the page stays blank.
 const RESOURCE_EXTENSIONS = new Set([
-  "avif", "css", "eot", "gif", "ico", "jpeg", "jpg", "js", "json", "map", "mjs",
-  "png", "svg", "ttf", "txt", "webp", "woff", "woff2", "xml",
+  "avif", "css", "csv", "eot", "gif", "ico", "jpeg", "jpg", "js", "json", "map", "md", "mjs",
+  "png", "svg", "ttf", "txt", "tsv", "webp", "woff", "woff2", "xls", "xlsx", "xml",
 ]);
+
+// Session artifacts under outputs/ are served by the authenticated artifact API, not
+// by the SPA shell or a root-relative static path. A miss must never become a homepage
+// redirect; the conversation's artifact link handler previews the resolved target.
+const ARTIFACT_URL_PREFIX = "/outputs/";
 
 // The extension named by the last path segment, or null when the address does not name a file.
 function resourceExtension(pathName: string): string | null {
@@ -49,7 +54,7 @@ export function mountWebDist(app: Express): void {
   );
   app.get("*", (req: Request, res: Response) => {
     const extension = resourceExtension(req.path);
-    if (extension && RESOURCE_EXTENSIONS.has(extension)) {
+    if (req.path.startsWith(ARTIFACT_URL_PREFIX) || (extension && RESOURCE_EXTENSIONS.has(extension))) {
       res.sendStatus(404);
       return;
     }
