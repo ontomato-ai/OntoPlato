@@ -120,6 +120,68 @@ class NativeTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.writer.object_count, 0)
         self.assertEqual(len(self.calls), 2)
 
+    async def test_preflight_is_not_an_open_writer(self):
+        from dataclasses import replace
+        await self.writer.preflight(replace(self.context, release_batch_id=None))
+        self.assertIsNone(self.calls[0]["release_id"])
+        with self.assertRaises(sink.NativeWriteError):
+            await self.writer.write_objects([self.row])
+        self.assertEqual(len(self.calls), 1)
+
+    def test_scope_excludes_only_explicit_nonwriters(self):
+        plan = self.context.plan
+        cls = plan["ontology"]["classes"][0]
+        cls["attributes"][1].update(mapping_status="unmapped", required=False)
+        plan["ontology"]["classes"].append(dict(class_name="Concept", source_refs=[], attributes=[dict(mapping_status="unmapped")]))
+        plan["mapping"] = {"rules": [{"mapping_ir": {"target_ref": dict(entity_key="Unit", field_name="id")}}]}
+        model, writers = sink.instance_contract(plan)
+        self.assertEqual(sink.contracts(model, self.rule, writers), ({"Unit": {"id": "id"}}, {}))
+        cls["attributes"][1]["required"] = True
+        with self.assertRaises(sink.NativeWriteError):
+            sink.contracts(model, self.rule, writers)
+        self.assertEqual(len(plan["ontology"]["classes"]), 2)
+
+    def test_isolation_pin_is_mandatory(self):
+        for url, match in [("", True), ("jdbc:postgresql://db:5432/test", False),
+                           ("jdbc:postgresql://db:5432/test?user=x", True)]:
+            with patch.object(sink.settings, "GEWU_NATIVE_ISOLATED_JDBC_URL", url), self.assertRaises(sink.NativeWriteError):
+                sink.check_isolation(match)
+        with patch.object(sink.settings, "GEWU_NATIVE_ISOLATED_JDBC_URL", "jdbc:postgresql://db:5432/test"):
+            sink.check_isolation(True)
+
+    def test_refuse_ambiguous_keys(self):
+        for kind, val in [("long", 2**63), ("int", -2**31-1), ("long", True), ("int", "01"), ("int", 1.1),
+                          ("text", " "), ("varchar", "trailing "), ("text", None)]:
+            with self.assertRaises(sink.NativeWriteError):
+                sink.physical_id(val, kind)
+        self.assertEqual(sink.physical_id(-2**31, "int"), "-2147483648")
+        self.rule["classDef"][0]["attrs"][1]["primaryKey"] = True
+        with self.assertRaises(sink.NativeWriteError):
+            sink.contracts(self.context.plan["ontology"], self.rule)
+
+    async def test_natural_key_maps_logical_ids_and_parent(self):
+        model = self.context.plan["ontology"]
+        attrs = model["classes"][0]["attributes"]
+        attrs[0].update(attr_key="unit_no", data_type="bigint", field_name="unit_code")
+        attrs[1].update(data_type="bigint")
+        dbattrs = self.rule["classDef"][0]["attrs"]
+        dbattrs[0].update(name="unit_no", type="long")
+        dbattrs[1].update(type="long")
+        model["relationships"] = [dict(relationship_key="reports", edge_name="reports", from_class="Unit", to_class="Unit")]
+        self.rule["relationship_rule"] = dict(reports=dict(fromclass="Unit", toclass="Unit", fromField="parent", toField="unit_no"))
+        plan = recompute_publication_plan_checksum(self.context.plan)
+        await self.writer.open(PipelineRunContext("manual", 42, 5, plan["plan_id"], plan["plan_checksum"], plan))
+        self.assertEqual(self.calls[0]["primary_keys"], {"Unit": dict(name="unit_no", type="long")})
+        rows = [dict(class_name="Unit", object_id="rid-a", values=dict(unit_code=83, parent=None)),
+                dict(class_name="Unit", object_id="rid-b", values=dict(unit_code=84, parent=83))]
+        await self.writer.write_objects(rows)
+        for bad in [dict(object_id="rid-c"), dict(values=dict(unit_code=85, parent=None))]:
+            with self.assertRaises(sink.NativeWriteError):
+                await self.writer.write_objects([{**rows[0], **bad}])
+        await self.writer.write_relations([dict(relationship_key="reports", from_class="Unit", to_class="Unit",
+                                                from_id="rid-b", to_id="rid-a")])
+        self.assertEqual(self.calls[-1]["rows"], [dict(sourceId="84", targetId="83")])
+
     async def test_objects_and_realized_edge(self):
         context = self.context
         model = context.plan["ontology"]

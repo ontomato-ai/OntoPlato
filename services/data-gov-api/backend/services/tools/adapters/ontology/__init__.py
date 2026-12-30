@@ -79,7 +79,10 @@ from services.ontology_identity_alignment import (
 )
 from services.datasource_types import DOCUMENT_SOURCE_TYPES, LOCAL_STRUCTURED_SOURCE_TYPES
 from services.field_type_contract import canonical_governance_type
-from services.ontology_identity_applicability import DOCUMENT_CONCEPT_MARKERS
+from services.ontology_identity_applicability import DOCUMENT_CONCEPT_MARKERS, object_requires_identity_rule
+from services.ontology_identity_compatibility import (
+    effective_entity_identity, instance_source_coverage, prepare_new_source_identities,
+)
 from services.m3_identity import normalize_m3_identifier
 from services.ontology_mapping_dispositions import unresolved_disposition_attribute_ids
 from services.source_identity import canonical_field_token, canonical_source_token
@@ -2475,11 +2478,14 @@ async def compute_ontology_completion_blocking(
     identity_audit_deadline = (
         time.monotonic() + _identity_audit_budget_seconds() if not fast else 0.0
     )
+
     identity_audit_skipped_count = 0
     for entity in entities:
         entity_key = str(entity.entity_key or "").strip()
         entity_name = str(entity.name_zh or "").strip() or entity_key or "未命名对象"
-        identity_rule = _extract_persisted_identity_rule(entity.source_refs)
+        if not object_requires_identity_rule({"source_refs": entity.source_refs}):
+            continue
+        identity_rule = effective_entity_identity(entity)
         blocking.extend(
             issue
             for issue in _identity_rule_contract_issues(
@@ -2814,7 +2820,7 @@ async def compute_ontology_completion_blocking(
         if str(item.relationship_key or "").strip()
         and not _has_object_relationship_definition(item)
         and str(getattr(item, "materialization_mode", None) or "source_backed").strip()
-        != "semantic_only"
+        not in {"semantic_only", "deferred"}
     }
     if materializable_relationship_keys and not fast:
         try:
@@ -5323,6 +5329,7 @@ async def adapter_upsert_ontology_entities(db, *, payload, conversation=None, se
         .casefold()
         not in existing_entity_keys
     ]
+    source_decisions = prepare_new_source_identities(new_entities, schema_field_index)
     boundary_issues: list[dict[str, Any]] = []
     _validate_object_boundary_decisions(
         {
@@ -5566,6 +5573,8 @@ async def adapter_upsert_ontology_entities(db, *, payload, conversation=None, se
         result = await repo.upsert_entities(project_id=project_id, ontology_id=ontology_id, entities=normalized_entities)
     except EntitySourceOriginError as exc:
         return {"success": False, "error": str(exc), "error_code": exc.code}, exc.code, False
+    if source_decisions:
+        result["instance_identity_actions"] = source_decisions
     if normalized_keys:
         result["normalized_keys"] = normalized_keys
     if entity_name_map:
@@ -15167,6 +15176,13 @@ async def adapter_validate_ontology_relationships(db, *, payload, conversation=N
     }, "completed", True
 
 
+def _instance_writer_issue(gap):
+    target = gap["entity_key"] + "." + gap["attribute_key"]
+    return _issue("instance_writer_missing", "error" if gap["required"] else "warning",
+                  f"实例属性 {target} 没有生效映射；请核对来源，不能用空值代替。",
+                  target_type="attribute", target=target, details=gap)
+
+
 async def adapter_validate_ontology_identity_rules(db, *, payload, conversation=None, session_id: str = ""):
     """检查对象是否有可落地身份规则及源字段支撑。"""
     payload = _coerce_jsonish_tool_payload(payload)
@@ -15229,6 +15245,9 @@ async def adapter_validate_ontology_identity_rules(db, *, payload, conversation=
     for index, entity in enumerate(entities):
         await report_entity(index, f"正在校验对象 {index + 1}/{len(entities)}：{entity.name_zh}（{entity.entity_key}）", entity.entity_key)
         source_refs = entity.source_refs or []
+        if not object_requires_identity_rule({"source_refs": source_refs}):
+            checked.append({"entity_key": entity.entity_key, "name_zh": entity.name_zh, "status": "not_applicable"})
+            continue
         identity_rule = _repo._bound_entity_identity_rule(entity)
         source_key_fields = _identity_rule_source_fields(identity_rule)
         attr_keys = {str(attr.attr_key or "").strip() for attr in attrs_by_entity.get(entity.id, [])}
@@ -15360,6 +15379,7 @@ async def adapter_validate_ontology_identity_rules(db, *, payload, conversation=
         )
     )
 
+    issues.extend(_instance_writer_issue(gap) for gap in instance_source_coverage(entities, attrs, field_mappings))
     return {
         "success": True,
         "valid": not any(item["severity"] == "error" for item in issues),
@@ -16076,7 +16096,7 @@ async def adapter_validate_ontology_modeling_completion(db, *, payload, conversa
         if str(item.relationship_key or "").strip()
         and not _has_object_relationship_definition(item)
         and str(getattr(item, "materialization_mode", None) or "source_backed").strip()
-        != "semantic_only"
+        not in {"semantic_only", "deferred"}
     }
     required_relationship_keys = {
         str(item.relationship_key or "").strip()
@@ -17133,10 +17153,12 @@ async def adapter_validate_ontology_modeling_completion(db, *, payload, conversa
     no_attr_entities: list[tuple[str, str]] = []
     unassigned_entities: list[tuple[str, str]] = []
     invalid_domain_entities: list[tuple[str, str]] = []
+    for gap in instance_source_coverage(entities, attributes, field_mappings):
+        (blocking if gap["required"] else warnings).append(_instance_writer_issue(gap))
     for entity in entities:
-        identity_rule = _extract_persisted_identity_rule(entity.source_refs)
-        source_key_fields = _identity_rule_source_fields(identity_rule)
-        id_expression = str(identity_rule.get("id_expression") or "").strip() if isinstance(identity_rule, dict) else ""
+        if not object_requires_identity_rule({"source_refs": entity.source_refs}):
+            continue
+        identity_rule = effective_entity_identity(entity)
         blocking.extend(
             _identity_rule_contract_issues(
                 identity_rule,
@@ -17207,6 +17229,7 @@ async def adapter_validate_ontology_modeling_completion(db, *, payload, conversa
                     data_evidence=data_evidence,
                 )
             )
+    for entity in entities:
         if not attrs_by_entity.get(entity.id):
             no_attr_entities.append((str(entity.name_zh or "").strip() or str(entity.entity_key or "").strip(), str(entity.entity_key or "").strip()))
         if entity.domain_id is None:
@@ -19484,6 +19507,12 @@ async def _project_schema_field_index(db, *, project_id: int) -> list[dict[str, 
                 "table_aliases": aliases,
                 "field_names": set(columns_by_name),
                 "columns_by_name": columns_by_name,
+                "physical_fields": [c.get("name") or c.get("field_name") or c.get("column_name")
+                                    for c in raw_columns if isinstance(c, dict)],
+                "candidate_primary_key": getattr(schema, "primary_key", None),
+                "physical_primary_key": (getattr(schema, "primary_key", None)
+                                         if str(getattr(datasource, "type", "")).lower() in {"postgresql", "mysql"}
+                                         else None),
                 # 目标 ⑧：执行后端的来源声明门禁要判"来源是不是数据集/派生定义"
                 "source_object_kind": str(
                     (getattr(schema, "semantic_metadata", None) or {}).get(

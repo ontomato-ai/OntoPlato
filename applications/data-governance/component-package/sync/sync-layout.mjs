@@ -18,6 +18,13 @@ function adapt(source, replacements) {
 
 const unavailable = 'disabled title="当前应用暂未接入此功能"'
 
+// A database discovered via platform-datasource is not a native instance target.
+// Only the server can register a native destination and verify its pinned route.
+const nativeTargetHelpers =
+  "const isNative = row => row?.target_type === 'platform'\n" +
+  "const nativeReady = row => row?.native_binding === 'verified' && row.supports_data_sync === true && row.last_test_status === 'success' && row.is_active !== false && !row.is_primary\n" +
+  "const nativeHint = row => nativeReady(row) ? '隔离绑定已核验 · 手动全量，执行前核对批次授权' : '隔离绑定未核验，不能派发'\n"
+
 function nativeShell(source) {
   // Keep the original SFC template, navigation and styles. Drop its iframe
   // bootstrap entirely; the SDK already installed a scoped project and router.
@@ -49,6 +56,14 @@ function nativeShell(source) {
 function overview(source) {
   source = source.replaceAll('\r\n', '\n')
   return adapt(source, [
+    ['const dataChoices = computed', nativeTargetHelpers + 'const dataChoices = computed'],
+    ['const disabled = blockedDataTargets', 'const disabled = (isNative(target) && !nativeReady(target)) || blockedDataTargets'],
+    ["label: '已配置 · ' +", "label: (isNative(target) ? 'OntoPlato 原生 · ' : '已配置 · ') +"],
+    ['v-if="dataChoices.length > 1"', 'v-if="dataChoices.length > 1 || isNative(dataChoices[0]?.target)"'],
+    ['<span v-else>{{ dataChoices[0].label }}</span>', '<span v-else>{{ dataChoices[0].label }}</span><span v-if="isNative(selectedChoice?.target)">{{ nativeHint(selectedChoice.target) }}</span>'],
+    ['dataChoices.value.filter(item => !item.disabled)', 'dataChoices.value.filter(item => !item.disabled && !isNative(item.target))'],
+    ['if (dataChoices.value.length === 1) choice.value = dataChoices.value[0].value', 'if (dataChoices.value.length === 1) choice.value = available[0]?.value'],
+    ['candidates.find(item => item.is_primary) || candidates[0]', 'candidates.find(item => item.is_primary && !isNative(item)) || candidates.find(item => !isNative(item))'],
     ['<h2>数据同步</h2>', '<h2>发布与同步</h2>'],
     ['<article class="v2-task-card v2-task-card--data">', `        <article class="v2-task-card v2-task-card--ontology">
           <div class="v2-task-head">
@@ -196,6 +211,13 @@ function targetActions(source) {
 
 function targets(source) {
   return adapt(source, [
+    ['const groups = computed', nativeTargetHelpers + 'const groups = computed'],
+    ['<a-empty v-if="!targets.length && !loading"', '<a-alert v-if="!loading && !error && !targets.some(isNative)" type="info" show-icon message="OntoPlato 原生实例目标尚未注册" description="由管理员绑定项目的隔离库并核验连接。普通数据库目标不能替代原生目标。" class="v2-alert" /><a-empty v-if="!targets.length && !loading"'],
+    ['{{ targetMeta(target).label }}', "{{ isNative(target) ? '原生实例' : targetMeta(target).label }}"],
+    ['{{ targetEndpointText(target) }}', "{{ isNative(target) ? 'OntoPlato · 手动全量' : targetEndpointText(target) }}"],
+    ['<template v-if="isDatabaseTarget(target)">', '<span v-if="isNative(target)" :title="nativeHint(target)">仅手动全量</span><template v-else-if="isDatabaseTarget(target)">'],
+    ['<a-tag :color="targetStatus(target).color">', `<a-tag v-if="isNative(target)" :title="nativeHint(target)">{{ nativeReady(target) ? '已核验' : '未核验' }}</a-tag><a-tag v-else :color="targetStatus(target).color">`],
+    [':show-data-sync="!isSemanticTarget(target)', ':show-data-sync="(!isNative(target) || nativeReady(target)) && !isSemanticTarget(target)'],
     ['@click="openAdd"', unavailable],
     ['@click="openAdd(\'smart_qa\')"', unavailable],
     ['@click="openMigrations(target)"', 'aria-disabled="true" title="暂未接入结构迁移记录"'],
@@ -358,6 +380,28 @@ export function embedSyncView(name, source) {
     ['    if (record.release_batch_id) {\n      await api.application.deleteReleaseBatch(projectId.value, record.release_batch_id)\n    }', ''],
   ])
   if (name === 'SyncWizardV2.vue') source = adapt(source, [
+    ['const selectedTargetId = ref(null)', nativeTargetHelpers + 'const selectedTargetId = ref(null)\nconst nativeSelected = computed(() => isNative(selectedTarget.value))'],
+    ['const plugin = candidateTargets.value.filter(item =>', 'const native = candidateTargets.value.filter(isNative)\n  const plugin = candidateTargets.value.filter(item => !isNative(item) &&'],
+    ["{ key: 'plugin', label:", "{ key: 'native', label: 'OntoPlato 原生实例', items: native },\n    { key: 'plugin', label:"],
+    ['{{ targetMeta(target).label }}', "{{ isNative(target) ? '原生实例' : targetMeta(target).label }}"],
+    ['{{ targetEndpointText(target) }}', '{{ isNative(target) ? nativeHint(target) : targetEndpointText(target) }}'],
+    ['pool.find(item => item.is_primary) || pool[0]', 'pool.find(item => item.is_primary && !isNative(item)) || pool.find(item => !isNative(item))'],
+    ['pool.find(item => !isTargetBlocked(item))', 'pool.find(item => !isNative(item) && !isTargetBlocked(item))'],
+    ['return isDatabaseTarget(target) && blockedStatuses', 'if (isNative(target)) return !nativeReady(target)\n  return isDatabaseTarget(target) && blockedStatuses'],
+    ['function structureHint(target) {', 'function structureHint(target) {\n  if (isNative(target)) return nativeHint(target)'],
+    ['isTargetBlocked(target) ? openStructureReview(target)', 'isTargetBlocked(target) && !isNative(target) ? openStructureReview(target)'],
+    ['class="v2-target-card-review-link"', 'v-if="!isNative(target)" class="v2-target-card-review-link"'],
+    ['value: row.id, label:', 'value: row.id, status: row.status, label:'],
+    [':options="releaseOptions"', `:options="nativeSelected ? releaseOptions.filter(r => r.status === 'published') : releaseOptions"`],
+    ['placeholder="使用最新正式版"', `:placeholder="nativeSelected ? '请指定已发布版本' : '使用最新正式版'"`],
+    ['current === 0 ? !selectedTargetId :', `current === 0 ? !selectedTargetId || (nativeSelected && (!nativeReady(selectedTarget) || !releaseOptions.some(r => r.status === 'published' && r.value === releaseCandidateId))) :`],
+    ['<div class="v2-scope-actions">', '<div v-if="!nativeSelected" class="v2-scope-actions">'],
+    [':disabled="item.syncable === false"', ':disabled="nativeSelected || item.syncable === false"'],
+    ['<div class="v2-run-mode">', '<div v-if="nativeSelected" class="v2-run-mode">仅允许手动全量派发到已核验的隔离目标。</div><div v-else class="v2-run-mode">'],
+    ['sync_mode: syncMode.value', "sync_mode: nativeSelected.value ? 'full' : syncMode.value"],
+    ["syncMode === 'full' ?", "nativeSelected || syncMode === 'full' ?"],
+    ['selected_classes: isSemantic.value ? []', 'selected_classes: isSemantic.value || nativeSelected.value ? []'],
+    ['&& checkedScopeKey.value === scopeKey()', "&& (!nativeSelected.value || (nativeReady(selectedTarget.value) && releaseCandidateId.value === preflight.value.release_candidate_id))\n  && checkedScopeKey.value === scopeKey()"],
     ['@click="openTargetManager"', unavailable],
   ])
   return source.replace(/@media\s*(?=\(\s*max-width\s*:)/g, '@container gewu-sync ')

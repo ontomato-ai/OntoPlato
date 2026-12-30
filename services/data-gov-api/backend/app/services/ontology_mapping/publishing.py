@@ -964,7 +964,12 @@ def _missing_identity_rule_blockers(
         if not object_requires_identity_rule(item):
             continue
         identity = _snapshot_entity_identity_rule(item)
-        if item.get('platform_identity_uid') or identity.get('object_id_algorithm') == 'object_id_v2':
+        if identity and (item.get('platform_identity_uid') or identity.get('object_id_algorithm') == 'object_id_v2'):
+            if identity.get('needs_confirmation') or identity.get('strategy') == 'identity_unresolved':
+                emit({'code': 'missing_identity_rule', 'severity': 'error', 'target_type': 'entity',
+                      'target': item.get('entity_key') or item.get('class_name'),
+                      'reason': '对象标识尚待确认，请核对来源和有序业务键后再同步。'})
+                continue
             from services.ontology_identity_compatibility import prepare_platform_identity
 
             try:

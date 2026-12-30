@@ -675,10 +675,10 @@ def _fill_relationship_identity_expressions(
     缺身份规则的对象保持原样，交由写入门禁按 `relationship_endpoint_identity_missing`
     如实报错，不在这里糊一个表达式。
     """
-    from services.ontology_relationship_contract import relationship_endpoint_identity_expressions
+    from services.ontology_relationship_contract import non_materialized_relationship, relationship_endpoint_identity_expressions
 
     for payload in relationship_payloads:
-        if str(payload.get("materialization_mode") or "").strip().lower() == "semantic_only":
+        if non_materialized_relationship(payload):
             # 仅语义关系没有物化规则：往它那个空规则里补端点 ID 表达式会让
             # `relationship_rule` 变成**非空**，写入门禁 `semantic_only_relationship_rule_forbidden`
             # 就会把整批关系拒写（真机 262「空白开始 + 仅语义关系」实测）。

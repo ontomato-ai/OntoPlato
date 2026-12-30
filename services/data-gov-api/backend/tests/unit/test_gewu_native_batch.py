@@ -84,6 +84,34 @@ class BatchTests(unittest.IsolatedAsyncioTestCase):
                 await self.send()
         self.post.assert_not_awaited()
 
+    async def test_natural_key_is_operator_owned_and_canonical(self):
+        keys = {"Unit": dict(name="unit_no", type="long")}
+        fields = {"Unit": ["parent", "unit_no"]}
+        check = dict(kind="check", fields=fields, edges=self.approval["edges"], rows=[])
+        with self.assertRaises(HTTPException):
+            await self.send(**check, primary_keys=keys)
+        with patch.object(api.settings, "GEWU_NATIVE_APPROVAL", json.dumps(dict(self.approval, fields=fields, primary_keys=keys))):
+            with self.assertRaises(HTTPException):
+                await self.send(**check)
+            self.assertTrue((await self.send(**check, primary_keys=keys))["approved"])
+            for value in [None, "01", True, 2**63, 1.0]:
+                with self.assertRaises(HTTPException):
+                    await self.send(rows=[dict(unit_no=value, parent=None)])
+            with self.assertRaises(HTTPException):
+                await self.send(kind="relations", name="reports", rows=[dict(sourceId="not-an-int", targetId="1")])
+            self.post.return_value = httpx.Response(200, json=dict(adapterType="postgresql", operation="upsert", requested=1, affected=1))
+            await self.send(rows=[dict(unit_no=23, parent=None)])
+            with self.assertRaises(HTTPException):
+                await self.send(rows=[dict(unit_no="23", parent=None)])
+            self.post.assert_awaited_once()
+
+    async def test_preview_has_no_release_or_claim(self):
+        with self.assertRaises(HTTPException):
+            await self.send(release_id=None)
+        check = await self.send(kind="check", release_id=None, fields=self.approval["fields"], edges=self.approval["edges"], rows=[])
+        self.assertTrue(check["approved"])
+        self.post.assert_not_awaited()
+
     async def test_no_proxy_or_delete(self):
         for bad in [dict(kind="delete"), dict(kind="materialize"), dict(url="custom"), dict(token_override="x")]:
             with self.assertRaises(ValidationError):

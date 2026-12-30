@@ -57,6 +57,7 @@ class Settings(BaseSettings):
     MAIN_BACKEND_API_BASE: str = "http://backend:8080/api/v1"
     DATA_SYNC_INTERNAL_TOKEN: str = ""
     GEWU_NATIVE_PROJECT_ID: int = 0
+    GEWU_NATIVE_ISOLATED_JDBC_URL: str = ""
     # Outbound API source guardrails.  The main service should issue a grant
     # whose host is already approved; these limits remain enforced at the data
     # plane in case a grant or DNS answer is malformed.

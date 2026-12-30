@@ -3527,6 +3527,16 @@ async def list_targets(project_id: int, target_type: str | None = None, is_activ
         item = public_target_dict(row)
         target_type = str(item.get("target_type") or "").lower()
         item["supports_data_sync"] = target_type in {"m3", "onn"} or is_database_target_type(target_type)
+        if target_type == "platform":
+            item["native_binding"] = "unverified"
+            if project_id == settings.GEWU_NATIVE_PROJECT_ID and item.get("last_test_status") == "success":
+                try:
+                    await target_plugin_registry.connection_test(item)
+                except Exception:
+                    item["native_binding"] = "mismatch"
+                else:
+                    item["native_binding"] = "verified"
+                    item["supports_data_sync"] = True
         items.append(item)
     data = {"items": items, "total": len(items)}
     if include_namespace:
@@ -12483,6 +12493,16 @@ async def prepare_onn_sync_preflight(
                     raise HTTPException(409, "原生目标仅支持通过校验的正式版本与全量手动执行")
                 publication_plan = bind_publication_plan_targets(publication_plan, [preflight_target])
                 require_target_ready(publication_plan, publication_target_key(preflight_target))
+                from .targets.base import PipelineRunContext
+                from .targets.plugins.platform.sink import NativeSink, NativeWriteError
+                try:
+                    checker = NativeSink(preflight_target, native_session=(request.headers.get("authorization"),
+                                         lambda: get_target_detail(project_id, resolved_target_id)))
+                    await checker.preflight(PipelineRunContext("preflight", project_id, None,
+                        publication_plan["plan_id"], publication_plan["plan_checksum"], publication_plan))
+                except NativeWriteError as exc:
+                    raise HTTPException(409, detail={"code": "native_scope_not_approved", "message": str(exc),
+                        "retryable": False, "plan_checksum": publication_plan["plan_checksum"]}) from exc
             # ontomap 使用已发布本体生成语义配置，重建校验只适用于结构或数据写入目标。
             if preflight_target and selected_step_set.intersection({"namespace", "ontology", "data"}):
                 destination_scope = {"selected_classes": payload.selected_classes, "class_row_limits": payload.class_row_limits,
