@@ -811,9 +811,9 @@ describe("ObjectList / ObjectSummary / ObjectTitle / SdkOverlay parity pack", ()
       const cells = summary.findAll("dd");
       const expected = "12/07/2026, 05:53:42 PM";
       expect(cells[0].text()).toBe(expected);
-      expect(cells[0].attributes("title")).toBe("12/7/2026, 5:53:42 PM");
+      expect(cells[0].attributes("data-tooltip")).toBe("12/7/2026, 5:53:42 PM");
       expect(cells[1].text()).toBe(raw);
-      expect(cells[1].attributes("title")).toBeUndefined();
+      expect(cells[1].attributes("data-tooltip")).toBeUndefined();
 
       const { wrapper: list } = mountObjectList({
         datumState: shallowRef<MemberDataState>({ status: "ready", value: [record] as never }),
@@ -1071,7 +1071,7 @@ describe("ObjectList / ObjectSummary / ObjectTitle / SdkOverlay parity pack", ()
 
     const cell = wrapper.find("tbody td");
     expect(cell.classes()).toContain("sdk-object-list-col-shrink");
-    expect(cell.attributes("title")).toBe(longText);
+    expect(cell.attributes("data-tooltip")).toBe(longText);
     expect(cell.text()).toBe(longText);
 
     const { wrapper: wrapWrapper } = mountObjectList({
@@ -1197,7 +1197,7 @@ describe("ObjectList / ObjectSummary / ObjectTitle / SdkOverlay parity pack", ()
     expect(deleteBtn.classes()).toContain("is-icon-only");
     expect(deleteBtn.classes()).toContain("is-danger");
     expect(deleteBtn.attributes("aria-label")).toBe("Delete");
-    expect(deleteBtn.attributes("title")).toBe("Delete");
+    expect(deleteBtn.attributes("data-tooltip")).toBe("Delete");
     expect(deleteBtn.text().trim()).toBe("");
     expect(deleteBtn.find(".sdk-object-list-action-icon").exists()).toBe(true);
 

@@ -291,7 +291,7 @@ async function submit(value: ShellFeedbackValue) {
           v-if="finishedTimestamp"
           class="response-timestamp"
           :datetime="finishedTimestamp.iso"
-          :title="finishedTimestamp.title"
+          :data-tooltip="finishedTimestamp.title"
         >{{ finishedTimestamp.label }}</time>
         <span v-if="finishedTimestamp && usageSummary" class="meta-sep" aria-hidden="true">·</span>
         <button

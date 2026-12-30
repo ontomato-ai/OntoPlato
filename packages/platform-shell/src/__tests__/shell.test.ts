@@ -256,7 +256,7 @@ describe("platform rail", () => {
     const pending = root.querySelector(".rail-row.unavailable");
     expect(pending).not.toBeNull();
     expect(pending?.getAttribute("aria-disabled")).toBe("true");
-    expect(pending?.getAttribute("title")).toBe("Coming soon");
+    expect(pending?.getAttribute("data-tooltip")).toBe("Coming soon");
   });
 
   /*
@@ -272,7 +272,7 @@ describe("platform rail", () => {
     expect(expanded.querySelector(".rail-toggle")?.getAttribute("aria-label")).toBe(labels.collapseRail);
     // Single-line expanded rows always carry their full title so truncated names remain readable on hover.
     [...expanded.querySelectorAll<HTMLElement>(".rail-row")].forEach((row, index) => {
-      expect(row.getAttribute("title")).toBe(apps[index].label);
+      expect(row.getAttribute("data-tooltip")).toBe(apps[index].label);
     });
     app?.unmount();
 
@@ -288,7 +288,7 @@ describe("platform rail", () => {
     expect(rows).toHaveLength(apps.length);
     rows.forEach((row, index) => {
       expect(row.getAttribute("aria-label")).toBe(apps[index].label);
-      expect(row.getAttribute("title")).toBe(apps[index].label);
+      expect(row.getAttribute("data-tooltip")).toBe(apps[index].label);
     });
   });
 
@@ -870,12 +870,12 @@ describe("the menu of an application whose pages are its own menu", () => {
     expect(unavailableRows).toHaveLength(2);
     expect(unavailableRows[0]?.tagName).toBe("SPAN");
     expect(unavailableRows[0]?.getAttribute("aria-disabled")).toBe("true");
-    expect(unavailableRows[0]?.getAttribute("title")).toBe("Moving here");
+    expect(unavailableRows[0]?.getAttribute("data-tooltip")).toBe("Moving here");
 
     const footRow = root.querySelector<HTMLElement>(".page-foot .page-row.unavailable");
     expect(footRow?.tagName).toBe("SPAN");
     expect(footRow?.getAttribute("aria-disabled")).toBe("true");
-    expect(footRow?.getAttribute("title")).toBe("Coming soon");
+    expect(footRow?.getAttribute("data-tooltip")).toBe("Coming soon");
     footRow?.click();
     expect(onSelect).not.toHaveBeenCalled();
 

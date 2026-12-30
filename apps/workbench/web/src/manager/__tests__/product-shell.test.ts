@@ -412,7 +412,7 @@ describe("本体服务的一条侧栏", () => {
 describe("只有 system-config 的账号", () => {
   /** 侧栏的一行，按应用名（收起时名字在 title 上）。 */
   const railRow = (name: string) =>
-    [...document.querySelectorAll<HTMLElement>(".rail-row")].find((row) => row.getAttribute("title") === name);
+    [...document.querySelectorAll<HTMLElement>(".rail-row")].find((row) => row.getAttribute("data-tooltip") === name);
   async function enter(name: string) {
     railRow(name)!.click();
     await settle();

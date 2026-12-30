@@ -398,11 +398,11 @@ describe("governance-members panel availability and refusal handling", () => {
       const assignBtn = element.querySelector<HTMLButtonElement>('[data-local-action="assignRoles"]');
 
       expect(createBtn?.disabled).toBe(true);
-      expect(createBtn?.title).toBe(saveReason);
+      expect(createBtn?.closest(".sdk-unavailable-trigger")?.getAttribute("aria-label")).toContain(saveReason);
       expect(addBtn?.disabled).toBe(true);
-      expect(addBtn?.title).toBe(addReason);
+      expect(addBtn?.closest(".sdk-unavailable-trigger")?.getAttribute("aria-label")).toContain(addReason);
       expect(batchBtn?.disabled).toBe(true);
-      expect(batchBtn?.title).toBe(apiKeyReason);
+      expect(batchBtn?.closest(".sdk-unavailable-trigger")?.getAttribute("aria-label")).toContain(apiKeyReason);
       expect(assignBtn?.disabled).toBe(true);
       expect(assignBtn?.closest(".sdk-unavailable-trigger")?.getAttribute("aria-label")).toContain(saveReason);
     }, { timeout: 5000 });

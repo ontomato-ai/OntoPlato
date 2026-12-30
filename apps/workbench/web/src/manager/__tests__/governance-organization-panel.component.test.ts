@@ -1132,13 +1132,13 @@ describe("治理层「组织架构」内置面板渲染与交互", () => {
       const addMemberBtn = element.querySelector<HTMLButtonElement>('[data-test="add-org-member-btn"]');
       const posChipBtn = element.querySelector<HTMLButtonElement>(".org-position-btn");
       expect(createOrgBtn?.disabled).toBe(true);
-      expect(createOrgBtn?.title).toBe(unitReason);
+      expect(createOrgBtn?.closest(".sdk-unavailable-trigger")?.getAttribute("aria-label")).toContain(unitReason);
       expect(editOrgBtn?.disabled).toBe(true);
-      expect(editOrgBtn?.title).toBe(unitReason);
+      expect(editOrgBtn?.closest(".sdk-unavailable-trigger")?.getAttribute("aria-label")).toContain(unitReason);
       expect(addMemberBtn?.disabled).toBe(true);
-      expect(addMemberBtn?.title).toBe(memberReason);
+      expect(addMemberBtn?.closest(".sdk-unavailable-trigger")?.getAttribute("aria-label")).toContain(memberReason);
       expect(posChipBtn?.disabled).toBe(true);
-      expect(posChipBtn?.title).toBe(positionReason);
+      expect(posChipBtn?.closest(".sdk-unavailable-trigger")?.getAttribute("aria-label")).toContain(positionReason);
     }, { timeout: 5000 });
 
     mounted.instance.state.set("tab", "positions");
@@ -1148,7 +1148,7 @@ describe("治理层「组织架构」内置面板渲染与交互", () => {
       const editPosBtn = element.querySelector<HTMLButtonElement>('[data-local-action="editPosition"]');
       const setPermBtn = element.querySelector<HTMLButtonElement>('[data-local-action="setPermissions"]');
       expect(createPosBtn?.disabled).toBe(true);
-      expect(createPosBtn?.title).toBe(positionReason);
+      expect(createPosBtn?.closest(".sdk-unavailable-trigger")?.getAttribute("aria-label")).toContain(positionReason);
       expect(editPosBtn?.disabled).toBe(true);
       expect(editPosBtn?.closest(".sdk-unavailable-trigger")?.getAttribute("aria-label")).toContain(positionReason);
       expect(setPermBtn?.disabled).toBe(true);
