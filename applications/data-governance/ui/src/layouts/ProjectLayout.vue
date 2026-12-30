@@ -2200,10 +2200,10 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
       >
         <!-- 左栏是 flex 列：顶部项目切换 / 菜单（可滚） / 会话列表（唯一滚动区） / 底部入口。
              底部入口必须留在滚动容器之外，否则其下拉菜单会被 overflow 裁掉。 -->
-          <!-- 左栏顶部：项目选择 + 收起左栏（用户 2026-09-30：**去掉「返回」按钮** ——
-               平台管理层的项目列表页已随下沉删除，返回无处可回（点了只会被重定向回当前项目），
-               去掉后项目切换器获得更多宽度。 -->
-          <h1 class="fusion-rail-title">{{ $t('格物 Metron') }}</h1>
+          <h1 class="fusion-rail-title">
+            <span>{{ $t('格物') }}</span>
+            <span v-if="$t('格物') !== 'Metron'" lang="en">Metron</span>
+          </h1>
           <div v-if="false" class="header-left">
           <!-- 左上角优锘 LOGO、返回按钮均已去掉（用户 2026-09-25 / 2026-09-30）：左栏顶部只留项目切换 + 收起左栏 -->
 
@@ -3979,13 +3979,22 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick))
 }
 .fusion-rail-title {
   flex: 0 0 auto;
-  padding: 14px 16px 8px;
+  display: flex;
+  align-items: baseline;
+  gap: var(--spacing-sm, 8px);
+  padding: 22px 18px 8px;
   margin: 0;
-  color: #080808;
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 24px;
-  letter-spacing: -0.01em;
+  color: var(--el-text-color-primary, #080808);
+  font-size: var(--text-xl, 20px);
+  font-weight: var(--font-semibold, 600);
+  line-height: var(--leading-xl, 28px);
+  white-space: nowrap;
+}
+.fusion-rail-title > [lang='en'] {
+  color: var(--el-text-color-secondary, #666);
+  font-size: var(--text-sm, 14px);
+  font-weight: var(--font-medium, 500);
+  line-height: var(--leading-sm, 22px);
 }
 .shell-left--ontoplato .shell-menu {
   padding: 6px 8px;
