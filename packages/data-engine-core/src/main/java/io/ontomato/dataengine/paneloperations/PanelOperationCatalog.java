@@ -75,7 +75,9 @@ public final class PanelOperationCatalog {
     public static void main(String[] args) throws IOException {
         Path target = Path.of(args[1]);
         // The SDK renders input fields in the order of their schema properties.
-        String content = JSON.writerWithDefaultPrettyPrinter().writeValueAsString(assemble(PanelOperationOwners.declarations())) + "\n";
+        String content = JSON.writerWithDefaultPrettyPrinter()
+                .writeValueAsString(assemble(PanelOperationOwners.declarations()))
+                .replace("\r\n", "\n") + "\n";
         switch (args[0]) {
             case "export" -> Files.writeString(target, content);
             case "check" -> {
