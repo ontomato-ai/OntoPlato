@@ -3,13 +3,11 @@
     class="ai-workspace-empty"
     :class="`variant-${variant}`"
   >
-    <!-- 用户 2026-10-16：空态保留**一句标题**（可以这样开始 / 数据同步助手）；
-         原来的副标题那类解释文字不要。 -->
     <h3
-      v-if="content.title"
+      v-if="variant === 'sync'"
       class="empty-title"
     >
-      {{ content.title }}
+      {{ t('数据同步助手') }}
     </h3>
 
     <nav
@@ -467,14 +465,9 @@ function shortLabel(action: Record<string, any> = {}) {
   return SHORT_LABELS[String(action.title || '')] || String(action.title || '')
 }
 
-const content = computed(() => ({
-  // 用户 2026-10-16：空态保留一句标题（不给副标题 —— 解释性文字都删了）；variant 决定用哪一组入口。
-  title: props.variant === 'sync' ? t('数据同步助手') : t('可以这样开始'),
-  actions: props.variant === 'sync' ? syncFallbackActions : quickStartActions,
-}))
-
-const chatActions = computed(() => (content.value.actions || []).filter((item: Record<string, any>) => item.tier === 'chip'))
-const manualActions = computed(() => (content.value.actions || []).filter((item: Record<string, any>) => item.tier === 'link'))
+const actions = computed(() => props.variant === 'sync' ? syncFallbackActions : quickStartActions)
+const chatActions = computed(() => actions.value.filter(item => item.tier === 'chip'))
+const manualActions = computed(() => actions.value.filter(item => item.tier === 'link'))
 
 function handleActionClick(action: Record<string, any>) {
   if (action.action) {
