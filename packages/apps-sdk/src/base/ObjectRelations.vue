@@ -597,7 +597,7 @@ function statusText(status: PlatformGraphStatus): string {
                   <span
                     class="sdk-object-relations-dir"
                     :data-direction="edge.direction"
-                    :title="edge.direction === 'outgoing' ? t('platform.relationsOutgoing') : t('platform.relationsIncoming')"
+                    :data-tooltip="edge.direction === 'outgoing' ? t('platform.relationsOutgoing') : t('platform.relationsIncoming')"
                     :aria-label="edge.direction === 'outgoing' ? t('platform.relationsOutgoing') : t('platform.relationsIncoming')"
                   >
                     {{ edge.direction === "outgoing" ? "→" : "←" }}
@@ -605,7 +605,7 @@ function statusText(status: PlatformGraphStatus): string {
                   <span
                     class="sdk-object-relations-line-mini"
                     :data-line="edge.derived ? 'dashed' : 'solid'"
-                    :title="edge.derived ? t('platform.graphEdgeDerived') : t('platform.graphEdgeStored')"
+                    :data-tooltip="edge.derived ? t('platform.graphEdgeDerived') : t('platform.graphEdgeStored')"
                     aria-hidden="true"
                   ></span>
                   <button

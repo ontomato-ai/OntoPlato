@@ -63,7 +63,7 @@ function keep(value: string, on: boolean) {
         :class="{ active: kept !== null, open }"
         :aria-expanded="open"
         :aria-label="labels.filter(column)"
-        :title="labels.filter(column)"
+        :data-tooltip="labels.filter(column)"
         @click.stop
       >
         <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">

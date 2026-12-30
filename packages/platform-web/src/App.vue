@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PlatformTooltips from "./PlatformTooltips.vue";
 import { computed, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { workbenchLanguage, type SupportedLocale } from "@ontomato/platform-core/i18n";
@@ -28,5 +29,6 @@ watch(
 <template>
   <el-config-provider :locale="elLocale">
     <router-view />
+    <PlatformTooltips />
   </el-config-provider>
 </template>

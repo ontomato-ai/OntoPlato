@@ -84,7 +84,7 @@ describe("ReportArtifactActions", () => {
       props: { artifact: artifact("outputs/reports/q4/report.md"), title: "Q4 Sales", downloadPdf, createDashboard },
       global: { plugins: [i18n] },
     });
-    expect(withoutPpt.findAll("button").map((b) => b.text())).toEqual([
+    expect(withoutPpt.findAll("button").map((b) => b.attributes("aria-label"))).toEqual([
       en.conversationResults.pdf,
       en.conversationResults.dashboard,
     ]);
@@ -94,7 +94,7 @@ describe("ReportArtifactActions", () => {
       global: { plugins: [i18n] },
     });
     const buttons = report.findAll("button");
-    expect(buttons.map((b) => b.text())).toEqual([
+    expect(buttons.map((b) => b.attributes("aria-label"))).toEqual([
       en.conversationResults.pdf,
       en.conversationResults.dashboard,
       en.conversationResults.ppt,
@@ -110,6 +110,7 @@ describe("ReportArtifactActions", () => {
     await buttons[2]!.trigger("click");
     expect(createPpt).toHaveBeenCalledWith(
       en.conversationResults.pptRequest.replace("{source}", "outputs/reports/q4/report.md"),
+      artifact("outputs/reports/q4/report.md"),
     );
   });
 

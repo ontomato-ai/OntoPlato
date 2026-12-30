@@ -295,7 +295,7 @@ watch(isReadOnly, (readonly) => {
               type="button"
               class="sdk-file-bundle-tab-action"
               :aria-label="t('platform.fileBundleRenameFile', { path: file.path })"
-              :title="t('platform.fileBundleRename')"
+              :data-tooltip="t('platform.fileBundleRename')"
               data-file-action="rename"
               @click.stop="openRenameFile(file)"
             >
@@ -306,7 +306,7 @@ watch(isReadOnly, (readonly) => {
               type="button"
               class="sdk-file-bundle-tab-action is-danger"
               :aria-label="t('platform.fileBundleDeleteFile', { path: file.path })"
-              :title="t('platform.fileBundleDelete')"
+              :data-tooltip="t('platform.fileBundleDelete')"
               data-file-action="delete"
               @click.stop="removeFile(file)"
             >

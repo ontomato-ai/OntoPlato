@@ -77,7 +77,7 @@
                     type="button"
                     class="redirect-provider-button"
                     :disabled="loading"
-                    :title="providerDisplayName(provider)"
+                    :data-tooltip="providerDisplayName(provider)"
                     @click="openProvider(provider)"
                   >
                     <component

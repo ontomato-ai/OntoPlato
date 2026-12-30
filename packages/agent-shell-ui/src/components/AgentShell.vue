@@ -527,7 +527,7 @@ onMounted(() => {
         v-if="closedPage && !display.target.value"
         type="button"
         class="reopen-page"
-        :title="labels.open"
+        :data-tooltip="labels.open"
         :aria-label="labels.open"
         @click="display.reopen(closedPage)"
       >

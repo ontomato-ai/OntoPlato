@@ -156,7 +156,7 @@ const ONTOLOGY_MODEL_STYLE: GraphCanvasStyleOverrides = {
         <button
           type="button"
           data-graph-action="fullscreen"
-          :title="fullscreenLabel"
+          :data-tooltip="fullscreenLabel"
           :aria-label="fullscreenLabel"
           :aria-pressed="fullscreen"
           @click="toggleFullscreen"

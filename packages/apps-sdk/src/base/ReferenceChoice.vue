@@ -221,7 +221,7 @@ function choose(keys: string | string[] | undefined) {
         <template v-if="selectedHasDraft" #prefix>
           <span
             class="sdk-reference-draft-dot sdk-reference-selected-draft-dot"
-            :title="t('platform.formDraftIndicator')"
+            :data-tooltip="t('platform.formDraftIndicator')"
             :aria-label="t('platform.formDraftIndicator')"
           ></span>
         </template>
@@ -245,7 +245,7 @@ function choose(keys: string | string[] | undefined) {
               <span
                 v-if="option.value !== null && hasChoiceDraft(option.primaryKey)"
                 class="sdk-reference-draft-dot"
-                :title="t('platform.formDraftIndicator')"
+                :data-tooltip="t('platform.formDraftIndicator')"
                 :aria-label="t('platform.formDraftIndicator')"
               ></span>
               <span>{{ option.value === null ? localized(option.label) : option.label }}</span>
@@ -260,7 +260,7 @@ function choose(keys: string | string[] | undefined) {
         :icon="refreshIcon"
         :loading="busy"
         :aria-label="t('common.refresh')"
-        :title="t('common.refresh')"
+        :data-tooltip="t('common.refresh')"
         @click="refreshChoices"
       ></el-button>
     </div>

@@ -4848,7 +4848,7 @@ defineExpose({
           class="sdk-object-list-btn sdk-object-list-toolbar-btn"
           data-testid="object-list-export-csv"
           :disabled="!canExportCsv"
-          :title="canExportCsv ? t('platform.listExportCurrentPageCsv') : t('platform.listExportEmptyHint')"
+          :data-tooltip="canExportCsv ? t('platform.listExportCurrentPageCsv') : t('platform.listExportEmptyHint')"
           @click="exportCurrentPageCsv"
         >
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -5113,13 +5113,13 @@ defineExpose({
                     :key="column.key"
                     :class="[columnFit.get(column.key), { 'sdk-object-list-col-pinned-left': isPinnedPrimaryColumn(colIndex) }]"
                     :style="columnStyle(column)"
-                    :title="cellTitle(entry.row, column)"
+                    :data-tooltip="cellTitle(entry.row, column)"
                   >
                     <div class="sdk-object-list-td-body" :class="{ 'has-draft-dot': colIndex === 0 && hasRowDraft(entry.row) }" :style="columnContentStyle(column)">
                       <span
                         v-if="colIndex === 0 && hasRowDraft(entry.row)"
                         class="sdk-object-list-draft-dot"
-                        :title="t('platform.formDraftIndicator')"
+                        :data-tooltip="t('platform.formDraftIndicator')"
                         :aria-label="t('platform.formDraftIndicator')"
                       ></span>
                       <list-row-slot-host
@@ -5470,7 +5470,7 @@ defineExpose({
                           type="button"
                           class="sdk-object-list-row-result-close"
                           :aria-label="t('platform.listRowResultClose')"
-                          :title="t('platform.listRowResultClose')"
+                          :data-tooltip="t('platform.listRowResultClose')"
                           @click.stop="clearRowOperationResult(entry.key)"
                         >
                           {{ t("platform.listRowResultClose") }}
@@ -5566,10 +5566,10 @@ defineExpose({
               <span
                 v-if="hasRowDraft(row)"
                 class="sdk-object-list-draft-dot"
-                :title="t('platform.formDraftIndicator')"
+                :data-tooltip="t('platform.formDraftIndicator')"
                 :aria-label="t('platform.formDraftIndicator')"
               ></span>
-              <span class="sdk-object-list-tab-label" :title="row.label">
+              <span class="sdk-object-list-tab-label" :data-tooltip="row.label">
                 <template v-for="(part, index) in textSegmentsFor(row, 'label', row.label)" :key="index">
                   <mark v-if="part.hit">{{ part.text }}</mark><template v-else>{{ part.text }}</template>
                 </template>
@@ -5722,7 +5722,7 @@ defineExpose({
                     type="button"
                     class="sdk-object-list-row-result-close"
                     :aria-label="t('platform.listRowResultClose')"
-                    :title="t('platform.listRowResultClose')"
+                    :data-tooltip="t('platform.listRowResultClose')"
                     @click.stop="clearRowOperationResult(rowIdentityKey(row))"
                   >
                     {{ t("platform.listRowResultClose") }}
@@ -5863,10 +5863,10 @@ defineExpose({
                 <span
                   v-if="hasRowDraft(entry.row)"
                   class="sdk-object-list-draft-dot"
-                  :title="t('platform.formDraftIndicator')"
+                  :data-tooltip="t('platform.formDraftIndicator')"
                   :aria-label="t('platform.formDraftIndicator')"
                 ></span>
-                <span class="sdk-object-list-card-title" :title="entry.row.label">
+                <span class="sdk-object-list-card-title" :data-tooltip="entry.row.label">
                   <template v-for="(part, index) in textSegmentsFor(entry.row, 'label', entry.row.label)" :key="index">
                     <mark v-if="part.hit">{{ part.text }}</mark><template v-else>{{ part.text }}</template>
                   </template>
@@ -5951,10 +5951,10 @@ defineExpose({
                       <span
                         v-if="hasRowDraft(entry.row)"
                         class="sdk-object-list-draft-dot"
-                        :title="t('platform.formDraftIndicator')"
+                        :data-tooltip="t('platform.formDraftIndicator')"
                         :aria-label="t('platform.formDraftIndicator')"
                       ></span>
-                      <span class="sdk-object-list-card-title" :title="entry.row.label">
+                      <span class="sdk-object-list-card-title" :data-tooltip="entry.row.label">
                         <template v-for="(part, index) in textSegmentsFor(entry.row, 'label', entry.row.label)" :key="index">
                           <mark v-if="part.hit">{{ part.text }}</mark><template v-else>{{ part.text }}</template>
                         </template>
@@ -5990,7 +5990,7 @@ defineExpose({
               <dl v-if="visibleColumns.length" class="sdk-object-list-card-fields">
                 <template v-for="column in visibleColumns" :key="column.key">
                   <dt class="sdk-object-list-card-field-label">{{ columnLabel(column) }}</dt>
-                  <dd class="sdk-object-list-card-field-value" :title="cellTitle(entry.row, column)">
+                  <dd class="sdk-object-list-card-field-value" :data-tooltip="cellTitle(entry.row, column)">
                     <list-row-slot-host
                       v-if="columnCellSlot(column.key)"
                       :list-slot="member.key"
@@ -6231,7 +6231,7 @@ defineExpose({
                     type="button"
                     class="sdk-object-list-row-result-close"
                     :aria-label="t('platform.listRowResultClose')"
-                    :title="t('platform.listRowResultClose')"
+                    :data-tooltip="t('platform.listRowResultClose')"
                     @click.stop="clearRowOperationResult(entry.key)"
                   >
                     {{ t("platform.listRowResultClose") }}
@@ -6398,10 +6398,10 @@ defineExpose({
                     <span
                       v-if="hasRowDraft(entry.row)"
                       class="sdk-object-list-draft-dot"
-                      :title="t('platform.formDraftIndicator')"
+                      :data-tooltip="t('platform.formDraftIndicator')"
                       :aria-label="t('platform.formDraftIndicator')"
                     ></span>
-                    <span class="sdk-object-list-item-label" :title="entry.row.label">
+                    <span class="sdk-object-list-item-label" :data-tooltip="entry.row.label">
                       <template v-for="(part, index) in textSegmentsFor(entry.row, 'label', entry.row.label)" :key="index">
                         <mark v-if="part.hit">{{ part.text }}</mark><template v-else>{{ part.text }}</template>
                       </template>
@@ -6567,7 +6567,7 @@ defineExpose({
                     type="button"
                     class="sdk-object-list-row-result-close"
                     :aria-label="t('platform.listRowResultClose')"
-                    :title="t('platform.listRowResultClose')"
+                    :data-tooltip="t('platform.listRowResultClose')"
                     @click.stop="clearRowOperationResult(entry.key)"
                   >
                     {{ t("platform.listRowResultClose") }}

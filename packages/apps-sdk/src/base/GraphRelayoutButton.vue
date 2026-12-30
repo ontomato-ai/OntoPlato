@@ -23,7 +23,7 @@ const hint = computed(() => `${label.value}\n${t("platform.graphRelayoutHint")}`
     type="button"
     data-graph-action="relayout"
     :disabled="unavailable"
-    :title="hint"
+    :data-tooltip="hint"
     :aria-label="label"
     @click="emit('click')"
   >

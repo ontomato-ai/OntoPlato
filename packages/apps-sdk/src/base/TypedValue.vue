@@ -450,7 +450,7 @@ function navigateToChild(reference: PlatformChildFieldReference) {
     :class="{ 'is-truncate': truncate, 'is-numeric': effectiveKind === 'number' }"
     :data-kind="effectiveKind"
     :data-state="resolved.state"
-    :title="tooltipTitle"
+    :data-tooltip="tooltipTitle"
     :aria-busy="resolved.state === 'loading' ? 'true' : undefined"
   >
     <span v-if="resolved.state === 'loading'" class="sdk-typed-value-muted">…</span>

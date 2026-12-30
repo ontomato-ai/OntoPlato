@@ -35,17 +35,22 @@ export async function openKnowledgeEditor(caller: EpistemeCaller, documentId: st
   const limit = knowledgeEditorFileLimit(String(context.version.filename));
   if (limit === null) throw epistemeError(415, "KNOWLEDGE_EDITOR_FORMAT", caller.credentials.locale);
   if (context.byte_length > limit) throw epistemeError(413, "KNOWLEDGE_EDITOR_LIMIT", caller.credentials.locale);
+  return {
+    base: { version_id: versionId, revision: context.document.revision, current_version_id: context.document.current_version_id ?? "" },
+    filename: context.version.filename,
+    component: await resolveFileEditor(caller, id),
+  };
+}
+
+/** Resolve the same installed file editor for any authorized document owner. */
+export async function resolveFileEditor(caller: EpistemeCaller, id: string) {
   const component = await readDomainComponent(caller, caller.credentials, id);
   const props = new Set(component.declaration.ports?.props?.map(port => port.name));
   const events = new Set(component.declaration.ports?.events?.map(port => port.name));
   if (!["documentFile", "mode", "exportRequest"].every(name => props.has(name)) ||
       !["document-status", "document-exported"].every(name => events.has(name)))
     throw epistemeError(503, "KNOWLEDGE_EDITOR_INCOMPATIBLE", caller.credentials.locale);
-  return {
-    base: { version_id: versionId, revision: context.document.revision, current_version_id: context.document.current_version_id ?? "" },
-    filename: context.version.filename,
-    component: domainComponentRuntimeSchema.parse({ domainId: component.domainId, componentId: id, revision: component.revision, source: component.source }),
-  };
+  return domainComponentRuntimeSchema.parse({ domainId: component.domainId, componentId: id, revision: component.revision, source: component.source });
 }
 
 export async function saveKnowledgeEdit(caller: EpistemeCaller, documentId: string, base: KnowledgeEditBase,

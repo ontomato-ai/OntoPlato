@@ -419,7 +419,7 @@ function setFrequency(next: FrequencyDraft) {
           type="danger"
           class="sdk-form-inline-remove"
           :aria-label="t('platform.formRemove')"
-          :title="t('platform.formRemove')"
+          :data-tooltip="t('platform.formRemove')"
           @click="remove(index)"
         >
           <component :is="trashIcon" :size="15" aria-hidden="true" />
@@ -550,7 +550,7 @@ function setFrequency(next: FrequencyDraft) {
           type="button"
           class="sdk-form-avatar-icon"
           :class="{ active: avatar.key === option.key }"
-          :title="option.key"
+          :data-tooltip="option.key"
           :aria-label="option.key"
           :aria-pressed="avatar.key === option.key"
           :disabled="off"

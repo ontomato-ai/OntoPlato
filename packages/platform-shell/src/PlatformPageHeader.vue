@@ -185,7 +185,7 @@ watch(moreOpen, (open, _previous, onCleanup) => {
             type="button"
             class="action secondary icon-action"
             :aria-label="effectiveMoreLabel"
-            :title="effectiveMoreLabel"
+            :data-tooltip="effectiveMoreLabel"
             aria-haspopup="menu"
             :aria-expanded="moreOpen"
             @click="moreOpen = !moreOpen"

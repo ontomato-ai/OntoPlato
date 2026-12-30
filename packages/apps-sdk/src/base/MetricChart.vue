@@ -287,7 +287,7 @@ defineExpose({
         v-if="truncationDisplay === 'icon' && truncationHint"
         class="sdk-metric-chart-truncation-icon"
         role="note"
-        :title="truncationHint"
+        :data-tooltip="truncationHint"
         :aria-label="truncationHint"
       >
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -303,7 +303,7 @@ defineExpose({
         class="sdk-metric-chart-tool-btn"
         data-testid="metric-chart-toggle-view"
         :aria-pressed="activeViewMode === 'table'"
-        :title="activeViewMode === 'chart' ? (isZh ? '查看数据表' : 'View data table') : (isZh ? '返回图表' : 'Back to chart')"
+        :data-tooltip="activeViewMode === 'chart' ? (isZh ? '查看数据表' : 'View data table') : (isZh ? '返回图表' : 'Back to chart')"
         :aria-label="activeViewMode === 'chart' ? (isZh ? '查看数据表' : 'View data table') : (isZh ? '返回图表' : 'Back to chart')"
         @click.stop="toggleViewMode"
       >
@@ -325,7 +325,7 @@ defineExpose({
         type="button"
         class="sdk-metric-chart-tool-btn"
         data-testid="metric-chart-zoom"
-        :title="isZh ? '放大查看' : 'Expand'"
+        :data-tooltip="isZh ? '放大查看' : 'Expand'"
         :aria-label="isZh ? '放大查看' : 'Expand'"
         @click.stop="openZoom"
       >
@@ -396,7 +396,7 @@ defineExpose({
               v-if="truncationHint"
               class="sdk-metric-chart-truncation-icon"
               role="note"
-              :title="truncationHint"
+              :data-tooltip="truncationHint"
               :aria-label="truncationHint"
             >
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

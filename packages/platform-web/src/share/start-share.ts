@@ -12,6 +12,7 @@ import {
 import { PanelNavigationRefused } from "@ontomato/panel-runtime/direct";
 import { followThemeChanges, initializePlatformTheme, useTheme } from "@ontomato/platform-core/composables/useTheme";
 import { installWorkbenchI18n, workbenchLanguage } from "@ontomato/platform-core/i18n";
+import PlatformTooltips from "../PlatformTooltips.vue";
 import ShareApp from "./ShareApp.vue";
 import { createShareTransport, readShareToken, type ShareFatalKind } from "./share-api";
 
@@ -85,7 +86,7 @@ export function startShareWeb(options: ShareWebOptions = {}): { app: VueApp; rou
   });
 
   const app = createApp({
-    render: () =>
+    render: () => [
       h(ShareApp, {
         transport,
         hasToken: token.length > 0,
@@ -100,6 +101,8 @@ export function startShareWeb(options: ShareWebOptions = {}): { app: VueApp; rou
           };
         },
       }),
+      h(PlatformTooltips),
+    ],
   });
 
   const followPreferences = (event: StorageEvent) => {

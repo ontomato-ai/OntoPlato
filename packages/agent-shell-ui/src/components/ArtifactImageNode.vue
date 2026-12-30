@@ -41,13 +41,13 @@ function expand() {
   <figure v-else-if="path" class="inline-artifact">
     <figcaption class="inline-caption">
       <Table2 v-if="isDataset" :size="14" class="inline-kind" aria-hidden="true" />
-      <span class="inline-title" :title="title">{{ title }}</span>
+      <span class="inline-title" :data-tooltip="title">{{ title }}</span>
       <div class="inline-actions">
       <SlotOutlet v-if="artifact" :content="shell.slots.artifactActions" :scope="{ artifact, title, caption }" />
       <button
         type="button"
         class="inline-expand"
-        :title="shell.labels.value.open"
+        :data-tooltip="shell.labels.value.open"
         :aria-label="shell.labels.value.open"
         :disabled="!artifact"
         @click="expand"

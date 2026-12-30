@@ -32,6 +32,7 @@ import {
   Cpu,
   Database,
   Download,
+  FileDown,
   ExternalLink,
   Eye,
   EyeOff,
@@ -251,6 +252,7 @@ const appIcons: Record<string, Component> = {
   "external-link": ExternalLink,
   copy: Copy,
   download: Download,
+  fileDown: FileDown,
   upload: Upload,
   filter: Filter,
 };

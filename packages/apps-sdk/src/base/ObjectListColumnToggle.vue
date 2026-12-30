@@ -85,7 +85,7 @@ function isLastVisible(key: string): boolean {
       :disabled="columns.length === 0"
       :aria-expanded="open"
       aria-haspopup="dialog"
-      :title="t('platform.listColumns')"
+      :data-tooltip="t('platform.listColumns')"
       @click="toggleOpen"
     >
       <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -132,7 +132,7 @@ function isLastVisible(key: string): boolean {
             :key="column.key"
             class="sdk-object-list-columns-item"
             :class="{ disabled: isLastVisible(column.key) }"
-            :title="isLastVisible(column.key) ? t('platform.listColumnsKeepOne') : undefined"
+            :data-tooltip="isLastVisible(column.key) ? t('platform.listColumnsKeepOne') : undefined"
           >
             <input
               type="checkbox"
