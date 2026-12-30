@@ -62,7 +62,7 @@ function removeUnknown(index: number) {
 <template>
   <div class="sdk-form-matrix">
     <div class="sdk-form-matrix-bulk">
-      <span v-for="(option, index) in control.options" :key="index" :title="option.disabledReason ?? undefined">
+      <span v-for="(option, index) in control.options" :key="index" :data-tooltip="option.disabledReason ?? undefined">
         <el-button
           size="small"
           :disabled="disabled || option.disabled || !availableRows.length"
@@ -136,7 +136,7 @@ function removeUnknown(index: number) {
           :disabled="disabled || row.disabled"
           @update:model-value="setRow(row.key, $event as number)"
         >
-          <span v-for="(option, index) in control.options" :key="index" :title="option.disabledReason ?? undefined">
+          <span v-for="(option, index) in control.options" :key="index" :data-tooltip="option.disabledReason ?? undefined">
             <el-radio :value="index" :disabled="disabled || row.disabled || option.disabled" :aria-description="option.disabledReason ?? undefined">
               {{ option.label }}
             </el-radio>

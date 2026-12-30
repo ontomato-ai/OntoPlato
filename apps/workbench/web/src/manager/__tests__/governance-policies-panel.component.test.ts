@@ -2404,7 +2404,7 @@ describe("governance-policy-detail panel component", () => {
     await vi.waitFor(() => {
       const createBtn = catalog.element.querySelector<HTMLButtonElement>('[data-test="create-policy-btn"]');
       expect(createBtn?.disabled).toBe(true);
-      expect(createBtn?.title).toBe(reason);
+      expect(createBtn?.closest(".sdk-unavailable-trigger")?.getAttribute("aria-label")).toContain(reason);
     }, { timeout: 5000 });
 
     const detail = await mountDetailPanel({
@@ -2415,15 +2415,15 @@ describe("governance-policy-detail panel component", () => {
       const readOnlyBtn = detail.element.querySelector<HTMLButtonElement>('[data-action="management-all-readonly"]');
       const clearBtn = detail.element.querySelector<HTMLButtonElement>('[data-action="management-clear"]');
       expect(readOnlyBtn?.disabled).toBe(true);
-      expect(readOnlyBtn?.title).toBe(reason);
+      expect(readOnlyBtn?.closest(".sdk-unavailable-trigger")?.getAttribute("aria-label")).toContain(reason);
       expect(clearBtn?.disabled).toBe(true);
-      expect(clearBtn?.title).toBe(reason);
+      expect(clearBtn?.closest(".sdk-unavailable-trigger")?.getAttribute("aria-label")).toContain(reason);
     }, { timeout: 5000 });
     detail.element.querySelector<HTMLButtonElement>('[data-action="more-actions"]')!.click();
     await vi.waitFor(() => {
       const editBasicBtn = document.body.querySelector<HTMLButtonElement>('[data-action="edit-basic"]');
       expect(editBasicBtn?.disabled).toBe(true);
-      expect(editBasicBtn?.title).toBe(reason);
+      expect(editBasicBtn?.closest(".sdk-unavailable-trigger")?.getAttribute("aria-label")).toContain(reason);
     }, { timeout: 5000 });
   });
 

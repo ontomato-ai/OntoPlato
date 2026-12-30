@@ -227,7 +227,7 @@ it("renders loading (…), empty (0), forbidden (—), and error (—) states wi
     const el = second.container.querySelector(".sdk-object-count");
     expect(el?.getAttribute("data-state")).toBe("forbidden");
     expect(el?.querySelector(".sdk-object-count-value")?.textContent?.trim()).toBe("—");
-    expect(el?.getAttribute("title")).toBeTruthy();
+    expect(el?.getAttribute("data-tooltip")).toBeTruthy();
   });
   resetMount();
 
@@ -237,7 +237,7 @@ it("renders loading (…), empty (0), forbidden (—), and error (—) states wi
     const el = third.container.querySelector(".sdk-object-count");
     expect(el?.getAttribute("data-state")).toBe("error");
     expect(el?.querySelector(".sdk-object-count-value")?.textContent?.trim()).toBe("—");
-    expect(el?.getAttribute("title")).toBe("Backend unavailable");
+    expect(el?.getAttribute("data-tooltip")).toBe("Backend unavailable");
   });
   await nextTick();
 });

@@ -153,7 +153,7 @@ async function mountDiagnosis(mode: "success" | "unavailable" | "refusal", optio
 it("dispatches the registered diagnosis for this reply once and navigates with only the new session ID", async () => {
   const chat = await mountDiagnosis("success");
   await vi.waitFor(() => expect(chat.button().exists()).toBe(true));
-  expect(chat.button().attributes("title")).toBe(title);
+  expect(chat.button().attributes("data-tooltip")).toBe(title);
   await chat.button().trigger("click");
   await vi.waitFor(() => expect(chat.sent.filter(call => call.path.endsWith("/dispatch"))).toHaveLength(1));
   expect(chat.button().element.disabled).toBe(true);

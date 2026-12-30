@@ -145,7 +145,7 @@ describe("TypedValue", () => {
 
     const date = mountStandalone(TypedValue, { value: "2026-11-23T08:30:00.000Z", kind: "date" });
     expect(date.container.textContent?.trim()).toMatch(/2026/);
-    expect(date.container.querySelector(".sdk-typed-value")?.getAttribute("title")).toBeTruthy();
+    expect(date.container.querySelector(".sdk-typed-value")?.getAttribute("data-tooltip")).toBeTruthy();
 
     const tag = mountStandalone(TypedValue, { value: "Published", kind: "tag", tone: "success" });
     expect(tag.container.querySelector(".sdk-typed-value-tag")?.getAttribute("data-tone")).toBe("success");
@@ -625,7 +625,7 @@ describe("MetricCard", () => {
     expect(cards[0]!.querySelector(".sdk-metric-card-label")?.textContent?.trim()).toBe("Total orders");
     expect(cards[0]!.querySelector(".sdk-metric-card-value")?.textContent?.trim()).toBe("2,480");
     expect(cards[0]!.querySelector(".sdk-metric-card-unit")?.textContent?.trim()).toBe("orders");
-    expect(cards[0]!.querySelector(".sdk-metric-card-truncation")?.getAttribute("title")).toBe("Showing first 1,000 rows");
+    expect(cards[0]!.querySelector(".sdk-metric-card-truncation")?.getAttribute("data-tooltip")).toBe("Showing first 1,000 rows");
     expect(cards[1]!.querySelector(".sdk-metric-card-label")?.textContent?.trim()).toBe("Fulfillment rate");
     expect(cards[1]!.querySelector(".sdk-metric-card-value")?.textContent?.trim()).toBe("96.4%");
     expect(cards[1]!.getAttribute("data-tone")).toBe("success");

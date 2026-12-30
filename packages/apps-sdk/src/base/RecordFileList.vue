@@ -20,7 +20,7 @@ const { t } = useI18n();
           :href="file.url"
           target="_blank"
           rel="noopener noreferrer"
-          :title="recordFileDisplayName(file, fileIndex, t)"
+          :data-tooltip="recordFileDisplayName(file, fileIndex, t)"
         >{{ recordFileDisplayName(file, fileIndex, t) }}</a>
         <a
           class="sdk-record-file-action"

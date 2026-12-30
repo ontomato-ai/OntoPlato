@@ -1,3 +1,4 @@
+import { readReportEdit } from "./report-edits";
 import { appWorkspaceSlot, appBuilderProjectStore } from "../app-builder/project-store";
 import { authorizeBuilderProject, ensureMaterializedWorkspace } from "../app-builder/project-service";
 import { requireAgent } from "./authorization";
@@ -610,11 +611,14 @@ export const assistantService = {
       throw new HttpError(404, "Artifact not found");
     return a;
   },
-  async content(sessionId: string, id: string, owner: AssistantOwner) {
-    await this.artifact(sessionId, id, owner);
+  async originalArtifactContent(artifact: RuntimeArtifact, owner: AssistantOwner) {
     return new RuntimeClient(owner.domainId, undefined, owner.userId).bytes(
-      `/v1/artifacts/${id}/content`,
+      `/v1/artifacts/${artifact.id}/content`,
     );
+  },
+  async content(sessionId: string, id: string, owner: AssistantOwner) {
+    const artifact = await this.artifact(sessionId, id, owner);
+    return (await readReportEdit(artifact))?.markdown ?? this.originalArtifactContent(artifact, owner);
   },
   async resolve(
     sessionId: string,

@@ -637,7 +637,7 @@ async function confirmCoauthors() {
                         class="sdk-obj-perm-seg-btn"
                         :class="{ 'is-active': !resolvedDetail.domainWide.enabled }"
                         :disabled="busy || isWildcardOnly(resolvedDetail.domainWide.grantSources)"
-                        :title="isWildcardOnly(resolvedDetail.domainWide.grantSources) ? label('wildcardSource') : undefined"
+                        :data-tooltip="isWildcardOnly(resolvedDetail.domainWide.grantSources) ? label('wildcardSource') : undefined"
                         @click="setDomainWide(false)"
                       >
                         {{ label("notOpen") }}
@@ -850,7 +850,7 @@ async function confirmCoauthors() {
                       class="sdk-obj-perm-seg-btn"
                       :class="{ 'is-active': row.level === opt.id }"
                       :disabled="busy || isLadderOptionLockedByWildcard(row, opt.id)"
-                      :title="isLadderOptionLockedByWildcard(row, opt.id) ? label('wildcardSource') : undefined"
+                      :data-tooltip="isLadderOptionLockedByWildcard(row, opt.id) ? label('wildcardSource') : undefined"
                       @click="setPolicyLevel(row, opt.id as 'USE' | 'VIEW' | 'EDIT')"
                     >
                       {{ opt.label }}

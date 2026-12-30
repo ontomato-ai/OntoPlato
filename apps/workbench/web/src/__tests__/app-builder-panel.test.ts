@@ -1329,7 +1329,7 @@ describe("builtin-product-app-builder three-column panel", () => {
     );
     expect(mounted.element.querySelector(".ab-rail-sessions .sdk-object-list-load-more")).not.toBeNull();
 
-    const runningDot = () => mounted.element.querySelector('.ab-rail-sessions [title="Session is running"]');
+    const runningDot = () => mounted.element.querySelector('.ab-rail-sessions [data-tooltip="Session is running"]');
     const changedSession = { objectType: AGENT_SESSION, primaryKey: SESSION_ID };
     expect(runningDot()).toBeNull();
     sessionRunning = true;

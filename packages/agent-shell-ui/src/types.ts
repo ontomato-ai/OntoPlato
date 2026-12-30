@@ -82,6 +82,7 @@ export interface ArtifactActionsSlotScope {
   artifact: RuntimeArtifact;
   title: string;
   caption?: string;
+  reload?: () => void;
 }
 
 /** Props of every artifact renderer; the same renderer serves inline and panel views. */

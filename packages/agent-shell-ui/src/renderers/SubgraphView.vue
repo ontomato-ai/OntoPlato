@@ -202,7 +202,7 @@ function nodeSummaryAria(node: SubgraphClassNode) {
                 dimmed: isEdgeDimmed(edge),
               }"
               :style="{ left: `${edge.labelX}px`, top: `${edge.labelY}px` }"
-              :title="edge.tooltip"
+              :data-tooltip="edge.tooltip"
             >
               {{ edge.displayLabel }}
             </span>
@@ -240,7 +240,7 @@ function nodeSummaryAria(node: SubgraphClassNode) {
                   >
                     <span class="class-head">
                       <Box :size="13" class="class-icon" aria-hidden="true" />
-                      <span class="class-label" :title="node.label">{{ node.label }}</span>
+                      <span class="class-label" :data-tooltip="node.label">{{ node.label }}</span>
                       <span v-if="node.displayBadge" class="class-var">{{ node.displayBadge }}</span>
                     </span>
                     <span class="class-meta">
@@ -272,7 +272,7 @@ function nodeSummaryAria(node: SubgraphClassNode) {
                     <ul class="detail-filter-list">
                       <li v-for="filter in node.filters" :key="filter.id" class="detail-filter-item">
                         <div class="detail-filter-main">
-                          <span class="detail-filter-label" :title="filter.expression">{{ filter.label }}</span>
+                          <span class="detail-filter-label" :data-tooltip="filter.expression">{{ filter.label }}</span>
                           <span
                             v-for="fieldLabel in filter.targetFieldLabels"
                             :key="fieldLabel"
@@ -318,7 +318,7 @@ function nodeSummaryAria(node: SubgraphClassNode) {
         <ul class="op-list">
           <li v-for="op in model.operations" :key="op.id" class="op-item">
             <span class="op-kind">{{ text.opKinds[op.operation] ?? op.operation }}</span>
-            <span class="op-label" :title="op.expression">{{ op.label }}</span>
+            <span class="op-label" :data-tooltip="op.expression">{{ op.label }}</span>
             <span v-if="op.inputs.length" class="op-inputs">
               <span class="op-arrow" aria-hidden="true">←</span>
               <span v-for="(input, idx) in op.inputs" :key="`${op.id}:${input.id}:${input.role}:${idx}`" class="op-input">
@@ -327,14 +327,14 @@ function nodeSummaryAria(node: SubgraphClassNode) {
                 <span v-if="idx < op.inputs.length - 1" class="op-comma">, </span>
               </span>
             </span>
-            <code v-if="showExpressionSubline(op.label, op.expression)" class="op-expr" :title="op.expression">
+            <code v-if="showExpressionSubline(op.label, op.expression)" class="op-expr" :data-tooltip="op.expression">
               {{ op.expression }}
             </code>
             <span
               v-for="filter in op.filters"
               :key="filter.id"
               class="op-filter-chip"
-              :title="filter.expression"
+              :data-tooltip="filter.expression"
             >
               <Filter :size="10" aria-hidden="true" />
               {{ filter.label }}
@@ -346,7 +346,7 @@ function nodeSummaryAria(node: SubgraphClassNode) {
       <div v-if="model.outputs.length" class="detail-group">
         <span class="detail-group-label">{{ text.outputs }}</span>
         <ul class="output-list">
-          <li v-for="out in model.outputs" :key="out.id" class="output-pill" :title="out.key">
+          <li v-for="out in model.outputs" :key="out.id" class="output-pill" :data-tooltip="out.key">
             <span class="output-label">{{ out.label }}</span>
             <template v-if="out.sourceLabel && out.sourceLabel !== out.label">
               <span class="op-arrow" aria-hidden="true">←</span>
@@ -356,7 +356,7 @@ function nodeSummaryAria(node: SubgraphClassNode) {
               v-for="filter in out.filters"
               :key="filter.id"
               class="op-filter-chip"
-              :title="filter.expression"
+              :data-tooltip="filter.expression"
             >
               <Filter :size="10" aria-hidden="true" />
               {{ filter.label }}
@@ -372,7 +372,7 @@ function nodeSummaryAria(node: SubgraphClassNode) {
             v-for="filter in orphanFilters"
             :key="filter.id"
             class="op-filter-chip"
-            :title="filter.expression"
+            :data-tooltip="filter.expression"
           >
             <Filter :size="10" aria-hidden="true" />
             {{ filter.label }}
@@ -389,7 +389,7 @@ function nodeSummaryAria(node: SubgraphClassNode) {
               v-for="filter in query.filters"
               :key="filter.id"
               class="lineage-filter"
-              :title="filter.expression"
+              :data-tooltip="filter.expression"
             >{{ filter.label }}</span>
           </li>
         </ul>

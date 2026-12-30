@@ -101,7 +101,7 @@ defineExpose({ refresh: load });
         </div>
         <div class="explorer-caption">{{ documents.length }} {{ text('份文档', 'documents') }}<span>{{ text('关联数', 'Links') }}</span></div>
         <div class="document-list">
-          <button v-for="doc in documents" :key="doc.id" class="document-row" :class="{ active: selected === doc.id }" :aria-pressed="selected === doc.id" :title="doc.title" @click="chooseDocument(doc.id); graph?.focus(doc.id)">
+          <button v-for="doc in documents" :key="doc.id" class="document-row" :class="{ active: selected === doc.id }" :aria-pressed="selected === doc.id" :data-tooltip="doc.title" @click="chooseDocument(doc.id); graph?.focus(doc.id)">
             <FileText :size="15" /><span>{{ doc.title }}</span><small>{{ degree.get(doc.id) ?? 0 }}</small>
           </button>
           <p v-if="!documents.length" class="quiet empty-filter">{{ text('没有匹配的文档', 'No matching documents') }}</p>

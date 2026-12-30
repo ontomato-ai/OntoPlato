@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { isReportArtifactPath } from "@ontomato/contracts/agent-artifact-markdown";
 import express, { Router } from "express";
 import { z } from "zod";
 import { agentHostSessionPageQuerySchema, agentHostCreateSessionSchema, agentHostSendRequestSchema, agentHostRenameSessionSchema, agentHostSessionStatusRequestSchema, agentHostSessionRunSnapshotSchema, agentHostSessionRunEventsQuerySchema } from "@ontomato/contracts/agent-host";
@@ -240,7 +242,7 @@ router.get(
     res.set({
       "Content-Type": a.mediaType,
       "Content-Length": String(bytes.length),
-      ETag: `"${a.sha256}"`,
+      ETag: `"${isReportArtifactPath(a.path) ? createHash("sha256").update(bytes).digest("hex") : a.sha256}"`,
       "X-Content-Type-Options": "nosniff",
       "Cache-Control": "private, no-cache",
     });

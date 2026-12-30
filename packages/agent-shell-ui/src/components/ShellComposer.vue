@@ -266,7 +266,7 @@ defineExpose({ focus: () => input.value?.focus(), currentText: () => text.value,
     class="composer-unfold"
     :class="{ dragging: fabDragging }"
     :style="fabStyle"
-    :title="labels.expandComposer"
+    :data-tooltip="labels.expandComposer"
     :aria-label="labels.expandComposer"
     @pointerdown="startFabDrag"
     @click="activateFab"
@@ -297,7 +297,7 @@ defineExpose({ focus: () => input.value?.focus(), currentText: () => text.value,
       </span>
       <div v-if="$slots.agent" class="composer-agent"><slot name="agent" /></div>
       <div v-if="$slots.tools" class="composer-tools"><slot name="tools" /></div>
-      <button type="button" class="composer-fold" :title="labels.collapseComposer" :aria-label="labels.collapseComposer" @click="fold">
+      <button type="button" class="composer-fold" :data-tooltip="labels.collapseComposer" :aria-label="labels.collapseComposer" @click="fold">
         <Minus :size="16" />
       </button>
     </div>
@@ -326,7 +326,7 @@ defineExpose({ focus: () => input.value?.focus(), currentText: () => text.value,
           <template v-else>
             <span class="attachment-icon"><component :is="artifactIcon(item.name)" :size="18" aria-hidden="true" /></span>
             <span class="attachment-text">
-              <span class="attachment-name" :title="item.name">{{ item.name }}</span>
+              <span class="attachment-name" :data-tooltip="item.name">{{ item.name }}</span>
               <span class="attachment-meta">
                 <template v-if="item.status === 'uploading'">
                   <LoaderCircle :size="12" class="sending-spinner" aria-hidden="true" />{{ attach.labels.uploading }}
@@ -341,7 +341,7 @@ defineExpose({ focus: () => input.value?.focus(), currentText: () => text.value,
           <button
             type="button"
             class="attachment-remove"
-            :title="attach.labels.remove"
+            :data-tooltip="attach.labels.remove"
             :aria-label="`${attach.labels.remove} ${item.name}`"
             :disabled="sending || item.status === 'uploading'"
             @click="attach.tray.remove(item.id)"
@@ -378,7 +378,7 @@ defineExpose({ focus: () => input.value?.focus(), currentText: () => text.value,
             type="button"
             class="composer-attach"
             :class="{ off: attachOff }"
-            :title="attachTitle"
+            :data-tooltip="attachTitle"
             :aria-label="attachTitle"
             :disabled="sending"
             :aria-disabled="attachOff || disabled || sending || undefined"
