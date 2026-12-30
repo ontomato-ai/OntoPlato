@@ -759,6 +759,8 @@ export const zhTW = {
   "panels.trigger.operations.delete": "刪除",
   "panels.trigger.deleted": "觸發「{name}」已刪除",
   "assistant.default.regular.name": "智慧助理",
+  "assistant.default.taxis-project.name": "Taxis 專案指令",
+  "assistant.default.taxis-project.description": "查詢專案進度，整理分工和驗收要求，由你確認辦理。",
   "assistant.default.analysis.name": "探微 Analysis",
   "assistant.skills.report.title": "分析報告",
   "assistant.skills.report.description": "僅在使用者要求時根據已核實的資料撰寫分析報告，或將報告製作成 PPT。",

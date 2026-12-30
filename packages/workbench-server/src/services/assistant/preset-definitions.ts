@@ -6,7 +6,7 @@ import {
   type RuntimeSkillRef,
   type RuntimeSkillSelection,
 } from "@ontomato/contracts/agent-runtime-skills";
-import { RETRIEVAL_AGENT_ID } from "@ontomato/contracts/product-governance";
+import { RETRIEVAL_AGENT_ID, TAXIS_PROJECT_AGENT_ID } from "@ontomato/contracts/product-governance";
 import { APP_BUILDER, APP_BUILDER_KIND } from "../app-builder/definition";
 import { OPS_DIAGNOSIS, OPS_DIAGNOSIS_KIND } from "../ops-diagnosis/definition";
 import { GOVERNANCE_KIND, GOVERNANCE_SKILLS } from "./governance-definition";
@@ -44,6 +44,17 @@ const withWorkflowOperator = (skills: readonly RuntimeSkillRef[]): RuntimeSkillR
 ];
 
 export const presetAgentDefinitions = {
+  "taxis-project": {
+    id: TAXIS_PROJECT_AGENT_ID,
+    kind: "taxis-project",
+    applicationId: "taxis",
+    name: "Taxis project assistant",
+    description: "Check project progress and prepare work for your confirmation.",
+    skills: [] as readonly RuntimeSkillSelection[],
+    builtInSkills: [] as readonly RuntimeSkillSelection[],
+    delegationTargets: [] as readonly AgentRef[],
+    icon: JSON.stringify({ key: "ClipboardList", color: "#EAF3FF" }),
+  },
   regular: {
     kind: "regular",
     applicationId: "agents",
@@ -147,6 +158,7 @@ export const presetAgents: readonly PresetAgent[] = [
   { ...APP_BUILDER, kind: APP_BUILDER_KIND, skills: [] },
   { ...OPS_DIAGNOSIS, kind: OPS_DIAGNOSIS_KIND, skills: [], builtInSkills: OPS_DIAGNOSIS.skills },
   { ...RETRIEVAL_AGENT, skills: [], builtInSkills: RETRIEVAL_BUILT_IN_SKILLS },
+  presetAgentDefinitions["taxis-project"],
 ];
 
 export const presetAgentsByKind: ReadonlyMap<string, PresetAgent> = new Map(

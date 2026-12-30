@@ -1,5 +1,7 @@
 import { apiPost } from "@ontomato/platform-core/utils/api";
 import { EXECUTION_CONTEXT_HEADER } from "@ontomato/contracts/execution-context";
+import { TAXIS_PROJECT_AGENT_ID } from "@ontomato/contracts/product-governance";
+import { readProject, validateAssignment } from "./project-tools";
 import type { Command, Row } from "./projects";
 import { rows, returnedAssignments } from "./projects";
 import { translated } from "./presentation";
@@ -33,6 +35,10 @@ export type Reply = { response: string; suggestion?: Suggestion };
 export type Turn = Reply & { id: string; position: number; revision: number; prompt: string; confirmed?: boolean };
 export type Thread = { id: string; title: string; updatedAt: string };
 export type Agent = { ref: { providerId: string; agentId: string }; name: string };
+
+export function isProjectAgent(agent: Agent) {
+  return agent.ref.providerId === "workbench" && agent.ref.agentId === TAXIS_PROJECT_AGENT_ID;
+}
 
 const requests: [RegExp, Suggestion["command"]][] = [
   [/添加成员|加人|邀请|加入项目|add (a )?member|invite/i, "BindRole"],
@@ -110,21 +116,96 @@ export async function availableAgents(signal: AbortSignal): Promise<Agent[]> {
   return (await channel({ op: "list" }, signal)).agents;
 }
 
-function parseReply(content: string): Reply {
-  let value;
+function decode(content: string) {
   try {
-    value = JSON.parse(content.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ""));
+    return JSON.parse(content.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ""));
   } catch {
-    return { response: content.slice(0, 4000) };
+    return null;
   }
-  const response =
-    typeof value?.reply === "string" && value.reply.trim() ? value.reply.slice(0, 4000) : text("请换一种说法。");
-  const draft = value?.suggestion;
-  if (!conversationCommands.includes(draft?.command)) return { response };
+}
+
+function parseSuggestion(draft: Partial<Suggestion> | undefined): Suggestion | undefined {
+  if (!draft?.command || !conversationCommands.includes(draft.command)) return;
   const suggestion: Suggestion = { command: draft.command };
   for (const key of ["title", "assignee", "reviewer", "criteria", "reason", "role"] as const)
     if (typeof draft[key] === "string" && draft[key].trim()) suggestion[key] = draft[key].trim().slice(0, 2000);
-  return { response, suggestion };
+  return suggestion;
+}
+
+function parseReply(content: string): Reply {
+  const value = decode(content);
+  if (!value) return { response: content.slice(0, 4000) };
+  const response =
+    typeof value?.reply === "string" && value.reply.trim() ? value.reply.slice(0, 4000) : text("请换一种说法。");
+  return { response, suggestion: parseSuggestion(value.suggestion) };
+}
+
+async function askProject(
+  agent: Agent,
+  project: Row,
+  prompt: string,
+  turns: Turn[],
+  available: string[],
+  signal: AbortSignal,
+  actor: string,
+): Promise<Reply> {
+  const request = {
+    project: { title: project.title, status: project.status, owner: actor === project.owner_id },
+    prompt,
+    history: turns.slice(-6).map((turn) => ({
+      question: turn.prompt,
+      answer: turn.confirmed ? undefined : turn.response,
+      confirmed: turn.confirmed ? turn.suggestion?.command : undefined,
+      pending: turn === turns.at(-1) && !turn.confirmed && turn.revision === Number(project.rev)
+        ? turn.suggestion : undefined,
+    })),
+  };
+  const choose = JSON.stringify({
+    stage: "select",
+    ...request,
+    available,
+    instruction: [
+      'Classify only the latest prompt. Return only {"intent":"query","read":["progress"]} with relevant tools.',
+      'Use intent "query" for questions (including delivery status), cancellations or uncertainty. Never act on history alone.',
+      'For an explicit action or edit of a pending draft use the exact command as intent. SavePlanDraft needs team, execution, progress.',
+      'Read tools: team, progress, execution, inbox, reviews. Use [] if no read is necessary.',
+    ].join(" "),
+  });
+  const selection = decode(await runAgent(agent, project, choose, signal));
+  const intent = selection?.intent;
+  if (intent !== "query" && !conversationCommands.includes(intent))
+    throw Error(text("助手暂时无法回答，请稍后再试。"));
+  if (intent !== "query" && !available.includes(intent))
+    return { response: text("当前身份或项目状态无法办理这项操作，请联系项目负责人。") };
+  const context = await readProject(selection.read, project.id, actor, signal, intent === "SavePlanDraft");
+  const message = JSON.stringify({
+    stage: "answer",
+    ...request,
+    available: intent === "query" ? [] : [intent],
+    observations: context.observations,
+    instruction: intent === "query"
+      ? 'Return {"reply":"..."} only. Use latest observations over history. draftOnly is already saved, not dispatched. Use plain language, no codes.'
+      : 'Return {"reply":"...", "suggestion":{"command":"' + intent + '", ...}}. Omit suggestion if more information is needed.',
+  });
+  const result = decode(await runAgent(agent, project, message, signal));
+  const suggestion = parseSuggestion(result?.suggestion);
+  if (intent === "query" || !suggestion) {
+    if (typeof result?.reply !== "string" || !result.reply.trim())
+      throw Error(text("助手暂时无法回答，请稍后再试。"));
+    return { response: result.reply.trim().slice(0, 4000) };
+  }
+  if (suggestion.command !== intent) throw Error(text("助手暂时无法回答，请稍后再试。"));
+  if (intent === "SavePlanDraft") return validateAssignment(suggestion, actor, context);
+  const { command, assignee, role, reason, title } = suggestion;
+  return {
+    response: text("请核对下方建议。打开表单后可以修改，确认后才会生效。"),
+    suggestion: {
+      command,
+      ...(command === "BindRole" ? { assignee, role } : {}),
+      ...(["RejectPlan", "RequestRework", "AcceptWork"].includes(command) ? { reason } : {}),
+      ...(["StartWork", "SubmitDeliverable"].includes(command) ? { title } : {}),
+    },
+  };
 }
 
 export async function askAgent(
@@ -134,7 +215,12 @@ export async function askAgent(
   turns: Turn[],
   available: string[],
   signal: AbortSignal,
+  actor?: string,
 ): Promise<Reply> {
+  if (isProjectAgent(agent)) {
+    if (!actor) throw Error(text("当前用户无权执行此操作"));
+    return askProject(agent, project, prompt, turns, available, signal, actor);
+  }
   const message = [
     "Help the user plan this Taxis project in their language. Use only the supplied conversation and project. Do not call tools or perform actions. Never claim a change has been made.",
     "Return JSON {reply:string, suggestion?:{command:string, title?:string, assignee?:string, reviewer?:string, criteria?:string, reason?:string, role?:string}}. Names are display names. SavePlanDraft proposes a single task for confirmation. Omit the suggestion if there is no request to act.",
@@ -146,6 +232,11 @@ export async function askAgent(
       prompt,
     }),
   ].join("\n");
+  return parseReply(await runAgent(agent, project, message, signal));
+}
+
+async function runAgent(agent: Agent, project: Row, message: string, signal: AbortSignal): Promise<string> {
+  if (signal.aborted) throw signal.reason;
   const run = await channel(
     { op: "start", agent: agent.ref, title: String(project.title).slice(0, 100), message },
     signal,
@@ -155,7 +246,7 @@ export async function askAgent(
     if (signal.aborted) throw signal.reason;
     const result = await channel({ op: "read", taskId: run.taskId, view: "result" }, signal);
     if (result.taskId !== run.taskId || ["failed", "cancelled"].includes(result.status)) break;
-    if (result.status === "completed" && result.settled && result.content) return parseReply(result.content);
+    if (result.status === "completed" && result.settled && result.content) return result.content;
     await new Promise((resolve) => setTimeout(resolve, 1500));
   }
   throw Error(text("助手暂时无法回答，请稍后再试。"));

@@ -857,7 +857,8 @@ async function previewTurn(turn: Turn) {
     }
     if (command === "SavePlanDraft" && title) {
       const draft: Plan = JSON.parse(String(form.value["plan:json"]));
-      if (!catalogue.value?.plan) draft.tasks = [];
+      if (!catalogue.value?.plan || !["active", "draft", "rejected"].includes(String(plan.value?.status)))
+        draft.tasks = [];
       const resolve = (name: string | undefined, options: Choice[]) => {
         if (!name) return "";
         const candidates = options.filter((c) =>

@@ -26,6 +26,8 @@ This glossary is the canonical Chinese ↔ English terminology reference for `do
 | 开通 Taxis | Enable Taxis | `apps/workbench/web/src/taxis/text.ts` | Domain administrator. |
 | 工作委派 | Assignments | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
 | 项目会话 | Project chat | `apps/workbench/web/src/taxis/text.ts` | Private project conversations. |
+| Taxis 项目指令 | Taxis project assistant | `packages/workbench-server/src/services/assistant/preset-definitions.ts` | Built-in project agent. |
+| 本地快捷指令 | Local shortcuts | `apps/workbench/web/src/taxis/text.ts` | Taxis. |
 | 核对并办理 | Review action | `apps/workbench/web/src/taxis/text.ts` | Open a confirmation form. |
 | 查看并验收 | Inspect and review | `apps/workbench/web/src/taxis/text.ts` | Assigned reviewer. |
 | 修改成果 | Revise deliverable | `apps/workbench/web/src/taxis/text.ts` | Returned work. |

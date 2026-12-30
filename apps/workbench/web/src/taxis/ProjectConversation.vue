@@ -10,6 +10,7 @@ import {
   askAgent,
   availableAgents,
   conversationCommands,
+  isProjectAgent,
   localReply,
   type Agent,
   type Thread,
@@ -23,6 +24,9 @@ const selected = defineModel<string>("thread", { default: "" });
 const turns = ref<Turn[]>([]);
 const agents = ref<Agent[]>([]);
 const agentIndex = ref(-1);
+const discovering = ref(true);
+const projectAgent = computed(() => agents.value.find(isProjectAgent));
+const usingProjectAgent = computed(() => !!projectAgent.value && agents.value[agentIndex.value] === projectAgent.value);
 const input = ref("");
 const pending = ref(false);
 const loading = ref(true);
@@ -98,16 +102,18 @@ async function reload() {
 }
 async function send() {
   const prompt = input.value.trim();
-  if (!prompt || pending.value || loading.value || signal.aborted) return;
+  if (!prompt || pending.value || loading.value || discovering.value || signal.aborted) return;
   pending.value = true;
   problem.value = "";
   const threadId = selected.value || randomId();
   const project = props.project;
   const agent = agents.value[agentIndex.value];
+  let answered = false;
   try {
     const result = agent
-      ? await askAgent(agent, project, prompt, turns.value, suggestions.value, signal)
+      ? await askAgent(agent, project, prompt, turns.value, suggestions.value, signal, props.actor)
       : await localReply(project, prompt, turns.value, props.actor, signal);
+    answered = true;
     if (signal.aborted) return;
     if (result.suggestion && !suggestions.value.includes(result.suggestion.command)) {
       result.suggestion = undefined;
@@ -134,6 +140,10 @@ async function send() {
   } catch (error) {
     if (signal.aborted) return;
     const message = error instanceof Error ? error.message : "";
+    if (agent && !answered) {
+      problem.value = text("智能体未能完成本次对话，请重试或选择本地快捷指令。");
+      return;
+    }
     problem.value = /STALE_REVISION|CONVERSATION_CHANGED/.test(message)
       ? text("会话或项目已更新。请刷新后核对最新内容。")
       : text("本次请求未完成。请重新加载会话，核对后再发送。");
@@ -151,9 +161,13 @@ onMounted(() => {
   void availableAgents(signal)
     .then((list) => {
       agents.value = list ?? [];
+      agentIndex.value = agents.value.findIndex(isProjectAgent);
     })
     .catch(() => {
       agents.value = [];
+    })
+    .finally(() => {
+      discovering.value = false;
     });
 });
 onBeforeUnmount(() => controller.abort());
@@ -191,7 +205,11 @@ onBeforeUnmount(() => controller.abort());
       <template v-if="!turns.length && !loading && !problem">
         <h3>{{ text("你想推进哪件事？") }}</h3>
         <p v-if="suggestions.includes('SavePlanDraft')">
-          {{ text("可以问进度，也可以说“把用电分析交给陈晓，林越验收”。所有操作由你核对后提交。") }}
+          {{
+            usingProjectAgent
+              ? text("可以说“请让小陈做本月用电分析，我来验收”，再补充要求。核对后由你提交。")
+              : text("可以问进度，也可以说“把用电分析交给陈晓，林越验收”。所有操作由你核对后提交。")
+          }}
         </p>
         <p v-else-if="suggestions.includes('SubmitDeliverable')">
           {{ text("可以问“我的待办”或“为什么被退回”，再打开办理表单核对原稿。") }}
@@ -209,11 +227,18 @@ onBeforeUnmount(() => controller.abort());
             text(turn.suggestion.command === "AcceptWork" ? "查看并验收" : commands[turn.suggestion.command][1])
           }}</strong>
           <p v-if="turn.suggestion.title">{{ turn.suggestion.title }}</p>
-          <p v-if="turn.suggestion.assignee">{{ text("成员") }} · {{ turn.suggestion.assignee }}</p>
-          <p v-if="turn.suggestion.reviewer">{{ text("验收人") }} · {{ turn.suggestion.reviewer }}</p>
+          <p v-if="turn.suggestion.assignee">
+            {{ text(turn.suggestion.command === "SavePlanDraft" ? "责任人" : "成员") }} ·
+            {{ turn.suggestion.assignee === "我" ? text("我") : turn.suggestion.assignee }}
+          </p>
+          <p v-if="turn.suggestion.reviewer">
+            {{ text("验收人") }} ·
+            {{ ["我", "@me"].includes(turn.suggestion.reviewer) ? text("我") : turn.suggestion.reviewer }}
+          </p>
           <p v-if="turn.suggestion.criteria">{{ text("验收标准") }} · {{ turn.suggestion.criteria }}</p>
           <span v-if="turn.confirmed">{{ text("已确认办理") }}</span>
           <span v-else-if="turn.revision !== Number(project.rev)">{{ text("项目已更新，请重新提出请求。") }}</span>
+          <span v-else-if="turn.id !== turns.at(-1)?.id">{{ text("请以最新一轮为准。") }}</span>
           <el-button
             v-else-if="suggestions.includes(turn.suggestion.command)"
             type="primary"
@@ -225,7 +250,7 @@ onBeforeUnmount(() => controller.abort());
           <span v-else>{{ text("当前用户无权执行此操作") }}</span>
         </div>
       </article>
-      <p v-if="pending">{{ text("处理中") }}</p>
+      <p v-if="pending">{{ usingProjectAgent ? text("正在核对项目并整理答复…") : text("处理中") }}</p>
     </div>
     <div v-if="problem">
       <el-alert type="warning" :closable="false" :title="problem" />
@@ -241,11 +266,14 @@ onBeforeUnmount(() => controller.abort());
         >{{ example }}</el-button
       >
     </div>
-    <el-select v-if="agents.length" v-model="agentIndex" :disabled="pending" :aria-label="text('对话方式')">
-      <el-option :value="-1" :label="text('项目指令')" />
+    <el-select v-if="agents.length" v-model="agentIndex" :disabled="pending || discovering" :aria-label="text('对话方式')">
       <el-option v-for="(agent, index) in agents" :key="index" :value="index" :label="agent.name" />
+      <el-option :value="-1" :label="text('本地快捷指令')" />
     </el-select>
-    <small v-if="agentIndex >= 0">{{ text("将把项目名称、状态和本会话最近六轮内容发给所选平台助手。") }}</small>
+    <small v-if="discovering">{{ text("正在连接项目智能体…") }}</small>
+    <small v-else-if="usingProjectAgent">{{ text("智能体会使用最近六轮对话，按你的权限查询本项目。") }}</small>
+    <small v-else-if="agentIndex >= 0">{{ text("将把项目名称、状态和本会话最近六轮内容发给所选平台助手。") }}</small>
+    <small v-else-if="!projectAgent">{{ text("项目智能体不可用，请检查使用权限。当前仅支持本地快捷指令。") }}</small>
     <div class="composer">
       <el-input
         v-model="input"
@@ -258,7 +286,7 @@ onBeforeUnmount(() => controller.abort());
         :placeholder="text('输入问题或操作要求，回车发送')"
         @keydown.enter="keydown"
       />
-      <el-button type="primary" :loading="pending" :disabled="loading || !input.trim()" @click="send"
+      <el-button type="primary" :loading="pending" :disabled="discovering || loading || !input.trim()" @click="send"
         ><Send :size="15" />{{ text("发送") }}</el-button
       >
     </div>

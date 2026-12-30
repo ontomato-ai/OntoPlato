@@ -4,6 +4,10 @@ import { OPS_DIAGNOSIS_KIND } from "../ops-diagnosis/definition";
 import { presetAgentsByKind, RETRIEVAL_KIND } from "./preset-definitions";
 
 const SHIPPED_LABEL_KEYS: Readonly<Record<string, { nameKey: string; descriptionKey: string }>> = {
+  "taxis-project": {
+    nameKey: "assistant.default.taxis-project.name",
+    descriptionKey: "assistant.default.taxis-project.description",
+  },
   regular: { nameKey: "assistant.default.regular.name", descriptionKey: "assistant.default.regular.description" },
   analysis: { nameKey: "assistant.default.analysis.name", descriptionKey: "assistant.default.analysis.description" },
   "knowledge-governance": {
