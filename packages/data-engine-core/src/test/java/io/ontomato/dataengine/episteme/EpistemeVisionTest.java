@@ -14,7 +14,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.SimpleTransactionStatus;
-import org.springframework.test.util.ReflectionTestUtils;
 
 class EpistemeVisionTest {
     @Test void selectsOnlyDeclaredVisualChatModels() {
@@ -22,12 +21,14 @@ class EpistemeVisionTest {
             JSONObject.of("name", "text", "type", "chat", "vision", false),
             JSONObject.of("name", "visual", "type", "chat", "vision", true),
             JSONObject.of("name", "embed", "type", "embedding", "vision", true)));
-        assertNull(EpistemeVision.selectModel(options, null));
-        assertEquals("visual", EpistemeVision.selectModel(options, "visual"));
-        assertNull(EpistemeVision.selectModel(options, "missing"));
-        assertNull(EpistemeVision.selectModel(options, "embed"));
+        assertNull(EpistemeVision.selectModel(options, false));
         options.put("defaultModel", "visual");
-        assertEquals("visual", EpistemeVision.selectModel(options, ""));
+        assertEquals("visual", EpistemeVision.selectModel(options, false));
+        assertNull(EpistemeVision.selectModel(options, true));
+        options.put("knowledgeVisionModel", "visual");
+        assertEquals("visual", EpistemeVision.selectModel(options, true));
+        options.put("knowledgeVisionModel", "embed");
+        assertNull(EpistemeVision.selectModel(options, true));
     }
 
     @Test void callsVisualModelWithoutHoldingTheWriteTransaction() throws Exception {
@@ -40,20 +41,19 @@ class EpistemeVisionTest {
         when(reads.one(access, "document", "doc")).thenReturn(JSONObject.of("id", "doc"));
         when(reads.one(access, "version", "ver")).thenReturn(JSONObject.of("id", "ver", "document_id", "doc", "processing_state", "indexed", "parse_revision", 1));
         when(reads.query(eq(access), eq("passage"), any(), eq(10000))).thenReturn(JSONArray.of(
-            JSONObject.of("id", "p", "image_ref", "image", "image_mime", "image/png", "text", "[Image]", "description_state", "pending")));
+            JSONObject.of("id", "p", "image_ref", "image", "image_mime", "image/png", "text", "[Image]", "description_state", "pending", "location", "{\"kind\":\"media\",\"track\":\"video\"}")));
         var active = new AtomicBoolean();
         var transactions = mock(PlatformTransactionManager.class);
         when(transactions.getTransaction(any())).thenAnswer(call -> { active.set(true); return new SimpleTransactionStatus(); });
         doAnswer(call -> { active.set(false); return null; }).when(transactions).commit(any(TransactionStatus.class));
         var runtime = mock(AgentRuntimeClient.class);
         when(runtime.json(eq("domain"), eq("run"), eq("/v1/models/options"), eq("GET"), isNull(), isNull()))
-            .thenReturn(JSONObject.of("models", JSONArray.of(JSONObject.of("name", "visual", "type", "chat", "vision", true))));
+            .thenReturn(JSONObject.of("knowledgeVisionModel", "visual", "models", JSONArray.of(JSONObject.of("name", "visual", "type", "chat", "vision", true))));
         when(runtime.json(eq("domain"), eq("run"), eq("/v1/models/chat"), eq("POST"), any(), isNull()))
             .thenAnswer(call -> { assertFalse(active.get()); return JSONObject.of("content", "A blue square."); });
         var jdbc = mock(JdbcTemplate.class);
         when(jdbc.queryForObject(anyString(), eq(byte[].class), eq("image"))).thenReturn(new byte[]{1});
         var vision = new EpistemeVision(authority, spaces, reads, runtime, jdbc, transactions);
-        ReflectionTestUtils.setField(vision, "visionModel", "visual");
         vision.enrich(user, JSONObject.of("document_id", "doc", "version_id", "ver", "run_ref", "run"));
         verify(spaces, times(2)).requireDocumentWrite(user, "doc");
         verify(reads).indexVersion(access, "doc", "ver");

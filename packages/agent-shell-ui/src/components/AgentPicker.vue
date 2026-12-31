@@ -105,7 +105,7 @@ onBeforeUnmount(() => close());
       aria-haspopup="listbox"
       :aria-expanded="open"
       :aria-label="triggerLabel"
-      :title="variant === 'home' ? current?.name : undefined"
+      :data-tooltip="variant === 'home' ? current?.name : undefined"
       :disabled="options.length === 0"
       @click="open ? close() : show()"
       @keydown.escape.stop="close(true)"

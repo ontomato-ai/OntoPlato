@@ -189,7 +189,7 @@ function handleCloseDetail() {
             type="button"
             class="sdk-workbench-icon-btn"
             :aria-label="t('platform.workbenchCollapseAside')"
-            :title="t('platform.workbenchCollapseAside')"
+            :data-tooltip="t('platform.workbenchCollapseAside')"
             @click="setAsideOpen(false)"
           >
             <span aria-hidden="true">‹</span>
@@ -206,7 +206,7 @@ function handleCloseDetail() {
           type="button"
           class="sdk-workbench-aside-toggle"
           :aria-label="t('platform.workbenchExpandAside')"
-          :title="t('platform.workbenchExpandAside')"
+          :data-tooltip="t('platform.workbenchExpandAside')"
           @click="setAsideOpen(true)"
         >
           <span aria-hidden="true">›</span>
@@ -232,7 +232,7 @@ function handleCloseDetail() {
             type="button"
             class="sdk-workbench-icon-btn sdk-workbench-detail-close"
             :aria-label="t('platform.workbenchCloseDetail')"
-            :title="t('platform.workbenchCloseDetail')"
+            :data-tooltip="t('platform.workbenchCloseDetail')"
             @click="handleCloseDetail"
           >
             <span aria-hidden="true">×</span>

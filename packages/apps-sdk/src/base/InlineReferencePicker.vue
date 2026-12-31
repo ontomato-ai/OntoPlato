@@ -516,7 +516,7 @@ function onSelect(value: string | undefined) {
   <span
     class="sdk-inline-reference-picker"
     :data-state="dataStatusAttr"
-    :title="unavailableNotice"
+    :data-tooltip="unavailableNotice"
   >
     <el-select
       :model-value="currentKey"
@@ -538,7 +538,7 @@ function onSelect(value: string | undefined) {
       <template v-if="selectedHasDraft" #prefix>
         <span
           class="sdk-reference-draft-dot sdk-reference-selected-draft-dot"
-          :title="t('platform.formDraftIndicator')"
+          :data-tooltip="t('platform.formDraftIndicator')"
           :aria-label="t('platform.formDraftIndicator')"
         ></span>
       </template>
@@ -565,7 +565,7 @@ function onSelect(value: string | undefined) {
                     <span
                       v-if="hasOptionDraft(option)"
                       class="sdk-reference-draft-dot"
-                      :title="t('platform.formDraftIndicator')"
+                      :data-tooltip="t('platform.formDraftIndicator')"
                       :aria-label="t('platform.formDraftIndicator')"
                     ></span>
                     <span>{{ option.label }}</span>
@@ -602,7 +602,7 @@ function onSelect(value: string | undefined) {
                     <span
                       v-if="hasOptionDraft(option)"
                       class="sdk-reference-draft-dot"
-                      :title="t('platform.formDraftIndicator')"
+                      :data-tooltip="t('platform.formDraftIndicator')"
                       :aria-label="t('platform.formDraftIndicator')"
                     ></span>
                     <span>{{ option.label }}</span>
@@ -641,7 +641,7 @@ function onSelect(value: string | undefined) {
                 <span
                   v-if="hasOptionDraft(option)"
                   class="sdk-reference-draft-dot"
-                  :title="t('platform.formDraftIndicator')"
+                  :data-tooltip="t('platform.formDraftIndicator')"
                   :aria-label="t('platform.formDraftIndicator')"
                 ></span>
                 <span>{{ option.label }}</span>

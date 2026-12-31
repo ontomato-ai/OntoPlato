@@ -127,7 +127,7 @@ it("exposes hover titles by default and supports wrap, height, maxHeight, and em
     expect(compact.find(".table-preview").attributes("style")).toContain("height: 100%");
     expect(compact.find(".table-preview-scroll").attributes("style")).toContain("max-height: 360px");
     expect(compact.find("table.table-preview-table").classes()).not.toContain("is-wrap");
-    expect(compact.findAll(".table-preview-cell")[1]!.attributes("title")).toBe(longText);
+    expect(compact.findAll(".table-preview-cell")[1]!.attributes("data-tooltip")).toBe(longText);
   } finally {
     compact.unmount();
   }

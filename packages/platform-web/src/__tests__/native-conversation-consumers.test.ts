@@ -1074,7 +1074,7 @@ it("presents a Create PPT continuation network failure once below the conversati
     path, sha256: "f".repeat(64), size: 30, mediaType: "text/markdown", seq: 1, createdAt: date,
   }, referenceRunId: randomUUID() });
   const ppt = await vi.waitFor(() => {
-    const button = [...suite.app.findAll("button")].find(entry => entry.text() === "Create PPT");
+    const button = [...suite.app.findAll("button")].find(entry => entry.attributes("aria-label") === "Create PPT");
     expect(button).toBeTruthy();
     return button!;
   });

@@ -2,7 +2,7 @@ import type { PoolClient } from "pg";
 import { z } from "zod";
 import { isMaskedSecret, maskModelKey, modelSettingsConfigurationSchema,
   modelSettingsWriteSchema, modelDescriptionRequestSchema, reasoningSelectionSchema,
-  DEFAULT_CHAT_CONTEXT_WINDOW, modelProviderSchema, requiresApiBase, resolveApiBase, supportsEmbeddings,
+  DEFAULT_CHAT_CONTEXT_WINDOW, modelProviderSchema, requiresApiBase, resolveApiBase, supportsEmbeddings, supportsTranscription,
   type ChatModelSelectionInput, type ModelDescription, type ModelDescriptionResponse, type ModelEntry, type ModelEntryChat, type ModelOption, type ModelOptions,
   type ModelSettingsData, type ModelSettingsWrite, type ReasoningSelection } from "@ontomato/contracts/model-settings";
 import { legacyEmbeddingImportSchema, type ModelMigrationMap } from "@ontomato/contracts/model-migration";
@@ -10,7 +10,7 @@ import { openSealedModelKey, sealModelKey } from "@ontomato/contracts/model-key-
 import { runtimeModelTestRequestSchema, runtimeModelDiscoveryRequestSchema } from "@ontomato/contracts/runtime-model-test";
 import { RuntimeStore } from "./store";
 import { RuntimeError } from "./errors";
-import { litellmEntry, resolvedModel, type LitellmEntry, type ResolvedChatModel, type ResolvedEmbeddingModel, type ResolvedModel } from "./model";
+import { litellmEntry, resolvedModel, type ResolvedChatModel, type ResolvedEmbeddingModel, type ResolvedModel } from "./model";
 import { emptyModelSettings, migrateLegacyModelSettings, importLegacyEmbedding, unavailableReferencePrefix } from "./model-migration";
 import { runtimeLogger } from "./logging";
 import { describeModelReasoning, MissingReasoningWire } from "./model-reasoning";
@@ -26,10 +26,10 @@ function describe(provider: Parameters<typeof describeModelReasoning>[0], apiBas
 
 function configuredModel<Kind extends ModelEntry["type"]>(
   data: ModelSettingsWrite,
-  name: string | null,
+  name: string | null | undefined,
   kind: Kind,
 ): Extract<ModelEntry, { type: Kind }> | undefined {
-  const model = name === null ? undefined : data.models[name];
+  const model = name == null || !Object.hasOwn(data.models, name) ? undefined : data.models[name];
   return model?.type === kind ? model as Extract<ModelEntry, { type: Kind }> : undefined;
 }
 
@@ -54,6 +54,8 @@ export class RuntimeModelSettings {
       defaultModel: z.string().nullable(),
       defaultReasoningLevel: reasoningSelectionSchema.optional(),
       embeddingModel: z.string().nullable(),
+      transcriptionModel: z.string().nullish(),
+      knowledgeVisionModel: z.string().nullish(),
     }).parse(raw);
     return modelSettingsConfigurationSchema.parse({ ...stored, connections: Object.fromEntries(Object.entries(stored.connections)
       .map(([name, connection]) => [name, { ...connection, apiKey: openSealedModelKey(connection.apiKey, this.token) }])) });
@@ -101,14 +103,14 @@ export class RuntimeModelSettings {
     const data = await this.read(domain);
     const models = Object.entries(data.models).map(([name, model]): ModelOption => {
       if (model.type === "embedding") return { name, type: model.type, dimensions: model.dimensions };
-      if (model.type === "rerank") return { name, type: model.type };
+      if (model.type !== "chat") return { name, type: model.type };
       const { provider, apiBase } = data.connections[model.connection]!;
       const { levels, capabilities } = describe(provider, apiBase, model);
       // The same judgment as a resolved model's supportsVision.
       return { name, type: model.type, levels: ["default", ...levels], vision: capabilities.includes("vision") };
     });
     return { models, defaultModel: data.defaultModel, defaultReasoningLevel: data.defaultReasoningLevel ?? "default",
-      embeddingModel: data.embeddingModel };
+      embeddingModel: data.embeddingModel, transcriptionModel: data.transcriptionModel, knowledgeVisionModel: data.knowledgeVisionModel };
   }
   async checkChatSelections(domain: string, selections: readonly ChatModelSelectionInput[]) {
     const data = await this.read(domain);
@@ -141,7 +143,7 @@ export class RuntimeModelSettings {
       const row = await gateway.preview(entry, "embeddings", signal);
       return { preview: [{ endpoint: "embeddings", ...row }] };
     }
-    if (model.type === "rerank") return { preview: [] };
+    if (model.type === "rerank" || model.type === "transcription") return { preview: [] };
     const description = describe(connection.provider, connection.apiBase, model);
     if (!preview || description.wireError) return { description, preview: [] };
 
@@ -178,8 +180,11 @@ export class RuntimeModelSettings {
       const previous = await this.current(c, domain);
       const data = { ...input, connections: Object.fromEntries(Object.entries(input.connections)
         .map(([name, connection]) => [name, { ...connection, apiKey: this.restoreKey(name, connection.apiKey, previous) }])) };
+      const view = this.projection(data);
+      if (data.knowledgeVisionModel && !view.descriptions?.[data.knowledgeVisionModel]?.capabilities.includes("vision"))
+        throw new RuntimeError(422, "MODEL_VISION_REQUIRED", "Select a chat model with vision capability for the knowledge base");
       await this.write(c, domain, data);
-      return this.projection(data);
+      return view;
     });
   }
   async inferenceStatus(domain: string): Promise<{
@@ -248,14 +253,13 @@ export class RuntimeModelSettings {
     const [name, model] = entry;
     return this.resolveConfigured(name, model.connection, data.connections[model.connection]!, model) as import("./model").ResolvedRerankModel;
   }
-  async resolveTranscription(domain: string, connectionName: string, model: string): Promise<LitellmEntry> {
-    const { connections } = await this.read(domain);
-    const connection = Object.hasOwn(connections, connectionName) ? connections[connectionName] : undefined;
-    if (!connection || !["openai", "custom_openai"].includes(connection.provider))
-      throw new RuntimeError(422, "MODEL_NOT_CONFIGURED", "Transcription requires a saved OpenAI-compatible connection in this domain");
-    return { litellm_params: { model: `${connection.provider}/${model}`,
-      api_base: resolveApiBase(connection.provider, connection.apiBase), api_key: connection.apiKey,
-      timeout: 60, max_retries: 0 }, model_info: { mode: "transcription" } };
+  async resolveTranscription(domain: string) {
+    const data = await this.read(domain);
+    const model = configuredModel(data, data.transcriptionModel, "transcription");
+    const connection = model && data.connections[model.connection];
+    if (!model || !connection || !supportsTranscription(connection.provider))
+      throw new RuntimeError(422, "MODEL_NOT_CONFIGURED", "No knowledge base transcription model is configured");
+    return resolvedModel(data.transcriptionModel!, model.connection, connection, model);
   }
   /**
    * Resolves a chat model for direct completion. When preferLowest is true and no explicit
@@ -281,6 +285,8 @@ export class RuntimeModelSettings {
   }
   async testDraft(domain: string, body: unknown): Promise<{ config: ResolvedModel; prompt: string }> {
     const { connectionName, connection, model, prompt } = runtimeModelTestRequestSchema.parse(body);
+    if (model.type === "transcription" && !supportsTranscription(connection.provider))
+      throw new RuntimeError(422, "INVALID_REQUEST", "Transcription requires an OpenAI-compatible provider");
     const saved = isMaskedSecret(connection.apiKey) ? await this.read(domain) : emptyModelSettings();
     const apiKey = this.restoreKey(connectionName, connection.apiKey, saved);
     return { config: this.resolveConfigured(model.model, connectionName, { ...connection, apiKey }, model), prompt };

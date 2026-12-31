@@ -104,7 +104,7 @@ function handleOverflowCommand(command: string | number | Record<string, unknown
         :aria-disabled="(busy || item.disabled || item.busy || item.running) ? 'true' : undefined"
         :aria-label="item.iconOnly ? item.label : undefined"
         :aria-pressed="item.active !== undefined ? item.active : undefined"
-        :title="!item.reason && item.iconOnly ? item.label : undefined"
+        :data-tooltip="!item.reason && item.iconOnly ? item.label : undefined"
         :data-action-kind="item.kind"
         :data-operation="item.operation"
         :data-local-action="item.id"
@@ -153,7 +153,7 @@ function handleOverflowCommand(command: string | number | Record<string, unknown
         type="button"
         class="sdk-object-list-action-more-btn"
         :aria-label="moreAriaLabel"
-        :title="moreAriaLabel"
+        :data-tooltip="moreAriaLabel"
         :disabled="busy"
         @click.stop
       >

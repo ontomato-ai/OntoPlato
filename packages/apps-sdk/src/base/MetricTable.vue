@@ -276,7 +276,7 @@ defineExpose({
         v-if="truncationDisplay === 'icon' && truncationHint"
         class="sdk-metric-table-truncation-icon"
         role="note"
-        :title="truncationHint"
+        :data-tooltip="truncationHint"
         :aria-label="truncationHint"
       >
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -290,7 +290,7 @@ defineExpose({
         type="button"
         class="sdk-metric-table-tool-btn"
         data-testid="metric-table-zoom"
-        :title="isZh ? '放大查看' : 'Expand'"
+        :data-tooltip="isZh ? '放大查看' : 'Expand'"
         :aria-label="isZh ? '放大查看' : 'Expand'"
         @click.stop="openZoom"
       >
@@ -360,7 +360,7 @@ defineExpose({
               v-if="truncationHint"
               class="sdk-metric-table-truncation-icon"
               role="note"
-              :title="truncationHint"
+              :data-tooltip="truncationHint"
               :aria-label="truncationHint"
             >
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

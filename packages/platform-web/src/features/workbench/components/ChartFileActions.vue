@@ -17,7 +17,7 @@ const adding = ref(false);
     <button
       type="button"
       class="chart-action"
-      :title="t('assistant.addToDashboard')"
+      :data-tooltip="t('assistant.addToDashboard')"
       :aria-label="t('assistant.addToDashboard')"
       @click="adding = true"
     >

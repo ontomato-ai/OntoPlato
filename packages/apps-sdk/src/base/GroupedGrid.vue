@@ -1565,7 +1565,7 @@ const gridCssVars = computed(() => ({
               :class="{ 'is-disabled': isLocked }"
               data-testid="grouped-grid-group-handle"
               :draggable="canEdit"
-              :title="isLocked ? effectiveLockReason : undefined"
+              :data-tooltip="isLocked ? effectiveLockReason : undefined"
               aria-label="Drag to reorder group"
               @dragstart="onGroupDragStart(group.id, $event)"
               @dragend="clearDragState"
@@ -1590,7 +1590,7 @@ const gridCssVars = computed(() => ({
               <span class="sdk-grouped-grid-collapse-icon" :class="{ collapsed: isGroupCollapsed(group.id) }" aria-hidden="true">▾</span>
             </button>
 
-            <h3 class="sdk-grouped-grid-group-title" :title="displayGroupTitle(group)">
+            <h3 class="sdk-grouped-grid-group-title" :data-tooltip="displayGroupTitle(group)">
               {{ displayGroupTitle(group) }}
             </h3>
 
@@ -1662,7 +1662,7 @@ const gridCssVars = computed(() => ({
                       :class="{ 'is-disabled': isLocked }"
                       data-testid="grouped-grid-item-handle"
                       :draggable="canEdit"
-                      :title="isLocked ? effectiveLockReason : undefined"
+                      :data-tooltip="isLocked ? effectiveLockReason : undefined"
                       aria-label="Drag to reorder item"
                       @click.stop
                       @dragstart="onItemDragStart(item, $event)"
@@ -1679,7 +1679,7 @@ const gridCssVars = computed(() => ({
                     </span>
 
                     <div class="sdk-grouped-grid-item-heading">
-                      <span class="sdk-grouped-grid-item-title" :title="item.title">
+                      <span class="sdk-grouped-grid-item-title" :data-tooltip="item.title">
                         {{ item.title }}
                       </span>
                       <slot
@@ -1702,7 +1702,7 @@ const gridCssVars = computed(() => ({
                         data-testid="grouped-grid-item-hide"
                         :disabled="isLocked"
                         aria-label="Hide item"
-                        title="Hide item"
+                        data-tooltip="Hide item"
                         @click.stop="hideStaticItem(item)"
                       >
                         <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1745,7 +1745,7 @@ const gridCssVars = computed(() => ({
                     data-testid="grouped-grid-resize-handle"
                     :disabled="isLocked"
                     :aria-disabled="isLocked ? 'true' : undefined"
-                    :title="isLocked ? effectiveLockReason : 'Resize item'"
+                    :data-tooltip="isLocked ? effectiveLockReason : 'Resize item'"
                     aria-label="Resize item"
                     @click.stop
                     @pointerdown="startItemResize(item, $event)"

@@ -42,7 +42,7 @@ onBeforeUnmount(() => {
     <button
       type="button"
       class="prompt-action"
-      :title="labels.copyPrompt"
+      :data-tooltip="labels.copyPrompt"
       :aria-label="labels.copyPrompt"
       @click="copy"
     >
@@ -52,7 +52,7 @@ onBeforeUnmount(() => {
     <button
       type="button"
       class="prompt-action"
-      :title="labels.editPrompt"
+      :data-tooltip="labels.editPrompt"
       :aria-label="labels.editPrompt"
       @click="emit('refill', text)"
     >

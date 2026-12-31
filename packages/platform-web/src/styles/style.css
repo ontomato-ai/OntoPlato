@@ -292,6 +292,16 @@ body {
   box-shadow: var(--el-shadow) !important;
 }
 
+.el-popper.platform-action-tooltip {
+  max-width: min(320px, calc(100vw - 32px)) !important;
+  width: max-content;
+  padding: 6px 10px;
+  border-radius: var(--radius-md, 8px);
+  font-size: var(--text-caption, 12px) !important;
+  line-height: 1.45 !important;
+  overflow-wrap: anywhere;
+}
+
 /* Table cell tooltip */
 .el-table .el-tooltip__popper {
   max-width: 300px !important;

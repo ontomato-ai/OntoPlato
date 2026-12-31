@@ -4,7 +4,7 @@
       <header class="login-header">
         <img class="login-brand-logo" :src="brandLogoUrl" alt="" />
         <h1 id="login-title">{{ t("signIn.login") }}</h1>
-        <p>{{ t("signIn.subtitle") }}</p>
+        <p>{{ loginSubtitle }}</p>
       </header>
 
             <div v-if="notice" class="notice-message" role="status">{{ notice }}</div>
@@ -77,7 +77,7 @@
                     type="button"
                     class="redirect-provider-button"
                     :disabled="loading"
-                    :title="providerDisplayName(provider)"
+                    :data-tooltip="providerDisplayName(provider)"
                     @click="openProvider(provider)"
                   >
                     <component
@@ -118,6 +118,7 @@ import { usePlatformAdminContext } from "../context";
 import { localizedText } from "../localized-text";
 import DomainOptionsPanel from "./DomainOptionsPanel.vue";
 import { forgetLastDomain, getLastDomain, rememberLastDomain } from "./last-domain";
+import { siteTabAppearance, useSiteBrand } from "../site-appearance";
 
 /**
  * 平台唯一登录页（P/#/login）。多域只在凭据签发边界选择；签发成功后由平台认证按角色、许可与
@@ -125,7 +126,14 @@ import { forgetLastDomain, getLastDomain, rememberLastDomain } from "./last-doma
  */
 const { auth } = usePlatformAdminContext();
 const { t, locale } = useI18n();
-const brandLogoUrl = new URL("./ontoplato-mark.svg", document.baseURI).href;
+const siteBrand = useSiteBrand();
+const configuredBrandTitle = computed(() => siteTabAppearance.value.title.trim());
+const loginSubtitle = computed(() => configuredBrandTitle.value || t("signIn.subtitle"));
+const brandLogoUrl = computed(() => {
+  const logo = siteBrand.value.logo;
+  if (!logo || /^(?:data:|blob:|https?:|\/)/iu.test(logo)) return logo || new URL("./ontoplato-mark.svg", document.baseURI).href;
+  return new URL(logo, document.baseURI).href;
+});
 
 const query = hashQuery(window.location.hash);
 const redirect = query.get("redirect");

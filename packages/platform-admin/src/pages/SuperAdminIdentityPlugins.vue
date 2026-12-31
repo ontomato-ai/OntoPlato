@@ -270,7 +270,7 @@ onMounted(loadPlugins);
         <template #default="{ row }">
           <div class="status-cell">
             <el-tag :type="statusTagType(row.status)" size="small">{{ pluginStatusLabel(row.status) }}</el-tag>
-            <span v-if="row.lastError" class="cell-error" :title="row.lastError">{{ row.lastError }}</span>
+            <span v-if="row.lastError" class="cell-error" :data-tooltip="row.lastError">{{ row.lastError }}</span>
           </div>
         </template>
       </el-table-column>

@@ -152,7 +152,7 @@ it.each([
       if (!found || found.disabled) throw new Error("The operation is not ready");
       return found;
     });
-    expect(button.title).toBe(expectedLabel);
+    expect(button.getAttribute("data-tooltip")).toBe(expectedLabel);
     expect(button.getAttribute("aria-label")).toBe(expectedLabel);
     expect(button.textContent?.trim()).toBe("");
     expect(button.querySelector("svg.lucide-wrench")?.getAttribute("width")).toBe("14");

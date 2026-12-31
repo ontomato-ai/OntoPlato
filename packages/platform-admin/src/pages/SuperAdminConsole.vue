@@ -130,7 +130,7 @@ function localeLabel(locale: string) {
           {{ t("superAdmin.changePassword") }}
         </el-button>
         <el-dropdown v-if="preferences.locales.length > 1" trigger="click" @command="preferences.setLocale">
-          <el-button text :icon="Languages" :title="t('lang.switch')" />
+          <el-button text :icon="Languages" :data-tooltip="t('lang.switch')" />
           <template #dropdown>
             <el-dropdown-menu>
               <el-dropdown-item v-for="locale in preferences.locales" :key="locale" :command="locale">
@@ -142,7 +142,7 @@ function localeLabel(locale: string) {
         <el-button
           text
           :icon="preferences.theme.value === 'dark' ? Sun : Moon"
-          :title="preferences.theme.value === 'dark' ? t('theme.light') : t('theme.dark')"
+          :data-tooltip="preferences.theme.value === 'dark' ? t('theme.light') : t('theme.dark')"
           @click="preferences.setTheme(preferences.theme.value === 'dark' ? 'light' : 'dark')"
         />
         <el-popconfirm

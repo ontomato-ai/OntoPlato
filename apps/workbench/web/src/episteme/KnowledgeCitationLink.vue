@@ -9,8 +9,8 @@ const safeHref = computed(() => /^(https?:|mailto:|#|\/(?!\/))/i.test(props.node
 const { text } = useKnowledgeLabels();
 </script>
 <template>
-  <button v-if="citation" type="button" class="knowledge-inline-citation" :disabled="citation.source.availability === 'deleted'" :title="citation.source.availability === 'deleted' ? text('来源已删除', 'Source deleted') : citation.source.title" :aria-label="`${text('查看依据', 'Open source')} ${citation.number}: ${citation.source.title}${citation.source.availability === 'deleted' ? text('（来源已删除）', ' (source deleted)') : ''}`" @click="context?.open(citation.source)">{{ citation.number }}</button>
-  <a v-else-if="safeHref" :href="safeHref" :title="node.title ?? undefined" target="_blank" rel="noopener noreferrer">{{ node.text }}</a>
+  <button v-if="citation" type="button" class="knowledge-inline-citation" :disabled="citation.source.availability === 'deleted'" :data-tooltip="citation.source.availability === 'deleted' ? text('来源已删除', 'Source deleted') : citation.source.title" :aria-label="`${text('查看依据', 'Open source')} ${citation.number}: ${citation.source.title}${citation.source.availability === 'deleted' ? text('（来源已删除）', ' (source deleted)') : ''}`" @click="context?.open(citation.source)">{{ citation.number }}</button>
+  <a v-else-if="safeHref" :href="safeHref" :data-tooltip="node.title ?? undefined" target="_blank" rel="noopener noreferrer">{{ node.text }}</a>
   <span v-else>{{ node.text }}</span>
 </template>
 <style scoped>

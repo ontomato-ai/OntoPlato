@@ -84,6 +84,13 @@
     "value": "تضمين"
   },
   { "key": "panels.modelSettings.types.rerank", "value": "إعادة الترتيب" },
+  { "key": "panels.modelSettings.types.transcription", "value": "تحويل الكلام إلى نص" },
+  { "key": "panels.modelSettings.types.vision", "value": "نموذج الرؤية" },
+  { "key": "panels.modelSettings.fields.transcriptionModel", "value": "نموذج تحويل الكلام إلى نص لقاعدة المعرفة" },
+  { "key": "panels.modelSettings.fields.transcriptionModelHelp", "value": "مطلوب للصوت ومقاطع الفيديو ذات المسار الصوتي." },
+  { "key": "panels.modelSettings.fields.knowledgeVisionModel", "value": "نموذج الرؤية لقاعدة المعرفة" },
+  { "key": "panels.modelSettings.fields.knowledgeVisionModelHelp", "value": "مطلوب للفيديو. اختر نموذج محادثة يدعم إدخال الصور." },
+  { "key": "panels.modelSettings.usage.noMediaModel", "value": "غير مهيأ" },
   {
     "key": "panels.modelSettings.tags.defaultChat",
     "value": "المحادثة الافتراضي"

@@ -502,23 +502,27 @@ public class ModelSettingsController {
     var draft = model(call.input(), settings, connection, current);
     if (!draft.errors().isEmpty()) return refusal("INVALID_MODEL", draft.errors());
     var entry = draft.value();
-    if (entry.containsKey("overrides")) {
+    if (entry.containsKey("overrides") || draft.vision()) {
       String domain = management.require(TEST).getDomainId();
       var describe = runtime.json(domain, "model-describe", "/v1/models/describe", "POST",
           of("target", of("kind", creating ? "connection" : "model", "name", creating ? connection : current),
               "model", entry), null);
-      removeDirectoryOverrides(entry, describe.getJSONObject("description"), creating ? null : call.input().submittedFields());
+      var description = describe.getJSONObject("description");
+      if (entry.containsKey("overrides"))
+        removeDirectoryOverrides(entry, description, creating ? null : call.input().submittedFields());
+      if (draft.vision()) requireVision(entry, description);
     }
     var next = settingsWrite(settings);
     var models = next.getJSONObject("models");
     if (!creating && !current.equals(draft.name())) {
       models.remove(current);
-      for (String field : List.of("defaultModel", "embeddingModel")) {
+      for (String field : List.of("defaultModel", "embeddingModel", "transcriptionModel", "knowledgeVisionModel")) {
         if (current.equals(next.getString(field))) next.put(field, draft.name());
       }
     }
     models.put(draft.name(), entry);
-    for (var field : Map.of("defaultModel", "chat", "embeddingModel", "embedding").entrySet()) {
+    for (var field : Map.of("defaultModel", "chat", "embeddingModel", "embedding",
+        "transcriptionModel", "transcription", "knowledgeVisionModel", "chat").entrySet()) {
       String selected = next.getString(field.getKey());
       if (selected != null && !field.getValue().equals(models.getJSONObject(selected).getString("type")))
         next.put(field.getKey(), null);
@@ -644,6 +648,10 @@ public class ModelSettingsController {
           else if (!Objects.equals(next.getInteger("dimensions"), existing.getInteger("dimensions")))
             notes.add(impactText("embeddingDimensionsChanged"));
         }
+        if (!"transcription".equals(next.getString("type")) && key.equals(settings.getString("transcriptionModel")))
+          notes.add(impactText("clearsTranscription", "name", key));
+        if (!"chat".equals(next.getString("type")) && key.equals(settings.getString("knowledgeVisionModel")))
+          notes.add(impactText("clearsKnowledgeVision", "name", key));
         if (!key.equals(draft.name())) {
           var names = agentReferences(listed, Set.of(key), modelUsagePanel);
           if (!names.isEmpty()) notes.add(impactText("renameAffectsAgents", "from", key, "to", draft.name(), "names", names));
@@ -756,7 +764,7 @@ public class ModelSettingsController {
   }
 
   private static void clearDefaults(JSONObject next, Set<String> removed) {
-    for (String field : List.of("defaultModel", "embeddingModel")) {
+    for (String field : List.of("defaultModel", "embeddingModel", "transcriptionModel", "knowledgeVisionModel")) {
       var model = next.getString(field);
       if (model != null && removed.contains(model)) next.put(field, null);
     }
@@ -767,6 +775,10 @@ public class ModelSettingsController {
     var embedding = settings.getString("embeddingModel");
     if (chat != null && removed.contains(chat)) notes.add(impactText("clearsDefaultChat", "name", chat));
     if (embedding != null && removed.contains(embedding)) notes.add(impactText("clearsEmbedding", "name", embedding));
+    var transcription = settings.getString("transcriptionModel");
+    if (transcription != null && removed.contains(transcription)) notes.add(impactText("clearsTranscription", "name", transcription));
+    var vision = settings.getString("knowledgeVisionModel");
+    if (vision != null && removed.contains(vision)) notes.add(impactText("clearsKnowledgeVision", "name", vision));
   }
 
   private static String agentReferences(List<JSONObject> listed, Set<String> models, ModelUsagePanelReads panel) {

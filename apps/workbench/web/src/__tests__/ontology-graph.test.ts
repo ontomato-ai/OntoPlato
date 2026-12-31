@@ -570,7 +570,7 @@ describe("ontology-graph builtin panel (OG-08 / OG-10 / OG-11)", () => {
 
       // Subsequent reread failure preserves the workspace and previous nodes while showing a compact reader-safe banner.
       failGraph = true;
-      const headerRefreshBtn = element.querySelector<HTMLButtonElement>("button[title='Refresh']")!;
+      const headerRefreshBtn = element.querySelector<HTMLButtonElement>("button[aria-label='Refresh']")!;
       headerRefreshBtn.click();
       await waitFor(() => {
         const banner = element.querySelector("[data-graph-read-error]");

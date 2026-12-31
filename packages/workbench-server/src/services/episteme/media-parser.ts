@@ -9,12 +9,12 @@ import { RuntimeClient } from "../../infrastructure/agent-runtime/client";
 import { HttpError } from "../../utils/errors";
 import { parseKnowledgeDocument, type DocumentParseResult } from "./document-parser";
 import { epistemeError } from "./errors";
+import { knowledgeMediaSupport, requireKnowledgeMedia } from "./media-models";
 
 const run = promisify(execFile);
 const sourceDemuxers = { mp3: "mp3", wav: "wav", m4a: "mov", mp4: "mov", webm: "matroska" } as const;
 const clipMs = 60_000;
 const maxDurationMs = 30 * 60_000;
-const configSchema = z.object({ connection: z.string().trim().min(1), model: z.string().trim().min(1) }).strict();
 const probeSchema = z.object({ format: z.object({ duration: z.coerce.number().positive() }), streams: z.array(z.object({
   index: z.number().int().nonnegative(), codec_type: z.string(), disposition: z.object({ attached_pic: z.number().optional() }).optional(),
 })) });
@@ -23,16 +23,9 @@ type MediaBlock = DocumentParseResult["blocks"][number];
 export interface MediaParseContext { domainId: string; allowTranscription: boolean; userId?: string }
 
 async function transcribe(wav: Buffer, context: MediaParseContext, signal: AbortSignal, locale?: string) {
-  if (!context.allowTranscription) throw epistemeError(403, "PARSER_TRANSCRIPTION_RESTRICTED", locale);
-  let config: z.infer<typeof configSchema> | undefined;
-  try {
-    const domains = JSON.parse(process.env.EPISTEME_TRANSCRIPTION_MODELS ?? "{}");
-    if (domains && Object.hasOwn(domains, context.domainId)) config = configSchema.parse(domains[context.domainId]);
-  } catch { /* Invalid configuration is reported without printing its contents. */ }
-  if (!config) throw epistemeError(422, "PARSER_TRANSCRIPTION_NOT_CONFIGURED", locale);
   try {
     const response = await new RuntimeClient(context.domainId, undefined, context.userId).request("/v1/models/transcribe", "POST",
-      { ...config, wav: wav.toString("base64") }, undefined, signal);
+      { wav: wav.toString("base64") }, undefined, signal);
     return z.object({ text: z.string().max(16_000) }).parse(response).text.trim();
   } catch (error) {
     if (signal.aborted) throw epistemeError(422, "PARSER_TIMEOUT", locale);
@@ -65,6 +58,10 @@ export async function parseKnowledgeMedia(bytes: Uint8Array, filename: string, c
     const audio = streams.find(stream => stream.codec_type === "audio");
     const video = streams.find(stream => stream.codec_type === "video" && stream.disposition?.attached_pic !== 1);
     if (format.kind === "audio" ? !audio || video : !video) throw epistemeError(422, "PARSER_FAILED", locale);
+    if (audio && !context.allowTranscription) throw epistemeError(403, "PARSER_TRANSCRIPTION_RESTRICTED", locale);
+    const support = await knowledgeMediaSupport(context.domainId, context.userId);
+    if (video) requireKnowledgeMedia("video", support, locale);
+    if (audio) requireKnowledgeMedia("audio", support, locale);
     const blocks: MediaBlock[] = [];
     if (audio) for (let startMs = 0; startMs < durationMs; startMs += clipMs) {
       const endMs = Math.min(startMs + clipMs, durationMs);

@@ -163,7 +163,7 @@ describe("the composer's attach button", () => {
     const { root } = composer({ files: false, images: false });
     const button = root.querySelector<HTMLButtonElement>(".composer-attach")!;
     expect(button.getAttribute("aria-disabled")).toBe("true");
-    expect(button.title).toBe(labels.unavailable);
+    expect(button.getAttribute("data-tooltip")).toBe(labels.unavailable);
     button.click();
     await nextTick();
     expect(root.querySelector(".attachment-notice")?.textContent).toContain(labels.unavailable);
@@ -171,7 +171,7 @@ describe("the composer's attach button", () => {
 
   it("offers only images when the agent takes only images", () => {
     const { root } = composer({ files: false, images: true });
-    expect(root.querySelector<HTMLButtonElement>(".composer-attach")!.title).toBe(labels.addImages);
+    expect(root.querySelector<HTMLButtonElement>(".composer-attach")!.getAttribute("data-tooltip")).toBe(labels.addImages);
     expect(root.querySelector<HTMLInputElement>("input[type=file]")!.accept).toBe("image/png,image/jpeg,image/webp,image/gif");
   });
 

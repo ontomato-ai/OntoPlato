@@ -3,6 +3,7 @@ import { onBeforeUnmount, onMounted, ref, type Component } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { getApiKey, getToken, isAuthenticated, platformAuth, setApiKey } from "@ontomato/platform-core/auth";
 import BusinessWorkbench from "./components/BusinessWorkbench.vue";
+import { useSiteBrand } from "@ontomato/platform-admin";
 import { workbenchI18n } from "@ontomato/platform-core/i18n";
 import { PageLoadingPlaceholder } from "@ontomato/platform-shell";
 
@@ -13,6 +14,7 @@ import { PageLoadingPlaceholder } from "@ontomato/platform-shell";
  * 整页送去登录页，这里只恢复已有身份。
  */
 const props = defineProps<{ conversationPanel?: Component }>();
+const siteBrand = useSiteBrand();
 const route = useRoute();
 const router = useRouter();
 
@@ -57,5 +59,10 @@ onBeforeUnmount(() => {
 
 <template>
   <PageLoadingPlaceholder v-if="!authenticated" :label="workbenchI18n().global.t('common.loading')" />
-  <BusinessWorkbench v-else :conversation-panel="props.conversationPanel" default-logo="" default-brand-name="OntoPlato" />
+  <BusinessWorkbench
+    v-else
+    :conversation-panel="props.conversationPanel"
+    :default-logo="siteBrand.logo"
+    :default-brand-name="siteBrand.name"
+  />
 </template>

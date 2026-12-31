@@ -18,7 +18,7 @@ withDefaults(defineProps<{
 </script>
 
 <template>
-  <span class="sdk-status-dot" :data-tone="tone" :title="title" :aria-hidden="ariaHidden ? 'true' : undefined"></span>
+  <span class="sdk-status-dot" :data-tone="tone" :data-tooltip="title" :aria-hidden="ariaHidden ? 'true' : undefined"></span>
 </template>
 
 <style scoped>

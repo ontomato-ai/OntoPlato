@@ -84,6 +84,13 @@
     "value": "向量"
   },
   { "key": "panels.modelSettings.types.rerank", "value": "重排序" },
+  { "key": "panels.modelSettings.types.transcription", "value": "语音转写" },
+  { "key": "panels.modelSettings.types.vision", "value": "视觉模型" },
+  { "key": "panels.modelSettings.fields.transcriptionModel", "value": "知识库语音转写模型" },
+  { "key": "panels.modelSettings.fields.transcriptionModelHelp", "value": "用于音频和带音轨的视频。" },
+  { "key": "panels.modelSettings.fields.knowledgeVisionModel", "value": "知识库视觉模型" },
+  { "key": "panels.modelSettings.fields.knowledgeVisionModelHelp", "value": "用于理解视频画面。请选择支持图像输入的对话模型。" },
+  { "key": "panels.modelSettings.usage.noMediaModel", "value": "未配置" },
   {
     "key": "panels.modelSettings.tags.defaultChat",
     "value": "默认对话"

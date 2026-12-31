@@ -197,7 +197,7 @@ const tagEntry = computed(() => {
         v-for="(option, index) in control.options"
         :key="index"
         class="sdk-form-select-checkbox-item"
-        :title="option.disabledReason ?? undefined"
+        :data-tooltip="option.disabledReason ?? undefined"
       >
         <el-checkbox
           :value="optionKey(option, index)"
