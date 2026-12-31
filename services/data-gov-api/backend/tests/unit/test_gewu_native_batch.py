@@ -178,6 +178,16 @@ class BatchTests(unittest.IsolatedAsyncioTestCase):
         payload = json.loads(self.post.await_args.kwargs["content"])
         self.assertEqual(payload["operations"], [migration])
 
+    async def test_migrate_allows_explicitly_approved_unmapped_attribute(self):
+        migration = dict(kind="change_column_type", className="Unit", attributeName="legacy_note", newType="text")
+        approval = dict(self.approval, fields={"Unit": ["id"]}, edges={}, migrations=[migration])
+        self.post.return_value = httpx.Response(200, json=dict(adapterType="postgresql", applied=[migration]))
+        with patch.object(api.settings, "GEWU_NATIVE_APPROVAL", json.dumps(approval)):
+            receipt = await self.send(kind="migrate", name="schema", rows=[], migrations=[migration])
+        self.assertEqual(receipt["adapterType"], "postgresql")
+        payload = json.loads(self.post.await_args.kwargs["content"])
+        self.assertEqual(payload["operations"], [migration])
+
     async def test_object_and_relation_delete_payloads(self):
         self.post.return_value = httpx.Response(200, json=dict(
             adapterType="postgresql", operation="delete", requested=1, affected=1))

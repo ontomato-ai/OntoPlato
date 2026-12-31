@@ -249,14 +249,9 @@ def dispatch_for(batch: Batch, scope: Approval) -> tuple[str, str, dict]:
         require(len(operations) == 1, "migrate 每次只能提交一个显式迁移操作", 422)
         require(operations[0] in approved, "原生迁移范围与审批不一致", 403)
         operation = operations[0]
-        if operation["kind"] == "rename_table":
-            require(operation["newName"] in scope.fields, "迁移目标对象不在已审核范围内", 403)
-        elif operation["kind"] == "rename_column":
-            fields = set(scope.fields.get(operation["className"], []))
-            require(operation["newName"] in fields, "迁移目标属性不在已审核范围内", 403)
-        else:
-            fields = set(scope.fields.get(operation["className"], []))
-            require(operation["attributeName"] in fields, "迁移目标属性不在已审核范围内", 403)
+        # ``fields`` is the data-write contract for mapped attributes. Explicitly
+        # approved migrations may also touch an unmapped attribute whose schema
+        # change is listed in ``GEWU_NATIVE_APPROVAL.migrations``.
         return "migrate", "migrate", {"domainId": batch.domain_id, "operations": operations}
     require(not batch.class_names and not batch.relationship_names and not batch.migrations,
             "数据批次不接收结构参数", 422)
