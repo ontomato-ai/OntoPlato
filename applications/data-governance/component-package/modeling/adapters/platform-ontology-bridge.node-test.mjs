@@ -155,3 +155,11 @@ test('GEWU-R7 publish version modal stays separate from OntoPlato platform publi
   assert.doesNotMatch(modal, /发布到 OntoPlato|platformPublish|publish-platform|platform-publish/)
   assert.doesNotMatch(view, /platformOntologyPublish|publishPlatformOntologyDefinition|publish-platform|platform-publish/)
 })
+
+test('GEWU-R8 composer context resources use project search and expose only ontology objects', () => {
+  const build = readFileSync(new URL('../build.mjs', import.meta.url), 'utf8')
+  assert.match(build, /searchContextResources\(\{query:''\}\)/)
+  assert.match(build, /localOntologyResources=computed\(\(\)=>resources\.value\.filter\(item=>item\.type==='ontology_object'\)/)
+  assert.match(build, /!\[[^\]]*'ontology_attribute'[^\]]*'ontology_relationship'[^\]]*\]\.includes\(row\.type\)/)
+  assert.doesNotMatch(build, /composerResources=computed\(\(\)=>\[\.\.\.resources\.value/)
+})

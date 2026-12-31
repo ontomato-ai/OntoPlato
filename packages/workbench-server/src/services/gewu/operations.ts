@@ -558,7 +558,7 @@ export async function invokeGeWu(host: PanelOperationHost, name: string, input: 
   const session = name === "composerOptions" || name === "conversationAgentId"
     ? null : await governanceSession(executor.owner);
   const methods = modelingMethods({ projectId: session?.projectId ?? 0 }, async (path, options = {}) => {
-    if (!session || !/^\/v1\/(?:auth|projects|ontology|data-access|knowledge|analytics-semantics|quality|file-onboarding)\//.test(path)
+    if (!session || !(path === "/v1/ai/conversations/context-resources/search" || /^\/v1\/(?:auth|projects|ontology|data-access|knowledge|analytics-semantics|quality|file-onboarding)\//.test(path))
         || /(?:^|\/)\.{1,2}(?:\/|$)|%2[ef]|%5c|[\\#]/i.test(path.split("?")[0]!)) rejectScope();
     const url = new URL(governanceApiBase() + "/api" + path);
     const pid = session.projectId;

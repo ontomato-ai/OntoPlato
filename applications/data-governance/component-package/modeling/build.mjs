@@ -803,8 +803,9 @@ async function locate(item){
  shellLayout.rightVisible=true;selected.value=item.key;await nextTick()
  if(item.focus)graphRef.value?.navigateToNode(item.focus);else graphRef.value?.navigateToRelation(item.id)
 }
-function addMention(item){if(item.type==='skill')return;mentionKey.value=item.key;void locate(item)}
-function removeMention(key){if(current.value&&mentionKey.value===current.value.key&&current.value.type+':'+current.value.id===key){selected.value=null;mentionKey.value=''}}
+function mentionKeyOf(item){return item?.type&&item?.id!=null?item.type+':'+item.id:String(item?.resource_key||item?.key||'')}
+function addMention(item){if(!item||item.type==='skill')return;mentionKey.value=mentionKeyOf(item);if(item.type!=='ontology_object')return;const node=resources.value.find(row=>row.type==='ontology_object'&&String(row.id)===String(item.id||item.metadata?.entity_key||''));if(node)void locate(node)}
+function removeMention(key){if(mentionKey.value===key)mentionKey.value='';if(current.value&&current.value.type+':'+current.value.id===key)selected.value=null}
 function choose(kind,key){selected.value=key?kind+':'+key:null}
 function domainName(id){return graph.value.domains.find(d=>d.id===id)?.name||id}
 host.upload=(key,file)=>requireBridge().upload(key,file)
@@ -926,9 +927,33 @@ watch(composerAgentId,()=>{
  void loadComposerOptions()
 },{immediate:true})
 provide('gewu.composer',{config:composerConfig,refresh:loadComposerOptions})
-const composerResources=computed(()=>[...resources.value,...(composerConfig.value?.skills||[])])
-function searchComposerResources({trigger}={}){
- if(trigger==='skill')void (entryAgent.value?loadComposerOptions():resolveEntryAgent())
+const mentionResources=ref([])
+let mentionResourceKey='',mentionResourceTicket=0,mentionResourceLoading=false
+const localOntologyResources=computed(()=>resources.value.filter(item=>item.type==='ontology_object').map(item=>({...item,type:'ontology_object',key:'ontology_object:'+item.id,resource_key:'ontology_object:'+item.id,resource_id:item.id,subtitle:String(item.record?.classDesc||item.record?.description||'')})))
+const composerResources=computed(()=>[...localOntologyResources.value,...mentionResources.value,...(composerConfig.value?.skills||[])])
+async function loadMentionResources({force=false}={}){
+ const pid=Number(nativeModelContext.value.projectId||changeProjectId.value||0),oid=Number(nativeModelContext.value.ontologyId||0)
+ if(!pid)return
+ const key=pid+':'+oid
+ if(!force&&mentionResourceKey===key)return
+ if(mentionResourceLoading&&!force)return
+ if(mentionResourceKey!==key){mentionResources.value=[];mentionResourceKey=''}
+ const ticket=++mentionResourceTicket
+ mentionResourceLoading=true
+ try{
+  const bridge=requireBridge()
+  if(typeof bridge.searchContextResources!=='function')return
+  const payload=await bridge.searchContextResources({query:''})
+  if(ticket!==mentionResourceTicket)return
+  const rows=Array.isArray(payload?.resources)?payload.resources:[]
+  mentionResources.value=rows.filter(row=>row&&typeof row==='object'&&row.type&&!['ontology_object','ontology_attribute','ontology_relationship','skill'].includes(row.type)).map(row=>{const resourceKey=String(row.resource_key||row.key||(row.type+':'+String(row.id||'')));return {...row,key:resourceKey,resource_key:resourceKey,title:row.title||row.label||String(row.id||'')}})
+  mentionResourceKey=key
+ }catch{ if(ticket===mentionResourceTicket){mentionResources.value=[];mentionResourceKey=''} }
+ finally{ if(ticket===mentionResourceTicket)mentionResourceLoading=false }
+}
+function searchComposerResources({trigger,query}={}){
+ if(trigger==='skill'){void (entryAgent.value?loadComposerOptions():resolveEntryAgent());return}
+ if(trigger==='@'&&!String(query||'').trim())void loadMentionResources({force:true})
 }
 ${runtimeHelpers}
 let graphRead=0
@@ -1386,6 +1411,7 @@ async function applySession(key){
  drafts.delete(key)
 }
 const interrupt=computed(()=>interruptOf(question.value))
+watch(()=>[scopeId.value,Number(nativeModelContext.value.ontologyId||0)],([pid])=>{if(pid)void loadMentionResources()},{immediate:true})
 const turns=computed(()=>conversationTurns(items.value,interrupt.value,
  !busy.value&&!input.value&&!uploads.value.length&&modelingSession.value?recovery.value:null,runs.value))
 // Reconcile the authorized history and DataGov model on return. Never
