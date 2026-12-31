@@ -3644,7 +3644,7 @@ class PipelineOrchestrator:
     def _is_target_row_error(exc: Exception) -> bool:
         """目标库单行数据错误（可跳过）与连接/事务故障（必须上抛）的区分。"""
 
-        if getattr(exc, "code", "") == "sql_attribute_binding_invalid" or hasattr(exc, "schema_operation_errors"):
+        if getattr(exc, "code", "") in {"sql_attribute_binding_invalid", "platform_batch_refused"} or hasattr(exc, "schema_operation_errors"):
             return False
         sqlstate = str(getattr(exc, "sqlstate", None) or getattr(exc, "pgcode", None) or "")
         if sqlstate:

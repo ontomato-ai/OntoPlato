@@ -9,7 +9,7 @@ import {
 } from "@ontomato/agent-shell-ui";
 import { agentHostErrorSchema } from "@ontomato/contracts/agent-host";
 import { EXECUTION_CONTEXT_HEADER, previewExecutionContextHeader } from "@ontomato/contracts/execution-context";
-import { panelOperationSettingsSchema, panelQuestionDispatchResponseSchema } from "@ontomato/contracts/panel-agent";
+import { panelOperationSettingsSchema, panelQuestionDispatchResponseSchema, panelUnsettledGewuWritesResponseSchema, reconcilePanelOperationWriteResponseSchema, type PanelQuestionSettlement } from "@ontomato/contracts/panel-agent";
 import {
   assistantDatasetSourceSchema,
   assistantFeedbackListSchema,
@@ -131,6 +131,17 @@ export function createPanelOperationSettings(): ShellPanelOperationsPort {
         {},
       ));
     },
+    async readUnsettledWrites() {
+      return panelUnsettledGewuWritesResponseSchema.parse(
+        await nodeApiGet("/panel-operations/unsettled-writes"),
+      );
+    },
+    async reconcileUnsettledWrite(intentId) {
+      return reconcilePanelOperationWriteResponseSchema.parse(await nodeApiPost(
+        `/panel-operations/intents/${encodeURIComponent(intentId)}/reconcile-write`,
+        { confirm: true },
+      ));
+    },
     async cancelPendingQuestionIntent(questionId, reason) {
       return (await nodeApiPost(
         `/panel-operations/questions/${encodeURIComponent(questionId)}/cancel-if-pending`,
@@ -141,6 +152,8 @@ export function createPanelOperationSettings(): ShellPanelOperationsPort {
         kind?: "settled-notice" | "cancelled" | "already-settled";
         code?: string;
         message?: string;
+        status?: PanelQuestionSettlement["status"];
+        outcome?: PanelQuestionSettlement["outcome"];
       };
     },
   };

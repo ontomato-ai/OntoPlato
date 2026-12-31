@@ -116,4 +116,17 @@ describe("the production web mount", () => {
       expect(miss.body.equals(INDEX)).toBe(false);
     }
   });
+
+  it("never redirects session artifact paths to the SPA home page", async () => {
+    for (const pathname of [
+      "/outputs/%E6%95%B0%E6%8D%AE%E6%BA%90%E8%AF%AD%E4%B9%89%E8%AF%86%E5%88%AB%E6%B8%85%E5%8D%95.md",
+      "/outputs/missing.csv",
+      "/outputs/missing",
+    ]) {
+      const miss = await get(pathname);
+      expect(miss.status, pathname).toBe(404);
+      expect(miss.headers.location, pathname).toBeUndefined();
+      expect(miss.body.equals(INDEX), pathname).toBe(false);
+    }
+  });
 });

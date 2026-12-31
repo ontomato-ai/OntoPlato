@@ -2,6 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
+import { preserveEarlierHistoryAnchor } from '../../../ui/src/utils/chatScrollAnchor.js'
+import { earlierHistoryTopThreshold, shouldRequestEarlierHistory } from '../../../ui/src/utils/chatEarlierHistory.js'
+import { conversationTurns } from './conversation-projection.mjs'
 
 const vue = createRequire(new URL('../../../ui/package.json', import.meta.url))('vue')
 const { ref, computed, watch, nextTick, effectScope } = vue
@@ -38,10 +41,15 @@ async function setup(t) {
   const state = { A: history('A'), B: history('B', 'stopped', 'only B') }
   const session = {value: ref({primaryKey: 'A'}), async set(target) {this.value.value = target; return true}}
   const calls = []
-  const reads = {count: 0}
+  const reads = {count: 0, calls: []}
   const operations = {send: true, cancel: true, answer: true, createSession: true, rename: true, stageFile: true}
   const member = {key: 'modeling', projection: {operations}, data: {
-    read: async (_, params, {sessionTarget}) => { reads.count += 1; return state[sessionTarget.primaryKey] },
+    read: async (_, params, {sessionTarget}) => {
+      reads.count += 1
+      reads.calls.push({key: sessionTarget.primaryKey, params: {...(params || {})}})
+      const value = state[sessionTarget.primaryKey]
+      return typeof value === 'function' ? value(params || {}) : value
+    },
   }}
   const host = {upload: async () => ({uploadId: 'u1'}), instance: {
     memberPathOf: () => [], operationIdOf: (_, name) => name,
@@ -555,4 +563,259 @@ test('attachment envelope preserves references and body while validation rejects
     assert.equal(item.content, content)
     assert.equal(item.files, undefined)
   }
+})
+
+const messageRecord = (seq, content) => ({
+  id: 'm' + seq,
+  runId: 'r' + Math.ceil(seq / 2),
+  messageSeq: seq,
+  contextSeq: seq,
+  message: {
+    role: seq % 2 === 1 ? 'user' : 'assistant',
+    content: content || (seq % 2 === 1 ? 'question ' + seq : 'answer ' + seq),
+    timestamp: seq,
+  },
+})
+
+const boundedHistory = (key, seqs, {olderCursor = null, contents = {}} = {}) => ({
+  status: 'ready',
+  value: {
+    session: {id: key, title: '【格物】' + key, agentId: 'agent'},
+    latestRun: null,
+    pendingQuestions: [],
+    messages: seqs.map(seq => messageRecord(seq, contents[seq])),
+    runs: [],
+    page: {
+      olderCursor,
+      nextCursor: null,
+      throughCursor: key + ':' + (seqs.at(-1) || 0),
+      messageSeq: seqs.at(-1) || 0,
+    },
+  },
+})
+
+test('earlier history uses the real before cursor, deduplicates pages, survives interleaved polling, and anchors scroll', async t => {
+  const chat = await setup(t)
+  await settle()
+  const firstOlder = Promise.withResolvers()
+  const secondOlder = Promise.withResolvers()
+  let tail = boundedHistory('A', [9, 10, 11, 12], {olderCursor: 'A:9'})
+  chat.state.A = (params = {}) => {
+    if (params.before === 'A:9') return firstOlder.promise
+    if (params.before === 'A:5') return secondOlder.promise
+    return tail
+  }
+  await chat.refreshHistory()
+  assert.deepEqual(chat.items.value.map(item => item.id), ['m9', 'm10', 'm11', 'm12'])
+  assert.equal(chat.hasEarlierHistory.value, true)
+
+  const first = chat.loadEarlier()
+  await settle()
+  assert.equal(chat.loadingEarlier.value, true)
+  assert.deepEqual(chat.reads.calls.at(-1), {key: 'A', params: {before: 'A:9'}})
+  firstOlder.resolve(boundedHistory('A', [5, 6, 7, 8], {olderCursor: 'A:5'}))
+  assert.equal(await first, true)
+  assert.equal(chat.loadingEarlier.value, false)
+  assert.deepEqual(chat.items.value.map(item => item.id), ['m5', 'm6', 'm7', 'm8', 'm9', 'm10', 'm11', 'm12'])
+
+  const second = chat.loadEarlier()
+  await settle()
+  assert.deepEqual(chat.reads.calls.at(-1), {key: 'A', params: {before: 'A:5'}})
+  assert.equal(chat.loadingEarlier.value, true)
+  tail = boundedHistory('A', [10, 11, 12, 13], {
+    olderCursor: 'A:10',
+    contents: {12: 'answer 12 latest'},
+  })
+  await chat.refreshHistory()
+  assert.equal(chat.loadingEarlier.value, true, 'a tail poll must not clear an in-flight older request')
+  assert.deepEqual(chat.items.value.map(item => item.id), ['m5', 'm6', 'm7', 'm8', 'm9', 'm10', 'm11', 'm12', 'm13'])
+  assert.equal(chat.items.value.find(item => item.id === 'm12').content, 'answer 12 latest')
+
+  secondOlder.resolve(boundedHistory('A', [1, 2, 3, 4, 5], {olderCursor: null}))
+  assert.equal(await second, true)
+  assert.equal(chat.loadingEarlier.value, false)
+  assert.equal(chat.hasEarlierHistory.value, false)
+  assert.deepEqual(chat.items.value.map(item => item.id), ['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8', 'm9', 'm10', 'm11', 'm12', 'm13'])
+  assert.equal(new Set(chat.items.value.map(item => item.id)).size, chat.items.value.length)
+  assert.equal(chat.items.value.find(item => item.id === 'm12').content, 'answer 12 latest')
+
+  const readsBeforeStop = chat.reads.count
+  assert.equal(await chat.loadEarlier(), false)
+  assert.equal(chat.reads.count, readsBeforeStop, 'an exhausted history must stop requesting older pages')
+
+  const turns = conversationTurns(chat.items.value, null, null, chat.runs.value)
+  assert.equal(turns.length, 7)
+  const renderedIds = turns.flatMap(turn => turn.sections.flatMap(section => section.items.map(item => item.id)))
+  assert.equal(new Set(renderedIds).size, renderedIds.length)
+  assert.equal(turns.at(-1).sections[0].items[0].id, 'm13')
+
+  assert.equal(preserveEarlierHistoryAnchor({previousScrollHeight: 1000, scrollHeight: 1320, scrollTop: 40}), 360)
+  assert.equal(preserveEarlierHistoryAnchor({previousScrollHeight: 1320, scrollHeight: 1400, scrollTop: 360}), 440)
+  assert.match(build, /:has-earlier-history="hasEarlierHistory"/)
+  assert.match(build, /:loading-earlier="loadingEarlier"/)
+  assert.match(build, /:earlier-history-error="earlierHistoryError"/)
+  assert.match(build, /:auto-load-earlier="true"/)
+  assert.match(build, /@load-earlier="loadEarlier"/)
+  assert.doesNotMatch(build, /watch\(\[items,notice\][^\n]*scrollTop=el\.scrollHeight/)
+  const chatView = await readFile(new URL('../../../ui/src/components/ai/ChatView.vue', import.meta.url), 'utf8')
+  assert.match(chatView, /shouldAutoFollowLatest\.value = false/)
+  assert.match(chatView, /preserveEarlierHistoryAnchor/)
+})
+
+test('reconnect repairs a multi-page cursor gap in order without losing older history or looping', async t => {
+  const chat = await setup(t)
+  await settle()
+  let tail = boundedHistory('A', [9, 10, 11, 12], { olderCursor: 'A:9' })
+  const repairPage = (seqs, nextCursor, throughCursor) => {
+    const page = boundedHistory('A', seqs, { olderCursor: 'A:' + seqs[0] })
+    page.value.page = { ...page.value.page, nextCursor, throughCursor }
+    return page
+  }
+  chat.state.A = (params = {}) => {
+    if (params.after === 'A:12' && params.through === 'A:24') return repairPage([13, 14, 15, 16], 'A:16', 'A:24')
+    if (params.after === 'A:16' && params.through === 'A:24') return repairPage([17, 18, 19, 20], 'A:20', 'A:24')
+    if (params.after === 'A:20' && params.through === 'A:24') return repairPage([21, 22, 23, 24], null, 'A:24')
+    return tail
+  }
+  await chat.refreshHistory()
+  assert.equal(chat.hasEarlierHistory.value, true)
+  tail = boundedHistory('A', [25, 26, 27, 28], { olderCursor: 'A:24' })
+  await chat.refreshHistory()
+  assert.deepEqual(chat.items.value.map(item => item.id), [
+    'm9', 'm10', 'm11', 'm12', 'm13', 'm14', 'm15', 'm16',
+    'm17', 'm18', 'm19', 'm20', 'm21', 'm22', 'm23', 'm24',
+    'm25', 'm26', 'm27', 'm28',
+  ])
+  assert.equal(new Set(chat.items.value.map(item => item.id)).size, 20)
+  assert.equal(chat.hasEarlierHistory.value, true, 'preserve the old older cursor for still-earlier pages')
+  const repairReads = chat.reads.calls.filter(call => call.params.after)
+  assert.deepEqual(repairReads.map(call => call.params), [
+    { after: 'A:12', through: 'A:24' },
+    { after: 'A:16', through: 'A:24' },
+    { after: 'A:20', through: 'A:24' },
+  ])
+
+  let loopReads = 0
+  chat.state.A = (params = {}) => {
+    if (params.after) { loopReads += 1; return repairPage([25, 26], 'A:25', 'A:26') }
+    return params.before ? boundedHistory('A', [1, 2], { olderCursor: null }) : boundedHistory('A', [27, 28], { olderCursor: 'A:26' })
+  }
+  await chat.refreshHistory()
+  assert.ok(loopReads <= 3, 'a non-advancing repair cursor must be bounded by the guard')
+  assert.equal(chat.loading.value, false)
+})
+test('switching or resetting a session clears pagination and drops late earlier responses', async t => {
+  const chat = await setup(t)
+  await settle()
+  const lateA = Promise.withResolvers()
+  const lateB = Promise.withResolvers()
+  const tailA = boundedHistory('A', [3, 4], {olderCursor: 'A:3'})
+  const tailB = boundedHistory('B', [11, 12], {olderCursor: 'B:11'})
+  chat.state.A = (params = {}) => params.before === 'A:3' ? lateA.promise : tailA
+  chat.state.B = (params = {}) => params.before === 'B:11' ? lateB.promise : tailB
+
+  await chat.changeSession('B')
+  await settle()
+  await chat.changeSession('A')
+  await settle()
+  assert.deepEqual(chat.items.value.map(item => item.id), ['m3', 'm4'])
+  assert.equal(chat.hasEarlierHistory.value, true)
+
+  const pendingA = chat.loadEarlier()
+  await settle()
+  assert.deepEqual(chat.reads.calls.at(-1), {key: 'A', params: {before: 'A:3'}})
+  assert.equal(chat.loadingEarlier.value, true)
+
+  await chat.changeSession('B')
+  await settle()
+  assert.deepEqual(chat.items.value.map(item => item.id), ['m11', 'm12'])
+  assert.equal(chat.loadingEarlier.value, false)
+  assert.equal(chat.hasEarlierHistory.value, true)
+
+  const pendingB = chat.loadEarlier()
+  await settle()
+  await chat.changeSession(null)
+  await settle()
+  assert.deepEqual(chat.items.value, [])
+  assert.equal(chat.loadingEarlier.value, false)
+  assert.equal(chat.hasEarlierHistory.value, false)
+
+  lateA.resolve(boundedHistory('A', [1, 2], {olderCursor: null}))
+  lateB.resolve(boundedHistory('B', [9, 10], {olderCursor: null}))
+  assert.equal(await pendingA, false)
+  assert.equal(await pendingB, false)
+  await settle()
+  assert.deepEqual(chat.items.value, [])
+  assert.equal(chat.loadingEarlier.value, false)
+})
+
+test('a failed earlier-history read keeps the cursor for an explicit retry', async t => {
+  const chat = await setup(t)
+  await settle()
+  let attempts = 0
+  const tail = boundedHistory('A', [7, 8], {olderCursor: 'A:7'})
+  const older = boundedHistory('A', [5, 6], {olderCursor: null})
+  chat.state.A = (params = {}) => {
+    if (params.before !== 'A:7') return tail
+    attempts += 1
+    if (attempts === 1) throw new Error('temporary history outage')
+    return older
+  }
+  await chat.refreshHistory()
+  assert.equal(await chat.loadEarlier(), false)
+  assert.equal(chat.loadingEarlier.value, false)
+  assert.equal(chat.hasEarlierHistory.value, true)
+  assert.equal(chat.earlierHistoryError.value, true)
+  assert.match(chat.notice.value, /更早的记录加载失败，请重试/)
+  assert.equal(await chat.loadEarlier(), true)
+  assert.equal(chat.earlierHistoryError.value, false)
+  assert.equal(attempts, 2)
+  assert.equal(chat.loadingEarlier.value, false)
+  assert.equal(chat.hasEarlierHistory.value, false)
+  assert.deepEqual(chat.items.value.map(item => item.id), ['m5', 'm6', 'm7', 'm8'])
+})
+
+test('tail polling merges loaded older pages into one page update without a tail-only intermediate', async t => {
+  const chat = await setup(t)
+  await settle()
+  let tail = boundedHistory('A', [3, 4], {olderCursor: 'A:3'})
+  chat.state.A = (params = {}) => params.before === 'A:3'
+    ? boundedHistory('A', [1, 2], {olderCursor: null})
+    : tail
+  await chat.refreshHistory()
+  assert.equal(await chat.loadEarlier(), true)
+  assert.deepEqual(chat.items.value.map(item => item.id), ['m1', 'm2', 'm3', 'm4'])
+  const seen = []
+  const stop = watch(chat.items, items => seen.push(items.map(item => item.id)), {flush: 'sync'})
+  tail = boundedHistory('A', [4, 5], {olderCursor: 'A:4', contents: {4: 'answer 4 latest'}})
+  await chat.refreshHistory()
+  stop()
+  assert.equal(seen.length, 1, 'one merged page assignment must replace the old tail/merge two-step state')
+  assert.deepEqual(seen[0], ['m1', 'm2', 'm3', 'm4', 'm5'])
+  assert.equal(chat.items.value.find(item => item.id === 'm4').content, 'answer 4 latest')
+})
+
+test('optional scroll-near-top loading is opt-in and rejects initialization, positioning, failure, and concurrent states', () => {
+  const ready = {enabled: true, armed: true, hasEarlierHistory: true, scrollTop: 40, clientHeight: 600}
+  assert.equal(shouldRequestEarlierHistory(ready), true)
+  assert.equal(earlierHistoryTopThreshold(600), 108)
+  for (const patch of [
+    {enabled: false}, {armed: false}, {hasEarlierHistory: false}, {positioning: true},
+    {failed: true}, {pending: true}, {loadingEarlier: true}, {historyLoading: true}, {loading: true},
+  ]) assert.equal(shouldRequestEarlierHistory({...ready, ...patch}), false, JSON.stringify(patch))
+  assert.equal(shouldRequestEarlierHistory({...ready, scrollTop: 140, clientHeight: 600}), false)
+})
+
+test('switching sessions clears an earlier-history failure state', async t => {
+  const chat = await setup(t)
+  await settle()
+  chat.state.A = (params = {}) => params.before === 'A:7'
+    ? Promise.reject(new Error('temporary history outage'))
+    : boundedHistory('A', [7, 8], {olderCursor: 'A:7'})
+  await chat.refreshHistory()
+  assert.equal(await chat.loadEarlier(), false)
+  assert.equal(chat.earlierHistoryError.value, true)
+  await chat.changeSession('B')
+  await settle()
+  assert.equal(chat.earlierHistoryError.value, false)
 })

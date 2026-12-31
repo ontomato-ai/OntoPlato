@@ -27,6 +27,13 @@ def has_relationship_materialization_driver_table(relationship_rule: Any) -> boo
     return bool(relationship_rule_materialization_driver_table(relationship_rule))
 
 
+def non_materialized_relationship(item: Any) -> bool:
+    """A deferred definition is not a row writer, even if a legacy rule remains."""
+    mode = str(_relationship_value(item, "materialization_mode") or "").strip().lower()
+    definition = _as_dict(_relationship_value(item, "relationship_definition"))
+    return mode in {"semantic_only", "deferred"} or definition.get("realization") in {"semantic_only", "deferred"}
+
+
 def requires_relationship_materialization(relationship_rule: Any) -> bool:
     """Return whether a relationship rule is an executable row-materialization rule.
 
@@ -273,10 +280,7 @@ def find_relationship_identity_expression_conflicts(
     }
     conflicts: list[dict[str, Any]] = []
     for relationship in relationships:
-        materialization_mode = str(
-            _relationship_value(relationship, "materialization_mode") or "source_backed"
-        ).strip().lower()
-        if materialization_mode == "semantic_only":
+        if non_materialized_relationship(relationship):
             # Semantic edges intentionally have no executable endpoint
             # expressions; identity consistency is enforced when they are
             # later promoted to source-backed materialization.

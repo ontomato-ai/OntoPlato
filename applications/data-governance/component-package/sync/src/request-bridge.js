@@ -45,12 +45,15 @@ async function perform(config = {}) {
   const bridge = getSyncPlatformBridge()
   if (!bridge) throw new Error('数据同步平台上下文尚未就绪')
   try {
-    return await bridge.request({ method, url, params: config.params, body: config.data })
+    return await bridge.request({ method, url, params: config.params, body: config.data, isCurrent: config.context })
   } catch (error) {
     const detail = error?.detail
     const wrapped = new Error(error?.message || formatApiErrorDetail(detail))
     wrapped.apiDetail = detail || null
     wrapped.status = error?.status
+    wrapped.code = error?.code || ''
+    wrapped.outcomeKind = error?.outcomeKind || ''
+    wrapped.outcome = error?.outcome || null
     throw wrapped
   }
 }

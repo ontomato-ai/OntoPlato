@@ -16,6 +16,14 @@ DataGov provides a governance workbench and a data synchronization entry as a pl
 - `datagov-backend` and `datagov-worker` resolve the verified platform domain from project ownership and call `agent-runtime`'s inference-only per-domain endpoints (authenticated by `DATAGOV_MODEL_INFERENCE_TOKEN`) for the domain's default chat and embedding models. Changes or key rotations in platform settings take effect on the next request without restarting services, with strict domain isolation.
 - When a domain has no platform default model configured, members who hold platform model-configuration management access see a link to **System settings → Model configuration**; members without that permission see a prompt to contact their domain administrator with no broken navigation button.
 
+## Modeling, publishing and syncing instances
+
+In GeWu chat, ask the modeling assistant to check object identity, field mappings and relationships in the current draft. For a new object with one unambiguous table and a declared physical primary key, all key fields in their declared order can form a stable identifier. Identifiers from different channels are not automatically interchangeable. Confirm the cross-source matching rule first. Semantic-only and deferred relationships remain in the definition and do not write instance foreign keys.
+
+**Publish ontology to OntoPlato** updates JSONRule from the saved draft. It does not require a formal GeWu version or dispatch instance data. **Data publishing** is separate. For the OntoPlato native instance target, select an explicitly published version that passed validation. Only manual full sync is supported. Do not substitute an ordinary database target for an unbound, unverified or unapproved native target.
+
+Native writes are disabled by default. Administrators must configure the same project in DataGov and the sync service, pin the isolated PostgreSQL destination actually used by the project domain in the sync service, and approve the specific plan in DataGov. A successful read-only connection check is not permission to write a batch. Recheck after changes to domain configuration, version or mappings.
+
 ## Deployment and verification
 
 1. Follow [Install OntoPlato](../deployment/install.md) to deploy the platform, append `deploy/docker-compose.datagov.yml` to `COMPOSE_FILE` in `.env`, and run `python3 deploy/prepare-env.py .env`. Missing DataGov and platform shared secrets, including `ONTOMATO_QUERY_SERVICE_TOKEN`, are generated while existing values are preserved. Internal DataGov/sync URLs and PostgreSQL connection URLs are derived by the overlay. Start the governance backend, workers, Redis, and sync engine. The standard `Images` pipeline builds `ontoplato-data-gov-api`, `ontoplato-sync-engine`, and `ontoplato-data-gov-dag`. The DAG worker uses the sync-engine source with Node 24 and JDK 21. Governance and sync UI bundles are packaged inside `ontoplato-data-gov-api`.

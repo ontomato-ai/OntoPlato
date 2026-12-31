@@ -90,7 +90,7 @@ def read_template_workbook_tables(
 ) -> list[Dict[str, Any]]:
     """按模板声明把工作簿读成 [{table_name, columns, rows}]（跳过说明类 Sheet 与关系 Sheet）。
 
-    支持 `.xlsx`（每个数据 Sheet = 一张表）与 `.csv` / `.tsv`（**一个文件 = 一张表**，
+    支持 `.xlsx` / `.xls`（每个数据 Sheet = 一张表）与 `.csv` / `.tsv`（**一个文件 = 一张表**，
     表名取文件名，可用 `table_name` 覆盖）。CSV 沿用同一套表头约定：第 1 行字段名、
     第 2 行中文名、第 3 行类型、第 4 行起数据——脚本产物（真机上就是 CSV）可以直接导入，
     不需要先转成 Excel。
@@ -141,6 +141,60 @@ def read_template_workbook_tables(
             data_start_row=data_start_row,
         )
         return [single] if single else []
+
+    if suffix == ".xls":
+        # Legacy binary Excel cannot go through openpyxl; share the pandas+xlrd path with file ingestion and template layout
+        # and read each sheet into the same row matrix as xlsx before applying the same layout/header logic.
+        try:
+            import pandas as pd
+        except Exception as exc:  # pragma: no cover - dependency is available in runtime
+            raise ValueError("缺少 pandas/xlrd，无法读取旧版 Excel 文件") from exc
+        excel_file = pd.ExcelFile(str(file_path))
+        try:
+            sheets: list[tuple[str, list[list[Any]]]] = []
+            for sheet_name in excel_file.sheet_names:
+                frame = pd.read_excel(str(file_path), sheet_name=sheet_name, header=None)
+                rows = [
+                    [
+                        _json_safe_cell(None if value is None or pd.isna(value) else value)
+                        for value in row
+                    ]
+                    for row in frame.values.tolist()
+                ]
+                sheets.append((str(sheet_name), rows))
+        finally:
+            close = getattr(excel_file, "close", None)
+            if callable(close):
+                close()
+        directory_names = _directory_names_from_sheet_rows(sheets)
+        tables: list[Dict[str, Any]] = []
+        for sheet_name, rows in sheets:
+            sheet_name = str(sheet_name or "").strip()
+            if not sheet_name or sheet_name in {
+                RELATIONSHIP_SHEET_NAME,
+                ROW_EVIDENCE_SHEET_NAME,
+                ONTOLOGY_BINDING_SHEET_NAME,
+            }:
+                continue
+            if sheet_name.startswith(PRESERVED_SHEET_PREFIX):
+                continue
+            if _is_document_like_sheet(sheet_name, rows):
+                continue
+            table = _table_from_rows(
+                table_name=sheet_name,
+                rows=rows,
+                header_row=header_row,
+                display_row=int(display_row) if display_row else None,
+                type_row=int(type_row) if type_row else None,
+                data_start_row=data_start_row,
+                source_file_path=file_path,
+            )
+            if table:
+                directory_name = directory_names.get(sheet_name.casefold())
+                if directory_name:
+                    table["table_comment"] = directory_name
+                tables.append(table)
+        return tables
 
     from openpyxl import load_workbook
 
@@ -220,6 +274,45 @@ def _is_document_like_sheet(sheet_name: str, rows: Sequence[Sequence[Any]]) -> b
         return bool(_document_sheet_reason({"sheet_name": sheet_name, "preview_rows": preview}))
     except Exception:  # pragma: no cover - 判定失败时不拦业务表
         return False
+
+
+def _directory_names_from_sheet_rows(
+    sheets: Sequence[tuple[str, Sequence[Sequence[Any]]]],
+) -> dict[str, str]:
+    """从已读出的 Sheet 行矩阵解析「技术 Sheet 名 → 中文业务名」目录。"""
+    result: dict[str, str] = {}
+    for _sheet_name, raw_rows in sheets:
+        rows = [
+            [_cell_text(cell) for cell in row]
+            for row in list(raw_rows)[:30]
+        ]
+        header_index = None
+        sheet_col = name_col = None
+        for index, row in enumerate(rows):
+            row_sheet_col = row_name_col = None
+            for col, value in enumerate(row):
+                normalized = str(value or "").strip().casefold()
+                if normalized in {"维度sheet", "sheet", "sheetname", "sheet_name", "技术sheet"}:
+                    row_sheet_col = col
+                elif normalized in {"中文名", "中文名称", "业务名", "业务名称", "display_name"}:
+                    row_name_col = col
+            if row_sheet_col is not None and row_name_col is not None:
+                header_index = index
+                sheet_col = row_sheet_col
+                name_col = row_name_col
+                break
+        if header_index is None:
+            continue
+        for row in rows[header_index + 1 :]:
+            if sheet_col >= len(row) or name_col >= len(row):
+                continue
+            technical = str(row[sheet_col] or "").strip()
+            display = str(row[name_col] or "").strip()
+            if technical and display and display.casefold() != technical.casefold():
+                result[technical.casefold()] = display
+        if result:
+            break
+    return result
 
 
 def _read_workbook_directory_names(workbook: Any) -> dict[str, str]:

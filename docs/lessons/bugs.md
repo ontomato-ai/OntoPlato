@@ -74,3 +74,15 @@
 - 症状：非超管的管理员在数据同步页只看到“请联系项目管理员绑定此平台目标”，开始数据发布按钮禁用，后端自动绑定也可能拒绝。根因：真实权限种子/快照是 `release.target.manage`、`release.batch.view`、`release.batch.run`，同步代码却查不存在的 `data_sync.manage`/`data_sync.view`/`data_sync.execute`；`require_permission` 查不到权限定义还会 403。
 - 修复：在 authz 常量集中映射 `data_sync.manage→release.target.manage`、`data_sync.view→release.batch.view`、`data_sync.execute→release.batch.run`；`require_permission`/`require_any_permission`/`AuthorizationService.has_permission` 统一规范化；`SnapshotService` 只对已授予的 canonical 权限回填旧别名。Workbench `platformTargets` 同时接受两套名称。
 - 验证：用真实非超管 project_admin 调用 `SnapshotService.build_for_user` 与 `AuthorizationService.has_permission(...,"data_sync.manage")`；不能只看管理员超管或静态截图。避免“同时维护两套权限名”，新代码优先用已种子化 canonical release.*。
+
+## 2026-12-28 · 格物原生上传误吞普通 CSV/TSV 首行
+
+- 症状：新格物数据来源页通过原生文件选择器上传单行表头的 CSV/TSV 后，行数少 1，表名是随机哈希；第一行业务编号（如 `PAY-3001`）被当成显示名。根因：自动表头识别仅把长编号或纯数字当数据，短编号行数据占比低于阈值，被误判为两行表头中的显示名行。
+- 修复：`services/data_access_schema_refresh.py::_looks_like_data_value` 识别 `^[A-Za-z][A-Za-z0-9]*[-_]\d{3,}$`，并补单行表头回归测试。必须同时重建/重启 API 和执行接入任务的独立 `datagov-worker`，仅重建 API 仍会丢行。
+- 验证：隔离浏览器重传原 CSV/TSV，行数由 3/2 恢复为 4/3；未配中文名/类型行时表名哈希与 TSV 全 varchar 的限制仍存在。
+- 格物原生画布：可见旧工具栏的 `＋ 新建对象/关系/业务域/从表创建` 仍走旧 API，而 `manualOperations.createClass` 是 unavailable，点击只报通用“新建对象失败”。应在宿主 `provide('gewu.manual.native.v1')` 并重定向旧可见入口到原生编辑器和原生确认，不要给旧直写接口补无确认 shim；空项目手动建模先通过原生 `ensureWorkspace` 创建空草稿。
+- 模型配置跨部署迁移：`agent_runtime.model_settings.settings.connections.*.apiKey` 是按部署 `ONTOMATO_MODEL_RUNTIME_TOKEN` AES-GCM 封存的 `enc:v1:` 密文，直接复制会 500 `Decipheriv.final`。必须用源部署令牌解封并以目标部署令牌重新封存，仅写入隔离域；复制后应通过真实 UI 显示默认模型和实际会话返回双重验证。
+- 格物数据发布 `自动` 模式无增量基线会回退全量；预检必须看“关系定义/对象”分项和提醒。对象实例可以 100% 成功而关系定义仍为 0（例如 `realization=deferred` 或基数未声明，日志显示“关系…本次不写入实例”），验收不能只看“同步成功”和对象行数，还要查目标库 `_datagov_ontology_relations` 与关系查询视图。
+- TSV 不能只核对行数：本次目标库 `shipment.shipment_id` 实际保存整条带制表符的原始记录，其他列与外键全空，但浏览器同步回执仍报100%成功。应对每列逐值和外键连接计数断言，检查上传临时文件后缀/解析器选择是否把 TSV 当 CSV；`csv` 类型标签与真实分隔符对齐是疑点。
+- TSV 物化根因与修复：快照读取用 `csv.Sniffer` 得到6列，但物化 worker 的 `SmartCSVConnector` 默认 pandas 逗号读取，`_file_connector_config` 未传 Tab；已按存储路径 `.tsv/.tab` 注入 `delimiter="\\t"` 并加单测，重启 API 与 worker 后重传副本，`datasource_rows` 逐行验证6个独立字段。注意同一文件旧来源及其发布/目标数据不会自动修复，需重映射并重新发布同步。
+- 修复后同内容重传会被目录 `duplicate_of_datasource_id` 隐藏，建模清单不可见；需改变字节（如仅换行符）产生独立哈希并确认 `catalog_visibility=visible`。旧对象来源引用可能只能追加，不能直接覆盖，必要时新建替代对象/关系并明确标记旧对象废弃；发布检查“同步成功100%”前仍须逐表逐列、逐关系校验实际目标数据。

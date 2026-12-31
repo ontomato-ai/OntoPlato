@@ -99,17 +99,30 @@ async def get_retrieval_quality(
 async def list_knowledge_documents(
     project_id: int = Query(..., description="项目 ID"),
     limit: int = Query(100, ge=1, le=500, description="返回资料数量上限"),
+    offset: int = Query(0, ge=0, description="资料分页起始偏移"),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """文档级抽取覆盖总览：每份资料有多少分片、多少分片产出了知识。"""
     await verify_project_access(project_id, current_user, db)
+    total = int(await db.scalar(
+        select(func.count(KnowledgeSource.id)).where(KnowledgeSource.project_id == int(project_id))
+    ) or 0)
     documents = await list_document_coverage(
         db,
         project_id=project_id,
         limit=limit,
+        offset=offset,
     )
-    return BaseResponse.ok(data={"documents": documents, "total": len(documents)})
+    returned = len(documents)
+    return BaseResponse.ok(data={
+        "documents": documents,
+        "total": total,
+        "offset": offset,
+        "limit": limit,
+        "truncated": offset + returned < total,
+        "next_offset": offset + returned if offset + returned < total else None,
+    })
 
 
 @router.get("/documents/{source_id}/chunks")

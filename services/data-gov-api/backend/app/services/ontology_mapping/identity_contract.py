@@ -6,6 +6,7 @@ import re
 from typing import Any, Iterable, Mapping
 
 from services.m3_identity import m3_class_nickname, m3_relation_name
+from services.platform_object_id import ALGORITHM, parse_platform_identity_expression
 from services.source_identity import canonical_field_token, canonical_source_token
 
 
@@ -298,6 +299,28 @@ def _identity_rule_source_refs(identity_rule: Mapping[str, Any]) -> list[dict[st
     return refs
 
 
+def _has_union_branch_constant(rule: Mapping[str, Any], strategy: str) -> bool:
+    """Recognize the exact virtual branch token injected by logical UNION execution."""
+    if strategy != "multi_table_merge" or rule.get("object_id_algorithm") != ALGORITHM:
+        return False
+    composition = rule.get("composition")
+    constants = rule.get("source_constants")
+    if (not isinstance(composition, Mapping) or composition.get("contract") != "object-composition-lineage/v1"
+            or composition.get("kind") != "union" or not isinstance(constants, Mapping)):
+        return False
+    primary = (rule.get("datasource_id") or rule.get("data_source_id"), rule.get("primary_source_table"))
+    branch_id = constants.get("composition_source")
+    branches = composition.get("sources")
+    if not (isinstance(branch_id, str) and re.fullmatch(r"branch_[0-9a-f]{16}", branch_id)
+            and isinstance(branches, list) and len(branches) >= 2):
+        return False
+    proof = branches[0]
+    parsed = parse_platform_identity_expression(str(rule.get("id_expression") or ""))
+    return (isinstance(proof, Mapping) and proof.get("branch_id") == branch_id
+            and (proof.get("datasource_id"), proof.get("table_name")) == primary
+            and parsed is not None and parsed[1][0] == (primary[1], "composition_source"))
+
+
 def identity_rule_schema_issues(
     identity_rule: Any,
     *,
@@ -543,6 +566,7 @@ def identity_rule_schema_issues(
         if table_name.strip() and field_name.strip():
             expression_fields.append((table_name.strip(), field_name.strip()))
     if expression_fields:
+        virtual_union_branch = _has_union_branch_constant(rule, strategy)
         missing_expression_fields: list[str] = []
         unresolved_expression_tables: list[str] = []
         ambiguous_expression_tables: dict[str, list[Any]] = {}
@@ -577,6 +601,8 @@ def identity_rule_schema_issues(
                 ]
                 continue
             record = candidates[0]
+            if virtual_union_branch and (table_name, field_name) == (rule.get("primary_source_table"), "composition_source"):
+                continue
             if _identity_field_token(field_name) not in record["field_names"]:
                 missing_expression_fields.append(f"{table_name}.{field_name}")
         if unresolved_expression_tables:
