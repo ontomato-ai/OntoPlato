@@ -5,7 +5,7 @@ import DeliveryFields from "../DeliveryFields.vue";
 import RecordDetail from "../RecordDetail.vue";
 import { presentation } from "../presentation";
 import { projectActions, nextStep } from "../guidance";
-import { interpret, askAgent } from "../conversation";
+import { askAgent } from "../conversation";
 import { predecessors, prerequisiteInputs } from "../execution";
 import { commandSender, returnedAssignments } from "../projects";
 
@@ -160,18 +160,6 @@ it("matches domain actions with project duties, including mixed roles", () => {
       "coord",
     ),
   ).toMatchObject({ section: "coordination" });
-});
-it("keeps a multi-part criterion on follow-up and never converts a negation into an approval", () => {
-  const hint = interpret("把用电核查交给小陈，由小林验收，验收标准：交付清单，注明口径。");
-  expect(interpret("责任人改为小周", hint)).toEqual({
-    command: "SavePlanDraft",
-    title: "用电核查",
-    assignee: "小周",
-    reviewer: "小林",
-    criteria: "交付清单，注明口径。",
-  });
-  expect(interpret("先不要批准计划")).toBeUndefined();
-  expect(interpret("不要验收通过")).toBeUndefined();
 });
 it("treats model output as a suggestion and keeps action execution behind the confirmed form", async () => {
   api.mockResolvedValueOnce({ taskId: "id" }).mockResolvedValueOnce({

@@ -837,8 +837,10 @@ const english: Record<string, string> = {
   "还没有计划。请添加成员后安排第一项工作。": "No plan yet. Add a member and plan your first task.",
   "目前没有需要你接单或提交的工作。": "You have no assignments to start or submit.",
   待我办理: "My pending tasks",
-  "我可以查询进度、安排工作或打开办理表单。试试“把用电分析交给陈晓，林越验收”。":
-    "Ask for project status, plan a task or open a form. Try “Plan a task”.",
+  "选择下方快捷指令查询项目或预览操作。": "Choose a shortcut below to check the project or preview an action.",
+  选择要预览的操作: "Choose an action to preview",
+  放弃建议: "Discard suggestion",
+  "请核对项目影响，确认后才会生效。": "Review the impact on this project before confirming.",
   "请核对下方建议。打开表单后可以修改，确认后才会生效。":
     "Review the suggestion below. You can edit the form before confirming.",
   "周期和持续目标按期评估。": "Periodic and continuous goals are evaluated by period.",
@@ -1151,8 +1153,7 @@ const english: Record<string, string> = {
   "正在核对项目影响…": "Checking project impact…",
   "确认后按当前项目版本办理；放弃不会产生业务变更。":
     "Confirmation uses this project revision. Discarding creates no business change.",
-  "请确认：是要终止项目并停止后续办理，还是已完成工作、正常结项？":
-    "Please confirm: terminate the project and stop further work, or complete it normally after the work is done?",
+  "当前没有待确认的建议。": "There is no pending suggestion.",
   重新核对: "Recheck",
   项目状态: "Project status",
   已撤回委派: "Assignments revoked",

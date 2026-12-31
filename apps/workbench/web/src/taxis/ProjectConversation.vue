@@ -14,7 +14,11 @@ import {
   availableAgents,
   conversationCommands,
   isProjectAgent,
-  localReply,
+  actionPreview,
+  localQuery,
+  type LocalQuery,
+  type Reply,
+  type Suggestion,
   type Agent,
   type Thread,
   type Turn,
@@ -33,8 +37,8 @@ const turns = ref<Turn[]>([]);
 const agents = ref<Agent[]>([]);
 const agentIndex = ref(-1);
 const discovering = ref(true);
-const projectAgent = computed(() => agents.value.find(isProjectAgent));
-const usingProjectAgent = computed(() => !!projectAgent.value && agents.value[agentIndex.value] === projectAgent.value);
+const selectedAgent = computed(() => agents.value[agentIndex.value]);
+const usingProjectAgent = computed(() => !!selectedAgent.value && isProjectAgent(selectedAgent.value));
 const input = ref("");
 const pending = ref(false);
 const loading = ref(true);
@@ -79,12 +83,18 @@ const suggestions = computed(() =>
     return true;
   }),
 );
+const queries = computed(() => {
+  const items: { key: LocalQuery; label: string }[] = [{ key: "progress", label: text("项目进展如何？") }];
+  if (suggestions.value.includes("StartWork") || suggestions.value.includes("SubmitDeliverable"))
+    items.push({ key: "inbox", label: text("我的待办") });
+  if (suggestions.value.includes("AcceptWork") || suggestions.value.includes("RequestRework"))
+    items.push({ key: "reviews", label: text("待我验收") });
+  return items;
+});
 const examples = computed(() => {
-  const prompts = [text("项目进展如何？")];
+  const prompts = queries.value.map((item) => item.label);
   if (suggestions.value.includes("SavePlanDraft")) prompts.push(text("安排一项工作"));
   if (suggestions.value.includes("BindRole")) prompts.push(text("添加成员"));
-  if (suggestions.value.includes("StartWork")) prompts.push(text("我的待办"));
-  if (suggestions.value.includes("AcceptWork")) prompts.push(text("待我验收"));
   if (suggestions.value.includes("ResumeProject")) prompts.push(text("恢复项目"));
   return prompts;
 });
@@ -137,19 +147,28 @@ async function reload() {
     loading.value = false;
   }
 }
-async function send() {
+function send() {
+  const agent = selectedAgent.value;
   const prompt = input.value.trim();
-  if (!prompt || pending.value || loading.value || discovering.value || signal.aborted) return;
+  if (!agent || !prompt) return;
+  return append(prompt, () => askAgent(agent, props.project, prompt, turns.value, suggestions.value, signal, props.actor));
+}
+
+function chooseAction(command: Suggestion["command"]) {
+  if (selectedAgent.value || !suggestions.value.includes(command)) return;
+  return append(text(commands[command][1]), () => actionPreview({ command }));
+}
+
+async function append(prompt: string, reply: () => Reply | Promise<Reply>) {
+  if (pending.value || loading.value || discovering.value || signal.aborted) return;
   pending.value = true;
   problem.value = "";
   const threadId = selected.value || randomId();
   const project = props.project;
-  const agent = agents.value[agentIndex.value];
+  const agent = selectedAgent.value;
   let answered = false;
   try {
-    const result = agent
-      ? await askAgent(agent, project, prompt, turns.value, suggestions.value, signal, props.actor)
-      : await localReply(project, prompt, turns.value, props.actor, signal);
+    const result = await reply();
     answered = true;
     if (signal.aborted) return;
     if (result.suggestion && !suggestions.value.includes(result.suggestion.command)) {
@@ -172,7 +191,7 @@ async function send() {
       ...threads.value.filter((t) => t.id !== threadId),
     ];
     turns.value.push(turn);
-    input.value = "";
+    if (agent) input.value = "";
     bottom();
   } catch (error) {
     if (signal.aborted) return;
@@ -282,7 +301,8 @@ onBeforeUnmount(() => controller.abort());
       }}</el-button>
       <template v-if="!turns.length && !loading && !problem">
         <h3>{{ text("你想推进哪件事？") }}</h3>
-        <p v-if="suggestions.includes('SavePlanDraft')">
+        <p v-if="!selectedAgent">{{ text("选择下方快捷指令查询项目或预览操作。") }}</p>
+        <p v-else-if="suggestions.includes('SavePlanDraft')">
           {{
             usingProjectAgent
               ? text("可以说“请让小陈做本月用电分析，我来验收”，再补充要求。核对后由你提交。")
@@ -350,7 +370,7 @@ onBeforeUnmount(() => controller.abort());
       <el-alert type="warning" :closable="false" :title="problem" />
       <el-button link type="primary" @click="emit('refresh')">{{ text("刷新") }}</el-button>
     </div>
-    <div class="shortcuts">
+    <div v-if="selectedAgent" class="shortcuts">
       <el-button
         v-for="example in examples"
         :key="example"
@@ -360,6 +380,37 @@ onBeforeUnmount(() => controller.abort());
         >{{ example }}</el-button
       >
     </div>
+    <template v-else-if="!discovering">
+      <div class="shortcuts">
+        <el-button
+          v-for="query in queries"
+          :key="query.key"
+          size="small"
+          :disabled="loading || pending"
+          @click="append(query.label, () => localQuery(project, query.key, actor, signal))"
+        >{{ query.label }}</el-button>
+      </div>
+      <el-button
+        v-if="turns.at(-1)?.suggestion && !turns.at(-1)?.confirmed"
+        :disabled="loading || pending"
+        @click="append(text('放弃建议'), () => ({ response: text('已放弃未确认的建议，业务状态没有变化。') }))"
+      >{{ text("放弃建议") }}</el-button>
+      <el-select
+        v-if="suggestions.length"
+        :model-value="null"
+        :placeholder="text('选择要预览的操作')"
+        :aria-label="text('选择要预览的操作')"
+        :disabled="loading || pending"
+        @change="chooseAction"
+      >
+        <el-option
+          v-for="command in suggestions"
+          :key="command"
+          :value="command"
+          :label="text(commands[command][1])"
+        />
+      </el-select>
+    </template>
     <el-select v-if="agents.length" v-model="agentIndex" :disabled="pending || discovering" :aria-label="text('对话方式')">
       <el-option v-for="(agent, index) in agents" :key="index" :value="index" :label="agent.name" />
       <el-option :value="-1" :label="text('本地快捷指令')" />
@@ -367,8 +418,8 @@ onBeforeUnmount(() => controller.abort());
     <small v-if="discovering">{{ text("正在连接项目智能体…") }}</small>
     <small v-else-if="usingProjectAgent">{{ text("智能体会使用最近六轮对话，按你的权限查询本项目。") }}</small>
     <small v-else-if="agentIndex >= 0">{{ text("将把项目名称、状态和本会话最近六轮内容发给所选平台助手。") }}</small>
-    <small v-else-if="!projectAgent">{{ text("项目智能体不可用，请检查使用权限。当前仅支持本地快捷指令。") }}</small>
-    <div class="composer">
+    <small v-else-if="!agents.length">{{ text("项目智能体不可用，请检查使用权限。当前仅支持本地快捷指令。") }}</small>
+    <div v-if="selectedAgent" class="composer">
       <el-input
         v-model="input"
         :disabled="loading || pending"
@@ -380,7 +431,7 @@ onBeforeUnmount(() => controller.abort());
         :placeholder="text('输入问题或操作要求，回车发送')"
         @keydown.enter="keydown"
       />
-      <el-button type="primary" :loading="pending" :disabled="discovering || loading || !input.trim()" @click="send"
+      <el-button type="primary" :loading="pending" :disabled="discovering || loading || !input.trim()" @click="send()"
         ><Send :size="15" />{{ text("发送") }}</el-button
       >
     </div>

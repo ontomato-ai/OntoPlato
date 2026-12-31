@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { TAXIS_PROJECT_AGENT_ID } from "@ontomato/contracts/product-governance";
 import { apiPost } from "@ontomato/platform-core/utils/api";
-import { askAgent, interpret, isProjectAgent, localReply, type Turn } from "../conversation";
+import { askAgent, isProjectAgent, type Turn } from "../conversation";
 import { discoverResources } from "../execution";
 import { validateAssignment } from "../project-tools";
 
@@ -112,59 +112,94 @@ it("rejects arbitrary read names and prevents ambiguous, missing or self-reviewe
   expect(validateAssignment({ ...suggestion, assignee: "@me" }, "owner-id", context).response).toContain("独立验收人");
 });
 
-it("keeps project cancellation as termination and never turns closing language into a normal close", async () => {
-  expect(interpret("这个项目取消了，你关闭吧")).toEqual({
-    command: "TerminateProject",
-    reason: "项目取消",
-  });
-  const pending = { command: "TerminateProject" as const, reason: "项目取消" };
-  expect(interpret("关闭该项目需要的前置条件都关闭，最后关闭项目", pending)).toEqual(pending);
-  expect(interpret("先暂停项目，原因：盘点资源")).toEqual({
-    command: "PauseProject",
-    reason: "盘点资源",
-  });
-  expect(interpret("接着做")).toEqual({ command: "ResumeProject" });
-  expect(interpret("交付完了，办结项")).toEqual({ command: "CloseProject" });
-  expect(interpret("取消刚才的建议")).toBeUndefined();
-
-  const active = { ...project, status: "active" };
-  const ambiguous = await localReply(
-    active,
-    "关闭该项目需要的前置条件都关闭，最后关闭项目",
-    [],
-    "owner-id",
-    signal,
+it.each([
+  "项目取消了吗？",
+  "我们先不要取消项目",
+  "不要这个项目停下来",
+  "取消项目经理的授权",
+  "如果终止项目，会有什么影响？",
+  "取消刚才的建议",
+  "先不要批准计划",
+  "不要验收通过",
+  "Close the project window",
+  "Don't terminate the project",
+  "暂停项目需要谁批准？",
+  "关闭该项目需要的前置条件都关闭，最后关闭项目",
+])("routes the full utterance to the project agent and keeps query results read-only: %s", async (input) => {
+  const messages = platform(
+    { intent: "query", read: [] },
+    { reply: "只读答复", suggestion: { command: "TerminateProject" } },
   );
-  expect(ambiguous.suggestion).toBeUndefined();
-  expect(ambiguous.response).toContain("终止项目");
-  const abandoned = await localReply(active, "取消刚才的建议", [], "owner-id", signal);
-  expect(abandoned.suggestion).toBeUndefined();
-  expect(abandoned.response).toContain("业务状态没有变化");
+  const result = await ask(input, [], ["TerminateProject", "ApprovePlan", "AcceptWork", "PauseProject"]);
+  expect(result).toEqual({ response: "只读答复" });
+  expect(messages[0]).toMatchObject({ stage: "select", prompt: input });
+  expect(messages[1]).toMatchObject({ stage: "answer", available: [], prompt: input });
+  expect(post.mock.calls.every(([path]) => path === "/platform/agent-channel/commands")).toBe(true);
 });
 
-it("keeps explicit lifecycle phrases deterministic and preserves model lifecycle intent for freer wording", async () => {
-  const direct = await ask("这个项目取消了，你关闭吧", [], ["TerminateProject"]);
-  expect(direct).toEqual({
-    response: "请核对下方建议。打开表单后可以修改，确认后才会生效。",
-    suggestion: { command: "TerminateProject", reason: "项目取消" },
-  });
-  expect(post).not.toHaveBeenCalled();
+it("distinguishes continuing, questioning and discarding the same pending proposal", async () => {
+  const pending = { command: "TerminateProject" as const, reason: "试点取消" };
+  const turn = { id: "t", position: 1, revision: 2, prompt: "这个项目取消了，你关闭吧", response: "核对影响", suggestion: pending };
+  const query = platform({ intent: "query", read: [] }, { reply: "项目仍在进行。" });
+  const result = await ask("可以先告诉我项目进度吗？", [turn], ["TerminateProject"]);
+  expect(result).toEqual({ response: "项目仍在进行。" });
+  expect(query[0].history).toMatchObject([{ pending }]);
 
-  const messages = platform(
-    { intent: "TerminateProject", read: ["progress"] },
-    { reply: "核对影响后确认终止", suggestion: { command: "TerminateProject", reason: "试点取消" } },
-  );
-  const reply = await ask("这项业务不继续了，帮我关掉", [], ["TerminateProject"]);
-  expect(reply).toEqual({
-    response: "请核对下方建议。打开表单后可以修改，确认后才会生效。",
-    suggestion: { command: "TerminateProject", reason: "试点取消" },
-  });
-  expect(messages[1].available).toEqual(["TerminateProject"]);
-  expect(messages[0].instruction).toContain("TerminateProject");
+  const followUp = platform({ intent: "TerminateProject", read: [] }, { reply: "核对影响", suggestion: pending });
+  const reply = await ask("关闭该项目需要的前置条件都关闭，最后关闭项目", [turn], ["TerminateProject"]);
+  expect(reply.suggestion).toEqual(pending);
+  expect(followUp[1].available).toEqual(["TerminateProject"]);
 
-  post.mockReset();
+  const discard = platform({ intent: "dismiss", read: [] }, {});
+  expect(await ask("撤掉刚才那个建议", [turn], ["TerminateProject"])).toEqual({
+    response: "已放弃未确认的建议，业务状态没有变化。",
+  });
+  expect(discard).toHaveLength(1);
+});
+
+it.each([
+  ["这个项目取消了，你关闭吧", "TerminateProject", "项目取消"],
+  ["先暂停项目，原因：盘点资源", "PauseProject", "盘点资源"],
+  ["接着做", "ResumeProject", undefined],
+  ["交付完了，办结项", "CloseProject", undefined],
+] as const)("previews only the authorized action returned by both agent stages: %s", async (input, command, reason) => {
+  const proposal = { command, reason };
+  const messages = platform({ intent: command, read: [] }, { reply: "请核对", suggestion: proposal });
+  const active = { ...project, status: command === "ResumeProject" ? "paused" : "active" };
+  const result = await askAgent(agent, active, input, [], [command], signal, "owner-id");
+  expect(result.suggestion).toEqual(proposal);
+  expect(messages[0]).toMatchObject({ stage: "select", prompt: input, available: [command] });
+  expect(messages[1]).toMatchObject({ stage: "answer", available: [command] });
+  expect(post.mock.calls.some(([path]) => path === "/action/execute")).toBe(false);
+});
+
+it("shows clarifications without guessing a command or inventing a reason", async () => {
+  platform({ intent: "TerminateProject", read: [] }, { reply: "要终止哪个项目？" });
+  expect(await ask("项目取消", [], ["TerminateProject"])).toEqual({ response: "要终止哪个项目？" });
+  platform({ intent: "PauseProject", read: [] }, { reply: "请核对", suggestion: { command: "PauseProject" } });
+  expect((await ask("暂停项目", [], ["PauseProject"])).suggestion?.reason).toBeUndefined();
+});
+
+it("rejects unauthorized or conflicting lifecycle suggestions and never falls back to text on failure", async () => {
+  const input = "这个项目取消了，你关闭吧";
   platform({ intent: "TerminateProject", read: [] }, {});
-  const refused = await ask("这个项目取消了，你关闭吧", [], ["CloseProject"]);
-  expect(refused.suggestion).toBeUndefined();
-  expect(refused.response).toContain("无法办理");
+  expect((await ask(input, [], ["CloseProject"])).suggestion).toBeUndefined();
+  expect(post).toHaveBeenCalledTimes(2);
+
+  platform({ intent: "TerminateProject", read: [] }, { reply: "错误建议", suggestion: { command: "CloseProject" } });
+  await expect(ask(input, [], ["TerminateProject", "CloseProject"])).rejects.toThrow();
+  post.mockRejectedValueOnce(new Error("offline"));
+  await expect(ask(input, [], ["TerminateProject"])).rejects.toThrow("offline");
+});
+
+it("keeps the full criteria in a pending assignment when changing the assignee", async () => {
+  const original = { ...suggestion, assignee: "Sam", criteria: "交付清单，注明口径。" };
+  const turn = { id: "t", position: 1, prompt, response: "草稿", suggestion: original, revision: 2 };
+  const messages = platform(
+    { intent: "SavePlanDraft", read: [] },
+    { reply: "草稿", suggestion: { ...original, assignee: "Alex" } },
+  );
+  const result = await ask("责任人改为 Alex", [turn]);
+  expect(messages[0].history).toMatchObject([{ pending: original }]);
+  expect(result.suggestion).toMatchObject({ title: original.title, assignee: "Alex", criteria: original.criteria });
 });
