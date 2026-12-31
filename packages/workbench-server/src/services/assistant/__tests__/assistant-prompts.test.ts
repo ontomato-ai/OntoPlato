@@ -22,6 +22,8 @@ describe("default assistant prompts", () => {
       const prompt = effectiveSystemPrompt({ kind: "taxis-project", system_prompt: null }, locale);
       expect(prompt).toContain('"intent":"SavePlanDraft"');
       expect(prompt).toContain('"intent":"query"');
+      expect(prompt).toContain('"intent":"dismiss"');
+      expect(prompt).toContain("pending");
       expect(prompt).toContain("@me");
       expect(prompt).toContain("TerminateProject");
       expect(prompt).toContain("PauseProject");
