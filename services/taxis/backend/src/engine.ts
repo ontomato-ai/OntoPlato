@@ -428,15 +428,52 @@ async function handle(p: Project, cmd: Command): Promise<object> {
       const status = name === "ResumeProject" ? "active" : name === "PauseProject" ? "paused" : "terminated";
       if (status === "active") requireThat(p.row.status === "paused", "INVALID_STATE");
       if (status === "paused") requireThat(p.row.status === "active", "INVALID_STATE");
+      const receipt: Record<string, unknown> = { status };
+      if (status === "paused") {
+        const active = await p.db.query(
+          "SELECT count(*)::int AS count FROM assignment WHERE project_id=$1 AND status NOT IN ('revoked','closed')",
+          [p.id],
+        );
+        const executions = await p.db.query(
+          `SELECT count(*)::int AS count FROM execution WHERE project_id=$1 AND kind<>'draft'
+           AND status IN ('queued','running','waiting_input','unknown')`,
+          [p.id],
+        );
+        receipt.activeAssignments = active.rows[0].count;
+        receipt.continuingExecutions = executions.rows[0].count;
+      }
+      if (status === "active") {
+        const planned = await p.db.query(
+          "SELECT count(*)::int AS count FROM work WHERE project_id=$1 AND status='planned'",
+          [p.id],
+        );
+        receipt.resumePendingWork = planned.rows[0].count;
+      }
       if (status === "terminated") {
         const active = await p.db.query(
           "SELECT id FROM assignment WHERE project_id=$1 AND status NOT IN ('revoked','closed')",
           [p.id],
         );
-        for (const a of active.rows) await revoke(p, a.id, "Project terminated");
-        await p.db.query("UPDATE work SET status='cancelled' WHERE project_id=$1 AND status<>'fulfilled'", [
-          p.id,
-        ]);
+        const completed = await p.db.query(
+          "SELECT count(*)::int AS count FROM work WHERE project_id=$1 AND status='fulfilled'",
+          [p.id],
+        );
+        let cancellationRequests = 0;
+        let verificationIssues = 0;
+        for (const a of active.rows) {
+          const revoked = await revoke(p, a.id, "Project terminated");
+          cancellationRequests += revoked.cancellationRequests;
+          verificationIssues += revoked.verificationIssues;
+        }
+        const cancelled = await p.db.query(
+          "UPDATE work SET status='cancelled' WHERE project_id=$1 AND status NOT IN ('fulfilled','cancelled')",
+          [p.id],
+        );
+        receipt.revokedAssignments = active.rowCount ?? 0;
+        receipt.cancelledWork = cancelled.rowCount ?? 0;
+        receipt.completedWork = completed.rows[0].count;
+        receipt.cancellationRequests = cancellationRequests;
+        receipt.verificationIssues = verificationIssues;
       }
       await p.db.query("UPDATE project SET status=$2 WHERE id=$1", [p.id, status]);
       p.row.status = status;
@@ -445,7 +482,7 @@ async function handle(p: Project, cmd: Command): Promise<object> {
         data,
       );
       await advance(p);
-      return { status };
+      return receipt;
     }
     default:
       throw new Refusal("UNKNOWN_COMMAND", 422);

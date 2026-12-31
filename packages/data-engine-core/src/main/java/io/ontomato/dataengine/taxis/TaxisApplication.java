@@ -46,6 +46,10 @@ public class TaxisApplication {
     private static final Set<String> LIST_FIELDS =
             Set.of("op", "bucket", "kinds", "projectId", "due", "cursor", "pageSize");
     private static final Set<String> RESOLVE_FIELDS = Set.of("op", "ref", "item");
+    private static final Set<String> PROJECT_CONTEXT_FIELDS =
+            Set.of("op", "projectId", "projectRevision", "intent", "parameters");
+    private static final Set<String> LIFECYCLE_INTENTS =
+            Set.of("terminate_project", "pause_project", "resume_project", "close_project");
 
     private final ApplicationCatalog applications;
     private final Optional<TaxisBridge> bridge;
@@ -172,6 +176,38 @@ public class TaxisApplication {
         if ("list".equals(op)) return listMyWork(request, executor, user, body);
         if ("resolve".equals(op)) return resolveMyWork(request, executor, user, body);
         throw invalidQuery();
+    }
+
+    @PostMapping("/taxis/project-context")
+    public JSONObject projectContext(HttpServletRequest request, @RequestBody JSONObject body) throws Exception {
+        var executor = live(request);
+        var user = identity.getCurrentUser();
+        applications.resolveEntry("taxis", "taxis", user);
+        if (body == null || !"lifecycle".equals(body.getString("op"))) throw invalidQuery();
+        requireFields(body, PROJECT_CONTEXT_FIELDS);
+        String project = TaxisBridge.uuid(body.getString("projectId"));
+        Object rawRevision = body.get("projectRevision");
+        if (!(rawRevision instanceof Number revision) || revision.doubleValue() != revision.intValue()
+                || revision.intValue() < 0)
+            throw invalidQuery();
+        String intent = body.getString("intent");
+        if (intent == null || !LIFECYCLE_INTENTS.contains(intent)) throw invalidQuery();
+        var parameters = new JSONObject();
+        if (body.containsKey("parameters")) {
+            if (!(body.get("parameters") instanceof Map<?, ?> raw)) throw invalidQuery();
+            var input = JSONObject.from(raw);
+            requireFields(input, Set.of("reason"));
+            if (input.containsKey("reason")) {
+                Object value = input.get("reason");
+                if (!(value instanceof String reason) || reason.isBlank() || reason.length() > 2000)
+                    throw invalidQuery();
+                parameters.put("reason", reason.trim());
+            }
+        }
+        if (!queries.actionTargetExists(TaxisBridge.PROJECT_TARGET, project, Admission.ALL, queryAccess.access(request)))
+            throw new OwnerRefusal("TAXIS_FORBIDDEN", "Project is not visible");
+        return executor.projectContext(user, JSONObject.of("op", "lifecycle", "projectId", project,
+                "projectRevision", revision.intValue(), "intent", intent, "parameters", parameters));
     }
 
     private JSONObject listMyWork(HttpServletRequest request, TaxisBridge executor,

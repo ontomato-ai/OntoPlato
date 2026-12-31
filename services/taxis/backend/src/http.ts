@@ -6,6 +6,7 @@ import { manageResources, parseProfiles, projectResources, type Profiles } from 
 import { execute } from "./engine.js";
 import { readDelivery, readDrafts } from "./drafts.js";
 import { conversation } from "./conversation.js";
+import { projectContext } from "./context.js";
 import { details } from "./details.js";
 import { myWork } from "./mywork.js";
 import { catalogue, projects, read } from "./read.js";
@@ -56,6 +57,11 @@ export function http(
   });
   app.post("/v1/conversations", (req, res, next) => {
     conversation(pool, actor(req), req.body)
+      .then((result) => res.json(result))
+      .catch(next);
+  });
+  app.post("/v1/project-context", (req, res, next) => {
+    projectContext(pool, actor(req), req.body)
       .then((result) => res.json(result))
       .catch(next);
   });

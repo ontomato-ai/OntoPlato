@@ -4,6 +4,9 @@ import { ElAlert, ElButton, ElInput, ElOption, ElSelect } from "element-plus";
 import { MessageSquare, Plus, Send, X } from "lucide-vue-next";
 import { randomId } from "@ontomato/contracts/random-id";
 import { apiPost } from "@ontomato/platform-core/utils/api";
+import LifecycleCard from "./LifecycleCard.vue";
+import { isLifecycleCommand, type LifecycleSection } from "./lifecycle";
+import { translated } from "./presentation";
 import { commands, type Row } from "./projects";
 import { text } from "./text";
 import {
@@ -18,7 +21,12 @@ import {
 } from "./conversation";
 
 const props = defineProps<{ project: Row; actor: string; actions: Record<string, string>; owner: boolean }>();
-const emit = defineEmits<{ close: []; preview: [turn: Turn]; refresh: [] }>();
+const emit = defineEmits<{
+  close: [];
+  preview: [turn: Turn];
+  refresh: [];
+  navigate: [section: LifecycleSection];
+}>();
 const threads = ref<Thread[]>([]);
 const selected = defineModel<string>("thread", { default: "" });
 const turns = ref<Turn[]>([]);
@@ -33,13 +41,41 @@ const loading = ref(true);
 const problem = ref("");
 const more = ref(false);
 const feed = ref<HTMLElement>();
+const receiptMemory = "taxis.lifecycle.receipts." + JSON.stringify([props.actor, props.project.id]);
+function savedReceipts() {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(receiptMemory) ?? "{}");
+    return value && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, Record<string, unknown>>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+const receipts = ref<Record<string, Record<string, unknown>>>(savedReceipts());
 const controller = new AbortController();
 const { signal } = controller;
 const suggestions = computed(() =>
   conversationCommands.filter((k) => {
-    if (!props.actions[k] || ["closed", "terminated", "paused"].includes(String(props.project.status))) return false;
-    if (["SetRuntimeBinding", "BindRole", "ApprovePlan", "RejectPlan", "CloseProject"].includes(k) && !props.owner)
+    const status = String(props.project.status);
+    if (!props.actions[k] || ["closed", "terminated"].includes(status)) return false;
+    if (status === "paused")
+      return props.owner && ["ResumeProject", "TerminateProject"].includes(k) && Boolean(props.actions[k]);
+    if (
+      [
+        "SetRuntimeBinding",
+        "BindRole",
+        "ApprovePlan",
+        "RejectPlan",
+        "PauseProject",
+        "ResumeProject",
+        "TerminateProject",
+        "CloseProject",
+      ].includes(k) &&
+      !props.owner
+    )
       return false;
+    if (k === "ResumeProject" || (["PauseProject", "CloseProject"].includes(k) && status !== "active")) return false;
     return true;
   }),
 );
@@ -49,6 +85,7 @@ const examples = computed(() => {
   if (suggestions.value.includes("BindRole")) prompts.push(text("添加成员"));
   if (suggestions.value.includes("StartWork")) prompts.push(text("我的待办"));
   if (suggestions.value.includes("AcceptWork")) prompts.push(text("待我验收"));
+  if (suggestions.value.includes("ResumeProject")) prompts.push(text("恢复项目"));
   return prompts;
 });
 const post = (body: object) => apiPost("/taxis/conversations", { ...body, projectId: props.project.id }, { signal });
@@ -156,6 +193,47 @@ function keydown(event: Event) {
   event.preventDefault();
   void send();
 }
+function previewableLifecycle(turn: Turn) {
+  const command = turn.suggestion?.command;
+  return Boolean(
+    command &&
+      isLifecycleCommand(command) &&
+      !turn.confirmed &&
+      turn.id === turns.value.at(-1)?.id &&
+      suggestions.value.includes(command),
+  );
+}
+function lifecycleCompleted(turn: Turn, receipt: Record<string, unknown>) {
+  receipts.value = { ...receipts.value, [turn.id]: receipt };
+  try {
+    sessionStorage.setItem(receiptMemory, JSON.stringify(receipts.value));
+  } catch {
+    // A full or unavailable session store must not hide the confirmed receipt in this view.
+  }
+  turn.confirmed = true;
+  emit("refresh");
+}
+function receiptRows(receipt?: Record<string, unknown>) {
+  if (!receipt) return [];
+  const labels: Record<string, string> = {
+    status: "项目状态",
+    revokedAssignments: "已撤回委派",
+    cancelledWork: "已取消工作",
+    completedWork: "保留已完成工作",
+    activeAssignments: "保留有效委派",
+    continuingExecutions: "仍在运行或排队的调用",
+    cancellationRequests: "已发出停止请求",
+    verificationIssues: "待核实调用",
+    resumePendingWork: "待继续检查的计划工作",
+    verdict: "目标结论",
+  };
+  return Object.entries(labels)
+    .filter(([key]) => receipt[key] !== undefined && receipt[key] !== null)
+    .map(([key, label]) => [
+      text(label),
+      key === "status" || key === "verdict" ? translated(key, receipt[key]) : String(receipt[key]),
+    ] as const);
+}
 onMounted(() => {
   void reload();
   void availableAgents(signal)
@@ -222,7 +300,15 @@ onBeforeUnmount(() => controller.abort());
       <article v-for="turn in turns" :key="turn.id">
         <p class="mine">{{ turn.prompt }}</p>
         <p>{{ turn.response }}</p>
-        <div v-if="turn.suggestion" class="preview">
+        <LifecycleCard
+          v-if="turn.suggestion && previewableLifecycle(turn)"
+          :turn="turn"
+          :project="project"
+          :actions="actions"
+          @completed="lifecycleCompleted(turn, $event)"
+          @navigate="emit('navigate', $event)"
+        />
+        <div v-else-if="turn.suggestion" class="preview">
           <strong>{{
             text(turn.suggestion.command === "AcceptWork" ? "查看并验收" : commands[turn.suggestion.command][1])
           }}</strong>
@@ -236,18 +322,26 @@ onBeforeUnmount(() => controller.abort());
             {{ ["我", "@me"].includes(turn.suggestion.reviewer) ? text("我") : turn.suggestion.reviewer }}
           </p>
           <p v-if="turn.suggestion.criteria">{{ text("验收标准") }} · {{ turn.suggestion.criteria }}</p>
+          <p v-if="turn.suggestion.reason">{{ text("原因") }} · {{ turn.suggestion.reason }}</p>
           <span v-if="turn.confirmed">{{ text("已确认办理") }}</span>
           <span v-else-if="turn.revision !== Number(project.rev)">{{ text("项目已更新，请重新提出请求。") }}</span>
           <span v-else-if="turn.id !== turns.at(-1)?.id">{{ text("请以最新一轮为准。") }}</span>
           <el-button
-            v-else-if="suggestions.includes(turn.suggestion.command)"
+            v-else-if="suggestions.includes(turn.suggestion.command) && !isLifecycleCommand(turn.suggestion.command)"
             type="primary"
             plain
             :disabled="loading || pending"
             @click="emit('preview', turn)"
             >{{ text("核对并办理") }}</el-button
           >
+          <span v-else-if="isLifecycleCommand(turn.suggestion.command)">{{ text("请以最新一轮为准。") }}</span>
           <span v-else>{{ text("当前用户无权执行此操作") }}</span>
+          <dl v-if="turn.confirmed && receiptRows(receipts[turn.id]).length" class="receipt">
+            <template v-for="[label, value] in receiptRows(receipts[turn.id])" :key="label">
+              <dt>{{ label }}</dt>
+              <dd>{{ value }}</dd>
+            </template>
+          </dl>
         </div>
       </article>
       <p v-if="pending">{{ usingProjectAgent ? text("正在核对项目并整理答复…") : text("处理中") }}</p>
@@ -356,6 +450,23 @@ small,
 }
 .preview p {
   margin: 0;
+}
+.receipt {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 10px;
+  margin: 4px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--el-border-color-lighter);
+  font-size: 12px;
+}
+.receipt dt {
+  color: var(--el-text-color-regular);
+}
+.receipt dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
 }
 .shortcuts {
   flex-wrap: wrap;

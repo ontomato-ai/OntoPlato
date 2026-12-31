@@ -33,7 +33,7 @@ export async function observe(p: Project, data: Payload<"RecordObservation">) {
   return { evidenceId };
 }
 
-async function measure(p: Project, period: string) {
+export async function measure(p: Project, period: string) {
   const goal = (await p.db.query("SELECT * FROM goal WHERE project_id=$1 AND active", [p.id])).rows[0];
   let startsAt: Date | undefined;
   if (["periodic", "continuous"].includes(goal.kind)) {
@@ -146,7 +146,7 @@ export async function evaluate(p: Project, period: string, closing = false) {
       fact.id,
     ]);
   p.emit("GoalEvaluated", { verdict, decisionId, period });
-  return { verdict, onTime, complete, decisionId };
+  return { verdict, onTime, complete, decisionId, ...(closing ? { status: "closed" } : {}) };
 }
 
 export async function checkDue(p: Project, timerId: string) {

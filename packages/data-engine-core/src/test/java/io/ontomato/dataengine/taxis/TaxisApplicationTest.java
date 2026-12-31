@@ -267,6 +267,38 @@ class TaxisApplicationTest {
         assertEquals("TAXIS_INVALID_CURSOR", invalid.code());
     }
 
+    @Test void projectContextUsesStrictLifecycleAllowlistAndProjectVisibility() throws Exception {
+        var context = fullContext();
+        var project = UUID.randomUUID().toString();
+        var parameters = new JSONObject();
+        parameters.put("reason", "  试点取消  ");
+        var body = JSONObject.of("op", "lifecycle", "projectId", project, "projectRevision", 7,
+                "intent", "terminate_project", "parameters", parameters);
+        assertThrows(OwnerRefusal.class, () -> controller.projectContext(request, body));
+        verifyNoInteractions(bridge);
+        when(queries.actionTargetExists(TaxisBridge.PROJECT_TARGET, project, Admission.ALL, context)).thenReturn(true);
+        var expected = JSONObject.of("op", "lifecycle", "projectId", project, "projectRevision", 7,
+                "intent", "terminate_project",
+                "parameters", JSONObject.of("reason", "试点取消"));
+        when(bridge.projectContext(user, expected)).thenReturn(JSONObject.of("ready", true));
+        assertEquals(true, controller.projectContext(request, body).getBooleanValue("ready"));
+        verify(bridge).projectContext(user, expected);
+
+        for (var forged : List.of(
+                JSONObject.of("op", "graph", "projectId", project, "projectRevision", 7),
+                JSONObject.of("op", "lifecycle", "projectId", project, "projectRevision", -1,
+                        "intent", "terminate_project"),
+                JSONObject.of("op", "lifecycle", "projectId", project, "projectRevision", 7,
+                        "intent", "delete_project"),
+                JSONObject.of("op", "lifecycle", "projectId", project, "projectRevision", 7,
+                        "intent", "pause_project", "actor", "other"),
+                JSONObject.of("op", "lifecycle", "projectId", project, "projectRevision", 7,
+                        "intent", "pause_project", "parameters", JSONObject.of("reason", "x", "force", true))))
+            assertThrows(OwnerRefusal.class, () -> controller.projectContext(request, forged));
+        when(request.getHeader(PreviewExecution.HEADER)).thenReturn("preview");
+        assertThrows(OwnerRefusal.class, () -> controller.projectContext(request, body));
+    }
+
     private QueryAccessService.Access fullContext() {
         var permission = new UserDataPermission();
         permission.setFullData(true);

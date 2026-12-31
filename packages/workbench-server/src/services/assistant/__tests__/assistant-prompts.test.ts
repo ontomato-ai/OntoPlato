@@ -23,6 +23,10 @@ describe("default assistant prompts", () => {
       expect(prompt).toContain('"intent":"SavePlanDraft"');
       expect(prompt).toContain('"intent":"query"');
       expect(prompt).toContain("@me");
+      expect(prompt).toContain("TerminateProject");
+      expect(prompt).toContain("PauseProject");
+      expect(prompt).toContain("ResumeProject");
+      expect(prompt).toContain("CloseProject");
     }
   });
 
