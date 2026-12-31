@@ -21,8 +21,18 @@ import {
 import { GraphCanvas } from "@ontomato/foundation-ui/graph";
 import { getUserInfo } from "@ontomato/platform-auth";
 import { randomId } from "@ontomato/contracts/random-id";
-import { ArrowRight, Check, CircleCheck, Users, ClipboardList, MessageSquare } from "lucide-vue-next";
+import {
+  ArrowRight,
+  Check,
+  CircleCheck,
+  Users,
+  ClipboardList,
+  MessageSquare,
+  Inbox,
+  FolderKanban,
+} from "lucide-vue-next";
 import ProjectConversation from "./ProjectConversation.vue";
+import MyWork from "./MyWork.vue";
 import RecordDetail from "./RecordDetail.vue";
 import ReadingPage from "./ReadingPage.vue";
 import DeliveryFields from "./DeliveryFields.vue";
@@ -110,6 +120,9 @@ const references: Record<string, string[]> = {
   summary: ["goalNames"],
 };
 const access = ref<Access>();
+type WorkspaceMode = "work" | "projects";
+const workspaceMode = ref<WorkspaceMode>("work");
+const myWork = ref<InstanceType<typeof MyWork>>();
 const section = ref<keyof typeof sections>("goals");
 const projects = ref<Row[]>([]);
 const projectId = ref("");
@@ -588,6 +601,47 @@ const visibleTables = computed(() => {
 const send = commandSender();
 let pending: AbortController | undefined;
 
+function directIntent() {
+  const hash = window.location.hash;
+  const query = hash.includes("?") ? hash.slice(hash.indexOf("?") + 1) : "";
+  const params = new URLSearchParams(query || window.location.search);
+  const project = params.get("projectId") || params.get("project") || undefined;
+  const view = params.get("workspace") || params.get("view");
+  return { projects: view === "projects" || Boolean(project), project };
+}
+
+async function refreshWorkAccess() {
+  pending?.abort();
+  const controller = new AbortController();
+  pending = controller;
+  busy.value = true;
+  error.value = "";
+  access.value = undefined;
+  try {
+    const capabilities = await loadAccess();
+    if (!controller.signal.aborted) access.value = capabilities;
+  } catch (cause) {
+    if (!controller.signal.aborted) error.value = failure(cause);
+  } finally {
+    if (!controller.signal.aborted) busy.value = false;
+  }
+}
+
+async function changeWorkspace(mode: WorkspaceMode) {
+  if (saving.value || workspaceMode.value === mode) return;
+  detail.value = undefined;
+  feedback.value = "";
+  workspaceMode.value = mode;
+  if (mode === "projects") {
+    await refresh(true);
+  } else if (!access.value) {
+    await refreshWorkAccess();
+  } else {
+    await nextTick();
+    void myWork.value?.refresh();
+  }
+}
+
 async function refresh(refreshProjects = false, preferred = "") {
   pending?.abort();
   catalogue.value = undefined;
@@ -939,7 +993,15 @@ async function save() {
     saving.value = false;
   }
 }
-onMounted(() => void refresh(true));
+onMounted(() => {
+  const intent = directIntent();
+  if (intent.projects) {
+    workspaceMode.value = "projects";
+    void refresh(true, intent.project ?? "");
+  } else {
+    void refreshWorkAccess();
+  }
+});
 onBeforeUnmount(() => {
   pending?.abort();
   search?.abort();
@@ -957,8 +1019,28 @@ watch(section, () => {
     <main class="taxis-page" :aria-busy="busy">
       <header>
         <h1>Taxis</h1>
+        <nav class="workspace-switch" :aria-label="text('Taxis 工作入口')">
+          <button
+            type="button"
+            :class="{ active: workspaceMode === 'work' }"
+            :aria-pressed="workspaceMode === 'work'"
+            :disabled="saving"
+            @click="changeWorkspace('work')"
+          >
+            <Inbox :size="16" aria-hidden="true" />{{ text("我的工作") }}
+          </button>
+          <button
+            type="button"
+            :class="{ active: workspaceMode === 'projects' }"
+            :aria-pressed="workspaceMode === 'projects'"
+            :disabled="saving"
+            @click="changeWorkspace('projects')"
+          >
+            <FolderKanban :size="16" aria-hidden="true" />{{ text("我的项目") }}
+          </button>
+        </nav>
         <el-button
-          v-if="project && currentUser && access?.installed"
+          v-if="workspaceMode === 'projects' && project && currentUser && access?.installed"
           :disabled="busy || saving"
           :aria-expanded="chatting"
           :type="chatting ? 'primary' : 'default'"
@@ -967,9 +1049,15 @@ watch(section, () => {
         >
           <MessageSquare :size="16" aria-hidden="true" />{{ text("项目会话") }}
         </el-button>
-        <el-button :loading="busy" :disabled="saving" @click="refresh(true)">{{ text("刷新") }}</el-button>
         <el-button
-          v-if="access?.actions.CreateProject"
+          v-if="workspaceMode === 'projects'"
+          :loading="busy"
+          :disabled="saving"
+          @click="refresh(true)"
+          >{{ text("刷新") }}</el-button
+        >
+        <el-button
+          v-if="workspaceMode === 'projects' && access?.actions.CreateProject"
           type="primary"
           :disabled="saving || busy"
           @click="open('CreateProject')"
@@ -977,8 +1065,17 @@ watch(section, () => {
         >
       </header>
       <el-alert v-if="error" type="error" :title="error" :closable="false" />
-      <el-alert v-if="feedback" type="success" :title="feedback" @close="feedback = ''" />
+      <el-alert
+        v-if="workspaceMode === 'projects' && feedback"
+        type="success"
+        :title="feedback"
+        @close="feedback = ''"
+      />
+      <p v-if="workspaceMode === 'work' && !access && busy" class="taxis-loading" role="status">
+        {{ text("正在核对 Taxis 开通状态…") }}
+      </p>
       <template v-if="access?.installed">
+        <template v-if="workspaceMode === 'projects'">
         <div v-if="project" class="project-picker">
           <el-select
             v-model="projectId"
@@ -1343,6 +1440,13 @@ watch(section, () => {
             </template>
           </template>
         </section>
+        </template>
+        <my-work
+          v-else
+          ref="myWork"
+          :access="access"
+          @projects="changeWorkspace('projects')"
+        />
       </template>
       <el-empty
         v-else-if="access && !busy"
@@ -1691,7 +1795,7 @@ watch(section, () => {
       </reading-page>
     </main>
     <project-conversation
-      v-if="chatting && project && currentUser && access?.installed"
+      v-if="workspaceMode === 'projects' && chatting && project && currentUser && access?.installed"
       :key="project.id"
       v-model:thread="thread"
       :project="project"
@@ -1843,7 +1947,46 @@ header,
 h1 {
   font-size: 21px;
   font-weight: 600;
-  margin: 0 auto 0 0;
+  margin: 0;
+}
+.workspace-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline-end: auto;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--el-fill-color);
+}
+.workspace-switch button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--el-text-color-regular);
+  font: inherit;
+  cursor: pointer;
+}
+.workspace-switch button:hover {
+  color: var(--el-color-primary);
+}
+.workspace-switch button.active {
+  background: var(--el-bg-color);
+  color: var(--el-color-primary);
+  box-shadow: var(--el-box-shadow-lighter);
+  font-weight: 600;
+}
+.workspace-switch button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.taxis-loading {
+  color: var(--el-text-color-secondary);
+  padding: 24px 0;
 }
 h2 {
   font-size: 15px;

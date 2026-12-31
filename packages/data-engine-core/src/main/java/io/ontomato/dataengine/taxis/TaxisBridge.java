@@ -18,12 +18,17 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Duration;
+import java.util.Base64;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -177,6 +182,69 @@ public class TaxisBridge implements NativeActionExecutor {
     JSONObject resources(User user, JSONObject query) throws Exception {
         identities.requireTarget(user.getDomainId(), user.getId());
         return call(site(user.getDomainId()), user.getId(), "/v1/executors", query);
+    }
+
+    JSONObject myWork(User user, JSONObject query) throws Exception {
+        identities.requireTarget(user.getDomainId(), user.getId());
+        return call(site(user.getDomainId()), user.getId(), "/v1/my-work", query);
+    }
+
+    String myWorkCursor(User user, JSONObject filters, JSONObject boundary) {
+        var payload = JSONObject.of("v", 1, "b", myWorkBinding(user, filters), "k", boundary);
+        var encoded = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(payload.toJSONString().getBytes(StandardCharsets.UTF_8));
+        return encoded + "." + myWorkSignature(site(user.getDomainId()), encoded);
+    }
+
+    JSONObject readMyWorkCursor(User user, JSONObject filters, String cursor) {
+        if (cursor == null || cursor.length() > 2048) throw invalidCursor();
+        var parts = cursor.split("\\.", -1);
+        if (parts.length != 2 || parts[0].isEmpty() || parts[1].isEmpty()) throw invalidCursor();
+        var expected = myWorkSignature(site(user.getDomainId()), parts[0]).getBytes(StandardCharsets.UTF_8);
+        var actual = parts[1].getBytes(StandardCharsets.UTF_8);
+        if (!MessageDigest.isEqual(expected, actual)) throw invalidCursor();
+        try {
+            var bytes = Base64.getUrlDecoder().decode(parts[0]);
+            var payload = JSON.parseObject(new String(bytes, StandardCharsets.UTF_8));
+            if (payload.getIntValue("v") != 1
+                    || !myWorkBinding(user, filters).equals(payload.getString("b"))
+                    || !(payload.get("k") instanceof JSONObject boundary))
+                throw invalidCursor();
+            return boundary;
+        } catch (IllegalArgumentException error) {
+            throw invalidCursor();
+        }
+    }
+
+    private static OwnerRefusal invalidCursor() {
+        return new OwnerRefusal("TAXIS_INVALID_CURSOR", "Refresh the list before continuing");
+    }
+
+    private static String myWorkBinding(User user, JSONObject filters) {
+        var kinds = filters.getJSONArray("kinds");
+        var normalizedKinds = kinds == null ? ""
+                : kinds.stream().map(String::valueOf).sorted(Comparator.naturalOrder())
+                        .reduce((left, right) -> left + "," + right).orElse("");
+        var value = String.join("\n", user.getDomainId(), user.getId(), filters.getString("bucket"),
+                Objects.toString(filters.getString("projectId"), ""), normalizedKinds,
+                Objects.toString(filters.getString("due"), ""));
+        try {
+            return java.util.HexFormat.of().formatHex(
+                    MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException error) {
+            throw new IllegalStateException(error);
+        }
+    }
+
+    private static String myWorkSignature(Site site, String payload) {
+        try {
+            var mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(site.bridgeKey().getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            return Base64.getUrlEncoder().withoutPadding()
+                    .encodeToString(mac.doFinal(payload.getBytes(StandardCharsets.UTF_8)));
+        } catch (java.security.GeneralSecurityException error) {
+            throw new IllegalStateException(error);
+        }
     }
 
     JSONObject manage(User user, JSONObject command) throws Exception {

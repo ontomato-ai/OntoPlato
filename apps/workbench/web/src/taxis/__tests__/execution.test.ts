@@ -45,10 +45,12 @@ describe("Taxis execution selection", () => {
     post
       .mockResolvedValueOnce({ configured: true, installed: true, actions: {} })
       .mockResolvedValueOnce({ data: [{ answer: [] }] });
+    window.location.hash = "#/taxis?workspace=projects";
     const page = mount(TaxisPage);
     await flushPromises();
     expect(page.text()).toContain("No projects to display");
     page.unmount();
+    window.location.hash = "";
     post.mockResolvedValueOnce({
       connections: [
         { adapter: "builtin:ontoplato", protocol: "ontoplato", builtin: true },
@@ -84,6 +86,7 @@ describe("Taxis execution selection", () => {
     post
       .mockResolvedValueOnce({ configured: true, installed: true, actions: { CreateProject: "create" } })
       .mockResolvedValueOnce({ data: [{ answer: [] }] });
+    window.location.hash = "#/taxis?workspace=projects";
     const page = mount(TaxisPage);
     await flushPromises();
     await page.get("header .el-button--primary").trigger("click");
@@ -107,6 +110,7 @@ describe("Taxis execution selection", () => {
     expect(labels()).toContain("Target quantity");
     expect(post).toHaveBeenCalledTimes(2);
     page.unmount();
+    window.location.hash = "";
   });
 
   it("discovers platform resources in the current domain and selects published versions", async () => {

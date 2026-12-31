@@ -27,7 +27,7 @@ type Material = {
 };
 type Preview = { title: string; criteria?: string; revision: number; outputs: Output[]; inputs: Material[] };
 const props = defineProps<{ project: Row; assignment: Row; checked: boolean; previewOnly?: boolean }>();
-const emit = defineEmits<{ edit: [item: string, content: string] }>();
+const emit = defineEmits<{ edit: [item: string, content: string]; dirty: [value: boolean] }>();
 const preview = ref<Preview>();
 const item = ref("");
 const edits = ref<Record<string, string>>({});
@@ -41,6 +41,7 @@ function choose(key: string) {
 function update(value: string) {
   edits.value[item.value] = value;
   emit("edit", item.value, value);
+  emit("dirty", true);
 }
 onMounted(async () => {
   const { signal } = controller;

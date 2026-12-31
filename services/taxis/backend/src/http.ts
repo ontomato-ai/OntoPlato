@@ -7,6 +7,7 @@ import { execute } from "./engine.js";
 import { readDelivery, readDrafts } from "./drafts.js";
 import { conversation } from "./conversation.js";
 import { details } from "./details.js";
+import { myWork } from "./mywork.js";
 import { catalogue, projects, read } from "./read.js";
 import { Refusal, requireThat } from "./contracts.js";
 
@@ -60,6 +61,11 @@ export function http(
   });
   app.post("/v1/details", (req, res, next) => {
     details(pool, actor(req), req.body)
+      .then((result) => res.json(result))
+      .catch(next);
+  });
+  app.post("/v1/my-work", (req, res, next) => {
+    myWork(pool, actor(req), req.body, bridgeKey)
       .then((result) => res.json(result))
       .catch(next);
   });

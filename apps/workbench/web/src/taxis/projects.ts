@@ -11,7 +11,7 @@ import views from "../../../../../services/taxis/opc/views.json";
 export type Row = Record<string, string | number | null> & { id: string };
 export type Access = { configured: boolean; installed: boolean; canInstall: boolean; actions: Record<string, string> };
 export type Command = keyof typeof operations;
-type Action = Command | "RetryExecution" | "RequestDraft";
+type Action = Command | "RetryExecution" | "RequestDraft" | "AcknowledgeAssignment";
 
 export const commands = operations as Record<Command, [string, string, Record<string, string>]>;
 export const titles: Record<string, string> = {
