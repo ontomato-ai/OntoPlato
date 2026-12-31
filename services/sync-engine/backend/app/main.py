@@ -452,6 +452,12 @@ def is_database_target_type(target_type: str) -> bool:
     return target_plugin_registry.is_database_target(normalized)
 
 
+def is_native_target_project(project_id: int) -> bool:
+    """The approved Gewu project may only use the OntoPlato native instance boundary."""
+    configured = int(getattr(settings, "GEWU_NATIVE_PROJECT_ID", 0) or 0)
+    return configured > 0 and int(project_id) == configured
+
+
 def target_sync_execution_policy_read_model(target: Mapping[str, Any]) -> dict[str, Any]:
     config = target.get("config") if isinstance(target.get("config"), dict) else {}
     return build_target_policy_read_model(
@@ -3537,6 +3543,8 @@ async def list_targets(project_id: int, target_type: str | None = None, is_activ
                 else:
                     item["native_binding"] = "verified"
                     item["supports_data_sync"] = True
+        if is_native_target_project(project_id) and target_type != "platform":
+            continue
         items.append(item)
     data = {"items": items, "total": len(items)}
     if include_namespace:
@@ -3558,6 +3566,8 @@ async def get_platform_datasource_targets(project_id: int, target_type: str = ""
 
 @app.post("/api/v1/application/targets")
 async def create_target(project_id: int, payload: PublishTargetPayload):
+    if is_native_target_project(project_id) and payload.target_type.strip().lower() != "platform":
+        raise HTTPException(409, "已启用 OntoPlato 原生实例，禁止创建直连数据库同步目标")
     if payload.target_type.strip().lower() == "platform" and (
         not settings.GEWU_NATIVE_PROJECT_ID or project_id != settings.GEWU_NATIVE_PROJECT_ID
         or payload.target_type != "platform" or payload.is_primary
@@ -3616,6 +3626,8 @@ _platform_target_ensure_locks: Dict[int, asyncio.Lock] = {}
 @app.post("/api/v1/application/targets/platform-auto")
 async def ensure_platform_datasource_target(project_id: int, candidate_key: str):
     """Bind only the confirmed platform destination; never infer it from a list position."""
+    if is_native_target_project(project_id):
+        raise HTTPException(409, "已启用 OntoPlato 原生实例，平台直连数据库目标不再可用")
     lock = _platform_target_ensure_locks.setdefault(int(project_id), asyncio.Lock())
     async with lock:
         from .platform_target_source import platform_candidate_key, platform_datasource_candidates
@@ -3718,6 +3730,8 @@ def update_target_record(project_id: int, target_id: int, payload: PublishTarget
         if not existing_row:
             raise HTTPException(status_code=404, detail="发布目标不存在")
         existing = row_to_dict(existing_row)
+        if is_native_target_project(project_id) and str(existing.get("target_type") or "").strip().lower() != "platform":
+            raise HTTPException(409, "已启用 OntoPlato 原生实例，旧直连数据库目标已停用")
         if "platform" in {str(existing.get("target_type")).strip().lower(), str(data.get("target_type")).strip().lower()}:
             if not partial or set(data) != {"is_active"}:
                 raise HTTPException(409, "原生目标不允许修改绑定或转换类型")
@@ -9106,9 +9120,15 @@ def get_available_targets(project_id: int, target_ids: list[int] | None = None) 
             detail = get_target_detail(project_id, int(target_id))
             if detail:
                 items.append(detail)
+        if is_native_target_project(project_id) and any(
+                str(item.get("target_type") or "").strip().lower() != "platform" for item in items):
+            raise HTTPException(409, "已启用 OntoPlato 原生实例，不能再选择直连数据库同步目标")
         return items
 
-    return [t for t in local_active_targets(project_id) if t.get("target_type") != "platform"]
+    targets = local_active_targets(project_id)
+    if is_native_target_project(project_id):
+        return [t for t in targets if str(t.get("target_type") or "").strip().lower() == "platform"]
+    return [t for t in targets if t.get("target_type") != "platform"]
 
 
 def is_data_release_target(target: dict[str, Any]) -> bool:

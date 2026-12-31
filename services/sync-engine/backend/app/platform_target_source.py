@@ -54,6 +54,8 @@ def _jdbc_connection(adapter_type: str, connection: Any) -> Optional[dict]:
 def platform_datasource_candidates(project_id: int, target_type: str = "") -> list[dict]:
     from . import main
 
+    if main.is_native_target_project(project_id):
+        return []
     platform_url = str(getattr(main.settings, "PLATFORM_DATABASE_URL", "") or "").strip()
     source_url = str(main.settings.DATA_SYNC_SOURCE_DATABASE_URL or "").strip()
     if not platform_url or not source_url:

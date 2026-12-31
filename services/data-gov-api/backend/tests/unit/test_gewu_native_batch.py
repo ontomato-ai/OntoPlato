@@ -105,6 +105,25 @@ class BatchTests(unittest.IsolatedAsyncioTestCase):
                 await self.send(rows=[dict(unit_no="23", parent=None)])
             self.post.assert_awaited_once()
 
+    async def test_edge_keys_validate_non_primary_join_fields(self):
+        edge_keys = {"reports": {"source": {"name": "parent", "type": "int"},
+                                 "target": {"name": "id", "type": "varchar"}}}
+        approval = dict(self.approval, edge_keys=edge_keys)
+        self.post.return_value = httpx.Response(200, json=dict(
+            adapterType="postgresql", operation="upsert-relations", requested=1, affected=1))
+        with patch.object(api.settings, "GEWU_NATIVE_APPROVAL", json.dumps(approval)):
+            checked = await self.send(kind="check", fields=self.approval["fields"],
+                                      edges=self.approval["edges"], edge_keys=edge_keys, rows=[])
+            self.assertTrue(checked["approved"])
+            with self.assertRaises(HTTPException):
+                await self.send(kind="relations", name="reports",
+                                edge_keys=edge_keys, rows=[dict(sourceId="not-an-int", targetId="a")])
+            receipt = await self.send(kind="relations", name="reports",
+                                      edge_keys=edge_keys, rows=[dict(sourceId="42", targetId="a")])
+        self.assertEqual(receipt["operation"], "upsert-relations")
+        payload = json.loads(self.post.await_args.kwargs["content"])
+        self.assertEqual(payload["relations"][0]["sourceId"], "42")
+
     async def test_preview_has_no_release_or_claim(self):
         with self.assertRaises(HTTPException):
             await self.send(release_id=None)
@@ -112,12 +131,71 @@ class BatchTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(check["approved"])
         self.post.assert_not_awaited()
 
-    async def test_no_proxy_or_delete(self):
-        for bad in [dict(kind="delete"), dict(kind="materialize"), dict(url="custom"), dict(token_override="x")]:
+    async def test_unknown_kinds_and_unapproved_proxy_fields_are_rejected(self):
+        for bad in [dict(kind="delete"), dict(kind="drop_table"), dict(url="custom"), dict(token_override="x")]:
             with self.assertRaises(ValidationError):
                 await self.send(**bad)
         self.assertTrue((await self.send(kind="check", rows=[], fields=self.approval["fields"], edges=self.approval["edges"]))["approved"])
         self.post.assert_not_awaited()
+
+    async def test_materialize_uses_attention_scoped_classes_and_relationships(self):
+        self.post.return_value = httpx.Response(200, json=dict(
+            adapterType="postgresql", createdTables=["Unit"], existingTables=[], addedColumns=[],
+            createdRelationshipTables=[], existingRelationshipTables=[],
+        ))
+        result = await self.send(kind="materialize", name="schema", rows=[],
+                                 class_names=["Unit"], relationship_names=["reports"])
+        self.assertEqual(result["createdTables"], ["Unit"])
+        self.assertEqual(self.post.await_args.args[0], "https://engine.invalid/internal/ontology/data/materialize")
+        payload = json.loads(self.post.await_args.kwargs["content"])
+        self.assertEqual(payload, {"domainId": "example", "classNames": ["Unit"], "relationshipNames": ["reports"]})
+        self.assertFalse(any(key.startswith("gewu:native:") for key in self.claims))
+
+    async def test_materialize_rejects_unapproved_class_or_relationship(self):
+        for overrides, status in [
+            (dict(class_names=["Other"], relationship_names=[]), 403),
+            (dict(class_names=[], relationship_names=["unknown"]), 403),
+            (dict(class_names=["Unit", "Unit"], relationship_names=[]), 422),
+        ]:
+            with self.assertRaises(HTTPException) as error:
+                await self.send(kind="materialize", name="schema", rows=[], **overrides)
+            self.assertEqual(error.exception.status_code, status)
+        self.post.assert_not_awaited()
+
+    async def test_migrate_requires_exact_operator_approved_operations(self):
+        migration = dict(kind="change_column_type", className="Unit", attributeName="parent", newType="text")
+        approval = dict(self.approval, migrations=[migration])
+        self.post.return_value = httpx.Response(200, json=dict(adapterType="postgresql", applied=[migration]))
+        with patch.object(api.settings, "GEWU_NATIVE_APPROVAL", json.dumps(approval)):
+            with self.assertRaises(HTTPException):
+                await self.send(kind="migrate", name="schema", rows=[], migrations=[dict(migration, newType="long")])
+            with self.assertRaises(HTTPException):
+                await self.send(kind="migrate", name="schema", rows=[],
+                                migrations=[migration, dict(migration, attributeName="id", newType="varchar")])
+            receipt = await self.send(kind="migrate", name="schema", rows=[], migrations=[migration])
+        self.assertEqual(receipt["adapterType"], "postgresql")
+        self.assertEqual(self.post.await_args.args[0], "https://engine.invalid/internal/ontology/data/migrate")
+        payload = json.loads(self.post.await_args.kwargs["content"])
+        self.assertEqual(payload["operations"], [migration])
+
+    async def test_object_and_relation_delete_payloads(self):
+        self.post.return_value = httpx.Response(200, json=dict(
+            adapterType="postgresql", operation="delete", requested=1, affected=1))
+        receipt = await self.send(kind="objects_delete", name="Unit", rows=[dict(id="a")])
+        self.assertEqual(receipt, {"operation": "delete", "requested": 1, "affected": 1})
+        self.assertEqual(self.post.await_args.args[0], "https://engine.invalid/internal/ontology/data/objects/delete")
+        self.assertEqual(json.loads(self.post.await_args.kwargs["content"]),
+                         {"domainId": "example", "className": "Unit", "keys": [{"id": "a"}]})
+
+        self.post.return_value = httpx.Response(200, json=dict(
+            adapterType="postgresql", operation="delete-relations", requested=1, affected=1))
+        receipt = await self.send(kind="relations_delete", name="reports",
+                                  rows=[dict(sourceId="b", targetId="a")])
+        self.assertEqual(receipt, {"operation": "delete-relations", "requested": 1, "affected": 1})
+        self.assertEqual(self.post.await_args.args[0], "https://engine.invalid/internal/ontology/data/relations/delete")
+        payload = json.loads(self.post.await_args.kwargs["content"])
+        self.assertEqual(payload["relations"], [dict(relationName="reports", sourceClassName="Unit",
+                                                     targetClassName="Unit", sourceId="b", targetId="a")])
 
     async def test_contract_and_distinct_operations(self):
         for kind, name, rows, op in [("objects", "Unit", self.batch["rows"], "upsert"),

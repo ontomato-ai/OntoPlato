@@ -522,6 +522,9 @@ def _checkpoint_values(value: Any) -> tuple[str, ...] | None:
 def _sink_delete_mode(sink: Any) -> str:
     """Resolve the effective delete propagation mode for one target sink."""
 
+    explicit = str(getattr(sink, "delete_mode", "") or "").strip().lower()
+    if explicit in {"soft_delete", "tombstone"}:
+        return explicit
     target = getattr(sink, "target", None)
     config = target.get("config") if isinstance(target, dict) else {}
     policy = config.get("sync_execution_policy") if isinstance(config.get("sync_execution_policy"), dict) else {}

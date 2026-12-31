@@ -2,7 +2,7 @@
 
 DataGov provides a governance workbench and a data synchronization entry as a platform application. This page explains application visibility, data isolation, and deployment verification for operators.
 
-- Opening data sync automatically ensures a database target from the current platform datasource, so no initial Add target click is required; when adding a PostgreSQL / MySQL target, the form also automatically reads the current platform datasource from `business_config` (single adapter or multi-source), prefilling host, port, database, schema and user and supplying the password server-side. There is no need to re-enter the database connection in the sync page; sync-engine reads the shared platform database via `PLATFORM_DATABASE_URL`.
+- In the Gewu project configured with `GEWU_NATIVE_PROJECT_ID`, publishing and sync use only the OntoPlato native instance target. The sync page no longer auto-creates PostgreSQL / MySQL database targets from platform datasources or copies target database passwords into the sync engine; legacy direct targets are disabled for that project. Projects without a native instance keep the existing platform-datasource target discovery.
 
 ## Application and permissions
 
@@ -20,9 +20,9 @@ DataGov provides a governance workbench and a data synchronization entry as a pl
 
 In GeWu chat, ask the modeling assistant to check object identity, field mappings and relationships in the current draft. For a new object with one unambiguous table and a declared physical primary key, all key fields in their declared order can form a stable identifier. Identifiers from different channels are not automatically interchangeable. Confirm the cross-source matching rule first. Semantic-only and deferred relationships remain in the definition and do not write instance foreign keys.
 
-**Publish ontology to OntoPlato** updates JSONRule from the saved draft. It does not require a formal GeWu version or dispatch instance data. **Data publishing** is separate. For the OntoPlato native instance target, select an explicitly published version that passed validation. Only manual full sync is supported. Do not substitute an ordinary database target for an unbound, unverified or unapproved native target.
+**Publish ontology to OntoPlato** updates JSONRule from the saved draft. It does not require a formal GeWu version or dispatch instance data. **Data publishing** is separate. For the OntoPlato native instance target, select an explicitly published version that passed validation. Only manual full sync is supported. When the run starts, the native target applies approved explicit migrations (for rename/type changes) and materialization (missing tables, nullable columns and n:n bridge tables), then calls the internal batch endpoints for object/relation upsert and exact delete. Do not substitute an ordinary database target for an unbound, unverified or unapproved native target.
 
-Native writes are disabled by default. Administrators must configure the same project in DataGov and the sync service, pin the isolated PostgreSQL destination actually used by the project domain in the sync service, and approve the specific plan in DataGov. A successful read-only connection check is not permission to write a batch. Recheck after changes to domain configuration, version or mappings.
+Native writes are disabled by default. Administrators must configure the same project in DataGov and the sync service, pin the isolated PostgreSQL destination actually used by the project domain in the sync service, and approve the specific plan in DataGov. Besides object fields, relationships and primary keys, `GEWU_NATIVE_APPROVAL.migrations` must list each explicit object/attribute rename or column type change; each migration request carries one explicit operation. For n:n relationships whose join fields are not object primary keys, `GEWU_NATIVE_APPROVAL.edge_keys` must declare the source/target join fields and types. A successful read-only connection check is not permission to write a batch. Recheck after changes to domain configuration, version or mappings.
 
 ## Deployment and verification
 
