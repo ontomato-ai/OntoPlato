@@ -32,6 +32,7 @@ class NativeTest(unittest.IsolatedAsyncioTestCase):
         self.context, self.rule = fixture()
         self.binding = dict(domain_id="example", revision=1, rule_digest="a" * 64, adapter_digest="b" * 64)
         self.calls = []
+        self.bump_binding_on_migrate = False
         self.row = dict(class_name="Unit", object_id="a", values=dict(id="a", parent=None))
         self.enterContext(patch.multiple(sink.settings, GEWU_NATIVE_PROJECT_ID=42, DATA_SYNC_INTERNAL_TOKEN="fixture",
                                          MAIN_BACKEND_API_BASE="https://governance.invalid/api/v1"))
@@ -47,6 +48,8 @@ class NativeTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("fixture", str(json))
         self.calls.append(json)
         kind = json["kind"]
+        if kind == "migrate" and self.bump_binding_on_migrate:
+            self.binding["revision"] += 1
         if kind == "check":
             return httpx.Response(200, json=dict(approved=True, plan_checksum=json["plan_checksum"]))
         if kind == "materialize":
@@ -144,7 +147,10 @@ class NativeTest(unittest.IsolatedAsyncioTestCase):
         }
         plan = recompute_publication_plan_checksum(plan)
         context = PipelineRunContext("manual", 42, 5, plan["plan_id"], plan["plan_checksum"], plan)
+        self.bump_binding_on_migrate = True
         await self.writer.open(context)
+        self.assertEqual(self.binding["revision"], 4)
+        self.assertEqual({call["revision"] for call in self.calls}, {1})
         self.assertEqual([call["kind"] for call in self.calls],
                          ["check", "migrate", "migrate", "migrate", "materialize"])
         self.assertEqual([call["migrations"] for call in self.calls[1:4]], [

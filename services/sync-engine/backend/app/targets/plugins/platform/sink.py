@@ -335,6 +335,9 @@ class NativeSink:
         self.relation_specs = {}
         self.edge_keys = {}
         self.migrations = []
+        self.live_binding = None
+        self.model = None
+        self.writers = None
         self.lock = asyncio.Lock()
 
     def set_before_target_commit(self, callback):
@@ -362,7 +365,10 @@ class NativeSink:
                plan["target_eligibility"] == {self.target_key: "ready"})
         require_target_ready(plan, self.target_key)
         self.binding, rule = await asyncio.to_thread(read_binding, context.project_id)
+        self.live_binding = dict(self.binding)
         model, writers = instance_contract(plan)
+        self.model = model
+        self.writers = writers
         self.classes, self.edges = contracts(model, rule, writers)
         self.keys = primary_keys(model, rule)
         self.relation_specs = {k: dict(rule.get("relationship_rule", {}).get(k) or {}) for k in self.edges}
@@ -380,7 +386,8 @@ class NativeSink:
         auth, reload_target = self.session
         live = reload_target()
         ensure(live and self.identity == target_identity(live) and live.get("last_test_status") == "success")
-        ensure((await asyncio.to_thread(read_binding, self.identity[0]))[0] == self.binding,
+        live_binding, _ = await asyncio.to_thread(read_binding, self.identity[0])
+        ensure(live_binding == self.live_binding,
                "正式定义或平台目标已变化，必须重新核对")
         base = settings.MAIN_BACKEND_API_BASE.rstrip("/")
         parsed = urlsplit(base)
@@ -427,6 +434,13 @@ class NativeSink:
             ensure(response.status_code == 200 and isinstance(result, dict) and
                    isinstance(result.get("adapterType"), str) and result["adapterType"].strip() and
                    isinstance(result.get("applied"), list), "迁移回执不完整，请先核对")
+            # Explicit migration updates the platform JSONRule as well as the target DDL.
+            # Keep the approved binding for the remaining batches in this session, but
+            # advance the live binding so legitimate migration revisions are not treated
+            # as mid-session drift. The migrated rule must still satisfy the approved plan.
+            live_binding, live_rule = await asyncio.to_thread(read_binding, self.identity[0])
+            contracts(self.model, live_rule, self.writers)
+            self.live_binding = live_binding
             return result
         operation = {"objects": "upsert", "relations": "upsert-relations",
                      "objects_delete": "delete", "relations_delete": "delete-relations"}.get(kind)
