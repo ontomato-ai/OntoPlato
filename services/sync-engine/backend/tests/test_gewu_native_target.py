@@ -234,6 +234,17 @@ class NativeTest(unittest.IsolatedAsyncioTestCase):
                                                 from_id="rid-b", to_id="rid-a")])
         self.assertEqual(self.calls[-1]["rows"], [dict(sourceId="84", targetId="83")])
 
+    async def test_timestamp_without_timezone_normalizes_offset(self):
+        model = self.context.plan["ontology"]
+        model["classes"][0]["attributes"].append(dict(attr_key="recorded_at", data_type="timestamp", is_primary_key=False))
+        self.rule["classDef"][0]["attrs"].append(dict(name="recorded_at", type="timestamp", primaryKey=False))
+        plan = recompute_publication_plan_checksum(self.context.plan)
+        await self.writer.open(PipelineRunContext("manual", 42, 5, plan["plan_id"], plan["plan_checksum"], plan))
+        row = dict(class_name="Unit", object_id="a", values=dict(id="a", parent=None, recorded_at="2026-12-03 12:34:56+08"))
+        await self.writer.write_objects([row])
+        self.assertEqual(self.calls[-1]["rows"][0]["recorded_at"], "2026-12-03 12:34:56")
+        self.assertEqual(sink.normalize_native_value("2026-12-03", "timestamp"), "2026-12-03")
+
     async def test_objects_and_realized_edge(self):
         context = self.context
         model = context.plan["ontology"]

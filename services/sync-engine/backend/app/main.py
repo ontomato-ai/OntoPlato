@@ -12387,6 +12387,7 @@ async def prepare_onn_sync_preflight(
     require_m3_target: bool | None = None,
     scope_type: str | None = None,
     scope_config: dict[str, Any] | None = None,
+    enforce_native_approval: bool = True,
 ) -> dict[str, Any]:
     steps = normalize_onn_sync_steps(payload.steps)
     if payload.run_mode == "one_click":
@@ -12513,16 +12514,17 @@ async def prepare_onn_sync_preflight(
                     raise HTTPException(409, "原生目标仅支持通过校验的正式版本与全量手动执行")
                 publication_plan = bind_publication_plan_targets(publication_plan, [preflight_target])
                 require_target_ready(publication_plan, publication_target_key(preflight_target))
-                from .targets.base import PipelineRunContext
-                from .targets.plugins.platform.sink import NativeSink, NativeWriteError
-                try:
-                    checker = NativeSink(preflight_target, native_session=(request.headers.get("authorization"),
-                                         lambda: get_target_detail(project_id, resolved_target_id)))
-                    await checker.preflight(PipelineRunContext("preflight", project_id, None,
-                        publication_plan["plan_id"], publication_plan["plan_checksum"], publication_plan))
-                except NativeWriteError as exc:
-                    raise HTTPException(409, detail={"code": "native_scope_not_approved", "message": str(exc),
-                        "retryable": False, "plan_checksum": publication_plan["plan_checksum"]}) from exc
+                if enforce_native_approval:
+                    from .targets.base import PipelineRunContext
+                    from .targets.plugins.platform.sink import NativeSink, NativeWriteError
+                    try:
+                        checker = NativeSink(preflight_target, native_session=(request.headers.get("authorization"),
+                                             lambda: get_target_detail(project_id, resolved_target_id)))
+                        await checker.preflight(PipelineRunContext("preflight", project_id, None,
+                            publication_plan["plan_id"], publication_plan["plan_checksum"], publication_plan))
+                    except NativeWriteError as exc:
+                        raise HTTPException(409, detail={"code": "native_scope_not_approved", "message": str(exc),
+                            "retryable": False, "plan_checksum": publication_plan["plan_checksum"]}) from exc
             # ontomap 使用已发布本体生成语义配置，重建校验只适用于结构或数据写入目标。
             if preflight_target and selected_step_set.intersection({"namespace", "ontology", "data"}):
                 destination_scope = {"selected_classes": payload.selected_classes, "class_row_limits": payload.class_row_limits,
@@ -14003,6 +14005,9 @@ async def preflight_onn_sync_run(project_id: int, payload: OnnSyncRunPayload, re
         allow_unresolved_identity_conflict_choice=True,
         scope_type=str(release_scope.get("scope_type") or "full"),
         scope_config=dict(release_scope.get("scope_config") or {}),
+        # The first wizard pass only discovers the syncable objects (selected_classes=[]).
+        # Execution approval is enforced on the later concrete selection and on run creation.
+        enforce_native_approval=bool(payload.selected_classes),
     )
     preflight["release_scope_decision"] = {
         "scope_type": str(release_scope.get("scope_type") or "full"),

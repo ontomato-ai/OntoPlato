@@ -109,6 +109,25 @@ def _ontology_type(value):
     return _TYPE_ALIASES.get(text, text)
 
 
+_TZ_SUFFIX = re.compile(r"(?:[zZ]|[+-]\d{2}(?::?\d{2})?)$")
+
+
+def normalize_native_value(value, data_type):
+    """Send timezone-less ontology timestamps as wall-clock values.
+
+    The Java data engine accepts local timestamps but not an attached ISO offset
+    for ontology type ``timestamp``. Source timestamptz values are explicitly
+    mapped to wall-clock values in the sync contract, so discard only the
+    timezone suffix and preserve the value for date-only fields.
+    """
+    if not isinstance(value, str) or _ontology_type(data_type) not in {"timestamp", "datetime"}:
+        return value
+    text = value.strip()
+    if not re.search(r"[T\s]\d{2}:\d{2}", text) or not _TZ_SUFFIX.search(text):
+        return value
+    return _TZ_SUFFIX.sub("", text).strip()
+
+
 def primary_keys(ontology, rule):
     definitions = {c["className"]: c for c in rule["classDef"]}
     result = {}
@@ -338,6 +357,7 @@ class NativeSink:
         self.live_binding = None
         self.model = None
         self.writers = None
+        self.value_types = {}
         self.lock = asyncio.Lock()
 
     def set_before_target_commit(self, callback):
@@ -369,6 +389,10 @@ class NativeSink:
         model, writers = instance_contract(plan)
         self.model = model
         self.writers = writers
+        self.value_types = {
+            cls["class_name"]: {attr["attr_key"]: attr.get("data_type") for attr in cls.get("attributes") or []}
+            for cls in model.get("classes") or []
+        }
         self.classes, self.edges = contracts(model, rule, writers)
         self.keys = primary_keys(model, rule)
         self.relation_specs = {k: dict(rule.get("relationship_rule", {}).get(k) or {}) for k in self.edges}
@@ -471,6 +495,7 @@ class NativeSink:
                 ensure(record.get("row_state", "active") == "active" and name in self.classes and
                        set(values) == set(self.classes[name]))
                 row = {self.classes[name][k]: v for k, v in values.items()}
+                row = {k: normalize_native_value(v, self.value_types.get(name, {}).get(k)) for k, v in row.items()}
                 key = self.keys[name]
                 pk = physical_id(row[key["name"]], key["type"])
                 rid = record.get("object_id")
