@@ -73,6 +73,27 @@ describe("native GeWu product bindings", () => {
     await expect(methods.searchContextResources!({ resource_types: ["ontology_attribute"] })).rejects.toThrow("INVALID_CONTEXT_RESOURCE_QUERY");
     await expect(methods.searchContextResources!({ project_id: 8 })).rejects.toThrow("INVALID_CONTEXT_RESOURCE_QUERY");
   });
+  it("runs the context resource search through the scoped GeWu invocation", async () => {
+    vi.stubEnv("DATAGOV_ASSERTION_SECRET", "unit-test-only");
+    vi.stubEnv("DATAGOV_API_URL", "http://fixture.invalid");
+    const requests: Array<{ url: URL; method: string; body: unknown }> = [];
+    vi.stubGlobal("fetch", async (input: URL | string, options?: RequestInit) => {
+      const url = new URL(input);
+      if (url.pathname.endsWith("/platform/session")) return Response.json({ access_token: "mock-token", project_id: 7 });
+      requests.push({ url, method: String(options?.method || "GET"), body: options?.body ? JSON.parse(String(options.body)) : undefined });
+      if (url.pathname.endsWith("/v1/ai/conversations/context-resources/search")) {
+        return Response.json({ data: { resources: [{ type: "datasource", id: "3", resource_key: "datasource:3", label: "销售库" }], total: 1 } });
+      }
+      throw Error("unexpected fetch: " + url.pathname);
+    });
+    const result = await invokeGeWu(host, "searchContextResources", { args: [{ query: "" }] });
+    expect(result).toMatchObject({ project_id: 7, resources: [{ key: "datasource:3", label: "销售库" }], total: 1 });
+    expect(requests).toHaveLength(1);
+    expect(requests[0]!.url.pathname).toBe("/api/v1/ai/conversations/context-resources/search");
+    expect(requests[0]!.url.searchParams.get("project_id")).toBe("7");
+    expect(requests[0]!.method).toBe("POST");
+    expect(requests[0]!.body).toMatchObject({ project_id: 7, query: "", module: "ontology_modeling" });
+  });
   it("projects table counts without forwarding connection or source configuration", async () => {
     const methods = modelingMethods({ projectId: 7 }, async path => {
       if (path.includes("ontology/")) return [{ id: 12 }];
