@@ -20,6 +20,9 @@ export const conversationCommands = [
   "RequestRework",
   "EvaluateGoal",
   "RecordObservation",
+  "PauseProject",
+  "ResumeProject",
+  "TerminateProject",
   "CloseProject",
 ] as const satisfies readonly Command[];
 export type Suggestion = {
@@ -41,6 +44,9 @@ export function isProjectAgent(agent: Agent) {
 }
 
 const requests: [RegExp, Suggestion["command"]][] = [
+  [/终止项目|项目终止|取消项目|项目取消|终止这个项目|terminate (the )?project/i, "TerminateProject"],
+  [/暂停项目|项目暂停|先暂停|暂停一下|pause (the )?project/i, "PauseProject"],
+  [/恢复项目|项目恢复|恢复推进|接着做|继续推进|resume (the )?project/i, "ResumeProject"],
   [/添加成员|加人|邀请|加入项目|add (a )?member|invite/i, "BindRole"],
   [/执行方式|绑定执行器|设置助手|bind (an? )?agent/i, "SetRuntimeBinding"],
   [/退回计划|拒绝计划|reject plan/i, "RejectPlan"],
@@ -53,8 +59,16 @@ const requests: [RegExp, Suggestion["command"]][] = [
   [/验收通过|通过验收|同意验收|accept work/i, "AcceptWork"],
   [/登记事实|登记证据|补充证据|补证|record evidence/i, "RecordObservation"],
   [/评估目标|重新评估|重评|evaluate goal/i, "EvaluateGoal"],
-  [/结项|关闭项目|close project/i, "CloseProject"],
+  [/完成结项|办结项|正常结项|完成目标.*结项|交付完.*结项|complete (the )?project/i, "CloseProject"],
 ];
+const lifecycle = new Set<Suggestion["command"]>([
+  "PauseProject",
+  "ResumeProject",
+  "TerminateProject",
+  "CloseProject",
+]);
+const abandon =
+  /^(?:请)?(?:不要|别|暂不|先不|不用|别再)|^(?:取消|放弃|关闭)(?:刚才|这个|当前|上一条|未确认)?(?:的)?(?:建议|方案|改动|办理|操作|窗口|会话)|^(?:do not|don't|cancel (?:that|the suggestion)|close (?:this|the) (?:window|suggestion))/i;
 
 function assignment(input: string, previous?: Suggestion): Suggestion {
   const change = input.match(/^(责任人|验收人|验收标准|工作名称)(?:改成|改为|换成|是|为|[：:])\s*(.+)$/);
@@ -85,7 +99,16 @@ function assignment(input: string, previous?: Suggestion): Suggestion {
 }
 
 export function interpret(prompt: string, previous?: Suggestion): Suggestion | undefined {
-  if (/^(?:请)?(?:不要|别|暂不|先不|取消|不用|别再)|\b(?:do not|don't|cancel)\b/i.test(prompt)) return;
+  if (/^(?:请)?(?:不要|别)(?:这个|该)?项目/.test(prompt))
+    return { command: "TerminateProject", reason: "项目取消" };
+  if (abandon.test(prompt)) return;
+  if (
+    previous &&
+    lifecycle.has(previous.command) &&
+    /前置|条件|最后|继续|确认|按这个|就按|可以/.test(prompt) &&
+    !/(?:改为|改成|暂停|恢复|终止|结项)/.test(prompt)
+  )
+    return previous;
   if (
     previous?.command === "SavePlanDraft" &&
     /^(责任人|验收人|工作名称|验收标准)(改成|改为|换成|是|为|[：:])/.test(prompt)
@@ -95,6 +118,14 @@ export function interpret(prompt: string, previous?: Suggestion): Suggestion | u
   const command = requests.find(([re]) => re.test(prompt))?.[1];
   if (!command) return;
   if (command === "SavePlanDraft") return assignment(prompt);
+  if (command === "TerminateProject") {
+    const reason = prompt.match(/(?:原因|理由)[：:是为]?\s*(.+)/)?.[1]?.trim();
+    return { command, reason: reason || "项目取消" };
+  }
+  if (command === "PauseProject") {
+    const reason = prompt.match(/(?:原因|理由)[：:是为]?\s*(.+)/)?.[1]?.trim();
+    return { command, reason: reason || "需要暂停项目" };
+  }
   if (command === "BindRole") {
     const found = prompt.match(
       /^(?:邀请|添加成员|添加)\s*(.+?)(?:担任|作为|当|加入项目|做)(执行人|项目经理|验收人|协调人|观察员)?$/,
@@ -166,7 +197,8 @@ async function askProject(
     available,
     instruction: [
       'Classify only the latest prompt. Return only {"intent":"query","read":["progress"]} with relevant tools.',
-      'Use intent "query" for questions (including delivery status), cancellations or uncertainty. Never act on history alone.',
+      'Use intent "query" for questions, delivery status, abandoning a pending suggestion, closing a window or uncertainty. Explicitly cancelling or terminating the project is TerminateProject, not a query. Pausing is PauseProject, resuming is ResumeProject, and normal completion is CloseProject.',
+      'If the prompt only says close the project without saying normal completion or termination, ask one clarification unless a pending lifecycle suggestion already carries the intent. Never act on history alone.',
       'For an explicit action or edit of a pending draft use the exact command as intent. SavePlanDraft needs team, execution, progress.',
       'Read tools: team, progress, execution, inbox, reviews. Use [] if no read is necessary.',
     ].join(" "),
@@ -185,7 +217,7 @@ async function askProject(
     observations: context.observations,
     instruction: intent === "query"
       ? 'Return {"reply":"..."} only. Use latest observations over history. draftOnly is already saved, not dispatched. Use plain language, no codes.'
-      : 'Return {"reply":"...", "suggestion":{"command":"' + intent + '", ...}}. Omit suggestion if more information is needed.',
+      : 'Return {"reply":"...", "suggestion":{"command":"' + intent + '", ...}}. For TerminateProject or PauseProject include a concise reason grounded in the user wording, such as project cancellation. For an explicit project cancellation/termination keep TerminateProject; never turn it into CloseProject. Omit suggestion if more information is needed.',
   });
   const result = decode(await runAgent(agent, project, message, signal));
   const suggestion = parseSuggestion(result?.suggestion);
@@ -197,12 +229,16 @@ async function askProject(
   if (suggestion.command !== intent) throw Error(text("助手暂时无法回答，请稍后再试。"));
   if (intent === "SavePlanDraft") return validateAssignment(suggestion, actor, context);
   const { command, assignee, role, reason, title } = suggestion;
+  const lifecycleReason =
+    reason || (command === "TerminateProject" ? "项目取消" : command === "PauseProject" ? "需要暂停项目" : undefined);
   return {
     response: text("请核对下方建议。打开表单后可以修改，确认后才会生效。"),
     suggestion: {
       command,
       ...(command === "BindRole" ? { assignee, role } : {}),
-      ...(["RejectPlan", "RequestRework", "AcceptWork"].includes(command) ? { reason } : {}),
+      ...(["RejectPlan", "RequestRework", "AcceptWork", "PauseProject", "TerminateProject"].includes(command)
+        ? { reason: lifecycleReason }
+        : {}),
       ...(["StartWork", "SubmitDeliverable"].includes(command) ? { title } : {}),
     },
   };
@@ -219,6 +255,19 @@ export async function askAgent(
 ): Promise<Reply> {
   if (isProjectAgent(agent)) {
     if (!actor) throw Error(text("当前用户无权执行此操作"));
+    const latest = turns.at(-1);
+    const previous = latest?.revision === Number(project.rev) && !latest.confirmed ? latest.suggestion : undefined;
+    if (abandon.test(prompt) && !/^(?:请)?(?:不要|别)(?:这个|该)?项目/.test(prompt))
+      return { response: text("已放弃未确认的建议，业务状态没有变化。") };
+    const lifecycleSuggestion = interpret(prompt, previous);
+    if (lifecycleSuggestion && lifecycle.has(lifecycleSuggestion.command)) {
+      if (!available.includes(lifecycleSuggestion.command))
+        return { response: text("当前身份或项目状态无法办理这项操作，请联系项目负责人。") };
+      return {
+        response: text("请核对下方建议。打开表单后可以修改，确认后才会生效。"),
+        suggestion: lifecycleSuggestion,
+      };
+    }
     return askProject(agent, project, prompt, turns, available, signal, actor);
   }
   const message = [
@@ -325,6 +374,16 @@ export async function localReply(
   }
   const latest = turns.at(-1);
   const previous = latest?.revision === Number(project.rev) && !latest.confirmed ? latest.suggestion : undefined;
+  if (abandon.test(prompt) && !/^(?:请)?(?:不要|别)(?:这个|该)?项目/.test(prompt))
+    return { response: text("已放弃未确认的建议，业务状态没有变化。") };
+  if (
+    /(?:关闭|关掉)(?:这个|该)?项目|close (?:the )?project/i.test(prompt) &&
+    !/结项|完成|交付|验收|目标|终止|取消|暂停|complete|terminate|cancel|pause/i.test(prompt) &&
+    !(previous && lifecycle.has(previous.command))
+  )
+    return {
+      response: text("请确认：是要终止项目并停止后续办理，还是已完成工作、正常结项？"),
+    };
   const suggestion = interpret(prompt, previous);
   if (!suggestion)
     return { response: text("我可以查询进度、安排工作或打开办理表单。试试“把用电分析交给陈晓，林越验收”。") };

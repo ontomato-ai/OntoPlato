@@ -274,7 +274,8 @@ export function payloadFor(command: Action, form: Form) {
   return result;
 }
 
-export function commandSender() {
+export type CommandReceipt = Record<string, unknown>;
+export function commandSender(onReceipt?: (receipt: CommandReceipt) => void) {
   let previous: { signature: string; id: string } | undefined;
   return async (id: string, command: Action, form: Form, project?: Row, turnId?: string) => {
     if (!id) throw new Error(text("当前用户无权执行此操作"));
@@ -290,6 +291,7 @@ export function commandSender() {
     const receipt = JSON.parse(response.data.result).answer;
     if (receipt?.commandId !== commandId || !receipt.projectId) throw new Error(text("操作回执待确认，请刷新项目"));
     previous = undefined;
+    onReceipt?.(receipt);
     return String(receipt.projectId);
   };
 }

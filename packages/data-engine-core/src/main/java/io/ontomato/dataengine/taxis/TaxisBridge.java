@@ -189,6 +189,11 @@ public class TaxisBridge implements NativeActionExecutor {
         return call(site(user.getDomainId()), user.getId(), "/v1/my-work", query);
     }
 
+    JSONObject projectContext(User user, JSONObject query) throws Exception {
+        identities.requireTarget(user.getDomainId(), user.getId());
+        return call(site(user.getDomainId()), user.getId(), "/v1/project-context", query);
+    }
+
     String myWorkCursor(User user, JSONObject filters, JSONObject boundary) {
         var payload = JSONObject.of("v", 1, "b", myWorkBinding(user, filters), "k", boundary);
         var encoded = Base64.getUrlEncoder().withoutPadding()

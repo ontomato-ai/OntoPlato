@@ -41,10 +41,12 @@ export async function revoke(p: Project, id: string, reason: string) {
       (e.status='queued' AND (e.submit_started_at IS NOT NULL OR o.status='leased' OR o.last_error='TRANSPORT_UNCERTAIN')))`,
     [id],
   );
+  let verificationIssues = 0;
   for (const e of external.rows) {
     await p.db.query("INSERT INTO cancellation(execution_id) VALUES ($1) ON CONFLICT DO NOTHING", [e.id]);
     if (e.kind === "work") await p.verifyEffect(id, e.id);
     else await p.openIssue("verify_external_effect:" + e.id, id);
+    verificationIssues++;
   }
   await p.db.query(
     `UPDATE execution SET status='cancelled',updated_at=now()
@@ -57,6 +59,7 @@ export async function revoke(p: Project, id: string, reason: string) {
     [id],
   );
   p.emit("AssignmentRevoked", { assignmentId: id, reason });
+  return { cancellationRequests: external.rowCount ?? 0, verificationIssues };
 }
 
 async function resolveInputs(p: Project, entry: Entry) {

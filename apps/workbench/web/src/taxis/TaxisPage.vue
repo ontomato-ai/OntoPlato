@@ -564,6 +564,7 @@ const actions = computed(() =>
     (key) =>
       commands[key][0] === section.value &&
       key !== primary.value &&
+      !["PauseProject", "ResumeProject", "TerminateProject"].includes(key) &&
       (!["StartWork", "SubmitDeliverable", "AcceptWork", "RequestRework"].includes(key) || !currentUser) &&
       (key !== "ReassignWork" || openTasks.value.length > 0) &&
       (key !== "ReportBlocker" || openTasks.value.some((a) => a.actor_id === currentUser)) &&
@@ -1805,6 +1806,10 @@ watch(section, () => {
       @preview="previewTurn"
       @close="chatting = false"
       @refresh="refresh(true)"
+      @navigate="
+        section = $event;
+        chatting = true;
+      "
     />
   </div>
 </template>

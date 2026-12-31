@@ -15,6 +15,9 @@ export function projectActions(grants: Record<string, string>, owner: boolean, r
     "ReviseGoal",
     "DefinePeriod",
     "RecordContribution",
+    "PauseProject",
+    "ResumeProject",
+    "TerminateProject",
     "CloseProject",
   ])
     delete available[command];

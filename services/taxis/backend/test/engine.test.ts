@@ -4,6 +4,7 @@ import pg from "pg";
 import { manageResources, projectResources, parseProfiles, resolveProfile } from "../src/resources.js";
 import { migrate, runtimePool, domainNames } from "../src/database.js";
 import { execute } from "../src/engine.js";
+import { projectContext } from "../src/context.js";
 import { read, catalogue } from "../src/read.js";
 import { httpAdapters, Worker, type AgentAdapter, type Job } from "../src/worker.js";
 import { http } from "../src/http.js";
@@ -26,6 +27,173 @@ afterAll(async () => {
 });
 
 const owner = "owner";
+
+it("[project-lifecycle] previews pause, resume, close and termination without writes, then returns concrete lifecycle receipts", async () => {
+  const s = session();
+  await s.create();
+  await s.activate({ tasks: [A, B] });
+
+  const lifecycle = (intent: string, projectRevision: number, reason?: string) =>
+    projectContext(pool, { domain, actor: owner }, {
+      op: "lifecycle",
+      projectId: s.id,
+      projectRevision,
+      intent,
+      ...(reason ? { parameters: { reason } } : {}),
+    });
+
+  await expect(
+    projectContext(pool, { domain, actor: "pm" }, {
+      op: "lifecycle",
+      projectId: s.id,
+      projectRevision: await s.revision(),
+      intent: "pause_project",
+      parameters: { reason: "Not the owner" },
+    }),
+  ).rejects.toMatchObject({ code: "FORBIDDEN", status: 403 });
+  await expect(lifecycle("pause_project", (await s.revision()) - 1, "Stale")).rejects.toMatchObject({
+    code: "STALE_REVISION",
+  });
+  const before = await s.revision();
+  const pause = await lifecycle("pause_project", before, "盘点资源");
+  expect(pause).toMatchObject({
+    state: "awaiting_confirmation",
+    ready: true,
+    canConfirm: true,
+    impact: { plannedWork: 1, revokeAssignments: 1 },
+  });
+  expect(await s.revision()).toBe(before);
+  const paused = await s.send(owner, "PauseProject", { reason: "盘点资源" });
+  expect(paused).toMatchObject({ status: "paused", activeAssignments: 1, continuingExecutions: 0 });
+  expect((await lifecycle("close_project", paused.revision)).blockers).toContainEqual(
+    expect.objectContaining({ kind: "project_not_active" }),
+  );
+  expect(await lifecycle("resume_project", paused.revision)).toMatchObject({ ready: true, canConfirm: true });
+  expect(await s.send(owner, "ResumeProject", {})).toMatchObject({ status: "active", resumePendingWork: 1 });
+
+  const a = await s.start("alex");
+  const delivered = await s.submit("alex", a, "completed");
+  await s.send("pm", "AcceptWork", { revisionId: delivered.revisionId });
+  const b = await s.start("bea");
+  const { reservationId } = await s.send(owner, "RecordReservation", {
+    ...b,
+    source: "equipment",
+    resource: "meter",
+    receipt: "meter-01",
+    quantity: "1",
+    unit: "set",
+    startsAt: "2027-01-01T08:00:00Z",
+    endsAt: "2027-01-02T08:00:00Z",
+  });
+  const blocker = await s.send("bea", "ReportBlocker", { ...b, reason: "Waiting for site permit" });
+
+  const close = await lifecycle("close_project", await s.revision());
+  expect(close).toMatchObject({ ready: false, canConfirm: false, state: "needs_input" });
+  expect(close.blockers).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ kind: "incomplete_work" }),
+      expect.objectContaining({ kind: "open_issue" }),
+      expect.objectContaining({ kind: "unsettled_reservation" }),
+    ]),
+  );
+  await expect(s.send(owner, "CloseProject", {})).rejects.toMatchObject({ code: "GOAL_NOT_CLOSABLE" });
+
+  const blocked = await lifecycle("terminate_project", await s.revision(), "试点取消");
+  expect(blocked).toMatchObject({ ready: false, canConfirm: false, state: "needs_input" });
+  expect(blocked.blockers).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ kind: "open_issue", count: 1 }),
+      expect.objectContaining({ kind: "unsettled_reservation", count: 1 }),
+    ]),
+  );
+  expect(blocked.impact).toMatchObject({
+    totalWork: 2,
+    completedWork: 1,
+    openWork: 1,
+    revokeAssignments: 1,
+    cancelWork: 1,
+    deliverables: 1,
+  });
+  expect((await pool.query("SELECT status FROM project WHERE id=$1", [s.id])).rows[0].status).toBe("active");
+
+  await s.send(owner, "SettleReservation", { reservationId, status: "released" });
+  await s.send(owner, "ResolveIssue", { issueId: blocker.issueId, resolution: "Permit arranged" });
+  const withoutReason = await lifecycle("terminate_project", await s.revision());
+  expect(withoutReason).toMatchObject({
+    ready: true,
+    canConfirm: false,
+    state: "needs_input",
+    steps: [{ key: "terminate", action: "TerminateProject", state: "needs_input" }],
+  });
+  const ready = await lifecycle("terminate_project", await s.revision(), "试点取消");
+  expect(ready).toMatchObject({
+    ready: true,
+    canConfirm: true,
+    state: "awaiting_confirmation",
+    steps: [{ key: "terminate", action: "TerminateProject", state: "ready" }],
+  });
+  const terminated = await s.send(owner, "TerminateProject", { reason: "试点取消" });
+  expect(terminated).toMatchObject({
+    status: "terminated",
+    revokedAssignments: 1,
+    cancelledWork: 1,
+    completedWork: 1,
+    cancellationRequests: 0,
+    verificationIssues: 0,
+  });
+  await expect(s.send(owner, "TerminateProject", { reason: "Again" })).rejects.toMatchObject({
+    code: "PROJECT_ENDED",
+  });
+  const retained = await pool.query(
+    `SELECT w.work_key,w.status,a.status AS assignment_status FROM work w
+     LEFT JOIN LATERAL (SELECT status FROM assignment WHERE work_id=w.id ORDER BY round DESC LIMIT 1) a ON true
+     WHERE w.project_id=$1 ORDER BY w.work_key`,
+    [s.id],
+  );
+  expect(retained.rows).toEqual([
+    { work_key: "A", status: "fulfilled", assignment_status: "closed" },
+    { work_key: "B", status: "cancelled", assignment_status: "revoked" },
+  ]);
+  expect((await lifecycle("terminate_project", await s.revision(), "Again")).state).toBe("invalid_state");
+
+  const evidence = session();
+  await evidence.create({ objective: "Approved pilot", evidenceKey: "approval" });
+  await evidence.activate({ tasks: [A] });
+  const report = await evidence.start("alex");
+  const revision = await evidence.submit("alex", report, "final");
+  await evidence.send("pm", "AcceptWork", { revisionId: revision.revisionId });
+  const missing = await projectContext(pool, { domain, actor: owner }, {
+    op: "lifecycle",
+    projectId: evidence.id,
+    projectRevision: await evidence.revision(),
+    intent: "close_project",
+  });
+  expect(missing).toMatchObject({ ready: false, canConfirm: false, state: "needs_input" });
+  expect(missing.blockers).toEqual(
+    expect.arrayContaining([expect.objectContaining({ kind: "goal_evidence_missing" })]),
+  );
+  await expect(evidence.send(owner, "CloseProject", {})).rejects.toMatchObject({ code: "GOAL_NOT_CLOSABLE" });
+  await evidence.send(owner, "RecordObservation", {
+    evidenceKey: "approval",
+    sourceId: "pilot-approval",
+    sourceVersion: 1,
+    occurredAt: new Date().toISOString(),
+    verdict: "satisfied",
+  });
+  expect(
+    await projectContext(pool, { domain, actor: owner }, {
+      op: "lifecycle",
+      projectId: evidence.id,
+      projectRevision: await evidence.revision(),
+      intent: "close_project",
+    }),
+  ).toMatchObject({ ready: true, canConfirm: true, state: "awaiting_confirmation" });
+  expect(await evidence.send(owner, "CloseProject", {})).toMatchObject({
+    status: "closed",
+    complete: true,
+    verdict: "satisfied",
+  });
+});
 
 it("edits one draft dependency, withdraws work and issues a fresh authorized round", async () => {
   const s = session();

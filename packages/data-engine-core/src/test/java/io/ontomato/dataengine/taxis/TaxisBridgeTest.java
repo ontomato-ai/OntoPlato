@@ -210,6 +210,43 @@ class TaxisBridgeTest {
         }
     }
 
+    @Test void forwardsReadOnlyProjectLifecycleContextUnderTheResolvedActor() throws Exception {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        var seen = new AtomicReference<JSONObject>();
+        var token = UUID.randomUUID().toString();
+        server.createContext("/v1/project-context", request -> {
+            var input = JSONObject.parseObject(
+                    new String(request.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            seen.set(JSONObject.of("actor", request.getRequestHeaders().getFirst("X-Taxis-Actor"),
+                    "domain", request.getRequestHeaders().getFirst("X-Taxis-Domain"), "query", input));
+            var response = JSONObject.of("state", "awaiting_confirmation", "ready", true).toJSONString()
+                    .getBytes(StandardCharsets.UTF_8);
+            request.sendResponseHeaders(200, response.length);
+            request.getResponseBody().write(response);
+            request.close();
+        });
+        server.start();
+        try {
+            var bridge = bridge("http://127.0.0.1:" + server.getAddress().getPort(), "local",
+                    token, mock(AgentExecutionIdentity.class));
+            var user = mock(User.class);
+            when(user.getDomainId()).thenReturn("site");
+            when(user.getId()).thenReturn("owner");
+            var query = JSONObject.of("op", "lifecycle", "projectId", UUID.randomUUID().toString(),
+                    "projectRevision", 7, "intent", "pause_project",
+                    "parameters", JSONObject.of("reason", "盘点资源"));
+            var result = bridge.projectContext(user, query);
+            assertTrue(result.getBooleanValue("ready"));
+            assertEquals("owner", seen.get().getString("actor"));
+            assertEquals("local", seen.get().getString("domain"));
+            assertEquals("pause_project", seen.get().getJSONObject("query").getString("intent"));
+            assertEquals("盘点资源",
+                    seen.get().getJSONObject("query").getJSONObject("parameters").getString("reason"));
+        } finally {
+            server.stop(0);
+        }
+    }
+
     @Test void rejectsConflictingKeysWhenReinstalling() {
         var bridge = bridge("http://localhost:18710", "local", UUID.randomUUID().toString(), mock(AgentExecutionIdentity.class));
         var site = bridge.site("site");

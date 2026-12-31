@@ -159,6 +159,35 @@ it("finishes a human workflow over HTTP with real isolated project and read boun
       draftRevision: draft.draftRevision,
     });
     await send("initiator", "ApprovePlan", { planId: plan.planId, contentDigest: plan.contentDigest });
+    async function lifecycle(actor: string, body: object, status = 200) {
+      const response = await fetch(url + "/project-context", {
+        method: "POST",
+        headers: headers(actor),
+        body: JSON.stringify({ projectId, ...body }),
+      });
+      const value = (await response.json()) as Record<string, any>;
+      expect(response.status, value.code).toBe(status);
+      return value;
+    }
+    expect(
+      await lifecycle("initiator", {
+        op: "lifecycle",
+        projectRevision: revision,
+        intent: "pause_project",
+        parameters: { reason: "Preview only" },
+      }),
+    ).toMatchObject({ ready: true, canConfirm: true, projectRevision: revision });
+    expect(revision).toBeDefined();
+    await lifecycle(
+      "a",
+      {
+        op: "lifecycle",
+        projectRevision: revision,
+        intent: "pause_project",
+        parameters: { reason: "Not the owner" },
+      },
+      403,
+    );
     expect(await detail("pm", "plan", plan.planId)).toMatchObject({ verdict: "approved" });
     await detail("reader", "plan", plan.planId, 403);
     const [a] = (await query("a", path + "MyAssignments")).rows;
