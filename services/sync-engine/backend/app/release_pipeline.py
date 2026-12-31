@@ -63,6 +63,27 @@ def target_sync_disabled_for_auto_trigger(target: dict[str, Any]) -> bool:
     return execution_policy is not None and not execution_policy["enabled"]
 
 
+def native_manual_skip_scope_supported(issue_skip_scope: dict[str, Any] | None) -> bool:
+    """Return whether a skip scope can narrow an approved native manual run.
+
+    Native writes are structurally pinned by ``GEWU_NATIVE_APPROVAL``. A
+    relationship-only skip narrows instance rows while leaving every approved
+    object, attribute and relationship definition intact. Skipping an object
+    or attribute would violate the approved object write contract, and unknown
+    skip dimensions fail closed.
+    """
+
+    if issue_skip_scope is None:
+        return True
+    if not isinstance(issue_skip_scope, dict):
+        return False
+    return (
+        not issue_skip_scope.get("classes")
+        and not issue_skip_scope.get("class_attributes")
+        and set(issue_skip_scope) <= {"classes", "relationships", "class_attributes"}
+    )
+
+
 def publication_target_run_id(release_batch_id: int, target: dict[str, Any]) -> str:
     """Return the single deterministic pipeline run id for one target."""
 
@@ -174,8 +195,9 @@ async def execute_publication_target(
         if not target_plugin_registry.publishable(target_type):
             raise ValueError(target_plugin_registry.unavailable_reason(target_type))
         if target_type == "platform":
-            if not native_session or write_data is False or any((issue_skip_scope or {}).values()) or execution_policy:
-                raise ValueError("原生目标仅支持单独授权的手动实例写入")
+            if (not native_session or write_data is False or execution_policy
+                    or not native_manual_skip_scope_supported(issue_skip_scope)):
+                raise ValueError("原生目标仅支持单独授权的手动实例写入，且不能跳过已授权对象或属性")
             sink_factory = lambda: target_plugin_registry.build_sink(target, native_session=native_session)
         else:
             sink_factory = lambda: target_plugin_registry.build_sink(target)

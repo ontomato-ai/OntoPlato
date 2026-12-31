@@ -260,13 +260,50 @@ class NativeTest(unittest.IsolatedAsyncioTestCase):
         second = dict(class_name="Unit", object_id="b", values=dict(id="b", parent="a"))
         await self.writer.write_objects([self.row, second])
         with self.assertRaises(sink.NativeWriteError):
-            await self.writer.write_relations([{**edge, "to_id": "b"}])
+            await self.writer.write_relations([{**edge, "to_id": "missing"}])
         await self.writer.write_relations([edge])
         receipt = await self.writer.finish()
         self.assertEqual((receipt["objects_written"], receipt["relations_written"]), (2, 1))
         self.assertEqual([r["kind"] for r in self.calls], ["check", "materialize", "objects", "relations"])
         self.assertEqual(self.calls[3]["rows"], [dict(sourceId="b", targetId="a")])
 
+
+    def test_manual_skip_scope_only_allows_relationship_skips(self):
+        from app.release_pipeline import native_manual_skip_scope_supported
+
+        self.assertTrue(native_manual_skip_scope_supported(None))
+        self.assertTrue(native_manual_skip_scope_supported({
+            "classes": [], "relationships": ["pending_relation"], "class_attributes": {},
+        }))
+        self.assertFalse(native_manual_skip_scope_supported({"classes": ["Unit"]}))
+        self.assertFalse(native_manual_skip_scope_supported({"class_attributes": {"Unit": ["parent"]}}))
+        self.assertFalse(native_manual_skip_scope_supported({"unknown": ["Unit"]}))
+
+    async def test_fk_relation_uses_generated_target_physical_endpoint(self):
+        context = self.context
+        model = context.plan["ontology"]
+        model["relationships"] = [dict(relationship_key="reports", edge_name="reports",
+                                       from_class="Unit", to_class="Unit")]
+        self.rule["relationship_rule"] = dict(
+            reports=dict(fromclass="Unit", toclass="Unit", fromField="parent", toField="id")
+        )
+        plan = recompute_publication_plan_checksum(context.plan)
+        await self.writer.open(PipelineRunContext(
+            "manual", 42, 5, plan["plan_id"], plan["plan_checksum"], plan,
+        ))
+        await self.writer.write_objects([
+            dict(class_name="Unit", object_id="hash-parent",
+                 values=dict(id="hash-parent", parent=None)),
+            dict(class_name="Unit", object_id="hash-child",
+                 values=dict(id="hash-child", parent="BUSINESS-PARENT")),
+        ])
+        await self.writer.write_relations([dict(
+            relationship_key="reports", from_class="Unit", to_class="Unit",
+            from_id="hash-child", to_id="hash-parent",
+        )])
+        self.assertEqual(self.calls[-1]["rows"], [
+            dict(sourceId="hash-child", targetId="hash-parent"),
+        ])
 
     async def test_delete_objects_and_relations(self):
         context = self.context

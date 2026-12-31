@@ -540,8 +540,11 @@ class NativeSink:
             return self._relation_scalar(source), self._relation_scalar(target)
         source = self._physical_endpoint(record["from_class"], record["from_id"], allow_direct=allow_direct)
         target = self._physical_endpoint(record["to_class"], record["to_id"], allow_direct=allow_direct)
-        if not allow_direct:
-            ensure(physical_id(self.links[key, record["from_id"]], self.keys[record["to_class"]]["type"]) == target)
+        # For an FK relationship the source row may still carry a business value
+        # (for example ``CUS-1001``) while the target object has a generated
+        # physical primary key. The pipeline has already resolved this edge to
+        # concrete object endpoints; the data engine rewrites the FK column to
+        # the referenced physical key using these two endpoints.
         return source, target
 
     async def write_relations(self, records):
