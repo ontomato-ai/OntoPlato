@@ -930,7 +930,7 @@ provide('gewu.composer',{config:composerConfig,refresh:loadComposerOptions})
 const mentionResources=ref([])
 let mentionResourceKey='',mentionResourceTicket=0,mentionResourceLoading=false
 const localOntologyResources=computed(()=>resources.value.filter(item=>item.type==='ontology_object').map(item=>({...item,type:'ontology_object',key:'ontology_object:'+item.id,resource_key:'ontology_object:'+item.id,resource_id:item.id,subtitle:String(item.record?.classDesc||item.record?.description||'')})))
-const composerResources=computed(()=>[...localOntologyResources.value,...mentionResources.value,...(composerConfig.value?.skills||[])])
+const composerResources=computed(()=>[...mentionResources.value,...localOntologyResources.value,...(composerConfig.value?.skills||[])])
 async function loadMentionResources({force=false}={}){
  const pid=Number(nativeModelContext.value.projectId||changeProjectId.value||0),oid=Number(nativeModelContext.value.ontologyId||0)
  if(!pid)return

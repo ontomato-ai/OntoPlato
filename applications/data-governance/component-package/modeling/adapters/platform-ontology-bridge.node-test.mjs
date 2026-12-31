@@ -161,5 +161,6 @@ test('GEWU-R8 composer context resources use project search and expose only onto
   assert.match(build, /searchContextResources\(\{query:''\}\)/)
   assert.match(build, /localOntologyResources=computed\(\(\)=>resources\.value\.filter\(item=>item\.type==='ontology_object'\)/)
   assert.match(build, /!\[[^\]]*'ontology_attribute'[^\]]*'ontology_relationship'[^\]]*\]\.includes\(row\.type\)/)
+  assert.match(build, /composerResources=computed\(\(\)=>\[\.\.\.mentionResources\.value,\.\.\.localOntologyResources\.value/)
   assert.doesNotMatch(build, /composerResources=computed\(\(\)=>\[\.\.\.resources\.value/)
 })
