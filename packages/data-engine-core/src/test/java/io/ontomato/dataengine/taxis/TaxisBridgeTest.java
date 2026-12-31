@@ -158,6 +158,58 @@ class TaxisBridgeTest {
         assertThrows(IllegalStateException.class, () -> TaxisInstaller.merge(config, rule, catalogue, site));
     }
 
+    @Test void forwardsMyWorkUnderTheResolvedActorAndKeepsCursorsBoundToIdentityAndFilters() throws Exception {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        var seen = new AtomicReference<JSONObject>();
+        var token = UUID.randomUUID().toString();
+        server.createContext("/v1/my-work", request -> {
+            var input = JSONObject.parseObject(
+                    new String(request.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            seen.set(JSONObject.of("actor", request.getRequestHeaders().getFirst("X-Taxis-Actor"),
+                    "domain", request.getRequestHeaders().getFirst("X-Taxis-Domain"), "query", input));
+            var response = JSONObject.of("complete", true, "counts", JSONObject.of("pending", 0),
+                    "items", new JSONArray(), "nextCursor", null).toJSONString()
+                    .getBytes(StandardCharsets.UTF_8);
+            request.sendResponseHeaders(200, response.length);
+            request.getResponseBody().write(response);
+            request.close();
+        });
+        server.start();
+        try {
+            var bridge = bridge("http://127.0.0.1:" + server.getAddress().getPort(), "local",
+                    token, mock(AgentExecutionIdentity.class));
+            var user = mock(User.class);
+            when(user.getDomainId()).thenReturn("site");
+            when(user.getId()).thenReturn("member");
+            var query = JSONObject.of("op", "list", "bucket", "pending");
+            bridge.myWork(user, query);
+            assertEquals("member", seen.get().getString("actor"));
+            assertEquals("local", seen.get().getString("domain"));
+            assertEquals("list", seen.get().getJSONObject("query").getString("op"));
+
+            var filters = JSONObject.of("bucket", "pending", "projectId", UUID.randomUUID().toString());
+            filters.put("kinds", JSONArray.of("review", "claim"));
+            var boundary = JSONObject.of("rank", 1, "event", "2026-12-31T00:00:00Z", "key", "stable");
+            var cursor = bridge.myWorkCursor(user, filters, boundary);
+            assertFalse(cursor.contains("member"));
+            assertEquals(boundary, bridge.readMyWorkCursor(user, filters, cursor));
+            var reordered = new JSONObject(filters);
+            reordered.put("kinds", JSONArray.of("claim", "review"));
+            assertEquals(boundary, bridge.readMyWorkCursor(user, reordered, cursor));
+            assertThrows(OwnerRefusal.class, () -> bridge.readMyWorkCursor(user,
+                    JSONObject.of("bucket", "tracking"), cursor));
+            var other = mock(User.class);
+            when(other.getDomainId()).thenReturn("site");
+            when(other.getId()).thenReturn("someone-else");
+            assertThrows(OwnerRefusal.class, () -> bridge.readMyWorkCursor(other, filters, cursor));
+            var tampered = cursor.substring(0, cursor.length() - 1)
+                    + (cursor.endsWith("A") ? "B" : "A");
+            assertThrows(OwnerRefusal.class, () -> bridge.readMyWorkCursor(user, filters, tampered));
+        } finally {
+            server.stop(0);
+        }
+    }
+
     @Test void rejectsConflictingKeysWhenReinstalling() {
         var bridge = bridge("http://localhost:18710", "local", UUID.randomUUID().toString(), mock(AgentExecutionIdentity.class));
         var site = bridge.site("site");
