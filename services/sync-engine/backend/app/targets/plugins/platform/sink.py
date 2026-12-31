@@ -97,16 +97,29 @@ def instance_contract(plan):
     return dict(ontology, classes=classes), writers
 
 
+_TYPE_ALIASES = {
+    "string": "varchar", "integer": "int", "int4": "int", "int8": "long",
+    "smallint": "int", "int2": "int", "bigint": "long", "bool": "boolean",
+    "datetime2": "timestamp", "decimal": "double", "numeric": "double",
+}
+
+
+def _ontology_type(value):
+    text = str(value or "").strip().lower()
+    return _TYPE_ALIASES.get(text, text)
+
+
 def primary_keys(ontology, rule):
     definitions = {c["className"]: c for c in rule["classDef"]}
     result = {}
     for cls in ontology["classes"]:
         name = cls["class_name"]
         keys = [a for a in definitions.get(name, {}).get("attrs", []) if a.get("primaryKey") is True]
+        kind = _ontology_type(keys[0].get("type")) if len(keys) == 1 else ""
         ensure(len(keys) == 1 and keys[0].get("enable") is not False and keys[0].get("name") and
-               keys[0].get("type") in {"varchar", "text", "int", "long"},
+               kind in {"varchar", "text", "int", "long"},
                f"{name} 需要一个已启用的字符串或整数主键；复合业务键请先生成稳定对象标识")
-        result[name] = {"name": keys[0]["name"], "type": keys[0]["type"]}
+        result[name] = {"name": keys[0]["name"], "type": kind}
     return result
 
 
@@ -123,8 +136,6 @@ def physical_id(value, kind):
 
 def contracts(ontology, rule, writers=None):
     keys = primary_keys(ontology, rule)
-    aliases = {"string": "varchar", "integer": "int", "int4": "int", "int8": "long",
-               "smallint": "int", "int2": "int", "bigint": "long", "bool": "boolean", "datetime2": "timestamp", "decimal": "double", "numeric": "double"}
     formal = {c["className"]: c for c in rule["classDef"]}
     ensure(len(formal) == len(rule["classDef"]))
     classes = {}
@@ -138,9 +149,9 @@ def contracts(ontology, rule, writers=None):
         for attr in cls["attributes"]:
             key = attr["attr_key"]
             field = attr.get("field_name") or key
-            kind = attr["data_type"].lower()
+            kind = _ontology_type(attr["data_type"])
             ensure(attr.get("enabled") is not False and field not in fields and key not in fields.values() and
-                   key in allowed and aliases.get(kind, kind) == allowed[key]["type"] and
+                   key in allowed and kind == _ontology_type(allowed[key]["type"]) and
                    bool(attr.get("is_primary_key")) == (key == keys[name]["name"]))
             fields[field] = key
         ensure(set(fields.values()) == set(allowed))
@@ -177,18 +188,6 @@ def contracts(ontology, rule, writers=None):
     return classes, edges
 
 
-
-
-_TYPE_ALIASES = {
-    "string": "varchar", "integer": "int", "int4": "int", "int8": "long",
-    "smallint": "int", "int2": "int", "bigint": "long", "bool": "boolean",
-    "datetime2": "timestamp", "decimal": "double", "numeric": "double",
-}
-
-
-def _ontology_type(value):
-    text = str(value or "").strip().lower()
-    return _TYPE_ALIASES.get(text, text)
 
 
 def _rename_pairs(value):

@@ -183,6 +183,18 @@ class NativeTest(unittest.IsolatedAsyncioTestCase):
         with patch.object(sink.settings, "GEWU_NATIVE_ISOLATED_JDBC_URL", "jdbc:postgresql://db:5432/test"):
             sink.check_isolation(True)
 
+    def test_primary_key_accepts_ontology_type_aliases(self):
+        model = self.context.plan["ontology"]
+        model["classes"][0]["attributes"][0].update(attr_key="unit_no", data_type="integer")
+        rule_attrs = self.rule["classDef"][0]["attrs"]
+        rule_attrs[0].update(name="unit_no", type="integer")
+        self.assertEqual(sink.primary_keys(model, self.rule), {"Unit": {"name": "unit_no", "type": "int"}})
+        self.assertEqual(sink.contracts(model, self.rule)[0], {"Unit": {"unit_no": "unit_no", "parent": "parent"}})
+        model["classes"][0]["attributes"][0]["data_type"] = "string"
+        rule_attrs[0]["type"] = "string"
+        self.assertEqual(sink.primary_keys(model, self.rule), {"Unit": {"name": "unit_no", "type": "varchar"}})
+        self.assertEqual(sink.contracts(model, self.rule)[0], {"Unit": {"unit_no": "unit_no", "parent": "parent"}})
+
     def test_refuse_ambiguous_keys(self):
         for kind, val in [("long", 2**63), ("int", -2**31-1), ("long", True), ("int", "01"), ("int", 1.1),
                           ("text", " "), ("varchar", "trailing "), ("text", None)]:
