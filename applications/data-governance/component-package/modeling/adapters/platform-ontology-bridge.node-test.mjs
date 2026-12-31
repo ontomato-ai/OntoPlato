@@ -143,18 +143,15 @@ test('GEWU-R6.1 production modeling panel bridge forwards the selected ontology 
 })
 
 
-test('GEWU-R7 fused publish modal keeps the original footer controls and adds one platform publish action', () => {
+test('GEWU-R7 publish version modal stays separate from OntoPlato platform publishing', () => {
   const build = readFileSync(new URL('../build.mjs', import.meta.url), 'utf8')
-  assert.match(build, /发布本体到 OntoPlato（受控分步发布）/)
-  assert.match(build, /分步发布可能部分生效/)
-  assert.match(build, /发布到 OntoPlato<\/a-button>/)
-  assert.match(build, /计划哈希/)
-  assert.match(build, /未完成步骤/)
-  const publishModalStart = build.indexOf('function platformPublishModal')
-  const publishModalEnd = build.indexOf('const originalProjectPath', publishModalStart)
-  assert.ok(publishModalStart >= 0 && publishModalEnd > publishModalStart)
-  const publishModal = build.slice(publishModalStart, publishModalEnd)
-  assert.doesNotMatch(publishModal, /<style/)
-  assert.doesNotMatch(publishModal, /继续分步发布|停止分步发布|check-platform-publish|>核对<\/a-button>|发布本体到 OntoPlato<\/a-button>/)
-  assert.equal((publishModal.match(/>发布到 OntoPlato<\/a-button>/g) || []).length, 1)
+  const modal = readFileSync(new URL('../../../ui/src/views/project-workbench/WorkbenchFirstPublishModal.vue', import.meta.url), 'utf8')
+  const view = readFileSync(new URL('../builtin/views/GewuReleasePublish.vue', import.meta.url), 'utf8')
+
+  assert.doesNotMatch(build, /platformPublishModal|firstPublishModalPath|platformOntologyPublish|publishPlatformOntologyDefinition|publishPlatformOntologyThroughBridge/)
+  assert.doesNotMatch(build, /发布本体到 OntoPlato（受控分步发布）|发布到 OntoPlato<\/a-button>/)
+  assert.match(modal, /保存为待提交版本/)
+  assert.match(modal, /确认并发布/)
+  assert.doesNotMatch(modal, /发布到 OntoPlato|platformPublish|publish-platform|platform-publish/)
+  assert.doesNotMatch(view, /platformOntologyPublish|publishPlatformOntologyDefinition|publish-platform|platform-publish/)
 })

@@ -12,8 +12,6 @@ const {
   releaseFirstPublishBlockedHint,
   releaseFirstPublishBlockedKind,
   releasePublishedDelivery,
-  platformOntologyPublish,
-  publishPlatformOntologyDefinition,
   confirmFirstPublish,
   openReleasePublishModal,
   goToSyncFromPublish,
@@ -34,8 +32,6 @@ const {
     :blocked-hint="releaseFirstPublishBlockedHint"
     :blocked-kind="releaseFirstPublishBlockedKind"
     :delivery="releasePublishedDelivery"
-    :platform-publish="platformOntologyPublish"
-    @publish-platform="publishPlatformOntologyDefinition"
     @confirm="confirmFirstPublish"
     @retry="openReleasePublishModal"
     @go-to-sync="goToSyncFromPublish"
