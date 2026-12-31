@@ -32,6 +32,7 @@ describe("native GeWu product bindings", () => {
     expect(source("panel.mjs")).not.toMatch(/fetch\s*\(|localStorage|datagov-session/);
     expect(source("panel.mjs")).toMatch(/usePanelOperation\('sources','gewu_deleteDatasources'/);
     expect(source("panel.mjs")).not.toMatch(/usePanelOperation\([^)]*gewu_sourceAction/);
+    expect(source("panel.mjs")).toMatch(/searchContextResources:read\('searchContextResources'\)/);
     expect(builtinPanel?.definition?.content?.module).toContain("gewu_deleteDatasources");
     expect(builtinProjection?.definition?.operations?.gewu_getDatasourceDeletionImpact?.operation?.id).toBe("gewu.getDatasourceDeletionImpact");
     expect(builtinProjection?.definition?.operations?.gewu_deleteDatasources?.operation?.id).toBe("gewu.deleteDatasources");
@@ -45,6 +46,54 @@ describe("native GeWu product bindings", () => {
     }
   });
 
+  it("searches context resources through the scoped project endpoint and never requests attributes or relationships", async () => {
+    const calls: Array<{ path: string; body: Record<string, unknown> }> = [];
+    const methods = modelingMethods({ projectId: 7 }, async (path, init = {}) => {
+      calls.push({ path, body: JSON.parse(String(init.body)) });
+      return calls.length === 1
+        ? { resources: [{ type: "datasource", id: "3", resource_key: "datasource:3", label: "销售库" }], total: 2, page: 1, page_size: 100, has_more: true }
+        : { resources: [{ type: "file", id: "f1", resource_key: "file:f1", label: "订单.csv" }], total: 2, page: 2, page_size: 100, has_more: false };
+    });
+    const result = await methods.searchContextResources!({ query: " 订单 " }) as { resources: Array<{ key: string }> };
+    expect(result.resources.map((item: { key: string }) => item.key)).toEqual(["datasource:3", "file:f1"]);
+    expect(calls).toHaveLength(2);
+    for (const call of calls) {
+      const url = new URL(call.path, "http://fixture.invalid");
+      expect(url.pathname).toBe("/v1/ai/conversations/context-resources/search");
+      expect(url.searchParams.get("project_id")).toBe("7");
+      expect(call.body.project_id).toBe(7);
+      expect(call.body.query).toBe("订单");
+      expect(call.body.limit_per_type).toBe(20);
+      expect(call.body.page_size).toBe(100);
+      expect(call.body.resource_types).toEqual(["datasource", "ontology_object", "knowledge_object", "knowledge_term", "knowledge_rule", "knowledge_relation", "knowledge_flow", "source_material", "file", "artifact"]);
+      expect(call.body.resource_types).not.toContain("ontology_attribute");
+      expect(call.body.resource_types).not.toContain("ontology_relationship");
+    }
+    expect(calls.map(call => call.body.page)).toEqual([1, 2]);
+    await expect(methods.searchContextResources!({ resource_types: ["ontology_attribute"] })).rejects.toThrow("INVALID_CONTEXT_RESOURCE_QUERY");
+    await expect(methods.searchContextResources!({ project_id: 8 })).rejects.toThrow("INVALID_CONTEXT_RESOURCE_QUERY");
+  });
+  it("runs the context resource search through the scoped GeWu invocation", async () => {
+    vi.stubEnv("DATAGOV_ASSERTION_SECRET", "unit-test-only");
+    vi.stubEnv("DATAGOV_API_URL", "http://fixture.invalid");
+    const requests: Array<{ url: URL; method: string; body: unknown }> = [];
+    vi.stubGlobal("fetch", async (input: URL | string, options?: RequestInit) => {
+      const url = new URL(input);
+      if (url.pathname.endsWith("/platform/session")) return Response.json({ access_token: "mock-token", project_id: 7 });
+      requests.push({ url, method: String(options?.method || "GET"), body: options?.body ? JSON.parse(String(options.body)) : undefined });
+      if (url.pathname.endsWith("/v1/ai/conversations/context-resources/search")) {
+        return Response.json({ data: { resources: [{ type: "datasource", id: "3", resource_key: "datasource:3", label: "销售库" }], total: 1 } });
+      }
+      throw Error("unexpected fetch: " + url.pathname);
+    });
+    const result = await invokeGeWu(host, "searchContextResources", { args: [{ query: "" }] });
+    expect(result).toMatchObject({ project_id: 7, resources: [{ key: "datasource:3", label: "销售库" }], total: 1 });
+    expect(requests).toHaveLength(1);
+    expect(requests[0]!.url.pathname).toBe("/api/v1/ai/conversations/context-resources/search");
+    expect(requests[0]!.url.searchParams.get("project_id")).toBe("7");
+    expect(requests[0]!.method).toBe("POST");
+    expect(requests[0]!.body).toMatchObject({ project_id: 7, query: "", module: "ontology_modeling" });
+  });
   it("projects table counts without forwarding connection or source configuration", async () => {
     const methods = modelingMethods({ projectId: 7 }, async path => {
       if (path.includes("ontology/")) return [{ id: 12 }];

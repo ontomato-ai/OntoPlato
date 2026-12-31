@@ -2,7 +2,7 @@
 // Only these named methods cross the panel boundary. Transport and project identity
 // are supplied by the server, never by the panel or the agent.
 import { createHash } from "node:crypto"
-export const reads = ["previewStructure","previewObjectComposition","reviewOntologyRemoval","modelingPrescan","sourceOverview","tableSchema","listProjectChanges", "composerOptions", "conversationAgentId", "readCanvasProject", "readModelingScope", "readCompositionDrafts", "validateCanvasIdentity", "previewCompoundMapping", "readMappingTrial", "compareMappingTrial", "validateMappingRuleCanvas", "readDataSources", "readPermissionSnapshot", "readMappings", "manualCanvasPreview", "listWizardSources", "readWizardDraft", "readExpectedMatch", "directMappingProposal", "manualModelingDraft", "mappingTransformAdvice", "fetchAttributeTypeOptions", "validateClassIdentity", "previewModelRelation", "readModelRelationValidation", "jointInspect", "jointStatus", "listModelingDrafts", "readModelingDraft", "previewModelingDraft", "readLayout", "readLocks", "validateRelation", "readOntologyModel", "readGovernanceTodos", "readWorkbenchCoverage", "readWorkbenchChecks", "readSourceChanges", "readLatestQualityReport", "readLifecycleSummary", "listReleaseCandidates", "getReleaseCandidate", "getNextReleaseVersion", "listValidationSnapshots", "getValidationSnapshot", "listValidationFindings", "getDestinationStatus", "previewIdentityRebuild", "readVersions", "getVersionDetail", "readRollbackRecords", "diffOntology", "getReleasePackage", "getWaiverDetail", "listInstanceExtractionVersions", "extractionDependencies", "previewCanvasCompositionDataset", "previewInstanceDataset", "previewData", "readConnectors", "previewSource", "getDatasourceDeletionImpact", "testDatabaseConnection", "testApiSource", "discoverApiSourceResources", "fetchApiSourceSchema", "previewApiSource", "previewModelingScopeImpact", "getChange", "getChangeRows", "getSourceChangeRenameCandidates", "previewSourceChangeImpact","readKnowledge","fieldProfile","readBusinessQuestions","readQuestionValidations","searchQuestionSupportPaths","readAnalyticsSemantics","loadAnalyticsSemanticContext","validateQuestionSemantics","readQualityReport","readQualityFindings","investigateDataQuality","readKnowledgeDocuments","readKnowledgeDocumentChunks","readKnowledgeExtraction","suggestTemplateLayout","listApiSourceDrafts","readApiSourceDraft","previewPlatformOntologyPublish"];
+export const reads = ["previewStructure","previewObjectComposition","reviewOntologyRemoval","modelingPrescan","sourceOverview","tableSchema","listProjectChanges", "composerOptions", "searchContextResources", "conversationAgentId", "readCanvasProject", "readModelingScope", "readCompositionDrafts", "validateCanvasIdentity", "previewCompoundMapping", "readMappingTrial", "compareMappingTrial", "validateMappingRuleCanvas", "readDataSources", "readPermissionSnapshot", "readMappings", "manualCanvasPreview", "listWizardSources", "readWizardDraft", "readExpectedMatch", "directMappingProposal", "manualModelingDraft", "mappingTransformAdvice", "fetchAttributeTypeOptions", "validateClassIdentity", "previewModelRelation", "readModelRelationValidation", "jointInspect", "jointStatus", "listModelingDrafts", "readModelingDraft", "previewModelingDraft", "readLayout", "readLocks", "validateRelation", "readOntologyModel", "readGovernanceTodos", "readWorkbenchCoverage", "readWorkbenchChecks", "readSourceChanges", "readLatestQualityReport", "readLifecycleSummary", "listReleaseCandidates", "getReleaseCandidate", "getNextReleaseVersion", "listValidationSnapshots", "getValidationSnapshot", "listValidationFindings", "getDestinationStatus", "previewIdentityRebuild", "readVersions", "getVersionDetail", "readRollbackRecords", "diffOntology", "getReleasePackage", "getWaiverDetail", "listInstanceExtractionVersions", "extractionDependencies", "previewCanvasCompositionDataset", "previewInstanceDataset", "previewData", "readConnectors", "previewSource", "getDatasourceDeletionImpact", "testDatabaseConnection", "testApiSource", "discoverApiSourceResources", "fetchApiSourceSchema", "previewApiSource", "previewModelingScopeImpact", "getChange", "getChangeRows", "getSourceChangeRenameCandidates", "previewSourceChangeImpact","readKnowledge","fieldProfile","readBusinessQuestions","readQuestionValidations","searchQuestionSupportPaths","readAnalyticsSemantics","loadAnalyticsSemanticContext","validateQuestionSemantics","readQualityReport","readQualityFindings","investigateDataQuality","readKnowledgeDocuments","readKnowledgeDocumentChunks","readKnowledgeExtraction","suggestTemplateLayout","listApiSourceDrafts","readApiSourceDraft","previewPlatformOntologyPublish"];
 export const writes = ["deleteOntologyModel","ensureWorkspace","writeOntology","materializeObjectComposition","directMappingCommit", "manualCanvasCommit", "saveMapping", "deleteMapping", "createAttribute", "updateAttribute", "deleteAttribute", "createObjectType", "updateObjectType", "deleteObjectType", "createModelRelation", "updateModelRelation", "deleteModelRelation", "createDomain", "saveDomain", "deleteDomain", "jointStart", "jointRetry", "saveModelingDraft", "applyModelingDraft", "discardModelingDraft", "saveLayout", "lockTargets", "unlockTargets", "startWorkbenchCheck", "setWorkbenchIssueDisposition", "updateQualityFindingStatus", "createSqlDataset", "createReleaseCandidate", "startCandidateValidation", "confirmReleaseCandidate", "publishReleaseCandidate", "confirmAndPublishReleaseCandidate", "cancelReleaseCandidate", "publishCurrent", "publishOntology", "createReleaseWaiver", "revokeReleaseWaiver", "initializeDestination", "acceptIdentityRebuild", "rollbackOntology", "createCanvasCompositionDataset", "sourceAction", "deleteDatasources", "saveDatasource", "uploadSourceFile", "updateRelationship", "deleteRelationship", "confirmRelationships", "updateModelingScope", "bindSourceChangeRename", "approveSourceChange", "applySourceChange", "createSourceChangeSync", "rejectSourceChange", "handleChange","saveKnowledgeAsset","saveBusinessQuestion","deleteBusinessQuestion","saveQuestionValidation","applyAnalyticsSemantics","publishAnalyticsSemantics","startQualityRun","configureQualityIdentity","applyKnowledgeExtraction","importLocalFile","applyApiSourceOnboarding","importPreparedTables","publishPlatformOntology"];
 function stableJson(value){
  if(Array.isArray(value))return '['+value.map(stableJson).join(',')+']'
@@ -942,6 +942,45 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
  })()
  async function previewPlatformOntologyPublish(ontologyId,options){if(!platformOntology||typeof platformOntology.preview!=="function")throw Error("当前面板未接入平台本体发布核对");return platformOntology.preview(ontologyId,options)}
  async function publishPlatformOntology(ontologyId,options){if(!platformOntology||typeof platformOntology.execute!=="function")throw Error("当前面板未接入平台本体发布");return platformOntology.execute(ontologyId,options)}
+ const CONTEXT_RESOURCE_TYPES=Object.freeze(['datasource','ontology_object','knowledge_object','knowledge_term','knowledge_rule','knowledge_relation','knowledge_flow','source_material','file','artifact'])
+ const CONTEXT_RESOURCE_PAGE_SIZE=100
+ async function searchContextResources(input={}){
+  if(!input||typeof input!=='object'||Array.isArray(input))throw Error('INVALID_CONTEXT_RESOURCE_QUERY')
+  if(Object.keys(input).some(key=>!['query','resource_types'].includes(key)))throw Error('INVALID_CONTEXT_RESOURCE_QUERY')
+  const query=typeof input.query==='string'?input.query.trim():''
+  if(query.length>120)throw Error('INVALID_CONTEXT_RESOURCE_QUERY')
+  if(input.resource_types!==undefined&&(!Array.isArray(input.resource_types)||input.resource_types.some(type=>typeof type!=='string')))throw Error('INVALID_CONTEXT_RESOURCE_QUERY')
+  const requested=[...new Set((input.resource_types||[]).map(type=>type.trim()).filter(Boolean))]
+  if(requested.some(type=>!CONTEXT_RESOURCE_TYPES.includes(type)))throw Error('INVALID_CONTEXT_RESOURCE_QUERY')
+  const resourceTypes=requested.length?requested:[...CONTEXT_RESOURCE_TYPES]
+  const projectId=Number(dg.projectId)
+  if(!Number.isSafeInteger(projectId)||projectId<=0)throw Error('INVALID_CONTEXT_RESOURCE_QUERY')
+  const resources=[],seen=new Set()
+  let total=0
+  for(let page=1;page<=5;page++){
+   const payload=await apiPost('/v1/ai/conversations/context-resources/search',{
+    project_id:projectId,
+    query,
+    resource_types:resourceTypes,
+    module:'ontology_modeling',
+    current_context:{},
+    limit_per_type:20,
+    page,
+    page_size:CONTEXT_RESOURCE_PAGE_SIZE,
+   })
+   const rows=Array.isArray(payload?.resources)?payload.resources:[]
+   total=Math.max(total,Number(payload?.total)||0)
+   for(const row of rows){
+    if(!row||typeof row!=='object'||typeof row.type!=='string'||typeof row.id!=='string')continue
+    const key=row.resource_key||row.type+':'+row.id
+    if(seen.has(key))continue
+    seen.add(key)
+    resources.push({...row,key,resource_key:key,title:row.title||row.label||row.id})
+   }
+   if(!rows.length||resources.length>=total||payload?.has_more===false)break
+  }
+  return {project_id:projectId,query,resources,total:Math.max(total,resources.length),has_more:resources.length<total}
+ }
  return {
    previewPlatformOntologyPublish,
    publishPlatformOntology,
@@ -1028,6 +1067,7 @@ export function modelingMethods(dg, dgRequest, assistant = () => { throw Error("
    readMappingTrial:(id,key,run)=>apiRead(mappingPath(id,key)+'/rule-canvas/trial-results',{run_id:run}),
    compareMappingTrial:(id,key,run)=>apiPost(mappingPath(id,key)+'/rule-canvas/trial-comparison',{},{run_id:run}),
    validateMappingRuleCanvas:(id,key,data)=>apiPost(mappingPath(id,key)+'/rule-canvas/validate',data),
+   searchContextResources,
    readDataSources,
    readPermissionSnapshot:()=>dgGet('/v1/auth/permission-snapshot'),
    readMappings,

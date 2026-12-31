@@ -1,10 +1,25 @@
 import { isObjectRelationship } from '../ontology-modeling/objectRelationshipDefinition.js'
 
-export function isSemanticOnlyRelationship(relation = {}) {
+export function relationshipRealization(relation = {}) {
   const definition = relation.relationship_definition
-  return isObjectRelationship(definition)
-    ? definition.realization === 'semantic_only'
-    : (relation.materialization_mode || relation.materializationMode) === 'semantic_only'
+  if (isObjectRelationship(definition)) {
+    return String(definition.realization || '').trim() || 'materialize'
+  }
+  const mode = String(relation.materialization_mode || relation.materializationMode || '').trim()
+  return mode === 'semantic_only' || mode === 'deferred' ? mode : 'materialize'
+}
+
+export function isSemanticOnlyRelationship(relation = {}) {
+  return relationshipRealization(relation) === 'semantic_only'
+}
+
+export function isDeferredRelationship(relation = {}) {
+  return relationshipRealization(relation) === 'deferred'
+}
+
+export function isDashedRelationship(relation = {}) {
+  const realization = relationshipRealization(relation)
+  return realization === 'deferred' || realization === 'semantic_only'
 }
 
 function persistedKey(relation) {

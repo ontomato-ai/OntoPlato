@@ -77,6 +77,7 @@ await mountPanel({ setup(){
    },
    listProjectChanges:read('listProjectChanges','changes'),
    composerOptions:read('composerOptions'),
+   searchContextResources:read('searchContextResources'),
    conversationAgentId:read('conversationAgentId'),
    readCanvasProject:read('readCanvasProject','canvas'),
    readModelingScope:read('readModelingScope'),

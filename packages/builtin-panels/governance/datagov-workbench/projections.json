@@ -126,6 +126,12 @@
             "id": "gewu.composerOptions"
           }
         },
+        "gewu_searchContextResources": {
+          "operation": {
+            "kind": "PlatformOperation",
+            "id": "gewu.searchContextResources"
+          }
+        },
         "gewu_conversationAgentId": {
           "operation": {
             "kind": "PlatformOperation",

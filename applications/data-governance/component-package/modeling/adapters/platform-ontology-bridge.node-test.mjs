@@ -143,17 +143,24 @@ test('GEWU-R6.1 production modeling panel bridge forwards the selected ontology 
 })
 
 
-test('GEWU-R7 fused publish modal exposes staged progress, continue, check, stop and non-atomic warning using original controls', () => {
+test('GEWU-R7 publish version modal stays separate from OntoPlato platform publishing', () => {
   const build = readFileSync(new URL('../build.mjs', import.meta.url), 'utf8')
-  assert.match(build, /发布本体到 OntoPlato（受控分步发布）/)
-  assert.match(build, /分步发布可能部分生效/)
-  assert.match(build, /继续分步发布/)
-  assert.match(build, /停止分步发布/)
-  assert.match(build, /check-platform-publish/)
-  assert.match(build, /计划哈希/)
-  assert.match(build, /未完成步骤/)
-  const publishModalStart = build.indexOf('function platformPublishModal')
-  const publishModalEnd = build.indexOf('const originalProjectPath', publishModalStart)
-  assert.ok(publishModalStart >= 0 && publishModalEnd > publishModalStart)
-  assert.doesNotMatch(build.slice(publishModalStart, publishModalEnd), /<style/)
+  const modal = readFileSync(new URL('../../../ui/src/views/project-workbench/WorkbenchFirstPublishModal.vue', import.meta.url), 'utf8')
+  const view = readFileSync(new URL('../builtin/views/GewuReleasePublish.vue', import.meta.url), 'utf8')
+
+  assert.doesNotMatch(build, /platformPublishModal|firstPublishModalPath|platformOntologyPublish|publishPlatformOntologyDefinition|publishPlatformOntologyThroughBridge/)
+  assert.doesNotMatch(build, /发布本体到 OntoPlato（受控分步发布）|发布到 OntoPlato<\/a-button>/)
+  assert.match(modal, /保存为待提交版本/)
+  assert.match(modal, /确认并发布/)
+  assert.doesNotMatch(modal, /发布到 OntoPlato|platformPublish|publish-platform|platform-publish/)
+  assert.doesNotMatch(view, /platformOntologyPublish|publishPlatformOntologyDefinition|publish-platform|platform-publish/)
+})
+
+test('GEWU-R8 composer context resources use project search and expose only ontology objects', () => {
+  const build = readFileSync(new URL('../build.mjs', import.meta.url), 'utf8')
+  assert.match(build, /searchContextResources\(\{query:''\}\)/)
+  assert.match(build, /localOntologyResources=computed\(\(\)=>resources\.value\.filter\(item=>item\.type==='ontology_object'\)/)
+  assert.match(build, /!\[[^\]]*'ontology_attribute'[^\]]*'ontology_relationship'[^\]]*\]\.includes\(row\.type\)/)
+  assert.match(build, /composerResources=computed\(\(\)=>\[\.\.\.mentionResources\.value,\.\.\.localOntologyResources\.value/)
+  assert.doesNotMatch(build, /composerResources=computed\(\(\)=>\[\.\.\.resources\.value/)
 })
