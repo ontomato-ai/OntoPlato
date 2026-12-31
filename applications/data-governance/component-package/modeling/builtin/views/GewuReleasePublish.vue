@@ -14,7 +14,6 @@ const {
   releasePublishedDelivery,
   platformOntologyPublish,
   publishPlatformOntologyDefinition,
-  refreshPlatformPublishPreview,
   confirmFirstPublish,
   openReleasePublishModal,
   goToSyncFromPublish,
@@ -37,7 +36,6 @@ const {
     :delivery="releasePublishedDelivery"
     :platform-publish="platformOntologyPublish"
     @publish-platform="publishPlatformOntologyDefinition"
-    @check-platform-publish="refreshPlatformPublishPreview"
     @confirm="confirmFirstPublish"
     @retry="openReleasePublishModal"
     @go-to-sync="goToSyncFromPublish"

@@ -45,9 +45,9 @@ function platformPublishModal(code){
     </div>
 
     <div class="first-publish-footer">`)
- replace('        <a-button :disabled="submitting" @click="submit(true)">{{ $t(\'保存为待提交版本\') }}</a-button>', '        <a-button v-if="platformPublish" :loading="platformPublish.loading" :disabled="submitting || preparing || !(platformPublish.planState || platformPublish.preview?.activePublish)?.canResume" @click="$emit(\'publish-platform\', \'resume\', (platformPublish.planState || platformPublish.preview?.activePublish)?.planHash)">继续分步发布</a-button>\n        <a-button v-if="platformPublish" :disabled="submitting || preparing || platformPublish.loading" @click="$emit(\'check-platform-publish\')">核对</a-button>\n        <a-button v-if="platformPublish" danger :loading="platformPublish.loading" :disabled="submitting || preparing || !(platformPublish.planState || platformPublish.preview?.activePublish)?.canStop" @click="$emit(\'publish-platform\', \'stop\', (platformPublish.planState || platformPublish.preview?.activePublish)?.planHash)">停止分步发布</a-button>\n        <a-button v-if="platformPublish" :loading="platformPublish.loading" :disabled="submitting || preparing || !platformPublish.ontologyId" @click="$emit(\'publish-platform\')">发布本体到 OntoPlato</a-button>\n        <a-button :disabled="submitting" @click="submit(true)">{{ $t(\'保存为待提交版本\') }}</a-button>')
+ replace('        <a-button :disabled="submitting" @click="submit(true)">{{ $t(\'保存为待提交版本\') }}</a-button>', '        <a-button v-if="platformPublish" :loading="platformPublish.loading" :disabled="submitting || preparing || !platformPublish.ontologyId" @click="$emit(\'publish-platform\')">发布到 OntoPlato</a-button>\n        <a-button :disabled="submitting" @click="submit(true)">{{ $t(\'保存为待提交版本\') }}</a-button>')
  replace('  delivery: { type: Object, default: null },\n})', '  delivery: { type: Object, default: null },\n  platformPublish: { type: Object, default: null },\n})')
- replace("const emit = defineEmits(['update:open', 'confirm', 'retry', 'go-to-sync', 'go-to-governance', 'initialize-target'])", "const emit = defineEmits(['update:open', 'confirm', 'retry', 'go-to-sync', 'go-to-governance', 'initialize-target', 'publish-platform', 'check-platform-publish'])")
+ replace("const emit = defineEmits(['update:open', 'confirm', 'retry', 'go-to-sync', 'go-to-governance', 'initialize-target'])", "const emit = defineEmits(['update:open', 'confirm', 'retry', 'go-to-sync', 'go-to-governance', 'initialize-target', 'publish-platform'])")
  return source
 }const originalProjectPath=(src+'views/project-workbench/ProjectWorkbench.vue').replaceAll('\\','/');
 const originalProjectStyles=parse(readFileSync(originalProjectPath,'utf8'),{filename:originalProjectPath}).descriptor.styles.filter(style=>style.scoped).map(style=>`<style scoped>${style.content}</style>`).join('\n');
@@ -2279,25 +2279,7 @@ function applyPlatformPublishPreview(preview){
  platformOntologyPublish.preview=preview||null
  platformOntologyPublish.planState=preview?.activePublish||platformOntologyPublish.planState||null
 }
-async function refreshPlatformPublishPreview(){
- if(platformOntologyPublish.loading||!releaseFirstPublishOpen.value)return
- const pid=Number(nativeModelContext.value.projectId||0),oid=Number(nativeModelContext.value.ontologyId||0)
- if(!oid||pid!==Number(releaseProjectId.value||0)||oid!==Number(releaseOntologyId.value||0)||oid!==Number(platformOntologyPublish.ontologyId||0)){
-  platformOntologyPublish.error='当前本体已切换，请重新打开发布窗口后再核对；未写入任何内容。';return
- }
- const epoch=++platformPublishEpoch,context=contextEpoch
- const stillCurrent=()=>releaseFirstPublishOpen.value&&epoch===platformPublishEpoch&&context===contextEpoch&&
-  Number(nativeModelContext.value.projectId||0)===pid&&Number(nativeModelContext.value.ontologyId||0)===oid
- platformOntologyPublish.loading=true;platformOntologyPublish.error=''
- try{
-  const preview=await requireBridge().previewPlatformOntologyPublish(oid)
-  if(!stillCurrent())return
-  applyPlatformPublishPreview(preview)
-  if(preview?.blocker)platformOntologyPublish.error=preview.blocker.message
- }catch{
-  if(stillCurrent())platformOntologyPublish.error='核对失败，未写入任何内容；请稍后重试只读核对。'
- }finally{if(epoch===platformPublishEpoch)platformOntologyPublish.loading=false}
-}
+
 async function publishPlatformOntologyDefinition(action='start',planId=''){
  if(action&&typeof action==='object')action='start'
  if(platformOntologyPublish.loading||!releaseFirstPublishOpen.value)return
@@ -2681,7 +2663,7 @@ const viewPorts={
   changes: { changeTodoCenterOpen, changeTodoInitialTab, workbenchChanges, changeProjectId, workbenchChangesLoading, changeTodoScopeIds, sourceTreeChangeProjection, locateSourceStructureChange, ontologyPendingPublishTodo, refreshChangeTodoCenter, handleSourceChangeDetailChanged, handleChangeCenterAiMerge, handleChangeCenterGotoPublish, sourceChangeDetailOpen, selectedSourceChange },
   checks: { governanceTodoCenterOpen, governanceCenterTab, governanceTodoState, governanceCheckPending, governanceCheckState, releaseCanPublish, releasePendingCandidateVersion, releasePendingCandidatePhase, releasePendingCandidateReady, releaseLatestPublishedVersion, governanceRates, governanceAttributeCoverage, changeGovernanceTopTab, runGovernanceCheck, handleGovernanceTodoAction, prefillGovernanceBatchAi, openReleasePublishModal, openGovernanceVersionTab },
   versions: { governanceCenterTab, releaseProjectId, releaseOntologyVersionLabel, releaseOntologyDraftStateLabel, releaseOntologyVersionHint, releaseModalTabs, governanceVersionTab, releaseGovernanceSections, releaseVersionTabBadge, releaseLoading, releaseError, releaseCanPublish, governanceTodoState, releasePendingCandidatePhase, releasePendingCandidateVersion, governanceTodoCenterOpen, openGovernanceVersionTab, loadReleaseChainState, handleReleaseSectionAction, handleReleaseRowAction, changeGovernanceTopTab, loadCandidateValidation },
-  publish: { releaseFirstPublishOpen, releaseFirstPublishVersion, releaseFirstPublishSubmitting, releaseFirstPublishPreparing, releaseFirstPublishError, releaseLatestPublishedVersion, releaseFirstPublishPublishedVersion, releaseFirstPublishBlockedHint, releaseFirstPublishBlockedKind, releasePublishedDelivery, platformOntologyPublish, publishPlatformOntologyDefinition, refreshPlatformPublishPreview, confirmFirstPublish, openReleasePublishModal, goToSyncFromPublish, goToGovernanceFromFirstPublish, initializeReleaseTarget },
+  publish: { releaseFirstPublishOpen, releaseFirstPublishVersion, releaseFirstPublishSubmitting, releaseFirstPublishPreparing, releaseFirstPublishError, releaseLatestPublishedVersion, releaseFirstPublishPublishedVersion, releaseFirstPublishBlockedHint, releaseFirstPublishBlockedKind, releasePublishedDelivery, platformOntologyPublish, publishPlatformOntologyDefinition, confirmFirstPublish, openReleasePublishModal, goToSyncFromPublish, goToGovernanceFromFirstPublish, initializeReleaseTarget },
   waiver: { releaseWaiverOpen, releaseSelectedCandidate, releaseActiveSnapshot, releaseFindings, releaseWaiverSubmitting, submitReleaseWaiver },
   diff: { releaseDiffOpen, releaseDiffLoading, releaseDiffData },
   locks: { ontologyLockModal, nativeLockRows, ontologyLockSaving, nativeModelContext, submitNativeLock, submitNativeUnlock },

@@ -10,7 +10,11 @@ import {
 } from '@/utils/semanticRelationGraphLayout.js'
 import { domainStructureChanged } from '@/utils/relationGraphDomainDiff.js'
 import { activeGraphEdge, explicitJunctionBinding, isAssociationRecord, relationshipCardinalityBadge } from '../ontology-modeling/relationshipGraphPresentation.js'
-import { isSemanticOnlyRelationship } from './workbenchRelationshipDiagnostics.js'
+import {
+  isDashedRelationship,
+  isDeferredRelationship,
+  isSemanticOnlyRelationship,
+} from './workbenchRelationshipDiagnostics.js'
 // 纯布局助手（画布与图谱两侧共用）：只把重叠的圆推开，不动其它圆的相对位置。
 // 用户二十九次反馈：「某个对象展开后应该动态调整和其他对象的距离，而不是乱糟糟的，而且要尽量保持展开前的相对位置」。
 import { relaxCircleOverlaps } from './manualModelingCanvasModel.js'
@@ -321,14 +325,19 @@ function relationAlias(relation = {}) {
 }
 
 /**
- * 这条关系是不是**纯语义关系**（只描述业务含义、不产生数据），用户 2026-10-13：
- * "关系线条，跨域的也修改为实线，虚线只有一种场景：这个关系是纯语义关系"。
- *
- * 判据与治理面同一份：`materialization_mode === 'semantic_only'`
- * （`WorkbenchOntologyGraph.relationLifecycleLabel` 里那句「语义已定义 · 不产生数据」就是它）。
+ * 尚未安排实例生成的关系（稍后配置 / 只写语义）在画布上使用虚线；按数据生成保持实线。
+ * 对象关系看 relationship_definition.realization，历史关系兼容 materialization_mode。
  */
 function isSemanticOnlyRelation(relation = {}) {
   return isSemanticOnlyRelationship(relation)
+}
+
+function isDeferredRelation(relation = {}) {
+  return isDeferredRelationship(relation)
+}
+
+function isDashedRelation(relation = {}) {
+  return isDashedRelationship(relation)
 }
 
 /** 关系线的悬停说明（简要）：这条线代表什么 + 会不会产生数据 + 是否跨域。 */
@@ -341,6 +350,7 @@ function relationEdgeTip(edge) {
     return found ? nodeAlias(found) : String(className || '?')
   }
   const semanticOnly = isSemanticOnlyRelation(raw)
+  const deferred = isDeferredRelation(raw)
   const statusLabels = {
     pending: t('待配置/验证'),
     validated: t('受控样本中已观察到连接实例'),
@@ -361,8 +371,8 @@ function relationEdgeTip(edge) {
     crossDomain,
     note: edge.data('segment')
       ? t('关联关系（非业务对象）；图中关系符号不代表物理关联表已存在，未绑定时请配置关联映射。')
-      : raw.relationship_definition?.realization === 'deferred'
-      ? t('关系定义已保存，实例生成稍后配置')
+      : deferred
+      ? t('关系定义已保存，实例生成稍后配置（所以画成虚线）')
       : raw.relationship_definition?.realization === 'materialize'
         ? (raw.materialization_status === 'validated' ? t('计划生成实例 · 已在样本中观察到') : t('计划生成实例 · 待绑定或验证'))
         : semanticOnly
@@ -542,7 +552,7 @@ function buildRelationElements() {
       'ontology-edge',
       semanticMode && sourceDomain !== targetDomain ? 'cross-domain-edge' : '',
       semanticMode && sourceDomain !== targetDomain && semanticEdge?.backbone ? 'semantic-backbone-edge' : '',
-      isSemanticOnlyRelation(item) ? 'semantic-only-edge' : '',
+      isDashedRelation(item) ? 'dashed-relationship-edge' : '',
       props.zeroSampleRelationIds.includes(id) ? 'zero-sample-edge' : '',
     ].filter(Boolean).join(' ')
     const edgeData = {
@@ -2260,8 +2270,7 @@ function createGraph() {
       },
       {
         /**
-         * 跨域关系（用户 2026-10-13："跨域的也修改为实线，虚线只有一种场景：这个关系是纯语义关系"）。
-         * 跨域只用"更细 + 更淡"表达，**不再用虚线** —— 虚线从此专指纯语义关系。
+         * 跨域关系仍用实线，只用"更细 + 更淡"表达，避免与未安排实例生成的虚线混淆。
          */
         selector: 'edge.ring-label-dim',
         style: {
@@ -2292,8 +2301,8 @@ function createGraph() {
         },
       },
       {
-        // **唯一**的虚线场景：纯语义关系（只描述业务含义、不产生数据）
-        selector: 'edge.semantic-only-edge',
+        // 尚未安排实例生成的关系（稍后配置 / 只写语义）统一用虚线；按数据生成保持实线。
+        selector: 'edge.dashed-relationship-edge',
         style: {
           'line-style': 'dashed',
           'line-dash-pattern': [7, 5],
