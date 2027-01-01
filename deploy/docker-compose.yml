@@ -15,6 +15,7 @@ services:
     platform: linux/${ARCH:?ARCH not set}
     pull_policy: missing
     restart: unless-stopped
+    command: ["postgres", "-c", "max_connections=${POSTGRES_MAX_CONNECTIONS:-200}", "-c", "timezone=${TZ:-Asia/Shanghai}", "-c", "max_wal_size=${POSTGRES_MAX_WAL_SIZE:-4GB}", "-c", "checkpoint_timeout=${POSTGRES_CHECKPOINT_TIMEOUT:-10min}"]
     # Bind PostgreSQL to loopback only; change POSTGRES_PORT in .env when running multiple stacks on one host.
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"

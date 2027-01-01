@@ -412,10 +412,10 @@ export class AgentRuntime {
         const binding = await this.store.sessionEngine(scope, sessionId);
         plugin = this.sessionEngines.plugin(binding.engine ?? request.definition.engine ?? defaultEngineId);
         config = await this.models.resolve(scope.domainId, request.definition.modelId, "chat", request.definition.reasoningLevel);
-        skills = await Promise.all(
-          request.definition.skills.map((version) =>
-            this.registry.resolve(host, scope.domainId, version),
-          ),
+        skills = await this.registry.resolveMany(
+          host,
+          scope.domainId,
+          request.definition.skills,
         );
         if (new Set(skills.map((s) => s.skill.name)).size !== skills.length)
           throw new RuntimeError(

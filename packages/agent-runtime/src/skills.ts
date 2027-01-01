@@ -161,6 +161,22 @@ export class SkillRegistry {
     );
     return registered;
   }
+  private async installedSkill(
+    version: RuntimeSkillVersion,
+    description: string | null,
+  ): Promise<InstalledSkill> {
+    const { skill, digest: hash } = version;
+    const directory = path.join(
+      this.root,
+      digest(skill.namespace),
+      skill.name,
+      hash,
+    );
+    // Stored versions published before bind mounts were readable only by the runtime.
+    if (((await lstat(directory)).mode & 0o005) !== 0o005) await makeSkillReadable(directory);
+    const skillDocument = await readFile(path.join(directory, "SKILL.md"), "utf8");
+    return { ...version, description: description ?? "", directory, skillDocument };
+  }
   async resolve(
     host: RuntimeHost,
     domain: string,
@@ -176,16 +192,39 @@ export class SkillRegistry {
     ).rows[0];
     if (!row)
       throw new RuntimeError(422, "SKILL_NOT_FOUND", "Selected skill version is not published");
-    const directory = path.join(
-      this.root,
-      digest(skill.namespace),
-      skill.name,
-      hash,
+    return this.installedSkill(version, row.description);
+  }
+  async resolveMany(
+    host: RuntimeHost,
+    domain: string,
+    versions: readonly RuntimeSkillVersion[],
+  ): Promise<InstalledSkill[]> {
+    if (!versions.length) return [];
+    for (const version of versions) this.authorize(host, domain, version.skill);
+    const identities = versions.map(({ skill }) => canonical(skill));
+    const hashes = versions.map(({ digest: hash }) => hash);
+    const rows = (
+      await this.store.pool.query(
+        `SELECT identity, digest, metadata->>'description' AS description
+         FROM ${this.store.table("skills")}
+         WHERE (identity, digest) IN (
+           SELECT * FROM unnest($1::text[], $2::text[])
+         )`,
+        [identities, hashes],
+      )
+    ).rows as Array<{ identity: string; digest: string; description: string | null }>;
+    const key = (identity: string, hash: string) => JSON.stringify([identity, hash]);
+    const descriptions = new Map(
+      rows.map((row) => [key(row.identity, row.digest), row.description]),
     );
-    // Stored versions published before bind mounts were readable only by the runtime.
-    if (((await lstat(directory)).mode & 0o005) !== 0o005) await makeSkillReadable(directory);
-    const skillDocument = await readFile(path.join(directory, "SKILL.md"), "utf8");
-    return { ...version, description: row.description, directory, skillDocument };
+    return Promise.all(
+      versions.map((version) => {
+        const versionKey = key(canonical(version.skill), version.digest);
+        if (!descriptions.has(versionKey))
+          throw new RuntimeError(422, "SKILL_NOT_FOUND", "Selected skill version is not published");
+        return this.installedSkill(version, descriptions.get(versionKey) ?? null);
+      }),
+    );
   }
 }
 async function makeSkillReadable(directory: string): Promise<void> {
