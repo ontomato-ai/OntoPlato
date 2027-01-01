@@ -106,3 +106,14 @@ test('validation selection reaches the real chat send layer with all 51 and 200 
   assert.deepEqual(sent[0].variables.execution_context.params.question_ids, selected51)
   assert.deepEqual(sent[1].variables.execution_context.params.question_ids, selected200)
 })
+
+
+test('blocked validation returns the concrete reason instead of false', async () => {
+  const { requestQuestionValidation, context } = harness()
+  context.busy.value = true
+  const result = await requestQuestionValidation(['q_1'], [{ question_id: 'q_1', title: '问题一' }])
+  assert.deepEqual(result, {
+    submitted: false,
+    message: '请先完成当前对话或回答待确认问题，再发起业务校验',
+  })
+})

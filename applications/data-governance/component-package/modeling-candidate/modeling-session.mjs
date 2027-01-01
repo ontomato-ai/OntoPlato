@@ -476,6 +476,7 @@ export function conversation({member,host,agent,session,candidates,resources,cur
       }
       if(result.delivery.status!=='completed'&&result.delivery.delivery!=='receipt')pending.value=result.delivery.runId||null;
       attempt=0;await refreshHistory();
+      return result.delivery;
     }catch(e){if(!disposed&&stamp===generation)error(e)}
     finally{
       if(pendingDraft.value===pendingSend&&!delivered){

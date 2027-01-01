@@ -164,6 +164,16 @@ const displayQuestions = computed(() => items.value.map(row => {
 const activeQuestion = computed(() => items.value.find(row => text(row.question_id) === text(activeQuestionId.value)) || null)
 const activeValidation = computed(() => validationById.value[text(activeQuestionId.value)] || {})
 const activeEvidence = computed(() => evidenceChainFor(activeValidation.value, activeQuestion.value))
+const activeRequirements = computed(() => {
+  if (Object.keys(activeValidation.value || {}).length) return []
+  const question = activeQuestion.value || {}
+  const values = value => Array.isArray(value) ? value.map(text).filter(Boolean) : listValue(value)
+  return [
+    { key: 'objects', label: '待验证对象', values: values(question.expected_entities ?? question.expectedEntities) },
+    { key: 'relationships', label: '待验证关系', values: values(question.expected_relations ?? question.expectedRelations) },
+    { key: 'attributes', label: '待验证字段', values: values(question.expected_attributes ?? question.expectedAttributes) },
+  ].filter(group => group.values.length)
+})
 function evidenceChainFor(validation = {}, question = {}) {
   const evidencePath = Array.isArray(validation.evidence_path)
     ? validation.evidence_path
@@ -816,7 +826,8 @@ async function validateSelected(questionIds = selectedIds.value) {
     if (!isAttemptCurrent({ ...attemptBase, token })) return
     const submitted = started !== false && started != null && !(typeof started === 'object' && started.submitted === false)
     if (!submitted) {
-      antMessage.warning('校验请求尚未提交：请先完成当前对话、回答待确认问题或检查连接后重试')
+      const detail = started && typeof started === 'object' ? text(started.message) : ''
+      antMessage.warning(`校验请求尚未提交：${detail || '请先完成当前对话、回答待确认问题或检查连接后重试'}`)
       return
     }
     const runId = typeof started === 'string' ? started : text(started?.runId ?? started?.id ?? '')
@@ -844,7 +855,8 @@ async function extractQuestions() {
     const started = await requestExtraction.value()
     if (!isCurrentContext(boundKey, boundGeneration)) return
     if (started === false || started == null || (typeof started === 'object' && started.submitted === false)) {
-      antMessage.warning('提取请求尚未提交：请先完成当前对话或回答待确认问题后重试')
+      const detail = started && typeof started === 'object' ? text(started.message) : ''
+      antMessage.warning(`提取请求尚未提交：${detail || '请先完成当前对话或回答待确认问题后重试'}`)
       return
     }
     antMessage.info('已提交业务问题提取，请等待格物助手处理并保存结果；完成后打开清单核对')
@@ -1001,6 +1013,7 @@ onBeforeUnmount(() => {
       :nodes="activeEvidence.nodes"
       :edges="activeEvidence.edges"
       :summary="activeEvidence.summary"
+      :requirements="activeRequirements"
       empty-text="本次验证没有保存可核对的对象、关系、字段或规则依据。"
     />
     <template #footer>

@@ -24,7 +24,7 @@ vi.mock("@/i18n", () => ({
 vi.mock("@/views/project-workbench/BusinessQuestionEvidenceChain.vue", () => ({
   default: {
     name: "BusinessQuestionEvidenceChain",
-    props: ["nodes", "edges", "summary", "emptyText"],
+    props: ["nodes", "edges", "summary", "emptyText", "requirements"],
     render() { return null; },
   },
 }));
@@ -1156,6 +1156,49 @@ describe("P2-13 native batch validation entry over the original list and evidenc
     expect(requestQuestionValidation).toHaveBeenCalledTimes(1);
     expect(requestQuestionValidation.mock.calls[0][0]).toEqual(["q1", "q2"]);
     wrapper.unmount();
+  });
+
+  it("shows the concrete reason when a validation request is not submitted", async () => {
+    vi.clearAllMocks();
+    const row = { question_id: "q1", title: "问题一", question_text: "问题一正文" };
+    const requestValidation = vi.fn(async () => ({
+      submitted: false,
+      message: "当前对话仍在处理，请完成后再发起校验",
+    }));
+    const mounted = mountQuestions({ rows: [row], requestValidation });
+    await settle();
+    const detail = await openDetail(mounted.wrapper, row);
+    await activate(buttonByText(detail, "校验此问题")!);
+    await settle();
+    expect(requestValidation).toHaveBeenCalledTimes(1);
+    expect(mocks.messages.warning).toHaveBeenCalledWith(
+      "校验请求尚未提交：当前对话仍在处理，请完成后再发起校验",
+    );
+    expect(mocks.messages.success).not.toHaveBeenCalled();
+    mounted.wrapper.unmount();
+  });
+
+  it("passes saved question requirements into the evidence empty state before validation", async () => {
+    vi.clearAllMocks();
+    const row = {
+      question_id: "q1",
+      title: "问题一",
+      question_text: "问题一正文",
+      expected_entities: ["会员", "门店"],
+      expected_relations: ["会员 登记于 门店"],
+      expected_attributes: ["会员 ID"],
+    };
+    const mounted = mountQuestions({ rows: [row] });
+    await settle();
+    const detail = await openDetail(mounted.wrapper, row);
+    const evidence = detail.findComponent({ name: "BusinessQuestionEvidenceChain" });
+    expect(evidence.exists()).toBe(true);
+    expect(evidence.props("requirements")).toEqual([
+      { key: "objects", label: "待验证对象", values: ["会员", "门店"] },
+      { key: "relationships", label: "待验证关系", values: ["会员 登记于 门店"] },
+      { key: "attributes", label: "待验证字段", values: ["会员 ID"] },
+    ]);
+    mounted.wrapper.unmount();
   });
 
   it("keeps all 201 selections visible, warns at the single-batch limit, and never silently trims", async () => {
