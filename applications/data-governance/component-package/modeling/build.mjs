@@ -2558,11 +2558,11 @@ function autoSend(action){
 }
 async function requestQuestionValidation(questionIds,rows=[]){
  const ids=[...new Set((Array.isArray(questionIds)?questionIds:[]).map(value=>String(value||'').trim()).filter(Boolean))]
- if(!ids.length)return false
+ if(!ids.length)return {submitted:false,message:'请先选择要校验的业务问题'}
  const oid=Number(nativeModelContext.value.ontologyId||0)
- if(!oid){notice.value='请先打开当前本体工作稿，再执行问题校验';return false}
+ if(!oid){notice.value='请先打开当前本体工作稿，再执行问题校验';return {submitted:false,message:notice.value}}
  if(savingMode.value||modeError.value==='write'||submittingTurn.value||busy.value||loading.value||switching.value||question.value){
-  notice.value='请先完成当前对话或回答待确认问题，再发起业务校验';return false
+  notice.value='请先完成当前对话或回答待确认问题，再发起业务校验';return {submitted:false,message:notice.value}
  }
  const byId=new Map((Array.isArray(rows)?rows:[]).map(row=>[String(row?.question_id||'').trim(),row]))
  const listed=ids.slice(0,50).map((id,index)=>{
@@ -2571,20 +2571,24 @@ async function requestQuestionValidation(questionIds,rows=[]){
  })
  const more=ids.length>listed.length?'\\n（其余 '+(ids.length-listed.length)+' 条请先用 questions 读取完整清单）':''
  const prompt='请按 ontoplato-gewu-questions 技能校验当前本体对以下已保存业务问题的可回答性：\\n'+listed.join('\\n')+more+'\\n请读取当前本体、对象属性、关系、字段映射与支撑路径，逐题形成 validation_items，并通过 question-validate 保存验证结果；不要修改本体结构。完成后汇总可回答、部分可回答、不可回答、口径不清及主要缺口。'
- // Return the actual send result. A truthy run id means the platform accepted
+ // Return the actual send receipt. A delivery receipt means the platform accepted
  // the turn; undefined/false means nothing was submitted and must not be
  // reported as success. Validation completion is observed only after the
  // saved validation results are read back.
- return await submitChat(prompt,{source:'business_question_validation',module:'ontology_modeling',action:'validate_business_questions',requested_capability:'ontoplato-gewu-questions',params:{question_ids:ids,ontology_id:oid}})
+ const started=await submitChat(prompt,{source:'business_question_validation',module:'ontology_modeling',action:'validate_business_questions',requested_capability:'ontoplato-gewu-questions',params:{question_ids:ids,ontology_id:oid}})
+ if(started===false||started==null||(typeof started==='object'&&started.submitted===false))return {submitted:false,message:String(notice.value||'当前对话尚未就绪，请稍后重试')}
+ return started
 }
 async function requestQuestionExtraction(){
  const oid=Number(nativeModelContext.value.ontologyId||0)
- if(!oid){notice.value='请先打开当前本体工作稿，再提取业务问题';return false}
+ if(!oid){notice.value='请先打开当前本体工作稿，再提取业务问题';return {submitted:false,message:notice.value}}
  if(savingMode.value||modeError.value==='write'||submittingTurn.value||busy.value||loading.value||switching.value||question.value){
-  notice.value='请先完成当前对话或回答待确认问题，再发起业务问题提取';return false
+  notice.value='请先完成当前对话或回答待确认问题，再发起业务问题提取';return {submitted:false,message:notice.value}
  }
  const prompt='请按 ontoplato-gewu-questions 技能从当前项目已授权的知识资料、数据来源和当前本体中提取可验证的业务问题，通过问题清单能力保存候选问题；不要修改本体结构，不要自动确认或发布。完成后汇总新增、跳过和仍需人工判断的条目。'
- return await submitChat(prompt,{source:'business_question_extraction',module:'ontology_modeling',action:'extract_business_questions',requested_capability:'ontoplato-gewu-questions',params:{ontology_id:oid}})
+ const started=await submitChat(prompt,{source:'business_question_extraction',module:'ontology_modeling',action:'extract_business_questions',requested_capability:'ontoplato-gewu-questions',params:{ontology_id:oid}})
+ if(started===false||started==null||(typeof started==='object'&&started.submitted===false))return {submitted:false,message:String(notice.value||'当前对话尚未就绪，请稍后重试')}
+ return started
 }// Each placement receives only the reactive bindings its original SFC needs.
 // Do not serialize component refs, records or file inputs into panel state.
 const viewPorts={

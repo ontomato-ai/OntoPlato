@@ -84,8 +84,9 @@ test('switch during a run, keep drafts separate, return to the completed answer 
   const chat = await setup(t)
   chat.state.A = history('A', 'running', 'partial A')
   chat.input.value = 'start A'
-  await chat.send(async () => ({}))
+  const receipt = await chat.send(async () => ({}))
   await settle()
+  assert.deepEqual(receipt, {status: 'starting', runId: 'run-A'})
   assert.equal(chat.busy.value, true)
   chat.input.value = 'draft A'
   await chat.changeSession('B')

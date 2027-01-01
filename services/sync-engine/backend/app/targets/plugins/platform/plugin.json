@@ -2,7 +2,7 @@
   "name": "builtin.ontoplato_native_target",
   "version": "1.0.0",
   "display_name": "OntoPlato 原生实例",
-  "description": "仅限已授权项目的手动实例写入，不创建物理结构。",
+  "description": "仅限已授权项目的手动全量实例同步：显式物化/迁移后批量写入与删除。",
   "plugin_type": "target_sink",
   "extension_points": [
     "target_sink"
@@ -19,10 +19,11 @@
   "config_schema": {},
   "capabilities": {
     "upsert": true,
-    "ddl": "none",
-    "delete": false,
+    "ddl": true,
+    "delete": true,
     "incremental": false,
     "tombstone": false,
+    "idempotency": true,
     "transactions": false,
     "max_parallelism": 1,
     "max_batch_size": 1000

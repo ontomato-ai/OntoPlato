@@ -97,16 +97,48 @@ def instance_contract(plan):
     return dict(ontology, classes=classes), writers
 
 
+_TYPE_ALIASES = {
+    "string": "varchar", "integer": "int", "int4": "int", "int8": "long",
+    "smallint": "int", "int2": "int", "bigint": "long", "bool": "boolean",
+    "datetime2": "timestamp", "decimal": "double", "numeric": "double",
+}
+
+
+def _ontology_type(value):
+    text = str(value or "").strip().lower()
+    return _TYPE_ALIASES.get(text, text)
+
+
+_TZ_SUFFIX = re.compile(r"(?:[zZ]|[+-]\d{2}(?::?\d{2})?)$")
+
+
+def normalize_native_value(value, data_type):
+    """Send timezone-less ontology timestamps as wall-clock values.
+
+    The Java data engine accepts local timestamps but not an attached ISO offset
+    for ontology type ``timestamp``. Source timestamptz values are explicitly
+    mapped to wall-clock values in the sync contract, so discard only the
+    timezone suffix and preserve the value for date-only fields.
+    """
+    if not isinstance(value, str) or _ontology_type(data_type) not in {"timestamp", "datetime"}:
+        return value
+    text = value.strip()
+    if not re.search(r"[T\s]\d{2}:\d{2}", text) or not _TZ_SUFFIX.search(text):
+        return value
+    return _TZ_SUFFIX.sub("", text).strip()
+
+
 def primary_keys(ontology, rule):
     definitions = {c["className"]: c for c in rule["classDef"]}
     result = {}
     for cls in ontology["classes"]:
         name = cls["class_name"]
         keys = [a for a in definitions.get(name, {}).get("attrs", []) if a.get("primaryKey") is True]
+        kind = _ontology_type(keys[0].get("type")) if len(keys) == 1 else ""
         ensure(len(keys) == 1 and keys[0].get("enable") is not False and keys[0].get("name") and
-               keys[0].get("type") in {"varchar", "text", "int", "long"},
+               kind in {"varchar", "text", "int", "long"},
                f"{name} 需要一个已启用的字符串或整数主键；复合业务键请先生成稳定对象标识")
-        result[name] = {"name": keys[0]["name"], "type": keys[0]["type"]}
+        result[name] = {"name": keys[0]["name"], "type": kind}
     return result
 
 
@@ -123,8 +155,6 @@ def physical_id(value, kind):
 
 def contracts(ontology, rule, writers=None):
     keys = primary_keys(ontology, rule)
-    aliases = {"string": "varchar", "integer": "int", "int4": "int", "int8": "long",
-               "smallint": "int", "int2": "int", "bigint": "long", "bool": "boolean", "datetime2": "timestamp", "decimal": "double", "numeric": "double"}
     formal = {c["className"]: c for c in rule["classDef"]}
     ensure(len(formal) == len(rule["classDef"]))
     classes = {}
@@ -138,9 +168,9 @@ def contracts(ontology, rule, writers=None):
         for attr in cls["attributes"]:
             key = attr["attr_key"]
             field = attr.get("field_name") or key
-            kind = attr["data_type"].lower()
+            kind = _ontology_type(attr["data_type"])
             ensure(attr.get("enabled") is not False and field not in fields and key not in fields.values() and
-                   key in allowed and aliases.get(kind, kind) == allowed[key]["type"] and
+                   key in allowed and kind == _ontology_type(allowed[key]["type"]) and
                    bool(attr.get("is_primary_key")) == (key == keys[name]["name"]))
             fields[field] = key
         ensure(set(fields.values()) == set(allowed))
@@ -161,20 +191,156 @@ def contracts(ontology, rule, writers=None):
         key = edge["relationship_key"]
         physical = rule.get("relationship_rule", {}).get(key, {})
         endpoints = (edge["from_class"], edge["to_class"])
+        source_field, target_field = physical.get("fromField"), physical.get("toField")
         ensure(key not in edges and all(c in classes for c in endpoints) and
                endpoints == (physical.get("fromclass"), physical.get("toclass")) and
-               physical.get("fromField") in classes[endpoints[0]].values() and physical.get("fromField") != keys[endpoints[0]]["name"] and
-               physical.get("toField") == keys[endpoints[1]]["name"] and not physical.get("linkTable"), "关系未绑定到明确的外键，不能写入")
+               source_field in classes[endpoints[0]].values() and
+               target_field in classes[endpoints[1]].values(), "关系端点或连接字段未绑定到对象属性")
+        if physical.get("linkTable"):
+            ensure(physical.get("linkTableFromField") and physical.get("linkTableToField") and
+                   physical.get("linkTableFromField") != physical.get("linkTableToField"),
+                   "n:n 关系缺少关联表列定义，不能写入")
+        else:
+            ensure(source_field != keys[endpoints[0]]["name"] and
+                   target_field == keys[endpoints[1]]["name"], "关系未绑定到明确的外键，不能写入")
         edges[key] = endpoints
     return classes, edges
 
 
+
+
+def _rename_pairs(value):
+    if isinstance(value, dict):
+        return sorted((str(old).strip(), str(new).strip()) for old, new in value.items()
+                      if str(old).strip() and str(new).strip())
+    pairs = []
+    if isinstance(value, list):
+        for item in value:
+            if not isinstance(item, dict):
+                continue
+            old = item.get("from") or item.get("old") or item.get("before")
+            new = item.get("to") or item.get("new") or item.get("after")
+            if isinstance(old, dict):
+                old = old.get("attr_key") or old.get("entity_key") or old.get("class_name")
+            if isinstance(new, dict):
+                new = new.get("attr_key") or new.get("entity_key") or new.get("class_name")
+            if old and new and str(old).strip() and str(new).strip():
+                pairs.append((str(old).strip(), str(new).strip()))
+    return sorted(set(pairs))
+
+
+def _attribute_rename_pairs(value):
+    if isinstance(value, dict):
+        for entity, mapping in sorted(value.items()):
+            if isinstance(mapping, dict):
+                for old, new in _rename_pairs(mapping):
+                    yield str(entity).strip(), old, new
+            elif isinstance(mapping, list):
+                for item in mapping:
+                    if isinstance(item, dict):
+                        old = item.get("from") or item.get("old") or item.get("before")
+                        new = item.get("to") or item.get("new") or item.get("after")
+                        if old and new:
+                            yield str(entity).strip(), str(old).strip(), str(new).strip()
+    elif isinstance(value, list):
+        for item in value:
+            if not isinstance(item, dict):
+                continue
+            entity = item.get("entity_key") or item.get("class_name")
+            old = item.get("from") or item.get("old") or item.get("before")
+            new = item.get("to") or item.get("new") or item.get("after")
+            if entity and old and new:
+                yield str(entity).strip(), str(old).strip(), str(new).strip()
+
+
+def _type_changes(value):
+    for item in value if isinstance(value, list) else []:
+        if not isinstance(item, dict):
+            continue
+        after = item.get("after") if isinstance(item.get("after"), dict) else {}
+        before = item.get("before") if isinstance(item.get("before"), dict) else {}
+        cls = (item.get("entity_key") or item.get("class_name")
+               or after.get("entity_key") or after.get("class_name")
+               or before.get("entity_key") or before.get("class_name"))
+        attr = (item.get("attr_key") or item.get("attribute_key") or item.get("attributeName")
+                or after.get("attribute_key") or after.get("attr_key") or after.get("name")
+                or before.get("attribute_key") or before.get("attr_key") or before.get("name"))
+        data_type = (item.get("data_type") or item.get("new_type")
+                     or after.get("data_type") or after.get("type"))
+        if cls and attr and data_type:
+            yield str(cls).strip(), str(attr).strip(), _ontology_type(data_type)
+
+
+def migration_operations(plan):
+    """Translate the frozen, target-independent structure intents into explicit platform migrations."""
+    ontology = (plan or {}).get("ontology") if isinstance((plan or {}).get("ontology"), dict) else {}
+    changes = ontology.get("structure_changes") if isinstance(ontology.get("structure_changes"), dict) else {}
+    object_pairs = _rename_pairs(changes.get("object_renamed") or ontology.get("object_renames"))
+    object_map = dict(object_pairs)
+    operations = []
+    seen = set()
+
+    def add(operation):
+        key = tuple(operation.get(name) for name in ("kind", "className", "attributeName", "newName", "newType"))
+        if key not in seen:
+            seen.add(key)
+            operations.append({name: value for name, value in operation.items() if value is not None})
+
+    for old, new in object_pairs:
+        add({"kind": "rename_table", "className": old, "newName": new})
+    for entity, old, new in sorted(_attribute_rename_pairs(
+            changes.get("attribute_renamed") or ontology.get("attribute_renames"))):
+        current_class = object_map.get(entity, entity)
+        add({"kind": "rename_column", "className": current_class,
+             "attributeName": old, "newName": new})
+    for entity, attr, new_type in sorted(_type_changes(changes.get("attribute_type_changed"))):
+        add({"kind": "change_column_type", "className": object_map.get(entity, entity),
+             "attributeName": attr, "newType": new_type})
+    return operations
+
+
+def _join_key_type(data_type):
+    kind = _ontology_type(data_type)
+    if kind in {"varchar", "text", "int", "long"}:
+        return kind
+    if kind in {"integer", "int4", "smallint", "int2"}:
+        return "int"
+    if kind in {"bigint", "int8"}:
+        return "long"
+    raise NativeWriteError("原生关系连接字段只支持字符串或整数类型")
+
+
+def relation_keys(ontology, rule, edges):
+    attributes = {}
+    for cls in ontology.get("classes") or []:
+        attributes[cls["class_name"]] = {
+            attr["attr_key"]: attr.get("data_type") for attr in cls.get("attributes") or []
+        }
+    result = {}
+    for key, endpoints in edges.items():
+        physical = rule.get("relationship_rule", {}).get(key) or {}
+        if not physical.get("linkTable"):
+            continue
+        from_field, to_field = physical.get("fromField"), physical.get("toField")
+        ensure(from_field in attributes.get(endpoints[0], {}) and to_field in attributes.get(endpoints[1], {}),
+               "关系连接字段未绑定到对象属性")
+        result[key] = {
+            "source": {"name": from_field, "type": _join_key_type(attributes[endpoints[0]][from_field])},
+            "target": {"name": to_field, "type": _join_key_type(attributes[endpoints[1]][to_field])},
+        }
+    return result
+
+
 class NativeSink:
     durable_across_process_restarts = False
-    capabilities = {"upsert": True, "delete": False, "tombstone": False, "transactions": False,
+    # Every write is already an ordinary target method; deletes are propagated through the platform
+    # endpoint as exact primary-key / relation-edge removals.
+    delete_mode = "soft_delete"
+    capabilities = {"upsert": True, "delete": True, "tombstone": False, "transactions": False,
                     "max_parallelism": 1, "max_batch_size": 1000}
 
     def __init__(self, target, *, native_session=None):
+        self.target = target
         self.target_key = publication_target_key(target)
         self.identity = target_identity(target)
         self.session = native_session
@@ -184,6 +350,14 @@ class NativeSink:
         self.ids = {}
         self.physical_ids = set()
         self.links = {}
+        self.target_links = {}
+        self.relation_specs = {}
+        self.edge_keys = {}
+        self.migrations = []
+        self.live_binding = None
+        self.model = None
+        self.writers = None
+        self.value_types = {}
         self.lock = asyncio.Lock()
 
     def set_before_target_commit(self, callback):
@@ -192,6 +366,10 @@ class NativeSink:
     async def open(self, context):
         ensure(context.release_batch_id)
         await self._check_scope(context)
+        for operation in self.migrations:
+            await self._send("migrate", "schema", [], migrations=[operation])
+        await self._send("materialize", "schema", [],
+                         class_names=sorted(self.classes), relationship_names=sorted(self.edges))
         self.opened = True
 
     async def preflight(self, context):
@@ -207,10 +385,20 @@ class NativeSink:
                plan["target_eligibility"] == {self.target_key: "ready"})
         require_target_ready(plan, self.target_key)
         self.binding, rule = await asyncio.to_thread(read_binding, context.project_id)
+        self.live_binding = dict(self.binding)
         model, writers = instance_contract(plan)
+        self.model = model
+        self.writers = writers
+        self.value_types = {
+            cls["class_name"]: {attr["attr_key"]: attr.get("data_type") for attr in cls.get("attributes") or []}
+            for cls in model.get("classes") or []
+        }
         self.classes, self.edges = contracts(model, rule, writers)
         self.keys = primary_keys(model, rule)
-        self.foreign_keys = {k: rule["relationship_rule"][k]["fromField"] for k in self.edges}
+        self.relation_specs = {k: dict(rule.get("relationship_rule", {}).get(k) or {}) for k in self.edges}
+        self.edge_keys = relation_keys(model, rule, self.edges)
+        self.foreign_keys = {k: self.relation_specs[k]["fromField"] for k in self.edges}
+        self.migrations = migration_operations(plan)
         self.scope = dict(self.binding, project_id=context.project_id, target_id=self.identity[1],
                           release_id=context.release_batch_id, candidate_id=plan["release_candidate_id"],
                           candidate_hash=plan["release_candidate_hash"], content_hash=plan["release_content_hash"],
@@ -218,11 +406,12 @@ class NativeSink:
                           rule_versions=model["mapping_rule_version_ids"], plan_checksum=context.plan_checksum)
         await self._send("check", "binding", [])
 
-    async def _send(self, kind, name, rows):
+    async def _send(self, kind, name, rows, *, class_names=None, relationship_names=None, migrations=None):
         auth, reload_target = self.session
         live = reload_target()
         ensure(live and self.identity == target_identity(live) and live.get("last_test_status") == "success")
-        ensure((await asyncio.to_thread(read_binding, self.identity[0]))[0] == self.binding,
+        live_binding, _ = await asyncio.to_thread(read_binding, self.identity[0])
+        ensure(live_binding == self.live_binding,
                "正式定义或平台目标已变化，必须重新核对")
         base = settings.MAIN_BACKEND_API_BASE.rstrip("/")
         parsed = urlsplit(base)
@@ -232,7 +421,15 @@ class NativeSink:
         if kind == "check":
             contract = {"fields": {k: sorted(v.values()) for k, v in self.classes.items()},
                         "edges": {k: list(v) for k, v in self.edges.items()},
-                        "primary_keys": {n: k for n, k in self.keys.items() if k != {"name": "id", "type": "varchar"}}}
+                        "primary_keys": {n: k for n, k in self.keys.items()
+                                         if k != {"name": "id", "type": "varchar"}},
+                        "edge_keys": self.edge_keys,
+                        "migrations": self.migrations}
+        elif kind == "materialize":
+            contract = {"class_names": list(class_names or []),
+                        "relationship_names": list(relationship_names or [])}
+        elif kind == "migrate":
+            contract = {"migrations": list(migrations or [])}
         if self.before_commit:
             self.before_commit()
         try:
@@ -246,12 +443,47 @@ class NativeSink:
         except (httpx.HTTPError, ValueError):
             raise NativeWriteError("原生请求无可信回执，禁止重试", unknown=kind != "check") from None
         if kind == "check":
-            ensure(response.status_code == 200 and result == {"approved": True, "plan_checksum": self.scope["plan_checksum"]})
+            ensure(response.status_code == 200 and result == {"approved": True,
+                                                              "plan_checksum": self.scope["plan_checksum"]})
             return
-        op = "upsert" if kind == "objects" else "upsert-relations"
-        if (response.status_code != 200 or not isinstance(result, dict) or result.get("operation") != op or
+        if kind == "materialize":
+            ensure(response.status_code == 200 and isinstance(result, dict) and
+                   isinstance(result.get("adapterType"), str) and result["adapterType"].strip() and
+                   all(isinstance(result.get(name), list) for name in (
+                       "createdTables", "existingTables", "addedColumns",
+                       "createdRelationshipTables", "existingRelationshipTables")),
+                   "物化回执不完整，请先核对")
+            return result
+        if kind == "migrate":
+            ensure(response.status_code == 200 and isinstance(result, dict) and
+                   isinstance(result.get("adapterType"), str) and result["adapterType"].strip() and
+                   isinstance(result.get("applied"), list), "迁移回执不完整，请先核对")
+            # Explicit migration updates the platform JSONRule as well as the target DDL.
+            # Keep the approved binding for the remaining batches in this session, but
+            # advance the live binding so legitimate migration revisions are not treated
+            # as mid-session drift. The migrated rule must still satisfy the approved plan.
+            live_binding, live_rule = await asyncio.to_thread(read_binding, self.identity[0])
+            contracts(self.model, live_rule, self.writers)
+            self.live_binding = live_binding
+            return result
+        operation = {"objects": "upsert", "relations": "upsert-relations",
+                     "objects_delete": "delete", "relations_delete": "delete-relations"}.get(kind)
+        ensure(operation is not None, "未知原生批次类型")
+        if (response.status_code != 200 or not isinstance(result, dict) or result.get("operation") != operation or
                 any(type(result.get(k)) is not int or result[k] != len(rows) for k in ("requested", "affected"))):
             raise NativeWriteError("原生写入回执不匹配，请先核对", unknown=True)
+
+    def _physical_endpoint(self, class_name, logical_id, *, allow_direct=False):
+        key = self.keys[class_name]
+        if not isinstance(logical_id, str) or not logical_id.strip():
+            raise NativeWriteError("关系端点缺少对象标识")
+        mapped = self.ids.get((class_name, logical_id))
+        if mapped is not None:
+            return mapped
+        # Deletion may target an old edge whose endpoint has already left the current run.
+        if allow_direct and key == {"name": "id", "type": "varchar"}:
+            return physical_id(logical_id, key["type"])
+        raise NativeWriteError("关系端点尚未映射到平台主键，已停止同步")
 
     async def write_objects(self, records):
         async with self.lock:
@@ -263,9 +495,13 @@ class NativeSink:
                 ensure(record.get("row_state", "active") == "active" and name in self.classes and
                        set(values) == set(self.classes[name]))
                 row = {self.classes[name][k]: v for k, v in values.items()}
-                key, rid = self.keys[name], record.get("object_id")
+                row = {k: normalize_native_value(v, self.value_types.get(name, {}).get(k)) for k, v in row.items()}
+                key = self.keys[name]
                 pk = physical_id(row[key["name"]], key["type"])
-                ensure(isinstance(rid, str) and rid.strip() and (key != {"name": "id", "type": "varchar"} or rid == pk))
+                rid = record.get("object_id")
+                if rid is None or (isinstance(rid, str) and not rid.strip()):
+                    rid = pk
+                ensure(isinstance(rid, str) and rid.strip(), "对象缺少逻辑标识")
                 ensure((name, rid) not in logical and (name, rid) not in self.ids and
                        (name, pk) not in seen and (name, pk) not in self.physical_ids,
                        "对象标识与平台主键不是一一对应，已停止同步")
@@ -278,11 +514,38 @@ class NativeSink:
                     await self._send("objects", name, [row for _, _, row in batch])
                     for rid, pk, row in batch:
                         self.ids[name, rid] = pk
+                        self.ids[name, pk] = pk
                         self.physical_ids.add((name, pk))
-                        for edge, (source, _) in self.edges.items():
+                        for edge, (source, target) in self.edges.items():
+                            spec = self.relation_specs.get(edge) or {}
                             if name == source:
-                                self.links[edge, rid] = row[self.foreign_keys[edge]]
+                                self.links[edge, rid] = row[spec["fromField"]]
+                            if name == target:
+                                self.target_links[edge, rid] = row[spec["toField"]]
                     self.object_count += len(batch)
+
+    @staticmethod
+    def _relation_scalar(value):
+        ensure(value is not None and not isinstance(value, (bool, list, dict)) and
+               (not isinstance(value, str) or value.strip()), "关系连接值为空或格式无效")
+        return str(value)
+
+    def _relation_edge(self, key, record, *, allow_direct=False):
+        spec = self.relation_specs.get(key) or {}
+        if spec.get("linkTable"):
+            source = self.links.get((key, record["from_id"]))
+            target = self.target_links.get((key, record["to_id"]))
+            ensure(source is not None and target is not None,
+                   "n:n 关系端点缺少连接字段值，已停止同步")
+            return self._relation_scalar(source), self._relation_scalar(target)
+        source = self._physical_endpoint(record["from_class"], record["from_id"], allow_direct=allow_direct)
+        target = self._physical_endpoint(record["to_class"], record["to_id"], allow_direct=allow_direct)
+        # For an FK relationship the source row may still carry a business value
+        # (for example ``CUS-1001``) while the target object has a generated
+        # physical primary key. The pipeline has already resolved this edge to
+        # concrete object endpoints; the data engine rewrites the FK column to
+        # the referenced physical key using these two endpoints.
+        return source, target
 
     async def write_relations(self, records):
         async with self.lock:
@@ -291,11 +554,8 @@ class NativeSink:
             for row in records:
                 key = row["relationship_key"]
                 ensure(row.get("row_state", "active") == "active" and
-                       self.edges.get(key) == (row["from_class"], row["to_class"]) and
-                       (row["from_class"], row["from_id"]) in self.ids and (row["to_class"], row["to_id"]) in self.ids)
-                source = self.ids[row["from_class"], row["from_id"]]
-                target = self.ids[row["to_class"], row["to_id"]]
-                ensure(physical_id(self.links[key, row["from_id"]], self.keys[row["to_class"]]["type"]) == target)
+                       self.edges.get(key) == (row["from_class"], row["to_class"]))
+                source, target = self._relation_edge(key, row)
                 groups.setdefault(key, []).append({"sourceId": source, "targetId": target})
             for key, group in groups.items():
                 for offset in range(0, len(group), 1000):
@@ -304,9 +564,58 @@ class NativeSink:
                     self.relation_count += len(batch)
 
     async def delete_objects(self, records):
-        raise NativeWriteError("不允许原生删除、重建或墓碑写入")
+        async with self.lock:
+            ensure(self.opened)
+            groups = {}
+            for record in records:
+                name = record.get("class_name")
+                ensure(name in self.classes, "删除对象不在当前目标范围内")
+                key = self.keys[name]
+                values = record.get("values")
+                row = None
+                if isinstance(values, dict) and values:
+                    ensure(set(values) == set(self.classes[name]), "删除对象字段与目标契约不一致")
+                    row = {self.classes[name][k]: v for k, v in values.items()}
+                    pk = physical_id(row[key["name"]], key["type"])
+                else:
+                    rid = record.get("object_id")
+                    ensure(key == {"name": "id", "type": "varchar"} and isinstance(rid, str) and rid.strip(),
+                           "删除对象缺少主键值，不能安全删除")
+                    pk = physical_id(rid, key["type"])
+                rid = record.get("object_id")
+                if isinstance(rid, str) and rid.strip():
+                    self.ids[name, rid] = pk
+                    self.ids[name, pk] = pk
+                    if row is not None:
+                        for edge, (source, target) in self.edges.items():
+                            spec = self.relation_specs.get(edge) or {}
+                            if name == source:
+                                self.links[edge, rid] = row[spec["fromField"]]
+                            if name == target:
+                                self.target_links[edge, rid] = row[spec["toField"]]
+                groups.setdefault(name, []).append({key["name"]: pk})
+            for name, keys in groups.items():
+                unique = list({tuple(sorted(item.items())): item for item in keys}.values())
+                for offset in range(0, len(unique), 1000):
+                    await self._send("objects_delete", name, unique[offset:offset + 1000])
 
-    delete_relations = tombstone_objects = delete_objects
+    async def delete_relations(self, records):
+        async with self.lock:
+            ensure(self.opened)
+            groups = {}
+            for record in records:
+                key = record.get("relationship_key")
+                ensure(self.edges.get(key) == (record.get("from_class"), record.get("to_class")),
+                       "删除关系不在当前目标范围内")
+                source, target = self._relation_edge(key, record, allow_direct=True)
+                groups.setdefault(key, []).append({"sourceId": source, "targetId": target})
+            for key, rows in groups.items():
+                unique = list({(row["sourceId"], row["targetId"]): row for row in rows}.values())
+                for offset in range(0, len(unique), 1000):
+                    await self._send("relations_delete", key, unique[offset:offset + 1000])
+
+    async def tombstone_objects(self, records):
+        raise NativeWriteError("原生目标不支持墓碑语义，请使用精确删除")
 
     async def abort(self, error):
         self.opened = False
@@ -314,6 +623,7 @@ class NativeSink:
         self.ids.clear()
         self.physical_ids.clear()
         self.links.clear()
+        self.target_links.clear()
 
     async def finish(self):
         ensure(self.opened)

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { appendFileSync, cpSync, mkdirSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { appendFileSync, chmodSync, cpSync, mkdirSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -54,7 +54,11 @@ for (const name of ["jiti", "@silvia-odwyer/photon-node"]) {
 }
 
 for (const file of ["import.mjs", "extension.mjs"]) {
-  cpSync(join(adapterDir, file), join(targetDir, file));
+  const target = join(targetDir, file);
+  cpSync(join(adapterDir, file), target);
+  // The PI harness runs as an unprivileged nsjail user. Do not inherit a
+  // restrictive build-checkout umask (for example 0600) onto staged modules.
+  chmodSync(target, 0o644);
 }
 
 const actualVersion = execFileSync(

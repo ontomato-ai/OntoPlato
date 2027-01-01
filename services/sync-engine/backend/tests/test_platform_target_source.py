@@ -26,6 +26,14 @@ def test_apply_platform_datasource_uses_selected_candidate_without_exposing_secr
     assert public['available'] and 'password' not in public['candidates'][0]
 
 
+def test_native_project_disables_platform_database_datasource(monkeypatch):
+    from app import main
+    monkeypatch.setattr(main.settings, "GEWU_NATIVE_PROJECT_ID", 7)
+    assert mod.platform_datasource_candidates(7) == []
+    public = mod.public_platform_datasources(7)
+    assert public == {"available": False, "candidates": [], "items": [], "total": 0, "protected_count": 0}
+
+
 def _candidate(name, host="db.local"):
     return dict(source_id="multi:" + name, label=name, target_type="postgresql", host=host,
                 port=5432, database="demo", schema="public", username="user", password="fixture")

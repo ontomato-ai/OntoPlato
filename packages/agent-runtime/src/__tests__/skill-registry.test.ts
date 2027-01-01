@@ -21,14 +21,25 @@ function createFakeStore() {
       rows.set(`${identity}:${hash}`, { description: registered.description });
       return { rows: [] };
     }
+    if (sql.includes("unnest")) {
+      const [identities, hashes] = params as [string[], string[]];
+      return {
+        rows: identities.flatMap((identity, index) => {
+          const hash = hashes[index]!;
+          const hit = rows.get(`${identity}:${hash}`);
+          return hit ? [{ identity, digest: hash, description: hit.description }] : [];
+        }),
+      };
+    }
     const [identity, hash] = params as [string, string];
     const hit = rows.get(`${identity}:${hash}`);
     return { rows: hit ? [hit] : [] };
   });
   return {
     pool: { query },
+    query,
     table: (name: string) => name,
-  } as unknown as RuntimeStore;
+  } as unknown as RuntimeStore & { query: typeof query };
 }
 
 const host: RuntimeHost = {
@@ -111,4 +122,36 @@ it("allows same-domain skills by default when domainSkills is omitted and reject
 
   await expect(registry.register(ontologyHost, "dom-2", body)).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
   await expect(registry.register(optedOutHost, "dom-1", body)).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+});
+
+
+it("resolves a batch of skill versions with one database query", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "skill-registry-batch-"));
+  tempDirs.push(root);
+  const store = createFakeStore();
+  const registry = new SkillRegistry(store, root);
+  const firstSkill = { namespace: { kind: "domain" as const, domainId: "dom-1" }, name: "first-rule" };
+  const secondSkill = { namespace: { kind: "domain" as const, domainId: "dom-1" }, name: "second-rule" };
+  const packageFor = (skill: typeof firstSkill, description: string) => ({
+    skill,
+    files: [{
+      path: "SKILL.md",
+      content: Buffer.from(`---\nname: ${skill.name}\ndescription: ${description}\n---\n# ${description}\n`, "utf8").toString("base64"),
+    }],
+  });
+  const first = await registry.register(host, "dom-1", packageFor(firstSkill, "First"));
+  const second = await registry.register(host, "dom-1", packageFor(secondSkill, "Second"));
+  store.query.mockClear();
+
+  const installed = await registry.resolveMany(host, "dom-1", [
+    { skill: firstSkill, digest: first.digest },
+    { skill: secondSkill, digest: second.digest },
+  ]);
+
+  expect(installed.map((item) => item.description)).toEqual(["First", "Second"]);
+  expect(store.query).toHaveBeenCalledTimes(1);
+  expect(String(store.query.mock.calls[0]?.[0])).toContain("unnest");
+  const params = store.query.mock.calls[0]?.[1] as [string[], string[]];
+  expect(params[0]).toHaveLength(2);
+  expect(params[1]).toHaveLength(2);
 });

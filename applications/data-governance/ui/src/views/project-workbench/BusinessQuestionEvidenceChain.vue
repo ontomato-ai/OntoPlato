@@ -1,15 +1,31 @@
 <template>
   <div class="evidence-chain-x6">
     <div
+      v-show="hasContent"
       ref="graphContainer"
       class="evidence-chain-graph"
     />
-    <p
+    <div
       v-if="!hasContent"
-      class="inspector-note"
+      class="evidence-chain-empty"
     >
-      {{ emptyText }}
-    </p>
+      <p class="inspector-note">
+        {{ emptyText }}
+      </p>
+      <div
+        v-if="requirementGroups.length"
+        class="evidence-chain-requirements"
+      >
+        <div
+          v-for="group in requirementGroups"
+          :key="group.key"
+          class="evidence-chain-requirement-row"
+        >
+          <span class="evidence-chain-requirement-label">{{ group.label }}</span>
+          <span class="evidence-chain-requirement-value">{{ group.values.join('、') }}</span>
+        </div>
+      </div>
+    </div>
     <div
       v-if="hasContent"
       class="evidence-chain-summary"
@@ -20,7 +36,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Graph } from '@antv/x6'
 import { t } from '@/i18n'
 
@@ -29,12 +45,21 @@ const props = defineProps({
   edges: { type: Array, default: () => [] },
   summary: { type: Object, default: () => ({}) },
   emptyText: { type: String, default: '本次验证没有保存可核对的对象、关系、字段或规则依据。' },
+  requirements: { type: Array, default: () => [] },
 })
 
 const graphContainer = ref(null)
 let graph = null
 
 const hasContent = computed(() => (props.nodes || []).some(node => node.kind === 'object'))
+const requirementGroups = computed(() => (Array.isArray(props.requirements) ? props.requirements : [])
+  .map((group, index) => ({
+    key: String(group?.key || `requirement-${index}`),
+    label: String(group?.label || '').trim(),
+    values: (Array.isArray(group?.values) ? group.values : [])
+      .map(value => String(value ?? '').trim()).filter(Boolean),
+  }))
+  .filter(group => group.label && group.values.length))
 
 const summaryText = computed(() => {
   const parts = []
@@ -304,7 +329,11 @@ onMounted(() => {
   render()
 })
 
-watch(() => [props.nodes, props.edges], () => render(), { deep: true })
+watch(() => [props.nodes, props.edges], async () => {
+  await nextTick()
+  if (graph && hasContent.value) graph.resize()
+  render()
+}, { deep: true, flush: 'post' })
 
 onBeforeUnmount(() => {
   if (graph) {
@@ -333,6 +362,59 @@ onBeforeUnmount(() => {
     radial-gradient(circle, rgba(148, 163, 184, .12) 1px, transparent 1.2px) 0 0 / 16px 16px,
     #fbfcfe;
   overflow: hidden;
+}
+
+.evidence-chain-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 176px;
+  padding: 22px 18px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: #64748b;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+.evidence-chain-empty .inspector-note {
+  margin: 0;
+  max-width: 560px;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.evidence-chain-requirements {
+  display: grid;
+  gap: 6px;
+  width: min(100%, 560px);
+  margin-top: 2px;
+  text-align: left;
+}
+
+.evidence-chain-requirement-row {
+  display: grid;
+  grid-template-columns: 86px minmax(0, 1fr);
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: #eef2f7;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.evidence-chain-requirement-label {
+  color: #475569;
+  font-weight: 600;
+}
+
+.evidence-chain-requirement-value {
+  color: #1e293b;
+  overflow-wrap: anywhere;
 }
 
 .evidence-chain-summary {

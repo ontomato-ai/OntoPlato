@@ -32,6 +32,7 @@ class NativeTest(unittest.IsolatedAsyncioTestCase):
         self.context, self.rule = fixture()
         self.binding = dict(domain_id="example", revision=1, rule_digest="a" * 64, adapter_digest="b" * 64)
         self.calls = []
+        self.bump_binding_on_migrate = False
         self.row = dict(class_name="Unit", object_id="a", values=dict(id="a", parent=None))
         self.enterContext(patch.multiple(sink.settings, GEWU_NATIVE_PROJECT_ID=42, DATA_SYNC_INTERNAL_TOKEN="fixture",
                                          MAIN_BACKEND_API_BASE="https://governance.invalid/api/v1"))
@@ -46,10 +47,22 @@ class NativeTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("X-Ontomato-Query-Service-Token", headers)
         self.assertNotIn("fixture", str(json))
         self.calls.append(json)
-        if json["kind"] == "check":
+        kind = json["kind"]
+        if kind == "migrate" and self.bump_binding_on_migrate:
+            self.binding["revision"] += 1
+        if kind == "check":
             return httpx.Response(200, json=dict(approved=True, plan_checksum=json["plan_checksum"]))
-        op = "upsert" if json["kind"] == "objects" else "upsert-relations"
-        return httpx.Response(200, json=dict(operation=op, requested=len(json["rows"]), affected=0 if self.fail else len(json["rows"])))
+        if kind == "materialize":
+            return httpx.Response(200, json=dict(adapterType="postgresql", createdTables=json["class_names"],
+                                                  existingTables=[], addedColumns=[],
+                                                  createdRelationshipTables=json["relationship_names"],
+                                                  existingRelationshipTables=[]))
+        if kind == "migrate":
+            return httpx.Response(200, json=dict(adapterType="postgresql", applied=json["migrations"]))
+        op = {"objects": "upsert", "relations": "upsert-relations",
+              "objects_delete": "delete", "relations_delete": "delete-relations"}[kind]
+        return httpx.Response(200, json=dict(operation=op, requested=len(json["rows"]),
+                                             affected=0 if self.fail else len(json["rows"])))
 
     async def test_disabled_or_unbound(self):
         with patch.object(sink.settings, "GEWU_NATIVE_PROJECT_ID", 0):
@@ -72,7 +85,8 @@ class NativeTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(any(build_execution_skip_scope([]).values()))
         self.assertFalse(PipelineOrchestrator._is_target_row_error(sink.NativeWriteError("invalid")))
         with patch.object(main, "local_active_targets", return_value=[self.target, {"target_type": "mysql"}]):
-            self.assertEqual(main.get_available_targets(42), [{"target_type": "mysql"}])
+            self.assertEqual(main.get_available_targets(42), [self.target])
+            self.assertEqual(main.get_available_targets(43), [{"target_type": "mysql"}])
         with patch.object(main, "get_target_detail", return_value=self.target):
             self.assertEqual(main.resolve_onn_sync_target_id(42, None, 2), 2)
         self.assertFalse(self.calls)
@@ -90,7 +104,7 @@ class NativeTest(unittest.IsolatedAsyncioTestCase):
         self.writer.set_before_target_commit(lambda: self.fail_lease())
         with self.assertRaises(PermissionError):
             await self.writer.write_objects([self.row])
-        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(len(self.calls), 2)
 
     def fail_lease(self):
         raise PermissionError()
@@ -104,12 +118,9 @@ class NativeTest(unittest.IsolatedAsyncioTestCase):
             await self.writer.open(self.context)
         self.assertFalse(self.calls)
 
-    async def test_unknown_and_no_delete(self):
+    async def test_write_errors_and_tombstone_refusal(self):
         await self.writer.open(self.context)
-        for method in (self.writer.delete_objects, self.writer.delete_relations, self.writer.tombstone_objects):
-            with self.assertRaises(sink.NativeWriteError):
-                await method([self.row])
-        for bad in [dict(object_id="other"), dict(values={"id": "a", "extra": 1}), dict(row_state="deleted")]:
+        for bad in [dict(values={"id": "a", "extra": 1}), dict(row_state="deleted")]:
             with self.assertRaises(sink.NativeWriteError):
                 await self.writer.write_objects([{**self.row, **bad}])
         self.fail = True
@@ -118,7 +129,36 @@ class NativeTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(error.exception.commit_unknown)
         self.assertFalse(error.exception.retryable)
         self.assertEqual(self.writer.object_count, 0)
-        self.assertEqual(len(self.calls), 2)
+        with self.assertRaises(sink.NativeWriteError):
+            await self.writer.tombstone_objects([self.row])
+        self.assertEqual([call["kind"] for call in self.calls], ["check", "materialize", "objects"])
+        self.assertEqual(len(self.calls), 3)
+
+    async def test_open_migrates_then_materializes(self):
+        plan = self.context.plan
+        plan["ontology"]["structure_changes"] = {
+            "object_renamed": {"OldUnit": "Unit"},
+            "attribute_renamed": {"Unit": {"old_parent": "parent"}},
+            "attribute_type_changed": [{
+                "name": "Unit:parent",
+                "before": {"entity_key": "Unit", "attribute_key": "parent", "data_type": "varchar"},
+                "after": {"entity_key": "Unit", "attribute_key": "parent", "data_type": "text"},
+            }],
+        }
+        plan = recompute_publication_plan_checksum(plan)
+        context = PipelineRunContext("manual", 42, 5, plan["plan_id"], plan["plan_checksum"], plan)
+        self.bump_binding_on_migrate = True
+        await self.writer.open(context)
+        self.assertEqual(self.binding["revision"], 4)
+        self.assertEqual({call["revision"] for call in self.calls}, {1})
+        self.assertEqual([call["kind"] for call in self.calls],
+                         ["check", "migrate", "migrate", "migrate", "materialize"])
+        self.assertEqual([call["migrations"] for call in self.calls[1:4]], [
+            [{"kind": "rename_table", "className": "OldUnit", "newName": "Unit"}],
+            [{"kind": "rename_column", "className": "Unit", "attributeName": "old_parent", "newName": "parent"}],
+            [{"kind": "change_column_type", "className": "Unit", "attributeName": "parent", "newType": "text"}],
+        ])
+        self.assertEqual(self.calls[4]["class_names"], ["Unit"])
 
     async def test_preflight_is_not_an_open_writer(self):
         from dataclasses import replace
@@ -148,6 +188,18 @@ class NativeTest(unittest.IsolatedAsyncioTestCase):
                 sink.check_isolation(match)
         with patch.object(sink.settings, "GEWU_NATIVE_ISOLATED_JDBC_URL", "jdbc:postgresql://db:5432/test"):
             sink.check_isolation(True)
+
+    def test_primary_key_accepts_ontology_type_aliases(self):
+        model = self.context.plan["ontology"]
+        model["classes"][0]["attributes"][0].update(attr_key="unit_no", data_type="integer")
+        rule_attrs = self.rule["classDef"][0]["attrs"]
+        rule_attrs[0].update(name="unit_no", type="integer")
+        self.assertEqual(sink.primary_keys(model, self.rule), {"Unit": {"name": "unit_no", "type": "int"}})
+        self.assertEqual(sink.contracts(model, self.rule)[0], {"Unit": {"unit_no": "unit_no", "parent": "parent"}})
+        model["classes"][0]["attributes"][0]["data_type"] = "string"
+        rule_attrs[0]["type"] = "string"
+        self.assertEqual(sink.primary_keys(model, self.rule), {"Unit": {"name": "unit_no", "type": "varchar"}})
+        self.assertEqual(sink.contracts(model, self.rule)[0], {"Unit": {"unit_no": "unit_no", "parent": "parent"}})
 
     def test_refuse_ambiguous_keys(self):
         for kind, val in [("long", 2**63), ("int", -2**31-1), ("long", True), ("int", "01"), ("int", 1.1),
@@ -182,6 +234,17 @@ class NativeTest(unittest.IsolatedAsyncioTestCase):
                                                 from_id="rid-b", to_id="rid-a")])
         self.assertEqual(self.calls[-1]["rows"], [dict(sourceId="84", targetId="83")])
 
+    async def test_timestamp_without_timezone_normalizes_offset(self):
+        model = self.context.plan["ontology"]
+        model["classes"][0]["attributes"].append(dict(attr_key="recorded_at", data_type="timestamp", is_primary_key=False))
+        self.rule["classDef"][0]["attrs"].append(dict(name="recorded_at", type="timestamp", primaryKey=False))
+        plan = recompute_publication_plan_checksum(self.context.plan)
+        await self.writer.open(PipelineRunContext("manual", 42, 5, plan["plan_id"], plan["plan_checksum"], plan))
+        row = dict(class_name="Unit", object_id="a", values=dict(id="a", parent=None, recorded_at="2026-12-03 12:34:56+08"))
+        await self.writer.write_objects([row])
+        self.assertEqual(self.calls[-1]["rows"][0]["recorded_at"], "2026-12-03 12:34:56")
+        self.assertEqual(sink.normalize_native_value("2026-12-03", "timestamp"), "2026-12-03")
+
     async def test_objects_and_realized_edge(self):
         context = self.context
         model = context.plan["ontology"]
@@ -197,12 +260,94 @@ class NativeTest(unittest.IsolatedAsyncioTestCase):
         second = dict(class_name="Unit", object_id="b", values=dict(id="b", parent="a"))
         await self.writer.write_objects([self.row, second])
         with self.assertRaises(sink.NativeWriteError):
-            await self.writer.write_relations([{**edge, "to_id": "b"}])
+            await self.writer.write_relations([{**edge, "to_id": "missing"}])
         await self.writer.write_relations([edge])
         receipt = await self.writer.finish()
         self.assertEqual((receipt["objects_written"], receipt["relations_written"]), (2, 1))
-        self.assertEqual([r["kind"] for r in self.calls], ["check", "objects", "relations"])
-        self.assertEqual(self.calls[2]["rows"], [dict(sourceId="b", targetId="a")])
+        self.assertEqual([r["kind"] for r in self.calls], ["check", "materialize", "objects", "relations"])
+        self.assertEqual(self.calls[3]["rows"], [dict(sourceId="b", targetId="a")])
+
+
+    def test_manual_skip_scope_only_allows_relationship_skips(self):
+        from app.release_pipeline import native_manual_skip_scope_supported
+
+        self.assertTrue(native_manual_skip_scope_supported(None))
+        self.assertTrue(native_manual_skip_scope_supported({
+            "classes": [], "relationships": ["pending_relation"], "class_attributes": {},
+        }))
+        self.assertFalse(native_manual_skip_scope_supported({"classes": ["Unit"]}))
+        self.assertFalse(native_manual_skip_scope_supported({"class_attributes": {"Unit": ["parent"]}}))
+        self.assertFalse(native_manual_skip_scope_supported({"unknown": ["Unit"]}))
+
+    async def test_fk_relation_uses_generated_target_physical_endpoint(self):
+        context = self.context
+        model = context.plan["ontology"]
+        model["relationships"] = [dict(relationship_key="reports", edge_name="reports",
+                                       from_class="Unit", to_class="Unit")]
+        self.rule["relationship_rule"] = dict(
+            reports=dict(fromclass="Unit", toclass="Unit", fromField="parent", toField="id")
+        )
+        plan = recompute_publication_plan_checksum(context.plan)
+        await self.writer.open(PipelineRunContext(
+            "manual", 42, 5, plan["plan_id"], plan["plan_checksum"], plan,
+        ))
+        await self.writer.write_objects([
+            dict(class_name="Unit", object_id="hash-parent",
+                 values=dict(id="hash-parent", parent=None)),
+            dict(class_name="Unit", object_id="hash-child",
+                 values=dict(id="hash-child", parent="BUSINESS-PARENT")),
+        ])
+        await self.writer.write_relations([dict(
+            relationship_key="reports", from_class="Unit", to_class="Unit",
+            from_id="hash-child", to_id="hash-parent",
+        )])
+        self.assertEqual(self.calls[-1]["rows"], [
+            dict(sourceId="hash-child", targetId="hash-parent"),
+        ])
+
+    async def test_delete_objects_and_relations(self):
+        context = self.context
+        model = context.plan["ontology"]
+        model["relationships"] = [dict(relationship_key="reports", edge_name="reports", from_class="Unit", to_class="Unit")]
+        self.rule["relationship_rule"] = dict(reports=dict(fromclass="Unit", toclass="Unit", fromField="parent", toField="id"))
+        plan = recompute_publication_plan_checksum(context.plan)
+        await self.writer.open(PipelineRunContext("manual", 42, 5, plan["plan_id"], plan["plan_checksum"], plan))
+        await self.writer.write_objects([self.row, dict(class_name="Unit", object_id="b",
+                                                        values=dict(id="b", parent="a"))])
+        await self.writer.delete_relations([dict(relationship_key="reports", from_class="Unit", to_class="Unit",
+                                                  from_id="b", to_id="a")])
+        await self.writer.delete_objects([dict(class_name="Unit", object_id="a", row_state="deleted",
+                                               values=dict(id="a", parent=None))])
+        self.assertEqual([call["kind"] for call in self.calls],
+                         ["check", "materialize", "objects", "relations_delete", "objects_delete"])
+        self.assertEqual(self.calls[-2]["rows"], [dict(sourceId="b", targetId="a")])
+        self.assertEqual(self.calls[-1]["rows"], [dict(id="a")])
+        self.assertTrue(self.writer.capabilities["delete"])
+
+
+    async def test_many_to_many_relation_uses_junction_join_fields(self):
+        context = self.context
+        model = context.plan["ontology"]
+        model["relationships"] = [dict(relationship_key="links", edge_name="links",
+                                       from_class="Unit", to_class="Unit")]
+        self.rule["relationship_rule"] = dict(links=dict(
+            fromclass="Unit", toclass="Unit", fromField="parent", toField="id",
+            linkTable="unit_links", linkTableFromField="from_unit", linkTableToField="to_unit",
+        ))
+        plan = recompute_publication_plan_checksum(context.plan)
+        await self.writer.open(PipelineRunContext("manual", 42, 5, plan["plan_id"], plan["plan_checksum"], plan))
+        await self.writer.write_objects([
+            dict(class_name="Unit", object_id="a", values=dict(id="a", parent=None)),
+            dict(class_name="Unit", object_id="b", values=dict(id="b", parent="a")),
+        ])
+        await self.writer.write_relations([dict(relationship_key="links", from_class="Unit", to_class="Unit",
+                                                from_id="b", to_id="a")])
+        self.assertEqual(self.calls[0]["edge_keys"], {"links": {
+            "source": {"name": "parent", "type": "varchar"},
+            "target": {"name": "id", "type": "varchar"},
+        }})
+        self.assertEqual(self.calls[-1]["rows"], [dict(sourceId="a", targetId="a")])
+        self.assertEqual(self.calls[-1]["kind"], "relations")
 
 
 if __name__ == "__main__":
