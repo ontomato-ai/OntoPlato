@@ -1,7 +1,7 @@
 """业务问题层 Pydantic Schema / DTO。"""
 from datetime import datetime
 from typing import Any, Dict, List, Literal, Optional
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from app.api_time import UtcApiDatetime
 from app.schemas_base import BaseSchema
 
@@ -180,13 +180,75 @@ class ValidationResultItemDTO(BaseSchema):
     question_title: Optional[str] = None
     validation_status: str
     answerability_score: float
-    coverage_score: float
+    coverage_score: Optional[float] = None
     missing_entities: List[str] = Field(default_factory=list)
     missing_relations: List[str] = Field(default_factory=list)
     missing_attributes: List[str] = Field(default_factory=list)
     ambiguity_notes: Optional[str] = None
     evidence_path: List[Any] = Field(default_factory=list)
     suggested_repairs: List[str] = Field(default_factory=list)
+
+    @staticmethod
+    def _clean_text(value: Any) -> str:
+        return str(value).strip() if value is not None else ""
+
+    @field_validator("evidence_path", mode="before")
+    @classmethod
+    def normalize_evidence_path(cls, value: Any) -> Any:
+        if not isinstance(value, list):
+            return value
+        normalized: List[Any] = []
+        entity_titles: dict[str, str] = {}
+        explicit_objects: set[str] = set()
+        for raw in value:
+            if not isinstance(raw, dict):
+                normalized.append(raw)
+                continue
+            item = dict(raw)
+            entity = next((cls._clean_text(item.get(key)) for key in
+                           ("entity", "entity_key", "class_name", "class_key") if cls._clean_text(item.get(key))), "")
+            attribute = next((cls._clean_text(item.get(key)) for key in
+                              ("attribute", "attribute_key", "attr_key") if cls._clean_text(item.get(key))), "")
+            relation = next((cls._clean_text(item.get(key)) for key in
+                             ("relation", "relation_key", "relationship_key") if cls._clean_text(item.get(key))), "")
+            if entity:
+                item["entity"] = entity
+            if attribute:
+                item["attribute"] = attribute
+            if relation:
+                item["relation"] = relation
+            if not cls._clean_text(item.get("type")):
+                item["type"] = "attribute" if attribute else "relationship" if relation else "object" if entity else ""
+            if not cls._clean_text(item.get("title")):
+                item["title"] = next((cls._clean_text(item.get(key)) for key in
+                                      ("attribute_alias", "entity_alias", "class_alias", "relation_alias",
+                                       "relationship_alias", "attribute", "relation", "entity") if cls._clean_text(item.get(key))), "")
+            item.setdefault("status", "supported")
+            normalized.append(item)
+            if entity and not attribute and not relation:
+                explicit_objects.add(entity)
+                entity_titles.setdefault(entity, cls._clean_text(item.get("title")) or entity)
+            elif entity:
+                entity_titles.setdefault(entity, cls._clean_text(item.get("entity_alias") or item.get("class_alias")) or entity)
+        synthesized = [
+            {"type": "object", "entity": entity, "title": title, "status": "supported"}
+            for entity, title in entity_titles.items() if entity not in explicit_objects
+        ]
+        return synthesized + normalized
+
+    @field_validator("ambiguity_notes", mode="before")
+    @classmethod
+    def normalize_ambiguity_notes(cls, value: Any) -> Any:
+        if isinstance(value, (list, tuple)):
+            notes = [str(item).strip() for item in value if item is not None and str(item).strip()]
+            return "\n".join(notes) or None
+        return value
+
+    @model_validator(mode="after")
+    def default_coverage_score(self) -> "ValidationResultItemDTO":
+        if self.coverage_score is None:
+            self.coverage_score = self.answerability_score
+        return self
 
 
 class OntologyQuestionValidateRequest(BaseSchema):
